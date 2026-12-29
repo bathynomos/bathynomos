@@ -296,8 +296,12 @@ const PROFILES_PICTURES: [&str; 5] = [
     "name-by-touch",
     THEMED_HOMES[0][0],
     THEMED_HOMES[1][0],
-    "who-plays-first",
+    WHO_PLAYS_AT_START,
 ];
+
+/// The picture of the question that the console asks as it starts, over the theme of the player who
+/// has the focus.
+pub const WHO_PLAYS_AT_START: &str = "who-plays-at-start";
 
 /// The pictures of home that it asks for with the theme of each player: once the player has
 /// chosen it, then after a restart.
@@ -308,12 +312,11 @@ pub const THEMED_HOMES: [[&str; 2]; 2] = [
 
 /// The pictures it asks for in the native game scenario that show each another screen. That of
 /// the recipes of the drive differs from the page of one by a few words and a button only.
-const NATIVE_GAME_PICTURES: [&str; 6] = [
+const NATIVE_GAME_PICTURES: [&str; 5] = [
     "recipe",
     "home-installed",
     "profile-pictures",
     "name-by-touch",
-    "who-plays-first",
     "program-keyboard",
 ];
 /// Those of the scenario that installs one of BathynomOS's own apps. The list of these differs from
@@ -519,8 +522,8 @@ pub enum Scenario {
     MachineFit,
     /// With a gamepad, the player gives the profile of the console a name, then adds another
     /// one, whose name a finger types on the touch screen. Each chooses a theme in Settings, and
-    /// the player restarts the console. The first then plays the game of the library, then the
-    /// second, then the first again, until the power key is held. Each profile must have its own
+    /// the player restarts the console, which asks who plays. The first then plays the game of the
+    /// library, then the second, then the first again, until the power key is held. Each profile must have its own
     /// theme, on home after the restart too, and its own save, play time and last play date of
     /// the game.
     Profiles,

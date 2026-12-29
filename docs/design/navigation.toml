@@ -232,7 +232,13 @@ menu = "none"
 home_reason = "Nothing acts on the boot scene."
 [[node.action]]
 button = "event:first-screen-ready"
+when = "not asks-at-start"
 target = "Home Recent"
+hint = ""
+[[node.action]]
+button = "event:first-screen-ready"
+when = "asks-at-start"
+target = "Who's playing (start)"
 hint = ""
 [[node.action]]
 button = "event:first-boot-incomplete"
@@ -649,7 +655,13 @@ target = "Boot"
 hint = ""
 [[node.action]]
 button = "event:shutdown-cancelled"
-when = "not first-boot"
+when = "not first-boot, asks-at-start"
+target = "Who's playing (start)"
+hint = ""
+clears_stack = true
+[[node.action]]
+button = "event:shutdown-cancelled"
+when = "not first-boot, not asks-at-start"
 target = "Home Recent"
 effect = "logind gave up; a game not stopped yet is suspended"
 hint = ""
@@ -682,19 +694,19 @@ hint = "Play"
 [[node.action]]
 button = "A"
 on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, not other-game-suspended, not several-profiles"
+when = "game-runs, not game-drive-away, not game-suspended, not other-game-suspended, not asks-before-games"
 target = "Launching"
 hint = "Play"
 [[node.action]]
 button = "A"
 on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, other-game-suspended, not several-profiles"
+when = "game-runs, not game-drive-away, not game-suspended, other-game-suspended, not asks-before-games"
 target = "Confirm (switch)"
 hint = "Play"
 [[node.action]]
 button = "A"
 on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, several-profiles"
+when = "game-runs, not game-drive-away, not game-suspended, asks-before-games"
 target = "Who's playing"
 hint = "Play"
 [[node.action]]
@@ -791,19 +803,19 @@ hint = "Play"
 [[node.action]]
 button = "A"
 on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, not other-game-suspended, not several-profiles"
+when = "game-runs, not game-drive-away, not game-suspended, not other-game-suspended, not asks-before-games"
 target = "Launching"
 hint = "Play"
 [[node.action]]
 button = "A"
 on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, other-game-suspended, not several-profiles"
+when = "game-runs, not game-drive-away, not game-suspended, other-game-suspended, not asks-before-games"
 target = "Confirm (switch)"
 hint = "Play"
 [[node.action]]
 button = "A"
 on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, several-profiles"
+when = "game-runs, not game-drive-away, not game-suspended, asks-before-games"
 target = "Who's playing"
 hint = "Play"
 [[node.action]]
@@ -886,20 +898,20 @@ hint = "Play"
 [[node.action]]
 button = "A"
 on = "button:Play"
-when = "game-runs, not game-drive-away, not game-suspended, not other-game-suspended, not several-profiles"
+when = "game-runs, not game-drive-away, not game-suspended, not other-game-suspended, not asks-before-games"
 target = "Launching"
 hint = "Play"
 closes_layers = true
 [[node.action]]
 button = "A"
 on = "button:Play"
-when = "game-runs, not game-drive-away, not game-suspended, other-game-suspended, not several-profiles"
+when = "game-runs, not game-drive-away, not game-suspended, other-game-suspended, not asks-before-games"
 target = "Confirm (switch)"
 hint = "Play"
 [[node.action]]
 button = "A"
 on = "button:Play"
-when = "game-runs, not game-drive-away, not game-suspended, several-profiles"
+when = "game-runs, not game-drive-away, not game-suspended, asks-before-games"
 target = "Who's playing"
 hint = "Play"
 [[node.action]]
@@ -1791,6 +1803,13 @@ menu = "none"
 home_reason = "Any input wakes the console and is swallowed."
 [[node.action]]
 button = "event:wake"
+when = "asks-at-start"
+target = "Who's playing (start)"
+hint = ""
+clears_stack = true
+[[node.action]]
+button = "event:wake"
+when = "not asks-at-start"
 target = "pop"
 effect = "show what the sleep left, focus as it was; a game in front goes on"
 hint = ""
@@ -1912,6 +1931,39 @@ button = "Y"
 on = "row:choice"
 target = "Profile page"
 hint = "Edit"
+[[node.action]]
+button = "event:profile-changed"
+target = "Home Recent"
+effect = "the profile chosen is the current one"
+hint = ""
+clears_stack = true
+
+[[node]]
+id = "Who's playing (start)"
+kind = "screen"
+template = "T2"
+spec = "experience.md#who-plays-from-now-on"
+entry.fresh = "current-value"
+entry.return = "stable-id"
+back = "none"
+back_reason = "Nobody plays yet, so there is no home to go back to. Boundary feedback plays."
+home = "none"
+menu = "open"
+home_reason = "Nobody plays yet, so there is no home to go to."
+[[node.action]]
+button = "A"
+on = "row:choice"
+when = "profile-current"
+target = "Home Recent"
+effect = "a change of profile that waits is dropped"
+hint = "Choose"
+clears_stack = true
+[[node.action]]
+button = "A"
+on = "row:choice"
+when = "not profile-current"
+effect = "the focused profile becomes the current one"
+hint = "Choose"
 [[node.action]]
 button = "event:profile-changed"
 target = "Home Recent"
@@ -4839,21 +4891,21 @@ hint = "Play"
 [[node.action]]
 button = "A"
 on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, not other-game-suspended, not several-profiles"
+when = "game-runs, not game-drive-away, not game-suspended, not other-game-suspended, not asks-before-games"
 target = "Launching"
 hint = "Play"
 clears_stack = true
 [[node.action]]
 button = "A"
 on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, other-game-suspended, not several-profiles"
+when = "game-runs, not game-drive-away, not game-suspended, other-game-suspended, not asks-before-games"
 target = "Confirm (switch)"
 hint = "Play"
 clears_stack = true
 [[node.action]]
 button = "A"
 on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, several-profiles"
+when = "game-runs, not game-drive-away, not game-suspended, asks-before-games"
 target = "Who's playing"
 hint = "Play"
 clears_stack = true

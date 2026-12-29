@@ -903,6 +903,10 @@ impl ShellController {
                 before.look_for_updates != after.look_for_updates,
                 Self::look_for_updates_changed,
             ),
+            (
+                before.profile_at_start != after.profile_at_start,
+                Self::profile_at_start_changed,
+            ),
         ];
         for &(changed, notify) in changes {
             if changed {
@@ -3290,6 +3294,10 @@ impl ShellController {
         self.view.reduced_motion
     }
 
+    pub(crate) fn profile_at_start(&self) -> bool {
+        self.view.profile_at_start
+    }
+
     pub(crate) fn look_for_updates(&self) -> bool {
         self.view.look_for_updates
     }
@@ -3557,6 +3565,7 @@ struct View {
     built_in_keyboards_off: bool,
     reduced_motion: bool,
     look_for_updates: bool,
+    profile_at_start: bool,
     /// What the open game, or the last one, sees for each button; none before
     /// the first.
     game_buttons: Option<GameButtons>,
@@ -4730,6 +4739,7 @@ impl ProfilesView {
             open: shell.profiles_open(),
             place: match profiles.place() {
                 ProfilesPlace::Profiles => ffi::ProfilesPlace::AtProfiles,
+                ProfilesPlace::Start => ffi::ProfilesPlace::AtStart,
                 ProfilesPlace::Page => ffi::ProfilesPlace::AtProfilePage,
                 ProfilesPlace::Picture => ffi::ProfilesPlace::AtProfilePicture,
                 ProfilesPlace::New => ffi::ProfilesPlace::AtNewProfile,
@@ -4783,6 +4793,11 @@ impl ProfilesView {
         }
         if !self.open {
             self.spinner = before.spinner;
+            if before.place == ffi::ProfilesPlace::AtStart {
+                self.place = before.place;
+                self.focus = before.focus;
+                self.add_tile = before.add_tile;
+            }
         }
         if self.who_plays_focus < 0 {
             self.who_plays_marked = before.who_plays_marked;
@@ -5188,7 +5203,7 @@ impl View {
                 Screen::QuickAccess { .. } => ffi::Screen::QuickAccess,
                 Screen::ShuttingDown => ffi::Screen::ShuttingDown,
             },
-            theme: index(shell.profiles().theme()),
+            theme: index(shell.theme()),
             language: shell.language(),
             library_open: home.view == HomeView::Library,
             menu_over_game: matches!(
@@ -5412,6 +5427,7 @@ impl View {
             built_in_keyboards_off: shell.built_in_keyboards_off(),
             reduced_motion: preferences.reduced_motion,
             look_for_updates: preferences.look_for_updates,
+            profile_at_start: preferences.profile_at_start,
             settings_sections: shell
                 .settings_sections()
                 .into_iter()
@@ -5891,6 +5907,7 @@ fn settings_row(row: SettingsRow) -> ffi::SettingsRow {
         SettingsRow::ReducedMotion => ffi::SettingsRow::ReducedMotionRow,
         SettingsRow::ChargeLimit => ffi::SettingsRow::ChargeLimitRow,
         SettingsRow::SystemUpdate => ffi::SettingsRow::SystemUpdateRow,
+        SettingsRow::ProfileAtStart => ffi::SettingsRow::ProfileAtStartRow,
         SettingsRow::LookForUpdates => ffi::SettingsRow::LookForUpdatesRow,
         SettingsRow::About => ffi::SettingsRow::AboutRow,
         SettingsRow::DeveloperMode => ffi::SettingsRow::DeveloperModeRow,
@@ -6891,7 +6908,9 @@ mod tests {
 
     #[test]
     fn the_view_follows_who_plays_under_the_switch_dialog() -> Result<(), InvalidGameId> {
-        let mut shell = opened_for(players(2), library(3)?, Settings::default());
+        let mut settings = Settings::default();
+        settings.preferences.profile_at_start = false;
+        let mut shell = opened_for(players(2), library(3)?, settings);
         shell.handle(0, Input::Recovered(None));
         let home = View::of(&shell);
         assert_eq!(

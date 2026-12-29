@@ -39,6 +39,7 @@ use bathynomos_shell::language::Language;
 use bathynomos_shell::library::Systems;
 use bathynomos_shell::moves::{Move, NotMoved};
 use bathynomos_shell::player_engines;
+use bathynomos_shell::profiles::Report as ProfileReport;
 use bathynomos_shell::recipes::{self, Find};
 use bathynomos_shell::settings::{ScreenLayout, UiScale};
 use bathynomos_shell::sheet;
@@ -451,6 +452,14 @@ fn settings(check: &mut Check, scale: UiScale) -> Result<()> {
     console.presses(&[Action::Down, Action::Accept]);
     check.home(&mut console, "TextPage", "About, text of a licence");
     console.presses(&[Action::Back; 2]);
+
+    let mut console = Console::with_profiles(1, 2, scale)?;
+    console.open_section(sections.len() - 1);
+    check.home(
+        &mut console,
+        "SettingsView",
+        "settings, System, of two profiles",
+    );
     themes(check, scale)?;
     region(check, scale)?;
     storage(check, scale)?;
@@ -2520,6 +2529,22 @@ fn profiles(check: &mut Check, scale: UiScale) -> Result<()> {
     let mut console = Console::with_profiles(3, 2, scale)?;
     console.press(Action::Accept);
     check.home(&mut console, "WhoPlaysDialog", "who plays, of two profiles");
+
+    for profiles in [2, MAX_PROFILES] {
+        let mut console = Console::turned_on(profiles, scale)?;
+        let scene = format!("who plays from now on, of {profiles} profiles");
+        check.home(&mut console, "ProfileTiles", &scene);
+        let theme = (THEMES.iter().find(|theme| theme.picture.is_some())).ok_or("no picture")?;
+        console.input(Input::Profile(ProfileReport::ThemeSet {
+            profile: console::profile(0)?.id,
+            theme: theme.name,
+        }));
+        check.home(
+            &mut console,
+            "ProfileTiles",
+            &format!("{scene}, over a picture"),
+        );
+    }
     Ok(())
 }
 

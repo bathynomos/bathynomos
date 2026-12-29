@@ -578,6 +578,17 @@ impl Console {
         Self::started(titles(games, 0)?, profiles, scale, None, |_| {})
     }
 
+    /// The same as [`Console::with_profiles`], as the console asks who plays from now on.
+    pub fn turned_on(profiles: usize, scale: UiScale) -> Result<Self, Box<dyn Error>> {
+        Self::started(
+            titles(3, 0)?,
+            profiles,
+            scale,
+            Some(Input::PoweredOn),
+            |_| {},
+        )
+    }
+
     /// The same as [`Console::with_profiles`], with `apps` apps before the games.
     pub fn with_apps(
         apps: usize,
@@ -675,6 +686,8 @@ impl Console {
         settings.preferences.ui_scale = scale;
         // Lists are at their place at once.
         settings.preferences.reduced_motion = true;
+        // Or else it asks who plays before each game.
+        settings.preferences.profile_at_start = matches!(setup, Some(Input::PoweredOn));
         let library = Library::playable(games, history, Systems::of(&engines()?));
         let mut shell = Shell::new(settings);
         shell.handle(0, Input::Language(language()));

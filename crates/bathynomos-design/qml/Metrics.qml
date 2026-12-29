@@ -89,6 +89,7 @@ QtObject {
     readonly property real systemButtonIcon: (narrow ? 40 : 52) * unit
     readonly property real profileButton: 52 * unit
     readonly property int profileTile: Math.round(192 * unit)
+    readonly property int largeProfileTile: Math.round(288 * unit)
     readonly property int profileTileGap: Math.round(16 * unit)
     readonly property real avatarTile: 144 * unit
     readonly property real avatarGap: 32 * unit
@@ -253,6 +254,13 @@ QtObject {
     // The column of a profile, narrow enough for `profilesAcross` in `available`.
     function profileTileWidth(available: real): int {
         return Math.min(profileTile, Math.floor((available - (profilesAcross - 1) * profileTileGap) / profilesAcross));
+    }
+
+    // The same when the row asks who plays from now on: larger, for as long as
+    // `profiles` of them fit.
+    function largeProfileTileWidth(available: real, profiles: int): int {
+        const across = Math.max(1, Math.min(profiles, profilesAcross));
+        return Math.min(largeProfileTile, Math.floor((available - (across - 1) * profileTileGap) / across));
     }
 
     // The profiles that `available` holds side by side.

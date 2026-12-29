@@ -3333,6 +3333,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Animations réduites</translation>
     </message>
     <message>
+        <source>Profile at start</source>
+        <extracomment>A switch: the console asks who plays as it starts.</extracomment>
+        <translation>Profil à l’allumage</translation>
+    </message>
+    <message>
         <source>About</source>
         <translation>À propos</translation>
     </message>
@@ -3525,6 +3530,15 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The colours of the interface, and what is behind home. Each profile has its own.</source>
         <translation>Les couleurs de l’interface et ce qui se trouve derrière l’accueil. Chaque profil a le sien.</translation>
+    </message>
+    <message>
+        <source>Asks who&apos;s playing when the console starts or wakes, instead of before each game.</source>
+        <translation>Demande qui joue quand la console s’allume ou sort de veille, au lieu de le demander avant chaque jeu.</translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <extracomment>The header of what concerns the players of the console.</extracomment>
+        <translation>Profils</translation>
     </message>
     <message numerus="yes">
         <source>%Ln devices</source>
@@ -4266,6 +4280,10 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Update</source>
         <extracomment>In the list of what was added to a game.</extracomment>
         <translation>Mise à jour</translation>
+    </message>
+    <message>
+        <source>Who&apos;s playing?</source>
+        <translation>Qui joue&#xa0;?</translation>
     </message>
     <message>
         <source>Remove the other engine in Settings, then try again.</source>
@@ -6235,10 +6253,6 @@ The questions that a game asks before it installs wait behind home.</extracommen
     <message>
         <source>Choose</source>
         <translation>Choisir</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>Qui joue&#xa0;?</translation>
     </message>
     <message>
         <source>Who&apos;s watching?</source>

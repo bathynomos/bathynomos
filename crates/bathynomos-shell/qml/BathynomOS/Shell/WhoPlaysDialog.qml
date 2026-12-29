@@ -29,7 +29,7 @@ DialogTemplate {
         width: parent.width
         metrics: root.metrics
         //: Before an app opens, such as one for films.
-        title: root.shell.titleIsApp(root.shell.dialogTarget) ? qsTr("Who's watching?") : qsTr("Who's playing?")
+        title: root.shell.titleIsApp(root.shell.dialogTarget) ? qsTr("Who's watching?") : Strings.whoPlays
         subtitle: root.shell.dialogTarget >= 0 ? root.shell.titleName(root.shell.dialogTarget) : ""
 
         GamePicture {

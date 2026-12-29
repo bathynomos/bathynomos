@@ -61,6 +61,7 @@ use crate::sheet;
 use crate::storage::{self, DriveReport};
 use crate::updates::{self, Failure, Update};
 
+mod at_start;
 mod earlier_saves;
 mod elsewhere;
 mod home_saves;
@@ -189,6 +190,11 @@ impl Console {
     fn with_profiles(len: usize, profiles: usize) -> Result<Self, InvalidGameId> {
         let shell = Shell::new(attended());
         Ok(Self::with(ready(shell, library(len)?, players(profiles))))
+    }
+
+    /// "Profile at start" is off: the console asks before each game.
+    fn asks_before_games(&mut self) {
+        self.shell.preferences.profile_at_start = false;
     }
 
     fn with(shell: Shell) -> Self {
@@ -11891,6 +11897,7 @@ fn a_change_of_profile_leaves_the_player_where_they_went_meanwhile() -> TestResu
 #[test]
 fn a_change_of_profile_under_who_plays_leaves_the_focus_on_its_game() -> TestResult {
     let mut console = Console::with_a_game_suspended()?;
+    console.asks_before_games();
     console.open_profiles();
     console.choose_after(1);
     console.confirm();
@@ -11966,12 +11973,14 @@ fn a_game_that_ends_closes_the_dialog_to_switch_profiles_without_acting() -> Tes
 #[test]
 fn a_game_asks_who_plays_with_several_profiles_only() -> TestResult {
     let mut console = Console::new(3)?;
+    console.asks_before_games();
     assert_eq!(
         console.press(Action::Accept),
         [Effect::StartGame { game: 0 }]
     );
 
     let mut console = Console::with_profiles(3, 3)?;
+    console.asks_before_games();
     console.press(Action::Right);
     assert_eq!(console.press(Action::Accept), []);
     assert_eq!(*console.screen(), home());
@@ -12001,6 +12010,7 @@ fn a_game_asks_who_plays_with_several_profiles_only() -> TestResult {
 #[test]
 fn a_game_starts_once_the_profile_that_plays_it_is_stored() -> TestResult {
     let mut console = Console::with_profiles(3, 2)?;
+    console.asks_before_games();
     console.press(Action::Accept);
     assert_eq!(console.choose_after(1), [make_current(1)]);
     assert!(is_launching(0)(console.screen()));
@@ -12032,6 +12042,7 @@ fn a_game_starts_once_the_profile_that_plays_it_is_stored() -> TestResult {
 #[test]
 fn a_launch_cancelled_before_its_profile_is_stored_starts_nothing() -> TestResult {
     let mut console = Console::with_profiles(3, 2)?;
+    console.asks_before_games();
     console.press(Action::Right);
     console.press(Action::Accept);
     console.choose_after(1);
@@ -12048,6 +12059,7 @@ fn a_launch_cancelled_before_its_profile_is_stored_starts_nothing() -> TestResul
 #[test]
 fn who_plays_comes_before_the_switch_of_games_and_waits_for_its_answer() -> TestResult {
     let mut console = Console::with_a_game_suspended()?;
+    console.asks_before_games();
     console.press(Action::Right);
     console.settle();
     console.press(Action::Accept);
@@ -12083,6 +12095,7 @@ fn who_plays_comes_before_the_switch_of_games_and_waits_for_its_answer() -> Test
 #[test]
 fn the_options_ask_who_plays_and_back_leads_to_them() -> TestResult {
     let mut console = Console::with_profiles(20, 2)?;
+    console.asks_before_games();
     console.press(Action::Option);
     assert_eq!(console.press(Action::Accept), []);
     let panel = Screen::home(Some(panel(0)));
@@ -12108,6 +12121,7 @@ fn the_options_ask_who_plays_and_back_leads_to_them() -> TestResult {
 #[test]
 fn a_failed_stop_closes_who_plays_about_that_game() -> TestResult {
     let mut console = Console::with_a_game_suspended()?;
+    console.asks_before_games();
     console.press(Action::Option);
     console.focus_option(GameOption::Close);
     console.press(Action::Accept);
@@ -12128,6 +12142,7 @@ fn a_failed_stop_closes_who_plays_about_that_game() -> TestResult {
 #[test]
 fn the_options_ask_who_plays_before_the_switch_of_games() -> TestResult {
     let mut console = Console::with_a_game_suspended()?;
+    console.asks_before_games();
     console.press(Action::Right);
     console.press(Action::Option);
     console.settle();
@@ -12182,6 +12197,7 @@ fn a_change_of_profile_under_the_options_leaves_the_focus_on_their_game() -> Tes
 #[test]
 fn who_plays_opens_on_the_profile_that_waits() -> TestResult {
     let mut console = Console::with_a_game_suspended()?;
+    console.asks_before_games();
     console.open_profiles();
     console.choose_after(1);
     console.confirm();
@@ -12213,6 +12229,7 @@ fn resuming_a_game_never_asks_who_plays() -> TestResult {
 #[test]
 fn a_game_that_ends_under_who_plays_leaves_it_and_closes_the_switch() -> TestResult {
     let mut console = Console::with_a_game_suspended()?;
+    console.asks_before_games();
     console.press(Action::Right);
     console.settle();
     console.press(Action::Accept);
@@ -12242,6 +12259,7 @@ fn closing_the_game_from_the_menu_closes_who_plays() -> TestResult {
 #[test]
 fn a_change_of_profile_that_fails_gives_its_launch_up() -> TestResult {
     let mut console = Console::with_profiles(3, 2)?;
+    console.asks_before_games();
     console.press(Action::Right);
     console.press(Action::Accept);
     console.choose_after(1);
@@ -12644,6 +12662,7 @@ fn a_profile_removed_goes_at_once_and_its_neighbour_takes_the_focus() -> TestRes
 #[test]
 fn the_oldest_profile_left_plays_after_the_current_one_is_removed() -> TestResult {
     let mut console = Console::with_profiles(3, 3)?;
+    console.asks_before_games();
     console.open_profiles();
     console.open_page_after(0);
     console.remove();
@@ -12726,6 +12745,7 @@ fn a_game_imported_after_a_change_has_the_history_of_the_new_profile() -> TestRe
 #[test]
 fn the_menu_opens_over_profiles_and_who_plays_and_home_leaves_them() -> TestResult {
     let mut console = Console::with_profiles(3, 2)?;
+    console.asks_before_games();
     console.press(Action::Accept);
     console.press(Action::Right);
     console.press(Action::Quick);
@@ -14119,6 +14139,7 @@ fn text_entry_closes_with_the_screen_that_asked() -> TestResult {
 fn profiles_and_who_plays_left_alone_dim_then_ask_for_sleep() -> TestResult {
     for who_plays in [false, true] {
         let mut console = left_alone()?;
+        console.asks_before_games();
         console.profiles(ProfileReport::Added(profile(1)));
         if who_plays {
             console.press(Action::Accept);
@@ -14180,6 +14201,7 @@ fn no_idle_timer_runs_while_a_change_of_profile_waits() -> TestResult {
 #[test]
 fn a_change_of_profile_that_waits_through_a_sleep_acts_after_the_wake() -> TestResult {
     let mut console = left_alone()?;
+    console.asks_before_games();
     console.suspend(1, UNIT);
     console.profiles(ProfileReport::Added(profile(1)));
     console.open_profiles();
@@ -19694,6 +19716,7 @@ fn the_first_tap_on_what_closes_a_game_only_focuses_it() -> TestResult {
 #[test]
 fn a_finger_can_change_its_mind_in_who_is_playing() -> TestResult {
     let mut console = Console::with_profiles(3, 3)?;
+    console.asks_before_games();
     console.input(Input::TouchScreen(true));
     let game = console.recent()[1];
     assert_eq!(console.tap(List::RecentRow, 1), []);
@@ -21858,6 +21881,7 @@ fn a_finger_answers_a_critical_battery_over_an_app_used_by_touch() -> TestResult
 #[test]
 fn a_finger_chooses_who_uses_an_app_used_by_touch() -> TestResult {
     let mut console = with_a_touch_app(2)?;
+    console.asks_before_games();
     tap_the_app(&mut console);
     assert!(console.shell.who_plays().is_some());
     console.tap(List::WhoPlays, 0);

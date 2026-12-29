@@ -26,7 +26,7 @@
    | Power actions (sleep, restart, power off) | The power menu (Sleep, Restart, Power off, and Home when the power key opened it over [an app used by touch](lifecycle.md#power-menu)), opened from Home's power button, from quick access, which also has Sleep, and by holding the power key, whose short press sleeps; dialogs that ask for one in context (critical battery, installer, end of an update or reset) keep their own buttons |
    | Layout of an open two-screen game | Quick access (Layout) |
    | Favourite, the current profile's | [Page of the game](content.md#game-page) |
-   | Profiles: the current one, name, picture, adding, removing | [Profiles](content.md#profiles), opened from Home's profile button. Starting a game as another player also makes that profile the current one ([Who's playing?](#whos-playing)) |
+   | Profiles: the current one, name, picture, adding, removing | [Profiles](content.md#profiles), opened from Home's profile button. The console asks for it as it starts ([Who plays from now on](#who-plays-from-now-on)), or before each game ([Who's playing?](#whos-playing)) |
    | Sort | Sort and filter panel |
 
 7. **The controller is enough.** Every journey, from first boot to factory reset, completes with a controller alone: no step needs a keyboard, a mouse, a touch screen or another device, and no journey asks for text before the on-screen keyboard exists (Profiles, keyboard and touch), a Wi-Fi password included; it serves the controller as well as touch. A keyboard, where one is connected, is an alternative for the same actions and never the only way. A program that BathynomOS starts outside its own interface, such as a game or a third-party client, is launched only once its controller path is known. Touch opens a game or an app from home ([Touch](interaction.md#touch)), beside the controller and never in its place. Four exceptions, all outside the interface, are the whole list; other documents refer to it:
@@ -46,7 +46,8 @@ Interface strings quoted here are the English source text; translations live wit
 | Home, library | All games, as a grid, past 12 games | `Home { view: Library }` |
 | Page of a game | One game: its facts, and what can be done with it | T11 Item |
 | Profiles, and a profile's page | Choose the player whose home shows; add, edit and delete profiles | T2 Grid, T3 List (Profiles, keyboard and touch) |
-| Who's playing? | The player of the game about to start, with two profiles or more | T6 Dialog over the current screen (Profiles, keyboard and touch) |
+| Who plays from now on | The player whose home shows, as the console starts or wakes, with two profiles or more | T2 Grid |
+| Who's playing? | The player of the game about to start, with two profiles or more, where the console does not ask as it starts | T6 Dialog over the current screen (Profiles, keyboard and touch) |
 | Confirm | Destructive or exclusive choice | dialog over the current screen |
 | Launching | From A on a tile to the game's first frame; its cover at the centre, home black behind it | `Launching { game }` |
 | Playing | The game, nothing else | `Playing` |
@@ -89,7 +90,7 @@ A grid of every game, under the status bar, which shows "Library" and the number
 
 ### Start a game
 
-1. A on a tile that is not the suspended game, or Play on [its page](content.md#game-page). With two profiles or more, ["Who's playing?"](#whos-playing) opens first. Then, if a game is suspended, the confirm dialog opens (see [Switch games](#switch-games)).
+1. A on a tile that is not the suspended game, or Play on [its page](content.md#game-page). ["Who's playing?"](#whos-playing) opens first where the console asks before each game. Then, if a game is suspended, the confirm dialog opens (see [Switch games](#switch-games)).
 2. `Launching`: the game's cover leaves its tile for the centre of the screen, and home, or the library, goes black behind it ([Motion](design-system.md#motion)). A launch from a layer (Play on the page of the game, a profile in "Who's playing?", "Close and play" in the switch dialog) closes the layers first; from the page, the cover leaves from there. The screen underneath stays as it was, for the way back; on home the row shows no suspended game and no "Paused" badge, because a suspended game is closed before another launches ([Switch games](#switch-games)). The game unit starts at the same time, and nothing waits for the cover. With reduced motion, the cover fades in at the centre.
 3. When the game maps its first toplevel (`game_mapped`), the shell sends `show_game`; the compositor cross-fades the screen to the game, and the cover, which grows as it fades, opens on it. Some consoles show one plain colour, often white, until their game draws: each screen is black instead, for one second at most, so that the game does not start with a flash. This does not reach the games whose engine draws on the graphics card. The stack is cleared to Home at that moment (Playing), so Home shows the game first when the player returns. The row keeps its order until then: the game takes the first place, focused, once it hides home, never during the cross-fade.
 4. Before the spinner shows, B does nothing, so a quick launch is never cancelled by a stray press. If 1 s passes without a mapped game, a [Spinner](design-system.md#components) appears on the cover, and B cancels: the game is stopped and the cover goes back to its tile, focused on the screen that launched it. A hold of HOME, or `quick`, opens quick access over that screen, before the spinner or after, and the launch continues; if the menu is still open when the game maps, the game starts under it and the menu stays open over Playing, gaining its game entries with focus unchanged. While the spinner shows, the only hint is B Cancel. After 30 s, "Taking longer than usual" shows under the cover; nothing ends the launch by itself.
@@ -101,9 +102,21 @@ A grid of every game, under the status bar, which shows "Library" and the number
 
 Target: under 1 s from A to the game's first frame on a supported device, so the spinner is the exception.
 
+### Who plays from now on
+
+Milestone: Themes. Home, its order and its [theme](content.md#display) are those of the current profile, so a console with two profiles or more asks who plays before it shows them ([ADR 0105](../adr/0105-who-plays-as-the-console-starts.md)). "Profile at start" in [Settings > System](content.md#system) turns it off.
+
+- **When.** The console starts, instead of Home; it wakes with no game open, whatever was on screen; a shutdown is given up. It does not ask when the shell alone starts again, when the kernel refused the sleep, or with one profile. With a game open, in front or suspended, a wake leads back to where the player was.
+- **Screen.** T2 Grid of one row, status bar title "Who's playing?" with Home's right group. The [ProfileTile](design-system.md#components)s of every profile in the order of [Profiles](content.md#profiles), larger, the current one focused; none is marked, and there is no "Add a profile". Left and right move, stopping at the ends. Hint: A Choose.
+- **Theme.** The screen takes the colours of the focused profile's theme, and the picture behind it: moving to another profile cross-fades to theirs in `durationBase`.
+- **A** makes the focused profile the current one and shows Home, its first slot focused. When the library cannot store the change, the question stays, with the notice of [Profiles](content.md#profiles).
+- **B and HOME** have nowhere to lead: B plays the boundary feedback, HOME does nothing. A hold of HOME, or `quick`, opens quick access as everywhere.
+- **Touch.** A tap on a profile chooses it ([Touch](interaction.md#touch)).
+- Games then start as the current profile without asking. Changing player is done in [Profiles](content.md#profiles).
+
 ### Who's playing?
 
-Milestone: Profiles, keyboard and touch. Playing a game that is not suspended asks who plays when the console has two profiles or more; with one profile it never asks, and Resume never does, since an open game always belongs to the current profile.
+Milestone: Profiles, keyboard and touch. With "Profile at start" off, playing a game that is not suspended asks who plays when the console has two profiles or more; with one profile it never asks, and Resume never does, since an open game always belongs to the current profile.
 
 - **Dialog.** A T6 Dialog over the screen, or over the [page of the game](content.md#game-page) when Play there opened it: the game's art, title "Who's playing?", the game's title as its subtitle, then the [ProfileTile](design-system.md#components)s of every profile in one row, in the order of [Profiles](content.md#profiles), the current one focused and marked, or the one chosen while a [change of profile](content.md#profiles) waits. No buttons and no "Add a profile". Left and right move, stopping at the ends. Hints: B Cancel, A Choose.
 - **A** starts the game as the focused profile ([Start a game](#start-a-game)): that profile becomes the current one, then the game starts with its saves. With another game suspended, A opens the [switch dialog](#switch-games) over this one instead, and nothing changes before "Close and play", which closes both layers. While a game's unit has not ended, the launch waits for it, and the profile changes only then ([Profiles](content.md#profiles)). Cancel or B there comes back here, the chosen profile focused.
@@ -220,10 +233,14 @@ This table is the target of the state machine in `bathynomos-shell`, which imple
 
 | From | Event | To | Effects |
 |---|---|---|---|
-| Home Recent | A on a game, nothing suspended, one profile | Launching | start game |
-| Home Recent | A on a game that is not suspended, two profiles or more | Who's playing, the current profile focused, or the one chosen while a change of profile waits | |
+| Boot | first screen ready, two profiles or more | Who plays from now on, the current profile focused | |
+| Asleep | wake, no game open, two profiles or more | Who plays from now on, the stack cleared | |
+| Who plays from now on | A on the current profile | Home Recent, its first slot focused | |
+| Who plays from now on | A on another profile | the same, until the change of profile takes effect, then Home Recent | make the profile current |
+| Home Recent | A on a game, nothing suspended, one profile, or a console that asks as it starts | Launching | start game |
+| Home Recent | A on a game that is not suspended, two profiles or more, "Profile at start" off | Who's playing, the current profile focused, or the one chosen while a change of profile waits | |
 | Home Recent | A on the suspended game | Playing | `show_game`; on `foreground`: thaw, `Resume()` |
-| Home Recent | A on another game, one suspended, one profile | Confirm (switch) | |
+| Home Recent | A on another game, one suspended, one profile, or a console that asks as it starts | Confirm (switch) | |
 | Home Recent | A on the profile button | Profiles, the current profile focused | |
 | Home Recent | A on the Library tile (past 12 games) | Home Library | |
 | Home Recent | A on Add | Add ([content.md](content.md#add)) | |

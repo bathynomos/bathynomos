@@ -65,6 +65,8 @@ pub(super) struct Conditions {
     pub(super) kept_saves: bool,
     /// Whether this console carries saves for the others of the home.
     pub(super) carried_saves: bool,
+    /// Whether the console has several profiles.
+    pub(super) several_profiles: bool,
     /// Whether new games can go elsewhere than on the console.
     pub(super) places: bool,
     /// How many drives keep games.
@@ -148,6 +150,7 @@ impl Section {
                 SettingsRow::Wifi => conditions.wifi || conditions.wifi_lacks_files,
                 SettingsRow::MyDevices => conditions.home_devices,
                 SettingsRow::OtherNetwork => conditions.networks.is_some(),
+                SettingsRow::ProfileAtStart => conditions.several_profiles,
                 SettingsRow::LookForUpdates => conditions.wired || conditions.wifi,
                 SettingsRow::KeptSaves => conditions.kept_saves,
                 SettingsRow::CarriedSaves => conditions.carried_saves,
@@ -250,6 +253,8 @@ pub enum SettingsRow {
     TimeFormat,
     /// Shows where the charge of the battery can be limited.
     ChargeLimit,
+    /// Shows with several profiles.
+    ProfileAtStart,
     SystemUpdate,
     /// Shows with the hardware for a network.
     LookForUpdates,
@@ -318,7 +323,7 @@ pub enum Page {
 impl SettingsRow {
     /// But for the networks, the controllers, the devices, the headphones, the drives and the
     /// disks.
-    const ALL: [Self; 45] = [
+    const ALL: [Self; 46] = [
         Self::Theme,
         Self::InterfaceSize,
         Self::ReducedMotion,
@@ -358,6 +363,7 @@ impl SettingsRow {
         Self::DateAndTime,
         Self::TimeFormat,
         Self::ChargeLimit,
+        Self::ProfileAtStart,
         Self::SystemUpdate,
         Self::LookForUpdates,
         Self::About,
@@ -412,6 +418,7 @@ impl SettingsRow {
             | Self::DateAndTime
             | Self::TimeFormat => Section::Region,
             Self::ChargeLimit
+            | Self::ProfileAtStart
             | Self::SystemUpdate
             | Self::LookForUpdates
             | Self::About
@@ -446,6 +453,7 @@ impl SettingsRow {
             | Self::Wifi
             | Self::ChargeLimit
             | Self::ReducedMotion
+            | Self::ProfileAtStart
             | Self::LookForUpdates
             | Self::DeveloperMode => RowKind::Toggle,
             Self::Controller(_) | Self::Device(_) | Self::Headphones(_) => RowKind::Device,
@@ -516,6 +524,7 @@ impl Preferences {
                 self.turn_off_folded_keyboard = !self.turn_off_folded_keyboard;
             }
             SettingsRow::ReducedMotion => self.reduced_motion = !self.reduced_motion,
+            SettingsRow::ProfileAtStart => self.profile_at_start = !self.profile_at_start,
             SettingsRow::LookForUpdates => self.look_for_updates = !self.look_for_updates,
             SettingsRow::Theme
             | SettingsRow::Screen
@@ -973,6 +982,7 @@ mod tests {
         games: true,
         kept_saves: true,
         carried_saves: true,
+        several_profiles: true,
         places: true,
         drives: 0,
         disks: 0,
@@ -1002,6 +1012,7 @@ mod tests {
         games: false,
         kept_saves: false,
         carried_saves: false,
+        several_profiles: false,
         places: false,
         drives: 0,
         disks: 0,

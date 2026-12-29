@@ -47,7 +47,8 @@ pub fn capture_all(
     engines: &Path,
 ) -> Result<Vec<String>> {
     first_boot::complete(data)?;
-    fs::write(data.join("settings.toml"), LARGER).context("cannot write the settings")?;
+    let settings = format!("{LARGER}{}", fixture::ASKS_BEFORE_GAMES);
+    fs::write(data.join("settings.toml"), settings).context("cannot write the settings")?;
     session.localed.set_locale(ENGLISH)?;
     let mut plumber = FakeInputPlumber::start(session.bus)?;
     let Console {

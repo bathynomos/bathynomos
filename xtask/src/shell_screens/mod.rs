@@ -39,6 +39,7 @@
 //! namespaces and run a PipeWire server with a default sink, whose volume the
 //! captures change, then restore.
 
+mod at_start;
 mod devices;
 mod engine;
 mod first_boot;
@@ -361,6 +362,9 @@ pub fn run(args: &Args) -> Result<()> {
             interruptions::capture_all(session, &plumber, data, catalog, engine.manifests())
         },
     )?;
+    at_each_size("at-start", PLAYED_LIBRARY, &|session, data, catalog| {
+        at_start::capture_all(session, &plumber, data, catalog, engine.manifests())
+    })?;
     at_each_size("recovery", recovery::GAMES, &|session, data, catalog| {
         first_boot::complete(data)?;
         recovery::capture_all(session, &plumber, data, catalog, engine.manifests())

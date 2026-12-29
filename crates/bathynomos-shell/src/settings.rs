@@ -231,6 +231,9 @@ pub struct Preferences {
     pub turn_off_folded_keyboard: bool,
     /// Whether the interface fades where it would move.
     pub reduced_motion: bool,
+    /// Whether the console asks who plays as it starts or wakes, and not before
+    /// each game.
+    pub profile_at_start: bool,
     /// Whether the console looks for updates online by itself.
     pub look_for_updates: bool,
     /// Whether the engines that the player brings are in use.
@@ -274,6 +277,7 @@ impl Default for Preferences {
             vibration: true,
             turn_off_folded_keyboard: true,
             reduced_motion: false,
+            profile_at_start: true,
             look_for_updates: true,
             developer_mode: false,
             hour_cycle: None,
@@ -303,6 +307,7 @@ struct Stored {
     vibration: bool,
     turn_off_folded_keyboard: bool,
     reduced_motion: bool,
+    profile_at_start: bool,
     look_for_updates: bool,
     developer_mode: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -419,6 +424,7 @@ impl Settings {
             turn_off_folded_keyboard: reader
                 .take("turn-off-folded-keyboard", default.turn_off_folded_keyboard),
             reduced_motion: reader.take("reduced-motion", default.reduced_motion),
+            profile_at_start: reader.take("profile-at-start", default.profile_at_start),
             look_for_updates: reader.take("look-for-updates", default.look_for_updates),
             developer_mode: reader.take("developer-mode", default.developer_mode),
             hour_cycle: reader.take("time-format", default.hour_cycle),
@@ -468,6 +474,7 @@ impl Settings {
             vibration,
             turn_off_folded_keyboard,
             reduced_motion,
+            profile_at_start,
             look_for_updates,
             developer_mode,
             hour_cycle,
@@ -491,6 +498,7 @@ impl Settings {
             vibration,
             turn_off_folded_keyboard,
             reduced_motion,
+            profile_at_start,
             look_for_updates,
             developer_mode,
             time_format: hour_cycle,
@@ -700,6 +708,7 @@ mod tests {
             vibration: false,
             turn_off_folded_keyboard: false,
             reduced_motion: true,
+            profile_at_start: false,
             look_for_updates: false,
             developer_mode: true,
             hour_cycle: Some(HourCycle::Twelve),
@@ -783,6 +792,7 @@ interface-sounds = false
 vibration = false
 turn-off-folded-keyboard = false
 reduced-motion = true
+profile-at-start = false
 look-for-updates = false
 keyboard = "azerty"
 library-sort = "play-time"
@@ -848,6 +858,7 @@ layout = "stacked"
                 vibration: false,
                 turn_off_folded_keyboard: false,
                 reduced_motion: true,
+                profile_at_start: false,
                 look_for_updates: false,
                 developer_mode: false,
                 hour_cycle: None,

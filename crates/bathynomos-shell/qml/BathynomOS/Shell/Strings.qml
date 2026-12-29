@@ -25,6 +25,7 @@ QtObject {
     readonly property string defaultName: qsTr("Profile %1")
     //: The panel, and the button that opens it, for the order and the filters of the library.
     readonly property string sortAndFilter: qsTr("Sort and filter")
+    readonly property string whoPlays: qsTr("Who's playing?")
     readonly property string noneMatches: qsTr("No games match these filters.")
     //: The games of all the consoles of the player, that this one does not have.
     readonly property string allMyGames: qsTr("All my games")

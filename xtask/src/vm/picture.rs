@@ -17,7 +17,7 @@ use super::output::{Output, PanelOrientation, expected_primary, lit_by_shell};
 use super::scenario::{
     CONSOLES, DRIVE_VIDEO_PICTURE, FIRST_DISC_PICTURE, GAME_PICTURE, HOME_IMPORTED_PICTURE,
     PANEL_ALONE_PICTURE, PICTURE_LINES, SECOND_DISC_PICTURE, SERVER_VIDEO_PICTURE, SWAPPED_PICTURE,
-    Scenario, THEMED_HOMES,
+    Scenario, THEMED_HOMES, WHO_PLAYS_AT_START,
 };
 
 /// Percentage of the pixels from which one colour makes a picture flat. The commonest
@@ -118,7 +118,7 @@ pub enum Content {
     Screen,
     /// The same, with the test cover on a tile of home.
     Cover,
-    /// Home over the picture of a theme, which hides the background.
+    /// A screen over the picture of a theme, which hides the background.
     Themed,
     /// The test game, upright. The upper screen of the two-screen one is like it.
     Game,
@@ -196,7 +196,9 @@ impl Content {
             }
         } else if scenario == Scenario::Import && name == Some(HOME_IMPORTED_PICTURE) {
             Self::Cover
-        } else if name.is_some_and(|name| THEMED_HOMES.as_flattened().contains(&name)) {
+        } else if name.is_some_and(|name| {
+            name == WHO_PLAYS_AT_START || THEMED_HOMES.as_flattened().contains(&name)
+        }) {
             Self::Themed
         } else {
             Self::Screen
@@ -406,7 +408,7 @@ impl Picture {
                 self.flat_colour().is_none()
                     && self.share(WHOLE, WHOLE, |pixel| !differ(pixel, BG_BASE))
                         < SCREEN_GROUND_SHARE,
-                "it does not show home over the picture of a theme",
+                "it does not show the picture of a theme",
             ),
             Content::White => (
                 self.flat_colour().is_some_and(|flat| !differ(flat, WHITE)),

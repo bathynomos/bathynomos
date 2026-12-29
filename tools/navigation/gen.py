@@ -31,6 +31,7 @@ SECTIONS = ["Display", "Sound", "Controllers", "Network", "Games", "Storage", "L
             "System"]
 PENDING = "request-pending"
 WHO = "Who's playing"
+WHO_AT_START = "Who's playing (start)"
 
 
 @dataclass
@@ -239,7 +240,8 @@ BOOT = [
            event="power on or restart",
            back_reason="Nothing acts on the boot scene; presses are not queued.",
            home_reason="Nothing acts on the boot scene.",
-           actions=[event("first-screen-ready", ROOT),
+           actions=[event("first-screen-ready", ROOT, when="not asks-at-start"),
+                    event("first-screen-ready", WHO_AT_START, when="asks-at-start"),
                     event("first-boot-incomplete", "first-incomplete-step:First boot",
                           effect="no record: Language; after a USB install, whose installer wrote step 1's record "
                                  "with its language: Controller"),
@@ -304,7 +306,8 @@ BOOT = [
            back_reason="No effect once the sequence has started.",
            home_reason="Nothing acts on the boot scene.",
            actions=[event("restart", START),
-                    event("shutdown-cancelled", ROOT, when="not first-boot", clears_stack=True,
+                    event("shutdown-cancelled", WHO_AT_START, when="not first-boot, asks-at-start", clears_stack=True),
+                    event("shutdown-cancelled", ROOT, when="not first-boot, not asks-at-start", clears_stack=True,
                           effect="logind gave up; a game not stopped yet is suspended"),
                     event("shutdown-cancelled", when="first-boot",
                           effect="logind gave up; the step of the first boot shows again")]),
@@ -343,14 +346,14 @@ REMOVABLE = "not game-suspended, not game-closing, not game-drive-away"
 
 
 def play(on, hint, **kw):
-    """Play on a game that is not the suspended one: with two profiles or more it asks who plays first, and that
+    """Play on a game that is not the suspended one: when the console does not ask as it starts, it asks who plays first, with two profiles or more, and that
     dialog leads on as Play does here with one. `kw` is what starting the launch adds."""
     here = "game-runs, not game-drive-away, "
     return [accept(on, hint, when="game-runs, not game-suspended, game-drive-away",
                    effect="notice Connect the drive <name> to play this game"),
-            accept(on, hint, "Launching", when=here + NO_GAME_SUSPENDED + ", not several-profiles", **kw),
-            accept(on, hint, "Confirm (switch)", when=here + OTHER_GAME_SUSPENDED + ", not several-profiles"),
-            accept(on, hint, WHO, when=here + "not game-suspended, several-profiles")]
+            accept(on, hint, "Launching", when=here + NO_GAME_SUSPENDED + ", not asks-before-games", **kw),
+            accept(on, hint, "Confirm (switch)", when=here + OTHER_GAME_SUSPENDED + ", not asks-before-games"),
+            accept(on, hint, WHO, when=here + "not game-suspended, asks-before-games")]
 
 
 PLAY_ACTIONS = [
@@ -574,7 +577,9 @@ HOME = [
            phase="sleep", event="prepare-for-sleep",
            back_reason="Any input wakes the console and is swallowed.",
            home_reason="Any input wakes the console and is swallowed.",
-           actions=[event("wake", "pop", effect="show what the sleep left, focus as it was; a game in front goes on")]),
+           actions=[event("wake", WHO_AT_START, when="asks-at-start", clears_stack=True),
+                    event("wake", "pop", when="not asks-at-start",
+                          effect="show what the sleep left, focus as it was; a game in front goes on")]),
     screen("Idle", "none", "lifecycle.md#idle", "none", "none", back="none", home="none", menu="none",
            phase=SETUP, event="idle", ended_by_events=True,
            back_reason="Any input restores the screen and is swallowed.",
@@ -623,6 +628,15 @@ PROFILES = [
                     accept("row:choice", "Choose", "Confirm (switch profile)", when="game-open, not profile-current"),
                     accept("tile:Add a profile", "Open", "Add a profile", when="not profiles-full"),
                     press("Y", "Edit", "Profile page", on="row:choice"),
+                    event("profile-changed", ROOT, clears_stack=True,
+                          effect="the profile chosen is the current one")]),
+    screen(WHO_AT_START, "T2", "experience.md#who-plays-from-now-on", "current-value", "stable-id", back="none", home="none",
+           back_reason="Nobody plays yet, so there is no home to go back to. Boundary feedback plays.",
+           home_reason="Nobody plays yet, so there is no home to go to.",
+           actions=[accept("row:choice", "Choose", ROOT, when="profile-current", clears_stack=True,
+                           effect="a change of profile that waits is dropped"),
+                    accept("row:choice", "Choose", when="not profile-current",
+                           effect="the focused profile becomes the current one"),
                     event("profile-changed", ROOT, clears_stack=True,
                           effect="the profile chosen is the current one")]),
     dialog("Confirm (switch profile)", "content.md#profiles",

@@ -3488,6 +3488,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>本体の更新</translation>
     </message>
     <message>
+        <source>Profile at start</source>
+        <extracomment>A switch: the console asks who plays as it starts.</extracomment>
+        <translation>起動時に選ぶ</translation>
+    </message>
+    <message>
         <source>Look for updates</source>
         <translation>更新の確認</translation>
     </message>
@@ -3635,6 +3640,10 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>オンラインまたはUSBメモリーから更新します。</translation>
     </message>
     <message>
+        <source>Asks who&apos;s playing when the console starts or wakes, instead of before each game.</source>
+        <translation>ゲームを始めるたびにではなく、本体の起動時やスリープからの復帰時に、だれがプレイするかを確認します。</translation>
+    </message>
+    <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>カタログも含めてオンラインを確認し、更新があると通知します。選ぶまで何もダウンロードされません。</translation>
     </message>
@@ -3654,6 +3663,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Battery</source>
         <translation>バッテリー</translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <extracomment>The header of what concerns the players of the console.</extracomment>
+        <translation>プロフィール</translation>
     </message>
     <message>
         <source>Software</source>
@@ -5196,6 +5210,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>設定で別のエンジンを削除してから、やり直してください。</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>誰がプレイしますか？</translation>
+    </message>
+    <message>
         <source>From %1. Not checked by BathynomOS.</source>
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
         <translation>提供元：%1。BathynomOSの確認を受けていません。</translation>
@@ -6200,10 +6218,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Who&apos;s watching?</source>
         <extracomment>Before an app opens, such as one for films.</extracomment>
         <translation>誰が視聴しますか？</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>誰がプレイしますか？</translation>
     </message>
 </context>
 <context>

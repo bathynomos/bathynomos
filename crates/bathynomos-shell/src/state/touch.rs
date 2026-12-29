@@ -114,6 +114,7 @@ impl Shell {
         self.touch.screen
             && match self.screen {
                 Screen::Home { options: None, .. } => self.home.sorting.is_none(),
+                Screen::Profiles { .. } => self.asks_at_start(),
                 Screen::Launching(_) => true,
                 Screen::Playing => self.touch_app_in_front(),
                 Screen::QuickAccess { .. } => self.power_menu.is_some() && self.over_touch(),
@@ -145,7 +146,8 @@ impl Shell {
                     over: MenuOver::Home { .. } | MenuOver::Launching(_),
                     ..
                 }
-        ) || self.touch_app_in_front()
+        ) || self.asks_at_start()
+            || self.touch_app_in_front()
     }
 
     pub(super) fn touch_screen_changed(&mut self, present: bool) {
@@ -339,6 +341,9 @@ impl Shell {
                     .power_menu
                     .as_mut()
                     .is_some_and(|menu| put(row, &mut menu.focus));
+        }
+        if self.screen == (Screen::Profiles { dialog: None }) {
+            return list == List::WhoPlays && self.focus_at_start(index);
         }
         let Screen::Home { options, dialog } = &mut self.screen else {
             return false;

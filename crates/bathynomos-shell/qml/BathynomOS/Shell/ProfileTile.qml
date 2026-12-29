@@ -16,6 +16,9 @@ Item {
     property alias focused: disc.focused
     property alias marked: disc.marked
     property alias surface: disc.surface
+    property alias textStyle: label.textStyle
+    // Whether the picture of a theme is behind it.
+    property bool overPicture: false
     property bool spinner: false
     property bool touched: false
 
@@ -64,7 +67,7 @@ Item {
         width: parent.width
         metrics: root.metrics
         textStyle: UiText.Label
-        color: root.focused ? Tokens.textPrimary : Tokens.textSecondary
+        color: root.focused || root.overPicture ? Tokens.textPrimary : Tokens.textSecondary
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         maximumLineCount: 2

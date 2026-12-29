@@ -3488,6 +3488,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>시스템 업데이트</translation>
     </message>
     <message>
+        <source>Profile at start</source>
+        <extracomment>A switch: the console asks who plays as it starts.</extracomment>
+        <translation>시작할 때 프로필 선택</translation>
+    </message>
+    <message>
         <source>Look for updates</source>
         <translation>업데이트 알림</translation>
     </message>
@@ -3635,6 +3640,10 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>온라인이나 USB 드라이브로 업데이트해요.</translation>
     </message>
     <message>
+        <source>Asks who&apos;s playing when the console starts or wakes, instead of before each game.</source>
+        <translation>게임을 시작할 때마다 묻는 대신, 본체가 켜지거나 절전 모드에서 깨어날 때 누가 플레이하는지 물어봐요.</translation>
+    </message>
+    <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>카탈로그를 포함해 온라인에서 확인하고, 업데이트가 있으면 알려 줘요. 직접 선택하기 전에는 다운로드하지 않아요.</translation>
     </message>
@@ -3654,6 +3663,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Battery</source>
         <translation>배터리</translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <extracomment>The header of what concerns the players of the console.</extracomment>
+        <translation>프로필</translation>
     </message>
     <message>
         <source>Software</source>
@@ -5196,6 +5210,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>설정에서 다른 엔진을 삭제한 뒤 다시 시도하세요.</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>누가 플레이하나요?</translation>
+    </message>
+    <message>
         <source>From %1. Not checked by BathynomOS.</source>
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
         <translation>출처: %1. BathynomOS가 검사하지 않았어요.</translation>
@@ -6200,10 +6218,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Who&apos;s watching?</source>
         <extracomment>Before an app opens, such as one for films.</extracomment>
         <translation>누가 시청하나요?</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>누가 플레이하나요?</translation>
     </message>
 </context>
 <context>

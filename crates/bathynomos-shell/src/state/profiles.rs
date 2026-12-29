@@ -29,6 +29,8 @@ pub enum ProfilesPlace {
     /// On the row of profiles.
     #[default]
     Profiles,
+    /// On the same row, as the console starts or wakes: who plays from now on.
+    Start,
     /// On the page of the profile focused there.
     Page,
     /// On the pictures, to change that profile's.
@@ -162,7 +164,7 @@ impl Profiles {
         self.listed().position(|profile| profile.id == id)
     }
 
-    fn several(&self) -> bool {
+    pub(super) fn several(&self) -> bool {
         self.listed().count() > 1
     }
 
@@ -185,7 +187,7 @@ impl Profiles {
 
     /// Whether the row of profiles ends with "Add a profile".
     pub fn add_tile(&self) -> bool {
-        self.listed().count() < MAX_PROFILES
+        self.place != ProfilesPlace::Start && self.listed().count() < MAX_PROFILES
     }
 
     /// The tiles of the row of profiles.
@@ -207,12 +209,13 @@ impl Profiles {
 
     /// The theme of the current profile, by its place in [`themes::THEMES`].
     pub fn theme(&self) -> usize {
-        let current = self.current();
-        let chosen = self
-            .theming
-            .filter(|&(profile, _)| Some(profile) == current);
+        self.theme_of(self.current())
+    }
+
+    fn theme_of(&self, id: Option<ProfileId>) -> usize {
+        let chosen = self.theming.filter(|&(profile, _)| Some(profile) == id);
         let stored = || {
-            let profile = self.listed().find(|profile| Some(profile.id) == current);
+            let profile = self.listed().find(|profile| Some(profile.id) == id);
             profile.map_or("", |profile| &profile.theme)
         };
         themes::position(chosen.map_or_else(stored, |(_, theme)| theme))
@@ -388,7 +391,7 @@ impl Profiles {
     fn move_focus(&mut self, direction: Direction, rows: &[ProfileRow]) -> bool {
         let sideways = matches!(direction, Direction::Left | Direction::Right);
         match self.place {
-            ProfilesPlace::Profiles if sideways => {
+            ProfilesPlace::Profiles | ProfilesPlace::Start if sideways => {
                 let tiles = self.tiles();
                 let focused = tiles.get(self.focus()).copied();
                 step_in(&tiles, focused, direction)
@@ -398,7 +401,7 @@ impl Profiles {
             ProfilesPlace::Page if !sideways => step_in(rows, Some(self.row), direction)
                 .inspect(|&row| self.row = row)
                 .is_some(),
-            ProfilesPlace::Profiles | ProfilesPlace::Page => false,
+            ProfilesPlace::Profiles | ProfilesPlace::Start | ProfilesPlace::Page => false,
             ProfilesPlace::Picture | ProfilesPlace::New => step_in_grid(
                 self.picture,
                 self.pictures().len(),
@@ -458,17 +461,62 @@ impl Shell {
         Some((who.game, self.profiles.position(who.profile)?))
     }
 
+    /// Whether the console waits for who plays from now on, under quick access
+    /// or not.
+    pub(super) fn asks_at_start(&self) -> bool {
+        self.profiles.place == ProfilesPlace::Start && self.profiles_open()
+    }
+
+    /// The theme that shows: that of the focused profile while the console asks
+    /// who plays from now on.
+    pub fn theme(&self) -> usize {
+        if self.asks_at_start() {
+            self.profiles
+                .theme_of(self.profiles.focused().map(|profile| profile.id))
+        } else {
+            self.profiles.theme()
+        }
+    }
+
+    /// Asks who plays from now on in place of home, as the console starts or
+    /// wakes; not with one profile, nor over a game that may still be open.
+    pub(super) fn ask_at_start(&mut self) -> Vec<Effect> {
+        let at_home = matches!(
+            self.screen,
+            Screen::Home { .. }
+                | Screen::Settings { .. }
+                | Screen::Add { .. }
+                | Screen::Import { .. }
+                | Screen::Profiles { .. }
+        );
+        if !at_home
+            || !self.preferences.profile_at_start
+            || !self.profiles.several()
+            || self.session.is_some()
+            || self.recovered.is_some()
+        {
+            return Vec::new();
+        }
+        let effects = self.answer_text(None);
+        self.enter_home();
+        self.profiles.place = ProfilesPlace::Start;
+        self.profiles.tile = self.profiles.next().map_or(Tile::Add, Tile::Profile);
+        self.screen = Screen::Profiles { dialog: None };
+        effects
+    }
+
     pub(super) fn open_profiles(&mut self) {
         self.profiles.open();
         self.screen = Screen::Profiles { dialog: None };
     }
 
-    /// Asks who plays `game` before it starts; false with one profile.
+    /// Asks who plays `game` before it starts; false with one profile, or when
+    /// the console asks as it starts.
     pub(super) fn ask_who_plays(&mut self, game: usize) -> bool {
         self.who_plays = self
             .profiles
             .next()
-            .filter(|_| self.profiles.several())
+            .filter(|_| self.profiles.several() && !self.preferences.profile_at_start)
             .map(|profile| WhoPlays { game, profile });
         self.who_plays.is_some()
     }
@@ -489,16 +537,18 @@ impl Shell {
             });
         }
         match self.profiles.place {
-            ProfilesPlace::Profiles => match self.profiles.focused().map(|profile| profile.id) {
-                Some(profile) if Some(profile) == self.profiles.current() => {
-                    Some(ProfilesAccept::Keep { profile })
+            ProfilesPlace::Profiles | ProfilesPlace::Start => {
+                match self.profiles.focused().map(|profile| profile.id) {
+                    Some(profile) if Some(profile) == self.profiles.current() => {
+                        Some(ProfilesAccept::Keep { profile })
+                    }
+                    Some(profile) => Some(ProfilesAccept::Choose {
+                        profile,
+                        open: self.open_game(),
+                    }),
+                    None => Some(ProfilesAccept::Add),
                 }
-                Some(profile) => Some(ProfilesAccept::Choose {
-                    profile,
-                    open: self.open_game(),
-                }),
-                None => Some(ProfilesAccept::Add),
-            },
+            }
             ProfilesPlace::Page => Some(ProfilesAccept::Row(self.profile_row())),
             ProfilesPlace::Picture | ProfilesPlace::New => self
                 .profiles
@@ -516,6 +566,17 @@ impl Shell {
             return false;
         };
         who.profile = profile;
+        true
+    }
+
+    /// Focuses the profile at `index` as the console asks who plays from now
+    /// on; false for none.
+    pub(super) fn focus_at_start(&mut self, index: usize) -> bool {
+        let profile = self.profiles.ids().get(index).copied();
+        let Some(profile) = profile.filter(|_| self.asks_at_start()) else {
+            return false;
+        };
+        self.profiles.tile = Tile::Profile(profile);
         true
     }
 
@@ -549,6 +610,7 @@ impl Shell {
     pub(super) fn act_profiles(&mut self, action: Act, repeat: bool) -> Vec<Effect> {
         match (action, self.profiles.place) {
             (Act::Accept, _) => return self.accept_profiles(),
+            (Act::Back, ProfilesPlace::Start) => return self.boundary(None, repeat),
             (Act::Back, ProfilesPlace::Profiles) => self.screen = Screen::HOME,
             (Act::Back, ProfilesPlace::Page | ProfilesPlace::New) => {
                 self.profiles.place = ProfilesPlace::Profiles;
@@ -613,6 +675,7 @@ impl Shell {
         match accept {
             ProfilesAccept::Keep { profile } => {
                 self.profiles.choose(profile, self.now_ms);
+                self.profiles.place = ProfilesPlace::Profiles;
                 self.enter_home();
             }
             // The game a previous shell left may still be adopted.
@@ -860,6 +923,7 @@ impl Shell {
             self.home.focus_first();
         }
         if self.profiles_open() {
+            self.profiles.place = ProfilesPlace::Profiles;
             self.home.show_recent(0);
             self.screen = match self.screen {
                 Screen::QuickAccess { .. } => Screen::QuickAccess {

@@ -3488,6 +3488,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>系统更新</translation>
     </message>
     <message>
+        <source>Profile at start</source>
+        <extracomment>A switch: the console asks who plays as it starts.</extracomment>
+        <translation>启动时选择用户</translation>
+    </message>
+    <message>
         <source>Look for updates</source>
         <translation>自动检查更新</translation>
     </message>
@@ -3635,6 +3640,10 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>在线或通过U盘更新。</translation>
     </message>
     <message>
+        <source>Asks who&apos;s playing when the console starts or wakes, instead of before each game.</source>
+        <translation>在主机启动或唤醒时询问谁来玩，而不是在每个游戏开始前询问。</translation>
+    </message>
+    <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>在线检查（包括你的目录），有更新时通知你。在你选择下载前不会下载任何内容。</translation>
     </message>
@@ -3654,6 +3663,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Battery</source>
         <translation>电池</translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <extracomment>The header of what concerns the players of the console.</extracomment>
+        <translation>用户</translation>
     </message>
     <message>
         <source>Software</source>
@@ -5196,6 +5210,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>请在设置中移除另一个引擎，然后重试。</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>谁来玩？</translation>
+    </message>
+    <message>
         <source>From %1. Not checked by BathynomOS.</source>
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
         <translation>来自%1。未经BathynomOS检查。</translation>
@@ -6200,10 +6218,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Who&apos;s watching?</source>
         <extracomment>Before an app opens, such as one for films.</extracomment>
         <translation>谁来观看？</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>谁来玩？</translation>
     </message>
 </context>
 <context>

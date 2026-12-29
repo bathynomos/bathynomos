@@ -2523,6 +2523,7 @@ impl Shell {
             games: !self.storage_games().is_empty(),
             kept_saves: !self.kept_saves().is_empty(),
             carried_saves: self.carried_saves() > 0,
+            several_profiles: self.profiles.several(),
             places: self.has_places(),
             drives: self.games_drives().len(),
             disks: self.preparable_disks().len(),
@@ -3999,7 +4000,7 @@ impl Shell {
             Input::LookedAtBattery => self.looked_at_battery(),
             Input::StayedAwake => {
                 self.request_failed(Asked::Power(PowerRequest::Sleep));
-                self.woke()
+                self.light_up()
             }
             Input::SleepAvailable(available) => {
                 self.sleep_available = available;
@@ -4548,7 +4549,11 @@ impl Shell {
         self.no_controller.start(self.now_ms);
         self.release_all();
         self.enter_first_screen();
-        let mut effects = Vec::new();
+        let mut effects = if self.powered_on {
+            self.ask_at_start()
+        } else {
+            Vec::new()
+        };
         if self.foreground == Some(None) {
             effects.push(Effect::Milestone(Milestone::HomeShown));
         }
@@ -5520,7 +5525,10 @@ impl Shell {
         match self.first_screen {
             FirstScreen::Loading => self.screen = Screen::Starting,
             FirstScreen::Ready => effects.extend(self.show_first_screen()),
-            FirstScreen::Shown => self.enter_first_screen(),
+            FirstScreen::Shown => {
+                self.enter_first_screen();
+                effects.extend(self.ask_at_start());
+            }
         }
         effects
     }
@@ -5543,6 +5551,16 @@ impl Shell {
     }
 
     fn woke(&mut self) -> Vec<Effect> {
+        if self.sleep != Sleep::Asleep {
+            return Vec::new();
+        }
+        let mut effects = self.light_up();
+        effects.extend(self.ask_at_start());
+        effects
+    }
+
+    /// The console goes on where the sleep, or what was to be one, found it.
+    fn light_up(&mut self) -> Vec<Effect> {
         if self.sleep != Sleep::Asleep {
             return Vec::new();
         }
@@ -5811,11 +5829,15 @@ impl Shell {
     }
 
     /// HOME goes home, its row first focused; every layer closes without
-    /// acting. The first boot and the installer have no home to go to. Over a
-    /// launch, it asks for the game to stay behind home, and only the layers
-    /// over the launch close.
+    /// acting. The first boot and the installer have no home to go to, nor has
+    /// the console before it knows who plays. Over a launch, it asks for the
+    /// game to stay behind home, and only the layers over the launch close.
     fn press_home(&mut self) -> Vec<Effect> {
-        if self.request_pending() || self.first_boot.is_some() || self.installer.is_some() {
+        if self.request_pending()
+            || self.first_boot.is_some()
+            || self.installer.is_some()
+            || self.asks_at_start()
+        {
             return Vec::new();
         }
         self.held = None;

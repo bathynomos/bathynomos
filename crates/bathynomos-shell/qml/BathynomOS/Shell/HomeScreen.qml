@@ -382,8 +382,8 @@ WindowContent {
             StatusBar {
                 metrics: metrics
                 shell: root.shell
-                showsTime: root.recentOpen
-                overPicture: root.recentOpen && recent.overPicture
+                showsTime: root.recentOpen || root.shell.profilesOpen && profiles.atStart
+                overPicture: root.recentOpen ? recent.overPicture : root.shell.profilesOpen && profiles.overPicture
 
                 ProfileButton {
                     visible: root.recentOpen

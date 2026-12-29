@@ -3488,6 +3488,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Sistem güncellemesi</translation>
     </message>
     <message>
+        <source>Profile at start</source>
+        <extracomment>A switch: the console asks who plays as it starts.</extracomment>
+        <translation>Açılışta profil</translation>
+    </message>
+    <message>
         <source>Look for updates</source>
         <translation>Güncelleme ara</translation>
     </message>
@@ -3635,6 +3640,10 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Çevrimiçi veya USB sürücüden güncelleyin.</translation>
     </message>
     <message>
+        <source>Asks who&apos;s playing when the console starts or wakes, instead of before each game.</source>
+        <translation>Kimin oynadığını her oyundan önce değil, konsol açıldığında veya uyandığında sorar.</translation>
+    </message>
+    <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Kataloglarınız dahil çevrimiçi arar ve güncelleme çıkınca haber verir. Siz seçmeden hiçbir şey indirilmez.</translation>
     </message>
@@ -3654,6 +3663,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Battery</source>
         <translation>Pil</translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <extracomment>The header of what concerns the players of the console.</extracomment>
+        <translation>Profiller</translation>
     </message>
     <message>
         <source>Software</source>
@@ -5196,6 +5210,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Diğer motoru Ayarlar’dan kaldırıp yeniden deneyin.</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>Kim oynuyor?</translation>
+    </message>
+    <message>
         <source>From %1. Not checked by BathynomOS.</source>
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
         <translation>Kaynak: %1. BathynomOS tarafından denetlenmedi.</translation>
@@ -6200,10 +6218,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Who&apos;s watching?</source>
         <extracomment>Before an app opens, such as one for films.</extracomment>
         <translation>Kim izliyor?</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>Kim oynuyor?</translation>
     </message>
 </context>
 <context>

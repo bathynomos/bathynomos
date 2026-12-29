@@ -215,6 +215,8 @@ const GAME_QUARTERS: [[u8; 3]; 4] = [
 /// `profileTile`, `profileTileGap`: a column of a profile, narrow enough for
 /// eight in the width available, and the gap between two.
 const PROFILE_TILE: f64 = 192.0;
+/// `largeProfileTile`, as the console asks who plays as it starts.
+const LARGE_PROFILE_TILE: f64 = 288.0;
 const PROFILE_TILE_GAP: f64 = 16.0;
 const PROFILES_IN_ROW: f64 = 8.0;
 /// `dialogArt`.
@@ -1449,6 +1451,15 @@ impl Home {
         failures
     }
 
+    /// The top of a row of profiles on a screen of its own, with room for names on two lines of
+    /// `line`.
+    fn profile_row_top(&self, tile: f64, line: f64) -> f64 {
+        let disc = tile - 2.0 * self.profile_ring_room(tile);
+        let height = disc + self.px(SPACE3) + 2.0 * self.line(line);
+        let bottom = self.height - self.px(DESCRIPTION_BOTTOM);
+        (self.px(CONTENT_TOP) + bottom - height) / 2.0
+    }
+
     /// Profiles, of `profiles` and "Add a profile", focus on `focused`: one
     /// row, centred between the status bar and the hints.
     pub fn check_profiles(&self, frame: &Frame, profiles: usize, focused: usize) -> Vec<String> {
@@ -1456,12 +1467,29 @@ impl Home {
         let tile = self.profile_tile(self.width - 2.0 * self.px(MARGIN_X));
         let gap = self.profile_gap();
         let row = tiles as f64 * (tile + gap) - gap;
-        let disc = tile - 2.0 * self.profile_ring_room(tile);
-        let height = disc + self.px(SPACE3) + 2.0 * self.line(LABEL_LINE);
-        let bottom = self.height - self.px(DESCRIPTION_BOTTOM);
-        let top = (self.px(CONTENT_TOP) + bottom - height) / 2.0;
+        let top = self.profile_row_top(tile, LABEL_LINE);
         let left = (self.width - row) / 2.0;
         self.check_profile_row(frame, (left, top), tile, tiles, focused, BG_BASE)
+    }
+
+    /// "Who's playing?" as the console starts, of `profiles`, focus on `focused`: one row of
+    /// larger tiles, centred between the status bar and the hints.
+    pub fn check_who_plays_at_start(
+        &self,
+        frame: &Frame,
+        profiles: usize,
+        focused: usize,
+    ) -> Vec<String> {
+        let gap = self.profile_gap();
+        let available = self.width - 2.0 * self.px(MARGIN_X);
+        let shared = ((available + gap) / profiles as f64 - gap).floor();
+        let tile = self.px(LARGE_PROFILE_TILE).round().min(shared);
+        let row = profiles as f64 * (tile + gap) - gap;
+        let place = (
+            (self.width - row) / 2.0,
+            self.profile_row_top(tile, BODY_LINE),
+        );
+        self.check_profile_row(frame, place, tile, profiles, focused, BG_BASE)
     }
 
     /// "Who's playing?", of `profiles`, focus on `focused`: a card as wide as

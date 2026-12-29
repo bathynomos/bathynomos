@@ -3518,6 +3518,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Aktualizace systému</translation>
     </message>
     <message>
+        <source>Profile at start</source>
+        <extracomment>A switch: the console asks who plays as it starts.</extracomment>
+        <translation>Profil při spuštění</translation>
+    </message>
+    <message>
         <source>Look for updates</source>
         <translation>Hledat aktualizace</translation>
     </message>
@@ -3665,6 +3670,10 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Aktualizujte online nebo z USB disku.</translation>
     </message>
     <message>
+        <source>Asks who&apos;s playing when the console starts or wakes, instead of before each game.</source>
+        <translation>Zeptá se, kdo bude hrát, když se konzole spustí nebo probudí, místo před každou hrou.</translation>
+    </message>
+    <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Hledá online i ve vašich katalozích a upozorní na aktualizaci. Bez vašeho souhlasu se nic nestáhne.</translation>
     </message>
@@ -3684,6 +3693,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Battery</source>
         <translation>Baterie</translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <extracomment>The header of what concerns the players of the console.</extracomment>
+        <translation>Profily</translation>
     </message>
     <message>
         <source>Software</source>
@@ -5262,6 +5276,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Odeberte druhý engine v Nastavení a zkuste to znovu.</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>Kdo bude hrát?</translation>
+    </message>
+    <message>
         <source>From %1. Not checked by BathynomOS.</source>
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
         <translation>Z adresy %1. BathynomOS nekontroluje.</translation>
@@ -6280,10 +6298,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Who&apos;s watching?</source>
         <extracomment>Before an app opens, such as one for films.</extracomment>
         <translation>Kdo se bude dívat?</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>Kdo bude hrát?</translation>
     </message>
 </context>
 <context>

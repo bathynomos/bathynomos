@@ -232,6 +232,7 @@ B does nothing in these places, and no hint shows for it. Each is listed here on
 | Where | Reason |
 |---|---|
 | `Home Recent` | The recent row is the root of the stack: there is nothing to go back to, and boundary feedback plays. The system row and the profile button are not exceptions: there B moves focus to the recent row, with the hint "Back" ([Within a screen](#within-a-screen)) |
+| `Who's playing (start)` | Nobody plays yet, so there is no home to go back to; boundary feedback plays |
 | `First boot: Language`, `Installer: Language` | The first step of the flow: no previous step exists. Every later step has B, even where boot starts the flow on it ([Navigation stack](#navigation-stack)) |
 | `Launching` (before the spinner) | A stray press must not cancel a quick launch, which takes under a second. After the spinner shows, B cancels |
 | `Quick access`, `Power menu`, `Battery critical`, `Factory reset (confirm)`, `Failure (confirm)`, `Installer: No drive`, `Installer: Failed`, `Update (ready)`, while a request is pending | A request cannot be withdrawn, so the node waits for the answer (it has a `request` action, [Power requests](#system-events)). `Failure` and `Installer: Done` send one too, and B does nothing there anyway |
@@ -251,6 +252,7 @@ B does nothing in these places, and no hint shows for it. Each is listed here on
 | Where | HOME |
 |---|---|
 | `Launching`, `Launching (spinner)` | Asks for the game to stay behind Home once it maps (`home = "launch"`, [HOME](#home)) |
+| `Who's playing (start)` | Nothing, under quick access or not: Home belongs to a player, and nobody plays yet |
 | `Idle` | Nothing: any input wakes the screen and is swallowed |
 | `No-controller state` | Nothing: no input device exists to press HOME |
 | `Quick access`, `Power menu`, `Battery critical`, `Factory reset (confirm)`, `Update (ready)`, while a request is pending | Nothing: HOME waits with B for logind's answer (the node has a `request` action, [Power requests](#system-events)) |
@@ -475,6 +477,8 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `tab-sorted` | The library shows a tab that the player can sort and filter ([Library](experience.md#library)) |
 | `more-than-row` | The console holds more games than the recent row shows ([Home](experience.md#home)) |
 | `several-profiles` | The console has two profiles or more |
+| `asks-at-start` | The console has two profiles or more, "Profile at start" is on and no game's unit is left ([Who plays from now on](experience.md#who-plays-from-now-on)) |
+| `asks-before-games` | The console has two profiles or more, and "Profile at start" is off |
 | `profiles-full` | The console has eight profiles or more, so none can be added |
 | `profile-current` | The profile of the focused tile is the current one |
 | `profile-in-game` | The profile of the page is the current one, and a game is starting, open or closing |

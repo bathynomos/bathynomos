@@ -24,7 +24,7 @@ Shared rules:
 | Suspended (paused) | Resume `play` | Close `x` · Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Updates `plus` · Send `paper-plane-tilt` |
 | Not running | Play `play` | Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Updates `plus` · Send `paper-plane-tilt` · Move `hard-drive` · Remove `trash` |
 
-- **Resume** and **Play** do what A does on the tile ([experience.md](experience.md#journeys)). With two profiles or more, Play first asks ["Who's playing?"](experience.md#whos-playing), and B there returns to the page with Play focused; Resume never asks. While another game is suspended, Play then opens the switch dialog.
+- **Resume** and **Play** do what A does on the tile ([experience.md](experience.md#journeys)). Where the console asks before each game, Play first opens ["Who's playing?"](experience.md#whos-playing), and B there returns to the page with Play focused; Resume never asks. While another game is suspended, Play then opens the switch dialog.
 - **Close** opens the close dialog of [experience.md](experience.md#close-a-game) over the page; Cancel returns to the page.
 - **Favourite** is a toggle: A switches it (hint "Add to favourites" or "Remove from favourites"), its icon becomes `check` while the game is one, and the page stays. It is [hidden](navigation.md#within-a-screen) while the console holds 12 games and apps or fewer, since the Favourites tab cannot show then, and for an app. Stored in the library database, for the current profile.
 - **Buttons** opens [Buttons of a game](#buttons-of-a-game); B there returns to the page with the button focused. It is hidden for a game whose engine places no buttons.
@@ -635,6 +635,8 @@ Each page in this section returns to its row with B. A list page (language, phys
 |---|---|---|---|---|
 | *Battery* (section) | Shows with the row under it | | | |
 | Charge limit | Toggle, off; shows where UPower says that a battery of the console has a charge limit | "Stops charging at <n> %, so that the battery stays in good condition for longer.", or "Stops charging before the battery is full, so that it stays in good condition for longer." when only the battery knows the level, or two batteries have different ones | Developer mode and polish | UPower, which keeps it |
+| *Profiles* (section) | Shows with the row under it | | | |
+| Profile at start | Toggle, on; shows with two profiles or more | "Asks who's playing when the console starts or wakes, instead of before each game." ([Who plays from now on](experience.md#who-plays-from-now-on)) | Themes | shell |
 | *Software* (section) | | | | |
 | System update `caret-right` | Opens [the stage of the update](lifecycle.md#update), on the step it is at | "Update online or from a USB drive." | Installable and updatable, then Network and wireless | systemd-sysupdate |
 | Look for updates | Toggle, on a console with the hardware for a network | On. "Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to." | Network and wireless | shell ([lifecycle.md](lifecycle.md#update)) |

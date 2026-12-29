@@ -3518,6 +3518,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Aktualizacja systemu</translation>
     </message>
     <message>
+        <source>Profile at start</source>
+        <extracomment>A switch: the console asks who plays as it starts.</extracomment>
+        <translation>Profil na starcie</translation>
+    </message>
+    <message>
         <source>Look for updates</source>
         <translation>Szukaj aktualizacji</translation>
     </message>
@@ -3665,6 +3670,10 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Zaktualizuj przez sieć lub z pamięci USB.</translation>
     </message>
     <message>
+        <source>Asks who&apos;s playing when the console starts or wakes, instead of before each game.</source>
+        <translation>Pyta, kto gra, gdy konsola się uruchamia lub wybudza, zamiast przed każdą grą.</translation>
+    </message>
+    <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Szuka w sieci, także w twoich katalogach, i powiadamia o aktualizacji. Nic nie zostanie pobrane bez twojej zgody.</translation>
     </message>
@@ -3684,6 +3693,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Battery</source>
         <translation>Bateria</translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <extracomment>The header of what concerns the players of the console.</extracomment>
+        <translation>Profile</translation>
     </message>
     <message>
         <source>Software</source>
@@ -5262,6 +5276,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Usuń drugi silnik w Ustawieniach i spróbuj ponownie.</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>Kto gra?</translation>
+    </message>
+    <message>
         <source>From %1. Not checked by BathynomOS.</source>
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
         <translation>Z adresu %1. Niesprawdzone przez BathynomOS.</translation>
@@ -6280,10 +6298,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Who&apos;s watching?</source>
         <extracomment>Before an app opens, such as one for films.</extracomment>
         <translation>Kto ogląda?</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>Kto gra?</translation>
     </message>
 </context>
 <context>

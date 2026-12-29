@@ -3518,6 +3518,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Оновлення системи</translation>
     </message>
     <message>
+        <source>Profile at start</source>
+        <extracomment>A switch: the console asks who plays as it starts.</extracomment>
+        <translation>Профіль на старті</translation>
+    </message>
+    <message>
         <source>Look for updates</source>
         <translation>Шукати оновлення</translation>
     </message>
@@ -3665,6 +3670,10 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Оновлення через мережу або з USB-диска.</translation>
     </message>
     <message>
+        <source>Asks who&apos;s playing when the console starts or wakes, instead of before each game.</source>
+        <translation>Запитує, хто грає, коли консоль вмикається або виходить із режиму сну, а не перед кожною грою.</translation>
+    </message>
+    <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Шукає в мережі, зокрема у ваших каталогах, і сповіщає про оновлення. Нічого не завантажується без вашої згоди.</translation>
     </message>
@@ -3684,6 +3693,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Battery</source>
         <translation>Акумулятор</translation>
+    </message>
+    <message>
+        <source>Profiles</source>
+        <extracomment>The header of what concerns the players of the console.</extracomment>
+        <translation>Профілі</translation>
     </message>
     <message>
         <source>Software</source>
@@ -5262,6 +5276,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Видаліть інший рушій у Налаштуваннях і спробуйте ще раз.</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>Хто грає?</translation>
+    </message>
+    <message>
         <source>From %1. Not checked by BathynomOS.</source>
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
         <translation>З адреси %1. Не перевірено BathynomOS.</translation>
@@ -6280,10 +6298,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Who&apos;s watching?</source>
         <extracomment>Before an app opens, such as one for films.</extracomment>
         <translation>Хто дивиться?</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>Хто грає?</translation>
     </message>
 </context>
 <context>
