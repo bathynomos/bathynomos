@@ -312,7 +312,7 @@ impl Machine {
     }
 
     /// Checks that the core `played`, which draws `rom` at `size` on its console, goes down from
-    /// each level of its engine manifest to the one below in play, at its next picture.
+    /// each level of its engine manifest to the one below in play, within two pictures.
     pub fn check_levels_go_down<'a>(
         played: impl Into<Played<'a>>,
         file_name: &str,
@@ -340,11 +340,11 @@ impl Machine {
             let scale: u32 = scale.parse()?;
             let option = option.parse().map_err(anyhow::Error::msg)?;
             machine.core.change_option(option);
-            // The picture under way may still be at the level above, and a slow machine may
-            // give none in some frames.
-            machine.run(1)?;
-            machine.frame = None;
-            machine.run_until_drawn()?;
+            // The first picture may have been under way at the level above.
+            for _ in 0..2 {
+                machine.frame = None;
+                machine.run_until_drawn()?;
+            }
             let drawn = machine.frame.context("the core drew nothing")?.size;
             ensure!(
                 drawn == (size.0 * scale, size.1 * scale),
