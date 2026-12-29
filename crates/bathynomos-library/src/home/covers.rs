@@ -23,6 +23,7 @@ use zune_core::options::DecoderOptions;
 use zune_jpeg::JpegDecoder;
 
 use super::choices::create_durably;
+use super::games::ElsewhereVersion;
 use crate::cover::{ArtFormat, COVER_LIMIT, SIDE_LIMIT};
 use crate::library::{Library, Result, lock};
 use crate::saves::entries;
@@ -52,6 +53,15 @@ impl Library {
             },
         };
         Ok(path.is_file().then_some(path))
+    }
+
+    /// The best cover that was received of a version.
+    pub fn cover_elsewhere(&self, version: &ElsewhereVersion) -> Option<PathBuf> {
+        let small = version.cover.map(|digest| self.small_cover(&digest));
+        [Some(self.full_cover(&version.key)), small]
+            .into_iter()
+            .flatten()
+            .find(|path| path.is_file())
     }
 
     /// The games of `device` whose small cover is not here yet.

@@ -158,7 +158,7 @@ fn a_launch_asks_which_of_all_the_saves_to_continue() -> TestResult {
     assert_eq!(console.shell.saves_to_choose(), saves(3));
     let question = dialog(&console).ok_or("no question")?;
     assert_eq!(question.confirm.buttons().len(), 3);
-    assert_eq!(question.focus, DialogButton::Save(0));
+    assert_eq!(question.focus, DialogButton::Row(0));
     console.settle();
     console.presses(Action::Down, 3);
     let id = console.shell.library().get(0).ok_or("no game")?.id;

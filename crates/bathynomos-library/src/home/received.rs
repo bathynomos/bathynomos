@@ -3,8 +3,8 @@
 //! the library that a drive could not have brought.
 //!
 //! The id of a game is worked out again from its files. That of a game which an installer
-//! wrote cannot be: it is the digest of the installer, which is not here. It is taken as the
-//! player asked for it.
+//! wrote cannot be: it is the digest of the installer, which is not here. Nor can that of one
+//! whose files a newer version took the place of. They are taken as the player asked for them.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -21,16 +21,18 @@ use tracing::{info, warn};
 use super::games::GameRecord;
 use super::incoming::Incoming;
 use super::kept::lay_out;
+use crate::additions::{Added, AddedTitle, remember_additions};
 use crate::chd::DiscReader;
 use crate::cover::{ArtFormat, COVER_LIMIT};
 use crate::discs;
 use crate::files::{self, DriveFolder, Folder as _};
 use crate::format;
 use crate::import::{COPY_STAGING, STORAGE_RESERVE, Staging};
+use crate::installers;
 use crate::interrupt::Interrupt;
 use crate::library::{CONTENT_DIR, Installed, Library, Result, SETUP_DIR, lock};
 use crate::title;
-use crate::titles::Holds;
+use crate::titles::{self, Holds};
 use crate::tree;
 use crate::whole::{read_whole, write_new};
 use crate::windows;
@@ -66,7 +68,12 @@ impl Library {
         if !self.wanted_games()?.contains(&key) {
             return Ok(Reception::Refused);
         }
-        let may_give = self.may_give_games(from)?;
+        let accepted = self.sender_of(&key)?;
+        if accepted.is_some_and(|(sender, size)| sender == *from && offer.contents.size() > size) {
+            warn!(%from, game = %key.game, "refusing a game larger than the player was told");
+            return Ok(Reception::Refused);
+        }
+        let may_give = self.may_give(from, &key)?;
         let system = offer.listed.system.parse::<SystemId>().ok();
         let is_good = may_give
             && offer.contents.digest() == key.version
@@ -78,24 +85,30 @@ impl Library {
             warn!(%from, game = %key.game, "refusing a game");
             return Ok(Reception::Refused);
         }
-        let item = Item::Game(key);
-        let here = self.incoming(&item)?;
-        let held = here.map_or(Ok(0), |incoming| incoming.held())?;
-        let size = offer.contents.size().saturating_sub(held);
-        let needed = size
-            .saturating_add(self.games_coming_beside(&item)?)
-            .saturating_add(STORAGE_RESERVE);
-        if !self.has_free(needed)? {
+        if !self.has_room_for_game(&key, offer.contents.size())? {
             return Ok(Reception::NoRoom);
         }
         let reception = self.begin_receiving(from, Offer::Game(offer), 0, |_| None)?;
         Ok(reception.unwrap_or(Reception::NoRoom))
     }
 
+    /// Whether what is still to come of a game of `size` bytes fits beside the other games on
+    /// their way.
+    pub fn has_room_for_game(&self, key: &GameKey, size: u64) -> Result<bool> {
+        let item = Item::Game(key.clone());
+        let here = self.incoming(&item)?;
+        let held = here.map_or(Ok(0), |incoming| incoming.held())?;
+        let needed = size
+            .saturating_sub(held)
+            .saturating_add(self.games_coming_beside(&item)?)
+            .saturating_add(STORAGE_RESERVE);
+        self.has_free(needed)
+    }
+
     /// Whether a game that a device sends without being asked is taken: only once the player
     /// said so here, which [`Library::want_game`] notes.
     pub(super) fn takes_game(&self, from: &PublicKey, key: &GameKey) -> Result<bool> {
-        Ok(self.may_give_games(from)?
+        Ok(self.may_give(from, key)?
             && self.wanted_games()?.contains(key)
             && !self.is_in_library(&key.game)?)
     }
@@ -138,8 +151,15 @@ impl Library {
             File::open(game)?.set_modified(added)?;
         }
         let cover = self.lay_cover(key, staging.path())?;
-        staging.sync_all()?;
         let title = title::sanitize(&offer.listed.title);
+        let size = offer.contents.size();
+        let mut state = record.state.clone();
+        if let Some(state) = &mut state {
+            state.size = size;
+            self.keep_own_additions(&key.game, state)?;
+            state.write(staging.path())?;
+        }
+        staging.sync_all()?;
         let game = Installed {
             id: key.game,
             system,
@@ -148,7 +168,7 @@ impl Library {
             entry: record.entry.as_deref(),
             is_setup: record.is_setup,
             cover,
-            size: offer.contents.size(),
+            size,
             added,
             disc_files: &identified.disc_files,
             program: None,
@@ -157,6 +177,9 @@ impl Library {
         // A drive can have brought it meanwhile.
         if !self.is_in_library(&key.game)? {
             let game = self.put_in_place(&game, None, &root, staging, None)?;
+            if let Some(state) = &state {
+                remember_additions(&self.db(), &game.id, state)?;
+            }
             self.remember_received(&game, &offer.contents)?;
             info!(game = %game.id, "a game arrived from another device");
         }
@@ -193,14 +216,23 @@ impl Library {
         };
         if system == SystemId::Pc {
             let files = directory.join(directory_of(record));
-            let is_program = windows::has_window(&files.join(entry))?.is_some();
+            let is_program = if record.is_setup {
+                installers::is_started_by(&files, entry)?
+            } else {
+                windows::has_window(&files.join(entry))?.is_some()
+            };
+            let origin = record
+                .state
+                .as_ref()
+                .and_then(|state| state.origin.as_ref());
+            let id = origin.map_or(Some(key.game), |origin| origin.parse().ok());
             let is_said = record.is_setup
                 || windows::files_of(&files, entry, &Interrupt::new())
                     .ok()
                     .flatten()
                     .is_some_and(|found| {
                         let data = digests_of(contents);
-                        found.len() == data.len() && GameId::of_files(data) == key.game
+                        found.len() == data.len() && Some(GameId::of_files(data)) == id
                     });
             return Ok((is_program && is_said).then_some(Identified {
                 extension: Cow::Borrowed(windows::PROGRAM_EXTENSION),
@@ -212,11 +244,44 @@ impl Library {
             return Ok(None);
         };
         let digests = by_path(contents);
-        let all: HashSet<_> = files.iter().map(|file| file.path.as_str()).collect();
+        let titles = record.state.iter().flat_map(|state| &state.additions);
+        let titles: Vec<_> = titles
+            .filter_map(|added| Some((added, added.title.as_ref()?)))
+            .collect();
+        if !titles.is_empty() {
+            let number = titles::number_of(system, &content.join(entry))
+                .ok()
+                .flatten();
+            let is_for_it = |(added, there): &(&Added, &AddedTitle)| {
+                let digest = digests.get(there.file.as_str());
+                digest.is_some_and(|digest| digest.to_string() == added.digest)
+                    && titles::read(system, &content.join(&there.file)).is_ok_and(|title| {
+                        title.file == there.file
+                            && title.kind == there.kind
+                            && number == Some(title.game)
+                    })
+            };
+            if !titles.iter().all(is_for_it) {
+                return Ok(None);
+            }
+        }
+        let titles = titles.iter().map(|(_, title)| title.file.as_str());
+        // A game of one file is in a directory once something was added to it.
+        let is_one = files.is_empty() && record.state.is_some();
+        let of_game = files.iter().map(|file| file.path.as_str());
+        let all: HashSet<_> = of_game
+            .chain(is_one.then_some(entry.as_str()))
+            .chain(titles)
+            .collect();
         if all != digests.keys().copied().collect() {
             return Ok(None);
         }
-        let data: Vec<_> = data_of(&files, &digests).into_values().collect();
+        let data: Vec<_> = if is_one {
+            let whole = digests.get(entry.as_str());
+            whole.map(|digest| *digest.as_bytes()).into_iter().collect()
+        } else {
+            data_of(&files, &digests).into_values().collect()
+        };
         let is_said = if extension == discs::LIST_EXTENSION {
             // The engine reads the list as the import wrote it.
             let list = files.first().and_then(|list| match &list.found.at {
@@ -339,8 +404,7 @@ fn directory_of(record: &GameRecord) -> &'static str {
 }
 
 /// Whether a game can go from one device to another, by what is said of it: a file, or a
-/// directory of files that go together, and nothing else beside them. What an update adds
-/// to a game has a description of its own, which this version does not know.
+/// directory of files that go together, and nothing else beside them.
 pub(super) fn is_acceptable(system: SystemId, contents: &Contents, record: &GameRecord) -> bool {
     let is_there = |path: &str| {
         contents
@@ -353,7 +417,11 @@ pub(super) fn is_acceptable(system: SystemId, contents: &Contents, record: &Game
     }
     let Some(entry) = &record.entry else {
         let name = format!("game.{}", record.extension);
-        return !record.is_setup && count == 1 && is_there(&name) && are_whole(contents);
+        return !record.is_setup
+            && record.state.is_none()
+            && count == 1
+            && is_there(&name)
+            && are_whole(contents);
     };
     let top = directory_of(record);
     let is_below = |path: &str| {
@@ -380,6 +448,7 @@ pub(super) fn is_acceptable(system: SystemId, contents: &Contents, record: &Game
         .filter(|(_, entry)| matches!(entry, Entry::File { .. }))
         .map(|(path, _)| path);
     (!record.is_setup || system == SystemId::Pc)
+        && (record.state.iter()).all(|state| state.is_sound(system, entry))
         && is_there(&format!("{top}/{entry}"))
         && contents.entries().all(|(path, entry)| {
             is_below(path) && path.matches('/').count() <= MAX_DEPTH && is_plain(path, entry)

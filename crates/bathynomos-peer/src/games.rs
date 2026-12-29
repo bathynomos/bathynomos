@@ -11,7 +11,7 @@ use tokio::sync::{Semaphore, watch};
 use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, timeout_at};
 
-use crate::hub::{Hub, lock, raised};
+use crate::hub::{Hub, Role, lock, raised};
 use crate::key::PublicKey;
 use crate::node::{Event, Part, TransferFailure, TransferState};
 use crate::session::Session;
@@ -48,8 +48,8 @@ struct State {
 
 struct Job {
     game: GameKey,
-    /// The one device that it comes from: a friend's, which offered it.
-    only: Option<PublicKey>,
+    /// The console that sent it, which may be that of a friend.
+    sender: Mutex<Option<PublicKey>>,
     is_stopped: AtomicBool,
     /// Whether the transfer under way is to end now, because the game is no longer wanted or
     /// all games wait.
@@ -85,17 +85,20 @@ impl Jobs {
         }
     }
 
-    /// Brings `game`, from the device `only` if there is one, unless it is already being
-    /// brought.
-    pub(crate) fn fetch(&self, hub: &Arc<Hub>, game: GameKey, only: Option<PublicKey>) {
+    /// Brings `game`, unless it is already being brought. The last `sender` may give it too.
+    pub(crate) fn fetch(&self, hub: &Arc<Hub>, game: GameKey, sender: Option<PublicKey>) {
         let job = {
             let mut state = lock(&self.state);
-            if state.jobs.contains_key(&game) {
+            if let Some(job) = state.jobs.get(&game) {
+                if sender.is_some() {
+                    *lock(&job.sender) = sender;
+                }
+                self.moved();
                 return;
             }
             let job = Arc::new(Job {
                 game: game.clone(),
-                only,
+                sender: Mutex::new(sender),
                 is_stopped: AtomicBool::new(false),
                 halt: watch::Sender::new(state.are_held),
             });
@@ -295,11 +298,12 @@ struct Sources {
 /// Asks every device that is connected whether it has the game.
 async fn sources(hub: &Arc<Hub>, job: &Job, item: &Item) -> Sources {
     let mut asked = JoinSet::new();
+    let sender = *lock(&job.sender);
     for session in hub.sessions() {
-        let may_have_it = match job.only {
-            Some(only) => session.peer.key == only && session.is_met(),
-            // Its saves come first.
-            None => session.peer.role.is_keeper() && session.is_settled(),
+        // The saves of a device of the home come first.
+        let may_have_it = match session.peer.role {
+            Role::Friend => sender == Some(session.peer.key) && session.is_met(),
+            role => role.is_keeper() && session.is_settled(),
         };
         if may_have_it {
             let item = item.clone();
@@ -324,13 +328,9 @@ async fn sources(hub: &Arc<Hub>, job: &Job, item: &Item) -> Sources {
             Ok((_, Err(_))) | Err(_) => {}
         }
     }
-    let is_gone = match job.only {
-        Some(only) => without.contains(&only),
-        None => {
-            let listed = listed_by(hub, &job.game).await;
-            !listed.is_empty() && listed.is_subset(&without)
-        }
-    };
+    let mut givers = listed_by(hub, &job.game).await;
+    givers.extend(sender);
+    let is_gone = !givers.is_empty() && givers.is_subset(&without);
     Sources { sessions, is_gone }
 }
 

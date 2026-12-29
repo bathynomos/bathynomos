@@ -1,6 +1,6 @@
 [package]
 name = "bathynomos-id"
-description = "The ids of games and profiles, and the names of files, that everything of BathynomOS agrees on."
+description = "The ids of games, systems and profiles, and the names of files, that everything of BathynomOS agrees on."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

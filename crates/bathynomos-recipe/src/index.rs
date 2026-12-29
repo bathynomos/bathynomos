@@ -102,7 +102,7 @@ impl Index {
         need(text.len() as u64 <= INDEX_LIMIT, || {
             format!("{INDEX} is over {INDEX_LIMIT} bytes")
         })?;
-        let (_, table) = table(INDEX, FORMAT, text)?;
+        let table = table(INDEX, FORMAT, text)?;
         let raw = RawIndex::deserialize(table)
             .map_err(|error| RecipeError::Syntax(INDEX, error.to_string()))?;
         unique(

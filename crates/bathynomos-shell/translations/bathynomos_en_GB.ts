@@ -198,6 +198,22 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>Started on %1, %Ln hours ago</source>
+        <extracomment>%1 is the name of the console where a game was played last.</extracomment>
+        <translation>
+            <numerusform>Started on %1, %Ln hour ago</numerusform>
+            <numerusform>Started on %1, %Ln hours ago</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Started on %1, %Ln days ago</source>
+        <extracomment>%1 is the name of the console where a game was played last.</extracomment>
+        <translation>
+            <numerusform>Started on %1, %Ln day ago</numerusform>
+            <numerusform>Started on %1, %Ln days ago</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%Ln to install</source>
         <extracomment>Games and apps on a USB drive that the console can install.</extracomment>
         <translation>
