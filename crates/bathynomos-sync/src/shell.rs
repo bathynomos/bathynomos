@@ -296,7 +296,9 @@ impl Link {
                     false
                 }
             };
-            if let Err(error) = &end {
+            if let Err(error) = &end
+                && !self.is_dropped_within(Duration::ZERO)
+            {
                 tracing::warn!(%error, "bathynomos-sync is gone, and is started again");
             }
             let mut stopped = (self.stop)();

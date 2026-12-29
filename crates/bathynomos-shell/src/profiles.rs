@@ -26,6 +26,11 @@ pub enum Request {
         profile: ProfileId,
         avatar: &'static str,
     },
+    /// `theme` names one of `bathynomos_design::themes`.
+    SetTheme {
+        profile: ProfileId,
+        theme: &'static str,
+    },
     /// `name` is one that the library takes.
     Rename {
         profile: ProfileId,
@@ -51,6 +56,10 @@ pub enum Report {
     AvatarSet {
         profile: ProfileId,
         avatar: &'static str,
+    },
+    ThemeSet {
+        profile: ProfileId,
+        theme: &'static str,
     },
     Renamed {
         profile: ProfileId,
@@ -113,6 +122,10 @@ impl Request {
             Self::SetAvatar { profile, avatar } => {
                 known(profile, library.set_avatar(&profile, avatar)?)?;
                 Ok(Report::AvatarSet { profile, avatar })
+            }
+            Self::SetTheme { profile, theme } => {
+                known(profile, library.set_theme(&profile, theme)?)?;
+                Ok(Report::ThemeSet { profile, theme })
             }
             Self::Rename { profile, ref name } => {
                 known(profile, library.rename_profile(&profile, name)?)?;
@@ -177,6 +190,7 @@ pub(crate) mod tests {
             id: IDS[number],
             name: ProfileName::Default(u32::try_from(number + 1).unwrap_or(u32::MAX)),
             avatar: String::new(),
+            theme: String::new(),
             created: SystemTime::UNIX_EPOCH,
             shows_achievements: false,
         }
@@ -336,6 +350,10 @@ pub(crate) mod tests {
             Request::SetAvatar {
                 profile: unknown,
                 avatar: "cubes/fox",
+            },
+            Request::SetTheme {
+                profile: unknown,
+                theme: "canyon",
             },
             Request::Rename {
                 profile: unknown,

@@ -7,7 +7,8 @@ UiText {
 
     required property bool shown
 
-    color: Tokens.textSecondary
+    // Over the black of the launch.
+    color: Tokens.darkPalette.textSecondary
     elide: Text.ElideRight
     //: Under the cover of a game that is starting.
     text: qsTr("Taking longer than usual")

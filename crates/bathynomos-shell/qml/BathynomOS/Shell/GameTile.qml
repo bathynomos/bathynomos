@@ -22,6 +22,7 @@ Rectangle {
     property bool spinner: false
     property bool showsTitle: true
     property int titleStyle: UiText.Title
+    property color titleColor: Tokens.textPrimary
     // Whether the tile has a cover, or will once it is read.
     readonly property bool covered: cover.toString() !== "" && art.status !== Image.Error
     // Whether the cover is on its way.
@@ -152,6 +153,7 @@ Rectangle {
                 visible: fits && !passed
                 metrics: root.metrics
                 textStyle: root.titleStyle + index
+                color: root.titleColor
                 text: root.name
                 horizontalAlignment: Text.AlignHCenter
                 // Only the smallest breaks a word.
@@ -174,7 +176,7 @@ Rectangle {
             anchors.margins: root.metrics.space3
             name: "hard-drive"
             size: root.metrics.iconRow
-            color: Tokens.textPrimary
+            color: Tokens.textOverScrim
         }
     }
 
@@ -228,7 +230,7 @@ Rectangle {
         Spinner {
             anchors.centerIn: parent
             metrics: root.metrics
-            color: Tokens.textPrimary
+            color: Tokens.textOverScrim
         }
     }
 

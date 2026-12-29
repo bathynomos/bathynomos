@@ -198,7 +198,8 @@ EVENTS = [
                 effect="a suspended game exits by itself, or fails and the shell stops it: it is no longer suspended, "
                        "the place on screen stays, and a failure shows its notice"),
     GlobalEvent("stop-failed", [SHELL],
-                effect="a suspended game that the player closed is still open: nothing moves, it is suspended again, and "
+                effect="a suspended game that the player closed is still open, its stop having failed or its save "
+                       "being impossible to write: nothing moves, it is suspended again, and "
                        "a change of profile that waited for its end is dropped; notice"),
     GlobalEvent("profile-changed", [SHELL],
                 effect="the profile chosen becomes the current one, once no game's unit is left: outside a launch, the "
@@ -672,6 +673,7 @@ SETTINGS_ROWS = [
     ("Button layout", "Button layout"),
     ("Screen arrangement", "Screen arrangement"),
     ("How to prepare a USB drive", "Import help"),
+    ("Theme", "Theme page"),
     ("Language", "Language page"), ("Time zone", "Time zone: regions"), ("Date and time", "Date and time page"),
     ("About", "About"), ("Factory reset", "Factory reset (explain)"),
 ]
@@ -968,6 +970,8 @@ SETTINGS = [
            accept("button:Remove", "Remove", "pop-to:Engines",
                   effect="remove the engine with what it keeps; its page closes once it is gone; stable focus"),
            OPENER_GONE),
+    single_choice("Theme page", "content.md#themes", "row:theme", "apply the theme to the current profile",
+                  *SECTION_TABS),
     single_choice("Language page", "content.md#language-and-region", "row:language", "apply the language",
                   *SECTION_TABS),
     single_choice("Physical keyboard page", "content.md#language-and-region", "row:layout", "keep the layout",

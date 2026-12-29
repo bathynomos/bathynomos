@@ -9,6 +9,7 @@ use std::time::SystemTime;
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::navigation::{REPEAT_DELAY_MS, REPEAT_FAST_AFTER_MS, REPEAT_INTERVAL_MS};
 use bathynomos_design::text_entry::{Arrangement, Charset, Edit, Kind, Limit, Phase};
+use bathynomos_design::themes::THEMES;
 use bathynomos_games::{BackButton, Engine, Exit, InvalidGameId, Position, SaveError, Termination};
 use bathynomos_library::{
     Addition, Additions, Answer, Catalogue, CatalogueAddress, DriveContents, DriveEntry,
@@ -1459,7 +1460,7 @@ fn sort_and_filter_closes_when_the_console_sleeps_or_the_menu_closes_the_game() 
     console.press(Action::Right);
     assert_eq!(
         console.press(Action::Accept),
-        [Effect::StopGame, Effect::UnmapMenu]
+        [Effect::CloseGame, Effect::UnmapMenu]
     );
     assert_eq!(console.shell.sorting(), None);
     Ok(())
@@ -2377,7 +2378,7 @@ fn closing_from_the_menu_shows_home_then_stops_the_game() -> TestResult {
     assert_eq!(console.shell.suspended_game(), None);
     assert_eq!(
         console.input(Input::Foreground(None)),
-        [Effect::StopGame, Effect::UnmapMenu]
+        [Effect::CloseGame, Effect::UnmapMenu]
     );
     assert_eq!(console.end(Exit::Normal), []);
     assert_eq!(console.shell.session_game(), None);
@@ -2436,7 +2437,7 @@ fn playing_another_game_asks_then_closes_the_suspended_one() -> TestResult {
         console.press(Action::Right),
         [Effect::Boundary(Some(Direction::Right))]
     );
-    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
     assert!(matches!(
         console.screen(),
         Screen::Launching(Launch { game: 4, .. })
@@ -2494,7 +2495,7 @@ fn closing_from_the_menu_over_home_stops_the_game_and_home_stays() -> TestResult
     console.press(Action::Right);
     assert_eq!(
         console.press(Action::Accept),
-        [Effect::StopGame, Effect::UnmapMenu]
+        [Effect::CloseGame, Effect::UnmapMenu]
     );
     assert_eq!(console.screen(), &home());
     assert_eq!(console.shell.home().view, HomeView::Library);
@@ -2610,7 +2611,7 @@ fn a_game_chosen_while_another_closes_starts_once_it_has_ended() -> TestResult {
     ));
     assert_eq!(
         console.input(Input::Foreground(None)),
-        [Effect::StopGame, Effect::UnmapMenu]
+        [Effect::CloseGame, Effect::UnmapMenu]
     );
     assert_eq!(console.end(Exit::Normal), [Effect::StartGame { game: 6 }]);
     Ok(())
@@ -3028,7 +3029,7 @@ fn a_failed_stop_moves_nothing_and_gives_the_menu_its_entries_back() -> TestResu
     );
     assert_eq!(
         console.input(Input::Foreground(None)),
-        [Effect::StopGame, Effect::UnmapMenu]
+        [Effect::CloseGame, Effect::UnmapMenu]
     );
     console.press(Action::Quick);
     assert!(!console.offers_close());
@@ -3040,6 +3041,111 @@ fn a_failed_stop_moves_nothing_and_gives_the_menu_its_entries_back() -> TestResu
     assert_eq!(console.notices(), [(NoticeKind::CloseFailed, 0)]);
     assert!(console.offers_close());
     assert_eq!(console.shell.menu_entry(), Some(MenuEntry::Volume));
+    Ok(())
+}
+
+#[test]
+fn a_game_whose_save_fails_as_it_closes_stays_open_until_the_player_insists() -> TestResult {
+    let mut console = Console::new(20)?;
+    console.play(0, UNIT);
+    let close = |console: &mut Console| {
+        console.press(Action::Quick);
+        console.focus_entry(MenuEntry::CloseGame);
+        console.press(Action::Accept);
+        console.press(Action::Right);
+        console.press(Action::Accept)
+    };
+    assert_eq!(close(&mut console), [Effect::PauseGame, Effect::ShowHome]);
+    assert_eq!(
+        console.input(Input::Foreground(None)),
+        [Effect::CloseGame, Effect::UnmapMenu]
+    );
+    assert_eq!(
+        console.input(Input::GameUnsaved(SaveError::NoSpace)),
+        [Effect::MapNotices]
+    );
+    assert_eq!(console.screen(), &home());
+    assert_eq!(console.shell.suspended_game(), Some(0));
+    assert_eq!(console.shell.save_error(), Some(SaveError::NoSpace));
+    assert_eq!(console.notices(), [(NOT_SAVED, 0)]);
+
+    console.wait(ACCEPT_SWALLOW_MS);
+    let effects = close(&mut console);
+    assert!(effects.contains(&Effect::StopGame), "{effects:?}");
+    console.exit(Exit::SaveFailed, UNIT);
+    assert_eq!(console.shell.suspended_game(), None);
+    Ok(())
+}
+
+#[test]
+fn another_game_does_not_start_when_the_open_one_cannot_save() -> TestResult {
+    let mut console = Console::new(20)?;
+    console.suspend(0, UNIT);
+    console.focus_in_library(4);
+    console.press(Action::Accept);
+    console.press(Action::Right);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
+    let effects = console.input(Input::GameUnsaved(SaveError::Failed));
+    assert_eq!(effects, [Effect::MapNotices]);
+    assert_eq!(console.screen(), &home());
+    assert_eq!(console.shell.suspended_game(), Some(0));
+    let kind = NoticeKind::NotSaved(SaveError::Failed);
+    assert_eq!(console.notices(), [(kind, 0)]);
+    Ok(())
+}
+
+#[test]
+fn a_closing_game_whose_picture_went_does_not_stay_open() -> TestResult {
+    let mut console = Console::new(20)?;
+    console.suspend(0, UNIT);
+    console.focus_in_library(4);
+    console.press(Action::Accept);
+    console.press(Action::Right);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
+    console.input(Input::GameGone(UNIT.into()));
+    let effects = console.input(Input::GameUnsaved(SaveError::NoSpace));
+    assert_eq!(effects, [Effect::StopGame]);
+    Ok(())
+}
+
+#[test]
+fn a_shutdown_stops_a_closing_game_that_could_stay_open() -> TestResult {
+    let mut console = Console::new(20)?;
+    console.suspend(0, UNIT);
+    console.focus_in_library(4);
+    console.press(Action::Accept);
+    console.press(Action::Right);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
+    let effects = shut_down(&mut console);
+    let stop = [Effect::StopGame, Effect::ReleaseInhibitor];
+    assert!(effects.ends_with(&stop), "{effects:?}");
+    assert_eq!(
+        console.input(Input::GameUnsaved(SaveError::NoSpace)),
+        [],
+        "it is stopped already"
+    );
+    Ok(())
+}
+
+#[test]
+fn an_accept_meant_before_the_save_failed_does_not_close_the_game() -> TestResult {
+    let mut console = Console::new(20)?;
+    console.play(0, UNIT);
+    console.press(Action::Quick);
+    console.choose(MenuEntry::CloseGame);
+    console.press(Action::Right);
+    console.input(Input::SaveError(Some(SaveError::NoSpace)));
+    assert_eq!(console.press(Action::Accept), []);
+
+    let mut console = Console::new(20)?;
+    console.suspend(0, UNIT);
+    console.focus_in_library(4);
+    console.press(Action::Accept);
+    console.press(Action::Right);
+    console.input(Input::SaveError(Some(SaveError::NoSpace)));
+    assert_eq!(console.press(Action::Accept), []);
+    console.wait(ACCEPT_SWALLOW_MS);
+    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
     Ok(())
 }
 
@@ -3102,7 +3208,7 @@ fn a_launch_fails_when_the_game_before_it_does_not_end() -> TestResult {
     console.focus_in_library(4);
     console.press(Action::Accept);
     console.press(Action::Right);
-    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
     assert_eq!(console.wait(CLOSING_WAIT_MS - 1), []);
     assert!(matches!(
         console.screen(),
@@ -4018,7 +4124,7 @@ fn an_entry_that_comes_back_does_not_take_the_focus_of_the_menu() -> TestResult 
     console.press(Action::Right);
     assert_eq!(
         console.press(Action::Accept),
-        [Effect::StopGame, Effect::UnmapMenu]
+        [Effect::CloseGame, Effect::UnmapMenu]
     );
     console.press(Action::Quick);
     console.focus_entry(MenuEntry::Sleep);
@@ -4086,7 +4192,7 @@ fn home_again_while_a_closed_game_leaves_keeps_the_menu() -> TestResult {
     assert_eq!(console.press(Action::Quick), [Effect::ReadConsole]);
     assert_eq!(
         console.input(Input::Foreground(None)),
-        [Effect::StopGame],
+        [Effect::CloseGame],
         "the game stops once home is in front; the menu stays"
     );
     assert_eq!(console.end(Exit::Normal), []);
@@ -5092,6 +5198,7 @@ fn a_shutdown_stops_a_suspended_game() -> TestResult {
 fn a_shutdown_does_not_stop_a_closing_game_twice() -> TestResult {
     let mut console = Console::new(20)?;
     console.play(0, UNIT);
+    console.input(Input::SaveError(Some(SaveError::NoSpace)));
     console.press(Action::Quick);
     console.focus_entry(MenuEntry::CloseGame);
     console.press(Action::Accept);
@@ -5102,7 +5209,7 @@ fn a_shutdown_does_not_stop_a_closing_game_twice() -> TestResult {
     );
     assert_eq!(
         console.input(Input::ShuttingDown),
-        [],
+        [Effect::UnmapNotices],
         "home is on its way, and the stop after it"
     );
     assert_eq!(
@@ -5942,6 +6049,7 @@ fn a_list_of_licences_that_comes_late_or_empty_opens_nothing() -> TestResult {
 fn a_setting_changes_once_a_press_and_is_stored() -> TestResult {
     let mut console = Console::new(3)?;
     console.open_settings();
+    console.focus_setting(SettingsRow::InterfaceSize);
     let mut effects = console.input(Input::Pressed(Action::Right));
     effects.extend(console.wait(5_000));
     effects.extend(console.input(Input::Released(Action::Right)));
@@ -5978,7 +6086,7 @@ fn quick_access_over_settings_gives_them_back_or_leads_home() -> TestResult {
     assert_eq!(console.place(), place);
     assert_eq!(
         console.shell.settings_row(),
-        Some(SettingsRow::ReducedMotion)
+        Some(SettingsRow::InterfaceSize)
     );
 
     console.press(Action::Quick);
@@ -6071,16 +6179,13 @@ fn the_sections_of_settings_are_tabs_that_keep_their_row() -> TestResult {
     let mut console = Console::new(1)?;
     console.open_settings();
     let focus = |console: &Console| (console.place(), console.shell.settings_row());
-    let size = (
-        (Section::Display, Place::Rows),
-        Some(SettingsRow::InterfaceSize),
-    );
-    assert_eq!(focus(&console), size, "it opens on a row");
+    let theme = ((Section::Display, Place::Rows), Some(SettingsRow::Theme));
+    assert_eq!(focus(&console), theme, "it opens on a row");
     assert_eq!(
         console.press(Action::L1),
         [Effect::Boundary(Some(Direction::Left))]
     );
-    console.press(Action::Down);
+    console.presses(Action::Down, 2);
     assert_eq!(
         console.press(Action::Left),
         [Effect::Boundary(Some(Direction::Left))]
@@ -6189,7 +6294,7 @@ fn the_options_play_a_game_as_its_tile_does() -> TestResult {
     assert_eq!(console.screen(), &Screen::home(Some(panel(4))));
     console.press(Action::Accept);
     console.press(Action::Right);
-    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
     assert_eq!(console.shell.options(), None);
     Ok(())
 }
@@ -6233,7 +6338,7 @@ fn the_options_close_the_suspended_game_once_confirmed() -> TestResult {
 
     console.press(Action::Accept);
     console.press(Action::Right);
-    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
     assert_eq!(console.screen(), &home());
     Ok(())
 }
@@ -8960,7 +9065,7 @@ fn an_update_waits_for_the_launch_that_follows_another_game() -> ImportResult {
     console.focus_in_library(0);
     console.press(Action::Accept);
     console.press(Action::Right);
-    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
     assert_eq!(console.input(Input::TransferAdded(update)), []);
     let effects = console.exit(Exit::Normal, UNIT);
     assert_eq!(effects, [Effect::StartGame { game: 0 }]);
@@ -11748,7 +11853,7 @@ fn another_profile_chosen_with_a_game_open_asks_to_close_it_first() -> TestResul
     assert_eq!(console.shell.profiles().waiting(), None);
 
     console.press(Action::Accept);
-    assert_eq!(console.confirm(), [Effect::StopGame]);
+    assert_eq!(console.confirm(), [Effect::CloseGame]);
     assert_eq!(*console.screen(), profiles());
     assert_eq!(console.current(), 0);
     console.wait(SPINNER_AFTER_MS);
@@ -11821,7 +11926,7 @@ fn a_profile_chosen_while_a_game_closes_waits_for_its_end() -> TestResult {
     console.choose(MenuEntry::CloseGame);
     console.confirm();
     let stops = console.input(Input::Foreground(None));
-    assert!(stops.contains(&Effect::StopGame));
+    assert!(stops.contains(&Effect::CloseGame));
     console.press(Action::Back);
     console.open_profiles();
     assert_eq!(console.choose_after(1), [], "no dialog: it closes already");
@@ -11967,7 +12072,7 @@ fn who_plays_comes_before_the_switch_of_games_and_waits_for_its_answer() -> Test
     assert_eq!(console.current(), 0);
 
     console.press(Action::Accept);
-    assert_eq!(console.confirm(), [Effect::StopGame]);
+    assert_eq!(console.confirm(), [Effect::CloseGame]);
     assert!(is_launching(0)(console.screen()));
     assert_eq!(console.shell.who_plays(), None);
     assert_eq!(console.current(), 0, "the game that closes is theirs");
@@ -12011,7 +12116,7 @@ fn a_failed_stop_closes_who_plays_about_that_game() -> TestResult {
     console.focus_option(GameOption::Close);
     console.press(Action::Accept);
     console.press(Action::Right);
-    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
     console.settle();
     console.press(Action::Option);
     console.press(Action::Accept);
@@ -12132,7 +12237,7 @@ fn closing_the_game_from_the_menu_closes_who_plays() -> TestResult {
     console.press(Action::Accept);
     console.press(Action::Quick);
     console.choose(MenuEntry::CloseGame);
-    assert_eq!(console.confirm(), [Effect::StopGame, Effect::UnmapMenu]);
+    assert_eq!(console.confirm(), [Effect::CloseGame, Effect::UnmapMenu]);
     assert_eq!(*console.screen(), home());
     assert_eq!(console.shell.who_plays(), None);
     Ok(())
@@ -12589,6 +12694,13 @@ fn what_the_library_could_not_do_shows_a_notice_and_changes_nothing() -> TestRes
             ProfileRequest::SetAvatar {
                 profile: profile(0).id,
                 avatar,
+            },
+            NoticeKind::ProfileNotChanged,
+        ),
+        (
+            ProfileRequest::SetTheme {
+                profile: profile(0).id,
+                theme: "canyon",
             },
             NoticeKind::ProfileNotChanged,
         ),
@@ -13560,7 +13672,7 @@ fn a_game_kept_behind_home_can_fail_to_close() -> TestResult {
     console.press(Action::Right);
     assert_eq!(
         console.press(Action::Accept),
-        [Effect::StopGame, Effect::UnmapMenu]
+        [Effect::CloseGame, Effect::UnmapMenu]
     );
     assert_eq!(
         console.input(Input::GameStopFailed),
@@ -14069,7 +14181,7 @@ fn no_idle_timer_runs_while_a_change_of_profile_waits() -> TestResult {
     console.lights();
     console.open_profiles();
     console.choose_after(1);
-    assert_eq!(console.confirm(), [Effect::StopGame]);
+    assert_eq!(console.confirm(), [Effect::CloseGame]);
     assert_eq!(console.wait(60 * MINUTE_MS), []);
     assert_eq!(console.lights(), []);
     assert_eq!(console.end(Exit::Normal), [make_current(1)]);
@@ -14108,6 +14220,18 @@ fn a_change_of_profile_that_waits_through_a_sleep_acts_after_the_wake() -> TestR
     assert!(effects.contains(&Effect::HistoryChanged));
     assert_eq!(*console.screen(), home());
     assert_eq!(console.current(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_game_that_cannot_save_keeps_its_profile() -> TestResult {
+    let mut console = Console::with_a_game_suspended()?;
+    console.open_profiles();
+    console.choose_after(1);
+    assert_eq!(console.confirm(), [Effect::CloseGame]);
+    console.input(Input::GameUnsaved(SaveError::NoSpace));
+    assert_eq!(console.current(), 0);
+    assert!(console.shell.suspended_game().is_some());
     Ok(())
 }
 
@@ -15485,6 +15609,7 @@ fn each_press_in_settings_has_its_sound() -> TestResult {
         (Action::Right, Some(Sound::Move)),
         (Action::Accept, Some(Sound::Accept)),
         (Action::L1, Some(Sound::Boundary)),
+        (Action::Down, Some(Sound::Move)),
         (Action::Right, Some(Sound::Move)),
         (Action::Accept, None),
         (Action::Left, Some(Sound::Move)),
@@ -15874,6 +15999,72 @@ fn region_setting(row: SettingsRow) -> Result<Console, InvalidGameId> {
     console.open_section(Section::Region);
     console.focus_setting(row);
     Ok(console)
+}
+
+#[test]
+fn a_theme_chosen_in_settings_is_that_of_the_current_profile() -> TestResult {
+    let mut console = Console::with_profiles(3, 2)?;
+    console.open_settings();
+    let on = |theme| (Section::Display, Place::Theme(theme));
+    console.press(Action::Accept);
+    assert_eq!(console.place(), on(0));
+    assert_eq!(
+        console.press(Action::Up),
+        [Effect::Boundary(Some(Direction::Up))]
+    );
+    console.presses(Action::Down, 2);
+    assert_eq!(console.place(), on(2));
+    console.press(Action::Quick);
+    console.press(Action::Back);
+    assert_eq!(
+        console.place(),
+        on(0),
+        "the current one has the focus again"
+    );
+
+    console.presses(Action::Down, 2);
+    let theme = THEMES[2].name;
+    let set = ProfileRequest::SetTheme {
+        profile: profile(0).id,
+        theme,
+    };
+    assert_eq!(console.press(Action::Accept), [Effect::Profile(set)]);
+    assert_eq!(console.place(), (Section::Display, Place::Rows));
+    assert_eq!(console.shell.settings_row(), Some(SettingsRow::Theme));
+    assert_eq!(console.shell.profiles().theme(), 2, "it shows at once");
+    console.profiles(ProfileReport::ThemeSet {
+        profile: profile(0).id,
+        theme,
+    });
+    assert_eq!(console.shell.profiles().theme(), 2);
+    let next = |console: &mut Console| {
+        console.press(Action::Accept);
+        console.press(Action::Down);
+        console.press(Action::Accept);
+        console.shell.profiles().theme()
+    };
+    assert_eq!(next(&mut console), 3);
+    assert_eq!(next(&mut console), 4);
+    console.profiles(ProfileReport::ThemeSet {
+        profile: profile(0).id,
+        theme: THEMES[3].name,
+    });
+    assert_eq!(console.shell.profiles().theme(), 4, "the last one chosen");
+    console.profiles(ProfileReport::Failed(ProfileRequest::SetTheme {
+        profile: profile(0).id,
+        theme: THEMES[4].name,
+    }));
+    assert_eq!(console.shell.profiles().theme(), 3, "it was not stored");
+    console.press(Action::Accept);
+    assert_eq!(console.place(), on(3));
+    assert_eq!(console.press(Action::Back), [], "B chooses nothing");
+
+    console.press(Action::Back);
+    console.open_profiles();
+    console.choose_after(1);
+    console.made_current(1, &[])?;
+    assert_eq!(console.shell.profiles().theme(), 0, "each has its own");
+    Ok(())
 }
 
 #[test]
@@ -19514,7 +19705,7 @@ fn the_first_tap_on_what_closes_a_game_only_focuses_it() -> TestResult {
     // A press in between starts over, also on the button that has the focus.
     console.press(Action::Right);
     assert_eq!(console.tap(List::DialogButtons, 1), []);
-    assert_eq!(console.tap(List::DialogButtons, 1), [Effect::StopGame]);
+    assert_eq!(console.tap(List::DialogButtons, 1), [Effect::CloseGame]);
     Ok(())
 }
 
@@ -20864,7 +21055,7 @@ fn the_open_game_stays_when_the_drive_of_the_next_one_goes() -> TestResult {
     console.settle();
     console.press(Action::Accept);
     console.press(Action::Right);
-    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
     console.disconnect_drive();
     let effects = console.end(Exit::Normal);
     assert!(!effects.contains(&Effect::StartGame { game: ON_DRIVE }));
@@ -21704,7 +21895,7 @@ fn a_finger_closes_a_game_for_an_app_used_by_touch() -> TestResult {
     tap_the_app(&mut console);
     assert_eq!(
         console.tap(List::DialogButtons, 1),
-        [Effect::StopGame],
+        [Effect::CloseGame],
         "{:?}",
         console.screen()
     );
@@ -22629,7 +22820,7 @@ fn a_game_whose_questions_the_player_closed_asks_them_again() -> ImportResult {
     console.press(Action::Right);
     console.press(Action::Accept);
     let effects = console.input(Input::Foreground(None));
-    assert!(effects.contains(&Effect::StopGame), "{effects:?}");
+    assert!(effects.contains(&Effect::CloseGame), "{effects:?}");
     console.input(Input::InstallerEnded);
     console.transfer(id, Event::Stopped(TransferStopped::Closed));
     let entry = console.shell.transfers().get(id).ok_or("it stays")?;
@@ -22759,7 +22950,7 @@ fn the_open_game_closes_before_the_questions_of_another() -> ImportResult {
     }
     console.press(Action::Accept);
     console.press(Action::Right);
-    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
     let effects = console.input(Input::GameExited(Exit::Normal));
     assert!(
         effects.contains(&Effect::Transfer(Order::Open(id))),

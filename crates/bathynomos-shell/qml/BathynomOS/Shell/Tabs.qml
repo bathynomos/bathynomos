@@ -102,7 +102,7 @@ Item {
                         width: content.width + 2 * (root.spread ? active ? root.metrics.space3 : root.metrics.space2 : root.pictured && !active ? root.metrics.space3 : root.metrics.tabPaddingX)
                         height: (root.pictured && !root.spread ? root.metrics.iconRow : label.implicitHeight) + 2 * root.metrics.tabPaddingY
                         radius: height / 2
-                        color: active ? Tokens.bgElevated : "transparent"
+                        color: active ? Tokens.bgControl : "transparent"
 
                         transform: Lift {
                             target: tab

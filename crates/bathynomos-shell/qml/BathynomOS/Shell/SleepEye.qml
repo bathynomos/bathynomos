@@ -12,7 +12,8 @@ Rectangle {
     // How far the eye is shut, from 0 to 1.
     property real shut: 0
 
-    color: Tokens.bgBase
+    // Dark whatever the theme, as the screen before and after it.
+    color: Tokens.darkPalette.bgBase
     opacity: 0
     visible: opacity > 0
 
@@ -89,6 +90,7 @@ Rectangle {
     LogoBall {
         anchors.centerIn: parent
         diameter: root.metrics.bootBallSize
+        color: Tokens.darkPalette.textPrimary
         shut: root.shut
     }
 }

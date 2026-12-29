@@ -37,7 +37,7 @@ Column {
                     width: root.side
                     height: width
                     radius: root.metrics.radiusSmall
-                    color: Tokens.bgElevated
+                    color: Tokens.bgControl
 
                     UiText {
                         anchors.centerIn: parent

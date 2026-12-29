@@ -1,5 +1,5 @@
 //! Where the shell finds engines, the player's data, the catalog and the
-//! pictures of profiles, and keeps settings.
+//! pictures of profiles and of themes, and keeps settings.
 
 use std::path::{Path, PathBuf};
 
@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
 pub const CATALOG_DIR: &str = "/usr/share/bathynomos/catalog";
 /// Pictures of profiles installed by the image (`bathynomos_design::avatars`).
 pub const AVATARS_DIR: &str = "/usr/share/bathynomos/avatars";
+/// Pictures of themes installed by the image (`bathynomos_design::themes`).
+pub const THEMES_DIR: &str = "/usr/share/bathynomos/themes";
+
 /// Sheets of the controls of machines (`protocols/controller-sheet.md`).
 pub const CONTROLLERS_DIR: &str = "/usr/share/bathynomos/controllers";
 
@@ -30,6 +33,8 @@ pub struct Paths {
     pub avatars: PathBuf,
     /// The pictures of achievements that the console fetched, which it can fetch again.
     pub achievements: PathBuf,
+    /// The files of the pictures of the themes.
+    pub themes: PathBuf,
     /// The console-wide settings the player changed.
     pub settings: PathBuf,
     /// The update of the system applied last.
@@ -48,6 +53,7 @@ impl Paths {
         disc_reader: PathBuf,
         bathynomos_apps: PathBuf,
         avatars: PathBuf,
+        themes: PathBuf,
         data: &Path,
     ) -> Self {
         Self {
@@ -58,6 +64,7 @@ impl Paths {
             bathynomos_apps,
             avatars,
             achievements: data.join("achievements"),
+            themes,
             settings: data.join("settings.toml"),
             update: data.join("update.toml"),
             first_boot: data.join("first-boot.toml"),

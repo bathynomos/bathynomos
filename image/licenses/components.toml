@@ -308,3 +308,8 @@ license = "MIT"
 name = "Prints by Ohara Koson"
 directory = "bathynomos-avatars/prints"
 license = "CC-PDM-1.0"
+
+[[component]]
+name = "Wallpapers of KDE Plasma, pictures by NASA and Hokusai"
+directory = "bathynomos-themes"
+license = "CC-BY-SA-4.0 AND CC0-1.0 AND CC-PDM-1.0"

@@ -23,7 +23,7 @@ Rectangle {
     property color glyphTint: ready ? Tokens.textSecondary : Tokens.textDisabled
 
     radius: metrics.radiusMedium
-    color: [TextEntryView.CharacterKey, TextEntryView.SpaceKey, TextEntryView.ColonKey].includes(kind) ? Tokens.bgElevated : Tokens.bgRaised
+    color: [TextEntryView.CharacterKey, TextEntryView.SpaceKey, TextEntryView.ColonKey].includes(kind) ? Tokens.bgControl : Tokens.bgRaised
 
     states: State {
         name: "lit"

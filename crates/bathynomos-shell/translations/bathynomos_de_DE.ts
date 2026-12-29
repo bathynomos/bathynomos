@@ -3516,6 +3516,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Neue Spiele auf</translation>
     </message>
     <message>
+        <source>Theme</source>
+        <extracomment>The look of the interface that a player chooses.</extracomment>
+        <translation>Design</translation>
+    </message>
+    <message>
         <source>Interface size</source>
         <translation>Oberflächengröße</translation>
     </message>
@@ -3679,6 +3684,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Erases the drive, then keeps games on it. Saves stay on the console.</source>
         <translation>Löscht das Laufwerk und legt dort Spiele ab. Spielstände bleiben auf der Konsole.</translation>
+    </message>
+    <message>
+        <source>The colours of the interface, and what is behind home. Each profile has its own.</source>
+        <translation>Die Farben der Oberfläche und der Hintergrund der Startseite. Jedes Profil hat sein eigenes.</translation>
     </message>
     <message>
         <source>Makes text and controls larger on all screens.</source>
@@ -5259,6 +5268,81 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Auf dem USB-Stick fehlt die Datei %1</translation>
     </message>
     <message>
+        <source>Light</source>
+        <extracomment>A theme: the interface in light colours.</extracomment>
+        <translation>Hell</translation>
+    </message>
+    <message>
+        <source>Ribbons</source>
+        <extracomment>A theme: ribbons that cross.</extracomment>
+        <translation>Bänder</translation>
+    </message>
+    <message>
+        <source>Canyon</source>
+        <extracomment>A theme: the walls of a canyon.</extracomment>
+        <translation>Canyon</translation>
+    </message>
+    <message>
+        <source>Coast</source>
+        <extracomment>A theme: a coast made of coils.</extracomment>
+        <translation>Küste</translation>
+    </message>
+    <message>
+        <source>Forest</source>
+        <extracomment>A theme: fir trees by a lake.</extracomment>
+        <translation>Wald</translation>
+    </message>
+    <message>
+        <source>Meteors</source>
+        <extracomment>A theme: meteors that fall.</extracomment>
+        <translation>Meteore</translation>
+    </message>
+    <message>
+        <source>Stardust</source>
+        <extracomment>A theme: specks of light.</extracomment>
+        <translation>Sternenstaub</translation>
+    </message>
+    <message>
+        <source>River</source>
+        <extracomment>A theme: a river of coloured tiles.</extracomment>
+        <translation>Fluss</translation>
+    </message>
+    <message>
+        <source>Honeycomb</source>
+        <extracomment>A theme: the cells of a honeycomb.</extracomment>
+        <translation>Bienenwabe</translation>
+    </message>
+    <message>
+        <source>Mountain</source>
+        <extracomment>A theme: a mountain at dusk.</extracomment>
+        <translation>Berg</translation>
+    </message>
+    <message>
+        <source>Nebula</source>
+        <extracomment>A theme: a cloud of gas among stars.</extracomment>
+        <translation>Nebel</translation>
+    </message>
+    <message>
+        <source>City lights</source>
+        <extracomment>A theme: cities at night, seen from space.</extracomment>
+        <translation>Lichter der Stadt</translation>
+    </message>
+    <message>
+        <source>The Great Wave</source>
+        <extracomment>A theme: the print by Hokusai; use the name that it is known by.</extracomment>
+        <translation>Die große Welle</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <extracomment>A theme: the interface in dark colours.</extracomment>
+        <translation>Dunkel</translation>
+    </message>
+    <message>
+        <source>Remove the other engine in Settings, then try again.</source>
+        <extracomment>“Settings” is the page. About an engine being added.</extracomment>
+        <translation>Entferne die andere Engine in den Einstellungen und versuch es erneut.</translation>
+    </message>
+    <message>
         <source>Achievements</source>
         <extracomment>What a game rewards the player for, such as &quot;Finish the first level&quot;.</extracomment>
         <translation>Erfolge</translation>
@@ -5267,11 +5351,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>%L1 of %L2</source>
         <extracomment>%L1 out of %L2, such as &quot;12 of 40&quot; achievements.</extracomment>
         <translation>%L1 von %L2</translation>
-    </message>
-    <message>
-        <source>Remove the other engine in Settings, then try again.</source>
-        <extracomment>“Settings” is the page. About an engine being added.</extracomment>
-        <translation>Entferne die andere Engine in den Einstellungen und versuch es erneut.</translation>
     </message>
     <message>
         <source>From %1. Not checked by BathynomOS.</source>

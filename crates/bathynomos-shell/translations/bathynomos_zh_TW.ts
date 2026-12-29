@@ -3498,6 +3498,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>新遊戲存放位置</translation>
     </message>
     <message>
+        <source>Theme</source>
+        <extracomment>The look of the interface that a player chooses.</extracomment>
+        <translation>主題</translation>
+    </message>
+    <message>
         <source>Interface size</source>
         <translation>介面大小</translation>
     </message>
@@ -3661,6 +3666,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Erases the drive, then keeps games on it. Saves stay on the console.</source>
         <translation>清除磁碟後用來存放遊戲。存檔仍保留在主機。</translation>
+    </message>
+    <message>
+        <source>The colours of the interface, and what is behind home. Each profile has its own.</source>
+        <translation>介面的顏色和主畫面的背景。每位使用者可個別設定。</translation>
     </message>
     <message>
         <source>Makes text and controls larger on all screens.</source>
@@ -5223,6 +5232,81 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>USB 隨身碟缺少檔案 %1</translation>
     </message>
     <message>
+        <source>Light</source>
+        <extracomment>A theme: the interface in light colours.</extracomment>
+        <translation>淺色</translation>
+    </message>
+    <message>
+        <source>Ribbons</source>
+        <extracomment>A theme: ribbons that cross.</extracomment>
+        <translation>絲帶</translation>
+    </message>
+    <message>
+        <source>Canyon</source>
+        <extracomment>A theme: the walls of a canyon.</extracomment>
+        <translation>峽谷</translation>
+    </message>
+    <message>
+        <source>Coast</source>
+        <extracomment>A theme: a coast made of coils.</extracomment>
+        <translation>海岸</translation>
+    </message>
+    <message>
+        <source>Forest</source>
+        <extracomment>A theme: fir trees by a lake.</extracomment>
+        <translation>森林</translation>
+    </message>
+    <message>
+        <source>Meteors</source>
+        <extracomment>A theme: meteors that fall.</extracomment>
+        <translation>流星</translation>
+    </message>
+    <message>
+        <source>Stardust</source>
+        <extracomment>A theme: specks of light.</extracomment>
+        <translation>星塵</translation>
+    </message>
+    <message>
+        <source>River</source>
+        <extracomment>A theme: a river of coloured tiles.</extracomment>
+        <translation>河流</translation>
+    </message>
+    <message>
+        <source>Honeycomb</source>
+        <extracomment>A theme: the cells of a honeycomb.</extracomment>
+        <translation>蜂巢</translation>
+    </message>
+    <message>
+        <source>Mountain</source>
+        <extracomment>A theme: a mountain at dusk.</extracomment>
+        <translation>山峰</translation>
+    </message>
+    <message>
+        <source>Nebula</source>
+        <extracomment>A theme: a cloud of gas among stars.</extracomment>
+        <translation>星雲</translation>
+    </message>
+    <message>
+        <source>City lights</source>
+        <extracomment>A theme: cities at night, seen from space.</extracomment>
+        <translation>城市燈火</translation>
+    </message>
+    <message>
+        <source>The Great Wave</source>
+        <extracomment>A theme: the print by Hokusai; use the name that it is known by.</extracomment>
+        <translation>神奈川沖浪裏</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <extracomment>A theme: the interface in dark colours.</extracomment>
+        <translation>深色</translation>
+    </message>
+    <message>
+        <source>Remove the other engine in Settings, then try again.</source>
+        <extracomment>“Settings” is the page. About an engine being added.</extracomment>
+        <translation>請在設定中移除另一個引擎，然後重試。</translation>
+    </message>
+    <message>
         <source>Achievements</source>
         <extracomment>What a game rewards the player for, such as &quot;Finish the first level&quot;.</extracomment>
         <translation>成就</translation>
@@ -5231,11 +5315,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>%L1 of %L2</source>
         <extracomment>%L1 out of %L2, such as &quot;12 of 40&quot; achievements.</extracomment>
         <translation>%L1/%L2</translation>
-    </message>
-    <message>
-        <source>Remove the other engine in Settings, then try again.</source>
-        <extracomment>“Settings” is the page. About an engine being added.</extracomment>
-        <translation>請在設定中移除另一個引擎，然後重試。</translation>
     </message>
     <message>
         <source>From %1. Not checked by BathynomOS.</source>

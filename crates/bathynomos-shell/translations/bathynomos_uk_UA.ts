@@ -3534,6 +3534,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Місце нових ігор</translation>
     </message>
     <message>
+        <source>Theme</source>
+        <extracomment>The look of the interface that a player chooses.</extracomment>
+        <translation>Тема</translation>
+    </message>
+    <message>
         <source>Interface size</source>
         <translation>Розмір інтерфейсу</translation>
     </message>
@@ -3697,6 +3702,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Erases the drive, then keeps games on it. Saves stay on the console.</source>
         <translation>Стирає диск і зберігає на ньому ігри. Збереження лишаються на консолі.</translation>
+    </message>
+    <message>
+        <source>The colours of the interface, and what is behind home. Each profile has its own.</source>
+        <translation>Кольори інтерфейсу й тло головного екрана. Кожен профіль має власну тему.</translation>
     </message>
     <message>
         <source>Makes text and controls larger on all screens.</source>
@@ -5295,6 +5304,81 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>На USB-диску бракує файлу %1</translation>
     </message>
     <message>
+        <source>Light</source>
+        <extracomment>A theme: the interface in light colours.</extracomment>
+        <translation>Світла</translation>
+    </message>
+    <message>
+        <source>Ribbons</source>
+        <extracomment>A theme: ribbons that cross.</extracomment>
+        <translation>Стрічки</translation>
+    </message>
+    <message>
+        <source>Canyon</source>
+        <extracomment>A theme: the walls of a canyon.</extracomment>
+        <translation>Каньйон</translation>
+    </message>
+    <message>
+        <source>Coast</source>
+        <extracomment>A theme: a coast made of coils.</extracomment>
+        <translation>Узбережжя</translation>
+    </message>
+    <message>
+        <source>Forest</source>
+        <extracomment>A theme: fir trees by a lake.</extracomment>
+        <translation>Ліс</translation>
+    </message>
+    <message>
+        <source>Meteors</source>
+        <extracomment>A theme: meteors that fall.</extracomment>
+        <translation>Метеори</translation>
+    </message>
+    <message>
+        <source>Stardust</source>
+        <extracomment>A theme: specks of light.</extracomment>
+        <translation>Зоряний пил</translation>
+    </message>
+    <message>
+        <source>River</source>
+        <extracomment>A theme: a river of coloured tiles.</extracomment>
+        <translation>Річка</translation>
+    </message>
+    <message>
+        <source>Honeycomb</source>
+        <extracomment>A theme: the cells of a honeycomb.</extracomment>
+        <translation>Стільники</translation>
+    </message>
+    <message>
+        <source>Mountain</source>
+        <extracomment>A theme: a mountain at dusk.</extracomment>
+        <translation>Гора</translation>
+    </message>
+    <message>
+        <source>Nebula</source>
+        <extracomment>A theme: a cloud of gas among stars.</extracomment>
+        <translation>Туманність</translation>
+    </message>
+    <message>
+        <source>City lights</source>
+        <extracomment>A theme: cities at night, seen from space.</extracomment>
+        <translation>Вогні міст</translation>
+    </message>
+    <message>
+        <source>The Great Wave</source>
+        <extracomment>A theme: the print by Hokusai; use the name that it is known by.</extracomment>
+        <translation>Велика хвиля</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <extracomment>A theme: the interface in dark colours.</extracomment>
+        <translation>Темна</translation>
+    </message>
+    <message>
+        <source>Remove the other engine in Settings, then try again.</source>
+        <extracomment>“Settings” is the page. About an engine being added.</extracomment>
+        <translation>Видаліть інший рушій у Налаштуваннях і спробуйте ще раз.</translation>
+    </message>
+    <message>
         <source>Achievements</source>
         <extracomment>What a game rewards the player for, such as &quot;Finish the first level&quot;.</extracomment>
         <translation>Досягнення</translation>
@@ -5303,11 +5387,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>%L1 of %L2</source>
         <extracomment>%L1 out of %L2, such as &quot;12 of 40&quot; achievements.</extracomment>
         <translation>%L1 з %L2</translation>
-    </message>
-    <message>
-        <source>Remove the other engine in Settings, then try again.</source>
-        <extracomment>“Settings” is the page. About an engine being added.</extracomment>
-        <translation>Видаліть інший рушій у Налаштуваннях і спробуйте ще раз.</translation>
     </message>
     <message>
         <source>From %1. Not checked by BathynomOS.</source>

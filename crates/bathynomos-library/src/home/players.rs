@@ -374,6 +374,10 @@ impl Library {
             [&from, &to],
         )?;
         transaction.execute(
+            "UPDATE themes SET profile = ?2 WHERE profile = ?1",
+            [&from, &to],
+        )?;
+        transaction.execute(
             "UPDATE save_states SET profile = ?2 WHERE profile = ?1",
             [&from, &to],
         )?;

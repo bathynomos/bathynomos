@@ -30,6 +30,8 @@ const SCHEMA: i64 = 1;
 /// `installed` is about the console's own storage. A game on a drive is in `drive_games`
 /// instead.
 ///
+/// `themes` holds the theme of each profile whose player chose one.
+///
 /// `transfers` never gives an id twice, since partial files are named after it, unless a repair
 /// lost the last rows. `transfers_first` holds those that the player put before the others, the
 /// last one put there first.
@@ -116,6 +118,10 @@ CREATE TABLE IF NOT EXISTS profiles (
     CHECK ((name IS NULL) <> (number IS NULL))
 ) STRICT;
 CREATE INDEX IF NOT EXISTS removed_profiles ON profiles (id) WHERE removed <> 0;
+CREATE TABLE IF NOT EXISTS themes (
+    profile TEXT PRIMARY KEY,
+    theme TEXT NOT NULL
+) STRICT;
 CREATE TABLE IF NOT EXISTS plays (
     profile TEXT NOT NULL,
     game TEXT NOT NULL,
@@ -326,6 +332,10 @@ const TABLES: &[Table] = &[
         // Without `removed`: a removal that damage made up would delete a player's saves,
         // and one undone can be asked for again.
         columns: "id, name, number, avatar, created, current, shows_achievements",
+    },
+    Table {
+        name: "themes",
+        columns: "profile, theme",
     },
     Table {
         name: "plays",

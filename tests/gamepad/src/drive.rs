@@ -78,6 +78,9 @@ const PLAYERS_LEARNT: Event = Event {
     ..shell("learnt from the home")
 };
 const SAVE_ARRIVED: Event = shell("a save arrived");
+const GAME_TAKEN: Event = shell("another console takes a game");
+const GAME_PROPOSED: Event = shell("a console sends a game");
+const GAME_ARRIVED: Event = shell("a game that was asked for is here");
 const ONE_GAME_WAITS: Event = Event {
     fields: &[("IMPORTED", "1"), ("UPDATED", "1"), ("FAILED", "0")],
     ..IMPORT_FINISHED
@@ -384,12 +387,16 @@ const CATALOGUE_ADDRESS: [Key; 10] = [
     (3, 8),
 ];
 
+/// The places of the themes that the players choose, on the list that Settings opens on the first.
+pub const CANYON: usize = 3;
+pub const COAST: usize = 4;
+
 /// Takes the pointer from the middle of the screen onto the button of `tests/windows/question.c`,
 /// which starts at a fifteenth of the height of the screen from there and is ten times as wide:
 /// the pointer crosses a little more than that height in a second.
 const PUSH_TO_BUTTON: Duration = Duration::from_millis(250);
 
-/// More than a list, a row or the tabs of the settings hold, so that as many presses
+/// More than a list but that of the themes, a row or the tabs of the settings hold, so that as many presses
 /// end on the last item.
 const LIST_END: usize = 10;
 /// Longer than the delay after which a new console turns its screens off.
@@ -1321,7 +1328,7 @@ impl Driver {
         self.controller.press(Press::A)
     }
 
-    /// From the page of the devices, back to the first game of home.
+    /// From the page of the devices, back to the first slot of home's row.
     pub fn leave_my_devices(&mut self) -> Result<()> {
         self.press_all(&[Press::B, Press::B, Press::Up])
     }
@@ -1377,6 +1384,34 @@ impl Driver {
         self.wait_for(OTHER_CONSOLE_TIMEOUT, SAVE_ARRIVED)
     }
 
+    /// From home, sends the first game to the console that is `place` rows down in the list of
+    /// the others, once its player takes it. `picture` names the picture of the list.
+    pub fn send_first_game(&mut self, place: usize, picture: &str) -> Result<()> {
+        self.controller.press(Press::Menu)?;
+        // Before Remove, which is the last action of the game's page.
+        self.press_all(&[Press::Right; LIST_END])?;
+        self.press_all(&[Press::Left, Press::A])?;
+        self.press_all(&[Press::Up; LIST_END])?;
+        self.press_all(&vec![Press::Down; place])?;
+        self.capture(picture)?;
+        self.controller.press(Press::A)?;
+        self.wait_for(OTHER_CONSOLE_TIMEOUT, GAME_TAKEN)?;
+        println!("game sent");
+        // The list closed; the page is still there.
+        self.controller.press(Press::B)
+    }
+
+    /// On home, takes the game that another console sends, and waits until it is here.
+    pub fn take_the_game_sent(&mut self) -> Result<()> {
+        self.wait_for(OTHER_CONSOLE_TIMEOUT, GAME_PROPOSED)?;
+        self.capture("game-sent")?;
+        // The focus is on Decline.
+        self.press_all(&[Press::Right, Press::A])?;
+        self.wait_for(OTHER_CONSOLE_TIMEOUT, GAME_ARRIVED)?;
+        println!("game received");
+        self.capture("game-received")
+    }
+
     fn wait_for(&mut self, time: Duration, event: Event) -> Result<()> {
         self.wait_up_to(time, &[event], &[])
     }
@@ -1413,6 +1448,30 @@ impl Driver {
         self.touch(DONE)?;
         self.capture("profiles")?;
         self.press_all(&[Press::B, Press::Down])
+    }
+
+    /// From home, gives the current profile the theme at `place` in place of the first one, then
+    /// takes the picture `name` of home.
+    pub fn choose_theme(&mut self, place: usize, name: &str) -> Result<()> {
+        self.open_first_settings()?;
+        // Theme is the first row.
+        self.controller.press(Press::A)?;
+        for _ in 0..place {
+            self.controller.press(Press::Down)?;
+        }
+        self.controller.press(Press::A)?;
+        // To the system row, then to the recent row.
+        self.press_all(&[Press::B, Press::B])?;
+        self.capture(name)
+    }
+
+    /// From home, without an open game, to the home of the profile that is beside the current
+    /// one on Profiles.
+    pub fn choose_player(&mut self, side: Press) -> Result<()> {
+        self.press_all(&[Press::Up, Press::A, side, Press::A])?;
+        // The shell stores the choice, and home shows.
+        thread::sleep(REST_TIME);
+        Ok(())
     }
 
     /// As `launch_first_game`, on a console with several profiles, which asks who plays: the
@@ -1578,9 +1637,17 @@ impl Driver {
 
     /// From home: Settings, on its last section.
     fn open_settings(&mut self) -> Result<()> {
-        // Settings is under the recent row, right of Add.
-        self.press_all(&[Press::Down, Press::Right, Press::A])?;
+        self.open_first_settings()?;
         self.press_all(&[Press::R1; LIST_END])
+    }
+
+    /// From home: Settings, its first section, the first row of it.
+    fn open_first_settings(&mut self) -> Result<()> {
+        // Settings is under the recent row, right of Add, the first of a row that remembers its
+        // focus.
+        self.controller.press(Press::Down)?;
+        self.press_all(&[Press::Left; LIST_END])?;
+        self.press_all(&[Press::Right, Press::A])
     }
 
     /// From home: the last row of Settings, Factory reset, the button that erases, then the

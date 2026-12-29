@@ -26,10 +26,11 @@ StageTemplate {
             button: HintBar.Back,
             label: looks || failed ? qsTr("Back") : Strings.cancel
         };
-        return focusIndex < 0 ? [back] : [back,
+        const focused = choices[focusIndex];
+        return !focused ? [back] : [back,
             {
                 button: HintBar.Accept,
-                label: looks ? qsTr("Choose") : label(choices[focusIndex])
+                label: looks ? qsTr("Choose") : label(focused)
             }
         ];
     }

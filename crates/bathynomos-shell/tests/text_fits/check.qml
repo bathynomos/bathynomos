@@ -26,6 +26,12 @@ Window {
     property Item checked
     property int at: 0
 
+    // Those drawn over a game, in windows of their own.
+    readonly property list<string> overlays: ["QuickAccess", "NoController", "ProgramKeyboard", "NoticeLayer"]
+    // WCAG 2, level AA.
+    readonly property real leastOfText: 4.5
+    readonly property real leastOfMarks: 3
+
     function sizeAt(place) {
         const [pixels, millimetres] = sizes[place].split("@");
         const [width, height] = pixels.split("x").map(Number);
@@ -90,6 +96,15 @@ Window {
 
     function meet(a, b) {
         return a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    }
+
+    function common(a, b) {
+        return {
+            left: Math.max(a.left, b.left),
+            right: Math.min(a.right, b.right),
+            top: Math.max(a.top, b.top),
+            bottom: Math.min(a.bottom, b.bottom)
+        };
     }
 
     // What a list leaves of a text: the rest is under its edge.
@@ -185,6 +200,74 @@ Window {
     // Whether what an elided text loses is of a name: no word follows it.
     function cutsName(text) {
         return names.some(name => text.includes(name) && !/\p{L}/u.test(text.split(name).pop()));
+    }
+
+    // What is drawn under `item`, in order: each rectangle, picture of a theme, text and icon, with its place
+    // and the opacity that is left of it. What `clip` leaves out is not drawn,
+    // and a text that is dimmed as a whole is under something else.
+    function painted(item, opacity, clip) {
+        opacity *= item.opacity;
+        if (!item.visible || opacity === 0)
+            return [];
+        const area = box(item, 0, 0, item.width, item.height);
+        const mark = item instanceof Icon || item instanceof ButtonGlyph;
+        if (mark || item instanceof Text) {
+            const at = mark ? area : lines(item);
+            return meet(at, clip) && opacity === 1 ? [
+                {
+                    ink: item,
+                    least: mark ? leastOfMarks : leastOfText,
+                    at: common(at, clip)
+                }
+            ] : [];
+        }
+        const found = item instanceof Rectangle ? [
+            {
+                color: item.color,
+                alpha: item.color.a * opacity,
+                at: common(area, clip)
+            }
+        ] : item instanceof Backdrop && item.source.toString() !== "" ? [
+            {
+                picture: true,
+                at: common(area, clip)
+            }
+        ] : [];
+        if (item.clip)
+            clip = common(area, clip);
+        return found.concat(...under(item).map(child => painted(child, opacity, clip)));
+    }
+
+    function luminance(color) {
+        const [red, green, blue] = [color.r, color.g, color.b].map(part => part <= 0.04045 ? part / 12.92 : Math.pow((part + 0.055) / 1.055, 2.4));
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+    }
+
+    // Every text and icon is read on what is under it, in the palette in use. One that is
+    // greyed is not: the interface says why beside it.
+    function checkContrast(view) {
+        // Over a game, as dark or as light as it may be.
+        const grounds = overlays.includes(root.view) ? [Tokens.screenBlack, Tokens.lightPalette.bgElevated] : [Tokens.bgBase];
+        const layers = painted(view, 1, box(view, 0, 0, view.width, view.height));
+        layers.forEach((layer, i) => {
+            if (!layer.ink || layer.ink.text === "" || layer.ink.color === Tokens.textDisabled)
+                return;
+            const below = layers.slice(0, i).filter(under => !under.ink && holds(under.at, layer.at));
+            // `tests/themes.rs` measures that one on each picture.
+            const picture = below.map(under => under.picture === true).lastIndexOf(true);
+            if (picture >= 0 && !below.slice(picture).some(under => under.alpha === 1) && layer.ink.color !== Tokens.textPrimary)
+                fault(`“${layer.ink.text ?? layer.ink.name}” is not in textPrimary over the picture of a theme`);
+            const contrasts = grounds.map(ground => {
+                for (const under of below)
+                    if (!under.picture)
+                        ground = Qt.tint(ground, Qt.rgba(under.color.r, under.color.g, under.color.b, under.alpha));
+                const [low, high] = [luminance(ground), luminance(layer.ink.color)].sort((a, b) => a - b);
+                return (high + 0.05) / (low + 0.05);
+            });
+            const least = Math.min(...contrasts);
+            if (least < layer.least)
+                fault(`“${layer.ink.text ?? layer.ink.name}” has a contrast of ${least.toFixed(1)} in the ${Tokens.light ? "light" : "dark"} palette`);
+        });
     }
 
     function fault(what) {
@@ -284,7 +367,7 @@ Window {
             shell: shell
         };
         // As once its window shows.
-        if (["QuickAccess", "NoController", "ProgramKeyboard"].includes(view))
+        if (overlays.includes(view) && view !== "NoticeLayer")
             properties.mapped = true;
         checked = component.createObject(root.contentItem, Object.assign(properties, sizeAt(0)));
         if (checked === null) {
@@ -307,6 +390,12 @@ Window {
                 return restart();
             root.settle(root.checked);
             root.check(root.checked);
+            // The colours do not depend on the size.
+            if (root.at === 0)
+                for (const light of [true, false]) {
+                    Tokens.light = light;
+                    root.checkContrast(root.checked);
+                }
             if (++root.at < root.sizes.length) {
                 Object.assign(root.checked, root.sizeAt(root.at));
                 root.settle(root.checked);
