@@ -53,14 +53,14 @@ Classic console games and Windows games sit side by side. They start from the ho
 
 **Consoles:** NES, Super NES, Nintendo DS, Nintendo 3DS, GameCube, Wii, Game Boy, Game Boy Color, Game Boy Advance, Master System, Mega Drive, Game Gear, Dreamcast, PlayStation and PSP. BathynomOS comes without games: you bring your own.
 
-**Computers:** desktops, laptops and handhelds with a 64-bit Intel or AMD processor, AMD, Intel or NVIDIA graphics (GeForce GTX 16, RTX 20 or later, not tried on a real card yet), and UEFI.
+**Computers:** desktops, laptops and handhelds with a 64-bit Intel or AMD processor, UEFI, and AMD or Intel graphics. NVIDIA cards from the GeForce GTX 16 and RTX 20 on are supported, but none has been tried yet.
 
 ## Where it stands
 
 | | |
 |---|---|
-| **Ready** | Installation, updates, first start, library, USB import, the consoles above, Windows games, profiles, saves, Wi-Fi, Bluetooth, two screens |
-| **Being finished for the beta** | Windows installers that ask questions, apps and native games, a developer mode |
+| **Ready** | Installation, updates, first start, library, USB import, the consoles above, Windows games, profiles, saves, Wi-Fi, Bluetooth, two screens, apps, a developer mode |
+| **Being finished for the beta** | Saves and games shared between consoles, long trials, a first signed version |
 | **Later** | PC game stores, achievements, more consoles |
 
 "Ready" means that it passes automated tests, in which virtual machines start the whole system and play it with a virtual controller. The [guide](docs/guide.md#9-known-issues) lists the known issues, and the [roadmap](https://github.com/bathynomos/bathynomos/issues/540) what comes next.

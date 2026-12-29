@@ -3,7 +3,7 @@
 Status: accepted (2026-12-23), amends [0029](0029-player-profiles.md) and [0041](0041-recipes.md), amended by [0070](0070-one-home-of-paired-devices.md) (players are matched once for a home, favourites are shared, and consoles carry the saves of games they do not have), [0104](0104-what-a-console-keeps-of-its-home.md) (what the history keeps) and [0073](0073-what-a-player-engine-may-declare.md) (the saves of player engines stay on their console)
 
 ## Context
-Local sync comes after the beta, but formats only gain fields after the first release. Two questions were left open by [0029](0029-player-profiles.md): how another console recognises a profile, and which of two saves is the newer. A wrong answer loses hours of play, so both are settled before the release. How consoles find each other, pair and transfer is for the ADR of "Local sync".
+Formats only gain fields after the first release. Two questions were left open by [0029](0029-player-profiles.md): how another console recognises a profile, and which of two saves is the newer. A wrong answer loses hours of play, so both are settled before the release. How consoles find each other, pair and transfer is for the ADR of "Local sync".
 
 What makes it hard:
 - The clock of a console is set by hand and may be wrong; a console without a network never corrects it.
