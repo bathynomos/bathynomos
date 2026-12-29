@@ -2731,9 +2731,13 @@ impl Shell {
         self.disc_menu
     }
 
-    /// While something comes, but over a launch, which nothing else follows.
+    /// While something comes, but over a launch, which nothing else follows, and
+    /// before the console knows who plays.
     fn downloads_offered(&self) -> bool {
-        self.is_downloading() && self.is_set_up() && self.current_launch().is_none()
+        self.is_downloading()
+            && self.is_set_up()
+            && self.current_launch().is_none()
+            && !self.asks_at_start()
     }
 
     /// The console does not sleep before it is set up, nor during a write.
@@ -3607,7 +3611,7 @@ impl Shell {
         if !changes.disconnected.is_empty()
             && self.no_controller.is_alone()
             && !self.idle.is_idle()
-            && matches!(self.screen, Screen::Home { .. })
+            && (matches!(self.screen, Screen::Home { .. }) || self.asks_at_start())
             && self.touch_is_enough()
         {
             self.touch.misses_controller = true;

@@ -2853,7 +2853,7 @@ const PLANS: [Plan; 61] = [
         beyond: false,
         saves: false,
         games_drive: false,
-        downloads: false,
+        downloads: true,
         recipes: false,
         bathynomos_apps: false,
         catalogues: false,
@@ -5498,6 +5498,8 @@ struct Expect<'a> {
     profile_at_start: bool,
     /// Whether a start or a wake would ask now.
     asks_at_start: bool,
+    /// Whether the question of the start has its answer, or was not asked.
+    player_known: bool,
     /// Whether the focused profile is the current one and a game's unit is
     /// alive.
     profile_in_game: bool,
@@ -5710,6 +5712,7 @@ impl Expect<'_> {
             "program-recipe-kept" => self.recipe_kept,
             "several-profiles" => self.profiles > 1,
             "asks-at-start" => self.asks_at_start,
+            "player-known" => self.player_known,
             "asks-before-games" => self.profiles > 1 && !self.profile_at_start,
             "profiles-full" => self.profiles == MAX_PROFILES,
             "profile-current" => self.focus.is_some_and(|focus| focus.current),
@@ -7685,6 +7688,7 @@ impl State {
             selection: (import.selection().0, self.shell.selection_fits()),
             profiles: self.shell.profiles().listed().count(),
             profile_at_start: self.shell.preferences().profile_at_start,
+            player_known: !self.on_stack(WHO_AT_START),
             asks_at_start: self.shell.preferences().profile_at_start
                 && self.shell.profiles().listed().count() > 1
                 && self.world.unit.is_none(),

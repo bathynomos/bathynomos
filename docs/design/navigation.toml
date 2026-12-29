@@ -1650,7 +1650,7 @@ hint = "Choose"
 [[node.action]]
 button = "A"
 on = "entry:Downloads"
-when = "transfers-listed, not launching, not request-pending"
+when = "transfers-listed, not launching, player-known, not request-pending"
 target = "Downloads"
 hint = "Choose"
 clears_stack = true

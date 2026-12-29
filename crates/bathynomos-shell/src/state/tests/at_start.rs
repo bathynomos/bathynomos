@@ -165,3 +165,33 @@ fn a_finger_chooses_who_plays_at_start() -> TestResult {
     assert_eq!(*console.screen(), home());
     Ok(())
 }
+
+#[test]
+fn quick_access_leads_nowhere_before_the_question_has_its_answer() -> ImportResult {
+    let mut console = Console::turned_on(attended(), players(2))?;
+    let transfers = transfers::tests::asked(&[bathynomos_library::Carrier::Network])?;
+    console.input(Input::Transfers(transfers));
+    let offered = |console: &Console| console.shell.menu_entries().contains(&MenuEntry::Downloads);
+    console.press(Action::Quick);
+    assert!(!offered(&console));
+    console.press(Action::Quick);
+    console.press(Action::Accept);
+    console.press(Action::Quick);
+    assert!(offered(&console));
+    Ok(())
+}
+
+#[test]
+fn a_controller_that_goes_under_the_question_is_missed_as_on_home() -> TestResult {
+    let mut console = Console::turned_on(attended(), players(2))?;
+    console.input(Input::TouchScreen(true));
+    console.connect(1, None);
+    console.unplug_keyboard();
+    assert!(console.shell.no_controller().is_none());
+    console.disconnect(1);
+    assert!(console.shell.no_controller().is_some());
+    console.tap_no_controller();
+    assert!(console.shell.no_controller().is_none());
+    assert_eq!(console.asked(), Some(0));
+    Ok(())
+}

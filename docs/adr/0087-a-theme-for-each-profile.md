@@ -1,6 +1,6 @@
 # 0087: A theme for each profile: light, or a picture behind Home
 
-Status: accepted (2026-12-29). Amends [0029](0029-player-profiles.md), under which no setting depends on the profile.
+Status: accepted (2026-12-29). Amends [0029](0029-player-profiles.md), under which no setting depends on the profile; amended by [0105](0105-who-plays-as-the-console-starts.md) (the picture also shows as the console asks who plays).
 
 ## Context
 

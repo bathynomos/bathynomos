@@ -523,9 +523,9 @@ pub enum Scenario {
     /// With a gamepad, the player gives the profile of the console a name, then adds another
     /// one, whose name a finger types on the touch screen. Each chooses a theme in Settings, and
     /// the player restarts the console, which asks who plays. The first then plays the game of the
-    /// library, then the second, then the first again, until the power key is held. Each profile must have its own
-    /// theme, on home after the restart too, and its own save, play time and last play date of
-    /// the game.
+    /// library, then the second, then the first again, until the power key is held. Each profile
+    /// must have its own theme, on home after the restart too, and its own save, play time and
+    /// last play date of the game.
     Profiles,
     /// As `profiles`, on a console without games: with the gamepad, the player first installs a
     /// native game from the recipe of a USB drive, which asks for a file that the drive has and

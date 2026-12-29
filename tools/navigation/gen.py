@@ -346,8 +346,8 @@ REMOVABLE = "not game-suspended, not game-closing, not game-drive-away"
 
 
 def play(on, hint, **kw):
-    """Play on a game that is not the suspended one: when the console does not ask as it starts, it asks who plays first, with two profiles or more, and that
-    dialog leads on as Play does here with one. `kw` is what starting the launch adds."""
+    """Play on a game that is not the suspended one: a console that asks before games opens a dialog first, which leads
+    on as Play does here without it. `kw` is what starting the launch adds."""
     here = "game-runs, not game-drive-away, "
     return [accept(on, hint, when="game-runs, not game-suspended, game-drive-away",
                    effect="notice Connect the drive <name> to play this game"),
@@ -542,7 +542,7 @@ HOME = [
                      when="game-in-front, takes-keyboard, not program-keyboard-open"),
               accept("entry:Change disc", "Choose", "Change disc", when="game-in-front, several-discs"),
               accept("entry:Close game", "Choose", "Confirm (close)", when="game-open"),
-              accept("entry:Downloads", "Choose", "Downloads", when="transfers-listed, not launching",
+              accept("entry:Downloads", "Choose", "Downloads", when="transfers-listed, not launching, player-known",
                      clears_stack=True),
               accept("entry:Power", "Choose", "Power menu", when="not write-in-progress"),
               *toggle("Turn on", "Turn off", when="airplane-mode-offered", effect="switch airplane mode"),

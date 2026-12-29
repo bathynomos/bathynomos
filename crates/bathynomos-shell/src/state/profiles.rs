@@ -479,7 +479,7 @@ impl Shell {
     }
 
     /// Asks who plays from now on in place of home, as the console starts or
-    /// wakes; not with one profile, nor over a game that may still be open.
+    /// wakes; not with one profile, nor over an open game.
     pub(super) fn ask_at_start(&mut self) -> Vec<Effect> {
         let at_home = matches!(
             self.screen,
