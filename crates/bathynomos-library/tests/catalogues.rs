@@ -59,7 +59,7 @@ struct Bench {
     address: CatalogueAddress,
 }
 
-const WELL_KNOWN: &str = ".well-known/bathynomos";
+const WELL_KNOWN: &str = ".well-known/bathynomos-recipes";
 
 impl Bench {
     fn new() -> Result<Self> {
