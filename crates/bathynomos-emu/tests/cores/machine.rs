@@ -340,7 +340,11 @@ impl Machine {
             let scale: u32 = scale.parse()?;
             let option = option.parse().map_err(anyhow::Error::msg)?;
             machine.core.change_option(option);
-            machine.run(2)?;
+            // The picture under way may still be at the level above, and a slow machine may
+            // give none in some frames.
+            machine.run(1)?;
+            machine.frame = None;
+            machine.run_until_drawn()?;
             let drawn = machine.frame.context("the core drew nothing")?.size;
             ensure!(
                 drawn == (size.0 * scale, size.1 * scale),
