@@ -69,6 +69,15 @@ impl Console {
         self.learns(Report::Overview(profile(0).id, Box::new(overview)));
     }
 
+    fn turns_off(&mut self, player: usize) -> Vec<Effect> {
+        let effects = self.input(Input::Profile(ProfileReport::AchievementsShown {
+            profile: profile(player).id,
+            shown: false,
+        }));
+        self.settle();
+        effects
+    }
+
     fn focus_row(&mut self, row: ProfileRow) {
         while self.shell.profile_row() != row {
             self.press(Action::Down);
@@ -372,6 +381,71 @@ fn quick_access_opens_over_the_page_and_goes_back_to_it() -> TestResult {
     // The game leaves the console.
     console.overview_is(overview(&[]));
     assert_eq!(console.shell.achievements_row(), 0);
+    assert_eq!(console.press(Action::Accept), []);
+    assert_eq!(console.shell.achievement_list(), None);
+    Ok(())
+}
+
+#[test]
+fn a_game_that_loses_its_achievements_gives_the_focus_back() -> TestResult {
+    let mut console = on_all_achievements(2)?;
+    let (first, second) = (console.id(0)?, console.id(1)?);
+    let player = profile(0).id;
+    console.overview_is(overview(&[first, second]));
+    console.press(Action::Down);
+    console.overview_is(overview(&[second]));
+    assert_eq!(console.shell.achievements_row(), 0);
+    console.press(Action::Down);
+    assert_eq!(console.shell.achievements_row(), 1);
+
+    console.press(Action::Accept);
+    console.learns(Report::Game(player, second, vec![achievement(1, true)]));
+    assert!(console.shell.achievement_list().is_some());
+    console.learns(Report::Game(player, second, vec![]));
+    assert_eq!(console.shell.achievement_list(), None);
+    assert_eq!(console.shell.achievements_row(), 0);
+    Ok(())
+}
+
+#[test]
+fn the_page_closes_when_its_profile_turns_achievements_off() -> TestResult {
+    let mut console = on_all_achievements(1)?;
+    console.overview_is(overview(&[console.id(0)?]));
+    let effects = console.turns_off(0);
+    assert!(effects.contains(&COMMAND(Command::Show(None))));
+    assert_eq!(*console.screen(), Screen::HOME);
+    Ok(())
+}
+
+#[test]
+fn turning_achievements_off_calls_off_a_sign_in() -> TestResult {
+    let mut console = with_achievements(1)?;
+    console.open_profile_page();
+    console.overview_is(Overview::default());
+    console.focus_row(ProfileRow::SignIn);
+    console.press(Action::Accept);
+    console.type_text("ada");
+    console.type_text("secret");
+    let player = profile(0).id;
+    let effects = console.turns_off(0);
+    assert!(effects.contains(&COMMAND(Command::StopSigningIn(player))));
+    let refused = NotSignedIn::Service(End::Refused);
+    console.learns(Report::SignedIn(player, Err(refused)));
+    assert!(console.shell.notices().is_empty());
+
+    // Nothing that was typed is there for the next one.
+    console.input(Input::Profile(ProfileReport::AchievementsShown {
+        profile: player,
+        shown: true,
+    }));
+    console.overview_is(Overview::default());
+    console.focus_row(ProfileRow::SignIn);
+    console.press(Action::Accept);
+    let typed = console.shell.text_entry();
+    assert_eq!(
+        typed.map(|(_, entry)| entry.text().to_owned()),
+        Some(String::new())
+    );
     Ok(())
 }
 
@@ -390,6 +464,7 @@ fn the_page_of_a_game_has_its_achievements_under_its_line() -> TestResult {
         entries.contains(&GameOption::Achievements)
     };
     assert!(!shows(&console));
+    let first = console.focused_option();
     let list = vec![achievement(1, true), achievement(2, false)];
     console.learns(Report::Game(player, game, list.clone()));
     assert!(shows(&console));
@@ -398,7 +473,8 @@ fn the_page_of_a_game_has_its_achievements_under_its_line() -> TestResult {
     for _ in console.shell.option_entries() {
         console.press(Action::Right);
     }
-    assert_ne!(console.focused_option(), Some(GameOption::Achievements));
+    let left = console.focused_option();
+    assert!(left != first && left != Some(GameOption::Achievements));
     console.press(Action::Down);
     assert_eq!(console.focused_option(), Some(GameOption::Achievements));
     console.press(Action::Left);
@@ -410,7 +486,7 @@ fn the_page_of_a_game_has_its_achievements_under_its_line() -> TestResult {
     assert_eq!(console.shell.achievement_list(), None);
     assert_eq!(console.focused_option(), Some(GameOption::Achievements));
     console.press(Action::Up);
-    assert_eq!(console.focused_option(), Some(GameOption::Play));
+    assert_eq!(console.focused_option(), left);
 
     // Another profile's switch changes nothing here; this one's closes the list.
     console.press(Action::Down);

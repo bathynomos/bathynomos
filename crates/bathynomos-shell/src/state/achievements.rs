@@ -27,8 +27,8 @@ pub(super) struct Achievements {
     situation: Situation,
     overview: Option<(ProfileId, Overview)>,
     list: Option<(ProfileId, GameId, Vec<Achievement>)>,
-    /// The name typed for an account, until it is signed in.
-    user: String,
+    /// The name typed for the account of a profile, until it is signed in.
+    user: Option<(ProfileId, String)>,
     /// The profile whose account the service is asked about.
     signing_in: Option<ProfileId>,
     page: Option<AchievementsPage>,
@@ -135,8 +135,10 @@ impl Shell {
 
     /// Whether the page of all the games has something to list; none until it is known.
     pub fn has_achievements(&self) -> Option<bool> {
-        self.achievements_overview()?;
-        Some(!self.games_with_achievements().is_empty())
+        self.achievements_overview().map(|overview| {
+            let mut games = overview.games.iter();
+            games.any(|(game, _)| self.library.position(game).is_some())
+        })
     }
 
     /// The account of the profile whose page is open; none until it is known.
@@ -179,9 +181,10 @@ impl Shell {
         let Some(overview) = self.achievements_overview() else {
             return Vec::new();
         };
+        let positions = self.library.positions();
         let games = overview.games.iter();
         games
-            .filter_map(|(game, count)| Some((self.library.position(game)?, *count)))
+            .filter_map(|(game, count)| Some((*positions.get(game)?, *count)))
             .collect()
     }
 
@@ -199,6 +202,16 @@ impl Shell {
     fn focused_game_with_achievements(&self) -> Option<usize> {
         let game = self.achievements_page()?.game?;
         self.library.position(&game)
+    }
+
+    /// Whether the page of all the games has a row for `game`. Once its list is open, it goes
+    /// when that list turns out empty.
+    fn lists_achievements_of(&self, game: GameId) -> bool {
+        let is_empty = matches!(&self.achievements.list, Some((_, of, list)) if *of == game && list.is_empty());
+        let counted = self.achievements_overview().map(|it| &it.games);
+        !is_empty
+            && self.library.position(&game).is_some()
+            && counted.is_none_or(|games| games.iter().any(|(counted, _)| *counted == game))
     }
 
     /// The last unlocks in the focused game, or in all of them, an achievement that several
@@ -272,8 +285,22 @@ impl Shell {
             is_playing: self.screen.shows_the_game() || self.current_launch().is_some(),
         });
         let shown = self.achievements_to_show();
-        let achievements = &mut self.achievements;
         let mut effects = Vec::new();
+        let is_on = |profile: &ProfileId| self.profile_shows_achievements(*profile);
+        let stopped = self.achievements.signing_in.filter(|it| !is_on(it));
+        let keeps_user = self
+            .achievements
+            .user
+            .as_ref()
+            .is_some_and(|(of, _)| is_on(of));
+        let achievements = &mut self.achievements;
+        if !keeps_user {
+            achievements.user = None;
+        }
+        if let Some(profile) = stopped {
+            achievements.signing_in = None;
+            effects.push(Effect::Achievements(Command::StopSigningIn(profile)));
+        }
         if situation != achievements.situation {
             achievements.situation = situation;
             effects.push(Effect::Achievements(Command::Follow(situation)));
@@ -332,7 +359,10 @@ impl Shell {
             self.leave_achievements(Screen::HOME);
             return;
         };
-        if page.game.is_some() && self.focused_game_with_achievements().is_none() {
+        if page
+            .game
+            .is_some_and(|game| !self.lists_achievements_of(game))
+        {
             (page.game, page.list) = (None, None);
         }
         if let (Some(game), Some(focus)) = (page.game, page.list) {
@@ -466,18 +496,26 @@ impl Shell {
         if self.account_state() == Some(AccountState::SigningIn) {
             return self.boundary(None, false);
         }
+        let Some(profile) = self.profile_with_achievements() else {
+            return Vec::new();
+        };
+        let typed = self.achievements.user.clone();
+        let account = || self.overview_of(profile)?.account.as_ref();
         let request = Request {
-            text: self.achievements.user.clone(),
+            text: (typed.filter(|(of, _)| *of == profile))
+                .map(|(_, user)| user)
+                .or_else(|| account().map(|account| account.name.clone()))
+                .unwrap_or_default(),
             kind: Kind::Text,
             min_chars: 1,
             max: Limit::Chars(ACCOUNT_LIMIT),
             charset: Charset::Any,
         };
         self.ask_text(TextSubject::AccountName, request, |shell, user| {
-            let Some(user) = user else {
+            let Some(typed) = shell.profile_with_achievements().zip(user) else {
                 return Vec::new();
             };
-            shell.achievements.user = user;
+            shell.achievements.user = Some(typed);
             let request = Request {
                 text: String::new(),
                 kind: Kind::Password,
@@ -492,14 +530,12 @@ impl Shell {
     }
 
     fn password_typed(&mut self, password: Option<String>) -> Vec<Effect> {
-        let Some((password, profile)) = password.zip(self.profile_with_achievements()) else {
+        let typed = self.achievements.user.clone();
+        let Some((password, (profile, user))) = password.zip(typed) else {
             return Vec::new();
         };
         self.achievements.signing_in = Some(profile);
-        let account = Account::Password {
-            user: self.achievements.user.clone(),
-            password,
-        };
+        let account = Account::Password { user, password };
         vec![Effect::Achievements(Command::SignIn(profile, account))]
     }
 
@@ -527,7 +563,7 @@ impl Shell {
             Report::SignedIn(profile, signed_in) => {
                 let is_awaited = self.achievements.signing_in.take_if(|it| *it == profile);
                 match signed_in {
-                    Ok(()) => self.achievements.user.clear(),
+                    Ok(()) => self.achievements.user = None,
                     Err(why)
                         if is_awaited.is_some() && self.profile_shows_achievements(profile) =>
                     {

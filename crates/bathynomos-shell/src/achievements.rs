@@ -49,6 +49,8 @@ pub enum Command {
     Show(Option<Shown>),
     /// Signs a profile in, with a password.
     SignIn(ProfileId, Account),
+    /// Calls off a sign-in that goes on.
+    StopSigningIn(ProfileId),
     SignOut(ProfileId),
 }
 
@@ -397,6 +399,9 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
                 }
             }
             Command::SignIn(profile, account) => self.signing_in = Some((profile, account)),
+            Command::StopSigningIn(profile) => {
+                self.signing_in.take_if(|(asked, _)| *asked == profile);
+            }
             Command::SignOut(profile) => {
                 self.signing_in.take_if(|(asked, _)| *asked == profile);
                 match self.library.sign_out_achievements(&profile) {

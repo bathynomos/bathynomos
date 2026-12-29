@@ -616,12 +616,12 @@ HOME = [
 PICTURE_TABS = [press("L1", "", effect="previous tab; focus on its first picture", hint_in="header"),
                 press("R1", "", effect="next tab; focus on its first picture", hint_in="header")]
 PROFILES = [
-    screen("All achievements", "T3", "content.md#all-achievements", ret="opener",
+    screen("All achievements", "T3", "content.md#achievements", ret="opener",
            actions=[accept("row:game", "Choose", "Achievements", when="achievements-listed"),
                     accept("button:Add an account", "Open", "Profile page",
                            when="not achievements-listed, not achievements-account",
                            effect="the focus is on Sign in")]),
-    screen("Achievements", "T3", "content.md#achievements", ret="opener", actions=[OPENER_GONE]),
+    screen("Achievements", "T3", "content.md#achievements-of-a-game", ret="opener", actions=[OPENER_GONE]),
     screen("Profiles", "T2", "content.md#profiles", "current-value",
            actions=[accept("row:choice", "Choose", ROOT, when="profile-current", clears_stack=True,
                            effect="a change of profile that waits is dropped; an open game stays suspended"),

@@ -149,6 +149,8 @@ impl ButtonsPage {
 pub struct Options {
     pub game: usize,
     pub focus: GameOption,
+    /// The entry of the line that the focus left for the achievements under it.
+    pub(super) left: Option<GameOption>,
     pub page: Option<GamePage>,
 }
 
@@ -160,6 +162,7 @@ impl Options {
                 .first()
                 .copied()
                 .unwrap_or(GameOption::Play),
+            left: None,
             page: None,
         }
     }
@@ -199,16 +202,19 @@ impl Options {
             .is_some()
     }
 
-    /// Moves down from the line to the achievements, or back up to its first entry; false
-    /// where there is nothing.
+    /// Moves down from the line to the achievements, or back up to the entry left; false where
+    /// there is nothing.
     pub(super) fn leave_line(&mut self, direction: Direction, conditions: &GameConditions) -> bool {
         let entries = Self::entries(conditions);
         let is_under = self.focus == GameOption::Achievements;
         let next = match direction {
-            Direction::Down if !is_under => entries
-                .contains(&GameOption::Achievements)
-                .then_some(GameOption::Achievements),
-            Direction::Up if is_under => entries.first().copied().filter(|&it| it != self.focus),
+            Direction::Down if !is_under && entries.contains(&GameOption::Achievements) => {
+                self.left = Some(self.focus);
+                Some(GameOption::Achievements)
+            }
+            Direction::Up if is_under => (self.left.filter(|left| entries.contains(left)))
+                .or(entries.first().copied())
+                .filter(|&entry| entry != self.focus),
             _ => None,
         };
         next.inspect(|&entry| self.focus = entry).is_some()

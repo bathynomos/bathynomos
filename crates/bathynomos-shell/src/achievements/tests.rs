@@ -457,6 +457,19 @@ fn signing_out_calls_off_a_sign_in() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn a_sign_in_called_off_brings_no_account() -> TestResult {
+    let mut console = Console::new(&[])?;
+    let player = console.player;
+    console.server.borrow_mut().hangs = true;
+    console.obey(console.sign_in());
+    console.ask.try_send(Command::StopSigningIn(player))?;
+    assert_eq!(console.settle(), ["sign in ada"]);
+    assert_eq!(console.keeper.library.achievement_account(&player)?, None);
+    assert!(console.reports.borrow().is_empty());
+    Ok(())
+}
+
 /// The name of an account with whether it is refused, then the unlocks and the achievements in
 /// all.
 type Told = (Option<(String, bool)>, u32, u32);

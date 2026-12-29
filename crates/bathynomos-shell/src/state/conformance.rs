@@ -5602,7 +5602,8 @@ impl Expect<'_> {
 
     fn condition(&self, name: &str) -> Result<bool, String> {
         Ok(match name {
-            // No walk has something that keeps the devices of a home.
+            // No walk has something that keeps the devices of a home, nor achievements, whose
+            // pages are in the tests of `state::achievements` alone.
             "home-devices"
             | "home-devices-listed"
             | "text-for-device-address"

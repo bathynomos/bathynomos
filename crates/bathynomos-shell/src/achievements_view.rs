@@ -34,7 +34,8 @@ pub struct OverviewView {
     avatar: String,
     /// The name of its account; empty without one.
     account: String,
-    account_state: AccountState,
+    is_refused: bool,
+    is_signing_in: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -62,7 +63,7 @@ pub struct ListView {
     game: i32,
     achievements: Vec<AchievementView>,
     /// Those of the game whose page is open.
-    held: AchievementCount,
+    pub held: AchievementCount,
 }
 
 impl Default for ListView {
@@ -118,6 +119,8 @@ impl OverviewView {
         let counts = overview.games.iter().map(|(_, counted)| *counted);
         let finished = counts.filter(|counted| counted.unlocked == counted.total);
         let profile = shell.achievements_profile();
+        // The page of a profile shows no game.
+        let games = profile.map_or_else(Vec::new, |_| shell.games_with_achievements());
         let mut profiles = shell.profiles().listed();
         let profile = profiles.find(|listed| Some(listed.id) == profile);
         Self {
@@ -125,7 +128,7 @@ impl OverviewView {
             unlocked: count(overview.all.unlocked),
             total: count(overview.all.total),
             finished: index(finished.count()),
-            games: (shell.games_with_achievements().into_iter())
+            games: (games.into_iter())
                 .filter_map(|(game, count)| {
                     let system = shell.library().get(game)?.system;
                     Some(GameView {
@@ -141,7 +144,8 @@ impl OverviewView {
             account: (overview.account.as_ref())
                 .map(|account| account.name.clone())
                 .unwrap_or_default(),
-            account_state: shell.account_state().unwrap_or_default(),
+            is_refused: (overview.account.as_ref()).is_some_and(|account| account.is_refused),
+            is_signing_in: shell.account_state() == Some(AccountState::SigningIn),
         }
     }
 }
@@ -262,11 +266,11 @@ impl ShellController {
     }
 
     pub(crate) fn achievements_account_refused(&self) -> bool {
-        self.achievements_view().overview.account_state == AccountState::Refused
+        self.achievements_view().overview.is_refused
     }
 
     pub(crate) fn achievements_signing_in(&self) -> bool {
-        self.achievements_view().overview.account_state == AccountState::SigningIn
+        self.achievements_view().overview.is_signing_in
     }
 
     pub(crate) fn achievement_list_open(&self) -> bool {

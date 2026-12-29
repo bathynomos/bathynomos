@@ -5532,6 +5532,7 @@ impl View {
             self.option_title.clone_from(&before.option_title);
             self.additions.clone_from(&before.additions);
             self.additions.open = false;
+            self.achievements.list.held = before.achievements.list.held;
         }
         if !self.additions.has_previous {
             self.additions

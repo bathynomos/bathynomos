@@ -20,7 +20,8 @@ Item {
     readonly property string aside: {
         const unlocked = achievements.filter(achievement => !achievement.locked).length;
         const game = shell.achievementListGame;
-        return game < 0 ? "" : `${shell.titleName(game)} · ${Strings.outOf(unlocked, achievements.length)}`;
+        const counts = achievements.length > 0 ? Strings.outOf(unlocked, achievements.length) : "";
+        return game < 0 ? "" : [shell.titleName(game), counts].filter(part => part !== "").join(" · ");
     }
     readonly property var hints: [
         {
