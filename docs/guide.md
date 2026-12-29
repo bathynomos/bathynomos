@@ -20,7 +20,7 @@ How to put BathynomOS on a computer, add your games, keep it up to date, and wha
 
 - **A computer to turn into a console**, desktop, laptop or handheld, with:
   - a 64-bit Intel or AMD processor;
-  - AMD or Intel graphics. NVIDIA graphics do not work yet;
+  - AMD or Intel graphics, or NVIDIA from the GeForce GTX 16 and RTX 20 on;
   - internal storage of at least 32 GB, which will be erased. The system takes about 17 GB of it, and your games the rest;
   - firmware that starts with UEFI, as on nearly every PC sold since Windows 8.
 - **A USB drive** of 8 GB or more, which will be erased too.
@@ -163,7 +163,7 @@ BathynomOS has no button to go back from a version that starts. You can install 
 
 - **No real computer has been tried.** Sound, sleep, Wi-Fi, Bluetooth, the built-in controls of handhelds, heat and battery life may not work as they should on yours. The [full list](../ARCHITECTURE.md#unproven-until-real-hardware) says what is not proven.
 - **No commercial game has been tried**, only small games written for the tests.
-- **NVIDIA graphics** do not work.
+- **NVIDIA graphics** have not been tried on a real card. Those older than the GeForce GTX 16 and RTX 20 are not supported.
 - **The most recent Intel graphics** may leave the screen dark.
 - **Steam Deck OLED:** no sound from the speakers or the headphone jack, and no microphone ([#221](https://github.com/bathynomos/bathynomos/issues/221)).
 - **Laptops with some Realtek Wi-Fi adapters** can lose the connection often ([#232](https://github.com/bathynomos/bathynomos/issues/232)).

@@ -104,7 +104,7 @@ Read in its source, and unverified until an account is used:
 
 ### Saves
 - **Before a start and after a clean end, when there is a network.** Neither the start nor the return home waits for more than a few seconds.
-- **Dates decide nothing.** BathynomOS records what the console and the store held when they last agreed. One side changed: it is copied to the other. Both did: the player chooses. Whatever is replaced is kept first, as [0046](0046-saves-and-profiles-across-consoles.md) wants. "Stores" comes before "Local sync", so it builds that part of 0046, the revisions and the earlier saves, for the folders a store knows, taken together as one save.
+- **Dates decide nothing.** BathynomOS records what the console and the store held when they last agreed. One side changed: it is copied to the other. Both did: the player chooses. Whatever is replaced is kept first, as [0046](0046-saves-and-profiles-across-consoles.md) wants. "Stores" uses that part of 0046, the revisions and the earlier saves, as "Local sync" does, for the folders a store knows, taken together as one save.
 - **For "Local sync", a save that came from a store is one more change** made on this console: it gets a revision that comes from the one it replaced. Two consoles that both use the store and "Local sync" can then be asked which save to keep, since the rest of the player's layer differs. That record settles it.
 - **The folders** are those the store declares, looked for in the player's layer of the game. A store that keeps no saves declares none, and nothing is said of it.
 

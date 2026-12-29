@@ -124,7 +124,7 @@ The shell keeps the list, in a file of its own, and signs an entry only once the
 - **The addresses at which the home was reachable** go only to devices for which that access is on.
 
 ## Order
-"Local sync", then "Home service", come right after "Stores". The project owner chose this, since a lost save cannot be made again.
+"Local sync", then "Home service", come early in the [roadmap](https://github.com/bathynomos/bathynomos/issues/540). The project owner chose this, since a lost save cannot be made again.
 - **"Local sync"** brings the list, "My devices", the saves that are carried and "All my games" between consoles, where a game asked from a console that is off waits for it.
 - **"Home service"** adds the games it keeps, "Move to", and the requests it fulfils.
 - **"Companion screen"** adds the QR code, "Preparation tool" sends games as a member, and "Play away from home" adds the tunnel.
