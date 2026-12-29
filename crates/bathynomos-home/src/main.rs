@@ -234,7 +234,7 @@ fn pair(args: &DataArgs) -> anyhow::Result<()> {
         match expected(answer)? {
             Answer::Waiting => {
                 println!(
-                    "On the console, open Settings, My devices, Add a device, and choose this service."
+                    "On the console, open Settings, Network, My devices, Add a console, and choose this service."
                 );
             }
             Answer::Compare { digits, console } => {

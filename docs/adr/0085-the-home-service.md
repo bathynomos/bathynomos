@@ -14,7 +14,8 @@ It runs on a machine that BathynomOS knows nothing about: a small board beside a
 - **It is its own reader of discs**: started again with a hidden argument, it reads a compressed disc in the sandbox that a console uses for this ([0018](0018-game-library.md)), since the container holds no other program.
 - **Two ways to install it**: a container image that holds the program and nothing else, or the program with a systemd unit. In a container it needs the network of the host, since announcements on the local network do not enter that of a container.
 - **It has no settings file and no page.** Its options are arguments, or environment variables of the same names, which is what a container is given.
-- **`serve` runs it; `pair`, `devices` and `remove` speak to the one that runs**, over a socket in its directory of data. Only `serve` opens the store, so there is never a second writer.
+- **`serve` runs it; `status`, `pair`, `devices` and `remove` speak to the one that runs**, over a socket in its directory of data. Only `serve` opens the store, so there is never a second writer.
+- **`pair` only pairs a service that is in no home.** The entries that it signs count for itself alone, so the other consoles would not follow one that it added: a console adds them.
 - **It uses little**: files are read and written as they pass, never held whole in memory, and it runs behind everything else of the machine.
 
 ### What it stores
@@ -50,7 +51,7 @@ It runs on a machine that BathynomOS knows nothing about: a small board beside a
 
 ### Which games it keeps
 - **Those it was sent**, in its own directory. One game can have several versions there; each is told by the digest of its files, and a new one never replaces another.
-- **Those of a directory that its owner names** (`--games`), which it only reads: the files that an import from a USB drive takes, recognised by the same code. A file there that changes is another version, and one that is not a game is ignored. A game is offered once its files have not changed for 90 seconds, by a clock that nobody sets, so that one still being copied there is not. It is offered as the file, the archive or the folder it is, which the console imports as from a drive. Nothing there counts as a safe copy, so a move to the service always writes one of its own.
+- **Those of a directory that its owner names** (`--games`), which it only reads: the files that an import from a USB drive takes, recognised by the same code, but for the installers, the updates and the add-ons. A file there that changes is another version, and one that is not a game is ignored. A game is offered once its files have not changed for 90 seconds, by a clock that nobody sets, so that one still being copied there is not. It is offered as the file, the archive or the folder it is, which the console imports as from a drive, under the version that this import writes: a console that took it tells of the same one. Nothing there counts as a safe copy, so a move to the service always writes one of its own.
 - **One that only passes through**, taken from a console for another that asked for it, is marked so. It leaves once it is delivered or no longer asked for, unless a player sends the same game meanwhile, which makes it stay.
 - **Room is checked first.** The service leaves 1 GB of its disk free. A game that does not fit is refused before it is sent; a save is refused too rather than put in the place of another, and the console says it once.
 
@@ -61,6 +62,7 @@ It runs on a machine that BathynomOS knows nothing about: a small board beside a
 ### What it refuses
 - **It answers only the machines of its network**: private and link-local addresses, and the IPv6 prefixes of its own interfaces. A prefix is at most as wide as a /64. An option names other ranges, for a private tunnel. This holds before any key is looked at. On a rented server, neighbours can be in those ranges: only the keys keep them out there.
 - **It answers only the devices of the home**, by the protocol of the members. It signs the entry of a console that was paired at its terminal, which counts for itself alone, and the removals made there. It adds no device to the home.
+- **Taken out by its home, it forgets the devices and takes new keys**, since a removal is for ever. It keeps the saves and the games, and can be paired again.
 - **It opens no connection to the Internet**, not even to look for a new version. The version it runs shows in "My devices".
 - **It never runs or converts what it is given**, and a path or a link in it never leads out of its directory: nothing is created through a link, and the links of a save are only data.
 - **Saves are stored as they are**, not encrypted: whoever administers the machine can read them. The documentation says so.
@@ -81,6 +83,8 @@ The service and the consoles are updated apart. The protocol settles on the olde
 - The names of directories follow the titles at the time the game came. One that is renamed on a console keeps its first name on the service, and its new title in `bathynomos.json` when it is sent again.
 - A partial transfer gives up its room when something else needs it, the oldest first.
 - Each look at the named directory reads the start of every disc and archive again, which may keep the disks of a NAS awake.
+- A Windows game that the service only has as an installer is not offered: what an installer leaves, and whether it asks something, is only known on the console that runs it.
+- Each small file of a game is synced for itself, so one of thousands of files comes slowly to a hard disk.
 - A copy of the data made while the service runs may miss what is being written: the documentation says to stop it first.
 - The first pairing needs a terminal on the machine. Everything else is done on a console with a controller.
 

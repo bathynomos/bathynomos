@@ -60,7 +60,8 @@ jobs:
           docker build --tag bathynomos-home --file crates/bathynomos-home/dist/Containerfile "$RUNNER_TEMP/tree"
           docker run --detach --name bathynomos-home --network host --read-only --cap-drop ALL \
             --security-opt no-new-privileges --volume bathynomos-home:/data bathynomos-home
-          timeout 30 sh -c 'until docker exec bathynomos-home bathynomos-home status; do sleep 1; done'
+          # It shows its port once it is on the network.
+          timeout 30 sh -c 'until docker exec bathynomos-home bathynomos-home status | grep Port; do sleep 1; done'
           docker stop bathynomos-home
           # 137 if it had to be killed.
           test "$(docker inspect --format '{{.State.ExitCode}}' bathynomos-home)" = 0
@@ -70,7 +71,7 @@ jobs:
           sudo install --mode=0644 --target-directory=/etc/systemd/system crates/bathynomos-home/dist/bathynomos-home.service
           systemd-analyze verify /etc/systemd/system/bathynomos-home.service
           sudo systemctl start bathynomos-home
-          sudo timeout 30 sh -c 'until bathynomos-home status; do sleep 1; done'
+          sudo timeout 30 sh -c 'until bathynomos-home status | grep Port; do sleep 1; done'
           sudo systemctl stop bathynomos-home
           test "$(systemctl show --property=Result --value bathynomos-home)" = success
       - name: Show the logs

@@ -1,8 +1,8 @@
 # The home service
 
-> **Being built.** The service starts and answers its own commands, and nothing else yet: it cannot be paired with a console, so it keeps no save and offers no game. No version is published: the program is built from this repository.
+`bathynomos-home` is an optional program for a machine of the home that is always on, such as a small board, a NAS or an old computer. It keeps the saves of every console, with more earlier ones than a console does, and games. Two consoles that are never on together share their saves through it. BathynomOS never needs it, and consoles go on without it. It has no account, no web page, and makes no connection to the Internet. [ADR 0085](adr/0085-the-home-service.md) describes how it works.
 
-`bathynomos-home` is an optional program for a machine of the home that is always on, such as a small board, a NAS or an old computer. It is to keep the saves of every console, with more earlier ones than a console does, and games. BathynomOS never needs it, and consoles go on without it. It has no account, no web page, and makes no connection to the Internet. [ADR 0085](adr/0085-the-home-service.md) describes all that it will do.
+> No version is published yet: the program is built from this repository.
 
 It needs Linux on a 64-bit PC or a 64-bit ARM processor. Nothing else has to be installed for the program itself.
 
@@ -69,9 +69,37 @@ Environment="BATHYNOMOS_HOME_NAME=Living room"
 
 `BindReadOnlyPaths=` shows the service one directory, even one in a home, which it cannot see otherwise. Its account belongs to nobody, so every account must be able to read the files there.
 
+## Pair it with a console
+
+On the machine, in a terminal:
+
+```sh
+docker exec --interactive --tty bathynomos-home bathynomos-home pair   # in a container
+sudo bathynomos-home pair                                              # with systemd
+```
+
+On the console, open Settings, Network, My devices, Add a console, and choose the service. Both then show six digits. If they are the same, say so in the terminal and on the console. The command waits for ten minutes.
+
+One console is enough: the others of its home get to know the service through it, and the service gets to know them. Each still has to be connected to it once.
+
+Two more commands speak to the service, in the same way:
+
+| Command | What it does |
+|---|---|
+| `devices` | Lists the devices of the home, and says which are connected |
+| `remove <device>` | Takes a device out of the home, by its name or by the start of its key as `devices` shows it. That device can only come back by being paired again |
+
+A service that is taken out of its home, by one of its consoles, keeps its saves and its games. It can then be paired again, with the same home or with another one: whoever pairs it gets access to all that it keeps.
+
+### When a console does not find it
+
+- The console and the machine have to be in the same network. A guest network often keeps its devices apart.
+- A firewall on the machine has to let in UDP port 43270, and UDP port 5353 for the announcements. `bathynomos-home status` shows the port, which is another one if 43270 was taken.
+- On the console, "Type an address" in "Add a console" takes the address of the machine, with a colon and the port if it is another one.
+
 ## Options
 
-`bathynomos-home serve` takes each as an argument or as an environment variable. `bathynomos-home status` takes the first one.
+`bathynomos-home serve` takes each as an argument or as an environment variable. The other commands take the first one.
 
 | Argument | Variable | What it sets |
 |---|---|---|
@@ -91,13 +119,15 @@ An empty variable counts as one that is not set.
 - the IPv6 networks that the machine is in, which it looks up again as the router changes them;
 - those of `--allow`. A private tunnel may need it: Tailscale, for example, gives addresses in `100.64.0.0/10`.
 
-`bathynomos-home status` and the log show the last two. These addresses are only a first barrier: the service is to answer no device that is not paired.
+`bathynomos-home status` and the log show the last two. These addresses are only a first barrier: the service answers no device that is not of its home, but for a console that is being paired.
 
 **It is made for a machine at home, not for a rented server.** There, the private ranges and the IPv6 network of the machine can hold machines of other customers, and the service cannot tell them from yours. If you run it there all the same, close the machine's firewall to everything but your tunnel.
 
 ## The games directory
 
 The service only reads the directory of `--games`: it never changes, renames or deletes anything there. It must be apart from the directory of data, neither inside the other. Games that consoles send are kept in the directory of data.
+
+Consoles see its games among those of the home, and import the one that a player chooses as they do from a USB drive. A game is offered once its files have stayed the same for a minute and a half. The installers of Windows games, updates and add-ons are left out.
 
 ## Backups
 

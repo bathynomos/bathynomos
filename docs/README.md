@@ -30,7 +30,7 @@ A few records explain most of the project: [offline first](adr/0020-offline-firs
 
 | Read | To learn |
 |---|---|
-| [Home service](home-service.md) | How to install the optional service of a home on a machine that is always on. It cannot be paired with a console yet |
+| [Home service](home-service.md) | How to install the optional service of a home on a machine that is always on, and pair it |
 
 ## I want to work on it
 
