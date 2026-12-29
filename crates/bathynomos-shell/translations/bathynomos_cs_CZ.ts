@@ -4309,7 +4309,7 @@ The questions that a game asks before it installs wait behind home.</extracommen
     </message>
     <message>
         <source>Couldn&apos;t be copied</source>
-        <translation>Kopírování se nezdařilo</translation>
+        <translation>Kopírování selhalo</translation>
     </message>
     <message>
         <source>Not a recognised game</source>

@@ -2267,7 +2267,7 @@
     <message>
         <source>Taking longer than usual</source>
         <extracomment>Under the cover of a game that is starting.</extracomment>
-        <translation>Триває довше, ніж зазвичай</translation>
+        <translation>Довше, ніж зазвичай</translation>
     </message>
 </context>
 <context>
@@ -4309,7 +4309,7 @@ The questions that a game asks before it installs wait behind home.</extracommen
     </message>
     <message>
         <source>Couldn&apos;t be copied</source>
-        <translation>Не вдалося скопіювати</translation>
+        <translation>Не скопійовано</translation>
     </message>
     <message>
         <source>Not a recognised game</source>
@@ -5734,7 +5734,7 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Remove this device</source>
         <extracomment>Makes a device the player&apos;s no more.</extracomment>
-        <translation>Прибрати цей пристрій</translation>
+        <translation>Прибрати пристрій</translation>
     </message>
     <message>
         <source>Stop sharing</source>

@@ -5696,7 +5696,7 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Remove this device</source>
         <extracomment>Makes a device the player&apos;s no more.</extracomment>
-        <translation>Ta bort den här enheten</translation>
+        <translation>Ta bort enheten</translation>
     </message>
     <message>
         <source>Stop sharing</source>
