@@ -984,6 +984,13 @@ fn small_files_that_come_together_are_each_checked() -> TestResult {
     assert!(matches!(learn(&[other], b"other"), Err(StoreError::Gone)));
     assert!(matches!(bedroom.store.commit(&item), Err(StoreError::Gone)));
 
+    // One that is longer than when it was offered only spoils itself.
+    let changed = salon
+        .data()
+        .join(format!("library/games/{game}/content/one"));
+    fs::write(changed, b"first, and more")?;
+    let given = salon.store.small_files(&item, &[one, two])?;
+    assert_eq!(given, b"firstsecond");
     let given = salon.store.small_files(&item, &left)?;
     learn(&left, &given)?;
     bedroom.store.commit(&item)?;

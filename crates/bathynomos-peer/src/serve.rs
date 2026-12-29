@@ -19,6 +19,7 @@ use tokio::sync::Semaphore;
 use tokio::time::timeout;
 
 use crate::devices::{DeviceKind, Statements};
+use crate::games;
 use crate::hub::{Hub, Peer, Role};
 use crate::message::{
     ANSWER_LIMIT, ASK_LIMIT, Answer, COVER_LIMIT, REQUEST_LIMIT, Request, SERVICE_LIMIT,
@@ -35,6 +36,11 @@ const PATIENCE: Duration = Duration::from_secs(20);
 /// Bytes of a request that many of may be read at once.
 const SMALL: usize = 2 * ASK_LIMIT;
 
+/// Requests for small files that are answered at once to a connection, each held whole: one for
+/// saves, which wait for no game, and one for each game that is fetched at once.
+const SMALL_FILES_OF_SAVES: usize = 1;
+const SMALL_FILES_OF_GAMES: usize = games::AT_ONCE;
+
 /// What follows an answer in its stream.
 enum Body {
     Nothing,
@@ -42,6 +48,30 @@ enum Body {
     /// The end of a file, of this length, for this item.
     File(File, u64, Item),
     SmallFiles(Vec<u8>, Item),
+}
+
+/// What the answers to one connection may hold in memory.
+struct Room {
+    large_requests: Semaphore,
+    files_of_saves: Semaphore,
+    files_of_games: Semaphore,
+}
+
+impl Room {
+    fn new() -> Self {
+        Self {
+            large_requests: Semaphore::new(1),
+            files_of_saves: Semaphore::new(SMALL_FILES_OF_SAVES),
+            files_of_games: Semaphore::new(SMALL_FILES_OF_GAMES),
+        }
+    }
+
+    fn for_files_of(&self, item: &Item) -> &Semaphore {
+        match item {
+            Item::Save(_) => &self.files_of_saves,
+            Item::Game(_) => &self.files_of_games,
+        }
+    }
 }
 
 impl From<Answer> for (Answer, Body) {
@@ -76,7 +106,7 @@ impl Drop for Sending {
 /// Answers the requests of the other end until the connection ends.
 pub(crate) async fn serve(hub: Arc<Hub>, session: Arc<Session>) {
     let places = hub.answering(&session.peer.key);
-    let large = Arc::new(Semaphore::new(1));
+    let room = Arc::new(Room::new());
     loop {
         let Ok(place) = places.clone().acquire_owned().await else {
             return;
@@ -84,13 +114,13 @@ pub(crate) async fn serve(hub: Arc<Hub>, session: Arc<Session>) {
         let Ok((sending, receiving)) = session.connection.streams().accept_bi().await else {
             return;
         };
-        let (host, session, large) = (hub.clone(), session.clone(), large.clone());
+        let (host, session, room) = (hub.clone(), session.clone(), room.clone());
         hub.spawn(async move {
             let sending = Sending {
                 stream: sending,
                 is_whole: false,
             };
-            match reply(&host, &session, &large, sending, receiving).await {
+            match reply(&host, &session, &room, sending, receiving).await {
                 Ok(()) => {}
                 Err(WireError::Lost(error)) => tracing::debug!(%error, "an answer was cut"),
                 Err(error) => {
@@ -106,15 +136,16 @@ pub(crate) async fn serve(hub: Arc<Hub>, session: Arc<Session>) {
 async fn reply(
     hub: &Arc<Hub>,
     session: &Session,
-    large: &Semaphore,
+    room: &Room,
     mut sending: Sending,
     mut receiving: RecvStream,
 ) -> Result<(), WireError> {
-    let text = wire::receive_request(&mut receiving, REQUEST_LIMIT, SMALL, large).await?;
+    let text =
+        wire::receive_request(&mut receiving, REQUEST_LIMIT, SMALL, &room.large_requests).await?;
     let request = Request::read(&text)?;
-    // Their bytes are held whole.
-    let _alone = match request {
-        Some(Request::SmallFiles { .. }) => large.acquire().await.ok(),
+    // Kept until the bytes are sent.
+    let _place = match &request {
+        Some(Request::SmallFiles { item, .. }) => room.for_files_of(item).acquire().await.ok(),
         _ => None,
     };
     let (answer, body) = match request {
@@ -254,7 +285,11 @@ async fn answer(
             Answer::Games(hub.store(move |store| store.games(&device)).await?)
         }
         Request::Wanted => Answer::Wanted(hub.store(|store| store.wanted()).await?),
-        Request::Offer(Item::Game(_)) if hub.jobs.are_held() => Answer::Failed,
+        Request::Offer(Item::Game(_))
+        | Request::SmallFiles {
+            item: Item::Game(_),
+            ..
+        } if hub.jobs.are_held() => Answer::Failed,
         Request::Offer(item) => Answer::Offer(hub.store(move |store| store.offer(&item)).await?),
         Request::File {
             item,

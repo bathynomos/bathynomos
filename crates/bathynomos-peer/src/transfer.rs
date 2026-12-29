@@ -343,9 +343,9 @@ mod tests {
         };
         let counts = |files: &[MissingFile]| batches(files).map(<[_]>::len).collect::<Vec<_>>();
         assert!(counts(&[]).is_empty());
-        assert_eq!(counts(&vec![file(0); 2049]), [1024, 1024, 1]);
-        assert_eq!(counts(&vec![file(SMALL_FILE); 9]), [8, 1]);
-        let mixed = [vec![file(SMALL_FILE); 7], vec![file(SMALL_FILE - 1); 2]].concat();
-        assert_eq!(counts(&mixed), [8, 1]);
+        assert_eq!(counts(&vec![file(0); 513]), [256, 256, 1]);
+        assert_eq!(counts(&vec![file(SMALL_FILE); 5]), [4, 1]);
+        let mixed = [vec![file(SMALL_FILE); 3], vec![file(SMALL_FILE - 1); 2]].concat();
+        assert_eq!(counts(&mixed), [4, 1]);
     }
 }

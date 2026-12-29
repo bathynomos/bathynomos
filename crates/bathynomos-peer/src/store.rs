@@ -69,9 +69,10 @@ pub enum Reception {
 /// Bytes of a file at most that comes with others, in one request.
 pub const SMALL_FILE: u64 = 1 << 20;
 
-/// Bytes of the files of one request at most, and how many they are.
-pub const SMALL_FILES_BYTES: u64 = 8 << 20;
-pub const SMALL_FILES_COUNT: usize = 1024;
+/// Bytes of the files of one request at most, and how many they are: few enough for a hard disk
+/// that seeks each to be done before the other device gives up.
+pub const SMALL_FILES_BYTES: u64 = 4 << 20;
+pub const SMALL_FILES_COUNT: usize = 256;
 
 /// A file to fetch, from where a transfer that was cut stopped.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -144,7 +145,8 @@ pub trait Store: Send + Sync + 'static {
     fn offer(&self, item: &Item) -> StoreResult<Option<Offer>>;
     /// A file of `item`, to read.
     fn source(&self, item: &Item, digest: &Digest) -> StoreResult<File>;
-    /// The bytes of small files of `item`, one file after the other. It fails for more than
+    /// The bytes of small files of `item`, one file after the other, each of the size that the
+    /// offer tells: one that changed since only spoils itself. It fails for more than
     /// [`SMALL_FILES_BYTES`] of them.
     fn small_files(&self, item: &Item, digests: &[Digest]) -> StoreResult<Vec<u8>>;
 

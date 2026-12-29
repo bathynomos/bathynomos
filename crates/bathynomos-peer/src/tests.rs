@@ -7,6 +7,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bathynomos_save::Digest;
 use home::{Error, Member, TestResult, bytes, game, introduce, player};
 use quinn::RecvStream;
 use serde_json::{Value, json};
@@ -17,6 +18,7 @@ use crate::key::SecretKey;
 use crate::message::{Answer, REQUEST_LIMIT, Request};
 use crate::node::{Event, PairingFailure};
 use crate::pairing::{Introduction, Random, Side};
+use crate::store::{Item, SMALL_FILE, SMALL_FILES_COUNT};
 use crate::transport::{Connection, Guests, Transport, TransportError, Use};
 use crate::wire;
 
@@ -103,6 +105,12 @@ async fn known_connection() -> Result<(Member, Stranger, Connection), Error> {
     let one = Member::console("One").await?;
     let other = Member::off("Other", DeviceKind::Console)?;
     introduce(&one, &other)?;
+    let (stranger, connection) = connection_as(&one, other).await?;
+    Ok((one, stranger, connection))
+}
+
+/// A connection to `one` that the test speaks over in the place of `other`, which `one` knows.
+async fn connection_as(one: &Member, other: Member) -> Result<(Stranger, Connection), Error> {
     let Member { key, transport, .. } = other;
     let stranger = Stranger::with_keys(key, transport)?;
     stranger.guests.set([one.device().transport], []);
@@ -118,7 +126,7 @@ async fn known_connection() -> Result<(Member, Stranger, Connection), Error> {
             break connection;
         }
     };
-    Ok((one, stranger, connection))
+    Ok((stranger, connection))
 }
 
 #[tokio::test]
@@ -305,12 +313,80 @@ async fn nothing_is_given_before_the_lists_are_exchanged() -> TestResult {
     Ok(())
 }
 
-#[tokio::test]
-async fn an_unknown_request_is_answered_and_noise_is_not() -> TestResult {
-    let (_one, stranger, connection) = known_connection().await?;
+/// Answers the request for the list of devices, which comes before anything is given.
+async fn give_no_devices(connection: &Connection) -> TestResult {
     let (mut sending, mut receiving) = connection.streams().accept_bi().await?;
     let _asked: Request = wire::receive(&mut receiving, LIMIT).await?;
     wire::send(&mut sending, &Answer::Devices(Statements::default()), LIMIT).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn small_files_go_to_whoever_may_have_them() -> TestResult {
+    let one = Member::console("One").await?;
+    let file = bytes(1, 10);
+    let digest = Digest::of(&file);
+    let item = Item::Game(one.store.install("Game", &[("rom", file)])?);
+    let request = |count| Request::SmallFiles {
+        item: item.clone(),
+        digests: vec![digest; count],
+    };
+    let application = Member::off("Phone", DeviceKind::Application)?;
+    introduce(&one, &application)?;
+    let friend = Member::off("Friend", DeviceKind::Console)?;
+    one.node()?.set_friends(vec![friend.as_friend(&[])]);
+    let console = Member::off("Other", DeviceKind::Console)?;
+    introduce(&one, &console)?;
+    for (other, count, expected) in [
+        (application, 1, Answer::Refused),
+        (friend, 1, Answer::Refused),
+        (console, SMALL_FILES_COUNT + 1, Answer::Refused),
+    ] {
+        let (_stranger, connection) = connection_as(&one, other).await?;
+        let request = request(count);
+        let asked = wire::ask(&connection, &request);
+        let (asked, _) = tokio::join!(asked, async {
+            timeout(Duration::from_secs(1), give_no_devices(&connection)).await
+        });
+        assert_eq!(asked?.0, expected);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_save_does_not_wait_for_the_small_files_of_games() -> TestResult {
+    let (one, _stranger, connection) = known_connection().await?;
+    let files = [1, 2, 3, 4].map(|seed| bytes(seed, usize::try_from(SMALL_FILE).unwrap_or(0)));
+    let digests = files.each_ref().map(|file| Digest::of(file)).to_vec();
+    let named: Vec<_> = ["a", "b", "c", "d"].into_iter().zip(files).collect();
+    let game_item = Item::Game(one.store.install("Game", &named)?);
+    let small = bytes(5, 10);
+    let of_save = Request::SmallFiles {
+        digests: vec![Digest::of(&small)],
+        item: Item::Save(one.store.play(player(), game("A"), &[("a", small)])?),
+    };
+    let of_game = Request::SmallFiles {
+        item: game_item,
+        digests,
+    };
+    give_no_devices(&connection).await?;
+    // Two games that come at once, on a link that is too slow for either.
+    let mut unread = Vec::new();
+    for _ in 0..2 {
+        let (answer, stream) = wire::ask(&connection, &of_game).await?;
+        assert_eq!(answer, Answer::Bytes(4 * SMALL_FILE));
+        unread.push(stream);
+    }
+    let (answer, mut stream) = wire::ask(&connection, &of_save).await?;
+    assert_eq!(answer, Answer::Bytes(10));
+    assert_eq!(stream.read_to_end(LIMIT).await?, bytes(5, 10));
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_unknown_request_is_answered_and_noise_is_not() -> TestResult {
+    let (_one, stranger, connection) = known_connection().await?;
+    give_no_devices(&connection).await?;
     for later in [&br#""later""#[..], br#"{"later":{"a":[1]}}"#] {
         assert_eq!(say(&connection, later).await?, Answer::Unsupported);
     }

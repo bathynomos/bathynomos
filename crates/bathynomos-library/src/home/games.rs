@@ -74,7 +74,7 @@ pub(super) struct GameRecord {
 }
 
 /// The directories of the last games that were given, and the paths of their files: a game of
-/// many files is asked for one file after the other.
+/// many files is asked for in many requests.
 pub(super) type Given = HashMap<GameKey, Arc<Sources>>;
 
 /// The games whose paths are held at once.

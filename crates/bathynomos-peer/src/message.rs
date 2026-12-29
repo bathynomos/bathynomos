@@ -2,9 +2,9 @@
 //!
 //! Each request has a stream of its own: its size on four bytes, big-endian, then JSON; the
 //! answer in the same form, then the end of the stream. The answer to [`Request::File`], to
-//! [`Request::SmallFiles`] and to [`Request::Cover`] is followed by the bytes themselves. A device pulls what it lacks,
-//! so what enters is always checked by the one that keeps it. Unknown fields are ignored; an
-//! unknown request is answered by [`Answer::Unsupported`].
+//! [`Request::SmallFiles`] and to [`Request::Cover`] is followed by the bytes themselves. A
+//! device pulls what it lacks, so what enters is always checked by the one that keeps it.
+//! Unknown fields are ignored; an unknown request is answered by [`Answer::Unsupported`].
 
 use bathynomos_save::Digest;
 use serde::de::IgnoredAny;

@@ -49,7 +49,7 @@ in kebab-case (`crates/bathynomos-sync/src/message.rs`).
 | 9 Answer | program | The answer to a request | 36 MiB |
 
 - **Bytes** follow a call or a reply alone. They are a cover, of 16 MiB at
-  most, or small files one after the other, of 8 MiB together.
+  most, or small files one after the other, of 4 MiB together.
 - **Files** cross as descriptors (`SCM_RIGHTS`), one, with the first byte of a
   reply to `source` or `sink`. The bytes of a file over 1 MiB are never in a
   frame.

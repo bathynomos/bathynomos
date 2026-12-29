@@ -14,7 +14,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File};
 use std::io::{self, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -125,6 +125,7 @@ impl Incoming {
     /// The files that are still to come. A file that `held` finds on this console is copied,
     /// if it is still what it was.
     fn missing(&self, held: impl Fn(&Digest) -> Option<PathBuf>) -> io::Result<Vec<MissingFile>> {
+        let files = File::open(self.directory.join(FILES_DIR))?;
         let mut missing = Vec::new();
         let mut copied = Vec::new();
         for (digest, size) in self.contents().files() {
@@ -138,6 +139,7 @@ impl Incoming {
                 continue;
             }
             if let Some(there) = held(&digest) {
+                delete(&part)?;
                 match fs::copy(there, &part) {
                     Ok(_) if is_file(&part, &digest, size)? => {
                         copied.push(digest);
@@ -160,18 +162,18 @@ impl Incoming {
             }
             missing.push(MissingFile { digest, size, held });
         }
-        self.keep(&copied)?;
+        self.keep(&files, &copied)?;
         Ok(missing)
     }
 
     /// Makes the parts of these files, which were checked, the files: all in one write to the
-    /// disk, which takes about as long for one as for a thousand.
-    fn keep(&self, checked: &[Digest]) -> io::Result<()> {
+    /// disk, which takes about as long for one as for a thousand. `files` is their directory,
+    /// opened before they were written: it tells of an error of the disk since.
+    fn keep(&self, files: &File, checked: &[Digest]) -> io::Result<()> {
         if checked.is_empty() {
             return Ok(());
         }
-        let files = File::open(self.directory.join(FILES_DIR))?;
-        rustix::fs::syncfs(&files)?;
+        rustix::fs::syncfs(files)?;
         for digest in checked {
             fs::rename(self.part(digest), self.file(digest))?;
         }
@@ -180,7 +182,7 @@ impl Incoming {
 
     /// Keeps small files whose bytes are one after the other, but for those that are damaged.
     fn learn(&self, digests: &[Digest], mut bytes: &[u8]) -> io::Result<Checked> {
-        let mut files = BTreeMap::new();
+        let mut each = BTreeMap::new();
         for digest in digests {
             let Some(size) = self.size_of(digest) else {
                 return Ok(Checked::Unknown);
@@ -189,25 +191,23 @@ impl Incoming {
             let Some((file, others)) = bytes.split_at_checked(size) else {
                 return Ok(Checked::Damaged);
             };
-            files.insert(digest, file);
+            each.insert(digest, file);
             bytes = others;
         }
+        let files = File::open(self.directory.join(FILES_DIR))?;
         let mut whole = Vec::new();
         let mut is_damaged = !bytes.is_empty();
-        for (digest, bytes) in files {
+        for (digest, bytes) in each {
             if Digest::of(bytes) != *digest {
                 is_damaged = true;
             } else if !self.file(digest).try_exists()? {
-                // Another file than one that was only begun, which may still be open.
                 let part = self.part(digest);
-                match fs::remove_file(&part) {
-                    Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-                    _ => File::create_new(part)?.write_all(bytes)?,
-                }
+                delete(&part)?;
+                File::create_new(part)?.write_all(bytes)?;
                 whole.push(*digest);
             }
         }
-        self.keep(&whole)?;
+        self.keep(&files, &whole)?;
         Ok(if is_damaged {
             Checked::Damaged
         } else {
@@ -226,6 +226,15 @@ impl Incoming {
         fs::rename(part, self.file(digest))?;
         sync_dir(&self.directory.join(FILES_DIR))?;
         Ok(true)
+    }
+}
+
+/// Deletes the part of a file that was begun, if there is one. It may still be open: what is
+/// written next must be another file.
+fn delete(part: &Path) -> io::Result<()> {
+    match fs::remove_file(part) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }
 
