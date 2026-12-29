@@ -1,6 +1,6 @@
 [package]
 name = "bathynomos-achievements"
-description = "What the shell tells an engine of the achievements of a game."
+description = "What the shell, the engines and the program that talks to a service of achievements say to each other."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,9 @@ publish.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 toml.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
 
 [lints]
 workspace = true

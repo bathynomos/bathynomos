@@ -1,5 +1,5 @@
 //! BathynomOS's game library: the games on the console, their titles and covers, import from
-//! USB drives, and the player profiles with their play history and saves.
+//! USB drives, and the player profiles with their play history, achievements and saves.
 //!
 //! A game is identified by its game id, the SHA-256 of its data
 //! (`protocols/engine-manifest.md`). Games come from a mounted drive as raw game files,
@@ -10,10 +10,12 @@
 //! recipes in `docs/adr/0041-recipes.md`,
 //! engines of the player in `docs/adr/0020-offline-first-and-player-engines.md`,
 //! profiles in `docs/adr/0029-player-profiles.md`, transfers in
-//! `docs/adr/0051-one-place-to-add-games-and-apps.md`.
+//! `docs/adr/0051-one-place-to-add-games-and-apps.md`, achievements in
+//! `docs/adr/0090-achievements.md`.
 //!
 //! The API is blocking: the shell calls it from worker threads.
 
+mod achievements;
 mod additions;
 mod bathynomos_apps;
 mod caches;
@@ -50,6 +52,10 @@ use bathynomos_game_files::{
     catalog, chd, cover, discs, files, format, interrupt, package, title, titles, windows,
 };
 
+pub use achievements::{
+    Achievement, AchievementAccount, AchievementCount, AchievementProgress, AchievementSession,
+    AchievementState,
+};
 pub use additions::{Addition, Additions, PreviousVersion, Unchanged, takes_additions};
 pub use bathynomos_apps::{BathynomosApps, ListError, LookError, Standing};
 pub use bathynomos_game_files::{DISC_READER, read_disc};

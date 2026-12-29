@@ -103,6 +103,10 @@ pub enum Error {
     TooManyProfiles,
     #[error("the console's last profile cannot be removed")]
     LastProfile,
+    #[error("a digest of the service of achievements is made of letters and digits")]
+    InvalidDigest,
+    #[error("the service of achievements gave an account that cannot be kept")]
+    InvalidAccount,
     #[error("the keys of this console: {0}")]
     Keys(#[from] KeyError),
     #[error("not enough room")]
@@ -402,9 +406,14 @@ impl Library {
     /// The games of the library, those of a drive that is away included, in no particular
     /// order.
     pub fn games(&self) -> Result<Vec<Game>> {
+        self.games_where("TRUE")
+    }
+
+    /// The games of the library whose row meets the SQL `condition`.
+    pub(crate) fn games_where(&self, condition: &str) -> Result<Vec<Game>> {
         let db = self.db();
         let mut statement = db.prepare(&format!(
-            "SELECT {GAME_COLUMNS} FROM {GAMES} WHERE {IN_LIBRARY}"
+            "SELECT {GAME_COLUMNS} FROM {GAMES} WHERE {IN_LIBRARY} AND {condition}"
         ))?;
         let rows = statement.query_map([], |row| decoded(self.game_of_row(row)))?;
         let mut games = Vec::new();
@@ -1139,7 +1148,8 @@ fn write_place(db: &Connection, id: &GameId, place: Option<Place>) -> Result<()>
 }
 
 /// Writes the row of a game, installed if it was, whether an installer wrote its files, and
-/// the digests of its disc files.
+/// the digests of its disc files. What the sources of achievements know it by, which
+/// depends on the files, is to be found again.
 fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
     let id = game.id.to_string();
     db.execute(
@@ -1160,6 +1170,7 @@ fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
             game.is_setup,
         ],
     )?;
+    db.execute("DELETE FROM achievement_games WHERE game = ?1", [&id])?;
     db.execute("DELETE FROM programs WHERE game = ?1", [&id])?;
     if let Some(program) = &game.program {
         db.execute(

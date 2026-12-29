@@ -11,6 +11,7 @@ use rusqlite::types::{Type, ValueRef};
 use rusqlite::{Connection, Row, params};
 use tracing::{error, info, warn};
 
+use crate::achievements;
 use crate::database;
 use crate::home;
 use crate::library::{Error, Library, Result, decoded, from_unix_seconds, lock, unix_seconds};
@@ -79,14 +80,16 @@ impl Library {
         Ok(profile)
     }
 
-    /// Gives a row to each profile that has saves or a history without one, which a lost or
-    /// damaged database leaves. One whose row cannot be written waits for the next opening.
+    /// Gives a row to each profile that has saves, a history or achievements without one,
+    /// which a lost or damaged database leaves. One whose row cannot be written waits for the
+    /// next opening.
     pub(crate) fn recover_profiles(&self) -> Result<()> {
         let mut known = self.profile_ids("SELECT id FROM profiles")?;
         let mut found = self.profiles_with_saves()?;
         found.extend(
             self.profile_ids("SELECT profile FROM plays GROUP BY profile ORDER BY MIN(rowid)")?,
         );
+        found.extend(self.profile_ids("SELECT DISTINCT profile FROM achievement_unlocks")?);
         for id in found {
             if known.contains(&id) {
                 continue;
@@ -139,8 +142,8 @@ impl Library {
         Ok(changed == 1)
     }
 
-    /// Removes a profile with its saves and history, which the caller makes sure no open
-    /// game belongs to. If it was current, the oldest of the others becomes current. False
+    /// Removes a profile with its saves, history and achievements, which the caller makes sure no
+    /// open game belongs to. If it was current, the oldest of the others becomes current. False
     /// when the console has no such profile; [`Error::LastProfile`] when it has no other.
     ///
     /// The profile is gone once its row is marked: a failure after that is logged, and the
@@ -195,6 +198,7 @@ impl Library {
         let mut db = self.db();
         let transaction = db.transaction()?;
         transaction.execute("DELETE FROM plays WHERE profile = ?1", [id.to_string()])?;
+        achievements::delete_profile(&transaction, id)?;
         transaction.execute("DELETE FROM themes WHERE profile = ?1", [id.to_string()])?;
         transaction.execute("DELETE FROM profiles WHERE id = ?1", [id.to_string()])?;
         home::forget_profile(&transaction, id)?;
