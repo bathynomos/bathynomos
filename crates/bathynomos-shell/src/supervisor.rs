@@ -8,8 +8,9 @@
 //! issued before. A start is answered by `GameStarted` or `GameStartFailed`; a
 //! stop that comes before its answer cancels it, and it is then answered once
 //! the unit has ended. A close is a stop that leaves the game open, paused,
-//! when its save cannot be written, which `GameUnsaved` reports. A pause is answered by the length of its session; a stop
-//! by the game's exit, or by `GameStopFailed`. A kill is answered by the game's
+//! when its save cannot be written, which `GameUnsaved` reports. A pause is
+//! answered by the length of its session; a stop by the game's exit, or by
+//! `GameStopFailed`. A kill is answered by the game's
 //! exit alone. A pause, a resume or a change of the settings or of the disc is
 //! answered by `GameEffectFailed` when it fails, or by the game's exit if the
 //! game ended instead; a disc that the engine does not take, by `DiscNotTaken`.
@@ -1416,14 +1417,14 @@ async fn close(installer: &OpenInstaller) -> bathynomos_games::Result<()> {
 async fn stop_asked(commands: &async_channel::Receiver<Command>, waiting: &mut VecDeque<Command>) {
     let asked = waiting
         .iter()
-        .position(|command| matches!(command, Command::Stop));
+        .position(|command| matches!(command, Command::Close | Command::Stop));
     if let Some(place) = asked {
         waiting.remove(place);
         return;
     }
     while let Ok(command) = commands.recv().await {
         match command {
-            Command::Stop => return,
+            Command::Close | Command::Stop => return,
             command => waiting.push_back(command),
         }
     }
@@ -1488,12 +1489,14 @@ mod tests {
     #[test]
     fn a_stop_that_waited_with_its_start_cancels_it() {
         let (sender, commands) = async_channel::unbounded::<Command>();
-        let mut waiting = VecDeque::from([Command::Shown, Command::Stop, Command::Pause]);
-        async_io::block_on(stop_asked(&commands, &mut waiting));
-        assert!(matches!(
-            waiting.make_contiguous(),
-            [Command::Shown, Command::Pause]
-        ));
+        for stop in [Command::Stop, Command::Close] {
+            let mut waiting = VecDeque::from([Command::Shown, stop, Command::Pause]);
+            async_io::block_on(stop_asked(&commands, &mut waiting));
+            assert!(matches!(
+                waiting.make_contiguous(),
+                [Command::Shown, Command::Pause]
+            ));
+        }
         drop(sender);
     }
 
@@ -1531,8 +1534,10 @@ mod tests {
         ] {
             assert!(waits_for_closing(command, false, &held), "{command:?}");
         }
-        assert!(waits_for_closing(&Command::Pause, true, &held));
-        assert!(!waits_for_closing(&Command::Pause, false, &held));
+        for command in [&Command::Pause, &Command::Close, &Command::Stop] {
+            assert!(waits_for_closing(command, true, &held), "{command:?}");
+            assert!(!waits_for_closing(command, false, &held), "{command:?}");
+        }
         held.push_back(removed);
         assert!(waits_for_closing(&added, false, &held), "out of its turn");
     }

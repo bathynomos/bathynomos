@@ -1100,8 +1100,8 @@ struct GameInner {
     unit: UnitHandle,
     identity: Identity,
     link: Option<Link>,
-    /// Pause, resume, configure, change of disc and stop each read the freezer state, then act
-    /// on it.
+    /// Pause, resume, configure, change of disc, close and stop each read the freezer state,
+    /// then act on it.
     operation: async_lock::Mutex<()>,
 }
 
@@ -1324,22 +1324,29 @@ impl Game {
     /// be written: the game then stays open, paused.
     pub async fn close(&self) -> Result<Closing> {
         let _operation = self.0.operation.lock().await;
-        let unit = &self.0.unit;
         if self.0.link.is_some() {
-            if unit.frozen().await? {
-                unit.thaw().await?;
-            }
-            match self.write_save().await {
-                Ok(PausedSave::Unwritten(error)) => {
-                    unit.freeze().await?;
-                    return Ok(Closing::Unsaved(error));
-                }
-                Ok(_) => {}
+            match self.keep_unsaved().await {
+                Ok(Some(error)) => return Ok(Closing::Unsaved(error)),
+                Ok(None) | Err(Error::Ending) => {}
                 Err(Error::Ended(exit)) => return Ok(Closing::Ended(exit)),
                 Err(error) => return Err(error),
             }
         }
-        unit.stop().await.map(Closing::Ended)
+        self.0.unit.stop().await.map(Closing::Ended)
+    }
+
+    /// Has the engine write the save. When it cannot, the unit is left frozen and the reason
+    /// returned.
+    async fn keep_unsaved(&self) -> Result<Option<SaveError>> {
+        let unit = &self.0.unit;
+        if unit.frozen().await? {
+            unit.thaw().await?;
+        }
+        let PausedSave::Unwritten(error) = self.write_save().await? else {
+            return Ok(None);
+        };
+        unit.freeze().await?;
+        Ok(Some(error))
     }
 
     /// Stops the unit and waits until it has ended. The engine gets SIGTERM and 5 s, or

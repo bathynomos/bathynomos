@@ -3089,17 +3089,21 @@ fn another_game_does_not_start_when_the_open_one_cannot_save() -> TestResult {
 }
 
 #[test]
-fn a_shutdown_does_not_wait_for_a_save_that_cannot_be_written() -> TestResult {
+fn a_shutdown_stops_a_closing_game_that_could_stay_open() -> TestResult {
     let mut console = Console::new(20)?;
     console.suspend(0, UNIT);
-    console.press(Action::Quick);
-    console.focus_entry(MenuEntry::CloseGame);
+    console.focus_in_library(4);
     console.press(Action::Accept);
     console.press(Action::Right);
-    console.press(Action::Accept);
-    console.input(Input::ShuttingDown);
-    let effects = console.input(Input::GameUnsaved(SaveError::NoSpace));
-    assert_eq!(effects, [Effect::StopGame]);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
+    let effects = shut_down(&mut console);
+    let stop = [Effect::StopGame, Effect::ReleaseInhibitor];
+    assert!(effects.ends_with(&stop), "{effects:?}");
+    assert_eq!(
+        console.input(Input::GameUnsaved(SaveError::NoSpace)),
+        [],
+        "it is stopped already"
+    );
     Ok(())
 }
 
@@ -3108,12 +3112,20 @@ fn an_accept_meant_before_the_save_failed_does_not_close_the_game() -> TestResul
     let mut console = Console::new(20)?;
     console.play(0, UNIT);
     console.press(Action::Quick);
-    console.focus_entry(MenuEntry::CloseGame);
+    console.choose(MenuEntry::CloseGame);
+    console.press(Action::Right);
+    console.input(Input::SaveError(Some(SaveError::NoSpace)));
+    assert_eq!(console.press(Action::Accept), []);
+
+    let mut console = Console::new(20)?;
+    console.suspend(0, UNIT);
+    console.focus_in_library(4);
     console.press(Action::Accept);
     console.press(Action::Right);
     console.input(Input::SaveError(Some(SaveError::NoSpace)));
     assert_eq!(console.press(Action::Accept), []);
-    assert!(console.shell.menu_open());
+    console.wait(ACCEPT_SWALLOW_MS);
+    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
     Ok(())
 }
 
@@ -5166,6 +5178,7 @@ fn a_shutdown_stops_a_suspended_game() -> TestResult {
 fn a_shutdown_does_not_stop_a_closing_game_twice() -> TestResult {
     let mut console = Console::new(20)?;
     console.play(0, UNIT);
+    console.input(Input::SaveError(Some(SaveError::NoSpace)));
     console.press(Action::Quick);
     console.focus_entry(MenuEntry::CloseGame);
     console.press(Action::Accept);
@@ -5176,12 +5189,12 @@ fn a_shutdown_does_not_stop_a_closing_game_twice() -> TestResult {
     );
     assert_eq!(
         console.input(Input::ShuttingDown),
-        [],
+        [Effect::UnmapNotices],
         "home is on its way, and the stop after it"
     );
     assert_eq!(
         console.input(Input::Foreground(None)),
-        [Effect::CloseGame, Effect::UnmapMenu]
+        [Effect::StopGame, Effect::UnmapMenu]
     );
     Ok(())
 }
@@ -14169,6 +14182,18 @@ fn a_change_of_profile_that_waits_through_a_sleep_acts_after_the_wake() -> TestR
     assert!(effects.contains(&Effect::HistoryChanged));
     assert_eq!(*console.screen(), home());
     assert_eq!(console.current(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_game_that_cannot_save_keeps_its_profile() -> TestResult {
+    let mut console = Console::with_a_game_suspended()?;
+    console.open_profiles();
+    console.choose_after(1);
+    assert_eq!(console.confirm(), [Effect::CloseGame]);
+    console.input(Input::GameUnsaved(SaveError::NoSpace));
+    assert_eq!(console.current(), 0);
+    assert!(console.shell.suspended_game().is_some());
     Ok(())
 }
 

@@ -464,9 +464,10 @@ pub enum Input {
     /// The game's unit has begun to end, without the shell having stopped it;
     /// its engine may still write the save.
     GameEnding,
-    /// The game ended, by itself or after `StopGame`.
+    /// The game ended, by itself or after `CloseGame` or `StopGame`.
     GameExited(Exit),
-    /// The installer that the player answers ended, by itself or after `StopGame`.
+    /// The installer that the player answers ended, by itself or after `CloseGame` or
+    /// `StopGame`.
     InstallerEnded,
     /// The supervisor can no longer watch the game unit, which it stopped
     /// or killed.
@@ -1041,6 +1042,18 @@ pub enum Confirm {
 }
 
 impl Confirm {
+    /// Whether it closes the open game, whose progress may be lost.
+    fn ends_the_game(self) -> bool {
+        matches!(
+            self,
+            Self::Close
+                | Self::Switch { .. }
+                | Self::SwitchProfile { .. }
+                | Self::OpenInstaller
+                | Self::WentFurther { .. }
+        )
+    }
+
     /// Whether `direction` goes along the buttons of its dialog, which are side by side unless
     /// they are three, or along its rows.
     fn is_along(self, direction: Direction) -> bool {
@@ -1440,6 +1453,9 @@ struct Session {
     /// Set from the moment the game is closing, for the player or because it
     /// failed.
     stopping: Option<AfterStop>,
+    /// Whether the game that is closing stays open if its save cannot be
+    /// written.
+    may_stay: bool,
     /// The game's picture went, usually with its unit: the shell stops the
     /// unit at this time if it is not ending by itself.
     stop_at: Option<u64>,
@@ -1474,6 +1490,7 @@ impl Session {
             program,
             instance,
             stopping: None,
+            may_stay: false,
             stop_at: None,
             ending: false,
             failed: None,
@@ -1687,7 +1704,11 @@ enum Accepts {
     Entry(MenuEntry),
     /// The disc at this place of the list.
     Disc(usize),
-    Button(Dialog),
+    Button {
+        dialog: Dialog,
+        /// Why the game that it ends cannot save.
+        loses: Option<SaveError>,
+    },
     Power(PowerRow),
     /// A button of the critical battery dialog: what it asks of logind, or
     /// whether closing the dialog goes back to a game.
@@ -3939,12 +3960,6 @@ impl Shell {
                 Vec::new()
             }
             Input::SaveError(error) => {
-                let failed = error.is_some() && self.saves.error.is_none();
-                if failed
-                    && matches!(self.screen, Screen::QuickAccess { dialog: Some(dialog), .. } if dialog.confirm == Confirm::Close)
-                {
-                    self.swallow_accept();
-                }
                 self.saves.error = error;
                 self.tell_save_error();
                 Vec::new()
@@ -4769,7 +4784,12 @@ impl Shell {
                 if refused {
                     Accepts::Nothing
                 } else {
-                    Accepts::Button(dialog)
+                    let ends_game =
+                        dialog.focus == DialogButton::Confirm && dialog.confirm.ends_the_game();
+                    Accepts::Button {
+                        dialog,
+                        loses: self.saves.error.filter(|_| ends_game),
+                    }
                 }
             }
             Screen::Home { dialog: None, .. }
@@ -5406,7 +5426,9 @@ impl Shell {
             }
             if let Some(session) = &mut self.session {
                 let left_to_end = session.stop_at.take().is_some();
-                if session.stopping.replace(AfterStop::Home).is_none() || left_to_end {
+                let may_stay = std::mem::take(&mut session.may_stay);
+                let was_closing = session.stopping.replace(AfterStop::Home).is_some();
+                if !was_closing || left_to_end || may_stay {
                     effects.push(Effect::StopGame);
                 }
             }
@@ -7682,12 +7704,14 @@ impl Shell {
 
     /// The player confirmed that the open game closes. One known to have
     /// failed to save closes all the same: the dialog said what is lost.
-    fn close_game(&self) -> Effect {
+    fn close_game(&mut self) -> Effect {
         if self.saves.error.is_some() {
-            Effect::StopGame
-        } else {
-            Effect::CloseGame
+            return Effect::StopGame;
         }
+        if let Some(session) = &mut self.session {
+            session.may_stay = true;
+        }
+        Effect::CloseGame
     }
 
     /// The installer, or the first boot until it is done, then home.
@@ -8284,11 +8308,15 @@ impl Shell {
 
     /// The game that the player closed could not write its save: it is still
     /// suspended, and the dialog that closes it now says what would be lost.
-    /// A console that shuts down does not wait for it.
+    /// One that a shutdown stops meanwhile goes on closing.
     fn close_refused(&mut self, error: SaveError) -> Vec<Effect> {
         self.saves.error = Some(error);
-        if self.screen == Screen::ShuttingDown {
-            return vec![Effect::StopGame];
+        if self
+            .session
+            .as_mut()
+            .is_none_or(|session| !std::mem::take(&mut session.may_stay))
+        {
+            return Vec::new();
         }
         self.stay_open();
         if let Some(game) = self.session_game() {
