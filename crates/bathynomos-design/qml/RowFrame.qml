@@ -37,7 +37,7 @@ Rectangle {
         touched: root.touched
         pressScale: Tokens.rowPressScale
     }
-    color: focused || selected ? Tokens.bgElevated : "transparent"
+    color: focused ? Tokens.bgElevated : selected ? Tokens.bgControl : "transparent"
     border.color: Tokens.focusRing
     border.width: focused ? metrics.focusFrameWidth : 0
 

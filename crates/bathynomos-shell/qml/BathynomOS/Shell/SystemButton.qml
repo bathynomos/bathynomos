@@ -16,6 +16,8 @@ Rectangle {
     property bool touched: false
     // Whether its label shows under it while it is focused.
     property bool labelled: true
+    // Whether nothing else sets it off from what is around it.
+    property bool outlined: true
     property real iconSize: metrics.systemButtonIcon
 
     width: metrics.systemButton
@@ -28,6 +30,8 @@ Rectangle {
         focusScale: Tokens.buttonFocusScale
     }
     color: focused && !held ? Tokens.focusFill : Tokens.bgElevated
+    border.color: outlined ? Qt.tint(color, Tokens.edge) : color
+    border.width: metrics.lineWidth
 
     Icon {
         anchors.centerIn: parent

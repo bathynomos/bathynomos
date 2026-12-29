@@ -48,7 +48,7 @@ BUTTONS = {"A", "Y", "option", "L1", "R1", "L2", "R2", "left-right", "up-down"}
 ON_KINDS = {"game", "tile", "slot", "button", "entry", "row", "key"}
 NAMELESS = {"game", "slot"}
 ROW_ROLES = {"value", "toggle", "field", "choice"}
-ROW_FAMILIES = {"controller", "controller-button", "disk", "drive", "game", "game-button", "games-drive", "save",
+ROW_FAMILIES = {"controller", "controller-button", "disk", "drive", "game", "game-button", "games-drive", "save", "theme",
                 "language", "layout", "region", "city", "component", "size", "output", "network", "device-with-display",
                 "keyboard", "gamepad", "audio-device", "transfer", "download", "recipe", "file", "supply",
                 "catalogue", "program", "source", "folder", "engine", "engine-file", "home-device",

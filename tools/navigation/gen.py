@@ -634,6 +634,7 @@ SETTINGS_ROWS = [
     ("Button layout", "Button layout"),
     ("Screen arrangement", "Screen arrangement"),
     ("How to prepare a USB drive", "Import help"),
+    ("Theme", "Theme page"),
     ("Language", "Language page"), ("Time zone", "Time zone: regions"), ("Date and time", "Date and time page"),
     ("About", "About"), ("Factory reset", "Factory reset (explain)"),
 ]
@@ -920,6 +921,8 @@ SETTINGS = [
            accept("button:Remove", "Remove", "pop-to:Engines",
                   effect="remove the engine with what it keeps; its page closes once it is gone; stable focus"),
            OPENER_GONE),
+    single_choice("Theme page", "content.md#themes", "row:theme", "apply the theme to the current profile",
+                  *SECTION_TABS),
     single_choice("Language page", "content.md#language-and-region", "row:language", "apply the language",
                   *SECTION_TABS),
     single_choice("Physical keyboard page", "content.md#language-and-region", "row:layout", "keep the layout",

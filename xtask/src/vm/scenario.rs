@@ -291,7 +291,20 @@ pub const HOME_CONSOLES: u32 = 3;
 const MY_DEVICES_PICTURES: [&str; 1] = ["digits"];
 
 /// The pictures it asks for in the profiles scenario that show each another screen.
-const PROFILES_PICTURES: [&str; 3] = ["profile-pictures", "name-by-touch", "who-plays-first"];
+const PROFILES_PICTURES: [&str; 5] = [
+    "profile-pictures",
+    "name-by-touch",
+    THEMED_HOMES[0][0],
+    THEMED_HOMES[1][0],
+    "who-plays-first",
+];
+
+/// The pictures of home that it asks for with the theme of each player: once the player has
+/// chosen it, then after a restart.
+pub const THEMED_HOMES: [[&str; 2]; 2] = [
+    ["first-theme", "first-theme-kept"],
+    ["second-theme", "second-theme-kept"],
+];
 
 /// The pictures it asks for in the native game scenario that show each another screen. That of
 /// the recipes of the drive differs from the page of one by a few words and a button only.
@@ -504,9 +517,11 @@ pub enum Scenario {
     /// drawn smaller, and its page says that it runs slower than it should.
     MachineFit,
     /// With a gamepad, the player gives the profile of the console a name, then adds another
-    /// one, whose name a finger types on the touch screen. The first plays the game of the
-    /// library, then the second, then the first again, until the power key is held. Each profile
-    /// must have its own save, play time and last play date of the game.
+    /// one, whose name a finger types on the touch screen. Each chooses a theme in Settings, and
+    /// the player restarts the console. The first then plays the game of the library, then the
+    /// second, then the first again, until the power key is held. Each profile must have its own
+    /// theme, on home after the restart too, and its own save, play time and last play date of
+    /// the game.
     Profiles,
     /// As `profiles`, on a console without games: with the gamepad, the player first installs a
     /// native game from the recipe of a USB drive, which asks for a file that the drive has and
@@ -615,6 +630,8 @@ impl Scenario {
             Self::MachineFit => 2,
             // Its app is still downloading then.
             Self::Catalogue => 0,
+            // Its players only choose their themes before.
+            Self::Profiles => 0,
             _ => 1,
         }
     }
@@ -685,6 +702,15 @@ impl Scenario {
         )
     }
 
+    /// The pictures of one screen, before and after the player restarts the console.
+    pub fn kept_screens(self) -> &'static [[&'static str; 2]] {
+        if self == Self::Profiles {
+            &THEMED_HOMES
+        } else {
+            &[]
+        }
+    }
+
     /// Names of the pictures taken during the scenario that show each another screen.
     pub fn pictures(self) -> &'static [&'static str] {
         match self {
@@ -749,6 +775,7 @@ impl Scenario {
             Self::Import
                 | Self::GamesDrive
                 | Self::MachineFit
+                | Self::Profiles
                 | Self::WindowsGame
                 | Self::PlayerEngine
                 | Self::Catalogue
@@ -1417,13 +1444,14 @@ fn boot_and_unit(
 ///   starts twice in shell killed, and the television is the primary output again in two
 ///   screens. They fail if the drive or a game unit fails, or the game host exits during play.
 ///   Empty battery passes the same way, once the console woke to look at its battery.
-///   Profiles and several consoles pass the same way, with more starts of a game and an exit
+///   Native game and several consoles pass the same way, with more starts of a game and an exit
 ///   after each but the last.
-/// - Import, machine fit, Windows game and player engine pass once the gamepad's drive closed
-///   the game and restarted the guest, and the second boot passes as Play does. They fail in the
+/// - Import, machine fit, Windows game, player engine and profiles pass once the gamepad's drive
+///   restarted the guest, and the second boot passes as Play does. They fail in the
 ///   first boot if a game unit fails, the game is launched more often than the scenario starts
 ///   it, or the session fails as in Play. Machine fit starts the game twice in the first boot,
-///   and four times in the second, with an exit after each of the first three.
+///   and four times in the second, with an exit after each of the first three. Profiles starts
+///   it in the second boot only, as native game does.
 /// - Touch app passes once the session is up, the drive is done and the one app launched has
 ///   exited. It fails if the drive or a game unit fails, or if an app is launched again.
 /// - My devices is decided as touch app on each of its consoles, whose drives wait for each other.
@@ -4207,7 +4235,7 @@ mod tests {
     }
 
     #[test]
-    fn profiles_need_three_starts_of_the_game_and_its_save_after_each() {
+    fn players_in_turn_need_three_starts_of_the_game_and_its_save_after_each() {
         for (scenario, identifier, exiting) in [
             (Scenario::Profiles, ENGINE_IDENTIFIER, ENGINE_EXITING),
             (
@@ -4217,7 +4245,20 @@ mod tests {
             ),
         ] {
             let host = |pid, message| logged(GAME_UNIT, identifier, pid, message);
-            let mut entries = after_boot(vec![]);
+            let mut entries = Vec::new();
+            if scenario == Scenario::Profiles {
+                entries.push(entry(&[("_BOOT_ID", "a"), ("MESSAGE", "Linux version")]));
+                entries.extend(after_boot(vec![gamepad_done()]));
+                assert_eq!(verdict(scenario, &entries), Verdict::Pending);
+                let mut launched_early = entries.clone();
+                launched_early.push(launched());
+                assert!(matches!(
+                    verdict(scenario, &launched_early),
+                    Verdict::Failed(reason) if reason.contains("more than 0 times")
+                ));
+                entries.push(entry(&[("_BOOT_ID", "b"), ("MESSAGE", "Linux version")]));
+            }
+            entries.extend(after_boot(vec![]));
             for pid in ["1200", "1300"] {
                 entries.extend([launched(), host(pid, ENGINE_STARTING), host(pid, exiting)]);
             }

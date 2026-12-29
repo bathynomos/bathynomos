@@ -21,7 +21,7 @@ Rectangle {
     radius: metrics.radiusMedium
     color: Tokens.bgRaised
     border.color: Tokens.strokeStrong
-    border.width: Math.max(1, Math.round(metrics.focusFrameWidth / 2))
+    border.width: metrics.lineWidth
 
     transform: Nudge {
         id: push

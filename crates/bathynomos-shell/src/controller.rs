@@ -21,6 +21,7 @@ use bathynomos_components::Component;
 use bathynomos_design::avatars::{self, COLLECTIONS};
 use bathynomos_design::bridge::ControllerButton;
 use bathynomos_design::text_entry::{self, Arrangement, HardwareKey, TextEntryView, Typed};
+use bathynomos_design::themes::{THEMES, Theme};
 use bathynomos_games::{
     BackButton, ButtonLayout, ButtonMarks, GameButton as ConsoleButton, GameId, PadButton, Picture,
     Position, SaveError, SeenButtons, Surround, SystemId,
@@ -132,6 +133,8 @@ pub struct Services {
 pub struct Installed {
     /// The directory of the pictures of profiles.
     pub avatars: PathBuf,
+    /// The directory of the pictures of the themes.
+    pub themes: PathBuf,
     /// The directory of the sheets of the controls of machines.
     pub controllers: PathBuf,
     /// The list of what the console is made of.
@@ -366,6 +369,7 @@ impl ShellController {
             ),
             (before.screen != after.screen, Self::screen_changed),
             (before.language != after.language, Self::language_changed),
+            (before.theme != after.theme, Self::theme_changed),
             (
                 before.library_open != after.library_open,
                 Self::library_open_changed,
@@ -1382,8 +1386,32 @@ impl ShellController {
 
     pub(crate) fn avatar_source(&self, name: &QString) -> QUrl {
         avatars::file(&name.to_string())
-            .map(|file| self.installed.avatars.join(file))
-            .and_then(|path| Some(QUrl::from_local_file(&QString::from(path.to_str()?))))
+            .map(|file| local_url(&self.installed.avatars.join(file)))
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn themes(&self) -> QStringList {
+        string_list(THEMES.iter().map(|theme| theme.name))
+    }
+
+    pub(crate) fn theme_index(&self) -> i32 {
+        self.view.theme
+    }
+
+    pub(crate) fn theme_source(&self, theme: i32) -> QUrl {
+        theme_at(theme)
+            .and_then(Theme::file)
+            .map(|file| local_url(&self.installed.themes.join(file)))
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn theme_is_light(&self, theme: i32) -> bool {
+        theme_at(theme).is_some_and(|theme| theme.light)
+    }
+
+    pub(crate) fn theme_opacity(&self, theme: i32) -> f64 {
+        theme_at(theme)
+            .and_then(|theme| theme.picture)
             .unwrap_or_default()
     }
 
@@ -3269,6 +3297,7 @@ impl ShellController {
 #[derive(Clone, PartialEq)]
 struct View {
     screen: ffi::Screen,
+    theme: i32,
     language: Language,
     library_open: bool,
     recent_games: Vec<i32>,
@@ -4952,6 +4981,7 @@ impl View {
                 Screen::QuickAccess { .. } => ffi::Screen::QuickAccess,
                 Screen::ShuttingDown => ffi::Screen::ShuttingDown,
             },
+            theme: index(shell.profiles().theme()),
             language: shell.language(),
             library_open: home.view == HomeView::Library,
             menu_over_game: matches!(
@@ -5322,11 +5352,7 @@ pub fn string_list<'a>(strings: impl Iterator<Item = &'a str>) -> QStringList {
 
 /// The game's cover as a local file URL; empty without one.
 fn cover_url(game: &Game) -> QUrl {
-    game.cover
-        .as_deref()
-        .and_then(|cover| cover.to_str())
-        .map(|cover| QUrl::from_local_file(&QString::from(cover)))
-        .unwrap_or_default()
+    game.cover.as_deref().map(local_url).unwrap_or_default()
 }
 
 /// Labels of a later protocol version are unknown: hints fall back to
@@ -5521,6 +5547,7 @@ fn settings_place(place: Place) -> ffi::SettingsPlace {
         Place::AddEngine(_) => ffi::SettingsPlace::AtAddEngine,
         Place::Engine(..) => ffi::SettingsPlace::AtEngine,
         Place::EngineFiles(_) => ffi::SettingsPlace::AtEngineFiles,
+        Place::Theme(_) => ffi::SettingsPlace::AtTheme,
         Place::Language(_) => ffi::SettingsPlace::AtLanguage,
         Place::PhysicalKeyboard(_) => ffi::SettingsPlace::AtPhysicalKeyboard,
         Place::DateAndTime(_) => ffi::SettingsPlace::AtDateAndTime,
@@ -5548,6 +5575,7 @@ fn settings_page_focus(shell: &Shell) -> i32 {
             optional_index(shell.drive_page(id).iter().position(|&at| at == focus))
         }
         Place::MyDevices(place) => my_devices_view::focus(shell, place),
+        Place::Theme(theme) => index(theme),
         Place::Language(language) => language_index(language),
         Place::PhysicalKeyboard(choice) => {
             optional_index(physical_keyboards().iter().position(|&it| it == choice))
@@ -5569,6 +5597,19 @@ fn settings_page_focus(shell: &Shell) -> i32 {
     }
 }
 
+fn theme_at(theme: i32) -> Option<&'static Theme> {
+    usize::try_from(theme)
+        .ok()
+        .and_then(|theme| THEMES.get(theme))
+}
+
+/// The address of a file; empty for a path that Qt cannot name.
+fn local_url(path: &Path) -> QUrl {
+    path.to_str()
+        .map(|path| QUrl::from_local_file(&QString::from(path)))
+        .unwrap_or_default()
+}
+
 /// Its place in the list of the languages.
 pub fn language_index(language: Language) -> i32 {
     optional_index(Language::all().position(|other| other == language))
@@ -5588,6 +5629,7 @@ fn settings_section(section: Section) -> ffi::SettingsSection {
 
 fn settings_row(row: SettingsRow) -> ffi::SettingsRow {
     match row {
+        SettingsRow::Theme => ffi::SettingsRow::ThemeRow,
         SettingsRow::InterfaceSize => ffi::SettingsRow::InterfaceSizeRow,
         SettingsRow::ScreenOff => ffi::SettingsRow::ScreenOffRow,
         SettingsRow::SleepAfter => ffi::SettingsRow::SleepAfterRow,
@@ -6260,6 +6302,7 @@ mod tests {
         assert!(
             sections.settings_rows
                 == [
+                    ffi::SettingsRow::ThemeRow,
                     ffi::SettingsRow::InterfaceSizeRow,
                     ffi::SettingsRow::ReducedMotionRow,
                     ffi::SettingsRow::ScreenOffRow,
@@ -6268,6 +6311,7 @@ mod tests {
                     ffi::SettingsRow::SurroundRow,
                 ]
         );
+        press(&mut shell, Action::Down);
         press(&mut shell, Action::Left);
         press(&mut shell, Action::Down);
         press(&mut shell, Action::Down);
@@ -6278,7 +6322,7 @@ mod tests {
         let menu = View::of(&shell);
         assert!(menu.screen == ffi::Screen::QuickAccess && menu.settings_open);
         assert!(menu.settings_place == ffi::SettingsPlace::AtRows);
-        assert_eq!(menu.settings_focus, 3);
+        assert_eq!(menu.settings_focus, 4);
         assert!(menu.interface_size == ffi::InterfaceSize::LargerSize);
         assert_eq!(menu.ui_scale, UiScale::Larger.factor());
         assert_eq!((menu.screen_off_minutes, menu.sleep_minutes), (2, 10));

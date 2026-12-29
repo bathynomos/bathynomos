@@ -16,27 +16,35 @@ A built-in panel smaller than 7 inches is held at the same distance, so its unit
 
 ## Colour
 
-Dark only, and neutral: a console is used in dim rooms and next to game art, so the interface is a graphite frame with white type and no hue of its own. Colour on screen comes from the games' art, never made up for a game without any, from the avatars that players choose and from status (failure, success, warning), never from decoration. One theme means one baseline per screenshot test.
+Neutral, and dark unless the player chooses otherwise: a console is used in dim rooms and next to game art, so the interface is a graphite frame with white type and no hue of its own. The [theme](content.md#themes) "Light" turns it into a white frame with black type, for a bright room or for taste ([ADR 0087](../adr/0087-a-theme-for-each-profile.md)). Colour on screen comes from the games' art, never made up for a game without any, from the avatars that players choose and from status (failure, success, warning), never from decoration. The one exception is the player's: the picture of a theme behind Home.
 
-| Token | Value | Use |
-|---|---|---|
-| `bgBase` | `#101113` | Screen background |
-| `bgRaised` | `#18191c` | Large surfaces on the background |
-| `bgElevated` | `#222428` | Dialogs, notices, system buttons at rest, selected navigation row, focused row |
-| `bgOverlay` | `#18191c`, opaque | Quick access and other panels |
-| `scrim` | `#000000` at 60 % | Drawn by the shell behind dialogs and behind the panel it opens itself (sort and filter); under quick access the compositor dims with `scrimLight` instead, and under the no-controller state it dims with `scrim` ([technical need](technical-needs.md#overlay-dim-level)). The scrim and the surface colours alone separate a layer from what is under it: nothing in BathynomOS casts a shadow |
-| `scrimLight` | `#000000` at 30 % | The lighter dim the compositor draws over every output under quick access, so that the game under it, which goes on, stays readable; also over the blurred ground of a [cover](#components) |
-| `stroke`, `strokeStrong` | white at 8 %, 16 % | Outlines, the T3 divider, slider tracks; `stroke` also fills a button at rest, the tile of a game without art and the disc of an avatar whose picture is not read or missing, on any surface |
-| `textPrimary` | `#f2f3f5` | Text |
-| `textSecondary` | `#c3c6cc` | Values, secondary text |
-| `textTertiary` | `#9a9ea5` | Captions and section headers |
-| `textDisabled` | `#5a5d63` | Label of a button or row that cannot act yet (still focusable); never the only text that explains why |
-| `accent` | `textPrimary` | The interface's only emphasis, white: toggles on, slider and progress fill, current step, player numbers, the "Paused" badge, the mark of the current profile or picture |
-| `textOnAccent` | `bgBase` | Text on `accent` |
-| `focusRing` | `#ffffff` | Focus ring; frame of a focused row |
-| `focusFill`, `textOnFocus` | `textPrimary`, `bgBase` | Focused buttons and system buttons invert; the field being edited in a row |
-| `danger` | `#ff6b6b` | Failures only: the icon of a failure notice and the critical battery. A destructive entry is not a failure and keeps the colours of any other entry |
-| `success`, `warning` | `#5fd38d`, `#f2c14e` | Status |
+`Tokens` holds the two palettes, `darkPalette` and `lightPalette`. The other names are the colours of the one in use, which `Tokens.light` says; the shell sets it from the theme of the current profile. A page names what a colour is for and is right in both, without a condition of its own.
+
+These are dark whatever the theme: the boot scene and the sleep eye, which belong to no profile, the recovery client, the self-test drive, the black of a launch, and the scrims. What is drawn on a scrim is `textOverScrim`.
+
+| Token | Dark | Light | Use |
+|---|---|---|---|
+| `bgBase` | `#101113` | `#ffffff` | Screen background |
+| `bgRaised` | `#18191c` | `#f3f4f6` | Large surfaces on the background |
+| `bgElevated` | `#222428` | `#ffffff` | Dialogs, notices, system buttons at rest, focused row |
+| `bgControl` | `#222428` | `#eceef1` | The open tab, the selected navigation row, keys, the track of a progress bar |
+| `edge` | none | black at 20 % | Outline, `lineWidth` wide, of the bar of Home, of a system button outside it, of a notice and of the level indicator: in the light palette they have the colour of what is around them |
+| `bgOverlay` | `#18191c`, opaque | `#ffffff`, opaque | Quick access and other panels, the bar under the system buttons of Home |
+| `scrim` | `#000000` at 60 % | the same | Drawn by the shell behind dialogs and behind the panel it opens itself (sort and filter); under quick access the compositor dims with `scrimLight` instead, and under the no-controller state it dims with `scrim` ([technical need](technical-needs.md#overlay-dim-level)). The scrim and the surface colours alone separate a layer from what is under it: nothing in BathynomOS casts a shadow |
+| `scrimLight` | `#000000` at 30 % | the same | The lighter dim the compositor draws over every output under quick access, so that the game under it, which goes on, stays readable; also over the blurred ground of a [cover](#components) |
+| `stroke`, `strokeStrong` | white at 8 %, 16 % | black at 8 %, 20 % | Outlines, the T3 divider, slider tracks; `stroke` also fills a button at rest, the tile of a game without art, but on Home (`bgTile`), and the disc of an avatar whose picture is not read or missing, on any surface |
+| `bgTile` | `stroke` over `bgBase`, opaque | the same | The tile of a game without art on Home, over which the picture of a theme does not show |
+| `textOverScrim` | `textPrimary` | the dark one | Text, icons and hints on a scrim |
+| `textPrimary` | `#f2f3f5` | `#17181b` | Text |
+| `textSecondary` | `#c3c6cc` | `#3d4046` | Values, secondary text |
+| `textTertiary` | `#9a9ea5` | `#585c63` | Captions and section headers |
+| `textDisabled` | `#5a5d63` | `#94989f` | Label of a button or row that cannot act yet (still focusable); never the only text that explains why |
+| `accent` | `textPrimary` | the same | The interface's only emphasis, white, or black in the light palette: toggles on, slider and progress fill, current step, player numbers, the "Paused" badge, the mark of the current profile or picture |
+| `textOnAccent` | `bgBase` | the same | Text on `accent` |
+| `focusRing` | `#ffffff` | `#101113` | Focus ring; frame of a focused row |
+| `focusFill`, `textOnFocus` | `textPrimary`, `bgBase` | the same | Focused buttons and system buttons invert; the field being edited in a row |
+| `danger` | `#ff6b6b` | `#c0262d` | Failures only: the icon of a failure notice and the critical battery. A destructive entry is not a failure and keeps the colours of any other entry |
+| `success`, `warning` | `#5fd38d`, `#f2c14e` | `#17703a`, `#8a5a00` | Status |
 
 Contrast of each text colour on the surfaces it is used on (WCAG 2 ratio; `bgOverlay` has the colour of `bgRaised`):
 
@@ -50,9 +58,25 @@ Contrast of each text colour on the surfaces it is used on (WCAG 2 ratio; `bgOve
 | `warning` | 11.3 | 10.5 | 9.3 |
 | `textOnFocus` on `focusFill` | 17.0 | | |
 
+And in the light palette:
+
+| Text | `bgBase`, `bgElevated`, `bgOverlay` | `bgRaised` | `bgControl` |
+|---|---|---|---|
+| `textPrimary` | 17.8 | 16.1 | 15.3 |
+| `textSecondary` | 10.4 | 9.4 | 8.9 |
+| `textTertiary` | 6.7 | 6.1 | 5.8 |
+| `danger` | 5.9 | 5.4 | 5.1 |
+| `success` | 6.1 | 5.6 | 5.3 |
+| `warning` | 5.9 | 5.4 | 5.1 |
+| `textOnFocus` on `focusFill` | 17.8 | | |
+
+`crates/bathynomos-shell/tests/text_fits/` measures each text (4.5:1) and each icon (3:1) of every page on what is drawn under it, in both palettes.
+
 On `focusFill` only `textOnFocus` is used.
 
-`textDisabled` (2.9 on `bgBase`, 2.7 on `bgOverlay`, 2.4 on `bgElevated`) marks a button or row that cannot act yet (it stays focusable, and A on it shows the reason in a notice), always next to a line in `textSecondary` that says why. Colour is never the only signal: focus also adds a frame or a ring, or inverts the fill, and a destructive entry names its action and asks for confirmation.
+Over the picture of a theme, all the text and icons of Home are `textPrimary`, the battery included, which keeps its shape and loses its colour. Each picture has an opacity over `bgBase` that leaves `textPrimary` 4.5:1 at least on its brightest place, averaged over the width of the stroke of a letter; a test computes it (`crates/bathynomos-shell/tests/themes.rs`).
+
+`textDisabled` (in the dark palette 2.9 on `bgBase`, 2.7 on `bgOverlay`, 2.4 on `bgElevated`; in the light one 2.9) marks a button or row that cannot act yet (it stays focusable, and A on it shows the reason in a notice), always next to a line in `textSecondary` that says why. Colour is never the only signal: focus also adds a frame or a ring, or inverts the fill, and a destructive entry names its action and asks for confirmation.
 
 ## Type
 
@@ -110,6 +134,7 @@ Every size in `Metrics`, in units of the 1080-line design space. Type sizes and 
 | `space1` to `space7` | 4, 8, 16, 24, 32, 48, 64 | Spacing steps |
 | `marginX`, `marginTop`, `marginBottom` | 64, 40, 36 | Screen margins |
 | `radiusSmall`, `radiusMedium`, `radiusLarge`, `radiusDialog` | 8, 16, 22, 28 | Badges; rows and notices; tiles; dialogs. A shape that wraps others follows their corners: its radius is theirs plus the padding, so round buttons sit in a pill |
+| `lineWidth` | 2, at least one pixel | Outline of a surface or of a field |
 | `focusGap`, `focusRingWidth`, `focusFrameWidth` | 4, 5, 4 | Focus ring; frame inside the edge of a focused row |
 | `homeTile`, `homeTileGap` | 360, 28 | Home recent row; a focused tile grows into its gaps ([Motion](#motion)) and its slot keeps its size |
 | `homeRowGap`, `systemRowBottom` | 74, 146 | Home vertical rhythm, from the bottom: the recent row ends `homeRowGap` above the top of the system buttons, whose bottom is `systemRowBottom` from the bottom of the screen |
@@ -405,6 +430,7 @@ A spring is a pair of `SpringAnimation` values. Its stiffness is 62.5 times `spr
 | `pressScale`, `rowPressScale` | 0.96, 0.985 |
 | `launchScale` | 1.5 |
 | `coverFillShare` | 0.9, the least part of a cover that shows when it fills its [tile](#components) |
+| `themeHeight` | 1440, the most lines that the picture of a [theme](content.md#themes) is read at: those of the files, but for the smallest |
 | `dialogScale`, `knobScale` | 0.94, 1.22 |
 | `liftEpsilon` | 0.0005, how near its end a change of size stops |
 
@@ -416,8 +442,8 @@ The values were chosen by the project owner on a filmed prototype of three stren
 
 Other values in `Tokens`:
 
-| Token | Value | Use |
-|---|---|---|
+| Token | Dark | Light | Use |
+|---|---|---|---|
 | `idleDimLevel` | 0.3 | Picture level while idle-dimmed ([lifecycle.md](lifecycle.md#idle)) |
 | `spinnerPeriod` | 1000 ms | Spinner turn |
 | `blinkInterval` | 4000 ms | Between two blinks of the logo while the console starts |

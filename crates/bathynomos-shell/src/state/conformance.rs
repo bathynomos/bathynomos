@@ -42,6 +42,7 @@ use std::time::{Duration, SystemTime};
 
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{Key, Placed};
+use bathynomos_design::themes::THEMES;
 use bathynomos_games::{Engine, Exit, Position};
 use bathynomos_library::{
     Addition, Additions, Answer, Candidate, Carrier, Catalogue, CatalogueAddress, DriveContents,
@@ -90,7 +91,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 121] = [
+const IMPLEMENTED: [&str; 122] = [
     DEVELOPER_MODE,
     ENGINES,
     ADD_ENGINES,
@@ -130,6 +131,7 @@ const IMPLEMENTED: [&str; 121] = [
     REMOVE_TRANSFER,
     OPEN_INSTALLER,
     ADD_PROFILE,
+    THEME,
     LANGUAGE,
     PHYSICAL_KEYBOARD,
     DATE_AND_TIME,
@@ -3237,6 +3239,7 @@ const RESET: &str = "Factory reset (explain)";
 const CONFIRM_RESET: &str = "Factory reset (confirm)";
 const LANGUAGE: &str = "Language page";
 const PHYSICAL_KEYBOARD: &str = "Physical keyboard page";
+const THEME: &str = "Theme page";
 const CONTROLLER_PAGE: &str = "Controller page";
 const HEADPHONES_PAGE: &str = "Headphones page";
 const CONTROLLER_TEST: &str = "Controller test";
@@ -3690,6 +3693,11 @@ impl Element {
         Self::listed("language", language.locale(), current)
     }
 
+    fn theme(shell: &Shell, theme: usize) -> Self {
+        let current = theme == shell.profiles().theme();
+        Self::listed("theme", THEMES[theme].name, current)
+    }
+
     fn edited(edited: Edited) -> Self {
         let name = match edited {
             Edited::Date => "Date",
@@ -3801,6 +3809,7 @@ impl Element {
             ..Self::named(
                 "row",
                 match row {
+                    SettingsRow::Theme => "Theme",
                     SettingsRow::InterfaceSize => "Interface size",
                     SettingsRow::ScreenOff => "Screen off after",
                     SettingsRow::SleepAfter => "Sleep after on this screen",
@@ -4300,6 +4309,14 @@ fn settings_view(shell: &Shell) -> View {
     }
     let screen = shell.settings_screen();
     let focus = match screen.place() {
+        Place::Theme(focused) => {
+            let row = |theme| Element::theme(shell, theme);
+            return View {
+                node: THEME,
+                elements: (0..THEMES.len()).map(row).collect(),
+                focus: Some(row(focused)),
+            };
+        }
         Place::Language(focused) => {
             let row = |language| Element::language(shell, language);
             return View {
@@ -7147,8 +7164,9 @@ impl State {
             }
         }
         for profile in profiles.listed() {
-            (profile.id, &profile.avatar).hash(&mut hasher);
+            (profile.id, &profile.avatar, &profile.theme).hash(&mut hasher);
         }
+        profiles.theme().hash(&mut hasher);
         (self.current, profiles.current(), profiles.waiting()).hash(&mut hasher);
         profiles.spinner().hash(&mut hasher);
         // What the screen last showed leads nowhere once it is closed.
@@ -8216,6 +8234,9 @@ impl State {
             }
             ProfileRequest::SetAvatar { profile, avatar } => {
                 ProfileReport::AvatarSet { profile, avatar }
+            }
+            ProfileRequest::SetTheme { profile, theme } => {
+                ProfileReport::ThemeSet { profile, theme }
             }
             ProfileRequest::Rename { profile, name } => ProfileReport::Renamed { profile, name },
             ProfileRequest::Remove(removed) => {
