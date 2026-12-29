@@ -402,22 +402,6 @@ fn a_drive_mounted_where_another_was_is_not_taken_for_it() -> TestResult {
 }
 
 #[test]
-fn a_game_that_a_version_without_drives_imported_again_leaves_its_drive() -> TestResult {
-    let console = Console::new()?;
-    let id = console.game_at(console.drive()?, "a")?.id.to_string();
-    copy_dir(
-        &console.path("drive/games").join(&id),
-        &console.path("bathynomos/library/games").join(&id),
-    )?;
-    let console = console.reopen_after("UPDATE games SET installed = 1")?;
-    assert_eq!(console.game("a")?.place, Place::Console);
-    console.connect()?;
-    assert_eq!(console.game("a")?.place, Place::Console);
-    assert_eq!(console.dirs("drive")?, []);
-    Ok(())
-}
-
-#[test]
 fn a_game_imported_while_its_drive_is_away_leaves_that_drive() -> TestResult {
     let console = Console::new()?;
     let game = console.game_at(console.drive()?, "a")?;

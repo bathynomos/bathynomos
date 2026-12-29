@@ -15,9 +15,7 @@ use crate::{
 };
 
 /// The newest format of a recipe this version reads, with every one before it.
-const FORMAT: i64 = 2;
-/// The first format with `touch`.
-const TOUCH_FORMAT: i64 = 2;
+const FORMAT: i64 = 1;
 
 const ID_LIMIT: usize = 64;
 
@@ -213,12 +211,7 @@ struct RawSaves {
 impl Recipe {
     /// Reads the text of the `recipe.toml` of a game or an app.
     pub fn parse(text: &str) -> Result<Self> {
-        let (format, table) = table(RECIPE, FORMAT, text)?;
-        need(
-            format >= TOUCH_FORMAT || !table.contains_key("touch"),
-            || format!("touch needs format {TOUCH_FORMAT}"),
-        )?;
-        Raw::deserialize(table)
+        Raw::deserialize(table(RECIPE, FORMAT, text)?)
             .map_err(|error| RecipeError::Syntax(RECIPE, error.to_string()))?
             .check()
     }
@@ -227,7 +220,7 @@ impl Recipe {
 impl EngineRecipe {
     /// Reads the text of the `recipe.toml` of an engine.
     pub fn parse(text: &str) -> Result<Self> {
-        let (_, mut table) = table(RECIPE, FORMAT, text)?;
+        let mut table = table(RECIPE, FORMAT, text)?;
         let kind = table.remove("type");
         need(names_engine(kind.as_ref()), || {
             format!("the type is not {ENGINE:?}")
@@ -247,13 +240,13 @@ fn names_engine(kind: Option<&toml::Value>) -> bool {
     kind.and_then(toml::Value::as_str) == Some(ENGINE)
 }
 
-/// The format of the file `name`, at most `newest`, and what its text says beside it.
-pub(crate) fn table(name: &'static str, newest: i64, text: &str) -> Result<(i64, toml::Table)> {
+/// What the text of the file `name` says beside its format, which is at most `newest`.
+pub(crate) fn table(name: &'static str, newest: i64, text: &str) -> Result<toml::Table> {
     let mut table: toml::Table =
         read_toml(text).map_err(|error| RecipeError::Syntax(name, error.to_string()))?;
     match table.remove("format").and_then(|value| value.as_integer()) {
         Some(format) if format > newest => Err(RecipeError::NewerFormat(format)),
-        Some(format @ 1..) => Ok((format, table)),
+        Some(1..) => Ok(table),
         _ => Err(invalid("the format is not a number from 1")),
     }
 }

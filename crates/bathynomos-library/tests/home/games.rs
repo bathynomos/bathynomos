@@ -616,7 +616,7 @@ fn hostile_games_are_refused_before_a_byte_comes() -> TestResult {
         assert!(bedroom.library.want_game(&offer.listed.key)?);
         Ok(bedroom.store.receive(&from, Offer::Game(offer))?)
     };
-    let file = json!({"file": {"digest": Digest::of(b"x"), "size": 1}});
+    let file = json!({"file": {"digest": Digest::of(b"x"), "size": 1, "is_executable": false}});
     let link = json!({"link": {"target": "/etc/passwd"}});
     for path in ["../x", "/x", "content/../x"] {
         assert!(changed(&several, |offer| offer["contents"][path] = file.clone()).is_err());
