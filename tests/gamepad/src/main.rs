@@ -484,6 +484,7 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             let recording = read(&recording)?;
             if Driver::is_set_up() {
                 let mut driver = Driver::start_with_installation(machine)?;
+                driver.add_engine_of_the_catalogue()?;
                 driver.launch_first_game()?;
                 driver.replay(&recording)?;
                 driver

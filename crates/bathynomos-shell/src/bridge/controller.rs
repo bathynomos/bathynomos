@@ -157,6 +157,7 @@ pub mod ffi {
         TransferNeedsAnswer,
         TransferNotInstalled,
         TransferDoesNotGoWith,
+        TransferSameGames,
         /// The drive that has its installer is away.
         TransferNeedsInstaller,
         /// It is on the console.

@@ -15,10 +15,11 @@ use bathynomos_save::{
 use tracing::{info, warn};
 
 use super::choices::{create_durably, is_readable};
-use super::incoming::{Incoming, OFFER_FILE, open_below};
+use super::incoming::{Incoming, OFFER_FILE};
 use super::kept::KeptSave;
 use super::saves::{CurrentSave, Found, is_of_this_console, meaning};
 use super::sent::sender;
+use super::sources::Sources;
 use crate::import::STORAGE_RESERVE;
 use crate::library::{Error, Library, Result, lock, sync_dir};
 use crate::saves::{delete_dir, directory_name, entries};
@@ -297,27 +298,18 @@ impl Library {
         })
     }
 
-    /// A file of the save `key`, to read. Whoever receives it checks that it is the one it was
-    /// offered: a game can start meanwhile.
-    pub(super) fn save_source(&self, key: &SaveKey, digest: &Digest) -> Result<Option<File>> {
+    /// Where the files of the save `key` are. Whoever receives one checks that it is the one it
+    /// was offered: a game can start meanwhile.
+    pub(super) fn save_sources(&self, key: &SaveKey) -> Result<Option<Sources>> {
         let Some((profile, game)) = self.save_of(&key.player, &key.game)? else {
             return Ok(None);
         };
         let _saves = lock(&self.saves_lock);
-        Ok(match self.given(&profile, &game, &key.revision)? {
-            Some(Given::Whole(dir, save)) => {
-                let path = save.contents.entries().find_map(|(path, entry)| {
-                    matches!(entry, Entry::File { digest: of, .. } if of == digest).then_some(path)
-                });
-                path.map(|path| open_below(&dir, path))
-                    .transpose()?
-                    .flatten()
-            }
-            Some(Given::Kept(save)) if holds(&save.offer.contents, digest) => {
-                Some(File::open(save.file(digest))?)
-            }
-            Some(Given::Kept(_)) | None => None,
-        })
+        let given = self.given(&profile, &game, &key.revision)?;
+        Ok(given.map(|given| match given {
+            Given::Whole(dir, save) => Sources::of(dir, &save.contents),
+            Given::Kept(save) => Sources::kept(save.directory, &save.offer.contents),
+        }))
     }
 
     /// Says what of a save that `from` offers this console lacks.
@@ -529,12 +521,6 @@ fn as_given(offer: SaveOffer, player: ProfileId, game: GameId) -> SaveOffer {
 fn has_container(contents: &Contents) -> bool {
     let mut entries = contents.entries();
     entries.any(|(path, _)| bathynomos_container::SLOTS.contains(&path))
-}
-
-fn holds(contents: &Contents, digest: &Digest) -> bool {
-    contents
-        .entries()
-        .any(|(_, entry)| matches!(entry, Entry::File { digest: of, .. } if of == digest))
 }
 
 /// Whether a save can be one of another console, before any of its files is there. The paths

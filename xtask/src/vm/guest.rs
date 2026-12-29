@@ -214,6 +214,7 @@ pub const CATALOGUE_SERVER: &str = "catalogue/server";
 const CATALOGUE_ADDRESS: &str = "catalogue/drive/test.bathynomos-source";
 const CATALOGUE_INDEX: &str = "catalogue/server/index.toml";
 const CATALOGUE_DOWNLOAD: &str = "catalogue/server/bathynomos-test-program.tar.gz";
+const CATALOGUE_ENGINE: &str = "catalogue/server/test-engine.tar.gz";
 /// The drive of the player engine scenario: the engine, a game that only it runs, and the file
 /// that it needs, which is the last one by name.
 const PLAYER_ENGINE: &str = "player-engine/engine.bathynomos-engine";
@@ -340,6 +341,7 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             CATALOGUE_ADDRESS,
             CATALOGUE_INDEX,
             CATALOGUE_DOWNLOAD,
+            CATALOGUE_ENGINE,
         ],
         Scenario::PlayerEngine => &[
             GAMEPAD_BINARY,

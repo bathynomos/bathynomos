@@ -29,7 +29,7 @@ static SERIAL: Mutex<()> = Mutex::new(());
 
 /// A whole container of a version this host does not know.
 fn newer_container() -> Vec<u8> {
-    let mut bytes = b"HEARTHSV".to_vec();
+    let mut bytes = b"BATHYSAV".to_vec();
     bytes.extend_from_slice(&u32::MAX.to_le_bytes());
     bytes.extend_from_slice(b"what a later version keeps");
     bytes.extend_from_slice(&crc32fast::hash(&bytes).to_le_bytes());

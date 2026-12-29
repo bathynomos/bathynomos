@@ -23,6 +23,8 @@ RowFrame {
     property var avatar: null
     property alias value: value.text
     property bool checked: false
+    // Whether something about it is on its way.
+    property bool busy: false
     property color checkColor: tint
 
     readonly property real room: width - contentX - metrics.rowPadding
@@ -127,6 +129,15 @@ RowFrame {
             metrics: root.metrics
             textStyle: root.stacked ? UiText.Caption : UiText.Body
             color: root.focused || root.held ? root.tint : Tokens.textSecondary
+        }
+
+        Loader {
+            active: root.busy
+            visible: active
+            anchors.verticalCenter: parent.verticalCenter
+            sourceComponent: Spinner {
+                metrics: root.metrics
+            }
         }
 
         Icon {

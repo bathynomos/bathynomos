@@ -5,7 +5,10 @@ use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::{io, thread};
 
-use bathynomos_peer::{ASK_LIMIT, Item, Services, Store, StoreError, StoreResult};
+use bathynomos_peer::{
+    ASK_LIMIT, Item, SMALL_FILES_BYTES, SMALL_FILES_COUNT, Services, Store, StoreError, StoreResult,
+};
+use bathynomos_save::Digest;
 use rustix::fs::{OFlags, fcntl_getfl};
 
 use super::sinks::Sinks;
@@ -108,6 +111,11 @@ impl Server {
                 full.file = Some(read_only(store.source(&item, &digest)?)?.into());
                 Reply::File
             }
+            Call::SmallFiles { item, digests } => {
+                check_small_files(&digests, &[])?;
+                full.bytes = store.small_files(&item, &digests)?;
+                Reply::SmallFiles
+            }
             Call::Receive { from, offer } => {
                 let item = offer.item();
                 let receive = || store.receive(&from, *offer);
@@ -122,6 +130,11 @@ impl Server {
                 .sinks
                 .check(&item, &digest, || store.received(&item, &digest))
                 .map(done)?,
+            Call::LearnSmallFiles { item, digests } => {
+                check_small_files(&digests, &bytes)?;
+                let learn = || store.learn_small_files(&item, &digests, bytes);
+                self.sinks.learn(&item, &digests, learn).map(done)?
+            }
             Call::Commit(item) => self.finish(&item, Store::commit)?,
             Call::Abandon(item) => self.finish(&item, Store::abandon)?,
             Call::TakeGame { from, game } => Reply::Is(store.take_game(&from, &game)?),
@@ -140,6 +153,14 @@ impl Server {
             .finish(item, || how(self.store.as_ref(), item))
             .map(|()| Reply::Done)
     }
+}
+
+/// Fails for more files, or more of their bytes, than one request has.
+fn check_small_files(digests: &[Digest], bytes: &[u8]) -> StoreResult<()> {
+    if digests.len() > SMALL_FILES_COUNT || bytes.len() as u64 > SMALL_FILES_BYTES {
+        return Err(StoreError::Other("too many small files at once".to_owned()));
+    }
+    Ok(())
 }
 
 /// `file`, unless whoever has it could write it: the program may read a save, not change it.
@@ -173,5 +194,19 @@ fn send(outbox: &Outbox, id: u64, reply: StoreResult<(Reply, Full)>, held: Optio
     match frame {
         Ok(frame) => outbox.send_after(frame, held),
         Err(error) => tracing::error!(%error, "a call of bathynomos-sync stays without an answer"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn small_files_beyond_the_limits_are_refused() {
+        let digests = vec![Digest::of(b""); SMALL_FILES_COUNT + 1];
+        let bytes = vec![0; SMALL_FILES_BYTES as usize + 1];
+        assert!(check_small_files(&digests[1..], &bytes[1..]).is_ok());
+        assert!(check_small_files(&digests, &[]).is_err());
+        assert!(check_small_files(&[], &bytes).is_err());
     }
 }
