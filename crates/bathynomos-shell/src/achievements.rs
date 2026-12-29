@@ -123,6 +123,16 @@ enum Work {
     Identify(ProfileId, Box<Game>),
 }
 
+impl Work {
+    fn profile(&self) -> ProfileId {
+        match self {
+            Self::SignIn(profile, _) | Self::Talk(profile, _) | Self::Identify(profile, _) => {
+                *profile
+            }
+        }
+    }
+}
+
 /// What a conversation told, whatever its end.
 struct Talked {
     answers: Vec<Answer>,
@@ -261,11 +271,13 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
             if commands.is_closed() {
                 return;
             }
+            // Read before the work is looked for, which its end in between would escape.
+            let wait = self.wait.filter(|wait| !wait.is_over());
             match self.next_work() {
                 Some(work) => self.work(work, commands).await,
                 None => {
                     let again = async {
-                        match self.wait.filter(|wait| !wait.is_over()) {
+                        match wait {
                             Some(wait) => Timer::at(wait.until).await,
                             None => future::pending().await,
                         };
@@ -299,7 +311,8 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
             match future::select(running.as_mut(), pin!(commands.recv())).await {
                 Either::Left((done, _)) => break done,
                 Either::Right((Ok(command), _)) => {
-                    let signs_out = matches!(command, Command::SignOut(_));
+                    let signs_out =
+                        matches!(command, Command::SignOut(profile) if profile == work.profile());
                     self.obey(command);
                     if signs_out || !self.allows(&work) {
                         cancel.close();
@@ -317,7 +330,9 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
     fn obey(&mut self, command: Command) {
         match command {
             Command::Follow(situation) => {
-                if situation.is_online && !self.situation.is_online {
+                let is_back = situation.is_online && !self.situation.is_online;
+                // The wait of another player may be about their account.
+                if is_back || situation.player != self.situation.player {
                     self.wait = None;
                 }
                 self.situation = situation;
@@ -325,10 +340,13 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
             Command::Look => self.unread.clear(),
             Command::SignIn(profile, account) => self.signing_in = Some((profile, account)),
             Command::StopSigningIn => self.signing_in = None,
-            Command::SignOut(profile) => match self.library.sign_out_achievements(&profile) {
-                Ok(_) => (self.report)(Report::Changed(profile)),
-                Err(error) => error!(%profile, %error, "cannot sign a profile out"),
-            },
+            Command::SignOut(profile) => {
+                self.signing_in.take_if(|(asked, _)| *asked == profile);
+                match self.library.sign_out_achievements(&profile) {
+                    Ok(_) => (self.report)(Report::Changed(profile)),
+                    Err(error) => error!(%profile, %error, "cannot sign a profile out"),
+                }
+            }
         }
     }
 
@@ -489,6 +507,9 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
                 self.leave_alone(LONGEST_WAIT);
                 return;
             }
+        }
+        if answered > 0 {
+            self.wait = None;
         }
         match talked.end {
             Ok(End::Done) => {

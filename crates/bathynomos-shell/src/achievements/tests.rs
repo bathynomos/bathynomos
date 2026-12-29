@@ -382,6 +382,21 @@ fn a_service_that_does_not_answer_is_left_alone_longer_each_time() -> TestResult
 }
 
 #[test]
+fn another_player_does_not_wait() -> TestResult {
+    let mut console = Console::signed_in(&["a"])?;
+    console.unlock(&[1])?;
+    console.server.borrow_mut().ends.push(End::Unconfirmed);
+    assert_eq!(console.settle(), ["unlock 1"]);
+    assert!(console.keeper.wait.is_some());
+    console.obey(Command::Follow(Situation {
+        player: Some(ProfileId::generate()),
+        ..console.situation
+    }));
+    assert!(console.keeper.wait.is_none());
+    Ok(())
+}
+
+#[test]
 fn a_network_that_comes_back_ends_the_wait() -> TestResult {
     let mut console = Console::signed_in(&["a"])?;
     console.unlock(&[1])?;
@@ -432,6 +447,45 @@ fn a_sign_in_tells_why_it_failed_unless_the_player_gave_up() -> TestResult {
     assert_eq!(console.settle(), ["sign in ada"]);
     assert!(console.reports.borrow().is_empty());
     assert_eq!(console.keeper.library.achievement_account(&player)?, None);
+    Ok(())
+}
+
+#[test]
+fn signing_out_calls_off_a_sign_in() -> TestResult {
+    let mut console = Console::new(&[])?;
+    let player = console.player;
+    console.obey(console.sign_in());
+    console.obey(Command::SignOut(player));
+    assert_eq!(console.settle(), [""; 0]);
+
+    console.server.borrow_mut().hangs = true;
+    console.obey(console.sign_in());
+    console.ask.try_send(Command::SignOut(player))?;
+    assert_eq!(console.settle(), ["sign in ada"]);
+    assert_eq!(console.keeper.library.achievement_account(&player)?, None);
+    let changed = Report::Changed(player);
+    assert_eq!(console.reports.borrow()[..], [changed.clone(), changed]);
+    Ok(())
+}
+
+#[test]
+fn a_conversation_that_brought_something_shortens_the_wait() -> TestResult {
+    let mut console = Console::signed_in(&["a"])?;
+    let task = task(Account::Token {
+        user: "ada".to_owned(),
+        token: TOKEN.to_owned(),
+    });
+    for (answers, expected) in [
+        (vec![], FIRST_WAIT),
+        (vec![], FIRST_WAIT * 2),
+        (vec![Answer::Game(list("a"))], FIRST_WAIT),
+    ] {
+        let end = Ok(End::Unreachable);
+        let talked = Talked { answers, end };
+        console.keeper.keep_answers(console.player, &task, talked);
+        let wait = console.keeper.wait.map(|wait| wait.length);
+        assert_eq!(wait, Some(expected));
+    }
     Ok(())
 }
 

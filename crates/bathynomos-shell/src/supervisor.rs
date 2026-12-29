@@ -562,8 +562,16 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             Event::Speed(Err(error)) => {
                 warn!(%error, "cannot read whether the console keeps up with the game");
             }
-            Event::Unlocked(Ok(unlocked)) => self.record_unlocks(unlocked).await,
-            Event::Progress(Ok(progress)) => self.record_progress(progress).await,
+            Event::Unlocked(Ok(unlocked)) => {
+                if let Some(game) = self.game() {
+                    record_unlocks(&self.library, game, unlocked).await;
+                }
+            }
+            Event::Progress(Ok(progress)) => {
+                if let Some(game) = self.game() {
+                    record_progress(&self.library, game, progress).await;
+                }
+            }
             Event::Unlocked(Err(error)) | Event::Progress(Err(error)) => {
                 warn!(%error, "cannot read what the game unlocked");
             }
@@ -1019,7 +1027,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
     /// state before the end.
     async fn ended(&mut self, input: Input) {
         if let Some(game) = self.game() {
-            self.record_unlocks(game.last_unlocked()).await;
+            record_unlocks(&self.library, game, game.last_unlocked()).await;
         }
         self.current = None;
         self.record_play().await;
@@ -1074,52 +1082,6 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             }
             Err(error) => error!(%error, "cannot record the play time"),
         }
-    }
-
-    /// Records what the current game unlocked, for the account and the list it was started
-    /// with.
-    async fn record_unlocks(&self, unlocked: Vec<Unlocked>) {
-        let Some((game, session)) = self.watched().filter(|_| !unlocked.is_empty()) else {
-            return;
-        };
-        let library = Arc::clone(&self.library);
-        let (id, profile) = (game.id(), game.profile());
-        let unlocked: Vec<_> = unlocked
-            .into_iter()
-            .map(|Unlocked { id, at }| (id, at))
-            .collect();
-        let recorded =
-            blocking::unblock(move || library.record_unlocks(&profile, &session, &unlocked)).await;
-        match recorded {
-            Ok(new) if new.is_empty() => {}
-            Ok(new) => info!(game = %id, count = new.len(), "achievements unlocked"),
-            Err(error) => error!(game = %id, %error, "cannot record what the game unlocked"),
-        }
-    }
-
-    async fn record_progress(&self, progress: Vec<AchievementProgress>) {
-        let Some((game, session)) = self.watched().filter(|_| !progress.is_empty()) else {
-            return;
-        };
-        let library = Arc::clone(&self.library);
-        let (id, profile) = (game.id(), game.profile());
-        let progress: Vec<_> = progress
-            .into_iter()
-            .map(|AchievementProgress { id, value, target }| (id, value, target))
-            .collect();
-        let recorded = blocking::unblock(move || {
-            library.record_achievement_progress(&profile, &session, &progress)
-        })
-        .await;
-        if let Err(error) = recorded {
-            error!(game = %id, %error, "cannot record how far the player is");
-        }
-    }
-
-    /// The current game, if it watches achievements, and whose they are.
-    fn watched(&self) -> Option<(&Game, watch::Session)> {
-        let game = self.game()?;
-        Some((game, game.achievements()?.clone()))
     }
 
     fn report_session(&self) {
@@ -1414,7 +1376,9 @@ fn waits_for_closing(command: &Command, closing_current: bool, held: &VecDeque<C
 }
 
 async fn stop_stray(game: Game, library: Arc<bathynomos_library::Library>) -> Closed {
-    match game.stop().await {
+    let stopped = game.stop().await;
+    record_unlocks(&library, &game, game.last_unlocked()).await;
+    match stopped {
         Ok(exit) => {
             info!(unit = %game.unit(), ?exit, "stopped");
             end_run(&library, game.profile(), game.id(), is_save_whole(exit)).await;
@@ -1428,6 +1392,62 @@ async fn stop_stray(game: Game, library: Arc<bathynomos_library::Library>) -> Cl
 /// Whether the engine wrote all that the game saved before it ended.
 fn is_save_whole(exit: Exit) -> bool {
     matches!(exit, Exit::Normal | Exit::DisplayLost)
+}
+
+/// Records what `game` unlocked, for the account and the list it was started with.
+async fn record_unlocks(
+    library: &Arc<bathynomos_library::Library>,
+    game: &Game,
+    unlocked: Vec<Unlocked>,
+) {
+    let Some(session) = game
+        .achievements()
+        .filter(|_| !unlocked.is_empty())
+        .cloned()
+    else {
+        return;
+    };
+    let library = Arc::clone(library);
+    let (id, profile) = (game.id(), game.profile());
+    let unlocked: Vec<_> = unlocked
+        .into_iter()
+        .map(|Unlocked { id, at }| (id, at))
+        .collect();
+    let recorded =
+        blocking::unblock(move || library.record_unlocks(&profile, &session, &unlocked)).await;
+    match recorded {
+        Ok(new) if new.is_empty() => {}
+        Ok(new) => info!(game = %id, count = new.len(), "achievements unlocked"),
+        Err(error) => error!(game = %id, %error, "cannot record what the game unlocked"),
+    }
+}
+
+/// Records how far the player of `game` is in the achievements that count something.
+async fn record_progress(
+    library: &Arc<bathynomos_library::Library>,
+    game: &Game,
+    progress: Vec<AchievementProgress>,
+) {
+    let Some(session) = game
+        .achievements()
+        .filter(|_| !progress.is_empty())
+        .cloned()
+    else {
+        return;
+    };
+    let library = Arc::clone(library);
+    let (id, profile) = (game.id(), game.profile());
+    let progress: Vec<_> = progress
+        .into_iter()
+        .map(|AchievementProgress { id, value, target }| (id, value, target))
+        .collect();
+    let recorded = blocking::unblock(move || {
+        library.record_achievement_progress(&profile, &session, &progress)
+    })
+    .await;
+    if let Err(error) = recorded {
+        error!(game = %id, %error, "cannot record how far the player is");
+    }
 }
 
 /// The game no longer writes its save, which goes to the other devices if it `is_whole`.

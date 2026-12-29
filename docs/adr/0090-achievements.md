@@ -86,7 +86,7 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 - Rewinding, save states or cheats, if they ever come, are allowed in casual mode.
 
 ## To do
-- The switch and the pages. The evaluation, the record and the program that talks to the service are built, and nothing starts them yet.
+- The pages, with the switch: a game is watched and its unlocks recorded for a profile that has it on, and nothing in the interface turns it on, signs in or starts the talks with the service yet.
 - A digest for the forms of discs that `rcheevos` does not read by itself.
 - An account and a registered `User-Agent`, which the project owner makes, then a first conversation with the real service. Until then every exchange is unverified.
 - What a frame costs with the largest lists on the weakest machines.
