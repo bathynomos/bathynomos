@@ -162,6 +162,9 @@ const VULKAN_DRIVER: &str = "libvulkan_lvp.so";
 /// Files the controller scenario expects in the payload: the virtual gamepad, built from
 /// the same Arch snapshot as the image, and the recording it replays.
 const GAMEPAD_BINARY: &str = "bathynomos-test-gamepad";
+
+/// The home service, for its scenario.
+const HOME_SERVICE_BINARY: &str = "bathynomos-home";
 const GAMEPAD_RECORDING: &str = "every-control.rec";
 
 /// Files the scenarios that play a game expect in the payload besides the virtual
@@ -244,6 +247,9 @@ const RADIOS_BINARY: &str = "radios/bathynomos-test-radios";
 pub const RADIOS_BLUETOOTH: &str = "radios/bluetooth.py";
 pub const RADIOS_BUMBLE: &str = "radios/bumble.whl";
 
+/// The step that the harness tells once the consoles of the home service scenario are off.
+pub const HOME_OVER: &str = "consoles-are-off";
+
 /// Seconds of play in the play scenario, and with both outputs in the two screens scenario.
 pub const PLAY_SECONDS: u32 = 600;
 
@@ -287,6 +293,17 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         | Scenario::MyDevices
         | Scenario::InputPlumberKilled
         | Scenario::EmptyBattery => &[GAMEPAD_BINARY, PLAY_RECORDING, LIBRARY_BINARY, TEST_ROM],
+        Scenario::HomeService
+        | Scenario::HomeServer
+        | Scenario::HomePairing
+        | Scenario::HomeFirstTurn
+        | Scenario::HomeSecondTurn => &[
+            GAMEPAD_BINARY,
+            PLAY_RECORDING,
+            LIBRARY_BINARY,
+            TEST_ROM,
+            HOME_SERVICE_BINARY,
+        ],
         Scenario::TwoScreens => &[
             GAMEPAD_BINARY,
             PLAY_RECORDING,
@@ -589,6 +606,12 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         Scenario::MyDevices => {
             format!("my-devices /run/payload/{PLAY_RECORDING} --console ${{{CONSOLE_VARIABLE}}}")
         }
+        Scenario::HomeServer => format!("home-server --until {HOME_OVER}"),
+        Scenario::HomePairing => format!("home-pairing --machine ${{{CONSOLE_VARIABLE}}}"),
+        Scenario::HomeFirstTurn => format!("home-turn /run/payload/{PLAY_RECORDING}"),
+        Scenario::HomeSecondTurn => {
+            format!("home-turn /run/payload/{PLAY_RECORDING} --goes-on")
+        }
         Scenario::Endurance => {
             format!("endurance /run/payload/{PLAY_RECORDING} --seconds ${{{LENGTH_VARIABLE}}}")
         }
@@ -670,7 +693,7 @@ ExecStart=/usr/bin/sh -c 'echo 1 > /sys/module/test_power/parameters/battery_cap
 /// The environment variable of [`GAMEPAD_UNIT`] that tells how long the endurance scenario lasts.
 const LENGTH_VARIABLE: &str = "BATHYNOMOS_VM_SECONDS";
 
-/// The one that tells which console of the my devices scenario this is.
+/// The one that tells which machine of its network this is.
 const CONSOLE_VARIABLE: &str = "BATHYNOMOS_VM_CONSOLE";
 
 /// Where the drives of its consoles tell each other how far they are.
@@ -688,9 +711,14 @@ Type=9p
 Options=rw,trans=virtio,version=9p2000.L,msize=262144,cache=none
 ";
 
-/// What makes this machine the `console` of its number in the my devices scenario. The first one
-/// alone starts with the game.
-pub fn console_credentials(console: u32) -> Vec<Credential> {
+/// The unit of the service that docs/home-service.md installs.
+const HOME_SERVICE: &str = "bathynomos-home.service";
+const HOME_SERVICE_UNIT: &str =
+    include_str!("../../../crates/bathynomos-home/dist/bathynomos-home.service");
+
+/// What makes this machine the `console` of its number on the network that `scenario` shares
+/// with others. In the my devices scenario, the first one alone starts with the game.
+pub fn console_credentials(scenario: Scenario, console: u32) -> Vec<Credential> {
     let mut credentials = vec![
         Credential::new("systemd.extra-unit.run-steps.mount", STEPS_MOUNT_UNIT),
         Credential::new(
@@ -701,7 +729,7 @@ pub fn console_credentials(console: u32) -> Vec<Credential> {
             ),
         ),
     ];
-    if console != 1 {
+    if scenario == Scenario::MyDevices && console != 1 {
         credentials.push(Credential::new(
             format!("systemd.unit-dropin.{LIBRARY_SERVICE}"),
             "[Service]\nExecStart=\nExecStart=/usr/bin/true\n",
@@ -1478,6 +1506,47 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
                 gamepad_unit(scenario, machine),
             ),
         ]),
+        Scenario::HomeService | Scenario::HomeServer => credentials.extend([
+            Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
+            Credential::new(
+                format!("systemd.extra-unit.{HOME_SERVICE}"),
+                HOME_SERVICE_UNIT,
+            ),
+            Credential::new(
+                format!("systemd.unit-dropin.{HOME_SERVICE}"),
+                format!(
+                    "[Unit]\nConditionPathExists=!/etc/initrd-release\n\
+                     RequiresMountsFor=/run/payload\n\
+                     [Service]\nExecStart=\nExecStart=/run/payload/{HOME_SERVICE_BINARY} serve\n"
+                ),
+            ),
+            Credential::new(
+                format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
+                gamepad_unit(scenario, machine),
+            ),
+        ]),
+        Scenario::HomePairing => credentials.extend([
+            Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
+            Credential::new(
+                format!("systemd.extra-unit.{LIBRARY_SERVICE}"),
+                library_unit(scenario),
+            ),
+            Credential::new(
+                format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
+                gamepad_unit(scenario, machine),
+            ),
+        ]),
+        Scenario::HomeFirstTurn | Scenario::HomeSecondTurn => credentials.extend([
+            Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
+            Credential::new(
+                format!("systemd.extra-unit.{SAVES_SERVICE}"),
+                SAVES_SERVICE_UNIT,
+            ),
+            Credential::new(
+                format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
+                gamepad_unit(scenario, machine),
+            ),
+        ]),
         Scenario::Endurance => credentials.extend([
             Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
             Credential::new(
@@ -1695,6 +1764,24 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
         | Scenario::MachineFit
         | Scenario::Endurance => {
             let _ = write!(cmdline, " systemd.wants={GAMEPAD_UNIT}");
+        }
+        Scenario::HomeService | Scenario::HomeServer => {
+            let _ = write!(
+                cmdline,
+                " systemd.wants={HOME_SERVICE} systemd.wants={GAMEPAD_UNIT}"
+            );
+        }
+        Scenario::HomePairing => {
+            let _ = write!(
+                cmdline,
+                " systemd.wants={LIBRARY_SERVICE} systemd.wants={GAMEPAD_UNIT}"
+            );
+        }
+        Scenario::HomeFirstTurn | Scenario::HomeSecondTurn => {
+            let _ = write!(
+                cmdline,
+                " systemd.wants={SAVES_SERVICE} systemd.wants={GAMEPAD_UNIT}"
+            );
         }
         Scenario::Wireless => {
             let _ = write!(

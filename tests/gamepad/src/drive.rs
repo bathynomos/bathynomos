@@ -431,6 +431,10 @@ const STEPS: &str = "/run/steps";
 /// meanwhile.
 const OTHER_CONSOLE_TIMEOUT: Duration = Duration::from_secs(600);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
+/// The same for what a command tells.
+const OTHERS_POLL_INTERVAL: Duration = Duration::from_secs(1);
+/// A press this often keeps the screen of a console on.
+const IN_USE_TIME: Duration = Duration::from_secs(60);
 
 /// What a paused download has to stop, under the minute after which it stops by itself.
 const DOWNLOAD_STOP_TIME: Duration = Duration::from_secs(20);
@@ -516,6 +520,11 @@ impl Driver {
     /// As `start`, with a USB drive in the console, on which the shell has found an update.
     pub fn start_with_update(machine: Machine) -> Result<Self> {
         Self::start_after(&[HOME_SHOWN, UPDATE_FOUND], machine)
+    }
+
+    /// As `start`, once a save of another console has come.
+    pub fn start_with_save(machine: Machine) -> Result<Self> {
+        Self::start_after(&[HOME_SHOWN, SAVE_ARRIVED], machine)
     }
 
     fn start_after(events: &[Event], machine: Machine) -> Result<Self> {
@@ -1331,19 +1340,46 @@ impl Driver {
     }
 
     /// Tells the drives of the other consoles that this one is at `step`.
-    pub fn reach(&self, step: &str) -> Result<()> {
+    pub fn reach(step: &str) -> Result<()> {
         println!("reached: {step}");
         let path = Path::new(STEPS).join(step);
         fs::write(&path, "").with_context(|| format!("writing {}", path.display()))
     }
 
+    /// Whether the drive of another console, or the harness, is at `step`.
+    pub fn is_reached(step: &str) -> bool {
+        Path::new(STEPS).join(step).exists()
+    }
+
+    /// Waits on home for what others do. The console does not turn its screen off, nor sleep, as
+    /// it does when nobody uses it.
+    pub fn wait_at_home_until(
+        &mut self,
+        what: &str,
+        mut is_so: impl FnMut() -> Result<bool>,
+    ) -> Result<()> {
+        println!("waiting until {what}");
+        let limit = self.machine.wait_time(OTHER_CONSOLE_TIMEOUT);
+        let deadline = Instant::now() + limit;
+        let mut pressed = Instant::now();
+        while !is_so()? {
+            ensure!(Instant::now() < deadline, "not within {limit:?}: {what}");
+            if pressed.elapsed() >= IN_USE_TIME {
+                // It does nothing on home.
+                self.controller.press(Press::B)?;
+                pressed = Instant::now();
+            }
+            thread::sleep(OTHERS_POLL_INTERVAL);
+        }
+        Ok(())
+    }
+
     /// Waits until the drive of another console is at `step`.
     pub fn wait_for_step(&self, step: &str) -> Result<()> {
         println!("waiting for the step: {step}");
-        let path = Path::new(STEPS).join(step);
         let limit = self.machine.wait_time(OTHER_CONSOLE_TIMEOUT);
         let deadline = Instant::now() + limit;
-        while !path.exists() {
+        while !Self::is_reached(step) {
             if Instant::now() >= deadline {
                 bail!("no other console was at `{step}` within {limit:?}");
             }
@@ -1552,12 +1588,11 @@ impl Driver {
         Ok(())
     }
 
-    /// As `launch_first_game`, on a console with several profiles, which asks who plays: the
-    /// current one has the focus. `picture` names the picture of the question.
-    pub fn launch_as_current_player(&mut self, picture: &str) -> Result<()> {
-        self.controller.press(Press::A)?;
+    /// On a console with several profiles, which has just started and asks who plays: the last
+    /// one who played goes on. `picture` names the picture of the question.
+    pub fn go_on_as_last_player(&mut self, picture: &str) -> Result<()> {
         self.capture(picture)?;
-        self.launch_first_game()
+        self.controller.press(Press::A)
     }
 
     /// From the game to the home of the profile that is beside the current one on Profiles,

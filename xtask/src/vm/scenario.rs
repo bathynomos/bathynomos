@@ -286,7 +286,7 @@ const MACHINE_FIT_PICTURES: [&str; 3] = ["import", "refused", "too-slow"];
 /// The consoles of the my devices scenario.
 pub const HOME_CONSOLES: u32 = 3;
 
-/// The picture that every console asks for in the my devices scenario. The lists that it shows next
+/// The picture that every console asks for as it joins a home. The lists that it shows next
 /// differ from it by their words only, and those of the game that is sent are of one side.
 const MY_DEVICES_PICTURES: [&str; 1] = ["digits"];
 
@@ -296,8 +296,12 @@ const PROFILES_PICTURES: [&str; 5] = [
     "name-by-touch",
     THEMED_HOMES[0][0],
     THEMED_HOMES[1][0],
-    "who-plays-first",
+    WHO_PLAYS_AT_START,
 ];
+
+/// The picture of the question that the console asks as it starts, over the theme of the player who
+/// has the focus.
+pub const WHO_PLAYS_AT_START: &str = "who-plays-at-start";
 
 /// The pictures of home that it asks for with the theme of each player: once the player has
 /// chosen it, then after a restart.
@@ -311,12 +315,11 @@ const ACHIEVEMENTS_PICTURES: [&str; 2] = ["account-name", "all-achievements"];
 
 /// The pictures it asks for in the native game scenario that show each another screen. That of
 /// the recipes of the drive differs from the page of one by a few words and a button only.
-const NATIVE_GAME_PICTURES: [&str; 6] = [
+const NATIVE_GAME_PICTURES: [&str; 5] = [
     "recipe",
     "home-installed",
     "profile-pictures",
     "name-by-touch",
-    "who-plays-first",
     "program-keyboard",
 ];
 /// Those of the scenario that installs one of BathynomOS's own apps. The list of these differs from
@@ -522,10 +525,10 @@ pub enum Scenario {
     MachineFit,
     /// With a gamepad, the player gives the profile of the console a name, then adds another
     /// one, whose name a finger types on the touch screen. Each chooses a theme in Settings, and
-    /// the player restarts the console. The first then plays the game of the library, then the
-    /// second, then the first again, until the power key is held. Each profile must have its own
-    /// theme, on home after the restart too, and its own save, play time and last play date of
-    /// the game.
+    /// the player restarts the console, which asks who plays. The first then plays the game of the
+    /// library, then the second, then the first again, until the power key is held. Each profile
+    /// must have its own theme, on home after the restart too, and its own save, play time and
+    /// last play date of the game.
     Profiles,
     /// As `play`, but the player first turns achievements on with the gamepad, and signs in to a
     /// server that a cable leads to, which answers as RetroAchievements does. A press unlocks an
@@ -570,6 +573,23 @@ pub enum Scenario {
     /// sends it to each other, whose player takes it. The player then plays it for a while on
     /// each console in turn, and each start must find the save of the one before.
     MyDevices,
+    /// Two consoles and the home service, on one network. The service is paired with the first
+    /// console, which then adds the second. Both power off. From then on they are never on
+    /// together: the player plays a game on the first, then goes on from its save on the second,
+    /// which only the service can give. Each start of a machine has a scenario of its own, below.
+    HomeService,
+    /// The machine of the service, which runs until the end.
+    #[value(skip)]
+    HomeServer,
+    /// A console that joins the home.
+    #[value(skip)]
+    HomePairing,
+    /// The first console, on again, alone with the service.
+    #[value(skip)]
+    HomeFirstTurn,
+    /// The second one, once the first is off.
+    #[value(skip)]
+    HomeSecondTurn,
     /// As `play`, but InputPlumber is killed during play: the game carries on, InputPlumber
     /// comes back with the gamepad, and the player plays on. The game then waits each time the
     /// gamepad is unplugged, and goes on once it is back; last, a trip to home and back.
@@ -621,7 +641,23 @@ impl Scenario {
 
     /// Whether the player starts a game, or an app.
     pub fn launches_a_program(self) -> bool {
-        self.plays() || matches!(self, Self::TouchApp | Self::Endurance | Self::MyDevices)
+        self.plays() || self.shares_its_save() || matches!(self, Self::TouchApp | Self::Endurance)
+    }
+
+    /// Whether the player plays a game on each console in turn, and closes it there.
+    pub fn shares_its_save(self) -> bool {
+        matches!(
+            self,
+            Self::MyDevices | Self::HomeFirstTurn | Self::HomeSecondTurn
+        )
+    }
+
+    /// Whether it can start from the disk that an earlier run left.
+    pub fn goes_on(self) -> bool {
+        matches!(
+            self,
+            Self::Endurance | Self::HomeFirstTurn | Self::HomeSecondTurn
+        )
     }
 
     /// Times the game is started, in the last boot of a scenario that restarts the console; every
@@ -690,7 +726,7 @@ impl Scenario {
     /// Whether the game it plays is given a recording, and keeps in its save and in its sound
     /// what it saw of it.
     pub fn plays_recording(self) -> bool {
-        self == Self::MyDevices
+        self.shares_its_save()
             || self.plays()
                 && !matches!(
                     self,
@@ -743,7 +779,7 @@ impl Scenario {
             Self::BathynomosApp => &BATHYNOMOS_APP_PICTURES,
             Self::Catalogue => &CATALOGUE_PICTURES,
             Self::PlayerEngine => &PLAYER_ENGINE_PICTURES,
-            Self::MyDevices => &MY_DEVICES_PICTURES,
+            Self::MyDevices | Self::HomePairing => &MY_DEVICES_PICTURES,
             _ => &[],
         }
     }
@@ -1469,7 +1505,9 @@ fn boot_and_unit(
 ///   it in the second boot only, as native game does.
 /// - Touch app passes once the session is up, the drive is done and the one app launched has
 ///   exited. It fails if the drive or a game unit fails, or if an app is launched again.
-/// - My devices is decided as touch app on each of its consoles, whose drives wait for each other.
+/// - My devices is decided as touch app on each of its consoles, whose drives wait for each other,
+///   and so is each turn of the home service. The machine of the service and the consoles that
+///   join the home pass once the session is up and the drive is done, and fail if the drive does.
 /// - Endurance passes once the session is up, the drive is done and every program launched has
 ///   exited. It fails if any program or unit of the console fails.
 /// - No session passes once the sentence shows, after the restarts that the session is
@@ -1521,7 +1559,19 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                 failed @ Verdict::Failed(_) => failed,
             }
         }
-        Scenario::TouchApp | Scenario::MyDevices => {
+        Scenario::HomeService | Scenario::HomeServer | Scenario::HomePairing => {
+            if observations.gamepad.failed {
+                return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
+            }
+            match session(machine, observations, &complete, 1) {
+                Verdict::Passed if !observations.gamepad.done => Verdict::Pending,
+                verdict => verdict,
+            }
+        }
+        Scenario::TouchApp
+        | Scenario::MyDevices
+        | Scenario::HomeFirstTurn
+        | Scenario::HomeSecondTurn => {
             if observations.gamepad.failed {
                 return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
             }

@@ -42,7 +42,7 @@ use bathynomos_shell::language::Language;
 use bathynomos_shell::library::Systems;
 use bathynomos_shell::moves::{Move, NotMoved};
 use bathynomos_shell::player_engines;
-use bathynomos_shell::profiles as players;
+use bathynomos_shell::profiles::Report as ProfileReport;
 use bathynomos_shell::recipes::{self, Find};
 use bathynomos_shell::settings::{ScreenLayout, UiScale};
 use bathynomos_shell::sheet;
@@ -2444,9 +2444,6 @@ fn additions(check: &mut Check, scale: UiScale) -> Result<()> {
 fn apps(check: &mut Check, scale: UiScale) -> Result<()> {
     let mut console = Console::with_apps(3, 1, 2, scale)?;
     check.home(&mut console, "RecentView", "home on an app");
-    console.press(Action::Accept);
-    check.home(&mut console, "WhoPlaysDialog", "who opens an app");
-    console.press(Action::Back);
     console.open_options(0);
     check.home(&mut console, "GamePage", "page of an app");
     console.press(Action::Right);
@@ -2533,8 +2530,6 @@ fn profiles(check: &mut Check, scale: UiScale) -> Result<()> {
     check.home(&mut console, "AvatarGrid", "the last pictures of profiles");
 
     let mut console = Console::with_profiles(3, MAX_PROFILES, scale)?;
-    console.press(Action::Accept);
-    check.home(&mut console, "WhoPlaysDialog", "who plays a game");
     console.suspend();
     console.presses(&[Action::Up, Action::Accept, Action::Right, Action::Accept]);
     check.home(
@@ -2543,9 +2538,21 @@ fn profiles(check: &mut Check, scale: UiScale) -> Result<()> {
         "closing a game to change the profile",
     );
 
-    let mut console = Console::with_profiles(3, 2, scale)?;
-    console.press(Action::Accept);
-    check.home(&mut console, "WhoPlaysDialog", "who plays, of two profiles");
+    for profiles in [2, MAX_PROFILES] {
+        let mut console = Console::turned_on(profiles, scale)?;
+        let scene = format!("who plays, of {profiles} profiles");
+        check.home(&mut console, "ProfileTiles", &scene);
+        let theme = (THEMES.iter().find(|theme| theme.picture.is_some())).ok_or("no picture")?;
+        console.input(Input::Profile(ProfileReport::ThemeSet {
+            profile: console::profile(0)?.id,
+            theme: theme.name,
+        }));
+        check.home(
+            &mut console,
+            "ProfileTiles",
+            &format!("{scene}, over a picture"),
+        );
+    }
     Ok(())
 }
 
@@ -2553,7 +2560,7 @@ fn profiles(check: &mut Check, scale: UiScale) -> Result<()> {
 /// page of the profile, with an account and without one.
 fn achievements(check: &mut Check, scale: UiScale) -> Result<()> {
     let player = console::profile(0)?.id;
-    let turned_on = players::Report::AchievementsShown {
+    let turned_on = ProfileReport::AchievementsShown {
         profile: player,
         shown: true,
     };

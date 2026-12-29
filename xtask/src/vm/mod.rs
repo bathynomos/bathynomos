@@ -109,7 +109,7 @@ const DISK_SIZE: &str = "28G";
 /// Free space in KiB of the USB drive that a scenario plugs in, a FAT file system.
 const USB_DRIVE_FREE_KIB: u64 = 65536;
 
-#[derive(clap::Args)]
+#[derive(clap::Args, Clone)]
 pub struct Args {
     /// Disk image to boot [default: out/image/prod/bathynomos.raw]
     #[arg(long, value_name = "PATH")]
@@ -203,6 +203,12 @@ impl ResultsDir {
     /// What the endurance scenario measured, in the runs before on the same disk too.
     fn samples(&self) -> PathBuf {
         self.0.join(bathynomos_test_endurance::SAMPLES)
+    }
+
+    /// What a run of `scenario` that goes on from this one starts with.
+    fn to_go_on(&self, scenario: Scenario) -> Vec<PathBuf> {
+        let samples = (scenario == Scenario::Endurance).then(|| self.samples());
+        [self.disk()].into_iter().chain(samples).collect()
     }
 
     fn vars(&self) -> PathBuf {
@@ -475,6 +481,7 @@ pub fn run(args: &Args) -> Result<()> {
     match args.scenario {
         Scenario::PowerCuts => run_power_cuts(args, &results),
         Scenario::MyDevices => run_home(args, &results),
+        Scenario::HomeService => run_home_service(args, &results),
         _ => run_once(args, &ResultsDir::new(results), 0, None).map(drop),
     }
 }
@@ -482,17 +489,7 @@ pub fn run(args: &Args) -> Result<()> {
 /// Boots the image on consoles of one network, at the same time. Each has its own results, named
 /// after `results` and its number.
 fn run_home(args: &Args, results: &Path) -> Result<()> {
-    let directory = PathBuf::from(format!("{}-network", results.display()));
-    recreate_dir(&directory)?;
-    let steps = directory.join(qemu::STEPS);
-    fs::create_dir(&steps).with_context(|| format!("failed to create {}", steps.display()))?;
-    let networks: Vec<_> = (1..=HOME_CONSOLES)
-        .map(|console| SharedNetwork {
-            console,
-            consoles: HOME_CONSOLES,
-            directory: directory.clone(),
-        })
-        .collect();
+    let networks = share_network(results, HOME_CONSOLES)?;
     let failures: Vec<String> = thread::scope(|scope| {
         let consoles: Vec<_> = networks
             .iter()
@@ -504,12 +501,97 @@ fn run_home(args: &Args, results: &Path) -> Result<()> {
             .collect();
         (1..)
             .zip(consoles)
-            .filter_map(|(console, run)| match run.join() {
-                Ok(Ok(_)) => None,
-                Ok(Err(err)) => Some(format!("console {console}: {err:#}")),
-                Err(_) => Some(format!("console {console}: its thread panicked")),
-            })
+            .filter_map(|(console, run)| failure(&format!("console {console}"), run.join()))
             .collect()
+    });
+    ensure!(failures.is_empty(), "{}", failures.join("\n"));
+    Ok(())
+}
+
+/// What went wrong on `machine`, from the thread that ran it.
+fn failure<T>(machine: &str, run: thread::Result<Result<T>>) -> Option<String> {
+    match run {
+        Ok(Ok(_)) => None,
+        Ok(Err(err)) => Some(format!("{machine}: {err:#}")),
+        Err(_) => Some(format!("{machine}: its thread panicked")),
+    }
+}
+
+/// A network for `machines`, as each of them has it.
+fn share_network(results: &Path, machines: u32) -> Result<Vec<SharedNetwork>> {
+    let directory = PathBuf::from(format!("{}-network", results.display()));
+    recreate_dir(&directory)?;
+    let steps = directory.join(qemu::STEPS);
+    fs::create_dir(&steps).with_context(|| format!("failed to create {}", steps.display()))?;
+    Ok((1..=machines)
+        .map(|console| SharedNetwork {
+            console,
+            consoles: machines,
+            directory: directory.clone(),
+        })
+        .collect())
+}
+
+/// Boots the image on the machine of the home service, which leads the network, and on two
+/// consoles: together until they are of one home, then one after the other, each on the disk
+/// that it had.
+fn run_home_service(args: &Args, results: &Path) -> Result<()> {
+    ensure!(
+        args.after.is_none(),
+        "the {} scenario starts from new disks",
+        args.scenario
+    );
+    let networks = share_network(results, 3)?;
+    let [server, first, second] = networks.as_slice() else {
+        bail!("the network is not for three machines");
+    };
+    let results_of = |name: &str| PathBuf::from(format!("{}-{name}", results.display()));
+    let start = |scenario, name: &str, after: Option<&str>, network| {
+        let args = Args {
+            scenario,
+            after: after.map(results_of),
+            ..args.clone()
+        };
+        run_once(&args, &ResultsDir::new(results_of(name)), 0, Some(network))
+    };
+    let failures: Vec<String> = thread::scope(|scope| {
+        let service = scope.spawn(|| start(Scenario::HomeServer, "server", None, server));
+        let pairing =
+            [("first-pairing", first), ("second-pairing", second)].map(|(name, network)| {
+                let run = scope.spawn(move || start(Scenario::HomePairing, name, None, network));
+                (name, run)
+            });
+        let mut failures: Vec<_> = pairing
+            .into_iter()
+            .filter_map(|(name, run)| failure(name, run.join()))
+            .collect();
+        let turns = [
+            (
+                Scenario::HomeFirstTurn,
+                "first-turn",
+                "first-pairing",
+                first,
+            ),
+            (
+                Scenario::HomeSecondTurn,
+                "second-turn",
+                "second-pairing",
+                second,
+            ),
+        ];
+        for (scenario, name, after, network) in turns {
+            if failures.is_empty() {
+                let run = start(scenario, name, Some(after), network);
+                failures.extend(failure(name, Ok(run)));
+            }
+        }
+        // The service stops waiting for the consoles, whatever became of them.
+        let over = server.directory.join(qemu::STEPS).join(guest::HOME_OVER);
+        if let Err(err) = fs::write(&over, "") {
+            failures.push(format!("failed to write {}: {err}", over.display()));
+        }
+        failures.extend(failure("server", service.join()));
+        failures
     });
     ensure!(failures.is_empty(), "{}", failures.join("\n"));
     Ok(())
@@ -624,7 +706,7 @@ fn run_once(
         None => {}
     }
     ensure!(
-        args.after.is_none() || args.scenario == Scenario::Endurance,
+        args.after.is_none() || args.scenario.goes_on(),
         "the {} scenario starts from a new disk",
         args.scenario
     );
@@ -634,7 +716,7 @@ fn run_once(
     let earlier = args.after.clone().map(ResultsDir::new);
     for file in earlier
         .iter()
-        .flat_map(|earlier| [earlier.disk(), earlier.samples()])
+        .flat_map(|earlier| earlier.to_go_on(args.scenario))
     {
         let place = fs::canonicalize(&file)
             .with_context(|| format!("failed to find {}", file.display()))?;
@@ -711,7 +793,7 @@ fn run_once(
         &image
     };
     if let Some(earlier) = &earlier {
-        go_on_from(earlier, disk_content, results)?;
+        go_on_from(earlier, args.scenario, disk_content, results)?;
     } else {
         run_command(
             Command::new("qemu-img")
@@ -787,7 +869,7 @@ fn run_once(
         credentials.push(guest::length_credential(Duration::from_secs(args.length)));
     }
     if let Some(network) = shared {
-        credentials.extend(guest::console_credentials(network.console));
+        credentials.extend(guest::console_credentials(args.scenario, network.console));
     }
     let bluetooth = match &payload {
         Some(payload) if args.scenario == Scenario::Wireless => {
@@ -1481,12 +1563,19 @@ fn decompressed_size(file: &Path) -> Result<u64> {
     Ok(size)
 }
 
-/// Gives `results` the samples of an `earlier` run and its disk, over the same `image`.
-fn go_on_from(earlier: &ResultsDir, image: &Path, results: &ResultsDir) -> Result<()> {
-    for (from, to) in [
-        (earlier.samples(), results.samples()),
-        (earlier.disk(), results.disk()),
-    ] {
+/// Gives `results` what `scenario` goes on with from an `earlier` run, whose disk is over the same
+/// `image`.
+fn go_on_from(
+    earlier: &ResultsDir,
+    scenario: Scenario,
+    image: &Path,
+    results: &ResultsDir,
+) -> Result<()> {
+    for (from, to) in earlier
+        .to_go_on(scenario)
+        .into_iter()
+        .zip(results.to_go_on(scenario))
+    {
         fs::copy(&from, &to)
             .with_context(|| format!("failed to copy {} to {}", from.display(), to.display()))?;
     }

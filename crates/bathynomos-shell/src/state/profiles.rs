@@ -1,5 +1,5 @@
 //! The players: which profile is current, the Profiles screen with a
-//! profile's page and the pictures, and "Who's playing?"
+//! profile's page and the pictures, and the question of who plays from now on
 //! (`docs/design/content.md`, "Profiles"; `docs/design/experience.md`,
 //! "Who's playing?").
 //!
@@ -29,6 +29,8 @@ pub enum ProfilesPlace {
     /// On the row of profiles.
     #[default]
     Profiles,
+    /// On the same row, as the console starts or wakes: who plays from now on.
+    Start,
     /// On the page of the profile focused there.
     Page,
     /// On the pictures, to change that profile's.
@@ -74,15 +76,7 @@ struct SpinnerShown {
     since_ms: u64,
 }
 
-/// "Who's playing?", over home.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) struct WhoPlays {
-    pub(super) game: usize,
-    pub(super) profile: ProfileId,
-}
-
-/// What A does on the focused element of the Profiles screen, or of "Who's
-/// playing?".
+/// What A does on the focused element of the Profiles screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ProfilesAccept {
     /// Goes back to home, `profile` staying the current one.
@@ -97,10 +91,6 @@ pub(super) enum ProfilesAccept {
     Add,
     Row(ProfileRow),
     Picture(&'static str),
-    Play {
-        who: WhoPlays,
-        open: Option<usize>,
-    },
 }
 
 /// The profiles of the console and the Profiles screen.
@@ -168,7 +158,7 @@ impl Profiles {
         self.listed().position(|profile| profile.id == id)
     }
 
-    fn several(&self) -> bool {
+    pub(super) fn several(&self) -> bool {
         self.listed().count() > 1
     }
 
@@ -191,7 +181,7 @@ impl Profiles {
 
     /// Whether the row of profiles ends with "Add a profile".
     pub fn add_tile(&self) -> bool {
-        self.listed().count() < MAX_PROFILES
+        self.place != ProfilesPlace::Start && self.listed().count() < MAX_PROFILES
     }
 
     /// The tiles of the row of profiles.
@@ -213,12 +203,13 @@ impl Profiles {
 
     /// The theme of the current profile, by its place in [`themes::THEMES`].
     pub fn theme(&self) -> usize {
-        let current = self.current();
-        let chosen = self
-            .theming
-            .filter(|&(profile, _)| Some(profile) == current);
+        self.theme_of(self.current())
+    }
+
+    fn theme_of(&self, id: Option<ProfileId>) -> usize {
+        let chosen = self.theming.filter(|&(profile, _)| Some(profile) == id);
         let stored = || {
-            let profile = self.listed().find(|profile| Some(profile.id) == current);
+            let profile = self.listed().find(|profile| Some(profile.id) == id);
             profile.map_or("", |profile| &profile.theme)
         };
         themes::position(chosen.map_or_else(stored, |(_, theme)| theme))
@@ -281,16 +272,6 @@ impl Profiles {
     /// The profile chosen, while it waits to become the current one.
     pub(super) fn waiting(&self) -> Option<ProfileId> {
         self.chosen.map(|choice| choice.profile)
-    }
-
-    /// Who plays the next game unless the player says otherwise: the profile
-    /// that waits to become the current one, if any.
-    pub fn next_index(&self) -> usize {
-        self.next().and_then(|id| self.position(id)).unwrap_or(0)
-    }
-
-    fn next(&self) -> Option<ProfileId> {
-        self.waiting().or_else(|| self.current())
     }
 
     /// Chooses who plays from now on, in place of an earlier choice that
@@ -401,7 +382,7 @@ impl Profiles {
     fn move_focus(&mut self, direction: Direction, rows: &[ProfileRow]) -> bool {
         let sideways = matches!(direction, Direction::Left | Direction::Right);
         match self.place {
-            ProfilesPlace::Profiles if sideways => {
+            ProfilesPlace::Profiles | ProfilesPlace::Start if sideways => {
                 let tiles = self.tiles();
                 let focused = tiles.get(self.focus()).copied();
                 step_in(&tiles, focused, direction)
@@ -411,7 +392,7 @@ impl Profiles {
             ProfilesPlace::Page if !sideways => step_in(rows, Some(self.row), direction)
                 .inspect(|&row| self.row = row)
                 .is_some(),
-            ProfilesPlace::Profiles | ProfilesPlace::Page => false,
+            ProfilesPlace::Profiles | ProfilesPlace::Start | ProfilesPlace::Page => false,
             ProfilesPlace::Picture | ProfilesPlace::New => step_in_grid(
                 self.picture,
                 self.pictures().len(),
@@ -475,11 +456,49 @@ impl Shell {
             .unwrap_or_default()
     }
 
-    /// The game that "Who's playing?" asks about, and the profile focused
-    /// there, by its place in the row; none while it is closed.
-    pub fn who_plays(&self) -> Option<(usize, usize)> {
-        let who = self.who_plays?;
-        Some((who.game, self.profiles.position(who.profile)?))
+    /// Whether the console waits for who plays from now on, under quick access
+    /// or not.
+    pub(super) fn asks_at_start(&self) -> bool {
+        self.profiles.place == ProfilesPlace::Start && self.profiles_open()
+    }
+
+    /// The theme that shows: that of the focused profile while the console asks
+    /// who plays from now on.
+    pub fn theme(&self) -> usize {
+        if self.asks_at_start() {
+            self.profiles
+                .theme_of(self.profiles.focused().map(|profile| profile.id))
+        } else {
+            self.profiles.theme()
+        }
+    }
+
+    /// Asks who plays from now on in place of home, as the console starts or
+    /// wakes; not with one profile, nor over an open game, nor while the
+    /// player's last answer waits.
+    pub(super) fn ask_at_start(&mut self) -> Vec<Effect> {
+        let at_home = matches!(
+            self.screen,
+            Screen::Home { .. }
+                | Screen::Settings { .. }
+                | Screen::Add { .. }
+                | Screen::Import { .. }
+                | Screen::Profiles { .. }
+        );
+        if !at_home
+            || !self.profiles.several()
+            || self.profiles.waiting().is_some()
+            || self.session.is_some()
+            || self.recovered.is_some()
+        {
+            return Vec::new();
+        }
+        let effects = self.answer_text(None);
+        self.enter_home();
+        self.profiles.place = ProfilesPlace::Start;
+        self.profiles.tile = self.profiles.current().map_or(Tile::Add, Tile::Profile);
+        self.screen = Screen::Profiles { dialog: None };
+        effects
     }
 
     pub(super) fn open_profiles(&mut self) {
@@ -487,42 +506,20 @@ impl Shell {
         self.screen = Screen::Profiles { dialog: None };
     }
 
-    /// Asks who plays `game` before it starts; false with one profile.
-    pub(super) fn ask_who_plays(&mut self, game: usize) -> bool {
-        self.who_plays = self
-            .profiles
-            .next()
-            .filter(|_| self.profiles.several())
-            .map(|profile| WhoPlays { game, profile });
-        self.who_plays.is_some()
-    }
-
-    /// The launch that starts closes "Who's playing?": who was chosen there
-    /// plays from now on.
-    pub(super) fn take_who_plays(&mut self) {
-        if let Some(who) = self.who_plays.take() {
-            self.profiles.choose(who.profile, self.now_ms);
-        }
-    }
-
     pub(super) fn profiles_accept(&self) -> Option<ProfilesAccept> {
-        if let Some(who) = self.who_plays {
-            return Some(ProfilesAccept::Play {
-                who,
-                open: self.open_game(),
-            });
-        }
         match self.profiles.place {
-            ProfilesPlace::Profiles => match self.profiles.focused().map(|profile| profile.id) {
-                Some(profile) if Some(profile) == self.profiles.current() => {
-                    Some(ProfilesAccept::Keep { profile })
+            ProfilesPlace::Profiles | ProfilesPlace::Start => {
+                match self.profiles.focused().map(|profile| profile.id) {
+                    Some(profile) if Some(profile) == self.profiles.current() => {
+                        Some(ProfilesAccept::Keep { profile })
+                    }
+                    Some(profile) => Some(ProfilesAccept::Choose {
+                        profile,
+                        open: self.open_game(),
+                    }),
+                    None => Some(ProfilesAccept::Add),
                 }
-                Some(profile) => Some(ProfilesAccept::Choose {
-                    profile,
-                    open: self.open_game(),
-                }),
-                None => Some(ProfilesAccept::Add),
-            },
+            }
             ProfilesPlace::Page => Some(ProfilesAccept::Row(self.profile_row())),
             ProfilesPlace::Picture | ProfilesPlace::New => self
                 .profiles
@@ -533,39 +530,15 @@ impl Shell {
         }
     }
 
-    /// Focuses the profile at `index` of "Who's playing?"; false for none.
-    pub(super) fn focus_who_plays(&mut self, index: usize) -> bool {
+    /// Focuses the profile at `index` as the console asks who plays from now
+    /// on; false for none.
+    pub(super) fn focus_at_start(&mut self, index: usize) -> bool {
         let profile = self.profiles.ids().get(index).copied();
-        let Some((who, profile)) = self.who_plays.as_mut().zip(profile) else {
+        let Some(profile) = profile.filter(|_| self.asks_at_start()) else {
             return false;
         };
-        who.profile = profile;
+        self.profiles.tile = Tile::Profile(profile);
         true
-    }
-
-    pub(super) fn act_who_plays(
-        &mut self,
-        who: WhoPlays,
-        action: Act,
-        repeat: bool,
-    ) -> Vec<Effect> {
-        match action {
-            Act::Move(direction @ (Direction::Left | Direction::Right)) => {
-                match step_in(&self.profiles.ids(), Some(who.profile), direction) {
-                    Some(profile) => {
-                        self.who_plays = Some(WhoPlays { profile, ..who });
-                        Vec::new()
-                    }
-                    None => self.boundary(Some(direction), repeat),
-                }
-            }
-            Act::Move(direction) => self.boundary(Some(direction), repeat),
-            Act::Accept => self.accept_profiles(),
-            Act::Back => {
-                self.who_plays = None;
-                Vec::new()
-            }
-        }
     }
 
     /// B goes up one place: from the pictures to what opened them, from the
@@ -573,6 +546,7 @@ impl Shell {
     pub(super) fn act_profiles(&mut self, action: Act, repeat: bool) -> Vec<Effect> {
         match (action, self.profiles.place) {
             (Act::Accept, _) => return self.accept_profiles(),
+            (Act::Back, ProfilesPlace::Start) => return self.boundary(None, repeat),
             (Act::Back, ProfilesPlace::Profiles) => self.screen = Screen::HOME,
             (Act::Back, ProfilesPlace::Page | ProfilesPlace::New) => {
                 self.profiles.place = ProfilesPlace::Profiles;
@@ -637,6 +611,7 @@ impl Shell {
         match accept {
             ProfilesAccept::Keep { profile } => {
                 self.profiles.choose(profile, self.now_ms);
+                self.profiles.place = ProfilesPlace::Profiles;
                 self.enter_home();
             }
             // The game a previous shell left may still be adopted.
@@ -685,7 +660,6 @@ impl Shell {
                 };
             }
             ProfilesAccept::Picture(avatar) => return self.choose_picture(avatar),
-            ProfilesAccept::Play { who, .. } => return self.play(who.game),
         }
         Vec::new()
     }
@@ -897,11 +871,12 @@ impl Shell {
             effects.extend(self.continue_launch());
             return effects;
         }
-        // The game that a panel or "Who's playing?" is about keeps the focus.
-        if self.who_plays.is_none() && self.options().is_none() {
+        // The game that a panel is about keeps the focus.
+        if self.options().is_none() {
             self.home.focus_first();
         }
         if self.profiles_open() {
+            self.profiles.place = ProfilesPlace::Profiles;
             self.home.show_recent(0);
             self.screen = match self.screen {
                 Screen::QuickAccess { .. } => Screen::QuickAccess {

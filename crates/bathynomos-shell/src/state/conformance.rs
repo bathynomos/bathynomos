@@ -25,7 +25,7 @@
 //! of BathynomOS's own apps, the catalogues, the drives that hold an update with the System update
 //! stage, home's profile button with the Profiles screen, the options of a
 //! game, the versions of a Windows game, the first boot, the installer, a critical battery, the idle timers,
-//! over Profiles and "Who's playing?" too, and the controllers that go and come
+//! over Profiles too, "Who's playing?", and the controllers that go and come
 //! back each have walks of their own.
 //!
 //! What the graph has and the shell does not is told apart by its kind:
@@ -1004,51 +1004,6 @@ const PLANS: [Plan; 60] = [
         programs: false,
         sorting: false,
     },
-    // "Who's playing?" comes before every game that starts.
-    Plan {
-        games: 2,
-        first_boot: None,
-        installer: None,
-        starts: &[
-            AT_HOME,
-            Start {
-                path: &SUSPENDED_BY_ONE,
-                node: HOME_RECENT,
-                game_open: true,
-            },
-        ],
-        depth: 6,
-        displays: false,
-        can_sleep: true,
-        power_key_held: false,
-        system_row: false,
-        drives: false,
-        profiles: 2,
-        profile_button: false,
-        options: false,
-        battery: false,
-        updates: false,
-        networks: false,
-        network_time: false,
-        bluetooth: false,
-        discs: false,
-        two_screens: false,
-        beyond: false,
-        saves: false,
-        games_drive: false,
-        downloads: false,
-        recipes: false,
-        bathynomos_apps: false,
-        catalogues: false,
-        engines: false,
-        installers: false,
-        additions: false,
-        timers: ATTENDED,
-        controllers: false,
-        players: false,
-        programs: false,
-        sorting: false,
-    },
     Plan {
         games: 2,
         first_boot: None,
@@ -1103,7 +1058,7 @@ const PLANS: [Plan; 60] = [
         first_boot: None,
         installer: None,
         starts: &[Start {
-            path: &PROFILES_OPEN,
+            path: &PROFILES_OPEN_BY_ONE,
             node: PROFILES,
             game_open: false,
         }],
@@ -1322,7 +1277,7 @@ const PLANS: [Plan; 60] = [
         installer: None,
         starts: &[
             Start {
-                path: &OPTIONS,
+                path: &OPTIONS_BY_ONE,
                 node: GAME_PAGE,
                 game_open: false,
             },
@@ -2707,21 +2662,24 @@ const PLANS: [Plan; 60] = [
         bathynomos_apps: false,
         catalogues: false,
     },
-    // Profiles, a change of profile that waits and "Who's playing?", left
-    // alone.
+    // Profiles and a change of profile that waits, left alone.
     Plan {
         games: 2,
         first_boot: None,
         installer: None,
         starts: &[
-            AT_HOME,
+            Start {
+                path: &[Symbol::A],
+                node: HOME_RECENT,
+                game_open: false,
+            },
             Start {
                 path: &SUSPENDED_BY_ONE,
                 node: HOME_RECENT,
                 game_open: true,
             },
             Start {
-                path: &PROFILES_OPEN,
+                path: &PROFILES_OPEN_BY_ONE,
                 node: PROFILES,
                 game_open: false,
             },
@@ -2751,6 +2709,55 @@ const PLANS: [Plan; 60] = [
         saves: false,
         games_drive: false,
         downloads: false,
+        recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
+        engines: false,
+        installers: false,
+        additions: false,
+        timers: DEFAULT_TIMERS,
+        controllers: false,
+        players: false,
+        programs: false,
+        sorting: false,
+    },
+    // A console that asks who plays as it starts and wakes.
+    Plan {
+        games: 2,
+        first_boot: None,
+        installer: None,
+        starts: &[
+            Start {
+                path: &[],
+                node: WHO_PLAYS,
+                game_open: false,
+            },
+            Start {
+                path: &[Symbol::A],
+                node: HOME_RECENT,
+                game_open: false,
+            },
+        ],
+        depth: 5,
+        displays: false,
+        can_sleep: true,
+        power_key_held: true,
+        system_row: false,
+        drives: false,
+        profiles: 2,
+        profile_button: true,
+        options: false,
+        battery: false,
+        updates: false,
+        networks: false,
+        network_time: false,
+        bluetooth: false,
+        discs: false,
+        two_screens: false,
+        beyond: false,
+        saves: false,
+        games_drive: false,
+        downloads: true,
         recipes: false,
         bathynomos_apps: false,
         catalogues: false,
@@ -2830,7 +2837,8 @@ const SUSPENDED_BY_ONE: [Symbol; 1 + SUSPENDED.len()] = then([Symbol::A], SUSPEN
 const PROFILES_OPEN: [Symbol; 2] = [Symbol::Move(Direction::Up), Symbol::A];
 const PROFILES_SUSPENDED: [Symbol; SUSPENDED.len() + PROFILES_OPEN.len()] =
     then(SUSPENDED, PROFILES_OPEN);
-/// As [`PROFILES_SUSPENDED`], with several profiles.
+/// As [`PROFILES_OPEN`] and [`PROFILES_SUSPENDED`], with several profiles.
+const PROFILES_OPEN_BY_ONE: [Symbol; 1 + PROFILES_OPEN.len()] = then([Symbol::A], PROFILES_OPEN);
 const PROFILES_SUSPENDED_BY_ONE: [Symbol; SUSPENDED_BY_ONE.len() + PROFILES_OPEN.len()] =
     then(SUSPENDED_BY_ONE, PROFILES_OPEN);
 /// The library, opened from its tile.
@@ -3160,6 +3168,7 @@ const OPTIONS_OTHER_SUSPENDED: [Symbol; SUSPENDED.len() + 2] =
 const LIBRARY_OPTIONS_SUSPENDED: [Symbol; LIBRARY_SUSPENDED.len() + 1] =
     then(LIBRARY_SUSPENDED, OPTIONS);
 /// As the paths above, the first of several profiles playing.
+const OPTIONS_BY_ONE: [Symbol; 1 + OPTIONS.len()] = then([Symbol::A], OPTIONS);
 const OPTIONS_SUSPENDED_BY_ONE: [Symbol; SUSPENDED_BY_ONE.len() + 1] =
     then(SUSPENDED_BY_ONE, OPTIONS);
 const OPTIONS_OTHER_SUSPENDED_BY_ONE: [Symbol; SUSPENDED_BY_ONE.len() + 2] = then(
@@ -3301,13 +3310,7 @@ const OPENED_BY_LIBRARY_TILE: [&str; 1] = [HOME_LIBRARY];
 const OPENED_BY_GAMES: [&str; 1] = [STORAGE_GAMES];
 const OPENED_BY_SAVES: [&str; 1] = [STORAGE_SAVES];
 /// The dialogs about what a drive for games holds, or what it is.
-const ABOUT_DRIVES: [&str; 5] = [
-    REMOVE_GAME,
-    CONFIRM_SWITCH,
-    WHO_PLAYS,
-    FORGET_DRIVE,
-    ERASE_DRIVE,
-];
+const ABOUT_DRIVES: [&str; 4] = [REMOVE_GAME, CONFIRM_SWITCH, FORGET_DRIVE, ERASE_DRIVE];
 /// What the rows of the devices, and of the networks, open.
 const OPENED_BY_DEVICES: [&str; 3] = [CONTROLLER_PAGE, HEADPHONES_PAGE, PAIRING];
 const OPENED_BY_NETWORKS: [&str; 4] = [NETWORK_PAGE, JOINING, JOIN_FAILED, TEXT_ENTRY];
@@ -4094,14 +4097,6 @@ fn view(shell: &Shell) -> View {
             dialog: Some(shown),
             ..
         } => dialog(shown),
-        Screen::Home { dialog: None, .. } if let Some((_, focus)) = shell.who_plays() => {
-            let elements = profile_choices(shell, shell.profiles().next_index());
-            View {
-                node: WHO_PLAYS,
-                focus: elements.get(focus).cloned(),
-                elements,
-            }
-        }
         Screen::Home {
             options: Some(options),
             dialog: None,
@@ -4703,6 +4698,10 @@ fn profiles_view(shell: &Shell) -> View {
                 elements.push(Element::named("tile", "Add a profile"));
             }
             (PROFILES, elements, profiles.focus())
+        }
+        ProfilesPlace::Start => {
+            let elements = profile_choices(shell, profiles.current_index());
+            (WHO_PLAYS, elements, profiles.focus())
         }
         ProfilesPlace::Page => {
             let rows = shell.profile_rows();
@@ -5432,6 +5431,10 @@ struct Expect<'a> {
     may_go_into_a_game: bool,
     /// The profiles of the console.
     profiles: usize,
+    /// Whether a start or a wake would ask now.
+    asks_at_start: bool,
+    /// Whether the question of the start has its answer, or was not asked.
+    player_known: bool,
     /// Whether the focused profile is the current one and a game's unit is
     /// alive.
     profile_in_game: bool,
@@ -5648,6 +5651,8 @@ impl Expect<'_> {
             "connected" => self.connected,
             "program-recipe-kept" => self.recipe_kept,
             "several-profiles" => self.profiles > 1,
+            "asks-at-start" => self.asks_at_start,
+            "player-known" => self.player_known,
             "profiles-full" => self.profiles == MAX_PROFILES,
             "profile-current" => self.focus.is_some_and(|focus| focus.current),
             "profile-in-game" => self.profile_in_game,
@@ -5988,7 +5993,7 @@ impl Expect<'_> {
     /// A press of HOME.
     fn home(&self) -> Result<Outcome, String> {
         let node = self.graph.node(self.top())?;
-        if self.waits(node) || self.phase() != SHELL_PHASE {
+        if self.waits(node) || self.phase() != SHELL_PHASE || self.on_stack(WHO_PLAYS) {
             return Ok(self.same());
         }
         let mut stack = self.stack.to_vec();
@@ -7158,7 +7163,6 @@ impl State {
             next_run: _,
             import,
             profiles,
-            who_plays,
             // They tell where buttons are, not where anything leads.
             game_layouts: _,
             engine_choices,
@@ -7318,7 +7322,6 @@ impl State {
             let picture = (profiles.collection(), profiles.picture());
             (place, picture, self.shell.profile_row()).hash(&mut hasher);
         }
-        who_plays.hash(&mut hasher);
         // Whichever key has the focus and whatever is typed, the text leads to
         // the same places: it counts by whether it is a name to give, and a
         // new one.
@@ -7623,6 +7626,10 @@ impl State {
             ),
             selection: (import.selection().0, self.shell.selection_fits()),
             profiles: self.shell.profiles().listed().count(),
+            player_known: !self.on_stack(WHO_PLAYS),
+            asks_at_start: self.shell.profiles().listed().count() > 1
+                && !self.change_waits()
+                && self.world.unit.is_none(),
             profile_in_game: self.world.unit.is_some()
                 && self
                     .shell
@@ -8830,6 +8837,16 @@ impl State {
         let hidden = |unit: &Unit| unit.is_installer() && unit.toplevel == Toplevel::Gone;
         (self.on_stack("Playing") || self.asleep.iter().any(shown))
             && !self.world.unit.as_ref().is_some_and(hidden)
+    }
+
+    /// Whether a change of profile waits, and no failure that acts on waking
+    /// drops it.
+    fn change_waits(&self) -> bool {
+        self.shell.profiles().waiting().is_some()
+            && !self
+                .asleep
+                .iter()
+                .any(|happening| matches!(happening, Happening::Event(["stop-failed"])))
     }
 
     /// What the end of the game is to the graph, `in_front` being its event
@@ -10057,6 +10074,7 @@ fn boot(
     installs: bool,
 ) -> (Shell, Result<(), String>) {
     let mut shell = Shell::new(settings);
+    shell.handle(0, Input::PoweredOn);
     let mut acted = Vec::new();
     for action in [Action::Accept, Action::Back, Action::Guide, Action::Quick] {
         for input in [Input::Pressed(action), Input::Released(action)] {
@@ -10085,10 +10103,14 @@ fn boot(
             _ if installs => ("event:removable-boot", first),
             _ => ("event:first-screen-ready", first),
         };
-        let edge = node.actions.iter().find(|edge| edge.button == event);
-        match edge {
-            Some(edge) if edge.target.as_deref() == Some(target) => Ok(()),
-            _ => Err(format!("`{first}` does not follow the boot scene")),
+        let follows = node
+            .actions
+            .iter()
+            .any(|edge| edge.button == event && edge.target.as_deref() == Some(target));
+        if follows {
+            Ok(())
+        } else {
+            Err(format!("`{first}` does not follow the boot scene"))
         }
     });
     (shell, checked)
@@ -10517,7 +10539,7 @@ fn asks_about_drives(shell: &Shell) -> bool {
                 | Confirm::ForgetDrive { .. }
                 | Confirm::PrepareDrive
         )
-    ) || shell.who_plays().is_some()
+    )
 }
 
 /// The open game runs only while it is in front of an awake console that
@@ -10587,7 +10609,12 @@ fn step(
     let mut outcome = expect.outcome(happening, symbol)?;
     let change = next.profile_change.take();
     let mut later: Vec<_> = if matches!(symbol, Symbol::Wake | Symbol::ShutdownCancelled) {
-        std::mem::take(&mut next.asleep)
+        let mut asleep = std::mem::take(&mut next.asleep);
+        if outcome.stack.iter().any(|entry| entry.node == WHO_PLAYS) {
+            // Nothing is left of the game under the question.
+            asleep.retain(|happening| !matches!(happening, Happening::GameEnd(_)));
+        }
+        asleep
     } else if symbol == Symbol::Battery
         && next.shell.no_controller().is_some()
         && !state.on_stack(NO_CONTROLLER)

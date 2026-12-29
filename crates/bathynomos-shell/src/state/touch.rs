@@ -4,7 +4,7 @@
 
 use super::{
     Accepts, Act, Confirm, Dialog, DialogButton, Effect, HomeView, MenuOver, PowerRequest,
-    PowerRow, ProfilesAccept, Screen, Shell,
+    PowerRow, Screen, Shell,
 };
 
 /// A list of elements that a finger can tap.
@@ -108,12 +108,14 @@ impl Shell {
     }
 
     /// Whether a finger can do without a controller: on home, but for the
-    /// options of a game and "Sort and filter", during a launch, and in an app used by touch. Over
-    /// quick access there, only under the power menu, which answers it.
+    /// options of a game and "Sort and filter", as the console asks who plays
+    /// from now on, during a launch, and in an app used by touch. Over quick
+    /// access there, only under the power menu, which answers it.
     pub(super) fn touch_is_enough(&self) -> bool {
         self.touch.screen
             && match self.screen {
                 Screen::Home { options: None, .. } => self.home.sorting.is_none(),
+                Screen::Profiles { .. } => self.asks_at_start(),
                 Screen::Launching(_) => true,
                 Screen::Playing => self.touch_app_in_front(),
                 Screen::QuickAccess { .. } => self.power_menu.is_some() && self.over_touch(),
@@ -134,8 +136,8 @@ impl Shell {
         self.touch.screen && !self.critical_dialog_in_front() && self.over_touch()
     }
 
-    /// Whether what shows, under quick access or not, is home, a launch or an
-    /// app used by touch.
+    /// Whether what shows, under quick access or not, is home, the question of
+    /// who plays from now on, a launch or an app used by touch.
     fn over_touch(&self) -> bool {
         matches!(
             self.screen,
@@ -145,7 +147,8 @@ impl Shell {
                     over: MenuOver::Home { .. } | MenuOver::Launching(_),
                     ..
                 }
-        ) || self.touch_app_in_front()
+        ) || self.asks_at_start()
+            || self.touch_app_in_front()
     }
 
     pub(super) fn touch_screen_changed(&mut self, present: bool) {
@@ -248,7 +251,6 @@ impl Shell {
         };
         match accepts {
             Accepts::Game { game, .. } => !is_by_touch(game),
-            Accepts::Profiles(ProfilesAccept::Play { who, .. }) => !is_by_touch(who.game),
             Accepts::Button {
                 dialog: Dialog { confirm, focus },
                 ..
@@ -285,10 +287,9 @@ impl Shell {
                     ..
                 } => matches!(dialog.confirm, Confirm::Switch { .. }),
                 Screen::Home { options, .. } => {
-                    self.who_plays.is_some()
-                        || options.is_none()
-                            && self.home.sorting.is_none()
-                            && self.home.view == HomeView::Library
+                    options.is_none()
+                        && self.home.sorting.is_none()
+                        && self.home.view == HomeView::Library
                 }
                 Screen::Launching(_) => true,
                 _ => false,
@@ -340,6 +341,9 @@ impl Shell {
                     .as_mut()
                     .is_some_and(|menu| put(row, &mut menu.focus));
         }
+        if self.screen == (Screen::Profiles { dialog: None }) {
+            return list == List::WhoPlays && self.focus_at_start(index);
+        }
         let Screen::Home { options, dialog } = &mut self.screen else {
             return false;
         };
@@ -348,9 +352,6 @@ impl Shell {
             return list == List::DialogButtons
                 && matches!(dialog.confirm, Confirm::Switch { .. })
                 && put(button, &mut dialog.focus);
-        }
-        if self.who_plays.is_some() {
-            return list == List::WhoPlays && self.focus_who_plays(index);
         }
         options.is_none()
             && self.home.sorting.is_none()

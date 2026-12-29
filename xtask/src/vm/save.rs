@@ -178,6 +178,15 @@ fn directories_of<Id: FromStr>(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(directories)
 }
 
+/// The consoles on which the player has played the game, once each, by the end of `scenario`.
+fn turns(scenario: Scenario) -> u32 {
+    match scenario {
+        Scenario::MyDevices => HOME_CONSOLES,
+        Scenario::HomeSecondTurn => 2,
+        _ => 1,
+    }
+}
+
 /// Seconds for which `scenario` replays the recording to the game.
 fn played(scenario: Scenario) -> u32 {
     match scenario {
@@ -192,8 +201,7 @@ fn played(scenario: Scenario) -> u32 {
         | Scenario::GamesDrive => 2 * RECORDING_SECONDS,
         // Twice before the console restarts, then once.
         Scenario::WindowsGame | Scenario::PlayerEngine => 3 * RECORDING_SECONDS,
-        // Once on each console.
-        Scenario::MyDevices => HOME_CONSOLES * RECORDING_SECONDS,
+        _ if scenario.shares_its_save() => turns(scenario) * RECORDING_SECONDS,
         _ => RECORDING_SECONDS,
     }
 }
@@ -210,15 +218,11 @@ pub fn check(scenario: Scenario, saves: &Path) -> Result<u32> {
         Scenario::Import | Scenario::GamesDrive | Scenario::Achievements => {
             (Save::read(&one_save::<GameId>(saves)?)?, 2)
         }
-        Scenario::MyDevices => (Save::read(&one_save::<GameId>(saves)?)?, HOME_CONSOLES),
-        _ => (Save::read(&one_save::<GameId>(saves)?)?, 1),
+        _ => (Save::read(&one_save::<GameId>(saves)?)?, turns(scenario)),
     };
     save.check(starts, played(scenario))?;
-    Ok(match scenario {
-        // The save tells of the play on the others too.
-        Scenario::MyDevices => save.seconds / HOME_CONSOLES,
-        _ => save.seconds,
-    })
+    // The save tells of the play on the others too.
+    Ok(save.seconds / turns(scenario))
 }
 
 #[cfg(test)]

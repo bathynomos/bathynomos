@@ -18,6 +18,9 @@ Item {
 
     // Text entry starts with it for a player who chose none.
     readonly property string defaultName: Strings.defaultName
+    // Whether the console asks who plays from now on, as it starts or wakes.
+    readonly property bool atStart: shell.profilesPlace === Shell.AtStart
+    readonly property bool overPicture: atStart && shell.themeOpacity(shell.themeIndex) > 0
     readonly property bool inPictures: shell.profilesPlace === Shell.AtProfilePicture || shell.profilesPlace === Shell.AtNewProfile
     readonly property string title: {
         if (shell.profilesPlace === Shell.AtProfilePage) {
@@ -28,6 +31,8 @@ Item {
             //: The title of the pictures that can stand for a player.
             return qsTr("Choose a picture");
         }
+        if (atStart)
+            return Strings.whoPlays;
         //: The players of the console.
         return qsTr("Profiles");
     }
@@ -40,6 +45,8 @@ Item {
             button: HintBar.Accept,
             label: qsTr("Choose")
         };
+        if (atStart)
+            return [choose];
         if (shell.profilesPlace === Shell.AtProfilePage && shell.profileRows[shell.profileRowFocus] === Shell.ShowAchievementsRow)
             return [back,
                 {
@@ -74,6 +81,13 @@ Item {
         metrics: root.metrics
     }
 
+    // The interface of the focused profile, before it is chosen.
+    ThemeFade {
+        anchors.fill: parent
+        shell: root.shell
+        theme: root.atStart && root.visible ? root.shell.themeIndex : -1
+    }
+
     ProfileTiles {
         id: tiles
 
@@ -83,11 +97,15 @@ Item {
         metrics: root.metrics
         available: root.width - 2 * root.metrics.marginX
         focusIndex: root.shell.profileFocus
-        markedIndex: root.shell.currentProfile
+        markedIndex: root.atStart ? -1 : root.shell.currentProfile
+        large: root.atStart
+        overPicture: root.overPicture
+        takesTouch: root.atStart && root.active
+        onTapped: (index, finger) => root.shell.touchTapped(finger, Shell.WhoPlaysProfiles, index)
         showsFocus: root.showsFocus
         addTile: root.shell.addProfileTile
         spinnerIndex: root.shell.profileSpinner
-        visible: root.shell.profilesPlace === Shell.AtProfiles
+        visible: root.atStart || root.shell.profilesPlace === Shell.AtProfiles
     }
 
     ProfilePage {

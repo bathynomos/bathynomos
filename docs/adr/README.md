@@ -95,3 +95,4 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0100](0100-the-factory-reset-through-u-boot.md) | On a machine started by U-Boot, the system saves the EFI variables | accepted, not tried on a machine |
 | [0103](0103-a-sleeping-console-looks-at-its-battery.md) | A sleeping console wakes to look at its battery | accepted, not tried on a machine |
 | [0104](0104-what-a-console-keeps-of-its-home.md) | What a console keeps of its home, and what it takes from it | accepted |
+| [0105](0105-who-plays-as-the-console-starts.md) | The console asks who plays as it starts, not before each game | accepted |

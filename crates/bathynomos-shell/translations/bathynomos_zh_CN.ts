@@ -5312,6 +5312,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>成就</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>谁来玩？</translation>
+    </message>
+    <message>
         <source>%L1 of %L2</source>
         <extracomment>%L1 out of %L2, such as &quot;12 of 40&quot; achievements.</extracomment>
         <translation>%L1/%L2</translation>
@@ -6344,22 +6348,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Use that save</source>
         <translation>使用该存档</translation>
-    </message>
-</context>
-<context>
-    <name>WhoPlaysDialog</name>
-    <message>
-        <source>Choose</source>
-        <translation>选择</translation>
-    </message>
-    <message>
-        <source>Who&apos;s watching?</source>
-        <extracomment>Before an app opens, such as one for films.</extracomment>
-        <translation>谁来观看？</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>谁来玩？</translation>
     </message>
 </context>
 <context>

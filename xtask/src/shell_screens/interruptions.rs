@@ -14,7 +14,7 @@ use super::layout::{DANGER, Home};
 use super::logind::FakeLogind;
 use super::{
     CONTROLLER, Captures, Console, FRENCH, GAME_MODE, MOVING, SHELL_MODE, STILL, Session, TIMEOUT,
-    first_boot, fixture, press, qml_warnings, read_log, wait_until,
+    first_boot, press, qml_warnings, read_log, wait_until,
 };
 
 /// The files that `bathynomos-emu` writes the battery memory of a game to, in turn.
@@ -113,17 +113,6 @@ fn play(
     suffix: &str,
 ) -> Result<()> {
     let before = last_save(saves)?;
-    press(plumber, "ui_accept")?;
-    captures.take(
-        &format!("who-plays{suffix}"),
-        STILL,
-        &|frame| {
-            Home::new(frame)
-                .check_who_plays(frame, fixture::PROFILES.len(), 0)
-                .is_empty()
-        },
-        "Who's playing?",
-    )?;
     press(plumber, "ui_accept")?;
     captures.take(
         &format!("game{suffix}"),

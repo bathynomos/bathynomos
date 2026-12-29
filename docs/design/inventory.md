@@ -46,7 +46,7 @@ Every moment the user can see or hear, from power on to power off, with the temp
 | Favourites | T11 Item action | [content.md](content.md#game-page) | Library and import |
 | Profile button on Home | T1 | [experience.md](experience.md#home) | Profiles, keyboard and touch |
 | Profiles: choose, add, edit, picture, remove; closing a game to change profile | T2 Grid, T3 List, T6 Dialog | [content.md](content.md#profiles) | Profiles, keyboard and touch |
-| Who's playing? | T6 Dialog | [experience.md](experience.md#whos-playing) | Profiles, keyboard and touch |
+| Who's playing?, as the console starts or wakes | T2 Grid | [experience.md](experience.md#whos-playing) | Themes |
 | Add: the origins of games and apps; BathynomOS's own apps | T4 Stage | [content.md](content.md#add) | Developer mode and polish |
 | Downloads: what comes, what waits, what came | T3 List, T5 Panel | [content.md](content.md#downloads) | Developer mode and polish |
 | My devices: the consoles of a home, adding and removing one, matching its players | T3 List, T4 Stage, T6 Dialog | [content.md](content.md#my-devices) | Local sync |

@@ -5348,6 +5348,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Erfolge</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>Wer spielt?</translation>
+    </message>
+    <message>
         <source>%L1 of %L2</source>
         <extracomment>%L1 out of %L2, such as &quot;12 of 40&quot; achievements.</extracomment>
         <translation>%L1 von %L2</translation>
@@ -6387,22 +6391,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Use that save</source>
         <translation>Diesen Spielstand nutzen</translation>
-    </message>
-</context>
-<context>
-    <name>WhoPlaysDialog</name>
-    <message>
-        <source>Choose</source>
-        <translation>Auswählen</translation>
-    </message>
-    <message>
-        <source>Who&apos;s watching?</source>
-        <extracomment>Before an app opens, such as one for films.</extracomment>
-        <translation>Wer schaut?</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>Wer spielt?</translation>
     </message>
 </context>
 <context>

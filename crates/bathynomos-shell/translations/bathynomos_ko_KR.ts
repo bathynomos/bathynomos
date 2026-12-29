@@ -5312,6 +5312,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>도전 과제</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>누가 플레이하나요?</translation>
+    </message>
+    <message>
         <source>%L1 of %L2</source>
         <extracomment>%L1 out of %L2, such as &quot;12 of 40&quot; achievements.</extracomment>
         <translation>%L1/%L2</translation>
@@ -6344,22 +6348,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Use that save</source>
         <translation>그 데이터 사용</translation>
-    </message>
-</context>
-<context>
-    <name>WhoPlaysDialog</name>
-    <message>
-        <source>Choose</source>
-        <translation>선택</translation>
-    </message>
-    <message>
-        <source>Who&apos;s watching?</source>
-        <extracomment>Before an app opens, such as one for films.</extracomment>
-        <translation>누가 시청하나요?</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>누가 플레이하나요?</translation>
     </message>
 </context>
 <context>

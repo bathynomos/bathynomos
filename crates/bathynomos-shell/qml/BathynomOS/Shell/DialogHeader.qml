@@ -12,8 +12,6 @@ Row {
     property string subtitle: ""
     default property alias picture: art.data
     property alias subtitlePicture: small.data
-    // The width that holds the title on one line.
-    readonly property real titleWidth: artRoom + heading.implicitWidth
     readonly property real artRoom: art.visible ? art.width + spacing : 0
 
     spacing: metrics.space4

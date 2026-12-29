@@ -4387,6 +4387,10 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Succès</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>Qui joue&#xa0;?</translation>
+    </message>
+    <message>
         <source>%L1 of %L2</source>
         <extracomment>%L1 out of %L2, such as &quot;12 of 40&quot; achievements.</extracomment>
         <translation>%L1 sur %L2</translation>
@@ -6387,22 +6391,6 @@ The questions that a game asks before it installs wait behind home.</extracommen
     <message>
         <source>Use that save</source>
         <translation>Prendre cette sauvegarde</translation>
-    </message>
-</context>
-<context>
-    <name>WhoPlaysDialog</name>
-    <message>
-        <source>Choose</source>
-        <translation>Choisir</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>Qui joue&#xa0;?</translation>
-    </message>
-    <message>
-        <source>Who&apos;s watching?</source>
-        <extracomment>Before an app opens, such as one for films.</extracomment>
-        <translation>Qui regarde&#xa0;?</translation>
     </message>
 </context>
 <context>
