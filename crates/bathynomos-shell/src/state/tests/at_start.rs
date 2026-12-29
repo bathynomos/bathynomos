@@ -4,8 +4,8 @@ use super::*;
 
 impl Console {
     /// A console just turned on, the first of `profiles` profiles current.
-    fn turned_on(settings: Settings, profiles: Vec<Profile>) -> Result<Self, InvalidGameId> {
-        let mut shell = Shell::new(settings);
+    fn turned_on(profiles: Vec<Profile>) -> Result<Self, InvalidGameId> {
+        let mut shell = Shell::new(attended());
         shell.handle(0, Input::PoweredOn);
         Ok(Self::with(ready(shell, library(20)?, profiles)))
     }
@@ -27,18 +27,13 @@ impl Console {
 
 #[test]
 fn a_console_turned_on_asks_who_plays_with_several_profiles_only() -> TestResult {
-    let mut console = Console::turned_on(attended(), players(3))?;
+    let mut console = Console::turned_on(players(3))?;
     assert_eq!(console.asked(), Some(0), "the last one who played");
     assert_eq!(console.press(Action::Accept), []);
     assert_eq!(*console.screen(), home());
 
-    let alone = Console::turned_on(attended(), players(1))?;
+    let alone = Console::turned_on(players(1))?;
     assert_eq!(*alone.screen(), home());
-
-    let mut settings = attended();
-    settings.preferences.profile_at_start = false;
-    let quiet = Console::turned_on(settings, players(3))?;
-    assert_eq!(*quiet.screen(), home());
 
     let restarted = Console::with_profiles(20, 3)?;
     assert_eq!(*restarted.screen(), home(), "only the shell started again");
@@ -47,7 +42,7 @@ fn a_console_turned_on_asks_who_plays_with_several_profiles_only() -> TestResult
 
 #[test]
 fn the_profile_chosen_at_start_plays_without_being_asked_again() -> TestResult {
-    let mut console = Console::turned_on(attended(), players(3))?;
+    let mut console = Console::turned_on(players(3))?;
     assert_eq!(console.choose_after(2), [make_current(2)]);
     assert_eq!(console.asked(), Some(2), "until the library answers");
     console.made_current(2, &[4])?;
@@ -57,13 +52,12 @@ fn the_profile_chosen_at_start_plays_without_being_asked_again() -> TestResult {
     let game = console.recent()[0];
     assert_eq!(game, 4, "the last game of who plays");
     assert_eq!(console.press(Action::Accept), [Effect::StartGame { game }]);
-    assert_eq!(console.shell.who_plays(), None);
     Ok(())
 }
 
 #[test]
 fn a_profile_that_cannot_be_made_current_at_start_can_be_chosen_again() -> TestResult {
-    let mut console = Console::turned_on(attended(), players(2))?;
+    let mut console = Console::turned_on(players(2))?;
     console.choose_after(1);
     let request = ProfileRequest::MakeCurrent(profile(1).id);
     console.profiles(ProfileReport::Failed(request));
@@ -76,7 +70,7 @@ fn a_profile_that_cannot_be_made_current_at_start_can_be_chosen_again() -> TestR
 
 #[test]
 fn nothing_but_a_choice_leaves_the_question_at_start() -> TestResult {
-    let mut console = Console::turned_on(attended(), players(2))?;
+    let mut console = Console::turned_on(players(2))?;
     assert_eq!(console.press(Action::Back), [Effect::Boundary(None)]);
     console.press(Action::Guide);
     assert_eq!(console.asked(), Some(0));
@@ -99,7 +93,7 @@ fn nothing_but_a_choice_leaves_the_question_at_start() -> TestResult {
 fn the_question_at_start_takes_the_theme_of_the_focused_profile() -> TestResult {
     let mut listed = players(2);
     THEMES[2].name.clone_into(&mut listed[1].theme);
-    let mut console = Console::turned_on(attended(), listed)?;
+    let mut console = Console::turned_on(listed)?;
     assert_eq!(console.shell.theme(), 0);
     console.press(Action::Right);
     assert_eq!(console.shell.theme(), 2);
@@ -147,7 +141,7 @@ fn a_sleep_that_the_kernel_refuses_asks_nothing() -> TestResult {
 
 #[test]
 fn a_shutdown_given_up_asks_who_plays_again() -> TestResult {
-    let mut console = Console::turned_on(attended(), players(2))?;
+    let mut console = Console::turned_on(players(2))?;
     console.input(Input::ShuttingDown);
     console.input(Input::ShutdownCancelled);
     assert_eq!(console.asked(), Some(0));
@@ -156,7 +150,7 @@ fn a_shutdown_given_up_asks_who_plays_again() -> TestResult {
 
 #[test]
 fn a_finger_chooses_who_plays_at_start() -> TestResult {
-    let mut console = Console::turned_on(attended(), players(3))?;
+    let mut console = Console::turned_on(players(3))?;
     console.input(Input::TouchScreen(true));
     assert_eq!(console.tap(List::WhoPlays, 3), [], "no such profile");
     assert_eq!(console.asked(), Some(0));
@@ -168,7 +162,7 @@ fn a_finger_chooses_who_plays_at_start() -> TestResult {
 
 #[test]
 fn quick_access_leads_nowhere_before_the_question_has_its_answer() -> ImportResult {
-    let mut console = Console::turned_on(attended(), players(2))?;
+    let mut console = Console::turned_on(players(2))?;
     let transfers = transfers::tests::asked(&[bathynomos_library::Carrier::Network])?;
     console.input(Input::Transfers(transfers));
     let offered = |console: &Console| console.shell.menu_entries().contains(&MenuEntry::Downloads);
@@ -183,7 +177,7 @@ fn quick_access_leads_nowhere_before_the_question_has_its_answer() -> ImportResu
 
 #[test]
 fn a_controller_that_goes_under_the_question_is_missed_as_on_home() -> TestResult {
-    let mut console = Console::turned_on(attended(), players(2))?;
+    let mut console = Console::turned_on(players(2))?;
     console.input(Input::TouchScreen(true));
     console.connect(1, None);
     console.unplug_keyboard();

@@ -25,7 +25,6 @@ Item {
     property bool addTile: false
     // The position of the tile that shows the spinner; -1 for none.
     property int spinnerIndex: -1
-    property color surface: Tokens.bgBase
     property bool takesTouch: false
     // Whether the tiles are as large as the few there are allow.
     property bool large: false
@@ -121,7 +120,6 @@ Item {
                 marked: index === root.markedIndex
                 focused: root.showsFocus && index === root.focusIndex
                 spinner: index === root.spinnerIndex
-                surface: root.surface
                 textStyle: root.textStyle
                 overPicture: root.overPicture
                 touched: tap.pressed
@@ -145,7 +143,6 @@ Item {
             name: qsTr("Add a profile")
             icon: "plus"
             focused: root.showsFocus && root.focusIndex === root.tiles - 1
-            surface: root.surface
         }
     }
 }

@@ -3503,11 +3503,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Systeemupdate</translation>
     </message>
     <message>
-        <source>Profile at start</source>
-        <extracomment>A switch: the console asks who plays as it starts.</extracomment>
-        <translation>Profiel bij start</translation>
-    </message>
-    <message>
         <source>Look for updates</source>
         <translation>Updates zoeken</translation>
     </message>
@@ -3655,10 +3650,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Update online of vanaf een USB-stick.</translation>
     </message>
     <message>
-        <source>Asks who&apos;s playing when the console starts or wakes, instead of before each game.</source>
-        <translation>Vraagt wie er speelt als de console opstart of ontwaakt, in plaats van vóór elke game.</translation>
-    </message>
-    <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Zoekt online, ook in je catalogi, en meldt als er een update is. Er wordt niets gedownload tot je dat zelf kiest.</translation>
     </message>
@@ -3678,11 +3669,6 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Battery</source>
         <translation>Batterij</translation>
-    </message>
-    <message>
-        <source>Profiles</source>
-        <extracomment>The header of what concerns the players of the console.</extracomment>
-        <translation>Profielen</translation>
     </message>
     <message>
         <source>Software</source>
@@ -6246,18 +6232,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Use that save</source>
         <translation>Die data gebruiken</translation>
-    </message>
-</context>
-<context>
-    <name>WhoPlaysDialog</name>
-    <message>
-        <source>Choose</source>
-        <translation>Kiezen</translation>
-    </message>
-    <message>
-        <source>Who&apos;s watching?</source>
-        <extracomment>Before an app opens, such as one for films.</extracomment>
-        <translation>Wie kijkt?</translation>
     </message>
 </context>
 <context>

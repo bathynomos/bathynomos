@@ -903,10 +903,6 @@ impl ShellController {
                 before.look_for_updates != after.look_for_updates,
                 Self::look_for_updates_changed,
             ),
-            (
-                before.profile_at_start != after.profile_at_start,
-                Self::profile_at_start_changed,
-            ),
         ];
         for &(changed, notify) in changes {
             if changed {
@@ -2573,14 +2569,6 @@ impl ShellController {
         QString::from(self.view.profiles.avatar_marked.as_str())
     }
 
-    pub(crate) fn who_plays_focus(&self) -> i32 {
-        self.view.profiles.who_plays_focus
-    }
-
-    pub(crate) fn who_plays_marked(&self) -> i32 {
-        self.view.profiles.who_plays_marked
-    }
-
     pub(crate) fn add_open(&self) -> bool {
         self.view.add.open
     }
@@ -3294,10 +3282,6 @@ impl ShellController {
         self.view.reduced_motion
     }
 
-    pub(crate) fn profile_at_start(&self) -> bool {
-        self.view.profile_at_start
-    }
-
     pub(crate) fn look_for_updates(&self) -> bool {
         self.view.look_for_updates
     }
@@ -3565,7 +3549,6 @@ struct View {
     built_in_keyboards_off: bool,
     reduced_motion: bool,
     look_for_updates: bool,
-    profile_at_start: bool,
     /// What the open game, or the last one, sees for each button; none before
     /// the first.
     game_buttons: Option<GameButtons>,
@@ -4661,7 +4644,7 @@ impl SupplyView {
     }
 }
 
-/// The profiles, the Profiles screen and "Who's playing?".
+/// The profiles and the Profiles screen.
 #[derive(Clone, PartialEq)]
 struct ProfilesView {
     listed: Vec<ProfileView>,
@@ -4681,8 +4664,6 @@ struct ProfilesView {
     avatar_focus: i32,
     /// The picture with the mark; empty for none.
     avatar_marked: String,
-    who_plays_focus: i32,
-    who_plays_marked: i32,
 }
 
 #[derive(Clone, Default, PartialEq)]
@@ -4772,8 +4753,6 @@ impl ProfilesView {
                     .unwrap_or_default(),
                 _ => profiles.adding().unwrap_or_default().to_owned(),
             },
-            who_plays_focus: optional_index(shell.who_plays().map(|(_, profile)| profile)),
-            who_plays_marked: index(profiles.next_index()),
         }
     }
 
@@ -4798,9 +4777,6 @@ impl ProfilesView {
                 self.focus = before.focus;
                 self.add_tile = before.add_tile;
             }
-        }
-        if self.who_plays_focus < 0 {
-            self.who_plays_marked = before.who_plays_marked;
         }
         self
     }
@@ -5267,7 +5243,7 @@ impl View {
                     | Confirm::SendGame { game, .. }
                     | Confirm::WentFurther { game },
                 ) => index(game),
-                _ => optional_index(shell.who_plays().map(|(game, _)| game)),
+                _ => -1,
             },
             options_open: options.is_some(),
             options_game: optional_index(options.map(|options| options.game)),
@@ -5427,7 +5403,6 @@ impl View {
             built_in_keyboards_off: shell.built_in_keyboards_off(),
             reduced_motion: preferences.reduced_motion,
             look_for_updates: preferences.look_for_updates,
-            profile_at_start: preferences.profile_at_start,
             settings_sections: shell
                 .settings_sections()
                 .into_iter()
@@ -5907,7 +5882,6 @@ fn settings_row(row: SettingsRow) -> ffi::SettingsRow {
         SettingsRow::ReducedMotion => ffi::SettingsRow::ReducedMotionRow,
         SettingsRow::ChargeLimit => ffi::SettingsRow::ChargeLimitRow,
         SettingsRow::SystemUpdate => ffi::SettingsRow::SystemUpdateRow,
-        SettingsRow::ProfileAtStart => ffi::SettingsRow::ProfileAtStartRow,
         SettingsRow::LookForUpdates => ffi::SettingsRow::LookForUpdatesRow,
         SettingsRow::About => ffi::SettingsRow::AboutRow,
         SettingsRow::DeveloperMode => ffi::SettingsRow::DeveloperModeRow,
@@ -6903,54 +6877,6 @@ mod tests {
             shell.handle(0, Input::Profile(ProfileReport::MadeCurrent(player)));
             assert_eq!(title(&shell), Some(told));
         }
-        Ok(())
-    }
-
-    #[test]
-    fn the_view_follows_who_plays_under_the_switch_dialog() -> Result<(), InvalidGameId> {
-        let mut settings = Settings::default();
-        settings.preferences.profile_at_start = false;
-        let mut shell = opened_for(players(2), library(3)?, settings);
-        shell.handle(0, Input::Recovered(None));
-        let home = View::of(&shell);
-        assert_eq!(
-            (home.dialog_target, home.profiles.who_plays_focus),
-            (-1, -1)
-        );
-
-        press(&mut shell, Action::Accept);
-        press(&mut shell, Action::Accept);
-        shell.handle(
-            0,
-            Input::GameStarted {
-                instance: "game".into(),
-            },
-        );
-        shell.handle(0, Input::GameMapped("game".into()));
-        press(&mut shell, Action::Guide);
-        shell.handle(0, Input::Foreground(None));
-        press(&mut shell, Action::Right);
-        press(&mut shell, Action::Accept);
-        press(&mut shell, Action::Right);
-        let asks = View::of(&shell);
-        assert!(asks.screen == ffi::Screen::Home);
-        assert_eq!((asks.dialog_target, asks.profiles.who_plays_focus), (1, 1));
-
-        press(&mut shell, Action::Accept);
-        press(&mut shell, Action::Quick);
-        let menu = as_shown(&shell, &asks);
-        assert!(menu.home_dialog == ffi::Dialog::SwitchDialog);
-        assert_eq!((menu.dialog_target, menu.profiles.who_plays_focus), (1, 1));
-        assert_eq!(menu.session_game, 0);
-
-        press(&mut shell, Action::Quick);
-        press(&mut shell, Action::Back);
-        press(&mut shell, Action::Back);
-        let closed = as_shown(&shell, &menu);
-        assert_eq!(
-            (closed.dialog_target, closed.profiles.who_plays_focus),
-            (1, -1)
-        );
         Ok(())
     }
 

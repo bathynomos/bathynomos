@@ -4,7 +4,7 @@
 
 use super::{
     Accepts, Act, Confirm, Dialog, DialogButton, Effect, HomeView, MenuOver, PowerRequest,
-    PowerRow, ProfilesAccept, Screen, Shell,
+    PowerRow, Screen, Shell,
 };
 
 /// A list of elements that a finger can tap.
@@ -250,7 +250,6 @@ impl Shell {
         };
         match accepts {
             Accepts::Game { game, .. } => !is_by_touch(game),
-            Accepts::Profiles(ProfilesAccept::Play { who, .. }) => !is_by_touch(who.game),
             Accepts::Button {
                 dialog: Dialog { confirm, focus },
                 ..
@@ -287,10 +286,9 @@ impl Shell {
                     ..
                 } => matches!(dialog.confirm, Confirm::Switch { .. }),
                 Screen::Home { options, .. } => {
-                    self.who_plays.is_some()
-                        || options.is_none()
-                            && self.home.sorting.is_none()
-                            && self.home.view == HomeView::Library
+                    options.is_none()
+                        && self.home.sorting.is_none()
+                        && self.home.view == HomeView::Library
                 }
                 Screen::Launching(_) => true,
                 _ => false,
@@ -353,9 +351,6 @@ impl Shell {
             return list == List::DialogButtons
                 && matches!(dialog.confirm, Confirm::Switch { .. })
                 && put(button, &mut dialog.focus);
-        }
-        if self.who_plays.is_some() {
-            return list == List::WhoPlays && self.focus_who_plays(index);
         }
         options.is_none()
             && self.home.sorting.is_none()

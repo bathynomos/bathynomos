@@ -155,7 +155,7 @@ effect = "a suspended game that the player closed is still open, its stop having
 [[global_event]]
 event = "profile-changed"
 phases = ["shell"]
-effect = "the profile chosen becomes the current one, once no game's unit is left: outside a launch, the place stays and Home takes its fresh focus, except under Who's playing, Game page and what opens from them, where the focus stays on their game"
+effect = "the profile chosen becomes the current one, once no game's unit is left: outside a launch, the place stays and Home takes its fresh focus, except under Game page and what opens from them, where the focus stays on their game"
 
 [[global_event]]
 event = "battery-critical"
@@ -238,7 +238,7 @@ hint = ""
 [[node.action]]
 button = "event:first-screen-ready"
 when = "asks-at-start"
-target = "Who's playing (start)"
+target = "Who's playing"
 hint = ""
 [[node.action]]
 button = "event:first-boot-incomplete"
@@ -656,7 +656,7 @@ hint = ""
 [[node.action]]
 button = "event:shutdown-cancelled"
 when = "not first-boot, asks-at-start"
-target = "Who's playing (start)"
+target = "Who's playing"
 hint = ""
 clears_stack = true
 [[node.action]]
@@ -694,20 +694,14 @@ hint = "Play"
 [[node.action]]
 button = "A"
 on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, not other-game-suspended, not asks-before-games"
+when = "game-runs, not game-drive-away, not game-suspended, not other-game-suspended"
 target = "Launching"
 hint = "Play"
 [[node.action]]
 button = "A"
 on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, other-game-suspended, not asks-before-games"
+when = "game-runs, not game-drive-away, not game-suspended, other-game-suspended"
 target = "Confirm (switch)"
-hint = "Play"
-[[node.action]]
-button = "A"
-on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, asks-before-games"
-target = "Who's playing"
 hint = "Play"
 [[node.action]]
 button = "A"
@@ -803,20 +797,14 @@ hint = "Play"
 [[node.action]]
 button = "A"
 on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, not other-game-suspended, not asks-before-games"
+when = "game-runs, not game-drive-away, not game-suspended, not other-game-suspended"
 target = "Launching"
 hint = "Play"
 [[node.action]]
 button = "A"
 on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, other-game-suspended, not asks-before-games"
+when = "game-runs, not game-drive-away, not game-suspended, other-game-suspended"
 target = "Confirm (switch)"
-hint = "Play"
-[[node.action]]
-button = "A"
-on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, asks-before-games"
-target = "Who's playing"
 hint = "Play"
 [[node.action]]
 button = "A"
@@ -898,21 +886,15 @@ hint = "Play"
 [[node.action]]
 button = "A"
 on = "button:Play"
-when = "game-runs, not game-drive-away, not game-suspended, not other-game-suspended, not asks-before-games"
+when = "game-runs, not game-drive-away, not game-suspended, not other-game-suspended"
 target = "Launching"
 hint = "Play"
 closes_layers = true
 [[node.action]]
 button = "A"
 on = "button:Play"
-when = "game-runs, not game-drive-away, not game-suspended, other-game-suspended, not asks-before-games"
+when = "game-runs, not game-drive-away, not game-suspended, other-game-suspended"
 target = "Confirm (switch)"
-hint = "Play"
-[[node.action]]
-button = "A"
-on = "button:Play"
-when = "game-runs, not game-drive-away, not game-suspended, asks-before-games"
-target = "Who's playing"
 hint = "Play"
 [[node.action]]
 button = "A"
@@ -1297,44 +1279,6 @@ target = "pop"
 hint = "Cancel"
 
 [[node]]
-id = "Who's playing"
-kind = "layer"
-template = "T6"
-spec = "experience.md#whos-playing"
-entry.fresh = "current-value"
-entry.return = "stable-id"
-back = "pop"
-back_hint = "Cancel"
-home = "clear"
-menu = "open"
-[[node.action]]
-button = "A"
-on = "row:choice"
-when = "not game-suspended, not other-game-suspended"
-target = "Launching"
-effect = "the chosen profile becomes the current one, then the game starts; the spinner shows on the tile under the layers"
-hint = "Choose"
-closes_layers = true
-[[node.action]]
-button = "A"
-on = "row:choice"
-when = "not game-suspended, other-game-suspended"
-target = "Confirm (switch)"
-effect = "the choice waits for the answer: nothing has changed yet"
-hint = "Choose"
-[[node.action]]
-button = "event:stop-failed"
-when = "game-closing"
-target = "pop"
-effect = "the game it asks about is suspended again: Resume never asks; notice"
-hint = ""
-[[node.action]]
-button = "event:opener-gone"
-target = "pop"
-effect = "the drive of the game was removed: the dialog closes without acting"
-hint = ""
-
-[[node]]
 id = "Confirm (switch)"
 kind = "layer"
 template = "T6"
@@ -1350,7 +1294,7 @@ ends_with_game = true
 button = "A"
 on = "button:Close and play"
 target = "Launching"
-effect = "stop the suspended game, make the profile chosen in Who's playing the current one once it has ended, then start; the cover leaves the screen under the layers"
+effect = "stop the suspended game, then start once it has ended; the cover leaves the screen under the layers"
 hint = "Close and play"
 closes_layers = true
 [[node.action]]
@@ -1804,7 +1748,7 @@ home_reason = "Any input wakes the console and is swallowed."
 [[node.action]]
 button = "event:wake"
 when = "asks-at-start"
-target = "Who's playing (start)"
+target = "Who's playing"
 hint = ""
 clears_stack = true
 [[node.action]]
@@ -1939,10 +1883,10 @@ hint = ""
 clears_stack = true
 
 [[node]]
-id = "Who's playing (start)"
+id = "Who's playing"
 kind = "screen"
 template = "T2"
-spec = "experience.md#who-plays-from-now-on"
+spec = "experience.md#whos-playing"
 entry.fresh = "current-value"
 entry.return = "stable-id"
 back = "none"
@@ -4891,22 +4835,15 @@ hint = "Play"
 [[node.action]]
 button = "A"
 on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, not other-game-suspended, not asks-before-games"
+when = "game-runs, not game-drive-away, not game-suspended, not other-game-suspended"
 target = "Launching"
 hint = "Play"
 clears_stack = true
 [[node.action]]
 button = "A"
 on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, other-game-suspended, not asks-before-games"
+when = "game-runs, not game-drive-away, not game-suspended, other-game-suspended"
 target = "Confirm (switch)"
-hint = "Play"
-clears_stack = true
-[[node.action]]
-button = "A"
-on = "game"
-when = "game-runs, not game-drive-away, not game-suspended, asks-before-games"
-target = "Who's playing"
 hint = "Play"
 clears_stack = true
 [[node.action]]

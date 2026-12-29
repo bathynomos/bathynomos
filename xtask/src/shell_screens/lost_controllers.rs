@@ -10,7 +10,7 @@ use bathynomos_test_inputplumber::FakeInputPlumber;
 use super::layout::Home;
 use super::{
     CONTROLLER, Captures, Console, FRENCH, GAME_MODE, MOVING, SHELL_MODE, STILL, Session,
-    first_boot, fixture, press, qml_warnings, read_log,
+    first_boot, press, qml_warnings, read_log,
 };
 
 /// Captures the dialog about one controller, then two; returns what the checks
@@ -46,17 +46,6 @@ pub fn capture_all(
         STILL,
         &|frame| Home::new(frame).shows_home(frame),
         "home",
-    )?;
-    press(&plumber, "ui_accept")?;
-    captures.take(
-        "who-plays",
-        STILL,
-        &|frame| {
-            Home::new(frame)
-                .check_who_plays(frame, fixture::PROFILES.len(), 0)
-                .is_empty()
-        },
-        "Who's playing?",
     )?;
     press(&plumber, "ui_accept")?;
     captures.take(

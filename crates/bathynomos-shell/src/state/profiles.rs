@@ -1,5 +1,5 @@
 //! The players: which profile is current, the Profiles screen with a
-//! profile's page and the pictures, and "Who's playing?"
+//! profile's page and the pictures, and the question of who plays from now on
 //! (`docs/design/content.md`, "Profiles"; `docs/design/experience.md`,
 //! "Who's playing?").
 //!
@@ -70,15 +70,7 @@ struct SpinnerShown {
     since_ms: u64,
 }
 
-/// "Who's playing?", over home.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(super) struct WhoPlays {
-    pub(super) game: usize,
-    pub(super) profile: ProfileId,
-}
-
-/// What A does on the focused element of the Profiles screen, or of "Who's
-/// playing?".
+/// What A does on the focused element of the Profiles screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ProfilesAccept {
     /// Goes back to home, `profile` staying the current one.
@@ -93,10 +85,6 @@ pub(super) enum ProfilesAccept {
     Add,
     Row(ProfileRow),
     Picture(&'static str),
-    Play {
-        who: WhoPlays,
-        open: Option<usize>,
-    },
 }
 
 /// The profiles of the console and the Profiles screen.
@@ -280,12 +268,8 @@ impl Profiles {
         self.chosen.map(|choice| choice.profile)
     }
 
-    /// Who plays the next game unless the player says otherwise: the profile
-    /// that waits to become the current one, if any.
-    pub fn next_index(&self) -> usize {
-        self.next().and_then(|id| self.position(id)).unwrap_or(0)
-    }
-
+    /// Who plays the next game: the profile that waits to become the current
+    /// one, if any.
     fn next(&self) -> Option<ProfileId> {
         self.waiting().or_else(|| self.current())
     }
@@ -454,13 +438,6 @@ impl Shell {
         }
     }
 
-    /// The game that "Who's playing?" asks about, and the profile focused
-    /// there, by its place in the row; none while it is closed.
-    pub fn who_plays(&self) -> Option<(usize, usize)> {
-        let who = self.who_plays?;
-        Some((who.game, self.profiles.position(who.profile)?))
-    }
-
     /// Whether the console waits for who plays from now on, under quick access
     /// or not.
     pub(super) fn asks_at_start(&self) -> bool {
@@ -490,7 +467,6 @@ impl Shell {
                 | Screen::Profiles { .. }
         );
         if !at_home
-            || !self.preferences.profile_at_start
             || !self.profiles.several()
             || self.session.is_some()
             || self.recovered.is_some()
@@ -510,32 +486,7 @@ impl Shell {
         self.screen = Screen::Profiles { dialog: None };
     }
 
-    /// Asks who plays `game` before it starts; false with one profile, or when
-    /// the console asks as it starts.
-    pub(super) fn ask_who_plays(&mut self, game: usize) -> bool {
-        self.who_plays = self
-            .profiles
-            .next()
-            .filter(|_| self.profiles.several() && !self.preferences.profile_at_start)
-            .map(|profile| WhoPlays { game, profile });
-        self.who_plays.is_some()
-    }
-
-    /// The launch that starts closes "Who's playing?": who was chosen there
-    /// plays from now on.
-    pub(super) fn take_who_plays(&mut self) {
-        if let Some(who) = self.who_plays.take() {
-            self.profiles.choose(who.profile, self.now_ms);
-        }
-    }
-
     pub(super) fn profiles_accept(&self) -> Option<ProfilesAccept> {
-        if let Some(who) = self.who_plays {
-            return Some(ProfilesAccept::Play {
-                who,
-                open: self.open_game(),
-            });
-        }
         match self.profiles.place {
             ProfilesPlace::Profiles | ProfilesPlace::Start => {
                 match self.profiles.focused().map(|profile| profile.id) {
@@ -559,16 +510,6 @@ impl Shell {
         }
     }
 
-    /// Focuses the profile at `index` of "Who's playing?"; false for none.
-    pub(super) fn focus_who_plays(&mut self, index: usize) -> bool {
-        let profile = self.profiles.ids().get(index).copied();
-        let Some((who, profile)) = self.who_plays.as_mut().zip(profile) else {
-            return false;
-        };
-        who.profile = profile;
-        true
-    }
-
     /// Focuses the profile at `index` as the console asks who plays from now
     /// on; false for none.
     pub(super) fn focus_at_start(&mut self, index: usize) -> bool {
@@ -578,31 +519,6 @@ impl Shell {
         };
         self.profiles.tile = Tile::Profile(profile);
         true
-    }
-
-    pub(super) fn act_who_plays(
-        &mut self,
-        who: WhoPlays,
-        action: Act,
-        repeat: bool,
-    ) -> Vec<Effect> {
-        match action {
-            Act::Move(direction @ (Direction::Left | Direction::Right)) => {
-                match step_in(&self.profiles.ids(), Some(who.profile), direction) {
-                    Some(profile) => {
-                        self.who_plays = Some(WhoPlays { profile, ..who });
-                        Vec::new()
-                    }
-                    None => self.boundary(Some(direction), repeat),
-                }
-            }
-            Act::Move(direction) => self.boundary(Some(direction), repeat),
-            Act::Accept => self.accept_profiles(),
-            Act::Back => {
-                self.who_plays = None;
-                Vec::new()
-            }
-        }
     }
 
     /// B goes up one place: from the pictures to what opened them, from the
@@ -714,7 +630,6 @@ impl Shell {
                 };
             }
             ProfilesAccept::Picture(avatar) => return self.choose_picture(avatar),
-            ProfilesAccept::Play { who, .. } => return self.play(who.game),
         }
         Vec::new()
     }
@@ -918,8 +833,8 @@ impl Shell {
             effects.extend(self.continue_launch());
             return effects;
         }
-        // The game that a panel or "Who's playing?" is about keeps the focus.
-        if self.who_plays.is_none() && self.options().is_none() {
+        // The game that a panel is about keeps the focus.
+        if self.options().is_none() {
             self.home.focus_first();
         }
         if self.profiles_open() {

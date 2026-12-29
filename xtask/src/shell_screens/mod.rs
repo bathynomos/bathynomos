@@ -31,7 +31,7 @@
 //! The libraries with games have three profiles, and the other one lets the
 //! shell create its profile. With 3 games, the language of the system then
 //! changes to French, which the shell follows at once, and the shell plays one
-//! as another profile, chosen in "Who's playing?", so that quick access and
+//! as another profile, chosen in Profiles, so that quick access and
 //! its dialogs show over a real game: `bathynomos-emu` with the test core of
 //! its level 2 scenarios, in a game unit that `bathynomos-games` starts on the
 //! systemd user manager of the session bus, as in the image. The manager
@@ -463,11 +463,25 @@ impl Session<'_> {
 
     /// Starts a compositor with one output, and the shell on it.
     fn start(&self, data: &Path, catalog: &Path, engines: &Path) -> Result<Console> {
+        self.console(|log| self.shell(data, catalog, engines, log))
+    }
+
+    /// The same as the console is turned on, and not only its shell started again.
+    fn turn_on(&self, data: &Path, catalog: &Path, engines: &Path) -> Result<Console> {
+        self.console(|log| {
+            let mut shell = self.shell(data, catalog, engines, log)?;
+            shell.env("RUNTIME_DIRECTORY", self.runtime);
+            Ok(shell)
+        })
+    }
+
+    /// Starts a compositor, then the shell that `shell` makes with its log.
+    fn console(&self, shell: impl FnOnce(&Path) -> Result<Command>) -> Result<Console> {
         let shell_log = self.log_path("shell");
         Ok(Console {
             compositor: self.start_compositor()?,
             notify: self.notification_socket()?,
-            shell: self.start_shell(data, catalog, engines, &shell_log)?,
+            shell: spawn_shell(shell(&shell_log)?)?,
             control: self.control(),
             shell_log,
         })
@@ -480,8 +494,8 @@ impl Session<'_> {
     /// pictures, one of them for a profile added to a console without games,
     /// the notices and the dialog of the battery, the recent row scrolled to
     /// its end, then, past the row's slots, the library and quick access over
-    /// it, and from `PLAYED_LIBRARY` "Who's playing?" from a tile and from the
-    /// page of a game, the level indicator over home and over a game
+    /// it, and from `PLAYED_LIBRARY` the home of another profile, the level
+    /// indicator over home and over a game
     /// played, moved to the display and back, and closed, with its page
     /// before it is played and while it is paused,
     /// the dialog of the battery over it, and a slow launch cancelled, or
@@ -864,15 +878,6 @@ impl Session<'_> {
             },
             "the System section",
         )?;
-        let profiles = if games == 0 {
-            1
-        } else {
-            fixture::PROFILES.len()
-        };
-        if profiles > 1 {
-            // "Profile at start" is over System update.
-            press(plumber, "ui_down")?;
-        }
         press(plumber, "ui_down")?;
         press(plumber, "ui_accept")?;
         let about = capture(
@@ -931,6 +936,11 @@ impl Session<'_> {
             "home after Settings",
         )?;
 
+        let profiles = if games == 0 {
+            1
+        } else {
+            fixture::PROFILES.len()
+        };
         press(plumber, "ui_up")?;
         capture(
             "home-profile",
@@ -1172,41 +1182,35 @@ impl Session<'_> {
                 "home in French",
             )?;
             press(plumber, "ui_option")?;
-            press(plumber, "ui_accept")?;
-            capture(
-                "page-who-plays",
-                STILL,
-                &|frame| layout.check_who_plays(frame, profiles, 0).is_empty(),
-                "Who's playing? over the page of a game",
-            )?;
-            press(plumber, "ui_back")?;
             let page = capture(
                 "page-french",
                 STILL,
                 &|frame| layout.shows_game_page(frame),
-                "the page of a game after Who's playing?",
+                "the page of a game in French",
             )?;
             failures.extend(layout.check_page_actions(&page, true));
-            press(plumber, "ui_back")?;
-            press(plumber, "ui_accept")?;
-            capture(
-                "who-plays",
-                STILL,
-                &|frame| layout.check_who_plays(frame, profiles, 0).is_empty(),
-                "Who's playing?",
-            )?;
+            for button in ["ui_back", "ui_up", "ui_accept"] {
+                press(plumber, button)?;
+            }
             for _ in 0..fixture::PLAYER {
                 press(plumber, "ui_right")?;
             }
             capture(
-                "who-plays-other",
+                "profiles-other",
                 STILL,
                 &|frame| {
                     layout
-                        .check_who_plays(frame, profiles, fixture::PLAYER)
+                        .check_profiles(frame, profiles, fixture::PLAYER)
                         .is_empty()
                 },
-                "another profile in Who's playing?",
+                "another profile in Profiles",
+            )?;
+            press(plumber, "ui_accept")?;
+            capture(
+                "home-other",
+                STILL,
+                &|frame| layout.check_row(frame, 0, tiles).is_empty(),
+                "the home of another profile",
             )?;
             press(plumber, "ui_accept")?;
             capture(
@@ -1562,8 +1566,6 @@ impl Session<'_> {
             for _ in 1..SETTINGS_SECTIONS {
                 press(plumber, "ui_r1")?;
             }
-            // "Profile at start" is over System update.
-            press(plumber, "ui_down")?;
             press(plumber, "ui_accept")?;
             let step = |frame: &Frame| layout.shows_stage(frame);
             capture("update", STILL, &step, "System update without a drive")?;
@@ -1639,12 +1641,15 @@ impl Session<'_> {
         engines: &Path,
         log: &Path,
     ) -> Result<Guard> {
+        spawn_shell(self.shell(data, catalog, engines, log)?)
+    }
+
+    /// A shell as its unit starts it, logging to `log`.
+    fn shell(&self, data: &Path, catalog: &Path, engines: &Path, log: &Path) -> Result<Command> {
         let components = self.runtime.join("components.json");
         fixture::components(&components)?;
         let mut shell = self.client("bathynomos-shell", log)?;
         shell
-            // The first shell of a session starts the console, the next ones restart it.
-            .env("RUNTIME_DIRECTORY", self.runtime)
             .arg("--data-dir")
             .arg(data)
             .arg("--catalog")
@@ -1669,9 +1674,7 @@ impl Session<'_> {
             .arg(self.installation())
             .arg("--wifi")
             .arg(self.runtime.join("wifi"));
-        Ok(Guard(
-            shell.spawn().context("cannot start bathynomos-shell")?,
-        ))
+        Ok(shell)
     }
 
     /// Starts the recovery client on the compositor, logging to `log`.
@@ -1730,6 +1733,12 @@ impl Session<'_> {
 
 /// The user manager's: game units reach the compositor's sockets and the
 /// manager's own there.
+fn spawn_shell(mut shell: Command) -> Result<Guard> {
+    Ok(Guard(
+        shell.spawn().context("cannot start bathynomos-shell")?,
+    ))
+}
+
 fn user_runtime() -> Result<OsString> {
     std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is not set")
 }

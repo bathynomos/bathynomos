@@ -344,7 +344,6 @@ pub mod ffi {
         ReducedMotionRow,
         ChargeLimitRow,
         SystemUpdateRow,
-        ProfileAtStartRow,
         LookForUpdatesRow,
         AboutRow,
         DeveloperModeRow,
@@ -1670,8 +1669,6 @@ pub mod ffi {
         #[qproperty(i32, avatar_tab, READ = avatar_tab, NOTIFY = profiles_changed)]
         #[qproperty(i32, avatar_focus, READ = avatar_focus, NOTIFY = profiles_changed)]
         #[qproperty(QString, avatar_marked, READ = avatar_marked, NOTIFY = profiles_changed)]
-        #[qproperty(i32, who_plays_focus, READ = who_plays_focus, NOTIFY = profiles_changed)]
-        #[qproperty(i32, who_plays_marked, READ = who_plays_marked, NOTIFY = profiles_changed)]
         #[qproperty(InterfaceSize, interface_size, READ = interface_size, NOTIFY = interface_size_changed)]
         #[qproperty(f64, ui_scale, READ = ui_scale, NOTIFY = ui_scale_changed)]
         #[qproperty(i32, screen_off_minutes, READ = screen_off_minutes, NOTIFY = screen_off_minutes_changed)]
@@ -1695,7 +1692,6 @@ pub mod ffi {
         #[qproperty(bool, built_in_keyboards_off, READ = built_in_keyboards_off, NOTIFY = built_in_keyboards_off_changed)]
         #[qproperty(bool, reduced_motion, READ = reduced_motion, NOTIFY = reduced_motion_changed)]
         #[qproperty(bool, look_for_updates, READ = look_for_updates, NOTIFY = look_for_updates_changed)]
-        #[qproperty(bool, profile_at_start, READ = profile_at_start, NOTIFY = profile_at_start_changed)]
         #[qproperty(QList_i32, settings_sections, READ = settings_sections, NOTIFY = settings_sections_changed)]
         #[qproperty(bool, wired_on, READ = wired_on, NOTIFY = network_changed)]
         #[qproperty(bool, wired_connected, READ = wired_connected, NOTIFY = network_changed)]
@@ -1842,8 +1838,8 @@ pub mod ffi {
         fn menu_dialog(self: &ShellController) -> Dialog;
         /// 0 for the safe button, 1 for the other.
         fn menu_dialog_focus(self: &ShellController) -> i32;
-        /// The game that a switch dialog or "Who's playing?" would start; it
-        /// stands while they fade out, and is -1 before the first.
+        /// The game that a dialog is about; it stands while the dialog fades
+        /// out, and is -1 before the first.
         fn dialog_target(self: &ShellController) -> i32;
         /// Whether the page of a game is open over home, under quick
         /// access or not.
@@ -2365,12 +2361,6 @@ pub mod ffi {
         /// The name of the picture that has the mark, the one the profile has or
         /// the one chosen for a new profile; empty for none.
         fn avatar_marked(self: &ShellController) -> QString;
-        /// The profile focused in "Who's playing?", kept under the switch dialog
-        /// and quick access; -1 while it is closed.
-        fn who_plays_focus(self: &ShellController) -> i32;
-        /// The profile marked there: the one chosen that waits to become the
-        /// current one, otherwise the current one.
-        fn who_plays_marked(self: &ShellController) -> i32;
         /// Where the focus is on the Settings screen.
         fn settings_place(self: &ShellController) -> SettingsPlace;
         fn update_step(self: &ShellController) -> UpdateStep;
@@ -2444,9 +2434,6 @@ pub mod ffi {
         fn built_in_keyboards_off(self: &ShellController) -> bool;
         /// Whether the interface fades where it would move.
         fn reduced_motion(self: &ShellController) -> bool;
-        /// Whether the console asks who plays as it starts or wakes, and not
-        /// before each game.
-        fn profile_at_start(self: &ShellController) -> bool;
         /// Whether the console looks for updates online by itself.
         fn look_for_updates(self: &ShellController) -> bool;
         /// The sections of the Settings screen, as `SettingsSection` values.
@@ -2943,8 +2930,6 @@ pub mod ffi {
         fn built_in_keyboards_off_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn reduced_motion_changed(self: Pin<&mut ShellController>);
-        #[qsignal]
-        fn profile_at_start_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn look_for_updates_changed(self: Pin<&mut ShellController>);
 

@@ -452,14 +452,6 @@ fn settings(check: &mut Check, scale: UiScale) -> Result<()> {
     console.presses(&[Action::Down, Action::Accept]);
     check.home(&mut console, "TextPage", "About, text of a licence");
     console.presses(&[Action::Back; 2]);
-
-    let mut console = Console::with_profiles(1, 2, scale)?;
-    console.open_section(sections.len() - 1);
-    check.home(
-        &mut console,
-        "SettingsView",
-        "settings, System, of two profiles",
-    );
     themes(check, scale)?;
     region(check, scale)?;
     storage(check, scale)?;
@@ -2427,9 +2419,6 @@ fn additions(check: &mut Check, scale: UiScale) -> Result<()> {
 fn apps(check: &mut Check, scale: UiScale) -> Result<()> {
     let mut console = Console::with_apps(3, 1, 2, scale)?;
     check.home(&mut console, "RecentView", "home on an app");
-    console.press(Action::Accept);
-    check.home(&mut console, "WhoPlaysDialog", "who opens an app");
-    console.press(Action::Back);
     console.open_options(0);
     check.home(&mut console, "GamePage", "page of an app");
     console.press(Action::Right);
@@ -2516,8 +2505,6 @@ fn profiles(check: &mut Check, scale: UiScale) -> Result<()> {
     check.home(&mut console, "AvatarGrid", "the last pictures of profiles");
 
     let mut console = Console::with_profiles(3, MAX_PROFILES, scale)?;
-    console.press(Action::Accept);
-    check.home(&mut console, "WhoPlaysDialog", "who plays a game");
     console.suspend();
     console.presses(&[Action::Up, Action::Accept, Action::Right, Action::Accept]);
     check.home(
@@ -2526,13 +2513,9 @@ fn profiles(check: &mut Check, scale: UiScale) -> Result<()> {
         "closing a game to change the profile",
     );
 
-    let mut console = Console::with_profiles(3, 2, scale)?;
-    console.press(Action::Accept);
-    check.home(&mut console, "WhoPlaysDialog", "who plays, of two profiles");
-
     for profiles in [2, MAX_PROFILES] {
         let mut console = Console::turned_on(profiles, scale)?;
-        let scene = format!("who plays from now on, of {profiles} profiles");
+        let scene = format!("who plays, of {profiles} profiles");
         check.home(&mut console, "ProfileTiles", &scene);
         let theme = (THEMES.iter().find(|theme| theme.picture.is_some())).ok_or("no picture")?;
         console.input(Input::Profile(ProfileReport::ThemeSet {

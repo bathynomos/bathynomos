@@ -1,6 +1,6 @@
 # 0058: An app opened by touch, and a built-in keyboard that turns off when it is folded back
 
-Status: accepted (2026-12-24). Extends [0011](0011-input-focus-in-the-compositor.md) (a touch screen that drives home), [0012](0012-shell-protocol-input-and-outputs.md) (the shell protocol), [0023](0023-controllers-in-the-shell-protocol.md) (which keyboards the shell is told of), [0035](0035-on-screen-keyboard.md) (touch beyond the on-screen keyboard) and [0041](0041-recipes.md) (a key of the recipes of apps)
+Status: accepted (2026-12-24). Extends [0011](0011-input-focus-in-the-compositor.md) (a touch screen that drives home), [0012](0012-shell-protocol-input-and-outputs.md) (the shell protocol), [0023](0023-controllers-in-the-shell-protocol.md) (which keyboards the shell is told of), [0035](0035-on-screen-keyboard.md) (touch beyond the on-screen keyboard) and [0041](0041-recipes.md) (a key of the recipes of apps). Amended by [0105](0105-who-plays-as-the-console-starts.md) (who plays is asked as the console starts)
 
 ## Context
 A convertible laptop folds its keyboard back and becomes a tablet: the player holds the keys in their fingers, and only the screen is left to use. The project owner wants to read there without a controller: open an app by touch, leave it, and have the keyboard off. Settings and games keep asking for a controller or a keyboard, and touch must never make them worse: a finger that brushes the screen must not take the player out of a game.

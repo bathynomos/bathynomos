@@ -26,7 +26,7 @@
    | Power actions (sleep, restart, power off) | The power menu (Sleep, Restart, Power off, and Home when the power key opened it over [an app used by touch](lifecycle.md#power-menu)), opened from Home's power button, from quick access, which also has Sleep, and by holding the power key, whose short press sleeps; dialogs that ask for one in context (critical battery, installer, end of an update or reset) keep their own buttons |
    | Layout of an open two-screen game | Quick access (Layout) |
    | Favourite, the current profile's | [Page of the game](content.md#game-page) |
-   | Profiles: the current one, name, picture, adding, removing | [Profiles](content.md#profiles), opened from Home's profile button. The console asks for it as it starts ([Who plays from now on](#who-plays-from-now-on)), or before each game ([Who's playing?](#whos-playing)) |
+   | Profiles: the current one, name, picture, adding, removing | [Profiles](content.md#profiles), opened from Home's profile button. The console asks for it as it starts ([Who's playing?](#whos-playing)) |
    | Sort | Sort and filter panel |
 
 7. **The controller is enough.** Every journey, from first boot to factory reset, completes with a controller alone: no step needs a keyboard, a mouse, a touch screen or another device, and no journey asks for text before the on-screen keyboard exists (Profiles, keyboard and touch), a Wi-Fi password included; it serves the controller as well as touch. A keyboard, where one is connected, is an alternative for the same actions and never the only way. A program that BathynomOS starts outside its own interface, such as a game or a third-party client, is launched only once its controller path is known. Touch opens a game or an app from home ([Touch](interaction.md#touch)), beside the controller and never in its place. Four exceptions, all outside the interface, are the whole list; other documents refer to it:
@@ -47,8 +47,7 @@ Interface strings quoted here are the English source text; translations live wit
 | Home, library | All games, as a grid, past 12 games | `Home { view: Library }` |
 | Page of a game | One game: its facts, and what can be done with it | T11 Item |
 | Profiles, and a profile's page | Choose the player whose home shows; add, edit and delete profiles | T2 Grid, T3 List (Profiles, keyboard and touch) |
-| Who plays from now on | The player whose home shows, as the console starts or wakes, with two profiles or more | T2 Grid |
-| Who's playing? | The player of the game about to start, with two profiles or more, where the console does not ask as it starts | T6 Dialog over the current screen (Profiles, keyboard and touch) |
+| Who's playing? | The player whose home shows, as the console starts or wakes, with two profiles or more | T2 Grid |
 | Confirm | Destructive or exclusive choice | dialog over the current screen |
 | Launching | From A on a tile to the game's first frame; its cover at the centre, home black behind it | `Launching { game }` |
 | Playing | The game, nothing else | `Playing` |
@@ -91,8 +90,8 @@ A grid of every game, under the status bar, which shows "Library" and the number
 
 ### Start a game
 
-1. A on a tile that is not the suspended game, or Play on [its page](content.md#game-page). ["Who's playing?"](#whos-playing) opens first where the console asks before each game. Then, if a game is suspended, the confirm dialog opens (see [Switch games](#switch-games)).
-2. `Launching`: the game's cover leaves its tile for the centre of the screen, and home, or the library, goes black behind it ([Motion](design-system.md#motion)). A launch from a layer (Play on the page of the game, a profile in "Who's playing?", "Close and play" in the switch dialog) closes the layers first; from the page, the cover leaves from there. The screen underneath stays as it was, for the way back; on home the row shows no suspended game and no "Paused" badge, because a suspended game is closed before another launches ([Switch games](#switch-games)). The game unit starts at the same time, and nothing waits for the cover. With reduced motion, the cover fades in at the centre.
+1. A on a tile that is not the suspended game, or Play on [its page](content.md#game-page). If a game is suspended, the confirm dialog opens (see [Switch games](#switch-games)).
+2. `Launching`: the game's cover leaves its tile for the centre of the screen, and home, or the library, goes black behind it ([Motion](design-system.md#motion)). A launch from a layer (Play on the page of the game, "Close and play" in the switch dialog) closes the layers first; from the page, the cover leaves from there. The screen underneath stays as it was, for the way back; on home the row shows no suspended game and no "Paused" badge, because a suspended game is closed before another launches ([Switch games](#switch-games)). The game unit starts at the same time, and nothing waits for the cover. With reduced motion, the cover fades in at the centre.
 3. When the game maps its first toplevel (`game_mapped`), the shell sends `show_game`; the compositor cross-fades the screen to the game, and the cover, which grows as it fades, opens on it. Some consoles show one plain colour, often white, until their game draws: each screen is black instead, for one second at most, so that the game does not start with a flash. This does not reach the games whose engine draws on the graphics card. The stack is cleared to Home at that moment (Playing), so Home shows the game first when the player returns. The row keeps its order until then: the game takes the first place, focused, once it hides home, never during the cross-fade.
 4. Before the spinner shows, B does nothing, so a quick launch is never cancelled by a stray press. If 1 s passes without a mapped game, a [Spinner](design-system.md#components) appears on the cover, and B cancels: the game is stopped and the cover goes back to its tile, focused on the screen that launched it. A hold of HOME, or `quick`, opens quick access over that screen, before the spinner or after, and the launch continues; if the menu is still open when the game maps, the game starts under it and the menu stays open over Playing, gaining its game entries with focus unchanged. While the spinner shows, the only hint is B Cancel. After 30 s, "Taking longer than usual" shows under the cover; nothing ends the launch by itself.
 5. A press of HOME during a launch changes nothing on screen: the launch goes on, and the game stays behind Home. When it maps, the shell pauses it at once instead of showing it, and Home shows it first and focused, with its badge; from a launch in the library, Home shows at that moment ([HOME](navigation.md#home)).
@@ -103,9 +102,9 @@ A grid of every game, under the status bar, which shows "Library" and the number
 
 Target: under 1 s from A to the game's first frame on a supported device, so the spinner is the exception.
 
-### Who plays from now on
+### Who's playing?
 
-Milestone: Themes. Home, its order and its [theme](content.md#display) are those of the current profile, so a console with two profiles or more asks who plays before it shows them ([ADR 0105](../adr/0105-who-plays-as-the-console-starts.md)). "Profile at start" in [Settings > System](content.md#system) turns it off.
+Milestone: Themes. Home, its order and its [theme](content.md#display) are those of the current profile, so a console with two profiles or more asks who plays before it shows them ([ADR 0105](../adr/0105-who-plays-as-the-console-starts.md)).
 
 - **When.** The console starts, instead of Home; it wakes with no game open, whatever was on screen; a shutdown is given up. It does not ask when the shell alone starts again, when the kernel refused the sleep, or with one profile. With a game open, in front or suspended, a wake leads back to where the player was.
 - **Screen.** T2 Grid of one row, status bar title "Who's playing?" with Home's right group. The [ProfileTile](design-system.md#components)s of every profile in the order of [Profiles](content.md#profiles), larger, the current one focused, or the one chosen while a change of profile waits; none is marked, and there is no "Add a profile". Left and right move, stopping at the ends. Hint: A Choose.
@@ -114,15 +113,6 @@ Milestone: Themes. Home, its order and its [theme](content.md#display) are those
 - **B and HOME** have nowhere to lead: B plays the boundary feedback, HOME does nothing. A hold of HOME, or `quick`, opens quick access as everywhere.
 - **Touch.** A tap on a profile chooses it ([Touch](interaction.md#touch)).
 - Games then start as the current profile without asking. Changing player is done in [Profiles](content.md#profiles).
-
-### Who's playing?
-
-Milestone: Profiles, keyboard and touch. With "Profile at start" off, playing a game that is not suspended asks who plays when the console has two profiles or more; with one profile it never asks, and Resume never does, since an open game always belongs to the current profile.
-
-- **Dialog.** A T6 Dialog over the screen, or over the [page of the game](content.md#game-page) when Play there opened it: the game's art, title "Who's playing?", the game's title as its subtitle, then the [ProfileTile](design-system.md#components)s of every profile in one row, in the order of [Profiles](content.md#profiles), the current one focused and marked, or the one chosen while a [change of profile](content.md#profiles) waits. No buttons and no "Add a profile". Left and right move, stopping at the ends. Hints: B Cancel, A Choose.
-- **A** starts the game as the focused profile ([Start a game](#start-a-game)): that profile becomes the current one, then the game starts with its saves. With another game suspended, A opens the [switch dialog](#switch-games) over this one instead, and nothing changes before "Close and play", which closes both layers. While a game's unit has not ended, the launch waits for it, and the profile changes only then ([Profiles](content.md#profiles)). Cancel or B there comes back here, the chosen profile focused.
-- **B** cancels: nothing starts, nothing closes, and the current profile stays. The focus is back on the game's tile, or on Play on the page. The dialog closes the same way by itself when its game, which was closing, turns out to be still open ([End of a game](navigation.md#end-of-a-game)): the game is suspended again, and A resumes it.
-- **The launch** keeps the screen as it was, by the rule that nothing moves during one: the profile button shows the new profile as soon as it is the current one, and the order of the row or the grid, the Favourites tab and the play times follow when the launch ends. After a launch that is cancelled or fails, the profile chosen stays the current one, or becomes it once the game that was closing has ended, as a choice in [Profiles](content.md#profiles) does; a change dropped because that game could not be closed leaves the profile as it was. The launch over, focus is on the game's tile, or on what the screen's fresh rule names when that profile's row or tab does not show the game (a library tab that is gone gives way to "All").
 
 ### Quick access
 
@@ -146,7 +136,7 @@ A hold of HOME, once it has lasted 500 ms, opens quick access on every screen bu
    | Keyboard, icon `keyboard` | Opens the [keyboard over the program](keyboard.md#over-a-program) | A PC game, or a game or an app from a recipe, is in front, and its keyboard is not open |
    | Change disc, icon `disc` | Opens the list of the game's discs ([Change disc](#change-disc)) | The game in front comes on several discs |
    | Close game, icon `x` | Opens the close dialog of [Close a game](#close-a-game) | A game is open. "Stop installing" in its place while a [game that asks questions](content.md#a-game-that-asks-questions) installs |
-   | Downloads, icon `download-simple` | Its value is the share that is done of all that comes; A goes home and opens [Downloads](content.md#downloads) | Something is in the [downloads](content.md#downloads) that has not ended: it comes, waits, or needs the player; not during a launch, the first boot or the installation, nor before the console knows [who plays](#who-plays-from-now-on) |
+   | Downloads, icon `download-simple` | Its value is the share that is done of all that comes; A goes home and opens [Downloads](content.md#downloads) | Something is in the [downloads](content.md#downloads) that has not ended: it comes, waits, or needs the player; not during a launch, the first boot or the installation, nor before the console knows [who plays](#whos-playing) |
    | Sleep, icon `moon` | Requests sleep ([lifecycle.md](lifecycle.md#sleep-and-wake)) | Where the device can sleep, and not while a write is in progress |
    | Power, icon `power` | Opens the power menu, a T6 Dialog ([lifecycle.md](lifecycle.md#power-menu)) | Not while a write is in progress ([System events](navigation.md#system-events)) |
 
@@ -176,7 +166,7 @@ From quick access (Close game) or the page of the suspended game:
 
 ### Switch games
 
-A on another game while one is suspended opens the confirm dialog: the art of the suspended game, "Close <title>?", "To play <title>" with the art of the other game, the same warning, Cancel (focused) and "Close and play". Confirming stops the suspended game and, once it has ended, makes the profile chosen the current one, then starts the new game as in [Start a game](#start-a-game). One game runs at a time. With two profiles or more, this dialog comes after ["Who's playing?"](#whos-playing), so that backing out of either costs nothing.
+A on another game while one is suspended opens the confirm dialog: the art of the suspended game, "Close <title>?", "To play <title>" with the art of the other game, the same warning, Cancel (focused) and "Close and play". Confirming stops the suspended game and, once it has ended, starts the new game as in [Start a game](#start-a-game). One game runs at a time.
 
 ### First boot
 
@@ -234,14 +224,13 @@ This table is the target of the state machine in `bathynomos-shell`, which imple
 
 | From | Event | To | Effects |
 |---|---|---|---|
-| Boot | first screen ready, two profiles or more, "Profile at start" on | Who plays from now on, the current profile focused | |
-| Asleep | wake, no game open, two profiles or more, "Profile at start" on | Who plays from now on, the stack cleared | |
-| Who plays from now on | A on the current profile | Home Recent, its first slot focused | |
-| Who plays from now on | A on another profile | the same, until the change of profile takes effect, then Home Recent | make the profile current |
-| Home Recent | A on a game, nothing suspended, one profile, or a console that asks as it starts | Launching | start game |
-| Home Recent | A on a game that is not suspended, two profiles or more, "Profile at start" off | Who's playing, the current profile focused, or the one chosen while a change of profile waits | |
+| Boot | first screen ready, two profiles or more | Who's playing, the current profile focused | |
+| Asleep | wake, no game open, two profiles or more | Who's playing, the stack cleared | |
+| Who's playing | A on the current profile | Home Recent, its first slot focused | |
+| Who's playing | A on another profile | the same, until the change of profile takes effect, then Home Recent | make the profile current |
+| Home Recent | A on a game, nothing suspended | Launching | start game |
 | Home Recent | A on the suspended game | Playing | `show_game`; on `foreground`: thaw, `Resume()` |
-| Home Recent | A on another game, one suspended, one profile, or a console that asks as it starts | Confirm (switch) | |
+| Home Recent | A on another game, one suspended | Confirm (switch) | |
 | Home Recent | A on the profile button | Profiles, the current profile focused | |
 | Home Recent | A on the Library tile (past 12 games) | Home Library | |
 | Home Recent | A on Add | Add ([content.md](content.md#add)) | |
@@ -268,23 +257,19 @@ This table is the target of the state machine in `bathynomos-shell`, which imple
 | Page of a game | Close | Confirm (close) | |
 | Page of a game | Resume | as A on the suspended game: Playing, without asking who plays | |
 | Page of a game | Play | as A on the game's tile, the page closed when the launch starts | |
-| Who's playing | A on a profile, nothing suspended | Launching | make the profile current, start game |
-| Who's playing | A on a profile, another game suspended | Confirm (switch) | |
-| Who's playing | B | the screen or panel it opened from | |
-| Who's playing, about a game that is closing | the stop fails | the screen or panel it opened from | the game is suspended again; notice |
 | Profiles | A on the current profile | Home Recent, the stack cleared, its first slot focused | drop a change of profile that waits; an open game stays suspended |
 | Profiles | A on another profile, no game open | Profiles, until the change of profile takes effect | make the profile current, once a closing game has ended |
 | Profiles | A on another profile, a game open | Confirm (switch profile) | |
 | Confirm (switch profile) | Close and switch | Profiles, the profile focused, its spinner after 1 s | stop suspended game; once it has ended, make the profile current |
 | Profiles, and pages, dialogs and quick access over it | the change of profile takes effect | Home Recent, the stack cleared, its first slot focused; an open quick access stays over it | swallow an A within 500 ms |
-| Any other place but a launch | the change of profile takes effect | the same place; Home takes its fresh focus, except under Who's playing, the page of a game and what opens from it, where focus stays on the game; the page shows the new profile's play time and last play | swallow an A within 500 ms when it changes what A does |
+| Any other place but a launch | the change of profile takes effect | the same place; Home takes its fresh focus, except under the page of a game and what opens from it, where focus stays on the game; the page shows the new profile's play time and last play | swallow an A within 500 ms when it changes what A does |
 | Confirm (switch profile) | Cancel or B | Profiles, the profile focused | |
 | Profiles | Y on a profile | Profile page | |
 | Profiles | A on "Add a profile", then on a picture | Text entry on the new profile's name | create the profile |
 | Text entry on a profile's name | Done, or B | Profiles after adding, its page otherwise; the same element focused | Done stores the name |
 | Delete profile | Delete | Profiles, stable focus among the profiles | delete the profile, its saves and its history |
 | Profiles | B | Home Recent, the profile button focused | |
-| Confirm (switch) | Close and play | Launching | stop suspended game; once it has ended, make the profile chosen in Who's playing current, then start |
+| Confirm (switch) | Close and play | Launching | stop suspended game; once it has ended, start |
 | Confirm (close), from the page of the game | Close game | the screen under the page, the closed game's tile focused (stable id) | stop game |
 | Confirm (close), from quick access | Close game | Home Recent when the game is in the foreground, otherwise the screen under the menu | `Pause()`, `FreezeUnit` and `show_home` if the game is in the foreground; on `foreground`: unmap menu, stop game |
 | Confirm, from home | Cancel or B | the screen or the dialog it opened from | |

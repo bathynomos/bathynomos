@@ -25,7 +25,7 @@
 //! of BathynomOS's own apps, the catalogues, the drives that hold an update with the System update
 //! stage, home's profile button with the Profiles screen, the options of a
 //! game, the versions of a Windows game, the first boot, the installer, a critical battery, the idle timers,
-//! over Profiles and "Who's playing?" too, and the controllers that go and come
+//! over Profiles too, "Who's playing?", and the controllers that go and come
 //! back each have walks of their own.
 //!
 //! What the graph has and the shell does not is told apart by its kind:
@@ -92,7 +92,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 123] = [
+const IMPLEMENTED: [&str; 122] = [
     DEVELOPER_MODE,
     ENGINES,
     ADD_ENGINES,
@@ -209,7 +209,6 @@ const IMPLEMENTED: [&str; 123] = [
     FORGET_DRIVE,
     ERASE_DRIVE,
     TEXT_ENTRY,
-    WHO_AT_START,
     WHO_PLAYS,
     UPDATE_NONE,
     UPDATE_FOUND,
@@ -267,8 +266,6 @@ struct Plan {
     drives: bool,
     /// The profiles of the console at first.
     profiles: usize,
-    /// Whether the console asks who plays as it starts, and not before each game.
-    profile_at_start: bool,
     /// Whether the walk goes to home's profile button, and to Profiles from
     /// it.
     profile_button: bool,
@@ -349,7 +346,6 @@ const INSTALLER: Plan = Plan {
     system_row: false,
     drives: false,
     profiles: 1,
-    profile_at_start: false,
     profile_button: false,
     options: false,
     battery: false,
@@ -378,7 +374,7 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 61] = [
+const PLANS: [Plan; 60] = [
     // Over the engine of a catalogue.
     Plan {
         games: 1,
@@ -430,7 +426,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: true,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -654,7 +649,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -709,7 +703,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -754,7 +747,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -800,7 +792,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -846,7 +837,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -895,7 +885,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -937,7 +926,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -991,53 +979,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: true,
         profiles: 1,
-        profile_at_start: false,
-        profile_button: false,
-        options: false,
-        battery: false,
-        updates: false,
-        networks: false,
-        network_time: false,
-        bluetooth: false,
-        discs: false,
-        two_screens: false,
-        beyond: false,
-        saves: false,
-        games_drive: false,
-        downloads: false,
-        recipes: false,
-        bathynomos_apps: false,
-        catalogues: false,
-        engines: false,
-        installers: false,
-        additions: false,
-        timers: ATTENDED,
-        controllers: false,
-        players: false,
-        programs: false,
-        sorting: false,
-    },
-    // "Who's playing?" comes before every game that starts.
-    Plan {
-        games: 2,
-        first_boot: None,
-        installer: None,
-        starts: &[
-            AT_HOME,
-            Start {
-                path: &SUSPENDED_BY_ONE,
-                node: HOME_RECENT,
-                game_open: true,
-            },
-        ],
-        depth: 6,
-        displays: false,
-        can_sleep: true,
-        power_key_held: false,
-        system_row: false,
-        drives: false,
-        profiles: 2,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -1086,7 +1027,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: true,
         options: false,
         battery: false,
@@ -1118,7 +1058,7 @@ const PLANS: [Plan; 61] = [
         first_boot: None,
         installer: None,
         starts: &[Start {
-            path: &PROFILES_OPEN,
+            path: &PROFILES_OPEN_BY_ONE,
             node: PROFILES,
             game_open: false,
         }],
@@ -1129,7 +1069,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: MAX_PROFILES - 1,
-        profile_at_start: false,
         profile_button: true,
         options: false,
         battery: false,
@@ -1193,7 +1132,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: true,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -1248,7 +1186,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: true,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -1307,7 +1244,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: true,
         battery: false,
@@ -1341,7 +1277,7 @@ const PLANS: [Plan; 61] = [
         installer: None,
         starts: &[
             Start {
-                path: &OPTIONS,
+                path: &OPTIONS_BY_ONE,
                 node: GAME_PAGE,
                 game_open: false,
             },
@@ -1368,7 +1304,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 2,
-        profile_at_start: false,
         profile_button: true,
         options: true,
         battery: false,
@@ -1407,7 +1342,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -1445,7 +1379,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -1484,7 +1417,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -1533,7 +1465,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -1575,7 +1506,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: true,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -1618,7 +1548,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -1661,7 +1590,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -1701,7 +1629,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -1739,7 +1666,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -1786,7 +1712,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: true,
@@ -1831,7 +1756,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: true,
@@ -1873,7 +1797,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: true,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: true,
@@ -1915,7 +1838,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: true,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: true,
@@ -1957,7 +1879,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: true,
@@ -2000,7 +1921,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: true,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: true,
@@ -2045,7 +1965,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: true,
@@ -2088,7 +2007,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -2131,7 +2049,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -2174,7 +2091,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -2224,7 +2140,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: true,
         battery: false,
@@ -2270,7 +2185,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: true,
         battery: false,
@@ -2314,7 +2228,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -2365,7 +2278,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -2415,7 +2327,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -2458,7 +2369,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: true,
@@ -2501,7 +2411,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -2543,7 +2452,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -2586,7 +2494,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -2636,7 +2543,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -2687,7 +2593,6 @@ const PLANS: [Plan; 61] = [
         system_row: true,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: false,
         battery: false,
@@ -2732,7 +2637,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 1,
-        profile_at_start: false,
         profile_button: false,
         options: true,
         battery: false,
@@ -2758,21 +2662,24 @@ const PLANS: [Plan; 61] = [
         bathynomos_apps: false,
         catalogues: false,
     },
-    // Profiles, a change of profile that waits and "Who's playing?", left
-    // alone.
+    // Profiles and a change of profile that waits, left alone.
     Plan {
         games: 2,
         first_boot: None,
         installer: None,
         starts: &[
-            AT_HOME,
+            Start {
+                path: &[Symbol::A],
+                node: HOME_RECENT,
+                game_open: false,
+            },
             Start {
                 path: &SUSPENDED_BY_ONE,
                 node: HOME_RECENT,
                 game_open: true,
             },
             Start {
-                path: &PROFILES_OPEN,
+                path: &PROFILES_OPEN_BY_ONE,
                 node: PROFILES,
                 game_open: false,
             },
@@ -2789,7 +2696,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 2,
-        profile_at_start: false,
         profile_button: true,
         options: false,
         battery: false,
@@ -2815,8 +2721,7 @@ const PLANS: [Plan; 61] = [
         programs: false,
         sorting: false,
     },
-    // A console that asks who plays as it starts and wakes, and no more before a
-    // game.
+    // A console that asks who plays as it starts and wakes.
     Plan {
         games: 2,
         first_boot: None,
@@ -2824,7 +2729,7 @@ const PLANS: [Plan; 61] = [
         starts: &[
             Start {
                 path: &[],
-                node: WHO_AT_START,
+                node: WHO_PLAYS,
                 game_open: false,
             },
             Start {
@@ -2840,7 +2745,6 @@ const PLANS: [Plan; 61] = [
         system_row: false,
         drives: false,
         profiles: 2,
-        profile_at_start: true,
         profile_button: true,
         options: false,
         battery: false,
@@ -2933,7 +2837,8 @@ const SUSPENDED_BY_ONE: [Symbol; 1 + SUSPENDED.len()] = then([Symbol::A], SUSPEN
 const PROFILES_OPEN: [Symbol; 2] = [Symbol::Move(Direction::Up), Symbol::A];
 const PROFILES_SUSPENDED: [Symbol; SUSPENDED.len() + PROFILES_OPEN.len()] =
     then(SUSPENDED, PROFILES_OPEN);
-/// As [`PROFILES_SUSPENDED`], with several profiles.
+/// As [`PROFILES_OPEN`] and [`PROFILES_SUSPENDED`], with several profiles.
+const PROFILES_OPEN_BY_ONE: [Symbol; 1 + PROFILES_OPEN.len()] = then([Symbol::A], PROFILES_OPEN);
 const PROFILES_SUSPENDED_BY_ONE: [Symbol; SUSPENDED_BY_ONE.len() + PROFILES_OPEN.len()] =
     then(SUSPENDED_BY_ONE, PROFILES_OPEN);
 /// The library, opened from its tile.
@@ -3263,6 +3168,7 @@ const OPTIONS_OTHER_SUSPENDED: [Symbol; SUSPENDED.len() + 2] =
 const LIBRARY_OPTIONS_SUSPENDED: [Symbol; LIBRARY_SUSPENDED.len() + 1] =
     then(LIBRARY_SUSPENDED, OPTIONS);
 /// As the paths above, the first of several profiles playing.
+const OPTIONS_BY_ONE: [Symbol; 1 + OPTIONS.len()] = then([Symbol::A], OPTIONS);
 const OPTIONS_SUSPENDED_BY_ONE: [Symbol; SUSPENDED_BY_ONE.len() + 1] =
     then(SUSPENDED_BY_ONE, OPTIONS);
 const OPTIONS_OTHER_SUSPENDED_BY_ONE: [Symbol; SUSPENDED_BY_ONE.len() + 2] = then(
@@ -3402,13 +3308,7 @@ const OPENED_BY_LIBRARY_TILE: [&str; 1] = [HOME_LIBRARY];
 const OPENED_BY_GAMES: [&str; 1] = [STORAGE_GAMES];
 const OPENED_BY_SAVES: [&str; 1] = [STORAGE_SAVES];
 /// The dialogs about what a drive for games holds, or what it is.
-const ABOUT_DRIVES: [&str; 5] = [
-    REMOVE_GAME,
-    CONFIRM_SWITCH,
-    WHO_PLAYS,
-    FORGET_DRIVE,
-    ERASE_DRIVE,
-];
+const ABOUT_DRIVES: [&str; 4] = [REMOVE_GAME, CONFIRM_SWITCH, FORGET_DRIVE, ERASE_DRIVE];
 /// What the rows of the devices, and of the networks, open.
 const OPENED_BY_DEVICES: [&str; 3] = [CONTROLLER_PAGE, HEADPHONES_PAGE, PAIRING];
 const OPENED_BY_NETWORKS: [&str; 4] = [NETWORK_PAGE, JOINING, JOIN_FAILED, TEXT_ENTRY];
@@ -3482,7 +3382,6 @@ const ADD_PROFILE: &str = "Add a profile";
 const REMOVE_PROFILE: &str = "Delete profile";
 const CONFIRM_SWITCH_PROFILE: &str = "Confirm (switch profile)";
 const WHO_PLAYS: &str = "Who's playing";
-const WHO_AT_START: &str = "Who's playing (start)";
 const UPDATE_NONE: &str = "Update (none)";
 const UPDATE_FOUND: &str = "Update (found)";
 const UPDATE_APPLYING: &str = "Update (applying)";
@@ -3999,7 +3898,6 @@ impl Element {
                     SettingsRow::ReducedMotion => "Reduced motion",
                     SettingsRow::ChargeLimit => "Charge limit",
                     SettingsRow::SystemUpdate => "System update",
-                    SettingsRow::ProfileAtStart => "Profile at start",
                     SettingsRow::LookForUpdates => "Look for updates",
                     SettingsRow::About => "About",
                     SettingsRow::DeveloperMode => "Developer mode",
@@ -4197,14 +4095,6 @@ fn view(shell: &Shell) -> View {
             dialog: Some(shown),
             ..
         } => dialog(shown),
-        Screen::Home { dialog: None, .. } if let Some((_, focus)) = shell.who_plays() => {
-            let elements = profile_choices(shell, shell.profiles().next_index());
-            View {
-                node: WHO_PLAYS,
-                focus: elements.get(focus).cloned(),
-                elements,
-            }
-        }
         Screen::Home {
             options: Some(options),
             dialog: None,
@@ -4776,7 +4666,7 @@ fn profiles_view(shell: &Shell) -> View {
         }
         ProfilesPlace::Start => {
             let elements = profile_choices(shell, profiles.current_index());
-            (WHO_AT_START, elements, profiles.focus())
+            (WHO_PLAYS, elements, profiles.focus())
         }
         ProfilesPlace::Page => {
             let rows = shell.profile_rows();
@@ -5494,8 +5384,6 @@ struct Expect<'a> {
     may_go_into_a_game: bool,
     /// The profiles of the console.
     profiles: usize,
-    /// Whether the console asks who plays as it starts, and not before each game.
-    profile_at_start: bool,
     /// Whether a start or a wake would ask now.
     asks_at_start: bool,
     /// Whether the question of the start has its answer, or was not asked.
@@ -5713,7 +5601,6 @@ impl Expect<'_> {
             "several-profiles" => self.profiles > 1,
             "asks-at-start" => self.asks_at_start,
             "player-known" => self.player_known,
-            "asks-before-games" => self.profiles > 1 && !self.profile_at_start,
             "profiles-full" => self.profiles == MAX_PROFILES,
             "profile-current" => self.focus.is_some_and(|focus| focus.current),
             "profile-in-game" => self.profile_in_game,
@@ -6054,7 +5941,7 @@ impl Expect<'_> {
     /// A press of HOME.
     fn home(&self) -> Result<Outcome, String> {
         let node = self.graph.node(self.top())?;
-        if self.waits(node) || self.phase() != SHELL_PHASE || self.on_stack(WHO_AT_START) {
+        if self.waits(node) || self.phase() != SHELL_PHASE || self.on_stack(WHO_PLAYS) {
             return Ok(self.same());
         }
         let mut stack = self.stack.to_vec();
@@ -7224,7 +7111,6 @@ impl State {
             next_run: _,
             import,
             profiles,
-            who_plays,
             // They tell where buttons are, not where anything leads.
             game_layouts: _,
             engine_choices,
@@ -7382,7 +7268,6 @@ impl State {
             let picture = (profiles.collection(), profiles.picture());
             (place, picture, self.shell.profile_row()).hash(&mut hasher);
         }
-        who_plays.hash(&mut hasher);
         // Whichever key has the focus and whatever is typed, the text leads to
         // the same places: it counts by whether it is a name to give, and a
         // new one.
@@ -7687,11 +7572,8 @@ impl State {
             ),
             selection: (import.selection().0, self.shell.selection_fits()),
             profiles: self.shell.profiles().listed().count(),
-            profile_at_start: self.shell.preferences().profile_at_start,
-            player_known: !self.on_stack(WHO_AT_START),
-            asks_at_start: self.shell.preferences().profile_at_start
-                && self.shell.profiles().listed().count() > 1
-                && self.world.unit.is_none(),
+            player_known: !self.on_stack(WHO_PLAYS),
+            asks_at_start: self.shell.profiles().listed().count() > 1 && self.world.unit.is_none(),
             profile_in_game: self.world.unit.is_some()
                 && self
                     .shell
@@ -7976,7 +7858,6 @@ impl State {
             Some(SettingsRow::Vibration) => preferences.vibration,
             Some(SettingsRow::FoldedKeyboard) => preferences.turn_off_folded_keyboard,
             Some(SettingsRow::ReducedMotion) => preferences.reduced_motion,
-            Some(SettingsRow::ProfileAtStart) => preferences.profile_at_start,
             Some(SettingsRow::LookForUpdates) => preferences.look_for_updates,
             Some(SettingsRow::WiredConnection) => self.shell.wired().0,
             Some(SettingsRow::ChargeLimit) => {
@@ -10175,7 +10056,6 @@ fn walk(
     let mut settings = Settings::default();
     settings.preferences.sleep_after = SleepAfter::Never;
     settings.preferences.look_for_updates = false;
-    settings.preferences.profile_at_start = plan.profile_at_start;
     (
         settings.preferences.screen_off,
         settings.preferences.sleep_after_on_tv,
@@ -10588,7 +10468,7 @@ fn asks_about_drives(shell: &Shell) -> bool {
                 | Confirm::ForgetDrive { .. }
                 | Confirm::PrepareDrive
         )
-    ) || shell.who_plays().is_some()
+    )
 }
 
 /// The open game runs only while it is in front of an awake console that
@@ -10659,7 +10539,7 @@ fn step(
     let change = next.profile_change.take();
     let mut later: Vec<_> = if matches!(symbol, Symbol::Wake | Symbol::ShutdownCancelled) {
         let mut asleep = std::mem::take(&mut next.asleep);
-        if outcome.stack.iter().any(|entry| entry.node == WHO_AT_START) {
+        if outcome.stack.iter().any(|entry| entry.node == WHO_PLAYS) {
             // Nothing is left of the game under the question.
             asleep.retain(|happening| !matches!(happening, Happening::GameEnd(_)));
         }

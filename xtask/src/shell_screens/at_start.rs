@@ -1,10 +1,9 @@
 //! A console that asks who plays as it starts: the question, its answer, and the home of the
 //! player chosen, where a game then starts without asking.
 
-use std::fs;
 use std::path::Path;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use bathynomos_test_inputplumber::FakeInputPlumber;
 
 use super::layout::Home;
@@ -22,8 +21,6 @@ pub fn capture_all(
     engines: &Path,
 ) -> Result<Vec<String>> {
     first_boot::complete(data)?;
-    // The question is there without any setting.
-    fs::remove_file(data.join("settings.toml")).context("cannot remove the settings")?;
     session.localed.set_locale(ENGLISH)?;
     let Console {
         compositor,
@@ -31,7 +28,7 @@ pub fn capture_all(
         control,
         notify: _notify,
         shell_log,
-    } = session.start(data, catalog, engines)?;
+    } = session.turn_on(data, catalog, engines)?;
     let mut captures = Captures {
         session,
         shell: &mut shell,
@@ -44,7 +41,7 @@ pub fn capture_all(
         STILL,
         &|frame| {
             Home::new(frame)
-                .check_who_plays_at_start(frame, profiles, 0)
+                .check_who_plays(frame, profiles, 0)
                 .is_empty()
         },
         "the question as the console starts",
@@ -56,7 +53,7 @@ pub fn capture_all(
         STILL,
         &|frame| {
             Home::new(frame)
-                .check_who_plays_at_start(frame, profiles, 1)
+                .check_who_plays(frame, profiles, 1)
                 .is_empty()
         },
         "another profile in the question",

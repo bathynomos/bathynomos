@@ -56,8 +56,6 @@ const NEW_TITLES: [&str; USB_GAMES - 2] = [
 /// The pictures of the profiles of a library with games, the first one
 /// current: it played them.
 pub const PROFILES: [&str; 3] = ["cubes/fox", "birds-and-cats/cat-05", "people/child-19"];
-/// The setting of a console that starts on home, whatever its profiles.
-pub const ASKS_BEFORE_GAMES: &str = "profile-at-start = false\n";
 /// The profile that plays the game.
 pub const PLAYER: usize = 1;
 const NEW_GAME_SIZE: u64 = 32 * 1024 * 1024;
@@ -123,8 +121,8 @@ const PLAYED: usize = 12;
 
 /// Imports the first `games` of [`TITLES`] into the library under `data`
 /// and records sessions of the first [`PLAYED`] of them by the first of
-/// [`PROFILES`], on a console that asks who plays before each game. Without
-/// games it leaves the one profile to the shell to create.
+/// [`PROFILES`]. Without games it leaves the one profile to the shell to
+/// create.
 pub fn create(data: &Path, catalog: &Path, games: usize) -> Result<()> {
     let titles = TITLES.get(..games).context("more games than titles")?;
     let drive = data.with_file_name("drive");
@@ -170,8 +168,6 @@ pub fn create(data: &Path, catalog: &Path, games: usize) -> Result<()> {
         report.imported.len(),
         titles.len()
     );
-    fs::write(data.join("settings.toml"), ASKS_BEFORE_GAMES)
-        .context("cannot write the settings")?;
     let profiles = PROFILES
         .iter()
         .map(|avatar| library.create_profile(avatar))

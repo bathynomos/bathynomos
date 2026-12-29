@@ -3488,11 +3488,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>系統更新</translation>
     </message>
     <message>
-        <source>Profile at start</source>
-        <extracomment>A switch: the console asks who plays as it starts.</extracomment>
-        <translation>啟動時選擇使用者</translation>
-    </message>
-    <message>
         <source>Look for updates</source>
         <translation>檢查更新</translation>
     </message>
@@ -3640,10 +3635,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>透過網路或 USB 隨身碟更新。</translation>
     </message>
     <message>
-        <source>Asks who&apos;s playing when the console starts or wakes, instead of before each game.</source>
-        <translation>在主機啟動或喚醒時詢問誰要玩，而不是在每個遊戲開始前詢問。</translation>
-    </message>
-    <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>線上檢查（包括您的目錄）並在有更新時通知您。未經您同意不會下載。</translation>
     </message>
@@ -3663,11 +3654,6 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Battery</source>
         <translation>電池</translation>
-    </message>
-    <message>
-        <source>Profiles</source>
-        <extracomment>The header of what concerns the players of the console.</extracomment>
-        <translation>使用者</translation>
     </message>
     <message>
         <source>Software</source>
@@ -6206,18 +6192,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Use that save</source>
         <translation>使用該存檔</translation>
-    </message>
-</context>
-<context>
-    <name>WhoPlaysDialog</name>
-    <message>
-        <source>Choose</source>
-        <translation>選擇</translation>
-    </message>
-    <message>
-        <source>Who&apos;s watching?</source>
-        <extracomment>Before an app opens, such as one for films.</extracomment>
-        <translation>誰要看？</translation>
     </message>
 </context>
 <context>

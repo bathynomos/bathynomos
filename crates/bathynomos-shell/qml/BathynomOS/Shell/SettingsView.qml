@@ -472,9 +472,6 @@ Item {
             return qsTr("Charge limit");
         case Shell.SystemUpdateRow:
             return qsTr("System update");
-        case Shell.ProfileAtStartRow:
-            //: A switch: the console asks who plays as it starts.
-            return qsTr("Profile at start");
         case Shell.LookForUpdatesRow:
             return qsTr("Look for updates");
         case Shell.AboutRow:
@@ -564,8 +561,6 @@ Item {
             return qsTr("Stops charging at %1, so that the battery stays in good condition for longer.").arg(Strings.percent(shell.chargeLimit));
         case Shell.SystemUpdateRow:
             return qsTr("Update online or from a USB drive.");
-        case Shell.ProfileAtStartRow:
-            return qsTr("Asks who's playing when the console starts or wakes, instead of before each game.");
         case Shell.LookForUpdatesRow:
             return qsTr("Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.");
         case Shell.DeveloperModeRow:
@@ -614,9 +609,6 @@ Item {
             return qsTr("Game picture");
         case Shell.ChargeLimitRow:
             return qsTr("Battery");
-        case Shell.ProfileAtStartRow:
-            //: The header of what concerns the players of the console.
-            return qsTr("Profiles");
         case Shell.SystemUpdateRow:
             //: The header of what concerns the system itself.
             return qsTr("Software");
@@ -758,7 +750,7 @@ Item {
     function toggles(row) {
         return [Shell.FillScreenRow, Shell.InterfaceSoundsRow, Shell.VibrationRow, Shell.FoldedKeyboardRow, Shell.AirplaneModeRow,
             Shell.BluetoothRow, Shell.WiredRow, Shell.WifiRow, Shell.ReducedMotionRow, Shell.LookForUpdatesRow, Shell.ChargeLimitRow,
-            Shell.ProfileAtStartRow, Shell.DeveloperModeRow].includes(row);
+            Shell.DeveloperModeRow].includes(row);
     }
 
     function isOn(row) {
@@ -781,8 +773,6 @@ Item {
             return shell.wifiOn;
         case Shell.ReducedMotionRow:
             return shell.reducedMotion;
-        case Shell.ProfileAtStartRow:
-            return shell.profileAtStart;
         case Shell.LookForUpdatesRow:
             return shell.lookForUpdates;
         case Shell.ChargeLimitRow:

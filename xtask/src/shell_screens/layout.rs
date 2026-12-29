@@ -219,8 +219,6 @@ const PROFILE_TILE: f64 = 192.0;
 const LARGE_PROFILE_TILE: f64 = 288.0;
 const PROFILE_TILE_GAP: f64 = 16.0;
 const PROFILES_IN_ROW: f64 = 8.0;
-/// `dialogArt`.
-const DIALOG_ART: f64 = 120.0;
 /// `profileAvatar`, on a profile's page.
 const PROFILE_AVATAR: f64 = 360.0;
 /// `avatarTile`, the least width of a picture to choose, and `avatarGap`.
@@ -1394,8 +1392,7 @@ impl Home {
         (self.px(FOCUS_GAP + FOCUS_RING_WIDTH) + tile * (TILE_FOCUS_SCALE - 1.0) / 2.0).ceil()
     }
 
-    /// A row of `tiles` columns `tile` wide from `(left, top)`, over
-    /// `surface`: each its disc, with a name under it, the disc `focused`
+    /// A row of `tiles` columns `tile` wide from `(left, top)`: each its disc, with a name under it, the disc `focused`
     /// alone with the focus ring, and nothing drawn beside them.
     fn check_profile_row(
         &self,
@@ -1404,7 +1401,6 @@ impl Home {
         tile: f64,
         tiles: usize,
         focused: usize,
-        surface: [u8; 3],
     ) -> Vec<String> {
         let ring = self.profile_ring_room(tile);
         let disc = tile - 2.0 * ring;
@@ -1418,7 +1414,7 @@ impl Home {
             let edges = [column + ring + INSET, column + ring + disc - INSET];
             if edges
                 .into_iter()
-                .any(|x| frame.is(x, middle, surface) != Some(false))
+                .any(|x| frame.is(x, middle, BG_BASE) != Some(false))
             {
                 failures.push(format!("no disc of profile {index} at x = {column:.0}"));
             }
@@ -1437,14 +1433,14 @@ impl Home {
                 name,
                 column + tile,
                 name + self.px(LABEL_LINE),
-                surface,
+                BG_BASE,
             ) {
                 failures.push(format!("profile {index} has no name"));
             }
         }
         let end = left + tiles as f64 * (tile + gap) - gap;
         for (from, to) in [(left - gap, left - 1.0), (end + 1.0, end + gap)] {
-            if frame.differs_in(from, top, to, name, surface) {
+            if frame.differs_in(from, top, to, name, BG_BASE) {
                 failures.push("something stands beside the profiles".to_owned());
             }
         }
@@ -1469,17 +1465,12 @@ impl Home {
         let row = tiles as f64 * (tile + gap) - gap;
         let top = self.profile_row_top(tile, LABEL_LINE);
         let left = (self.width - row) / 2.0;
-        self.check_profile_row(frame, (left, top), tile, tiles, focused, BG_BASE)
+        self.check_profile_row(frame, (left, top), tile, tiles, focused)
     }
 
     /// "Who's playing?" as the console starts, of `profiles`, focus on `focused`: one row of
     /// larger tiles, centred between the status bar and the hints.
-    pub fn check_who_plays_at_start(
-        &self,
-        frame: &Frame,
-        profiles: usize,
-        focused: usize,
-    ) -> Vec<String> {
+    pub fn check_who_plays(&self, frame: &Frame, profiles: usize, focused: usize) -> Vec<String> {
         let gap = self.profile_gap();
         let available = self.width - 2.0 * self.px(MARGIN_X);
         let shared = ((available + gap) / profiles as f64 - gap).floor();
@@ -1489,65 +1480,7 @@ impl Home {
             (self.width - row) / 2.0,
             self.profile_row_top(tile, BODY_LINE),
         );
-        self.check_profile_row(frame, place, tile, profiles, focused, BG_BASE)
-    }
-
-    /// "Who's playing?", of `profiles`, focus on `focused`: a card as wide as
-    /// its row and its padding, three columns at least, with the art, a title
-    /// and the game's over the row.
-    pub fn check_who_plays(&self, frame: &Frame, profiles: usize, focused: usize) -> Vec<String> {
-        let padding = self.px(SPACE6);
-        let tile = self.profile_tile(self.width - 2.0 * self.px(MARGIN_X) - 2.0 * padding);
-        let ring = self.profile_ring_room(tile);
-        let gap = self.profile_gap();
-        let row = profiles as f64 * (tile + gap) - gap;
-        let card = row.max(3.0 * (tile + gap) - gap) - 2.0 * ring + 2.0 * padding;
-        let art = self.px(DIALOG_ART);
-        let names = self.px(SPACE3) + self.line(LABEL_LINE);
-        let height = 2.0 * padding + art + padding + tile - 2.0 * ring + names;
-        let (left, top) = ((self.width - card) / 2.0, (self.height - height) / 2.0);
-        let mut failures = Vec::new();
-        let middle = self.height / 2.0;
-        for (x, inside) in [
-            (left - INSET, false),
-            (left + INSET, true),
-            (left + card - INSET, true),
-            (left + card + INSET, false),
-        ] {
-            if frame.is(x, middle, BG_ELEVATED) != Some(inside) {
-                failures.push(format!("the card of Who's playing? is not {card:.0} wide"));
-            }
-        }
-        for (y, inside) in [
-            (top - INSET, false),
-            (top + INSET, true),
-            (top + height - INSET, true),
-            (top + height + INSET, false),
-        ] {
-            if frame.is(self.width / 2.0, y, BG_ELEVATED) != Some(inside) {
-                failures.push(format!(
-                    "the card of Who's playing? is not {height:.0} high"
-                ));
-            }
-        }
-        let (header, picture) = (top + padding, left + padding);
-        for x in [picture + INSET, picture + art - INSET] {
-            if frame.is(x, header + art / 2.0, BG_ELEVATED) != Some(false) {
-                failures.push("the art of the game is missing in Who's playing?".to_owned());
-            }
-        }
-        let text = picture + art + self.px(SPACE4);
-        let (title, subtitle) = (self.line(TITLE_LINE), self.line(LABEL_LINE));
-        let first = header + (art - title - subtitle) / 2.0;
-        for (line, height) in [(first, title), (first + title, subtitle)] {
-            let end = text + self.px(HOME_TILE);
-            if !frame.differs_in(text, line, end, line + height, BG_ELEVATED) {
-                failures.push("a title of Who's playing? is missing".to_owned());
-            }
-        }
-        let tiles = ((self.width - row) / 2.0, header + art + padding);
-        failures.extend(self.check_profile_row(frame, tiles, tile, profiles, focused, BG_ELEVATED));
-        failures
+        self.check_profile_row(frame, place, tile, profiles, focused)
     }
 
     /// Text entry: the field alone in the middle of its line, with the

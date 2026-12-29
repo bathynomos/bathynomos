@@ -3503,11 +3503,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Atualização do sistema</translation>
     </message>
     <message>
-        <source>Profile at start</source>
-        <extracomment>A switch: the console asks who plays as it starts.</extracomment>
-        <translation>Perfil ao iniciar</translation>
-    </message>
-    <message>
         <source>Look for updates</source>
         <translation>Buscar atualizações</translation>
     </message>
@@ -3655,10 +3650,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Atualize on-line ou por uma unidade USB.</translation>
     </message>
     <message>
-        <source>Asks who&apos;s playing when the console starts or wakes, instead of before each game.</source>
-        <translation>Pergunta quem vai jogar quando o console liga ou sai do repouso, em vez de antes de cada jogo.</translation>
-    </message>
-    <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Busca on-line, também nos seus catálogos, e avisa quando há atualização. Nada é baixado sem você escolher.</translation>
     </message>
@@ -3678,11 +3669,6 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Battery</source>
         <translation>Bateria</translation>
-    </message>
-    <message>
-        <source>Profiles</source>
-        <extracomment>The header of what concerns the players of the console.</extracomment>
-        <translation>Perfis</translation>
     </message>
     <message>
         <source>Software</source>
@@ -6246,18 +6232,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Use that save</source>
         <translation>Usar esses dados</translation>
-    </message>
-</context>
-<context>
-    <name>WhoPlaysDialog</name>
-    <message>
-        <source>Choose</source>
-        <translation>Escolher</translation>
-    </message>
-    <message>
-        <source>Who&apos;s watching?</source>
-        <extracomment>Before an app opens, such as one for films.</extracomment>
-        <translation>Quem vai assistir?</translation>
     </message>
 </context>
 <context>

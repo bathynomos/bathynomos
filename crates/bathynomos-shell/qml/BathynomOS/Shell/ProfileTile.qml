@@ -15,7 +15,6 @@ Item {
     property alias icon: disc.icon
     property alias focused: disc.focused
     property alias marked: disc.marked
-    property alias surface: disc.surface
     property alias textStyle: label.textStyle
     // Whether the picture of a theme is behind it.
     property bool overPicture: false
