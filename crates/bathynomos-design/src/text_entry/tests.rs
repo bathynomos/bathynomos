@@ -265,6 +265,7 @@ fn the_arrangement_is_that_of_the_locale() {
         ("fr", Arrangement::Azerty),
         ("fr_BE", Arrangement::Azerty),
         ("fr_CA", Arrangement::Qwerty),
+        ("fr_CA.UTF-8", Arrangement::Qwerty),
         ("fr_CH", Arrangement::Qwertz),
         ("de_DE", Arrangement::Qwertz),
         ("cs", Arrangement::Qwertz),

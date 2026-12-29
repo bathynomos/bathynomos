@@ -29,7 +29,7 @@ impl Arrangement {
 
     /// The one that players of a language know, by its code or its locale.
     pub fn of_locale(locale: &str) -> Self {
-        let mut parts = locale.split(['_', '-']);
+        let mut parts = locale.split(['_', '-', '.', '@']);
         match (parts.next(), parts.next()) {
             (Some("fr"), Some("CA")) => Self::Qwerty,
             (Some("cs" | "de"), _) | (Some("fr"), Some("CH")) => Self::Qwertz,
