@@ -21,7 +21,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0015](0015-text-is-a-client-surface.md) | Text is always a client's surface | accepted, amended by 0026 |
 | [0016](0016-game-host-draws-around-the-picture.md) | The game host draws what surrounds the picture | accepted, amended by 0024 and 0032 |
 | [0017](0017-shell-restart-and-output-power.md) | Retained frames across shell restarts, output power from the shell | accepted, amended by 0026 |
-| [0018](0018-game-library.md) | Game library: one database, games by id, titles from an open catalog, packages for art | accepted, amended by 0021, 0029, 0031, 0055 and 0057 |
+| [0018](0018-game-library.md) | Game library: one database, games by id, titles from an open catalog, packages for art | accepted, amended by 0021, 0029, 0031, 0055, 0057 and 0091 |
 | [0019](0019-usr-image-and-state-partition.md) | The image carries /usr; state lives on a root partition created at first boot | accepted, amended, also by 0027 |
 | [0020](0020-offline-first-and-player-engines.md) | Offline first, online as a bonus; player engines in developer mode | accepted, amended by 0041, 0047, 0051, 0053, 0056, 0070, 0073 and 0083 |
 | [0021](0021-game-visuals.md) | Game visuals: the package's cover, then an image beside the game, then a plain tile | accepted |
@@ -83,6 +83,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0082](0082-how-a-chromebook-starts.md) | A Chromebook with a Snapdragon 7c starts through U-Boot | accepted, completed by 0097, not tried on a machine |
 | [0083](0083-the-network-of-a-program.md) | The network of a program is its own, joined to the console's by pasta | accepted, amended |
 | [0087](0087-a-theme-for-each-profile.md) | A theme for each profile: light, or a picture behind Home | accepted |
+| [0091](0091-the-preparation-tool.md) | The preparation tool: packages made on a computer, with the console's own readers | accepted; sending waits for 0070 |
 | [0093](0093-the-protocol-between-devices.md) | The devices of a home speak QUIC with raw keys, and meet by six digits | accepted |
 | [0095](0095-boot-loaders-of-single-board-computers.md) | The boot loaders of single-board computers come from a table | accepted, not tried on a board |
 | [0096](0096-arm-laptops-with-uefi.md) | The kernel image gives an ARM laptop its device tree | accepted, not tried on a machine |

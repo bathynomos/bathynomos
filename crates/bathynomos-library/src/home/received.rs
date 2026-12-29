@@ -68,7 +68,12 @@ impl Library {
         if !self.wanted_games()?.contains(&key) {
             return Ok(Reception::Refused);
         }
-        let may_give = self.may_give_games(from)?;
+        let accepted = self.sender_of(&key)?;
+        if accepted.is_some_and(|(sender, size)| sender == *from && offer.contents.size() > size) {
+            warn!(%from, game = %key.game, "refusing a game larger than the player was told");
+            return Ok(Reception::Refused);
+        }
+        let may_give = self.may_give(from, &key)?;
         let system = offer.listed.system.parse::<SystemId>().ok();
         let is_good = may_give
             && offer.contents.digest() == key.version
@@ -103,7 +108,7 @@ impl Library {
     /// Whether a game that a device sends without being asked is taken: only once the player
     /// said so here, which [`Library::want_game`] notes.
     pub(super) fn takes_game(&self, from: &PublicKey, key: &GameKey) -> Result<bool> {
-        Ok(self.may_give_games(from)?
+        Ok(self.may_give(from, key)?
             && self.wanted_games()?.contains(key)
             && !self.is_in_library(&key.game)?)
     }

@@ -633,6 +633,7 @@ impl Shell {
                 self.my_devices.is_known = true;
                 self.settle_my_devices(&before);
                 self.settle_elsewhere();
+                self.settle_receivers();
                 self.follow_add_rows();
             }
             Report::Found(found) => self.devices_are_found(found),
@@ -665,6 +666,7 @@ impl Shell {
             Report::Carried(size) => return self.saves_are_carried(size),
             Report::Elsewhere(games) => self.elsewhere_reported(&games),
             Report::Transfers(transfers) => self.home_transfers_reported(transfers),
+            Report::Proposed(games) => self.games_are_proposed(games),
             Report::Arrived(game) => {
                 let (id, title) = (game.id, game.title.clone());
                 let is_known = self.library.position(&id).is_some();
@@ -690,7 +692,13 @@ impl Shell {
                     }
                     News::NoRoomForSave(game)
                     | News::NotReturned(game)
-                    | News::NeedsNewerVersion(game) => match self.library.position(&game) {
+                    | News::NeedsNewerVersion(game)
+                    | News::GameProposed(game, _)
+                    | News::GameMadeReady(game, _)
+                    | News::GameSent(game, _)
+                    | News::GameNotTaken(game, ..)
+                    | News::GameStays(game)
+                    | News::GameNotSent(game, _) => match self.library.position(&game) {
                         Some(game) => Subject::Game(game),
                         None => return Vec::new(),
                     },

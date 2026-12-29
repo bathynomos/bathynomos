@@ -149,7 +149,7 @@ pub(crate) mod tests {
     use std::path::Path;
     use std::{fs, io};
 
-    use bathynomos_library::GameTypes;
+    use bathynomos_library::game_types;
 
     use super::*;
     use crate::library::{Runner, Unusable};
@@ -186,7 +186,7 @@ extensions = ["exa"]
 
     /// The files of the games that only the player's engines take.
     pub(crate) fn declared(engines: &InUse) -> Vec<String> {
-        let types = GameTypes::of(&engines.get());
+        let types = game_types(&engines.get());
         types.extensions().into_iter().map(str::to_owned).collect()
     }
 

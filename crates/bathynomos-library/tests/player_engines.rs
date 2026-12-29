@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use bathynomos_games::{Engine, Engines, GameId, PlayerEngine, PlayerEngines, SystemId};
 use bathynomos_library::{
     DriveContents, ENGINE_EXTENSION, EngineFiles, FoundEngine, GameTypes, ImportEnd, Interrupt,
-    Interruption, Library, NotInstalled, Place as GamesPlace, Reason, known_extensions,
+    Interruption, Library, NotInstalled, Place as GamesPlace, Reason, game_types, known_extensions,
 };
 use sha2::{Digest as _, Sha256};
 use tempfile::TempDir;
@@ -543,10 +543,10 @@ fn the_games_of_a_declared_system_are_imported_while_its_engine_is_loaded() -> T
     package.write_all(b"a third game")?;
     package.finish()?;
 
-    assert!(place.scan(&GameTypes::of(&place.shipped))?.games.is_empty());
+    assert!(place.scan(&game_types(&place.shipped))?.games.is_empty());
 
     let engines = place.shipped.clone().with_player_engines(place.load()?);
-    let types = GameTypes::of(&engines);
+    let types = game_types(&engines);
     assert_eq!(types.extensions(), ["gba", "exa"]);
     let contents = place.scan(&types)?;
     let report = place.library.import(

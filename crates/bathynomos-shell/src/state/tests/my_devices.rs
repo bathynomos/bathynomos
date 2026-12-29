@@ -124,6 +124,8 @@ impl Keeper {
             | Command::ReadCovers(_)
             | Command::Fetch(..)
             | Command::StopFetching(..)
+            | Command::SendGame(..)
+            | Command::AnswerProposed { .. }
             | Command::HoldGames(_) => return Vec::new(),
             Command::Add(kind) => {
                 let name = self.other.name.clone();

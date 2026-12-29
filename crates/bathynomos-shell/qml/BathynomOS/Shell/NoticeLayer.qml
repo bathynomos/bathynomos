@@ -227,7 +227,18 @@ Item {
                 case Shell.TakenOutOfHome:
                 case Shell.HomeNotChanged:
                 case Shell.SaveOnItsWay:
+                case Shell.ReceiverIsOff:
                     return "devices";
+                case Shell.GameComes:
+                case Shell.GameProposed:
+                case Shell.GameMadeReady:
+                case Shell.GameSent:
+                case Shell.GameDeclined:
+                case Shell.GameAlreadyThere:
+                case Shell.GameBeyondReceiver:
+                case Shell.GameNotSent:
+                case Shell.GameStays:
+                    return "paper-plane-tilt";
                 case Shell.NetworkNeedsAccount:
                 case Shell.NetworkTooOld:
                 case Shell.WifiBlocked:

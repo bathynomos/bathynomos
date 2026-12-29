@@ -782,6 +782,18 @@ WindowContent {
         active: root.shell.screen === Shell.AddScreen && !root.shell.systemLayerOpen
     }
 
+    SendGameDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    }
+
+    TakeGameDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    }
+
     ReturnToSaveDialog {
         shell: root.shell
         metrics: metrics

@@ -1468,6 +1468,11 @@
         <extracomment>Opens the list of the updates and add-ons that a game got since it was imported.</extracomment>
         <translation>Mises à jour</translation>
     </message>
+    <message>
+        <source>Send</source>
+        <extracomment>Sends the game whose page is open to another console.</extracomment>
+        <translation>Envoyer</translation>
+    </message>
 </context>
 <context>
     <name>GameAdditions</name>
@@ -3251,6 +3256,17 @@ Leaves out a file that a program can do without.</extracomment>
         <source>The save that you have now is kept in Earlier saves.</source>
         <extracomment>&quot;Earlier saves&quot; is the name of a page of a game.</extracomment>
         <translation>Votre sauvegarde actuelle reste dans les sauvegardes précédentes.</translation>
+    </message>
+</context>
+<context>
+    <name>SendGameDialog</name>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Send to which console?</source>
+        <translation>Envoyer à quelle console&#xa0;?</translation>
     </message>
 </context>
 <context>
@@ -5963,6 +5979,72 @@ The questions that a game asks before it installs wait behind home.</extracommen
         <source>Search</source>
         <extracomment>The title of the page where the player types a part of the name of a game.</extracomment>
         <translation>Rechercher</translation>
+    </message>
+    <message>
+        <source>%1 is sending you a game</source>
+        <extracomment>Another console offers to copy a game to this one: %1 is its name.</extracomment>
+        <translation>%1 vous envoie un jeu</translation>
+    </message>
+    <message>
+        <source>Accept the game on %1</source>
+        <extracomment>The player sends a game to another console, which asks whether to take it: %1 is its name.</extracomment>
+        <translation>Acceptez le jeu sur %1</translation>
+    </message>
+    <message>
+        <source>The game is being sent to %1</source>
+        <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
+        <translation>Jeu en cours d’envoi vers %1</translation>
+    </message>
+    <message>
+        <source>%1 declined the game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to: someone there said no.</extracomment>
+        <translation>%1 a refusé le jeu</translation>
+    </message>
+    <message>
+        <source>%1 already has this game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>%1 a déjà ce jeu</translation>
+    </message>
+    <message>
+        <source>%1 can&apos;t run this game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>%1 ne peut pas lancer ce jeu</translation>
+    </message>
+    <message>
+        <source>The game couldn&apos;t be sent to %1</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>Le jeu n’a pas pu être envoyé à %1</translation>
+    </message>
+    <message>
+        <source>Turn on %1 to send it this game</source>
+        <extracomment>%1 is the name of a console that is off.</extracomment>
+        <translation>Allumez %1 pour lui envoyer ce jeu</translation>
+    </message>
+    <message>
+        <source>Getting the game ready for %1</source>
+        <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
+        <translation>Préparation du jeu pour %1</translation>
+    </message>
+    <message>
+        <source>This game can&apos;t be sent to another console</source>
+        <translation>Ce jeu ne peut pas être envoyé à une autre console</translation>
+    </message>
+</context>
+<context>
+    <name>TakeGameDialog</name>
+    <message>
+        <source>It will take up %1 on this console.</source>
+        <extracomment>About a game that another console sends: %1 is its size, such as &quot;734 MB&quot;.</extracomment>
+        <translation>Il occupera %1 sur cette console.</translation>
+    </message>
+    <message>
+        <source>Decline</source>
+        <extracomment>What the player answers when another console sends them a game.</extracomment>
+        <translation>Refuser</translation>
+    </message>
+    <message>
+        <source>Accept</source>
+        <translation>Accepter</translation>
     </message>
 </context>
 <context>

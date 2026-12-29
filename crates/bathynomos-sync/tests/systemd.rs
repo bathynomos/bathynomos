@@ -132,7 +132,7 @@ fn exchanges_saves_and_games(socket: &Path) -> TestResult {
     pair(&one, &other)?;
     other.wait_files(&given)?;
     one.wait_files(&taken)?;
-    one.client()?.fetch(game.clone());
+    one.client()?.fetch(game.clone(), None);
     one.wait_files(&Item::Game(game))?;
     Ok(())
 }

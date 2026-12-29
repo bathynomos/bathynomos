@@ -28,6 +28,7 @@ mod players;
 mod received;
 mod saves;
 mod sent;
+mod sent_games;
 mod sets;
 mod store;
 
@@ -48,6 +49,7 @@ pub(crate) use incoming::GAMES_DIR;
 pub(crate) use marks::sum;
 pub(crate) use players::forget_profile;
 pub use players::{HomePlayer, PlayerAnswer, PlayerQuestion, ProfileAnswer};
+pub use sent_games::shown_game;
 pub use store::HomeStore;
 
 use crate::library::{Library, Result, lock, remove_tree};
@@ -134,6 +136,8 @@ impl Library {
                 "home_plays",
                 "home_games",
                 "wanted_games",
+                "sent_games",
+                "given_games",
             ] {
                 transaction.execute(&format!("DELETE FROM {table}"), [])?;
             }

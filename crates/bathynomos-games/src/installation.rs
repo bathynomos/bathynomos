@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::sync::Arc;
 
+use bathynomos_id::InstallerKind;
 use futures_util::StreamExt;
 use futures_util::future::{self, Either};
 
 use crate::games::{AbandonedUnit, Error, Games, Result, UnitHandle, absolute_utf8};
-use crate::manifest::InstallerKind;
 use crate::security_context::ProgramKind;
 use crate::unit::{
     InstallationPlan, Network, RuntimePaths, Termination, UnitName, address_families,
