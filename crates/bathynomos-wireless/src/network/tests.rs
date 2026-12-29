@@ -1,6 +1,7 @@
 //! The client against a fake NetworkManager, on a private bus.
 
 use std::cell::Cell;
+use std::future;
 use std::pin::pin;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
@@ -33,6 +34,8 @@ const QUIET: Duration = Duration::from_millis(300);
 struct Shell {
     commands: Sender<Command>,
     events: Receiver<Event>,
+    /// Each message ends a watch: the connection carries nothing, or carries something again.
+    seen: Sender<()>,
     bus: SystemBus,
     log: Log,
     _dir: TempDir,
@@ -44,15 +47,28 @@ const LIMITS: Limits = Limits {
 };
 
 /// Runs a client on a thread of its own, until the sender is dropped.
-fn client(address: &str, limits: Limits, log: &Log) -> (Sender<Command>, Receiver<Event>) {
+fn client(
+    address: &str,
+    limits: Limits,
+    log: &Log,
+) -> (Sender<Command>, Receiver<Event>, Sender<()>) {
     let (commands, receiver) = async_channel::unbounded();
     let (sender, events) = mpsc::channel();
+    let (seen, watched) = async_channel::unbounded();
     let address = address.to_owned();
     let log = log.clone();
     thread::spawn(move || {
         let _guard = log.record();
         async_io::block_on(serve_through(
             async || Builder::address(address.as_str()).build().await,
+            |_| {
+                let watched = watched.clone();
+                Box::pin(async move {
+                    if watched.recv().await.is_err() {
+                        future::pending().await
+                    }
+                })
+            },
             Duration::from_millis(50),
             limits,
             receiver,
@@ -62,7 +78,7 @@ fn client(address: &str, limits: Limits, log: &Log) -> (Sender<Command>, Receive
             },
         ));
     });
-    (commands, events)
+    (commands, events, seen)
 }
 
 impl Shell {
@@ -74,10 +90,11 @@ impl Shell {
         let dir = tempfile::tempdir()?;
         let bus = SystemBus::start(dir.path())?;
         let log = Log::default();
-        let (commands, events) = client(bus.address(), limits, &log);
+        let (commands, events, seen) = client(bus.address(), limits, &log);
         Ok(Shell {
             commands,
             events,
+            seen,
             bus,
             log,
             _dir: dir,
@@ -86,7 +103,7 @@ impl Shell {
 
     /// Ends the client and starts another one.
     fn restart(&mut self) {
-        (self.commands, self.events) = client(self.bus.address(), LIMITS, &self.log);
+        (self.commands, self.events, self.seen) = client(self.bus.address(), LIMITS, &self.log);
     }
 
     /// Starts a client and a NetworkManager with these networks in range.
@@ -207,7 +224,8 @@ fn eventually(mut done: impl FnMut() -> bool) -> Result {
     Ok(())
 }
 
-const HOME: (&str, u32, Outcome) = ("Home", PSK, Outcome::Works(Some("right password")));
+const HOME_PASSWORD: Option<&str> = Some("right password");
+const HOME: (&str, u32, Outcome) = ("Home", PSK, Outcome::Works(HOME_PASSWORD));
 
 /// A console that knows "Home", and is connected to it.
 fn at_home() -> Result<(Shell, FakeNetworkManager, NetworkId)> {
@@ -240,6 +258,39 @@ fn networkmanager_may_be_absent_start_late_and_restart() -> Result {
     shell.ask(Command::Disconnect)?;
     shell.until_wifi(|wifi| wifi.connection.is_none())?;
     eventually(|| manager.calls("DeactivateConnection") == 1)
+}
+
+#[test]
+fn a_connection_that_carries_nothing_is_made_again_then_at_2_4_ghz() -> Result {
+    let (shell, manager, _) = at_home()?;
+    manager.low_band_access_point("Home", 60, PSK)?;
+    let again = |count| {
+        shell.seen.try_send(())?;
+        eventually(|| manager.calls("ActivateConnection") == count)
+    };
+    again(1)?;
+    assert!(!manager.on_low_band());
+    again(2)?;
+    assert!(manager.on_low_band());
+    // The next connection is free to go back, with the password it had.
+    eventually(|| {
+        manager
+            .setting::<String>("802-11-wireless", "band")
+            .is_none()
+    })?;
+    assert_eq!(
+        manager.profiles(),
+        [(HOME_PASSWORD.map(str::to_owned), true)]
+    );
+
+    let is =
+        |link| shell.until_wifi(|wifi| wifi.connection.as_ref().is_some_and(|it| it.link == link));
+    shell.seen.try_send(())?;
+    is(Link::Silent)?;
+    shell.seen.try_send(())?;
+    is(Link::Connected)?;
+    assert_eq!(manager.calls("ActivateConnection"), 2);
+    Ok(())
 }
 
 #[test]

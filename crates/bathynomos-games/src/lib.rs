@@ -36,7 +36,7 @@ pub use games::{
     App, Error, Game, GameEvent, GameSettings, GameState, Games, Launch, PausedSave, Recovered,
     Result,
 };
-pub use installation::{Installation, Packed, Preparation, Unpacking};
+pub use installation::{Installation, OpenInstaller, Packed, Preparation, Unpacking};
 pub use manifest::{
     ENGINES_DIR, Engine, Engines, InstallerKind, ManifestError, Picture, PictureSettings,
     ProgramSettings, RefusedManifest, SaveMedium, Surround, SystemSaves, is_engine_id,

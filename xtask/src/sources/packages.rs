@@ -8,6 +8,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 
+use crate::pacman::Entry;
 use crate::{output, recreate_dir, run_command};
 
 /// What several packages may be built from together, at a version.
@@ -169,21 +170,14 @@ fn describe(database: &Path) -> Result<Vec<(String, Built)>> {
 
 /// The name of a package and what it was built from, in its entry of a database.
 fn parse(description: &str) -> Result<(String, Built)> {
-    let field = |name: &str| {
-        description
-            .lines()
-            .skip_while(|line| *line != name)
-            .nth(1)
-            .with_context(|| format!("a package has no {name}"))
-    };
-    let name = field("%NAME%")?;
+    let entry = Entry::parse(description);
     Ok((
-        name.to_owned(),
+        entry.value("NAME")?.to_owned(),
         Built {
-            // Older packages do not name what they were built from when it is themselves.
-            base: field("%BASE%").unwrap_or(name).to_owned(),
-            version: field("%VERSION%")?.to_owned(),
-            date: field("%BUILDDATE%")?
+            base: entry.base()?.to_owned(),
+            version: entry.value("VERSION")?.to_owned(),
+            date: entry
+                .value("BUILDDATE")?
                 .parse()
                 .context("a package has no date")?,
         },

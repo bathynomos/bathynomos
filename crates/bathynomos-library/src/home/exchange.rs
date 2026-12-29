@@ -508,7 +508,7 @@ impl Library {
         info!(%profile, %game, is_carried, "a save arrived");
         if is_carried {
             self.tidy_carried(&profile, &game)?;
-        } else if !self.is_open(&profile, &game) {
+        } else if !self.is_save_open(&profile, &game) {
             self.settle_newest(&profile, &game, false)?;
         }
         Ok(true)

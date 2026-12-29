@@ -223,7 +223,7 @@ impl Library {
     /// knows which one it was.
     pub(crate) fn describe_save(&self, profile: &ProfileId, game: &GameId) {
         let _saves = lock(&self.saves_lock);
-        if self.is_open(profile, game) {
+        if self.is_save_open(profile, game) {
             return;
         }
         let described = self.keeps_sign_ins(game).and_then(|is_kept| {

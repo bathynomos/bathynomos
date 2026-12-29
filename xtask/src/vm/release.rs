@@ -24,8 +24,8 @@ pub struct Release {
 
 impl Release {
     /// Publishes `files`, a directory; `identity` is where the certificate and the key of
-    /// the server go.
-    pub fn publish(files: &Path, identity: &Path) -> Result<Self> {
+    /// the server go. The one named `in_parts` comes a part at a time.
+    pub fn publish(files: &Path, identity: &Path, in_parts: Option<&str>) -> Result<Self> {
         run_command(
             Command::new("openssl")
                 .args(["req", "-x509", "-noenc", "-days", "2"])
@@ -44,12 +44,15 @@ impl Release {
             .with_context(|| format!("failed to write {}", identity.display()))?;
         let server = repo_root().join("tests/online/release.py");
         let files = std::path::absolute(files).context("invalid path of the release")?;
-        let command = format!(
+        let mut command = format!(
             "python3 '{}' '{}' '{}'",
             server.display(),
             files.display(),
             identity.display()
         );
+        if let Some(name) = in_parts {
+            command.push_str(&format!(" --in-parts '{name}'"));
+        }
         Ok(Self {
             certificate,
             command,

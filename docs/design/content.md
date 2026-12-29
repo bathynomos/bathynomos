@@ -1,6 +1,6 @@
 # Content and settings
 
-The page of a game, sort and filter, profiles, import, removal, settings and their pages. Home, library, launch and quick access are in [experience.md](experience.md). Each screen names its [template](templates.md); strings are the English source text; `<title>` is a game title, `<n>` a number. Units are decimal (1 GB = 10^9 bytes) with one decimal under 100 unless it is zero ("1.4 GB", "2 GB", "384 KB"). Durations are written in hours and minutes with a space around the unit, the minutes after an hour in two digits: "12 h 40 min", "1 h 02 min", and "47 min" under an hour. This is the only duration format in the interface. In a string, ">" between names of a settings path ("Settings > Display") is written "›" between no-break spaces. Dates are relative up to a week ("Today", "Yesterday", "Monday"), then "3 November", with the year only when it is not the current one. Where a date stands on its own, as on the [companion](multi-screen.md#secondary-output-home-in-the-foreground), it is written in full with the weekday: "Monday 21 December".
+The page of a game, sort and filter, updates and add-ons, profiles, import, removal, settings and their pages. Home, library, launch and quick access are in [experience.md](experience.md). Each screen names its [template](templates.md); strings are the English source text; `<title>` is a game title, `<n>` a number. Units are decimal (1 GB = 10^9 bytes) with one decimal under 100 unless it is zero ("1.4 GB", "2 GB", "384 KB"). Durations are written in hours and minutes with a space around the unit, the minutes after an hour in two digits: "12 h 40 min", "1 h 02 min", and "47 min" under an hour. This is the only duration format in the interface. In a string, ">" between names of a settings path ("Settings > Display") is written "›" between no-break spaces. Dates are relative up to a week ("Today", "Yesterday", "Monday"), then "3 November", with the year only when it is not the current one. Where a date stands on its own, as on the [companion](multi-screen.md#secondary-output-home-in-the-foreground), it is written in full with the weekday: "Monday 21 December".
 
 Play time, last played, "Never played", the favourite and the save of a game are the current profile's wherever they show; games, the date each was added, import and settings are the console's ([ADR 0029](../adr/0029-player-profiles.md)).
 
@@ -15,21 +15,22 @@ Shared rules:
 
 [T11 Item](templates.md#t11-item) with a large cover, opened with ≡ on a game tile in the recent row or the library grid; not on the Library tile. A on the tile still plays the game. Milestone: One game (Resume, Play, Close game); Library and import (the rest).
 
-**Facts**, two lines in label type, `textSecondary`: how long and when the current profile played ("Played 31 h 05 min · Last played: 28 November", or "Never played"), then the platform and the size of the game on the console ("Super Nintendo · 2.1 MB"). For a program that a recipe installed, the size comes first, then who offers it in place of the platform ("734 MB · BathynomOS"): "BathynomOS", "USB drive" or the name of the [catalogue](#catalogues), its address until its server has answered or once it was removed. This page and the filter of the library are the only places of the interface where the name of a platform appears ([experience.md](experience.md#principles)). A third line shows only when the game has something to say: "Runs slower than it should on this console", for a game that the console did not keep up with the last times it was played ([ADR 0048](../adr/0048-what-a-machine-can-run.md)). Where the cover is [not large](templates.md#large-cover), each fact has its line, with the day the game was added last.
+**Facts**, two lines in label type, `textSecondary`: how long and when the current profile played ("Played 31 h 05 min · Last played: 28 November", or "Never played"), then the platform and the size of the game on the console, its [previous version](#updates-and-add-ons-of-a-game) included ("Super Nintendo · 2.1 MB"), and for a Windows game its version when it is known ("PC · 1.2 GB · Version 1.4"). For a program that a recipe installed, the size comes first, then who offers it in place of the platform ("734 MB · BathynomOS"): "BathynomOS", "USB drive" or the name of the [catalogue](#catalogues), its address until its server has answered or once it was removed. This page and the filter of the library are the only places of the interface where the name of a platform appears ([experience.md](experience.md#principles)). A third line shows only when the game has something to say: "Runs slower than it should on this console", for a game that the console did not keep up with the last times it was played ([ADR 0048](../adr/0048-what-a-machine-can-run.md)). Where the cover is [not large](templates.md#large-cover), each fact has its line, with the day the game was added last.
 
 **Actions**, in this order, with the icons of the [icon table](design-system.md#icons):
 
 | Game state | Main action | Round buttons |
 |---|---|---|
-| Suspended (paused) | Resume `play` | Close `x` · Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` |
-| Not running | Play `play` | Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Move `hard-drive` · Remove `trash` |
+| Suspended (paused) | Resume `play` | Close `x` · Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Updates `plus` |
+| Not running | Play `play` | Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Updates `plus` · Move `hard-drive` · Remove `trash` |
 
 - **Resume** and **Play** do what A does on the tile ([experience.md](experience.md#journeys)). With two profiles or more, Play first asks ["Who's playing?"](experience.md#whos-playing), and B there returns to the page with Play focused; Resume never asks. While another game is suspended, Play then opens the switch dialog.
 - **Close** opens the close dialog of [experience.md](experience.md#close-a-game) over the page; Cancel returns to the page.
 - **Favourite** is a toggle: A switches it (hint "Add to favourites" or "Remove from favourites"), its icon becomes `check` while the game is one, and the page stays. It is [hidden](navigation.md#within-a-screen) while the console holds 12 games and apps or fewer, since the Favourites tab cannot show then, and for an app. Stored in the library database, for the current profile.
 - **Buttons** opens [Buttons of a game](#buttons-of-a-game); B there returns to the page with the button focused. It is hidden for a game whose engine places no buttons.
 - **Earlier saves** opens [the page of that name](#earlier-saves); B there returns to the page with the button focused. It is hidden until the current profile has some of the game.
-- **Move**, one for each other connected place that keeps games ([Games drives](#games-drives)), whose name the hint gives ("Move to SanDisk", "Move to this console"), closes the page and adds the move to the list of [transfers](#a-game-that-moves). It is hidden while the game is open, while its drive is not connected and while the list has a transfer of the game. Milestone: Developer mode and polish.
+- **Updates** opens [Updates and add-ons of a game](#updates-and-add-ons-of-a-game); B there returns to the page with the button focused. It is hidden when nothing was added to the game and it has no previous version.
+- **Move**, one for each other connected place that keeps games ([Games drives](#games-drives)), whose name the hint gives ("Move to SanDisk", "Move to this console"), closes the page and adds the move to the list of [transfers](#a-game-that-moves). It is hidden while the game is open or changing, while its drive is not connected and while the list has a transfer of the game. Milestone: Developer mode and polish.
 - **Remove** is always last and opens [Remove a game](#remove-a-game) over the page. It is hidden while the game is suspended or closing, since a running game is closed first, and while the [drive](#games-drives) of the game is not connected.
 
 The page of an app has the same place and the same actions, with Open for Play.
@@ -62,6 +63,17 @@ T5 Panel from the left, opened with Y in the library (screen action "Sort and fi
 - **No result**: the grid area shows "No games match these filters." in body type, left-aligned at the grid's first column. Nothing is focusable: the hint bar shows B only, and Y, drawn in the library header, reopens sort and filter.
 
 Hints: B Back, A Choose. Back: B closes the panel. HOME closes it and goes home; held, quick access over the panel.
+
+## Updates and add-ons of a game
+
+T4 Stage, title "Updates and add-ons", body the title of the game, opened from the [page of the game](#game-page). Milestone: Developer mode and polish. An update or an add-on goes into its game, which keeps its tile, its saves and its play time ([ADR 0055](../adr/0055-updates-and-add-ons-of-imported-games.md)); [Import](#which-game-it-is-for) adds it.
+
+- **Rows**, without icons, under "Previous version", focus on the first: "Go back to it", its value that version, when known, and "Delete it", its value the size this frees. All three are [hidden](navigation.md#within-a-screen) without a previous version, and while the game is open, [closing](navigation.md#end-of-a-game), changing, or [moving](#a-game-that-moves) now or next. The page then has nothing focusable.
+- **List**, under "Added to the game": one line for each update or add-on, the oldest first, with its name, and its version and the day it was added as value. No line is focusable. Past the rows, up and down scroll it by line, with a [ScrollIndicator](design-system.md#components).
+- **Go back** asks first, in a T6 dialog: the art, "Go back to the previous version?", subtitle the title and the version, body "What was added last is taken out. Your save is kept, but one made since then may need it to open." With two profiles or more, the second sentence is "Every player's save is kept, but one made since then may need it to open." Buttons Cancel (focused), Go back. The dialog and the page close, and the page of the game shows. What was taken out can be imported again. No notice on success; on failure: notice "<title> couldn't go back to its previous version", 6 s.
+- **Delete** asks first too: the art, "Delete the previous version?", subtitle the title, body "The game stays as it is, but you can't go back any more. This frees <size>." Buttons Cancel (focused), Delete. The dialog closes, and the page with it when it has nothing left to show. On failure: notice "The previous version of <title> couldn't be deleted", 6 s.
+- **While a game changes**, it cannot be opened, as while a program is installed over the one it replaces.
+- Hints: B Back, A Choose on a row.
 
 ## Profiles
 
@@ -249,7 +261,7 @@ The list follows what happens. The focus stays on its entry when it changes grou
 
 ### A download
 
-What comes over a network, or from a recipe. Its states, and what its options hold beside Remove:
+What comes over a network, from a recipe, or a game that [needs its questions answered](#a-game-that-asks-questions). Its states, and what its options hold beside Remove:
 
 | State | Text | Options |
 |---|---|---|
@@ -284,6 +296,31 @@ A game that goes to another place ([ADR 0057](../adr/0057-games-on-a-second-driv
 - The end is told by "<title> was moved" (Info), on the page too, since a move leaves the day the game came, which orders the finished ones, or by "<title> couldn't be moved" (Warning). A game that does not fit where it would go is refused at once: "Not enough space to move <title>" (Info).
 - Forgetting a drive removes the moves to it and from it. Ejecting it during one shows the notice "Wait until the move finishes", as the power key does during this [write in progress](navigation.md#system-events).
 
+### A game that asks questions
+
+A game whose installer cannot do without the player leaves its import and joins the downloads ([ADR 0056](../adr/0056-a-pointer-moved-by-the-controller.md)). Its entry and its options are those of a download, its origin the drive it came from, with these states:
+
+| State | Text | Options |
+|---|---|---|
+| It waits for an answer | "Asks questions" | Answer, Remove |
+| It failed without a window | "Couldn't be installed" | Open, Remove |
+| It lacked room | "Not enough space", then "Asks questions" once there is enough | Free up space, Answer, Remove |
+| Any of these, without its drive | "Needs its USB drive" | Remove |
+| It does not go with the game that it is for, or that game is gone | "Doesn't go with its game" | Remove |
+| It starts, before its first window | "Opening", over a bar without a share | None: A does nothing |
+| It is open, behind home; among those that need the player | "Paused" | Resume |
+| It goes on without a window, or it has ended and its game is being kept | "Installing" | None: A does nothing |
+
+What to do, beside the reason: "Choose “Answer”: the console shows its questions.", "Choose “Open” to see what it has to say.", "It is for another game, or another version of it.", and "It waits where you left it."
+
+- **Answer and Open** ask first, in a T6 dialog: "Install <title>?", "The left stick moves a pointer. Hold HOME for a keyboard.", then a line with the buttons that act on the pointer, each after its glyph: the confirm button "Click", the left face button "Right click". With a game open, it adds "The open game closes. Progress since its last save will be lost."; with an app open, "The open app closes first."; after a save that failed, what is lost instead; with another installation open, "The installation under way stops first." The title keeps to one line on a narrow screen. Buttons Cancel (focused), Install.
+- **Not while the game moves.** The installer of an update or add-on whose game [moves](#a-game-that-moves) does not open; the notice says that the game is being moved.
+- **Opening.** The page stays, with the state "Opening". The window comes to the front once it shows, unless the player has left the page: it is then paused behind home, with the notice "<title> needs you to continue".
+- **While it is open** it is in front as a game is. HOME goes home and pauses it, and "Resume" goes back to it. [Quick access](experience.md#quick-access) names it, has the keyboard, and "Stop installing" in place of "Close game", from the state "Opening" on, which asks: "Stop installing <title>?", "The game won't be installed. Its questions can be answered again later." The same dialog, with its own button, opens before another game starts in its place.
+- **Between two windows,** a second after the last one closed, home shows, and the next window comes to the front by itself, unless the player pressed a button meanwhile: it is then paused behind home, with the same notice as above.
+- **At its end** the game joins the library, [where new games go](#games-drives) when it was opened, with the notice "<title> was added". Closed, by the player or by itself, its entry goes back to what it was; when it ended well without a game to keep, it becomes "Couldn't be installed". Without the USB drive it closes at once, with the notice "USB drive removed"; without the drive for games where it goes, with "<title> was closed because its drive was removed".
+- **Power.** The console does not go to sleep by itself while the installation is open, unless it waits behind home. It is not a write in progress: a sleep that the player asks for pauses it, a restart or a power off closes it.
+
 ## Import
 
 T4 Stage for the steps, notice for drive events. Milestone: Library and import. The drive is mounted read-only by udisks2; BathynomOS never writes to it. Three steps (Choose, Copy, Done) carry the step indicator.
@@ -316,17 +353,17 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 | Unreadable drive | "This USB drive can't be read" | "Prepare it on a computer as described in the help, then copy your games again." | Button "How to prepare the drive" | B Back, A Open |
 | Nothing found | "No games found" | "BathynomOS looks for games anywhere on the drive." | Button "How to prepare the drive" | B Back, A Open |
 | Several drives | "Choose a USB drive" | "Several USB drives are connected." | One row per drive: the `usb` icon, its label (or "USB drive" without one), value its size | B Back, A Choose |
-| Choose (step 1) | "<n> new games" (or "No new games") | "On the USB drive “<label>”. Choose the games to import." ("Choose the games to import from the USB drive." without a label) then "Free space after import: <size>" | Button "Import <k> games · <size>" (focused), then section "On the drive": one row per game, its cover at the start (`rowArt`, cropped square, radius `radiusSmall`; a game without a cover gets the plain tile of [GameTile](design-system.md#components), without the title the row already shows), then the title, size and a toggle right; games already on the console last, toggle off, value "Already on the console". A new game [beyond the console](#games-beyond-the-console) has its toggle off too, value "Can't run on this console", and can still be included. A on a game row includes or excludes it. While the selection does not fit, the body adds, in `warning` with the `warning` icon, "Not enough space: <size> needed, <size> free. Exclude some games, or remove others to make room." (without ", or remove others to make room" when the row below does not show), the button is greyed ([Unavailable elements](navigation.md#within-a-screen): A on it shows the notice "Not enough space for these games") and a row "Manage storage" `caret-right` follows it, unless the place the games go to holds none ([Unavailable elements](navigation.md#within-a-screen)); the button is enabled, and the row goes, once the selection fits. With no game selected the button reads "Import games" and is greyed too, with the reason line "No game is included" and the notice "Include a game to import it" | B Back, A Import <k> games, Choose on Manage storage or a recipe, or Include / Exclude on a game row |
+| Choose (step 1) | "<n> new games" (or "No new games") | "On the USB drive “<label>”. Choose the games to import." ("Choose the games to import from the USB drive." without a label) then "Free space after import: <size>", where new games go; what goes into a game counts at the place of that game, except a folder, whose size only the import knows once the unchanged files are shared | Button "Import <k> games · <size>" (focused), then section "On the drive": one row per game, its cover at the start (`rowArt`, cropped square, radius `radiusSmall`; a game without a cover gets the plain tile of [GameTile](design-system.md#components), without the title the row already shows), then the title, size and a toggle right; games already on the console last, toggle off, value "Already on the console". A new game [beyond the console](#games-beyond-the-console) has its toggle off too, value "Can't run on this console", and can still be included. A on a game row includes or excludes it. While the selection does not fit, the body adds, in `warning` with the `warning` icon, "Not enough space: <size> needed, <size> free. Exclude some games, or remove others to make room." (without ", or remove others to make room" when the row below does not show), the button is greyed ([Unavailable elements](navigation.md#within-a-screen): A on it shows the notice "Not enough space for these games") and a row "Manage storage" `caret-right` follows it, unless the place the games go to holds none ([Unavailable elements](navigation.md#within-a-screen)); the button is enabled, and the row goes, once the selection fits. With no game selected the button reads "Import games" and is greyed too, with the reason line "No game is included" and the notice "Include a game to import it" | B Back, A Import <k> games, Choose on Manage storage or a recipe, or Include / Exclude on a game row |
 | Copy (step 2) | "Importing games" | "Keep the USB drive connected until the end. You can go back home and play while games are copied." ("Keep both drives connected until the end. …" when the games go to a [drive](#games-drives)) | The game being copied: its cover (`panelArt`, or a plain tile as in Choose), then its title (heading) and "Game <i> of <k>" beside it; progress bar for the whole import, then one line: "<percent> % · <size> of <size>" at the start and, after 5 s of copying, "About <duration>" at the end, from the measured rate (for example "42 % · 540 MB of 1.3 GB", "About 2 min"); button "Stop importing" | B Back, A Stop importing |
-| Done (step 3) | "<n> games imported" (or "No games imported") | "They are at the front of home. You can unplug the USB drive." ("It is at the front of home. …" with one, "You can unplug the USB drive." with none) | Button "OK" (focused); row "Already on the console" with "<n> games" when any; section "Not imported": one row per file, its file name left (ellipsis in the middle), the reason right; no row is focusable, and a list longer than the screen scrolls ([Read-only lists](navigation.md#within-a-screen)) | B OK; L2 R2 Page when the list is longer than the screen |
+| Done (step 3) | "<n> games imported" (or "No games imported") | "They are at the front of home. You can unplug the USB drive." ("It is at the front of home. …" with one, "You can unplug the USB drive." with none; "Keep the USB drive connected for the games that wait for you." when any does) | Button "OK" (focused); row "Waiting for you in Downloads" with "<n> games" when any [asks questions](#a-game-that-asks-questions); row "Already on the console" with "<n> games" when any; section "Not imported": one row per file, its file name left (ellipsis in the middle), the reason right; no row is focusable, and a list longer than the screen scrolls ([Read-only lists](navigation.md#within-a-screen)) | B OK; L2 R2 Page when the list is longer than the screen |
 | Drive removed | "The USB drive was removed" | "<n> of <k> games were imported. Plug the drive back in to import the rest." | Button "OK" | B OK |
 | Storage full | "Storage is full" ("The drive for games is full" when the games go to [one](#games-drives)) | "<n> of <k> games were imported.", then "Remove games to make room." when the row shows | Row "Manage storage" `caret-right` (focused; [hidden](navigation.md#within-a-screen) when the place the games go to holds none), then button "OK" | B OK, A Choose on the row |
 
 - **Titles** of raw files are cleaned file names (experience.md rule) until the library knows better; a `.bathynomos` package gives its own title and art. Other games take as cover a PNG or JPEG image with the same name next to them, and otherwise get the plain tile ([ADR 0021](../adr/0021-game-visuals.md)).
 - **Already on the console**: before copying, a candidate whose name and size match a game imported earlier is marked "Already on the console" (unverified heuristic, [ADR 0018](../adr/0018-game-library.md)); during the copy the game id (SHA-256) decides. A game found identical after copying is discarded and counted in "Already on the console", not as a failure. Two identical files on one drive are listed once.
 - **Copy**: one game at a time, written to a temporary file, verified, then moved into the library; the game appears in the library and on home as soon as it is moved, with its art. A game never appears half-copied.
-- **Installers**: the installer of a Windows game is a game like any other in the list, by the name of its file without the words that say it installs, and its size is that of its files. It is run, unattended and without a window, where another game would be copied, with the same progress bar, and the game takes the name its installer gives it ([ADR 0054](../adr/0054-installers-of-windows-games.md)). One that asks questions will be opened for the player to answer ([ADR 0056](../adr/0056-a-pointer-moved-by-the-controller.md), not built).
-- **Updates and add-ons** of a game on the console get their rows here, and theirs on the [page of the game](#game-page), with "Developer mode and polish". [ADR 0055](../adr/0055-updates-and-add-ons-of-imported-games.md) says what they show; the texts, the dialogs and the navigation graph are written then.
+- **Installers**: the installer of a Windows game is a game like any other in the list, by the name of its file without the words that say it installs, and its size is that of its files. It is run, unattended and without a window, where another game would be copied, with the same progress bar, and the game takes the name its installer gives it ([ADR 0054](../adr/0054-installers-of-windows-games.md)). One that stays blocked, or that fails, joins the [downloads](#downloads), where the player [answers its questions](#a-game-that-asks-questions), and the import goes on.
+- **Updates and add-ons** of a Windows game on the console go into it: their rows say so, and the player can correct them ([Which game it is for](#which-game-it-is-for)). They are imported after the new games, in the order of their names.
 - **Reasons** for "Not imported", the only place where a file name is shown (exception to [review-checklist](review-checklist.md) item 27: the player must find the file on the drive):
 
 | Cause | Reason text |
@@ -335,10 +372,14 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 | Package made by a newer BathynomOS | "Needs a system update" |
 | Not recognised as a game | "Not a recognised game" |
 | Nintendo 3DS game its console's keys still protect | "Encrypted game" |
-| Installer of a Windows game that fails, asks for something or leaves no game | "Couldn't be installed" |
+| Installer of a Windows game that leaves no game | "Couldn't be installed" |
 | Read error on the drive | "Couldn't be read" |
 | Storage filled during the copy | "Not enough space" |
 | The console's storage cannot be written | "Couldn't be copied" |
+| Update or add-on that does not go with its game | "Doesn't go with <title>", or "Its game isn't on the console" when it was removed meanwhile |
+| Update that follows one of the same import that failed | "Goes after one that wasn't added" |
+| Update of a game that is open | "Close <title> first" |
+| Installer that leaves no game, and whose name says it adds to one | "Choose which game it's for" |
 
 - **Stop importing** never stops at once: it opens a T6 dialog, "Stop importing?", "Games already copied stay on the console.", buttons Cancel (focused), Stop. Stop discards the game being copied, and Done replaces Copy.
 - **Drive removed before the copy**: when it is the drive the state reads (Reading, Unreadable drive, Nothing found, Choose), the import closes to the screen it was opened from, with the notice "USB drive removed" ([feedback.md](feedback.md#usb-drives)). On Several drives the state stays and the list updates, focus by stable focus; when one drive remains, Reading replaces the state for that drive.
@@ -348,6 +389,16 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 - **After Manage storage.** When the player comes back after removing a game, with the import's drive still mounted (`read-drive-mounted`), the drive is read again and Choose follows, also after Storage full, with the games not imported that were chosen still selected. A drive removed meanwhile shows Drive removed instead.
 - **Manage storage** is a row wherever it appears. From Import it opens the "Games on the console" page of [Storage](#storage), or the page of the [drive](#games-drives) that the games go to, the same page as in Settings, on the largest game, shown without the tabs of Settings; B returns to Import; removing the import's drive closes it, and the import follows its own drive-removed rule ([Events of a node](navigation.md#navigation-stack)).
 - **Power during the copy.** The copy is a [write in progress](navigation.md#system-events): the power key shows the notice "Wait until the import finishes", the sleep timer does not fire, a closed lid lets the copy end before the console sleeps, and the critical battery dialog offers only "OK", never "Stop importing", while the copy continues. At UPower's action level the console powers off ([feedback.md](feedback.md#critical-battery)) and the copy ends as when the drive is removed mid-copy (above).
+
+### Which game it is for
+
+An update, an add-on or a newer version of a Windows game goes into the game of the console that its name points to ([ADR 0055](../adr/0055-updates-and-add-ons-of-imported-games.md#which-game-it-is-for)). It is a guess, which the player can correct.
+
+- **In Choose**, its row has the cover of that game, its name, and "For <title>" in place of its size, a long title elided.
+- **≡** on a game found that may go into one of the console, hint "Choose its game", opens the list of those it may go into. An installer may go into any game that an installer left, a folder into any that came as a folder. T4 Stage without the step indicator: title "Which game is it for?", body "Choose the game that “<name>” updates or adds to.", then a single choice: "A new game" first, then the games by title. Focus starts on the present choice; A chooses and returns to the row.
+- **In Copy**, the cover is that of the game it goes into.
+- **In Done**, the title counts what went into a game among the games imported. When nothing else was, it is "<n> games updated", and the body "You can unplug the USB drive." The notices of a copy that ends off the screen follow: "<n> games updated", with "· <k> not imported" when some failed.
+- **A game that is open** is left as it was, with the reason "Close <title> first".
 
 ### Recipes on a drive
 
@@ -600,7 +651,7 @@ One row per network, under the header "Networks":
 |---|---|
 | Leading icon | The signal in three steps: `wifi-low` (under 34 %), `wifi-medium` (34 to 66 %), `wifi-high` (67 % and over); `wifi-none` for a known network that is not in range. A step changes only once the signal is 5 points past its limit, so the icon does not flicker |
 | Label | The network's name as it reports it, without the characters that nothing shows, elided before the value; a name with nothing to see shows as its bytes in hexadecimal |
-| Value | "Connected", "Connecting…" (the console joins a known network by itself), "Known" (joined before), "Out of range" (known, not in range), or nothing (never joined) |
+| Value | "Connected", "Connecting…" (the console joins a known network by itself), "Not responding" ([a connection that does not hold](#a-connection-that-does-not-hold)), "Known" (joined before), "Out of range" (known, not in range), or nothing (never joined) |
 | Lock | `lock-simple` at `chevronSize`, for a network that asks for a password. Its place stays empty on an open one, so the values align |
 | Chevron | `caret-right` on a known network, whose row opens [its page](#network-page) |
 
@@ -662,6 +713,12 @@ The strongest access point of a network tells how it is joined. If it takes only
 - **A failed or cancelled join leaves no trace.** A new network does not become known, and a known one keeps its saved password until another one has worked, but is not joined by itself again before the next start or the next join. The console stays disconnected from the network it used before the join, which it joins again by itself when it is in range.
 - **Connected without use.** A network that lets the console in and leads nowhere, or that waits for a sign-in on a web page (hotels), reads "Connected": BathynomOS does not test what a network reaches.
 - Sound: `error` when a join fails, a wrong password included; none on success.
+
+### A connection that does not hold
+
+A Wi-Fi connection can stay up while everything the network sends is lost, from a fault of the adapter's driver or of the router. The console connects again by itself, twice at most, the second time at 2.4 GHz if the network has it ([ADR 0036](../adr/0036-networkmanager-for-an-optional-network.md#a-connection-that-carries-nothing)). Meanwhile the row reads "Connecting…", and a download waits for the network. Nothing else tells of it.
+
+If it still does not hold, the console stops trying: the row reads "Not responding", and the Wi-Fi icon goes. The network's page offers "Connect", with the description "The connection doesn't hold. Restarting the router may help." A network that is silent because its router is off, or that does not reach the Internet, is no such fault and reads "Connected".
 
 ### Network page
 
@@ -746,6 +803,7 @@ Settings > Storage. T3. Milestone: Library and import. The values describe the c
 | New games go to † | "This console" or the name of a drive (hidden with no drive for games connected) | Left and right change it: the console, then each drive for games that is connected. Developer mode and polish |
 | (usage bar) | "<used> used of <total>" and a [ProgressBar](design-system.md#components) without percentage for used space, as the picture of the section, beside its rows | — |
 
+- The size of a game, here and on the page of its drive, counts the [previous version](#updates-and-add-ons-of-a-game) that it keeps.
 - While sizes are measured, values read "Calculating…"; the bar appears with the first measurement. The page never blocks.
 - **Almost full** (threshold in [feedback.md](feedback.md#storage)): a line in label type, in `warning`, with the `warning` icon, under the line of the sizes, "Storage is almost full. Remove games you no longer play." Full: "Storage is full. Games can't save until you make room." ([feedback.md](feedback.md#storage) has what a game does when its save cannot be written).
 - Back and HOME as in the shared rules.

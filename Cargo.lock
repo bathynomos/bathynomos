@@ -286,6 +286,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-components"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "bathynomos-compositor"
 version = "0.0.0"
 dependencies = [
@@ -611,7 +621,9 @@ dependencies = [
  "clap",
  "inotify",
  "rustix 1.1.6",
+ "serde",
  "tempfile",
+ "toml",
  "tracing",
  "wayland-backend",
  "wayland-client",
@@ -1067,6 +1079,7 @@ dependencies = [
  "bathynomos-test-inputplumber",
  "bathynomos-test-networkmanager",
  "futures-util",
+ "rustix 1.1.6",
  "serde",
  "tempfile",
  "thiserror 2.0.21",
@@ -4701,6 +4714,7 @@ dependencies = [
  "anyhow",
  "async-io",
  "base64",
+ "bathynomos-components",
  "bathynomos-games",
  "bathynomos-library",
  "bathynomos-linguist",

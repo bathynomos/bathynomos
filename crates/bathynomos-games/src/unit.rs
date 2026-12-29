@@ -525,12 +525,14 @@ pub(crate) struct InstallationPlan<'a> {
     pub network: Network,
     /// Most bytes of each file that it writes.
     pub file_limit: Option<u64>,
+    /// Whether it shows its window, through the unit's security context.
+    pub is_shown: bool,
     pub paths: &'a RuntimePaths,
 }
 
 impl InstallationPlan<'_> {
-    /// Properties for `StartTransientUnit`: the sandbox of a game, without the display, the
-    /// sound, the controllers and the GPU.
+    /// Properties for `StartTransientUnit`: the sandbox of a game, without the sound, the
+    /// controllers and the GPU, nor the display unless it shows its window.
     pub(crate) fn properties(&self) -> Vec<(&'static str, Variant<'static>)> {
         let resolver = matches!(self.network, Network::Console).then(|| bind_optional(RESOLVER));
         let files: Vec<Bind> = self
@@ -570,6 +572,21 @@ impl InstallationPlan<'_> {
                 Variant::from(vec![format!("{ENGINES_CACHE}/{engine}")]),
             ));
             written.push(bind(&self.paths.engine_cache_dir(engine)));
+        }
+        if self.is_shown {
+            let socket = self.paths.wayland_socket(self.unit);
+            properties.push(("After", Variant::from(vec![COMPOSITOR_UNIT.to_owned()])));
+            properties.push((
+                "Environment",
+                Variant::from(vec![format!("WAYLAND_DISPLAY={socket}")]),
+            ));
+            written.push(bind(&socket));
+        } else {
+            // Every unit of the session has it, and an engine shows its installer with it.
+            properties.push((
+                "UnsetEnvironment",
+                Variant::from(vec!["WAYLAND_DISPLAY".to_owned()]),
+            ));
         }
         properties.push(("BindPaths", Variant::from(written)));
         if let Some(limit) = self.file_limit {
@@ -936,6 +953,7 @@ mod tests {
             staging_dir: "/games/staging",
             network: network(),
             file_limit: None,
+            is_shown: false,
             paths: &fixture.paths,
         }
         .properties();
@@ -1327,6 +1345,7 @@ mod tests {
                 staging_dir: "/var/lib/bathynomos/incoming",
                 network,
                 file_limit,
+                is_shown: false,
                 paths: &paths,
             }
             .properties();

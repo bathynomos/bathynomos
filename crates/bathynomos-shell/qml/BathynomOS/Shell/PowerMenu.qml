@@ -44,6 +44,10 @@ DialogTemplate {
     // Of what the open game or app loses. Short, since four rows leave it two lines
     // at the largest interface size.
     function warning() {
+        if (shell.sessionInstaller.title !== undefined)
+            return qsTr("Restarting or powering off stops installing the game.");
+        if (game < 0)
+            return "";
         const app = shell.titleIsApp(game);
         switch (shell.saveError) {
         case Shell.StorageFull:
@@ -113,11 +117,11 @@ DialogTemplate {
 
     UiText {
         width: parent.width
-        visible: root.game >= 0 && root.shell.powerRows.includes(Shell.Restart)
+        visible: text !== "" && root.shell.powerRows.includes(Shell.Restart)
         metrics: root.metrics
         textStyle: UiText.Label
         color: Tokens.textSecondary
         wrapMode: Text.Wrap
-        text: root.game >= 0 ? root.warning() : ""
+        text: root.warning()
     }
 }

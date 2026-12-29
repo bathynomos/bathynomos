@@ -23,7 +23,7 @@ use rustix::io::Errno;
 use tracing::{error, info, warn};
 
 use crate::format::known_extensions;
-use crate::import::{CopyFailure, Failure, ImportEnd, Space, Staging, copy, space};
+use crate::import::{COPY_STAGING, CopyFailure, Failure, ImportEnd, Space, Staging, copy, space};
 use crate::interrupt::{DriveReads, Interrupt, Interruption};
 use crate::library::{Library, lock, remove_tree, sync_dir};
 use crate::limits::{ENTRIES_LIMIT, FILES_RESERVE};
@@ -455,7 +455,7 @@ impl Library {
         {
             return Err(NotInstalled::Failed(Reason::NotEnoughSpace));
         }
-        let staging = Staging::create(&console.incoming_dir())?;
+        let staging = Staging::create(&console.incoming_dir(), COPY_STAGING)?;
         file.unpack(path, staging.path(), interrupt, &mut |copied| {
             progress(copied, total);
         })?;
@@ -479,7 +479,7 @@ impl Library {
         }
         let console = self.console();
         self.make_room(&console, parts::room(downloads))?;
-        let whole = Staging::create(&console.incoming_dir())?;
+        let whole = Staging::create(&console.incoming_dir(), COPY_STAGING)?;
         let work = whole.path().join("work");
         fs::create_dir(&work)?;
         let staging = Staging::of(whole.path().join("engine"));
@@ -662,6 +662,11 @@ impl Library {
                         reason,
                     });
                 }
+                // Only an installer waits for the player.
+                Err(Failure::Hold(_)) => report.not_copied.push(NotCopied {
+                    path: path.clone(),
+                    reason: Reason::NotCopied,
+                }),
                 Err(Failure::End(end, reason)) => {
                     let failed = reason.map(|reason| not_copied(&files[index..], reason));
                     report.not_copied.extend(failed.into_iter().flatten());
@@ -701,7 +706,7 @@ impl Library {
         }
         let console = self.console();
         self.make_room(&console, size)?;
-        let staging = Staging::create(&console.incoming_dir())?;
+        let staging = Staging::create(&console.incoming_dir(), COPY_STAGING)?;
         let staged = staging.path().join("file");
         let mut destination = File::create_new(&staged)?;
         copy(&mut source, &mut destination, size, interrupt, progress).map_err(fail)?;

@@ -26,7 +26,7 @@ use crate::cover::{ArtFormat, COVER_LIMIT};
 use crate::discs;
 use crate::files::{self, DriveFolder, Folder as _};
 use crate::format;
-use crate::import::{STORAGE_RESERVE, Staging};
+use crate::import::{COPY_STAGING, STORAGE_RESERVE, Staging};
 use crate::interrupt::Interrupt;
 use crate::library::{CONTENT_DIR, Installed, Library, Result, SETUP_DIR, lock};
 use crate::title;
@@ -125,7 +125,7 @@ impl Library {
             return Ok(false);
         };
         let root = self.console();
-        let staging = Staging::create(&incoming.directory)?;
+        let staging = Staging::create(&incoming.directory, COPY_STAGING)?;
         lay_out_game(incoming, &offer.contents, staging.path())?;
         let identified = self.identify(staging.path(), key, system, &record, &offer.contents)?;
         let Some(identified) = identified else {

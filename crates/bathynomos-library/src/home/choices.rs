@@ -209,7 +209,7 @@ impl Library {
             return Ok(Vec::new());
         }
         // While the game runs, its save is another one than the copy made as it started.
-        let current = if self.is_open(profile, game) {
+        let current = if self.is_save_open(profile, game) {
             None
         } else {
             let current = self.current_save(profile, game, None)?;
@@ -489,7 +489,7 @@ impl Library {
         };
         let (ended, begun) = {
             let _saves = lock(&self.saves_lock);
-            if self.is_open(profile, game) || self.keeps_sign_ins(game)? {
+            if self.is_save_open(profile, game) || self.keeps_sign_ins(game)? {
                 return Ok(());
             }
             let begun = lock(&self.home.open).begun(profile, game);
@@ -540,12 +540,12 @@ impl Library {
         lock(&self.home.open).access(profile, game) == Access::Running
     }
 
-    pub(crate) fn is_open(&self, profile: &ProfileId, game: &GameId) -> bool {
+    pub(crate) fn is_save_open(&self, profile: &ProfileId, game: &GameId) -> bool {
         lock(&self.home.open).is_open(profile, game)
     }
 
     fn check_closed(&self, profile: &ProfileId, game: &GameId) -> Result<()> {
-        if self.is_open(profile, game) {
+        if self.is_save_open(profile, game) {
             return Err(Error::GameOpen);
         }
         Ok(())
@@ -729,7 +729,7 @@ impl Library {
         for profile in self.profiles()? {
             for entry in entries(&self.waiting_dir().join(profile.id.to_string()))? {
                 let Some(game) = directory_name::<GameId>(&entry)
-                    .filter(|game| !self.is_open(&profile.id, game))
+                    .filter(|game| !self.is_save_open(&profile.id, game))
                 else {
                     continue;
                 };

@@ -2,14 +2,17 @@
 //! (`docs/design/content.md`, "Add" and "Downloads").
 
 use bathynomos_games::GameId;
-use bathynomos_library::{Hold, Need, Place, Transfer, TransferFailure, TransferId};
+use bathynomos_library::{Candidate, Hold, Need, Place, Transfer, TransferFailure, TransferId};
 
 use super::settings::{SettingsRow, SettingsScreen};
-use super::transfers::{Entry, Event, Order, Phase, Run, RunId, Speed, Step, Transfers};
-use super::{
-    Accepts, Act, Confirm, Dialog, Direction, Effect, MenuOver, NoticeKind, Screen, Section, Shell,
-    Sleep, Slot, Subject, step_in,
+use super::transfers::{
+    Entry, Event, InstallerDrive, Order, Phase, Run, RunId, Speed, Step, Stopped, Transfers,
 };
+use super::{
+    Accepts, Act, AfterStop, CLOSING_WAIT_MS, Confirm, Dialog, Direction, Effect, MenuOver,
+    NoticeKind, Program, Screen, Section, Session, Shell, Sleep, Slot, Subject, step_in,
+};
+use crate::drives::DriveId;
 use crate::moves::{Move, NotMoved};
 use crate::recipes::Subject as Asked;
 
@@ -60,6 +63,8 @@ pub enum TransferAction {
     /// Resumes a transfer paused, goes on with one that needed the player, or
     /// tries again one that failed.
     GoOn,
+    /// Opens the installer that needs the player, or goes back to it.
+    Open,
     Pause,
     PutFirst,
     PauseAll,
@@ -145,6 +150,7 @@ impl Shell {
         match listed {
             Listed::Import => Group::Current,
             Listed::Finished(_) => Group::Finished,
+            Listed::Transfer(id) if self.installer_waits(id) => Group::NeedsPlayer,
             Listed::Transfer(id) => self.transfers.get(id).map_or(Group::Next, Group::of),
         }
     }
@@ -276,12 +282,30 @@ impl Shell {
 
     /// What can be done with a transfer, the likeliest first.
     pub fn transfer_actions(&self, entry: &Entry) -> Vec<TransferAction> {
+        let id = entry.transfer.id;
         let hold = entry.transfer.hold;
         let several = self.transfers.entries().len() > 1;
         let full = Hold::Failed(TransferFailure::NotEnoughSpace);
+        // Whether its installer is open, or its game is being kept.
+        let installs = entry.installer.is_some() && entry.phase != Phase::Waiting;
+        let opens = if installs {
+            self.installer_waits(id)
+        } else {
+            hold != Some(Hold::Failed(TransferFailure::DoesNotGoWith))
+                && self.find_installer(id).is_some()
+                && !self.installer_lacks_games_drive(id)
+                && !self.recovering
+        };
         [
-            (TransferAction::FreeSpace, hold == Some(full)),
-            (TransferAction::GoOn, hold.is_some()),
+            (
+                TransferAction::FreeSpace,
+                hold == Some(full) && (opens || entry.installer.is_none()),
+            ),
+            (TransferAction::Open, opens),
+            (
+                TransferAction::GoOn,
+                hold.is_some() && entry.installer.is_none(),
+            ),
             (TransferAction::Pause, Transfers::can_pause(entry)),
             (TransferAction::PutFirst, self.transfers.can_go_first(entry)),
             (
@@ -292,7 +316,7 @@ impl Shell {
                 TransferAction::ResumeAll,
                 several && self.transfers.can_resume_all(),
             ),
-            (TransferAction::Remove, true),
+            (TransferAction::Remove, !installs),
         ]
         .into_iter()
         .filter_map(|(action, offered)| offered.then_some(action))
@@ -305,11 +329,18 @@ impl Shell {
         let first = *self.transfer_actions(self.transfers.get(id)?).first()?;
         match first {
             TransferAction::FreeSpace
+            | TransferAction::Open
             | TransferAction::GoOn
             | TransferAction::Pause
             | TransferAction::PutFirst => Some(first),
             TransferAction::PauseAll | TransferAction::ResumeAll | TransferAction::Remove => None,
         }
+    }
+
+    /// Whether nothing can be done with a transfer: its installer opens, or its game is
+    /// being kept.
+    fn offers_nothing(&self, id: TransferId) -> bool {
+        (self.transfers.get(id)).is_some_and(|entry| self.transfer_actions(entry).is_empty())
     }
 
     /// ≡ opens the options of the focused transfer, or closes them.
@@ -387,7 +418,7 @@ impl Shell {
                 return Vec::new();
             }
             (Some(chosen), Act::Accept) => return self.act_transfer(list, chosen),
-            (None, Act::Accept) => return self.accept_listed(list),
+            (None, Act::Accept) => return self.accept_listed(list, repeat),
             (Some(option), Act::Move(direction)) => {
                 let actions = entry.map_or_else(Vec::new, |entry| self.transfer_actions(entry));
                 match vertical(&actions, option, direction) {
@@ -415,7 +446,7 @@ impl Shell {
     }
 
     /// A on the page of the downloads.
-    fn accept_listed(&mut self, list: List) -> Vec<Effect> {
+    fn accept_listed(&mut self, list: List, repeat: bool) -> Vec<Effect> {
         match list.focus {
             None => {
                 self.home.show_recent(0);
@@ -428,6 +459,7 @@ impl Shell {
             Some(Listed::Import) => self.open_import(),
             Some(Listed::Transfer(id)) => match self.main_action(id) {
                 Some(action) => self.act_transfer(list, action),
+                None if self.offers_nothing(id) => self.boundary(None, repeat),
                 None => {
                     self.toggle_transfer_options();
                     Vec::new()
@@ -462,28 +494,35 @@ impl Shell {
             };
             return Vec::new();
         }
+        if action == TransferAction::Open && entry.phase != Phase::Open {
+            if self.installer_awaits_its_game(id) {
+                return Vec::new();
+            }
+            self.screen = Screen::Add {
+                dialog: Some(Dialog::new(Confirm::OpenInstaller)),
+            };
+            return Vec::new();
+        }
         self.set_list(Some(List {
             options: None,
             ..list
         }));
-        if action == TransferAction::GoOn
-            && let Some(effects) = self.choose_other_files(id)
-        {
-            return effects;
+        match action {
+            TransferAction::FreeSpace => {
+                self.open_storage(id);
+                Vec::new()
+            }
+            TransferAction::Open => self.resume_from_home(),
+            TransferAction::GoOn => match self.choose_other_files(id) {
+                Some(effects) => effects,
+                None => self.change_transfers(|transfers| transfers.resume(id)),
+            },
+            TransferAction::Pause => self.change_transfers(|transfers| transfers.pause(id)),
+            TransferAction::PutFirst => self.change_transfers(|transfers| transfers.put_first(id)),
+            TransferAction::PauseAll => self.change_transfers(Transfers::pause_all),
+            TransferAction::ResumeAll => self.change_transfers(Transfers::resume_all),
+            TransferAction::Remove => self.change_transfers(|transfers| transfers.remove(id)),
         }
-        if action == TransferAction::FreeSpace {
-            self.open_storage(id);
-            return Vec::new();
-        }
-        self.change_transfers(|transfers| match action {
-            TransferAction::FreeSpace => Vec::new(),
-            TransferAction::GoOn => transfers.resume(id),
-            TransferAction::Pause => transfers.pause(id),
-            TransferAction::PutFirst => transfers.put_first(id),
-            TransferAction::PauseAll => transfers.pause_all(),
-            TransferAction::ResumeAll => transfers.resume_all(),
-            TransferAction::Remove => transfers.remove(id),
-        })
     }
 
     /// Opens Settings on the games that take the room of a transfer.
@@ -545,6 +584,239 @@ impl Shell {
         }
     }
 
+    /// The game of the console that the installer of a transfer goes into.
+    fn installer_game(&self, id: TransferId) -> Option<GameId> {
+        self.transfers.get(id)?.installer.as_ref()?.game()
+    }
+
+    /// Whether the files of the game that an installer goes into are being replaced, which the
+    /// player is told.
+    fn installer_awaits_its_game(&mut self, id: TransferId) -> bool {
+        self.installer_game(id)
+            .and_then(|game| self.library.position(&game))
+            .is_some_and(|game| self.awaits_its_files(game))
+    }
+
+    /// Whether the drive for games of the game that an installer goes into is away.
+    pub fn installer_lacks_games_drive(&self, id: TransferId) -> bool {
+        let game = self.installer_game(id);
+        game.and_then(|game| self.library.position(&game))
+            .is_some_and(|game| self.missing_drive(game).is_some())
+    }
+
+    /// The installer of a transfer, on a connected drive.
+    pub fn installer_of(&self, id: TransferId) -> Option<Candidate> {
+        let (_, installer) = self.find_installer(id)?;
+        let mut installer = installer.clone();
+        installer.send_to(self.transfers.get(id)?.program);
+        Some(installer)
+    }
+
+    /// Whether the installer of a transfer has yet to show its first window.
+    pub fn installer_opening(&self, id: TransferId) -> bool {
+        let session = self.session.as_ref();
+        session.is_some_and(|session| {
+            session.program == Program::Installer(id)
+                && !session.launched
+                && session.stopping.is_none()
+        })
+    }
+
+    /// Whether the installer of a transfer waits for the player, behind home.
+    pub fn installer_waits(&self, id: TransferId) -> bool {
+        self.suspended_program() == Some(Program::Installer(id))
+    }
+
+    fn find_installer(&self, id: TransferId) -> Option<(DriveId, &Candidate)> {
+        let subject = self.transfers.get(id)?.installer.as_ref()?;
+        self.import.find_installer(subject)
+    }
+
+    /// An import held back the installer of a game.
+    pub(super) fn transfer_held(&mut self, transfer: Transfer) -> Vec<Effect> {
+        let (id, title) = (transfer.id, transfer.title.clone());
+        // The player already answers it.
+        let is_open = (self.transfers.get(id)).is_some_and(|entry| entry.phase.runs());
+        let kind = match transfer.hold {
+            Some(Hold::Failed(_)) => NoticeKind::TransferFailed(title),
+            _ => NoticeKind::TransferNeedsPlayer(title),
+        };
+        let effects = self.change_transfers(|transfers| {
+            transfers.hold(transfer);
+            Vec::new()
+        });
+        if !is_open {
+            self.tell_of_transfer(id, kind);
+        }
+        effects
+    }
+
+    /// Unless the list tells it, as it does all but that a game was moved.
+    fn tell_of_transfer(&mut self, id: TransferId, kind: NoticeKind) {
+        let is_listed = self.transfers_open() && !matches!(kind, NoticeKind::GameMoved(_));
+        if !(self.add_open() && is_listed) {
+            self.notify(kind, Subject::Transfer(id));
+        }
+    }
+
+    pub(super) fn tell_installer_waits(&mut self, id: TransferId) {
+        if let Some(entry) = self.transfers.get(id) {
+            let kind = NoticeKind::TransferNeedsPlayer(entry.transfer.title.clone());
+            self.tell_of_transfer(id, kind);
+        }
+    }
+
+    /// The player confirmed that the installer of the focused transfer opens, once what is
+    /// open has ended.
+    pub(super) fn open_installer(&mut self) -> Vec<Effect> {
+        self.screen = Screen::Add { dialog: None };
+        self.close_transfer_options();
+        let Some(Listed::Transfer(id)) = self.listed_focus() else {
+            return Vec::new();
+        };
+        let Some(session) = &mut self.session else {
+            return self.begin_installer(id);
+        };
+        let closing = session.stopping.replace(AfterStop::Start {
+            program: Program::Installer(id),
+            by: self.now_ms + CLOSING_WAIT_MS,
+        });
+        match closing {
+            Some(_) => Vec::new(),
+            None => vec![Effect::StopGame],
+        }
+    }
+
+    pub(super) fn begin_installer(&mut self, id: TransferId) -> Vec<Effect> {
+        let Some((drive, _)) = self.find_installer(id) else {
+            self.tell_installer_waits(id);
+            return Vec::new();
+        };
+        if self.installer_awaits_its_game(id) {
+            return Vec::new();
+        }
+        // A game that it goes into stays where it is.
+        let place = self
+            .installer_game(id)
+            .and_then(|game| self.place_of(Some(&game)))
+            .unwrap_or_else(|| self.new_games_place());
+        let effects = self.change_transfers(|transfers| transfers.open_installer(id, drive, place));
+        if !effects.is_empty() {
+            self.session = Some(Session::new(Program::Installer(id), None));
+        }
+        effects
+    }
+
+    /// The installer has a window: it comes to the front of the list that it was opened
+    /// from, or of home if its last window was there, or waits behind what the player went to
+    /// meanwhile.
+    pub(super) fn installer_opened(&mut self) -> Vec<Effect> {
+        let on_list = self.transfers_open()
+            && matches!(
+                self.screen,
+                Screen::Add { dialog: None }
+                    | Screen::QuickAccess {
+                        over: MenuOver::Add { dialog: None },
+                        dialog: None,
+                    }
+            );
+        let (Some(id), Some(instance)) = (self.session_installer(), self.shown_instance()) else {
+            return Vec::new();
+        };
+        let Some(session) = self
+            .session
+            .as_mut()
+            .filter(|session| session.stopping.is_none())
+        else {
+            return Vec::new();
+        };
+        session.launched = true;
+        let comes_back = std::mem::take(&mut session.comes_back)
+            && matches!(
+                self.screen,
+                Screen::Home { .. }
+                    | Screen::QuickAccess {
+                        over: MenuOver::Home { .. },
+                        ..
+                    }
+            );
+        if on_list || comes_back {
+            self.bring_forward(instance)
+        } else {
+            self.tell_installer_waits(id);
+            self.pause()
+        }
+    }
+
+    /// The installer has no window left: it may go on so long before it ends, or open the
+    /// next one at once. One that was paused as its window went is not left so.
+    pub(super) fn installer_hidden(&mut self) {
+        if self.screen.shows_the_game() {
+            self.resume_due |= self
+                .awaited
+                .as_ref()
+                .is_some_and(|awaited| awaited.effects.contains(&Effect::ResumeGame));
+            if let Some(session) = &mut self.session {
+                session.comes_back = true;
+            }
+            self.leave_game(false);
+        } else {
+            self.resume_due = true;
+        }
+    }
+
+    /// The player does something else: the next window of an installer waits for them.
+    pub(super) fn keep_installer_behind(&mut self) {
+        if let Some(session) = &mut self.session {
+            session.comes_back = false;
+        }
+    }
+
+    /// The installer ended: the library still has to find its game and to keep it.
+    pub(super) fn installer_ended(&mut self) -> Vec<Effect> {
+        let Some(id) = self.session_installer() else {
+            return Vec::new();
+        };
+        let Some(session) = self.session.take() else {
+            return Vec::new();
+        };
+        self.leave_game(false);
+        let mut effects = Vec::new();
+        if session.stopping.is_none() {
+            let installing = Event::Step(Step::Installing);
+            let now_ms = self.now_ms;
+            effects = self.change_transfers(|transfers| transfers.event(id, installing, now_ms));
+        } else if let Some(failed) = session.failed {
+            self.tell_of_transfer(id, failed);
+        }
+        effects.extend(self.follow_stop(session.stopping));
+        effects
+    }
+
+    /// A drive went that an installer may need. An open one cannot go on. The library may
+    /// still keep the game of one that has ended, if it was all there.
+    pub(super) fn installer_drive_gone(&mut self, drive: InstallerDrive) -> Vec<Effect> {
+        let notice = || match drive {
+            InstallerDrive::From(_) => NoticeKind::DriveRemoved,
+            InstallerDrive::To(_) => NoticeKind::DriveRemovedInGame,
+        };
+        if let Some(id) = self.transfers.installer_drive_gone(drive) {
+            self.transfer_runs.remove(&id);
+            self.tell_of_transfer(id, notice());
+        }
+        let is_open = self.session.as_ref().is_some_and(|session| {
+            session.stopping.is_none()
+                && matches!(session.program, Program::Installer(id)
+                    if self.transfers.get(id).is_some_and(|entry| entry.installer_uses(drive)))
+        });
+        if !is_open {
+            return Vec::new();
+        }
+        let mut effects = self.bring_home();
+        effects.extend(self.game_failed(notice()));
+        effects
+    }
+
     pub(super) fn keep_transfers(&mut self, kept: Vec<Transfer>) -> Vec<Effect> {
         for transfer in &kept {
             self.version_asked(transfer);
@@ -560,7 +832,7 @@ impl Shell {
                     used.all(|place| connected.contains(&place))
                 }
                 Need::Drive => found.iter().any(|found| found.has_origin_of(transfer)),
-                Need::OtherFiles => false,
+                Need::OtherFiles | Need::Answer => false,
             })
         })
     }
@@ -628,36 +900,26 @@ impl Shell {
                 .map(Effect::Transfer)
                 .collect();
         }
-        let hold = |shell: &Self| {
-            shell
-                .transfers
-                .get(id)
-                .and_then(|entry| entry.transfer.hold)
-        };
-        let told = self
-            .transfers
-            .get(id)
-            .map(|entry| (entry.transfer.title.clone(), entry.leaves.is_some()));
-        let held = hold(self);
+        let before = self.transfers.get(id).map(|entry| {
+            let title = entry.transfer.title.clone();
+            (title, entry.phase.runs(), entry.leaves.is_some())
+        });
         let now_ms = self.now_ms;
         let mut effects = self.change_transfers(|transfers| transfers.event(id, event, now_ms));
-        let notice = told.and_then(|(title, moves)| match hold(self) {
-            _ if event == Event::Done && moves => Some(NoticeKind::GameMoved(title)),
-            _ if event == Event::Done => Some(NoticeKind::TransferAdded(title)),
+        let hold = (self.transfers.get(id)).and_then(|entry| entry.transfer.hold);
+        let notice = before.and_then(|(title, ran, moves)| match (event, hold) {
+            (Event::Done, _) if moves => Some(NoticeKind::GameMoved(title)),
+            (Event::Done, _) => Some(NoticeKind::TransferAdded(title)),
+            (Event::Step(_) | Event::Stopped(Stopped::Closed), _) => None,
             // It came too late.
-            hold if hold == held => None,
-            Some(Hold::Needs(_)) => Some(NoticeKind::TransferNeedsPlayer(title)),
-            Some(Hold::Failed(_)) if moves => Some(NoticeKind::MoveFailed(title)),
-            Some(Hold::Failed(_)) => Some(NoticeKind::TransferFailed(title)),
-            Some(Hold::Paused) | None => None,
+            _ if !ran => None,
+            (_, Some(Hold::Needs(_))) => Some(NoticeKind::TransferNeedsPlayer(title)),
+            (_, Some(Hold::Failed(_))) if moves => Some(NoticeKind::MoveFailed(title)),
+            (_, Some(Hold::Failed(_))) => Some(NoticeKind::TransferFailed(title)),
+            (_, Some(Hold::Paused) | None) => None,
         });
-        // The list does not tell that a game was moved.
-        let listed = self.transfers_open() && !matches!(notice, Some(NoticeKind::GameMoved(_)));
-        // None while the list tells it.
-        if let Some(notice) = notice
-            && !(self.add_open() && listed)
-        {
-            self.notify(notice, Subject::Transfer(id));
+        if let Some(notice) = notice {
+            self.tell_of_transfer(id, notice);
         }
         if event == Event::Done {
             self.app_updates.changed();
@@ -723,7 +985,7 @@ impl Shell {
         self.follow_list(&before);
         for order in &orders {
             match *order {
-                Order::Start(id) => {
+                Order::Start(id) | Order::Open(id) => {
                     let resumed = self
                         .transfers
                         .get(id)
@@ -777,23 +1039,59 @@ impl Shell {
             .find(|entry| now.contains(entry))
             .or(now.first())
             .copied();
-        let entry = focus.and_then(|focus| self.listed_transfer(focus));
-        let actions = entry.map_or_else(Vec::new, |entry| self.transfer_actions(entry));
-        let options = list
-            .options
-            .filter(|_| focus == list.focus)
-            .and_then(|option| {
-                let kept = actions.iter().find(|&&action| action == option);
-                kept.or(actions.first()).copied()
-            });
-        if options.is_none() {
+        if focus != list.focus {
             self.dismiss_transfer_dialog();
         }
         self.set_list(Some(List {
             focus,
-            options,
+            options: list.options.filter(|_| focus == list.focus),
             ..list
         }));
+        self.settle_transfer_options();
+    }
+
+    /// The options of a transfer lose what can no longer be done: focus goes to the first of
+    /// the others, and the dialog closes with what it asks about.
+    pub(super) fn settle_transfer_options(&mut self) {
+        let Some(list) = self.add.and_then(|add| add.list) else {
+            return;
+        };
+        let entry = list.focus.and_then(|focus| self.listed_transfer(focus));
+        let actions = entry.map_or_else(Vec::new, |entry| self.transfer_actions(entry));
+        let asked = match self.transfer_dialog().map(|dialog| dialog.confirm) {
+            Some(Confirm::RemoveTransfer) => Some(TransferAction::Remove),
+            Some(Confirm::OpenInstaller) => Some(TransferAction::Open),
+            _ => None,
+        };
+        if asked.is_some_and(|asked| !actions.contains(&asked)) {
+            self.dismiss_transfer_dialog();
+        }
+        let options = list.options.and_then(|option| {
+            let kept = actions.iter().find(|&&action| action == option);
+            kept.or(actions.first()).copied()
+        });
+        self.set_list(Some(List { options, ..list }));
+    }
+
+    /// The dialog of the page, under quick access or not.
+    fn transfer_dialog(&self) -> Option<Dialog> {
+        match self.screen {
+            Screen::Add { dialog }
+            | Screen::QuickAccess {
+                over: MenuOver::Add { dialog },
+                ..
+            } => dialog,
+            _ => None,
+        }
+    }
+
+    /// The transfer that the dialog of the page is about.
+    pub fn transfer_asked_about(&self) -> Option<TransferId> {
+        self.transfer_dialog()?;
+        match self.listed_focus()? {
+            Listed::Transfer(id) => Some(id),
+            Listed::Import | Listed::Finished(_) => None,
+        }
     }
 
     /// Closes the dialog of the page, under quick access or not.
@@ -834,11 +1132,13 @@ impl Add {
 impl Group {
     fn of(entry: &Entry) -> Self {
         match (entry.transfer.hold, entry.phase) {
+            // What held an installer back stays until its game is on the console.
+            (_, Phase::Open | Phase::Installing) => Self::Current,
             (Some(Hold::Needs(_) | Hold::Failed(_)), _) => Self::NeedsPlayer,
             (Some(Hold::Paused), _) | (None, Phase::Waiting | Phase::WaitingForOrigin) => {
                 Self::Next
             }
-            (None, Phase::Copying | Phase::Installing) => Self::Current,
+            (None, Phase::Copying) => Self::Current,
         }
     }
 }

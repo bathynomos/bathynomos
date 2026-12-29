@@ -19,3 +19,11 @@ install = [
     "--staging-dir", "{staging_dir}",
     "{installer}",
 ]
+update = [
+    "/usr/bin/bathynomos-pc", "install",
+    "--proton", "/usr/lib/bathynomos/proton",
+    "--kind", "{installer_kind}",
+    "--staging-dir", "{staging_dir}",
+    "--content-dir", "{content_dir}",
+    "{installer}",
+]

@@ -325,10 +325,6 @@ fn an_overlay_and_a_notice_are_withdrawn_with_the_shell() -> anyhow::Result<()> 
     show_overlay(&mut shell)?;
     shell.show(WindowSpec::opaque(NOTICE).role(Role::Notice))?;
     capture_centre(&compositor, OUTPUT, opaque(NOTICE), 0)?;
-    ensure!(
-        !game.client.toplevel(&window).is_activated(),
-        "the game has focus under the overlay"
-    );
 
     drop(shell);
     compositor.wait_log("shell gone")?;

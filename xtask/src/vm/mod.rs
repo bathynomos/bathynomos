@@ -768,8 +768,10 @@ fn run_once(
             .map(|payload| payload.join(guest::CATALOGUE_SERVER)),
         _ => None,
     };
+    // The download that the scenario pauses, and cuts with a restart.
+    let in_parts = (args.scenario == Scenario::Catalogue).then_some(guest::CATALOGUE_DOWNLOAD_NAME);
     let release = published
-        .map(|files| Release::publish(&files, &results.release_identity()))
+        .map(|files| Release::publish(&files, &results.release_identity(), in_parts))
         .transpose()?;
     let mut credentials = guest::credentials(args.scenario, machine, journal.port());
     if let Some(release) = &release {

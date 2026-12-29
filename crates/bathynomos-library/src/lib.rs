@@ -14,6 +14,7 @@
 //!
 //! The API is blocking: the shell calls it from worker threads.
 
+mod additions;
 mod bathynomos_apps;
 mod caches;
 mod catalog;
@@ -37,7 +38,9 @@ mod interrupt;
 mod kept;
 mod library;
 mod limits;
+mod matching;
 mod moves;
+mod overlay;
 mod package;
 mod parts;
 mod pe;
@@ -49,13 +52,16 @@ mod programs;
 mod recipe;
 mod saves;
 mod scan;
+mod store_notes;
 mod title;
 mod transfers;
 mod tree;
 mod unpack;
+mod updates;
 mod whole;
 mod windows;
 
+pub use additions::{Addition, Additions, PreviousVersion, Unchanged};
 pub use bathynomos_apps::{BathynomosApps, ListError, LookError, Standing};
 pub use catalogues::{
     Answer, Catalogue, CatalogueAddress, CatalogueError, Catalogues, SOURCE_EXTENSION,
@@ -92,3 +98,4 @@ pub use transfers::{
     Carrier, Hold, Need, Transfer, TransferFailure, TransferId, TransferProgress, TransferRequest,
 };
 pub use unpack::{UnpackFailed, Unpacker};
+pub use updates::arrange;

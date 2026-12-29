@@ -78,7 +78,7 @@ impl EarlierSavesView {
         let saves = options.map_or(&[][..], |options| shell.earlier_saves(options.game));
         let focused = options.and_then(|options| match options.page? {
             GamePage::EarlierSaves(number) => Some(number),
-            GamePage::Buttons(_) => None,
+            _ => None,
         });
         let position = |number| saves.iter().position(|save| save.number == number);
         Self {

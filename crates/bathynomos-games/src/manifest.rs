@@ -45,21 +45,33 @@ pub(crate) enum Arg {
     Joined(Vec<Arg>),
 }
 
-/// One argument of the command line that installs a game.
+/// One argument of the command line that installs or updates a game.
 #[derive(Clone, PartialEq, Eq, Debug)]
 enum InstallArg {
     Literal(String),
     Installer,
     InstallerKind,
     StagingDir,
+    /// Of the game that is updated.
+    ContentDir,
 }
 
 impl InstallArg {
     fn parse(arg: String) -> Result<Self, ManifestError> {
+        match Self::parse_update(arg)? {
+            Self::ContentDir => Err(ManifestError::UnknownPlaceholder(
+                "{content_dir}".to_owned(),
+            )),
+            arg => Ok(arg),
+        }
+    }
+
+    fn parse_update(arg: String) -> Result<Self, ManifestError> {
         Ok(match arg.as_str() {
             "{installer}" => Self::Installer,
             "{installer_kind}" => Self::InstallerKind,
             "{staging_dir}" => Self::StagingDir,
+            "{content_dir}" => Self::ContentDir,
             _ if is_placeholder(&arg) => return Err(ManifestError::UnknownPlaceholder(arg)),
             _ => Self::Literal(arg),
         })
@@ -297,6 +309,7 @@ pub(crate) struct Manifest {
     #[serde(default)]
     pub arguments: HashMap<String, Vec<String>>,
     pub install: Option<Vec<String>>,
+    pub update: Option<Vec<String>>,
     pub prepare: Option<Vec<String>>,
     #[serde(default)]
     pub control: Control,
@@ -345,6 +358,8 @@ pub struct Engine {
     system_args: HashMap<SystemId, Vec<Arg>>,
     /// The program that installs games, by its absolute path, and its arguments.
     install: Option<(String, Vec<InstallArg>)>,
+    /// The program that runs an installer over a game, in the same way.
+    update: Option<(String, Vec<InstallArg>)>,
     /// The program that prepares the player's files, in the same way.
     prepare: Option<(String, Vec<PrepareArg>)>,
 }
@@ -413,6 +428,10 @@ impl Engine {
             .install
             .map(|install| command_line(install, InstallArg::parse))
             .transpose()?;
+        let update = manifest
+            .update
+            .map(|update| command_line(update, InstallArg::parse_update))
+            .transpose()?;
         let prepare = manifest
             .prepare
             .map(|prepare| command_line(prepare, PrepareArg::parse))
@@ -429,6 +448,7 @@ impl Engine {
             args,
             system_args,
             install,
+            update,
             prepare,
         })
     }
@@ -494,6 +514,11 @@ impl Engine {
         self.install.is_some()
     }
 
+    /// Whether the engine runs installers over a game.
+    pub fn updates(&self) -> bool {
+        self.update.is_some()
+    }
+
     /// Whether the engine prepares the player's files.
     pub fn prepares(&self) -> bool {
         self.prepare.is_some()
@@ -504,20 +529,26 @@ impl Engine {
         &self.program
     }
 
-    /// The program that installs games and its command line for `installer`, program first,
-    /// placeholders replaced; `None` if the engine installs none.
+    /// The program that installs games, or that updates the one in `content_dir`, and its
+    /// command line for `installer`, program first, placeholders replaced; `None` if the engine
+    /// does not.
     pub(crate) fn install_command(
         &self,
         kind: InstallerKind,
         installer: &str,
         staging_dir: &str,
+        content_dir: Option<&str>,
     ) -> Option<(&str, Vec<String>)> {
-        let (program, args) = self.install.as_ref()?;
+        let (program, args) = match content_dir {
+            None => self.install.as_ref()?,
+            Some(_) => self.update.as_ref()?,
+        };
         let args = args.iter().map(|arg| match arg {
             InstallArg::Literal(arg) => arg.clone(),
             InstallArg::Installer => installer.to_owned(),
             InstallArg::InstallerKind => kind.as_str().to_owned(),
             InstallArg::StagingDir => staging_dir.to_owned(),
+            InstallArg::ContentDir => content_dir.unwrap_or_default().to_owned(),
         });
         Some((
             program,
@@ -947,6 +978,7 @@ exec = [
             InstallerKind::InnoSetup,
             "/installer/setup.exe",
             "/incoming/a",
+            None,
         );
         let line = [
             "/usr/bin/bathynomos-pc",
@@ -961,6 +993,29 @@ exec = [
         ];
         assert_eq!(
             install,
+            Some(("/usr/bin/bathynomos-pc", line.map(str::to_owned).to_vec()))
+        );
+        let update = engine.install_command(
+            InstallerKind::Nsis,
+            "/installer/patch.exe",
+            "/incoming/a",
+            Some("/games/a/setup"),
+        );
+        let line = [
+            "/usr/bin/bathynomos-pc",
+            "install",
+            "--proton",
+            "/usr/lib/bathynomos/proton",
+            "--kind",
+            "nsis",
+            "--staging-dir",
+            "/incoming/a",
+            "--content-dir",
+            "/games/a/setup",
+            "/installer/patch.exe",
+        ];
+        assert_eq!(
+            update,
             Some(("/usr/bin/bathynomos-pc", line.map(str::to_owned).to_vec()))
         );
         Ok(())
@@ -1231,8 +1286,11 @@ gba = ["--option", "b=2"]
     #[test]
     fn installs_only_with_a_command_of_its_own_placeholders() -> TestResult {
         let engine = Engine::parse("e", EXAMPLE)?;
-        assert!(!engine.installs());
-        assert_eq!(engine.install_command(InstallerKind::Msi, "/i", "/s"), None);
+        assert!(!engine.installs() && !engine.updates());
+        for content_dir in [None, Some("/g")] {
+            let command = engine.install_command(InstallerKind::Msi, "/i", "/s", content_dir);
+            assert_eq!(command, None);
+        }
         let manifest = "systems = [\"pc\"]\nexec = [\"/bin/e\"]\ninstall = ";
         for (install, error) in [
             ("[]", ManifestError::EmptyExec),
@@ -1240,6 +1298,10 @@ gba = ["--option", "b=2"]
             (
                 "[\"/bin/e\", \"{content}\"]",
                 ManifestError::UnknownPlaceholder("{content}".to_owned()),
+            ),
+            (
+                "[\"/bin/e\", \"{content_dir}\"]",
+                ManifestError::UnknownPlaceholder("{content_dir}".to_owned()),
             ),
         ] {
             assert_eq!(

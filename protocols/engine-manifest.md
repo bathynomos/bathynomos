@@ -40,6 +40,7 @@ tables in one another; the shell refuses any other.
 | `exec` | array of strings | Command line. An argument that is exactly a placeholder is replaced; any other argument is passed unchanged. |
 | `arguments` | table of arrays | Optional. What follows `exec` for the games of one system, by system id; the placeholders are the same. A system the engine does not list is an error. |
 | `install` | array of strings | Optional. Command line of the program that runs the installer of a game; see [Installing a game](#installing-a-game). |
+| `update` | array of strings | Optional. Command line of the program that runs an installer over a game; see [Updating a game](#updating-a-game). |
 | `requires` | table | Optional. What the engine cannot do without; see [Requirements](#requirements). |
 | `saves` | table of tables | How each system keeps its saves; see [Saves](#saves). |
 | `buttons` | table of tables | Where each system's buttons are; see [Buttons](#buttons). |
@@ -502,27 +503,77 @@ install = [
 |---|---|
 | `{installer}` | Absolute path of the installer, in a directory that holds the files it needs and nothing else. |
 | `{installer_kind}` | The tool that made it: `nsis`, `inno` or `msi`. |
-| `{staging_dir}` | Absolute path of a directory in which the program creates `setup/`, with everything the installer writes. |
+| `{staging_dir}` | Absolute path of a directory in which the program creates `setup/`, with everything the installer writes, and `programs.toml`. |
 
 It runs in a unit of its own, `bathynomos-install-<uuid>.service`, of
 `Type=exec`, with the [sandbox](#sandbox) of a game but for the display, the
-sound, the controllers and the GPU, none of which it reaches. The files of the
-installer are the only ones of their directory that it sees, read-only, in
-`/run/bathynomos-installer`; the staging directory is read-write.
+sound, the controllers and the GPU, none of which it reaches. It then runs the
+installer unattended. With `WAYLAND_DISPLAY`, it shows it to the player instead,
+who answers it ([ADR 0056](../docs/adr/0056-a-pointer-moved-by-the-controller.md)):
+the unit has the socket of a [security context](#starting-a-game) of sandbox
+engine `org.bathynomos.pointer`, is frozen when the player goes home, and says
+nothing of how far it is. The files of the installer are the only ones of their
+directory that it sees, read-only, in `/run/bathynomos-installer`; the staging
+directory is read-write.
 
 - It says how far it is with `STATUS=<thousandths>`, through `NOTIFY_SOCKET`.
 - It exits with status 0 once the game is installed and what it wrote is
-  durable, 2 if the installer cannot be read, 3 if the installer failed or
-  waits for an answer. Any other status, or a signal, is a crash. Unless the
-  status is 0, the staging directory is deleted.
-- It is ended with SIGKILL, when the player stops the import or the drive goes,
-  and by a shell that starts, for the installations of the one before.
+  durable, 2 if the installer cannot be read, 3 if the installer failed, 5 if
+  it waits for an answer that nobody can give. Any other status, or a signal,
+  is a crash. Unless the status is 0, the staging directory is deleted.
+- It is ended with SIGKILL, when the player stops or closes it or the drive
+  goes, and by a shell that starts, for the installations of the one before.
 - A game that runs meanwhile comes first: the unit is in the games' slice with
   `CPUWeight=idle`, in the idle I/O class, and the first the kernel ends when
   the memory is full.
 
 The library then keeps `setup/` in the directory of the game, whose
 `{content_dir}` it is.
+
+`programs.toml` says which programs installers registered for Windows' list of
+programs. `folder` is below `setup/`, or below the environment when no
+installer of the game wrote there; `version` and `folder` are missing when they
+are not known.
+
+```toml
+[[programs]]
+name = "Quest"
+version = "1.2"
+folder = "drive_c/Program Files (x86)/Quest"
+```
+
+### Updating a game
+
+An engine whose manifest has `update` runs the installers that change a game
+which others installed
+([ADR 0055](../docs/adr/0055-updates-and-add-ons-of-imported-games.md)):
+
+```toml
+update = [
+    "/usr/bin/bathynomos-pc", "install",
+    "--proton", "/usr/lib/bathynomos/proton",
+    "--kind", "{installer_kind}",
+    "--staging-dir", "{staging_dir}",
+    "--content-dir", "{content_dir}",
+    "{installer}",
+]
+```
+
+It has the placeholders of `install`, and `{content_dir}`, the `setup/` of the
+game. All the rest is as for `install`, but for what the unit sees and what it
+leaves:
+
+- The unit sees `{content_dir}`, read-only, and the installer finds the game
+  where the game runs.
+- `setup/` in the staging directory is a layer of overlayfs over
+  `{content_dir}`, with the marks of its `userxattr` option: what the installer
+  wrote, and what hides the files that it deleted. The library puts the two
+  together.
+- It holds `registry.toml`, the changes that every installer of the game made
+  to the registry. The engine reads it when the game starts, and brings the
+  registry of a player who has one already to that of the game. In
+  `{save_dir}`, it keeps a `registry.toml` of its own, the list that the
+  player's registry was last settled with.
 
 What a recipe downloads is unpacked in such a unit too, without an engine: it
 sees the archive and an empty directory, and may create no socket but
@@ -572,9 +623,11 @@ Any other status, or a signal, is a crash.
 The shell drives game units through the `bathynomos-games` library.
 
 1. The shell creates a Wayland security context (`wp_security_context_v1`)
-   with sandbox engine `org.bathynomos`, or `org.bathynomos.app` for an app
-   ([recipe](recipe.md)), app id the engine id, and instance id
-   the unit name, listening on `$XDG_RUNTIME_DIR/bathynomos-games/<unit name>.wayland`.
+   with sandbox engine `org.bathynomos`, `org.bathynomos.app` for an app
+   ([recipe](recipe.md)) or `org.bathynomos.pointer` for a program with a pointer
+   ([ADR 0056](../docs/adr/0056-a-pointer-moved-by-the-controller.md)), app id
+   the engine id, and instance id the unit name, listening on
+   `$XDG_RUNTIME_DIR/bathynomos-games/<unit name>.wayland`.
    It keeps the context's `close_fd` open until the unit has ended, or until
    it stops tracking the game, then deletes the socket.
 2. It calls `Manager.Subscribe`, then starts a transient user unit with

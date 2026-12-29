@@ -130,7 +130,7 @@ A hold of HOME, once it has lasted 500 ms, opens quick access on every screen bu
    | Swap screens, icon `swap`, to build | A makes the two screens of the game trade places, and the menu stays open ([multi-screen.md](multi-screen.md#swap-screens)) | A two-screen game is in front |
    | Keyboard, icon `keyboard` | Opens the [keyboard over the program](keyboard.md#over-a-program) | A PC game, or a game or an app from a recipe, is in front, and its keyboard is not open |
    | Change disc, icon `disc` | Opens the list of the game's discs ([Change disc](#change-disc)) | The game in front comes on several discs |
-   | Close game, icon `x` | Opens the close dialog of [Close a game](#close-a-game) | A game is open |
+   | Close game, icon `x` | Opens the close dialog of [Close a game](#close-a-game) | A game is open. "Stop installing" in its place while a [game that asks questions](content.md#a-game-that-asks-questions) installs |
    | Downloads, icon `download-simple` | Its value is the share that is done of all that comes; A goes home and opens [Downloads](content.md#downloads) | Something is in the [downloads](content.md#downloads) that has not ended: it comes, waits, or needs the player; not during a launch, the first boot or the installation |
    | Sleep, icon `moon` | Requests sleep ([lifecycle.md](lifecycle.md#sleep-and-wake)) | Where the device can sleep, and not while a write is in progress |
    | Power, icon `power` | Opens the power menu, a T6 Dialog ([lifecycle.md](lifecycle.md#power-menu)) | Not while a write is in progress ([System events](navigation.md#system-events)) |

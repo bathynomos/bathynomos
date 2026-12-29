@@ -109,14 +109,16 @@ pub fn wifi(networks: Vec<Network>) -> Wifi {
     }
 }
 
-/// Every engine manifest of `cores/`, and the one of native programs.
+/// Every engine manifest of `cores/`, and those of native programs and Windows games.
 fn engines() -> Result<Engines, Box<dyn Error>> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let dir = tempfile::tempdir()?;
-    fs::copy(
-        root.join("image/native/engine.toml"),
-        dir.path().join("native.toml"),
-    )?;
+    for engine in ["native", "proton"] {
+        fs::copy(
+            root.join("image").join(engine).join("engine.toml"),
+            dir.path().join(engine).with_extension("toml"),
+        )?;
+    }
     for entry in fs::read_dir(root.join("cores"))? {
         let core = entry?;
         let manifest = core.path().join("engine.toml");
@@ -273,6 +275,14 @@ fn app(index: usize) -> Result<Game, Box<dyn Error>> {
     })
 }
 
+/// The same as [`game`], a folder of a Windows game.
+pub fn windows_game(index: usize) -> Result<Game, Box<dyn Error>> {
+    Ok(Game {
+        system: SystemId::Pc,
+        ..game(index)?
+    })
+}
+
 /// What the console holds: apps, then games.
 fn titles(games: usize, apps: usize) -> Result<Vec<Game>, Box<dyn Error>> {
     let apps_first = (0..apps).map(app).chain((apps..apps + games).map(game));
@@ -331,6 +341,45 @@ pub fn found(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
         place: Place::Drive(DriveId(1)),
         scan,
         contents: read()?,
+    }))
+}
+
+/// What the scan of a drive finds that holds the folders of Windows games with long
+/// names, those after the first for the first game of the console.
+pub fn folders(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let library = bathynomos_library::Library::open(
+        &dir.path().join("library"),
+        &dir.path().join("catalog"),
+        Path::new(bathynomos_library::DISC_READER),
+    )?;
+    // The least of a program with windows.
+    let mut program = vec![0; 0x100];
+    program[..2].copy_from_slice(b"MZ");
+    program[0x3c] = 0x40;
+    program[0x40..0x46].copy_from_slice(b"PE\0\0\x64\x86");
+    program[0x40 + 92] = 2;
+    let drive = dir.path().join("drive");
+    for name in [OTHER_GAME, GAME] {
+        let folder = drive.join(name);
+        fs::create_dir_all(&folder)?;
+        fs::write(folder.join("game.exe"), &program)?;
+        fs::write(folder.join("data"), name)?;
+    }
+    let contents = library.scan(
+        &[drive],
+        &GameTypes::known(&[SystemId::Pc]),
+        &Interrupt::new(),
+        |_| {},
+    )?;
+    let mut contents = contents.ok_or("the scan was interrupted")?;
+    for find in contents.games.iter_mut().skip(1) {
+        find.send_to(Some(windows_game(0)?.id));
+    }
+    Ok(Arc::new(Found {
+        place: Place::Drive(DriveId(1)),
+        scan,
+        contents,
     }))
 }
 
@@ -513,6 +562,16 @@ impl Console {
             play: play(0),
         });
         Ok(())
+    }
+
+    /// The same as [`Console::with_profiles`], its games for Windows.
+    pub fn for_windows(
+        games: usize,
+        profiles: usize,
+        scale: UiScale,
+    ) -> Result<Self, Box<dyn Error>> {
+        let games = (0..games).map(windows_game).collect::<Result<_, _>>()?;
+        Self::started(games, profiles, scale, None, |_| {})
     }
 
     /// The same as [`Console::new`], its state `prepare`d.
@@ -744,15 +803,22 @@ impl Console {
         self.presses(&vec![Action::Right; options]);
     }
 
+    /// Goes to Power, the last entry of quick access.
+    pub fn focus_power(&mut self) {
+        self.presses(&[Action::Down; MENU_ENTRIES]);
+        if is_narrow() {
+            self.presses(&[Action::Right; MENU_ENTRIES]);
+        }
+    }
+
     /// Goes to the entry of quick access that closes the game, above Sleep and Power.
     pub fn focus_close(&mut self) {
-        let (on, back) = if is_narrow() {
-            (Action::Right, Action::Left)
+        self.focus_power();
+        let back = if is_narrow() {
+            Action::Left
         } else {
-            (Action::Down, Action::Up)
+            Action::Up
         };
-        self.presses(&[Action::Down; MENU_ENTRIES]);
-        self.presses(&[on; MENU_ENTRIES]);
         self.presses(&[back; 2]);
     }
 
@@ -761,6 +827,7 @@ impl Console {
         self.open_section(3);
         self.input(Input::Storage(storage::Report::Measured(Some(Usage {
             saves,
+            previous: HashMap::new(),
             free,
             total: 512_000_000_000,
         }))));

@@ -8,6 +8,8 @@ mod compositor;
 mod harness;
 
 use std::fs;
+use std::os::unix::fs::{FileTypeExt as _, MetadataExt as _};
+use std::path::Path;
 use std::process::Command;
 
 use bathynomos_test_save::kept;
@@ -314,6 +316,13 @@ fn a_pause_answers_and_the_game_goes_on_after_it() -> TestResult {
     Ok(())
 }
 
+/// What the installer of Quest adds to the player's registry.
+const QUEST_KEY: &str = r#"
+[Software\\Quest]
+"Language"="fr"
+"Version"="1.0"
+"#;
+
 /// Installs a game whose program is the shell script `game`.
 fn install_quest(console: &mut Console, game: &str) -> anyhow::Result<()> {
     let installer = format!(
@@ -321,7 +330,7 @@ fn install_quest(console: &mut Console, game: &str) -> anyhow::Result<()> {
         mkdir -p "$prefix/drive_c/Games/Quest"
         printf 'MZ=\n%s' '{game}' > "$prefix/drive_c/Games/Quest/quest.exe"
         echo installed > "$prefix/drive_c/windows/runtime.dll"
-        echo registry > "$prefix/user.reg"
+        printf %s '{QUEST_KEY}' >> "$prefix/user.reg"
         "#
     );
     assert_eq!(console.install("inno", &installer)?, Some(0));
@@ -333,10 +342,7 @@ fn what_an_installer_writes_is_one_layer_and_nothing_else() -> TestResult {
     let mut console = Console::new()?;
     install_quest(&mut console, "")?;
     let staging = console.path("staging");
-    assert_eq!(
-        fs::read_to_string(staging.join("setup/user.reg"))?,
-        "registry\n"
-    );
+    assert!(fs::read_to_string(staging.join("setup/user.reg"))?.ends_with(QUEST_KEY));
     assert!(
         staging
             .join("setup/drive_c/Games/Quest/quest.exe")
@@ -344,11 +350,12 @@ fn what_an_installer_writes_is_one_layer_and_nothing_else() -> TestResult {
     );
     // What Proton put in the environment stays there.
     assert!(!staging.join("setup/system.reg").exists());
-    assert_eq!(fs::read_dir(&staging)?.count(), 1);
+    assert_eq!(names_in(&staging)?, ["programs.toml", "setup"]);
     assert_eq!(fs::read_dir(console.path("cache/running"))?.count(), 0);
     let environments = fs::read_dir(console.path("cache/environments"))?;
     for environment in environments {
-        assert!(!environment?.path().join("pfx/user.reg").exists());
+        let registry = fs::read_to_string(environment?.path().join("pfx/user.reg"))?;
+        assert!(!registry.contains("Quest"));
     }
     Ok(())
 }
@@ -380,6 +387,29 @@ wineserver -w
 }
 
 #[test]
+fn an_installer_with_a_display_is_left_to_the_player() -> TestResult {
+    let mut console = Console::new()?;
+    assert_eq!(console.install_on(Some("wayland-7"), "inno", "")?, Some(0));
+    let installer = console.path("drive/setup quest.exe");
+    let installer = installer.to_str().unwrap_or_default().replace('/', r"\");
+    assert_eq!(
+        console.log(),
+        format!(
+            r"prepared
+wineserver -w
+reg query HKCU
+wineserver -k
+wineserver -w
+on wayland-7: Z:{installer} /NORESTART /SP-
+wineserver -k
+wineserver -w
+"
+        )
+    );
+    Ok(())
+}
+
+#[test]
 fn an_installer_that_fails_is_told_from_one_that_asks_for_a_restart() -> TestResult {
     // 3010, as Linux gives it.
     let restart = "exit 194";
@@ -395,7 +425,7 @@ fn an_installed_game_runs_where_its_installer_put_it() -> TestResult {
     let mut console = Console::new()?;
     install_quest(
         &mut console,
-        r#"cat "$prefix/user.reg" ../../windows/runtime.dll ../../windows/library.dll > seen; echo changed > "$prefix/user.reg""#,
+        r#"grep 1.0 "$prefix/user.reg" > seen; cat ../../windows/runtime.dll ../../windows/library.dll >> seen; echo changed > "$prefix/user.reg""#,
     )?;
     let program = "drive_c/Games/Quest/quest.exe";
     assert_eq!(console.start_installed(program, "ann")?.status()?, 0);
@@ -403,22 +433,189 @@ fn an_installed_game_runs_where_its_installer_put_it() -> TestResult {
     let environment = console.path("saves/ann/environment");
     assert_eq!(
         fs::read_to_string(environment.join("drive_c/Games/Quest/seen"))?,
-        "registry\ninstalled\nlibrary\n"
+        "\"Version\"=\"1.0\"\ninstalled\nlibrary\n"
     );
     assert_eq!(
         fs::read_to_string(environment.join("user.reg"))?,
         "changed\n"
     );
+    assert!(fs::read_to_string(console.path("staging/setup/user.reg"))?.ends_with(QUEST_KEY));
     assert_eq!(
-        fs::read_to_string(console.path("staging/setup/user.reg"))?,
-        "registry\n"
+        names_in(&console.path("saves/ann"))?,
+        ["environment", "registry.toml"]
     );
-    assert_eq!(fs::read_dir(console.path("saves/ann"))?.count(), 1);
 
     // Another player starts from what the installer wrote.
     assert_eq!(console.start_installed(program, "bob")?.status()?, 0);
     let seen = console.path("saves/bob/environment/drive_c/Games/Quest/seen");
-    assert!(fs::read_to_string(seen)?.starts_with("registry\n"));
+    assert!(fs::read_to_string(seen)?.starts_with("\"Version\""));
+    Ok(())
+}
+
+#[test]
+fn an_installed_game_starts_by_its_shortcut() -> TestResult {
+    let mut console = Console::new()?;
+    install_quest(&mut console, "")?;
+    let shortcut = "drive_c/Quest.lnk";
+    let mut bytes = b"\x4c\0\0\0\x01\x14\x02\0\0\0\0\0\xc0\0\0\0\0\0\0\x46".to_vec();
+    bytes.extend_from_slice(b"\necho started > seen\n");
+    fs::write(console.path("staging/setup").join(shortcut), &bytes)?;
+    assert_eq!(console.start_installed(shortcut, "ann")?.status()?, 0);
+    let seen = console.path("saves/ann/environment/drive_c/seen");
+    assert_eq!(fs::read_to_string(seen)?, "started\n");
+
+    bytes[4] = 0;
+    fs::write(console.path("staging/setup").join(shortcut), &bytes)?;
+    assert_eq!(console.start_installed(shortcut, "ann")?.status()?, 2);
+    Ok(())
+}
+
+/// The names of what is in a directory, sorted.
+fn names_in(directory: &Path) -> std::io::Result<Vec<String>> {
+    let mut names = fs::read_dir(directory)?
+        .map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned()))
+        .collect::<std::io::Result<Vec<_>>>()?;
+    names.sort();
+    Ok(names)
+}
+
+/// An installer that takes Quest to version 2.0.
+const PATCH: &str = r#"
+    cd "$prefix/drive_c/Games/Quest"
+    grep -q '"Version"="1.0"' "$prefix/user.reg" || exit 1
+    echo two > data
+    rm old
+    sed -i 's/"Version"="1.0"/"Version"="2.0"/' "$prefix/user.reg"
+    printf '\n[Software\\\\Quest\\\\Extra]\n"On"=dword:00000001\n' >> "$prefix/user.reg"
+    {
+        printf '\n[Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Uninstall\\\\Quest]\n'
+        printf '"DisplayName"="Quest"\n"DisplayVersion"="2.0"\n'
+        printf '"InstallLocation"="c:\\\\games\\\\quest\\\\"\n'
+    } >> "$prefix/system.reg"
+"#;
+
+/// Installs Quest with two data files, in `setup`.
+fn install_quest_to_patch(console: &mut Console) -> TestResult {
+    install_quest(
+        console,
+        r#"cat "$prefix/user.reg" > "$prefix/drive_c/users/seen""#,
+    )?;
+    let quest = console.path("staging/setup/drive_c/Games/Quest");
+    fs::write(quest.join("data"), "one\n")?;
+    fs::write(quest.join("old"), "")?;
+    fs::rename(console.path("staging/setup"), console.path("setup"))?;
+    Ok(fs::remove_dir_all(console.path("staging"))?)
+}
+
+#[test]
+fn a_patch_finds_the_game_and_writes_only_what_it_changes() -> TestResult {
+    for display in [None, Some("wayland-7")] {
+        let mut console = Console::new()?;
+        install_quest_to_patch(&mut console)?;
+        assert_eq!(console.update(display, PATCH)?, Some(0));
+
+        let quest = console.path("staging/setup/drive_c/Games/Quest");
+        assert_eq!(names_in(&quest)?, ["data", "old"]);
+        assert_eq!(fs::read_to_string(quest.join("data"))?, "two\n");
+        // What hides the file that the patch deleted.
+        let old = fs::symlink_metadata(quest.join("old"))?;
+        assert!(old.file_type().is_char_device() && old.rdev() == 0);
+        assert_eq!(
+            fs::read_to_string(console.path("staging/programs.toml"))?,
+            r#"[[programs]]
+name = "Quest"
+version = "2.0"
+folder = "drive_c/Games/Quest"
+"#
+        );
+        // The game is as it was.
+        let game = console.path("setup");
+        assert_eq!(
+            fs::read_to_string(game.join("drive_c/Games/Quest/data"))?,
+            "one\n"
+        );
+        assert!(fs::read_to_string(game.join("user.reg"))?.ends_with(QUEST_KEY));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_patch_made_for_another_game_fails() -> TestResult {
+    let mut console = Console::new()?;
+    assert_eq!(console.install("nsis", "")?, Some(0));
+    fs::rename(console.path("staging/setup"), console.path("setup"))?;
+    assert_eq!(console.update(None, PATCH)?, Some(3));
+    Ok(())
+}
+
+#[test]
+fn a_player_s_registry_follows_the_game_forward_and_back() -> TestResult {
+    let mut console = Console::new()?;
+    install_quest_to_patch(&mut console)?;
+    let program = "drive_c/Games/Quest/quest.exe";
+    let user = console.path("saves/ann/environment/user.reg");
+    let user = || fs::read_to_string(&user);
+
+    // Wine writes the whole of it for a player, who chooses another language.
+    assert_eq!(console.start_of("setup", program, "ann")?.status()?, 0);
+    let own = fs::read_to_string(console.path("setup/user.reg"))?;
+    fs::write(
+        console.path("saves/ann/environment/user.reg"),
+        own.replace("\"fr\"", "\"en\""),
+    )?;
+
+    assert_eq!(console.update(None, PATCH)?, Some(0));
+    // The library puts the two layers together.
+    let quest = "drive_c/Games/Quest/quest.exe";
+    fs::copy(
+        console.path("setup").join(quest),
+        console.path("staging/setup").join(quest),
+    )?;
+    for player in ["ann", "bob"] {
+        let status = console
+            .start_of("staging/setup", program, player)?
+            .status()?;
+        assert_eq!(status, 0);
+        let seen = console.path(format!("saves/{player}/environment/drive_c/users/seen"));
+        let seen = fs::read_to_string(seen)?;
+        assert!(seen.contains(r#""Version"="2.0""#), "{player}: {seen}");
+        assert!(
+            seen.contains(r"[Software\\Quest\\Extra]"),
+            "{player}: {seen}"
+        );
+        let language = if player == "ann" { "en" } else { "fr" };
+        assert!(seen.contains(&format!("\"Language\"=\"{language}\"")));
+    }
+
+    // Back to the version before.
+    assert_eq!(console.start_of("setup", program, "ann")?.status()?, 0);
+    let back = user()?;
+    assert!(back.contains(r#""Version"="1.0""#), "{back}");
+    assert!(back.contains(r#""Language"="en""#), "{back}");
+    assert!(!back.contains("Extra"), "{back}");
+    assert_eq!(
+        names_in(&console.path("saves/ann"))?,
+        ["environment", "registry.toml"]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_registry_that_the_engine_does_not_know_keeps_the_game_from_starting() -> TestResult {
+    let mut console = Console::new()?;
+    install_quest_to_patch(&mut console)?;
+    assert_eq!(console.update(None, PATCH)?, Some(0));
+    fs::create_dir_all(console.path("saves/ann/environment"))?;
+    let user = console.path("saves/ann/environment/user.reg");
+    fs::write(&user, "WINE REGISTRY Version 3\n")?;
+    let quest = "drive_c/Games/Quest/quest.exe";
+    fs::copy(
+        console.path("setup").join(quest),
+        console.path("staging/setup").join(quest),
+    )?;
+    let status = console.start_of("staging/setup", quest, "ann")?.status()?;
+    assert_eq!(status, 1);
+    assert_eq!(fs::read_to_string(user)?, "WINE REGISTRY Version 3\n");
     Ok(())
 }
 

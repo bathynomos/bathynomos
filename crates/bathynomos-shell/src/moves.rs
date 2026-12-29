@@ -103,6 +103,7 @@ fn request(
         place: to,
         size: size.bytes,
         room: size.room,
+        hold: None,
     };
     library.add_transfer(&request, &[])
 }

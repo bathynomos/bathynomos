@@ -26,6 +26,7 @@ const SCHEMA: i64 = 7;
 /// `touch_apps` the apps that can be used by touch alone, and `slow_games` those that the
 /// console did not keep up with the last times they were played.
 ///
+/// `additions` has the digest of all that was ever added to a game, itself told by its id.
 /// `installed` is about the console's own storage. A game on a drive is in `drive_games`
 /// instead, and a version that knows no drive sees one that was removed.
 ///
@@ -75,6 +76,10 @@ CREATE TABLE IF NOT EXISTS programs (
 ) STRICT;
 CREATE TABLE IF NOT EXISTS touch_apps (
     game TEXT PRIMARY KEY REFERENCES games (id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS additions (
+    digest TEXT PRIMARY KEY,
+    game TEXT NOT NULL REFERENCES games (id)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS slow_games (
     game TEXT PRIMARY KEY REFERENCES games (id)
@@ -228,6 +233,10 @@ const TABLES: &[Table] = &[
     Table {
         name: "touch_apps",
         columns: "game",
+    },
+    Table {
+        name: "additions",
+        columns: "digest, game",
     },
     Table {
         name: "slow_games",
