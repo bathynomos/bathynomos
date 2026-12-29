@@ -707,11 +707,11 @@ fn join_the_home_of_the_service(driver: &mut Driver, is_first: bool) -> Result<(
         driver.look_for_a_device(0)?;
         driver.meet_the_device_found()?;
         driver.add_the_device_met(Some("digits"))?;
+        driver.say_who_plays("who-is-it")?;
+        Driver::reach("player-known")?;
         driver.look_for_a_device(1)?;
         Driver::reach("looking-for-another")?;
         driver.add_the_device_met(None)?;
-        driver.say_who_plays("who-is-it")?;
-        Driver::reach("player-known")?;
     } else {
         driver.wait_for_step("looking-for-another")?;
         driver.open_my_devices()?;
