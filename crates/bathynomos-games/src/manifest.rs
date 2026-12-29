@@ -515,7 +515,7 @@ impl Engine {
     }
 
     /// Whether the engine watches achievements.
-    pub(crate) fn watches_achievements(&self) -> bool {
+    pub fn watches_achievements(&self) -> bool {
         self.args.contains(&Arg::Achievements)
     }
 

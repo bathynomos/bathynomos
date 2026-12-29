@@ -84,6 +84,7 @@ fn main() -> anyhow::Result<()> {
         name: ProfileName::Default(1),
         avatar: avatars::DEFAULT.to_owned(),
         created: SystemTime::now(),
+        shows_achievements: false,
     };
     let mut shell = Shell::new(Settings::default());
     let language = Language::all()

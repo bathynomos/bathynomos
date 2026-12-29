@@ -14,6 +14,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use async_io::Timer;
 use async_lock::OnceCell;
+use bathynomos_achievements::watch::Session;
 use futures_util::future::{self, Either};
 use futures_util::stream::{self, BoxStream, SelectAll};
 use futures_util::{FutureExt, Stream, StreamExt};
@@ -27,8 +28,8 @@ use crate::manifest::{Control, Placeholders};
 use crate::security_context::{ProgramKind, SecurityContext, SecurityContextError};
 use crate::systemd::{ManagerProxy, ServiceProxy, UnitProxy};
 use crate::unit::{
-    ACHIEVEMENTS, ENV_CONTROL, ENV_ENGINE, ENV_GAME, ENV_PROFILE, INSTALLATION_PATTERN, NO_CONTROL,
-    PATTERN, RuntimePaths, UnitName, UnitPlan, is_apart,
+    ACHIEVEMENTS, ENV_ACHIEVEMENTS, ENV_CONTROL, ENV_ENGINE, ENV_GAME, ENV_PROFILE,
+    INSTALLATION_PATTERN, NO_CONTROL, PATTERN, RuntimePaths, UnitName, UnitPlan, is_apart,
 };
 use crate::unit_file::UnitFile;
 use crate::{
@@ -143,9 +144,9 @@ pub struct Launch<'a> {
     pub vulkan: Option<bool>,
     /// What a native program can be told besides.
     pub program: &'a ProgramSettings,
-    /// The file of the achievements to watch (`protocols/achievements.md`), if there are any.
-    /// An engine that watches none does without.
-    pub achievements: Option<&'a str>,
+    /// The file of the achievements to watch (`protocols/achievements.md`), if there are any,
+    /// and whose they are. An engine that watches none does without.
+    pub achievements: Option<(&'a str, &'a Session)>,
     /// Whether a program of a recipe has the console's network. An engine of the player says so
     /// itself.
     pub network: bool,
@@ -290,14 +291,15 @@ impl Games {
         let achievements_file = paths.achievements_file(&unit);
         let achievements = achievements
             .filter(|_| engine.watches_achievements())
-            .and_then(|text| {
+            .and_then(|(text, session)| {
                 UnitFile::write(achievements_file.clone().into(), text)
                     .inspect_err(|error| {
                         tracing::error!(%unit, "the game starts without achievements: {error}");
                     })
+                    .map(|file| (file, session))
                     .ok()
             });
-        let watched = achievements.is_some();
+        let (achievements, session) = achievements.unzip();
         let files_of_unit = UnitFiles {
             _security_context: security_context,
             _achievements: achievements,
@@ -318,7 +320,7 @@ impl Games {
                 gpu_power,
                 vulkan,
                 program,
-                achievements: watched.then_some(ACHIEVEMENTS),
+                achievements: session.map(|_| ACHIEVEMENTS),
             }),
             game,
             profile,
@@ -327,7 +329,7 @@ impl Games {
             player: engine.player(),
             files,
             save_dir,
-            achievements: watched.then_some(achievements_file.as_str()),
+            achievements: session.map(|session| (achievements_file.as_str(), session)),
             drives: app.is_some_and(|app| app.drives),
             network,
             paths,
@@ -346,6 +348,7 @@ impl Games {
                         profile,
                         engine: engine.id().to_owned(),
                         control: engine.control(),
+                        achievements: session.cloned(),
                     };
                     Game::attach(handle, identity, paths).await
                 }
@@ -688,6 +691,14 @@ fn remove_stale_files(dir: &Path, live: &HashSet<UnitName>) -> io::Result<()> {
     Ok(())
 }
 
+fn read_unlocked(property: &[(u32, u64)]) -> Vec<Unlocked> {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
+    Unlocked::from_property(property, now)
+}
+
 /// Where a unit came to rest.
 enum Settled {
     Active,
@@ -701,6 +712,7 @@ struct Identity {
     profile: ProfileId,
     engine: String,
     control: Control,
+    achievements: Option<Session>,
 }
 
 impl Identity {
@@ -817,6 +829,8 @@ impl UnitHandle {
                 profile,
                 engine: engine.to_owned(),
                 control: control_of(&environment),
+                achievements: value(ENV_ACHIEVEMENTS)
+                    .and_then(|session| serde_json::from_str(session).ok()),
             }),
             _ => Err(Error::ForeignUnit(self.name.clone())),
         }
@@ -1213,6 +1227,11 @@ impl Game {
         &self.0.identity.engine
     }
 
+    /// Whose achievements the game was started with, if it watches any.
+    pub fn achievements(&self) -> Option<&Session> {
+        self.0.identity.achievements.as_ref()
+    }
+
     /// Whether the engine reports itself paused, read within the cooperation budget; `None`
     /// if it did not answer.
     async fn engine_paused(&self) -> Option<bool> {
@@ -1404,13 +1423,19 @@ impl Game {
             Some(link) => link.watch.receive_unlocked_changed().await.left_stream(),
             None => stream::empty().right_stream(),
         };
-        changes.then(|change| async move {
-            let now = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs();
-            Ok(Unlocked::from_property(&change.get().await?, now))
-        })
+        changes.then(|change| async move { Ok(read_unlocked(&change.get().await?)) })
+    }
+
+    /// Those that the engine last reported, for what [`unlocked`](Self::unlocked) had yet to
+    /// tell when the game ended.
+    pub fn last_unlocked(&self) -> Vec<Unlocked> {
+        let last = self
+            .0
+            .link
+            .as_ref()
+            .and_then(|link| link.watch.cached_unlocked().ok().flatten());
+        last.map(|unlocked| read_unlocked(&unlocked))
+            .unwrap_or_default()
     }
 
     /// How far the player was at the last pause in the achievements that count something: as

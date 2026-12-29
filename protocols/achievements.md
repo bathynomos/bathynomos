@@ -29,6 +29,9 @@ does not show: the others are watched. It does not look at the addresses that a
 condition computes, inside a remembered value that has arithmetic, nor at the end of a
 value of several bytes: zeros are read there.
 
+The environment of the game's unit says whose achievements these are, for a shell
+that starts again. An engine has no use for it.
+
 The engine evaluates the conditions after each frame that it emulates, not
 while it is paused. It reports what happened in the properties `Unlocked` and
 `Progress` of [`org.bathynomos.Game1`](dbus/org.bathynomos.Game1.xml).

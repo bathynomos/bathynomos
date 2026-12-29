@@ -6,10 +6,11 @@ use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};
 
 use bathynomos_achievements::talk::{self, SignedIn, Unlock};
+use bathynomos_achievements::watch::Session;
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_library::{
-    AchievementCount, AchievementProgress, AchievementSession, AchievementState, Error, GameTypes,
-    Interrupt, Library, Place,
+    AchievementCount, AchievementProgress, AchievementState, Error, GameTypes, Interrupt, Library,
+    Place,
 };
 use rusqlite::Connection;
 use sha2::Digest as _;
@@ -68,9 +69,10 @@ impl Console {
         Ok(())
     }
 
-    /// A new profile, signed in as `user`.
+    /// A new profile that turned achievements on, signed in as `user`.
     fn player(&self, user: &str) -> Result<ProfileId, Error> {
         let profile = self.library.create_profile("cat")?.id;
+        assert!(self.library.show_achievements(&profile, true)?);
         assert!(
             self.library
                 .sign_in_achievements(&profile, &signed_in(user))?
@@ -180,8 +182,8 @@ fn at(seconds: u64) -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)
 }
 
-fn session(user: &str, digest: &str) -> AchievementSession {
-    AchievementSession {
+fn session(user: &str, digest: &str) -> Session {
+    Session {
         user: user.to_owned(),
         digest: digest.to_owned(),
     }
@@ -334,6 +336,33 @@ fn an_unlock_outlives_the_list_that_the_game_was_started_with() -> TestResult {
     );
     assert_eq!(console.waiting(&ada)?, [1, 2]);
     assert!(console.waiting(&alan)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_game_is_not_watched_while_achievements_are_off() -> TestResult {
+    let console = Console::new()?;
+    let shows = || -> Result<Vec<bool>, Error> {
+        let profiles = console.library.profiles()?;
+        Ok(profiles
+            .iter()
+            .map(|player| player.shows_achievements)
+            .collect())
+    };
+    let ada = console.library.create_profile("cat")?.id;
+    let bob = console.player("bob")?;
+    assert_eq!(shows()?, [false, true]);
+    console.store(&bob, "bob", "da", &[1, 2], &[2])?;
+    assert_eq!(console.watched(&bob, "a")?, [1]);
+
+    assert!(console.library.show_achievements(&bob, false)?);
+    assert_eq!(shows()?, [false, false]);
+    assert!(console.watched(&bob, "a")?.is_empty());
+    assert!(console.library.show_achievements(&bob, true)?);
+    assert_eq!(console.watched(&bob, "a")?, [1]);
+
+    assert!(console.library.remove_profile(&ada)?);
+    assert!(!console.library.show_achievements(&ada, true)?);
     Ok(())
 }
 

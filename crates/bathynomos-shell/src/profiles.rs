@@ -165,6 +165,7 @@ pub(crate) mod tests {
             name: ProfileName::Default(u32::try_from(number + 1).unwrap_or(u32::MAX)),
             avatar: String::new(),
             created: SystemTime::UNIX_EPOCH,
+            shows_achievements: false,
         }
     }
 

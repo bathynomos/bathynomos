@@ -114,6 +114,7 @@ CREATE TABLE IF NOT EXISTS profiles (
     number INTEGER,
     avatar TEXT NOT NULL,
     created INTEGER NOT NULL,
+    shows_achievements INTEGER NOT NULL DEFAULT 0,
     current INTEGER NOT NULL DEFAULT 0,
     removed INTEGER NOT NULL DEFAULT 0,
     CHECK ((name IS NULL) <> (number IS NULL))
@@ -322,7 +323,7 @@ const TABLES: &[Table] = &[
         name: "profiles",
         // Without `removed`: a removal that damage made up would delete a player's saves,
         // and one undone can be asked for again.
-        columns: "id, name, number, avatar, created, current",
+        columns: "id, name, number, avatar, created, current, shows_achievements",
     },
     Table {
         name: "plays",

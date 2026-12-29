@@ -5,6 +5,16 @@ use serde::{Deserialize, Serialize};
 
 const FORMAT: u32 = 1;
 
+/// Whose achievements a game was started with, and of which list. What it unlocks is recorded
+/// for them, whatever the profile and the list became since.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Session {
+    /// The user of the account.
+    pub user: String,
+    /// The digest of the game.
+    pub digest: String,
+}
+
 /// The achievements that the player of a game has not unlocked.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WatchList {

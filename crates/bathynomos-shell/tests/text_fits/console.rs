@@ -80,6 +80,7 @@ pub fn profile(index: usize) -> Result<Profile, Box<dyn Error>> {
         },
         avatar: avatars::DEFAULT.to_owned(),
         created: SystemTime::UNIX_EPOCH,
+        shows_achievements: false,
     })
 }
 

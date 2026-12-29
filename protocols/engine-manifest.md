@@ -657,7 +657,8 @@ The shell drives game units through the `bathynomos-games` library.
      the user manager's cache root and names in `$CACHE_DIRECTORY`;
    - `Environment`: `WAYLAND_DISPLAY=<absolute path of the security context
      socket>`, `BATHYNOMOS_GAME=<game id>`, `BATHYNOMOS_PROFILE=<profile id>`,
-     `BATHYNOMOS_ENGINE=<engine id>`;
+     `BATHYNOMOS_ENGINE=<engine id>`, and `BATHYNOMOS_ACHIEVEMENTS`, for an engine
+     that watches some, which says [whose they are](achievements.md);
    - `LogExtraFields=BATHYNOMOS_ENGINE=<engine id>`, for its journal entries;
    - the sandbox below.
 3. The engine listens on `$RUNTIME_DIRECTORY/game.sock`, then sends `READY=1`
@@ -778,8 +779,8 @@ properties passed to `StartTransientUnit`, so the shell substitutes
 The unit is the only record of a running game. The shell lists units with
 `ListUnitsByPatterns([], ["bathynomos-game-*.service"])` and keeps every one that
 is not `inactive`, taking a reference on each with `Ref`. For each, it reads
-`BATHYNOMOS_GAME`, `BATHYNOMOS_PROFILE`, `BATHYNOMOS_ENGINE` and `BATHYNOMOS_CONTROL` from the service's
-`Environment` property and waits for a starting or stopping unit to settle. A
+`BATHYNOMOS_GAME`, `BATHYNOMOS_PROFILE`, `BATHYNOMOS_ENGINE`, `BATHYNOMOS_CONTROL` and
+`BATHYNOMOS_ACHIEVEMENTS` from the service's `Environment` property and waits for a starting or stopping unit to settle. A
 unit that has ended gives its `ExecMainCode`/`ExecMainStatus` and is released;
 a unit that ended with status 0 while no shell held a reference has been
 collected and is not reported. A running unit
