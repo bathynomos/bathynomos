@@ -37,12 +37,12 @@ use crate::catalogues::{self, NoCatalogue, NoRecipe};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
 use crate::engines::tests::MANIFEST;
 use crate::engines_view::EnginesView;
-use crate::importer::tests::{Finding, found, found_folders};
+use crate::importer::tests::{Finding, found, found_folders, found_titles};
 use crate::importer::{self, Found, Report, VersionCommand};
 use crate::installers;
 use crate::library::tests::{
-    added, game, library, library_for_windows, library_of_apps, library_with_buttons, played,
-    windows_game,
+    added, game, library, library_for_windows, library_of_apps, library_of_two_platforms,
+    library_with_buttons, played, windows_game,
 };
 use crate::library::{Library, Systems};
 use crate::moves::Move;
@@ -52,7 +52,8 @@ use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
 use crate::recipes::{self, Find};
 use crate::settings::{
-    AirplaneMode, LibrarySort, PhysicalLayout, ScreenOff, SleepAfter, SleepAfterOnTv, UiScale,
+    AirplaneMode, GameScreens, LibrarySort, PhysicalLayout, ScreenLayout, ScreenOff, SleepAfter,
+    SleepAfterOnTv, UiScale,
 };
 use crate::sheet;
 use crate::storage::{self, DriveReport};
@@ -997,6 +998,25 @@ fn a_launch_cancelled_before_it_starts_ends_silently() -> TestResult {
     console.input(Input::GameStartFailed(Some(Exit::ContentUnreadable)));
     assert_eq!(console.notices(), [], "a cancelled start fails silently");
     assert_eq!(console.shell.session_game(), None);
+    Ok(())
+}
+
+#[test]
+fn a_game_refused_for_its_save_says_why_it_did_not_start() -> TestResult {
+    for (exit, told) in [
+        (Exit::SaveUnreadable, NoticeKind::SaveUnreadable),
+        (Exit::SaveFailed, NoticeKind::NoRoomToStart),
+    ] {
+        let mut console = Console::new(20)?;
+        console.focus_in_library(2);
+        console.press(Action::Accept);
+        console.input(Input::GameStarted {
+            instance: UNIT.into(),
+        });
+        assert_eq!(console.end(exit), [Effect::MapNotices]);
+        assert_eq!(console.screen(), &home());
+        assert_eq!(console.notices(), [(told, 2)]);
+    }
     Ok(())
 }
 
@@ -1993,6 +2013,219 @@ fn the_menu_offers_other_discs_only_over_a_game_that_has_some() -> TestResult {
     console.press(Action::Quick);
     assert_eq!(console.screen(), &menu_over_home());
     assert!(!offers(&console), "the game is not in front");
+    Ok(())
+}
+
+/// A game of two screens, in front on the only display.
+fn playing_two_screens() -> Result<Console, InvalidGameId> {
+    let shell = Shell::new(attended());
+    let library = library_of_two_platforms(20)?;
+    let mut console = Console::with(ready(shell, library, players(1)));
+    console.configured(0, &[TELEVISION], TELEVISION);
+    console.play(3, UNIT);
+    Ok(console)
+}
+
+/// What changes the screens of the game in front.
+fn changed(layout: ScreenLayout, swapped: bool, swapped_on_two: bool) -> Vec<Effect> {
+    vec![
+        Effect::ArrangeScreens {
+            instance: UNIT.into(),
+            screens: GameScreens {
+                layout,
+                swapped,
+                swapped_on_two,
+            },
+        },
+        Effect::StoreSettings,
+    ]
+}
+
+#[test]
+fn the_menu_arranges_the_screens_of_a_two_screen_game_in_front() -> TestResult {
+    let offered = |console: &Console| {
+        [MenuEntry::Layout, MenuEntry::SwapScreens]
+            .map(|entry| console.shell.menu_entries().contains(&entry))
+    };
+    let mut console = playing_two_screens()?;
+    console.press(Action::Quick);
+    assert_eq!(offered(&console), [true, true]);
+    console.configured(0, &[TELEVISION, PANEL], TELEVISION);
+    assert_eq!(offered(&console), [false, true], "each has its display");
+    console.press(Action::Quick);
+
+    console.press(Action::Guide);
+    console.input(Input::Foreground(None));
+    console.press(Action::Quick);
+    assert_eq!(offered(&console), [false; 2], "the game is not in front");
+
+    let mut console = Console::new(20)?;
+    console.play(3, UNIT);
+    console.press(Action::Quick);
+    assert_eq!(offered(&console), [false; 2], "it has one screen");
+    Ok(())
+}
+
+#[test]
+fn left_and_right_change_how_two_screens_share_a_display() -> TestResult {
+    let mut console = playing_two_screens()?;
+    console.press(Action::Quick);
+    console.focus_entry(MenuEntry::Layout);
+    assert_eq!(
+        console.shell.screen_layout(),
+        Some(ScreenLayout::SideBySide)
+    );
+    for layout in [
+        ScreenLayout::Stacked,
+        ScreenLayout::LargeAndSmall,
+        ScreenLayout::Single,
+        // The one that fits the display is no choice.
+        ScreenLayout::Automatic,
+    ] {
+        assert_eq!(console.press(Action::Right), changed(layout, false, false));
+    }
+    assert!(console.shell.settings().game_screens.is_empty());
+
+    console.input(Input::Portrait(true));
+    assert_eq!(console.shell.screen_layout(), Some(ScreenLayout::Stacked));
+    assert_eq!(
+        console.press(Action::Left),
+        changed(ScreenLayout::SideBySide, false, false)
+    );
+    assert_eq!(console.press(Action::Accept), []);
+    assert_eq!(console.screen(), &menu_over_game());
+
+    console.input(Input::Pressed(Action::Right));
+    assert_eq!(console.wait(2_000), [], "it does not repeat");
+    Ok(())
+}
+
+#[test]
+fn two_screens_trade_places_on_one_display_and_on_two_apart() -> TestResult {
+    let mut console = playing_two_screens()?;
+    console.press(Action::Quick);
+    let automatic = ScreenLayout::Automatic;
+    assert_eq!(
+        console.choose(MenuEntry::SwapScreens),
+        changed(automatic, true, false)
+    );
+    assert_eq!(console.screen(), &menu_over_game());
+    console.configured(0, &[TELEVISION, PANEL], TELEVISION);
+    assert_eq!(
+        console.choose(MenuEntry::SwapScreens),
+        changed(automatic, true, true)
+    );
+    console.configured(0, &[PANEL], PANEL);
+    assert_eq!(
+        console.choose(MenuEntry::SwapScreens),
+        changed(automatic, false, true)
+    );
+    Ok(())
+}
+
+#[test]
+fn the_layout_is_a_row_and_the_swap_a_button_on_a_narrow_screen() -> TestResult {
+    let mut console = playing_two_screens()?;
+    console.input(Input::Narrow(true));
+    console.press(Action::Quick);
+    console.press(Action::Down);
+    assert_eq!(console.shell.menu_entry(), Some(MenuEntry::Layout));
+    assert_eq!(
+        console.press(Action::Right),
+        changed(ScreenLayout::Stacked, false, false)
+    );
+    console.press(Action::Down);
+    assert_eq!(console.shell.menu_entry(), Some(MenuEntry::SwapScreens));
+    assert_eq!(
+        console.press(Action::Accept),
+        changed(ScreenLayout::Stacked, true, false)
+    );
+    console.press(Action::Up);
+    assert_eq!(console.shell.menu_entry(), Some(MenuEntry::Layout));
+    Ok(())
+}
+
+#[test]
+fn the_screens_stay_while_the_menu_waits_for_an_answer() -> TestResult {
+    let mut console = playing_two_screens()?;
+    console.press(Action::Quick);
+    console.choose(MenuEntry::Sleep);
+    assert!(console.shell.request_pending());
+    // Over Close game.
+    console.presses(Action::Up, 2);
+    assert_eq!(console.shell.menu_entry(), Some(MenuEntry::SwapScreens));
+    assert_eq!(console.press(Action::Accept), []);
+    console.press(Action::Up);
+    assert_eq!(console.shell.menu_entry(), Some(MenuEntry::Layout));
+    console.press(Action::Right);
+    assert_eq!(
+        console.shell.screen_layout(),
+        Some(ScreenLayout::SideBySide)
+    );
+    Ok(())
+}
+
+#[test]
+fn a_game_starts_with_its_screens_as_the_player_left_them() -> TestResult {
+    let mut console = playing_two_screens()?;
+    console.press(Action::Quick);
+    let effects = console.choose(MenuEntry::SwapScreens);
+    let kept = console.shell.settings();
+    let arranges = &effects[..1];
+
+    let library = library_of_two_platforms(20)?;
+    let mut console = Console::with(ready(Shell::new(kept), library, players(1)));
+    let start = |console: &mut Console, game| {
+        console.focus_in_library(game);
+        console.settle();
+        assert_eq!(console.press(Action::Accept), [Effect::StartGame { game }]);
+        console.input(Input::GameStarted {
+            instance: UNIT.into(),
+        })
+    };
+    assert_eq!(start(&mut console, 3), arranges);
+    console.input(Input::GameExited(Exit::Normal));
+    assert_eq!(start(&mut console, 0), [], "another game has its own");
+    console.input(Input::GameExited(Exit::Normal));
+
+    console.input(Input::GameMapped(UNIT.into()));
+    let shows = Effect::ShowGame {
+        instance: UNIT.into(),
+    };
+    assert_eq!(start(&mut console, 3)[..2], [arranges[0].clone(), shows]);
+    Ok(())
+}
+
+#[test]
+fn a_restarted_shell_arranges_the_screens_of_the_game() -> TestResult {
+    let library = library_of_two_platforms(20)?;
+    let screens = GameScreens {
+        swapped: true,
+        ..GameScreens::default()
+    };
+    let mut kept = attended();
+    kept.game_screens.insert(game(3)?.id, screens);
+    for mapped in [false, true] {
+        let mut shell = opened(library.clone(), kept.clone());
+        if mapped {
+            shell.handle(0, Input::GameMapped(UNIT.into()));
+        }
+        shell.handle(
+            0,
+            Input::Recovered(Some(RecoveredGame {
+                game: 3,
+                instance: UNIT.into(),
+                paused: true,
+                ending: false,
+            })),
+        );
+        let effects = shell.handle(0, Input::Foreground(None));
+        let arranged = Effect::ArrangeScreens {
+            instance: UNIT.into(),
+            screens,
+        };
+        assert!(effects.contains(&arranged), "mapped {mapped}: {effects:?}");
+    }
     Ok(())
 }
 
@@ -4514,6 +4747,30 @@ fn a_row_of_the_menu_that_goes_and_returns_under_the_power_menu_keeps_its_focus(
     console.configured(0, &[PANEL], PANEL);
     console.press(Action::Back);
     assert_eq!(console.shell.menu_entry(), Some(MenuEntry::Brightness));
+    Ok(())
+}
+
+#[test]
+fn the_end_of_the_game_takes_the_focus_from_its_own_entries_alone() -> TestResult {
+    for (entry, after) in [
+        (MenuEntry::Brightness, MenuEntry::Brightness),
+        (MenuEntry::CloseGame, MenuEntry::Volume),
+    ] {
+        let mut console = handheld(20)?;
+        console.input(Input::SleepAvailable(false));
+        console.input(Input::Brightness(Some(50)));
+        console.play(3, UNIT);
+        console.press(Action::Quick);
+        console.focus_entry(entry);
+        short_power_press(&mut console);
+        console.connect_television();
+        console.configured(1, &[TELEVISION], TELEVISION);
+        console.input(Input::GameExited(Exit::Normal));
+        console.input(Input::Display(DisplayEvent::Removed(TELEVISION)));
+        console.configured(0, &[PANEL], PANEL);
+        console.press(Action::Back);
+        assert_eq!(console.shell.menu_entry(), Some(after), "from {entry:?}");
+    }
     Ok(())
 }
 
@@ -9633,6 +9890,7 @@ impl Console {
 fn updates_of_a_game(count: usize) -> Additions {
     let update = |index| Addition {
         name: format!("Update {index}"),
+        kind: None,
         version: None,
         added: SystemTime::UNIX_EPOCH,
     };
@@ -9688,6 +9946,19 @@ fn the_player_corrects_which_game_a_find_is_for() -> ImportResult {
     let candidates = copying.candidates().iter();
     let into: Vec<_> = candidates.map(|it| it.goes_into().copied()).collect();
     assert_eq!(into, [None, Some(ids[0])]);
+    Ok(())
+}
+
+#[test]
+fn an_update_is_chosen_with_its_game_and_left_without_it() -> ImportResult {
+    let mut console = Console::for_windows(1)?;
+    console.open_import();
+    console.drives(&[1]);
+    console.scanned(1, Some(&found_titles()?));
+    console.press(Action::Accept);
+    let copying = console.shell.import().copying().ok_or("no copy")?;
+    let copied: Vec<_> = copying.candidates().iter().map(|it| it.title()).collect();
+    assert_eq!(copied, ["a", "b"]);
     Ok(())
 }
 
@@ -10083,6 +10354,15 @@ impl Console {
         self.shell.first_boot().map(FirstBoot::clock_row)
     }
 
+    /// From English in the list of the languages, down to French.
+    fn focus_french(&mut self) {
+        let from = |language| Language::all().position(|other| other == language);
+        let steps = from(french()).zip(from(Language::default()));
+        for _ in 0..steps.map_or(0, |(french, english)| french - english) {
+            self.press(Action::Down);
+        }
+    }
+
     /// Moves down the date and time step to `row`.
     fn focus_clock_row(&mut self, row: ClockRow) {
         while self.clock_row() != Some(row) {
@@ -10291,7 +10571,7 @@ fn a_held_direction_does_not_go_on_into_the_next_step() -> TestResult {
 #[test]
 fn a_language_and_a_size_apply_only_once_chosen() -> TestResult {
     let mut console = first_boot(Step::Language)?;
-    assert_eq!(console.press(Action::Down), []);
+    console.focus_french();
     assert_eq!(
         console.shell.first_boot().map(FirstBoot::language),
         Some(french())
@@ -10323,7 +10603,7 @@ fn a_language_and_a_size_apply_only_once_chosen() -> TestResult {
 #[test]
 fn back_returns_to_what_led_on_or_to_the_current_value() -> TestResult {
     let mut console = first_boot(Step::Language)?;
-    console.press(Action::Down);
+    console.focus_french();
     console.press(Action::Accept);
     console.accept_of(2);
     console.accept_of(2);
@@ -10675,7 +10955,7 @@ fn kinds(console: &Console) -> Vec<&NoticeKind> {
 #[test]
 fn a_language_the_system_refuses_goes_back_to_its_own() -> TestResult {
     let mut console = first_boot(Step::Language)?;
-    console.press(Action::Down);
+    console.focus_french();
     console.press(Action::Accept);
     assert_eq!(console.shell.language(), french());
     console.input(Input::LanguageAnswered {
@@ -10789,12 +11069,12 @@ fn the_menus_over_the_first_boot_lead_neither_home_nor_to_sleep() -> TestResult 
 fn a_menu_that_closes_over_a_list_of_choices_focuses_the_current_one() -> TestResult {
     let mut console = first_boot(Step::Language)?;
     let focused = |console: &Console| console.shell.first_boot().map(FirstBoot::language);
-    console.press(Action::Down);
+    console.focus_french();
     console.press(Action::Quick);
     assert_eq!(focused(&console), Some(french()), "it shows under the menu");
     console.press(Action::Back);
     assert_eq!(focused(&console), Some(Language::default()));
-    console.press(Action::Down);
+    console.focus_french();
     short_power_press(&mut console);
     console.press(Action::Back);
     assert_eq!(focused(&console), Some(Language::default()));
@@ -15572,7 +15852,7 @@ fn a_language_chosen_in_settings_applies_and_closes_its_page() -> TestResult {
         console.press(Action::Right),
         [Effect::Boundary(Some(Direction::Right))]
     );
-    console.press(Action::Down);
+    console.focus_french();
     assert_eq!(console.place(), on(french()));
     console.press(Action::Quick);
     console.press(Action::Back);
@@ -15581,7 +15861,7 @@ fn a_language_chosen_in_settings_applies_and_closes_its_page() -> TestResult {
         on(Language::default()),
         "the current one has the focus again"
     );
-    console.press(Action::Down);
+    console.focus_french();
     assert_eq!(
         console.press(Action::Accept),
         [Effect::SetLanguage(french())]
@@ -15601,7 +15881,7 @@ fn a_language_chosen_in_settings_applies_and_closes_its_page() -> TestResult {
 fn waking_keeps_the_focus_in_a_list_of_choices() -> TestResult {
     let mut console = region_setting(SettingsRow::Language)?;
     console.press(Action::Accept);
-    console.press(Action::Down);
+    console.focus_french();
     let focused = (Section::Region, Place::Language(french()));
     assert_eq!(console.place(), focused);
     console.input(Input::GoingToSleep);

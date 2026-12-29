@@ -114,6 +114,8 @@ const VOLUME: u32 = 50;
 const VOLUME_STEP: u32 = 5;
 /// The key's code in the kernel's `input-event-codes.h`.
 const KEY_VOLUMEDOWN: u32 = 114;
+/// The place of English in the list of the languages.
+const ENGLISH_ROW: usize = 2;
 /// The first city of its region, and the place of that region in the list.
 const TIME_ZONE: &str = "Europe/Amsterdam";
 const ZONE_REGION: usize = 6;
@@ -775,8 +777,12 @@ impl Session<'_> {
             "the Language and region section",
         )?;
         press(plumber, "ui_accept")?;
-        let shows_list = |frame: &Frame| layout.shows_settings_list(frame, 0);
-        capture("settings-language", STILL, &shows_list, "the languages")?;
+        capture(
+            "settings-language",
+            STILL,
+            &|frame| layout.shows_settings_list(frame, ENGLISH_ROW),
+            "the languages",
+        )?;
         press(plumber, "ui_back")?;
         press(plumber, "ui_down")?;
         capture(
@@ -806,7 +812,12 @@ impl Session<'_> {
         }
         press(plumber, "ui_down")?;
         press(plumber, "ui_accept")?;
-        capture("settings-clock", STILL, &shows_list, "the date and time")?;
+        capture(
+            "settings-clock",
+            STILL,
+            &|frame| layout.shows_settings_list(frame, 0),
+            "the date and time",
+        )?;
         press(plumber, "ui_accept")?;
         capture(
             "settings-clock-edited",

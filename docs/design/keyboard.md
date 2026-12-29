@@ -56,15 +56,21 @@ Together the pages hold every printable ASCII character.
 
 | Letter | Forms |
 |---|---|
-| a | à â ä á ã å æ |
-| c | ç |
-| e | é è ê ë |
-| i | î ï í ì |
-| n | ñ |
+| a | à â ä á ã å æ ą |
+| c | ç ć č |
+| d | ď |
+| e | é è ê ë ę ě |
+| g | ğ |
+| i | î ï í ì ı |
+| l | ł |
+| n | ñ ń ň |
 | o | ô ö ó ò õ ø œ |
-| s | ß |
-| u | ù û ü ú |
+| r | ř |
+| s | ß ś š ş |
+| t | ť |
+| u | ù û ü ú ů |
 | y | ÿ ý |
+| z | ź ż ž |
 
 - Backspace, Left and Right repeat while held, with the curve of the navigation repeat. No other key repeats. Of several keys held, only the last pressed repeats or opens its forms.
 - A character that the request does not allow is greyed. Control characters, line breaks and the characters that change the direction of the text are never allowed.
@@ -72,9 +78,9 @@ Together the pages hold every printable ASCII character.
 
 | Arrangement | Languages | Row 2 | Row 3 | Row 4, after Shift |
 |---|---|---|---|---|
-| QWERTY | English, and every other but French | q w e r t y u i o p - _ | a s d f g h j k l ' @ / | z x c v b n m , . ! |
+| QWERTY | Every other | q w e r t y u i o p - _ | a s d f g h j k l ' @ / | z x c v b n m , . ! |
 | AZERTY | French | a z e r t y u i o p - _ | q s d f g h j k l m ' @ | w x c v b n / , . ! |
-| QWERTZ | None: chosen by the player | q w e r t z u i o p - _ | a s d f g h j k l ' @ / | y x c v b n m , . ! |
+| QWERTZ | German and Czech | q w e r t z u i o p - _ | a s d f g h j k l ' @ / | y x c v b n m , . ! |
 
 ## Controller
 

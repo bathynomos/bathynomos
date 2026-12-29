@@ -166,7 +166,7 @@ Window {
         if (item.clip) {
             const area = box(item, 0, 0, item.width, item.height);
             // A list scrolls what is under it.
-            const scrolls = item instanceof Flickable || item instanceof RowList;
+            const scrolls = item instanceof Flickable || "scroll" in item;
             const sideways = scrolls && item.contentWidth > item.width;
             clip = {
                 left: area.left,

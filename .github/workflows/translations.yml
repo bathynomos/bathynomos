@@ -1,0 +1,63 @@
+# Every text of the interface fits its frame in the languages that CI does not measure, once a
+# night on main (ADR 0030). Started by hand on a branch that changes many texts.
+name: Translations
+
+on:
+  schedule:
+    - cron: "41 1 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: translations-${{ github.ref }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  fit:
+    name: Texts of the translations (${{ matrix.part }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/workspace
+        with:
+          packages: fontconfig fonts-noto-cjk
+      - uses: ./.github/actions/rust-cache
+        with:
+          name: tests
+      - name: Install the interface typeface
+        run: |
+          install -D --mode=0644 --target-directory="$HOME/.local/share/fonts" image/typeface/Manrope.ttf
+          fc-cache --force
+      - run: cargo test --locked --package bathynomos-shell --test text_fits -- translations ${{ matrix.part }}
+
+  report:
+    name: Report a text that does not fit
+    # A job that runs out of time ends as cancelled, not as failed.
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.fit.result != 'success' }}
+    needs: fit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: Texts of the translations do not fit
+      RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open an issue, unless one is open
+        run: |
+          open=$(gh api --method GET "repos/$GH_REPO/issues" -f state=open -f creator='github-actions[bot]' \
+            --jq 'any(.[]; .title == env.TITLE)')
+          if [ "$open" = false ]; then
+            gh issue create --title "$TITLE" --body "$RUN fails at $GITHUB_SHA. It holds no merge."
+          fi

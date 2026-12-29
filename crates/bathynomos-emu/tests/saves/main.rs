@@ -37,14 +37,14 @@ fn newer_container() -> Vec<u8> {
 }
 
 #[test]
-fn a_save_of_a_later_version_stops_the_launch_before_the_core_with_status_7() -> anyhow::Result<()>
+fn a_save_of_a_later_version_stops_the_launch_before_the_core_with_status_8() -> anyhow::Result<()>
 {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let session = Session::start()?;
     let save = session.save_dir()?.join("save.0");
     fs::write(&save, newer_container())?;
     let mut game = session.launch()?;
-    ensure!(game.exit_code()? == 7, "log:\n{}", game.log());
+    ensure!(game.exit_code()? == 8, "log:\n{}", game.log());
     ensure!(!game.log().contains("core loaded"), "log:\n{}", game.log());
     ensure!(fs::read(&save)? == newer_container());
     Ok(())

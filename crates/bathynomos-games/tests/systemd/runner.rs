@@ -338,9 +338,20 @@ struct Run {
     blocked: usize,
 }
 
-/// `windows_game` runs on the engine of BathynomOS's image, which offers the programs of recipes
+/// The programs of `tests/windows/`, to run on the engine of the image too.
+#[derive(clap::Args)]
+pub struct WindowsPrograms {
+    /// The test game.
+    #[arg(long = "windows-game", required = false, requires = "menus")]
+    game: PathBuf,
+    /// The menu of an old game.
+    #[arg(long = "windows-menus", required = false, requires = "game")]
+    menus: PathBuf,
+}
+
+/// `windows` runs on the engine of BathynomOS's image, which offers the programs of recipes
 /// what they may count on.
-pub fn run(player_data: PathBuf, windows_game: Option<&Path>) -> anyhow::Result<bool> {
+pub fn run(player_data: PathBuf, windows: Option<&WindowsPrograms>) -> anyhow::Result<bool> {
     zbus::block_on(async {
         let root = tempfile::Builder::new()
             .prefix("bathynomos-games-")
@@ -362,10 +373,10 @@ pub fn run(player_data: PathBuf, windows_game: Option<&Path>) -> anyhow::Result<
         run.recovery().await;
         run.installations().await;
         run.player_engines().await;
-        run.engines_with_network(windows_game.is_some()).await;
-        run.native_programs(windows_game.is_some()).await;
-        if let Some(program) = windows_game {
-            run.windows_games(program).await;
+        run.engines_with_network(windows.is_some()).await;
+        run.native_programs(windows.is_some()).await;
+        if let Some(programs) = windows {
+            run.windows_games(programs).await;
         }
         println!(
             "done passed={} failed={} blocked={}",

@@ -1,0 +1,36 @@
+win32u: Leave a window that was not erased marked after BeginPaint.
+
+A window that does not handle WM_ERASEBKGND stays marked for erasing on Windows,
+and BeginPaint() sets fErase each time until something erases it. Wine forgets the
+mark once the paint begins, so fErase is only set after an RDW_ERASE. A program
+that draws when fErase is set, and animates its controls with InvalidateRect(),
+then draws them once or never.
+
+NtUserGetUpdateRgn() already keeps the mark in the same way.
+
+diff --git a/dlls/win32u/dce.c b/dlls/win32u/dce.c
+index 4ecb79f3..bce614ec 100644
+--- a/dlls/win32u/dce.c
++++ b/dlls/win32u/dce.c
+@@ -4,6 +4,8 @@
+  * Copyright 1993, 1994, 1995, 2001, 2004, 2005, 2008 Alexandre Julliard
+  * Copyright 1996, 1997, 1999 Alex Korobka
+  *
++ * Changed for BathynomOS on 2026-12-28: a window that was not erased stays marked.
++ *
+  * This library is free software; you can redistribute it and/or
+  * modify it under the terms of the GNU Lesser General Public
+  * License as published by the Free Software Foundation; either
+@@ -1779,6 +1781,12 @@ HDC WINAPI NtUserBeginPaint( HWND hwnd, PAINTSTRUCT *ps )
+ 
+     TRACE( "hdc = %p box = (%s), fErase = %d\n", hdc, wine_dbgstr_rect(&rect), erase );
+ 
++    if (erase)  /* the window stays marked until something erases it */
++    {
++        flags = UPDATE_DELAYED_ERASE;
++        get_update_flags( hwnd, NULL, &flags );
++    }
++
+     if (!ps)
+     {
+         release_dc( hwnd, hdc, TRUE );

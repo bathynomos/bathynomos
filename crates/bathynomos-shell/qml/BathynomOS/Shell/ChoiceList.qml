@@ -5,7 +5,7 @@ import BathynomOS.Design
 
 // A list of ChoiceRows, each as high as the tallest. The list is as high as its
 // rows and at most `maxHeight`, past which it scrolls. It makes only the rows that
-// show: there may be thousands.
+// show, none while it is hidden: there may be thousands.
 RowList {
     id: root
 
@@ -16,7 +16,7 @@ RowList {
     required property var rows
     property color checkColor: Tokens.textPrimary
     readonly property real tallest: ruler.implicitHeight
-    readonly property int made: Math.max(0, Math.min(rows.length, Math.ceil(maxHeight / tallest) + 1))
+    readonly property int made: visible ? Math.max(0, Math.min(rows.length, Math.ceil(maxHeight / tallest) + 1)) : 0
     readonly property int firstMade: Math.max(0, Math.min(rows.length - made, Math.floor(scroll / tallest)))
 
     height: Math.min(contentHeight, maxHeight)

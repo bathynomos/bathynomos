@@ -37,14 +37,14 @@ impl Memory {
     fn of(scenario: Scenario) -> Self {
         let one_screen = Self {
             compositor: 400,
-            shell: 624,
+            shell: 560,
             // The game for the Game Boy Advance.
             game: 112,
         };
         match scenario {
             Scenario::TwoScreens => Self {
                 compositor: 432,
-                shell: 768,
+                shell: 736,
                 game: 320,
             },
             // Each unplug shows the dialog about the controller over the game: a second window,
@@ -64,7 +64,6 @@ impl Memory {
             },
             // Its game draws in 3D without a GPU, on more processors, each with memory of its own.
             Scenario::MachineFit => Self {
-                shell: 704,
                 game: 320,
                 ..one_screen
             },
