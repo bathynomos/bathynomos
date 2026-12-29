@@ -693,11 +693,11 @@ fn the_list_of_the_devices_goes_from_one_to_the_next() -> TestResult {
 
     let quest = game("Quest", &[("a.gba", b"a")])?;
     other.list(&home.store, 3, &[&quest])?;
-    let wish = Wanted {
-        key: game("Other", &[("b.gba", b"b")])?.game()?,
-        by: other.public(),
-    };
-    home.store.learn_wanted(vec![wish.clone()])?;
+    let wish = game("Other", &[("b.gba", b"b")])?.game()?;
+    home.store
+        .learn_wanted(&other.public(), vec![wish.clone()])?;
+    assert_eq!(home.store.awaited()?.len(), 1);
+    assert!(home.store.take_game(&other.public(), &quest.game()?)?);
     let before = home.store.overview()?;
     assert_eq!(before.games.get(&other.public()), Some(&3));
     list.remove(&one.key, &other.public())?;
@@ -706,10 +706,12 @@ fn the_list_of_the_devices_goes_from_one_to_the_next() -> TestResult {
         let after = home.store.overview()?;
         assert_ne!(before.devices, after.devices);
         assert_eq!(after.games.get(&other.public()), None);
-        assert!(home.store.wanted()?.is_empty());
+        assert!(home.store.awaited()?.is_empty());
         // One that has not heard of it passes on what it said.
         other.list(&home.store, 4, &[&quest])?;
-        home.store.learn_wanted(vec![wish.clone()])?;
+        home.store
+            .learn_wanted(&other.public(), vec![wish.clone()])?;
+        assert!(!home.store.take_game(&other.public(), &quest.game()?)?);
         home.restart()?;
     }
     assert_eq!(home.store.games(&other.public())?, None);
@@ -725,12 +727,9 @@ fn a_wanted_game_passes_through_and_leaves() -> TestResult {
     one.list(&home.store, 1, &[&quest])?;
     // Nobody asked for it, and nobody sends it here.
     assert_eq!(one.send(&home.store, &quest)?, Reception::Refused);
-    let wish = Wanted {
-        key: key.clone(),
-        by: other.public(),
-    };
-    home.store.learn_wanted(vec![wish.clone()])?;
-    assert_eq!(home.store.wanted()?, std::slice::from_ref(&wish));
+    home.store
+        .learn_wanted(&other.public(), vec![key.clone()])?;
+    assert_eq!(home.store.awaited()?.len(), 1);
     let revision = home.revision()?;
 
     let Reception::Missing(missing) = home.store.receive(&one.public(), quest.offer.clone())?
@@ -755,19 +754,18 @@ fn a_wanted_game_passes_through_and_leaves() -> TestResult {
     assert_eq!((&sent.record, &sent.contents), (&got.record, &got.contents));
     assert_eq!(sent.listed.save_format, got.listed.save_format);
     other.list(&home.store, 1, &[&quest])?;
-    assert!(home.store.wanted()?.is_empty());
+    assert!(home.store.awaited()?.is_empty());
     assert_eq!(home.store.offer(&Item::Game(key.clone()))?, None);
     assert_eq!(fs::read_dir(home.data("data/games/gba"))?.count(), 0);
     // A request that is told again after that starts nothing.
-    home.store.learn_wanted(vec![wish.clone()])?;
-    assert!(home.store.wanted()?.is_empty());
+    home.store
+        .learn_wanted(&other.public(), vec![key.clone()])?;
+    assert!(home.store.awaited()?.is_empty());
 
     // Asked for, then sent by a player, it stays.
     let third = Console::new("Chambre")?;
-    home.store.learn_wanted(vec![Wanted {
-        by: third.public(),
-        ..wish
-    }])?;
+    home.store
+        .learn_wanted(&third.public(), vec![key.clone()])?;
     one.send(&home.store, &quest)?;
     assert!(home.own_games()?.is_empty());
     assert!(home.store.take_game(&one.public(), &key)?);
@@ -780,15 +778,35 @@ fn a_wanted_game_passes_through_and_leaves() -> TestResult {
 }
 
 #[test]
+fn a_game_no_longer_asked_for_leaves() -> TestResult {
+    let home = Home::new()?;
+    let (one, other) = (Console::new("Salon")?, Console::new("Bureau")?);
+    let third = Console::new("Chambre")?;
+    let quest = game("Quest", &[("a.gba", b"a game")])?;
+    let key = quest.game()?;
+    for console in [&other, &third] {
+        home.store
+            .learn_wanted(&console.public(), vec![key.clone()])?;
+    }
+    one.send(&home.store, &quest)?;
+    let is_here =
+        || -> TestResult<bool> { Ok(home.store.offer(&Item::Game(key.clone()))?.is_some()) };
+    home.store.learn_wanted(&other.public(), Vec::new())?;
+    assert!(is_here()?);
+    home.store.learn_wanted(&third.public(), Vec::new())?;
+    assert!(!is_here()?);
+    assert_eq!(fs::read_dir(home.data("data/games/gba"))?.count(), 0);
+    Ok(())
+}
+
+#[test]
 fn a_game_sent_while_it_comes_to_pass_through_stays() -> TestResult {
     let home = Home::new()?;
     let (one, other) = (Console::new("Salon")?, Console::new("Bureau")?);
     let quest = game("Quest", &[("a.gba", b"a game")])?;
     let (key, item) = (quest.game()?, quest.offer.item());
-    home.store.learn_wanted(vec![Wanted {
-        key: key.clone(),
-        by: other.public(),
-    }])?;
+    home.store
+        .learn_wanted(&other.public(), vec![key.clone()])?;
     let Reception::Missing(missing) = home.store.receive(&one.public(), quest.offer.clone())?
     else {
         return Err("it is not taken".into());
@@ -807,10 +825,8 @@ fn a_game_cut_and_no_longer_wanted_leaves_nothing() -> TestResult {
     let home = Home::new()?;
     let (one, other) = (Console::new("Salon")?, Console::new("Bureau")?);
     let quest = game("Quest", &[("a.gba", b"a game")])?;
-    home.store.learn_wanted(vec![Wanted {
-        key: quest.game()?,
-        by: other.public(),
-    }])?;
+    home.store
+        .learn_wanted(&other.public(), vec![quest.game()?])?;
     let Reception::Missing(missing) = home.store.receive(&one.public(), quest.offer.clone())?
     else {
         return Err("it is not taken".into());
@@ -1165,23 +1181,20 @@ fn lists_without_end_leave_room_for_the_others() -> TestResult {
     let kept = GameList::said_by(&console.public(), &kept).ok_or("not signed")?;
     assert_eq!((kept.revision, kept.games.len()), (1, 1));
 
-    let wanted = |n: u32| Wanted {
-        key: GameKey {
-            game: id("Quest"),
-            version: Digest::of(&n.to_le_bytes()),
-        },
-        by: console.public(),
+    let wanted = |n: u32| GameKey {
+        game: id("Quest"),
+        version: Digest::of(&n.to_le_bytes()),
     };
     home.store
-        .learn_wanted((0..100_000).map(wanted).collect())?;
+        .learn_wanted(&console.public(), (0..100_000).map(wanted).collect())?;
+    let awaited = home.store.awaited()?.len();
+    assert!((1..100_000).contains(&awaited));
     let layout = Layout {
         game: id("Quest"),
         buttons: first(json!("a".repeat(100_000)))?,
     };
     home.store.learn_layouts(vec![layout])?;
     assert!(home.store.layouts()?.is_empty());
-    let answer = serde_json::to_vec(&home.store.wanted()?)?;
-    assert!(answer.len() < bathynomos_peer::ANSWER_LIMIT);
     let ids = (0..1000)
         .map(|_| ProfileId::generate())
         .collect::<BTreeSet<_>>();
@@ -1230,7 +1243,7 @@ fn what_is_here_changes_when_there_is_no_room_for_more() -> TestResult {
 fn an_idle_reception_gives_up_its_place() -> TestResult {
     let home = Home::new()?;
     let console = Console::new("Salon")?;
-    let most = crate::disk::room(home.directory.path())? / 3 * 2;
+    let most = crate::disk::room(home.directory.path(), crate::disk::RESERVE_OF_GAMES)? / 3 * 2;
     let of_size = |title: &str| -> TestResult<Sent> {
         let mut sent = game(title, &[("a.gba", title.as_bytes())])?;
         let Offer::Game(offer) = &mut sent.offer else {

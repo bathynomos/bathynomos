@@ -16,7 +16,7 @@ use std::time::{Duration, SystemTime};
 
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_peer::{
-    ANSWER_LIMIT, GameKey, GameList, GameOffer, Item, ListedGame, PublicKey, Statement, Wanted,
+    ANSWER_LIMIT, GameKey, GameList, GameOffer, Item, ListedGame, PublicKey, Statement,
 };
 use bathynomos_save::{Contents, Digest, Entry, Part};
 use rusqlite::{OptionalExtension, params};
@@ -664,12 +664,6 @@ impl Library {
         })?;
         let wanted: Result<Vec<_>, _> = rows.filter_map(Result::transpose).collect();
         Ok(wanted?)
-    }
-
-    pub(super) fn own_wanted(&self) -> Result<Vec<Wanted>> {
-        let by = self.home_key()?;
-        let wanted = self.wanted_games()?.into_iter();
-        Ok(wanted.map(|key| Wanted { key, by }).collect())
     }
 
     /// The digest of the small cover of a game that is here or that a device told of.

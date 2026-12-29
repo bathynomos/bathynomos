@@ -50,7 +50,8 @@ pub(super) enum Verdict {
     /// Its content is that of the current save at this index.
     Same(usize),
     Older,
-    /// It comes from every current save or from some, or it is apart from all.
+    /// It comes from every current save or from some, or it is apart from all, but for the
+    /// damaged ones, which may never be whole again.
     New,
 }
 
@@ -72,11 +73,23 @@ impl History {
         let current = || self.saves.iter().enumerate().filter(|(_, s)| s.is_current);
         if let Some((index, _)) = current().find(|(_, save)| relation(save) == Relation::Same) {
             Verdict::Same(index)
-        } else if current().any(|(_, save)| relation(save) == Relation::Older) {
+        } else if current().any(|(_, save)| !save.is_damaged && relation(save) == Relation::Older) {
             Verdict::Older
         } else {
             Verdict::New
         }
+    }
+
+    /// The files of the save at `index` came again.
+    pub fn repair(&mut self, index: usize) {
+        self.saves[index].is_damaged = false;
+    }
+
+    /// Settles the saves again after files of some were found damaged, or whole again.
+    pub fn resettle(&mut self) -> io::Result<()> {
+        self.settle()?;
+        self.thin();
+        Ok(())
     }
 
     /// Joins the record offered, `bytes` as it came, to that of the current save at `index`,
@@ -84,16 +97,15 @@ impl History {
     pub fn join(&mut self, index: usize, offered: &Record, bytes: &[u8]) -> io::Result<()> {
         let save = &mut self.saves[index];
         let joined = save.record.joined(offered);
-        if joined == save.record {
-            return Ok(());
+        if joined != save.record {
+            save.new_record = Some(if joined == *offered {
+                bytes.to_vec()
+            } else {
+                joined.to_bytes()?
+            });
+            save.record = joined;
+            save.is_changed = true;
         }
-        save.new_record = Some(if joined == *offered {
-            bytes.to_vec()
-        } else {
-            joined.to_bytes()?
-        });
-        save.record = joined;
-        save.is_changed = true;
         self.settle()?;
         self.hold_named(offered);
         self.thin();
@@ -123,7 +135,8 @@ impl History {
         Ok(())
     }
 
-    /// Leaves as current only saves apart from one another.
+    /// Leaves as current only saves apart from one another, and beside a damaged one the newest
+    /// whole save that it comes from: it may be all that is left.
     fn settle(&mut self) -> io::Result<()> {
         while let Some((one, other)) = self.current_pair(Relation::Same) {
             let is_other = self.saves[one].is_damaged && !self.saves[other].is_damaged;
@@ -137,21 +150,71 @@ impl History {
             }
             self.remove(left);
         }
-        while let Some((older, newer)) = self.current_pair(Relation::Older) {
-            self.retire(older, newer);
-        }
+        self.retire_older();
+        self.bring_back();
+        self.retire_older();
         Ok(())
     }
 
-    /// Two current saves of which the first is `relation` to the second.
+    fn retire_older(&mut self) {
+        while let Some((older, newer)) = self.current_pair(Relation::Older) {
+            self.retire(older, newer);
+        }
+    }
+
+    /// Makes current again, for each damaged current save, the newest whole one before it.
+    fn bring_back(&mut self) {
+        for damaged in 0..self.saves.len() {
+            if !self.saves[damaged].is_current || !self.saves[damaged].is_damaged {
+                continue;
+            }
+            let is_older = |save: &Save, than: &Save| {
+                !save.is_damaged && save.record.relation(&than.record) == Relation::Older
+            };
+            // One that another whole save replaced is not needed.
+            let is_replaced = |save: &Save| {
+                let mut whole = self
+                    .saves
+                    .iter()
+                    .filter(|it| it.is_current && !it.is_damaged);
+                whole.any(|by| is_older(save, by))
+            };
+            let before: Vec<usize> = (0..self.saves.len())
+                .filter(|index| {
+                    let save = &self.saves[*index];
+                    is_older(save, &self.saves[damaged]) && !is_replaced(save)
+                })
+                .collect();
+            let is_newest = |index: &&usize| {
+                let record = &self.saves[**index].record;
+                let is_after =
+                    |other: &usize| record.relation(&self.saves[*other].record) == Relation::Older;
+                !before.iter().any(is_after)
+            };
+            if let Some(index) = before.iter().rev().find(is_newest).copied()
+                && !self.saves[index].is_current
+            {
+                let save = &mut self.saves[index];
+                save.is_current = true;
+                save.is_changed = true;
+            }
+        }
+    }
+
+    /// Two current saves of which the first is `relation` to the second. A whole save is not
+    /// older than a damaged one, which cannot take its place.
     fn current_pair(&self, relation: Relation) -> Option<(usize, usize)> {
         let current = |index: &usize| self.saves[*index].is_current;
         (0..self.saves.len()).filter(current).find_map(|one| {
             (0..self.saves.len())
                 .filter(current)
                 .find(|other| {
-                    one != *other
-                        && self.saves[one].record.relation(&self.saves[*other].record) == relation
+                    let (one, other) = (&self.saves[one], &self.saves[*other]);
+                    let is_settled =
+                        relation == Relation::Older && other.is_damaged && !one.is_damaged;
+                    one.id != other.id
+                        && !is_settled
+                        && one.record.relation(&other.record) == relation
                 })
                 .map(|other| (one, other))
         })

@@ -1,7 +1,7 @@
 //! The service that runs: what its parts share, and what it answers the terminal.
 
 use std::io;
-use std::path;
+use std::path::{self, Path};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::thread;
@@ -15,7 +15,7 @@ use crate::control::{self, Answer, Connection, Request, Status};
 use crate::disk;
 use crate::member::{Member, Place, Step, Work};
 use crate::settings::{Settings, Size};
-use crate::shelf::Shelf;
+use crate::shelf::{Shelf, THIS_PROGRAM};
 use crate::store::{HomeDevice, HomeStore};
 
 /// The version of the program.
@@ -69,8 +69,8 @@ impl Service {
         };
         let shelf = match &settings.games {
             Some(games) => {
-                let disc_reader = std::env::current_exe()?;
-                Some(Shelf::open(games, &settings.data, &disc_reader)?)
+                let disc_reader = Path::new(THIS_PROGRAM);
+                Some(Shelf::open(games, &settings.data, disc_reader)?)
             }
             None => None,
         };
@@ -163,7 +163,7 @@ impl Service {
             version: VERSION.to_owned(),
             name: settings.name.to_string(),
             data: settings.data.clone(),
-            room: disk::room(&settings.data)?,
+            room: disk::room(&settings.data, disk::RESERVE)?,
             games: settings.games.clone(),
             port: self.0.member.port(),
             networks: settings.allow.iter().map(ToString::to_string).collect(),
@@ -237,7 +237,8 @@ impl Service {
         if !names.is_empty() {
             return connection.send(&failed(format!(
                 "This service is already in a home, with {}. Add other consoles from one of \
-                 these. To put it in another home, take them out with `remove` first.",
+                 these. To put it in another home, take it out of this one first, in My devices \
+                 on one of its consoles.",
                 names.join(", ")
             )));
         }

@@ -30,7 +30,7 @@ use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_peer::{
     CoverSize, Device, DeviceList, GameKey, GameList, GameOffer, Item, Layout, ListError, Marks,
     MissingFile, Offer, Overview, Player, PublicKey, Reception, SaveHead, SaveKey, SaveOffer,
-    SecretKey, Statement, Statements, Store, StoreError, StoreResult, Wanted,
+    SecretKey, Statement, Statements, Store, StoreError, StoreResult,
 };
 use bathynomos_save::Digest;
 use rusqlite::Connection;
@@ -264,9 +264,9 @@ impl HomeStore {
             let of = awaited.entry(game).or_insert_with_key(entry);
             of.is_sent = true;
         }
-        for wanted in wanted {
-            let of = awaited.entry(wanted.key).or_insert_with_key(entry);
-            of.wanted_by.insert(wanted.by);
+        for (game, console) in wanted {
+            let of = awaited.entry(game).or_insert_with_key(entry);
+            of.wanted_by.insert(console);
         }
         let is_here = |awaited: &Awaited| {
             let shelf = self.shelf.as_ref();
@@ -451,7 +451,14 @@ impl HomeStore {
 
     fn receive_save(&self, offer: &SaveOffer) -> StoreResult<Result<Incoming, Reception>> {
         use crate::saves::Answer;
-        Ok(match saves::receive(&self.saves, offer)? {
+        let mut answer = saves::receive(&self.saves, offer)?;
+        // What came of a game can come again.
+        if let Answer::NoRoom { lacking } = answer
+            && self.games.give_up(lacking)?
+        {
+            answer = saves::receive(&self.saves, offer)?;
+        }
+        Ok(match answer {
             Answer::Wanted(arrival) => {
                 let missing = arrival.missing().into_iter().map(|file| MissingFile {
                     digest: file.digest,
@@ -461,7 +468,7 @@ impl HomeStore {
                 Ok(Incoming::new(missing, What::Save(arrival)))
             }
             Answer::AlreadyHere | Answer::Older => Err(Reception::AlreadyHere),
-            Answer::NoRoom => Err(Reception::NoRoom),
+            Answer::NoRoom { .. } => Err(Reception::NoRoom),
             Answer::Refused(_) => Err(Reception::Refused),
         })
     }
@@ -784,16 +791,20 @@ impl Store for HomeStore {
         self.adopt_cover(game)
     }
 
-    fn wanted(&self) -> StoreResult<Vec<Wanted>> {
-        Ok(lists::wanted(&self.database.lock())?)
+    /// Nobody plays here, so nothing is asked for.
+    fn wanted(&self) -> StoreResult<Vec<GameKey>> {
+        Ok(Vec::new())
     }
 
-    fn learn_wanted(&self, wanted: Vec<Wanted>) -> StoreResult<()> {
-        let own = lock(&self.own);
-        let wanted = wanted
-            .iter()
-            .filter(|wanted| wanted.by != own.list.own() && !own.list.is_removed(&wanted.by));
-        self.change(|db| Ok(lists::learn_wanted(db, wanted)?))
+    fn learn_wanted(&self, from: &PublicKey, games: Vec<GameKey>) -> StoreResult<()> {
+        {
+            let own = lock(&self.own);
+            if own.list.is_removed(from) {
+                return Ok(());
+            }
+            self.change(|db| Ok(lists::learn_wanted(db, from, &games)?))?;
+        }
+        self.release_passing()
     }
 
     fn offer(&self, item: &Item) -> StoreResult<Option<Offer>> {
@@ -913,7 +924,7 @@ impl Store for HomeStore {
     }
 
     fn take_game(&self, from: &PublicKey, game: &GameKey) -> StoreResult<bool> {
-        if self.games.contents(&games::own_key(game)).is_err() {
+        if !self.games.has(&games::own_key(game)) {
             let room = self.games.room()?;
             // Without a list that has it, the offer tells its size.
             let size = lists::listed_size(&self.database.lock(), from, game)?;
@@ -921,8 +932,12 @@ impl Store for HomeStore {
                 return Ok(false);
             }
         }
-        if !lists::expect_sent(&self.database.lock(), game)? {
-            return Ok(false);
+        {
+            let own = lock(&self.own);
+            if own.list.is_removed(from) || !lists::expect_sent(&self.database.lock(), from, game)?
+            {
+                return Ok(false);
+            }
         }
         self.keep_sent(game)?;
         Ok(true)

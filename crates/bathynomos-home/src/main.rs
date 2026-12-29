@@ -163,7 +163,10 @@ fn serve(args: ServeArgs) -> anyhow::Result<()> {
         }
         tracing::info!("stops");
     };
-    Ok(runtime.block_on(work.run(stop))?)
+    let ended = runtime.block_on(work.run(stop));
+    // What is being read may be large, and nothing here is lost by being cut.
+    runtime.shutdown_background();
+    Ok(ended?)
 }
 
 /// Logs to stderr, without the time where the journal adds it.

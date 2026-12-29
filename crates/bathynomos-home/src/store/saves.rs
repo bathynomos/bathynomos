@@ -63,9 +63,8 @@ pub(super) fn lacking(saves: &Saves, heads: Vec<SaveHead>) -> StoreResult<Vec<Sa
 
 /// Whether a save that is here leaves nothing to ask of the one that `head` tells of.
 fn settles(save: &Kept, head: &SaveHead) -> bool {
-    let is_damaged = save.is_damaged && save.record.content == head.content;
     let revision = &save.record.revision;
-    !is_damaged
+    !save.is_damaged
         && (revision.id == head.key.revision || revision.ancestors.contains(&head.key.revision))
 }
 

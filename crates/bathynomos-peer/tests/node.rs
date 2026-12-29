@@ -8,7 +8,7 @@ use std::sync::Arc;
 use bathynomos_peer::{
     Answer, CandidateId, CoverSize, DeviceKind, Event, GameKey, GameList, Guests, Item,
     PairingFailure, Part, Player, PlayerLook, PublicKey, Request, RequestError, SMALL_FILES_COUNT,
-    Store as _, TransferFailure, TransferState, Transport, TransportError, Use, Wanted,
+    Store as _, TransferFailure, TransferState, Transport, TransportError, Use,
 };
 use bathynomos_save::{Digest, Revision, Shared};
 use home::relay::Relay;
@@ -831,26 +831,50 @@ async fn what_the_players_share_reaches_every_console() -> TestResult {
             revision: Revision::from_all([])?,
         },
     }]);
-    let wanted = Wanted {
-        key: GameKey {
-            game: game("A"),
-            version: Digest::of(b"A"),
-        },
-        by: one.id(),
+    let wanted = GameKey {
+        game: game("A"),
+        version: Digest::of(b"A"),
     };
-    one.store.learn_wanted(vec![wanted.clone()])?;
+    let by = one.id();
     one.node()?.changed();
     for member in [&mut other, &mut third] {
         member
-            .wait_until("the player and the request", |store| {
-                store
-                    .players()
-                    .is_ok_and(|all| all.iter().any(|it| it.ids.contains(&id)))
-                    && store.wanted().is_ok_and(|all| all == [wanted.clone()])
+            .wait_until("the player", |store| {
+                let players = store.players();
+                players.is_ok_and(|all| all.iter().any(|it| it.ids.contains(&id)))
             })
             .await?;
     }
+    // A request is told by who asks alone, as is its end.
+    for games in [vec![wanted], Vec::new()] {
+        one.store.set_wanted(games.clone());
+        one.node()?.changed();
+        other
+            .wait_until("the request", |store| store.wanted_by(&by) == games)
+            .await?;
+    }
+    assert!(third.store.wanted_by(&by).is_empty());
     Ok(())
+}
+
+#[tokio::test]
+async fn a_game_removed_from_the_home_service_leaves_its_list() -> TestResult {
+    let mut one = Member::console("One").await?;
+    let mut service = Member::new("Service", DeviceKind::HomeService).await?;
+    introduce(&one, &service)?;
+    let key = service.store.install("Game", &[("rom", bytes(16, 100))])?;
+    connect(&mut one, &mut service).await?;
+    let id = service.id();
+    let lists = |store: &MemoryStore, count: usize| {
+        let list = store.games(&id).ok().flatten();
+        list.and_then(|list| GameList::said_by(&id, &list))
+            .is_some_and(|list| list.games.len() == count)
+    };
+    one.wait_until("the game", |store| lists(store, 1)).await?;
+    let removed = one.node()?.request(&id, Request::RemoveGame(key)).await?;
+    assert_eq!(removed, Answer::Yes);
+    one.wait_until("the shorter list", |store| lists(store, 0))
+        .await
 }
 
 #[tokio::test]

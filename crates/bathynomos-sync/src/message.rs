@@ -10,7 +10,6 @@ use bathynomos_peer::{
     Answer, CandidateId, CoverSize, Digits, Friend, GameKey, Introduction, Item, KeyError, Layout,
     Marks, Network, NodeSettings, Offer, Overview, Player, PublicKey, Reception, Request,
     RequestError, SaveHead, SaveKey, SaveOffer, SecretKey, Statement, Statements, StoreError,
-    Wanted,
 };
 use bathynomos_save::Digest;
 use serde::{Deserialize, Serialize};
@@ -127,7 +126,10 @@ pub(crate) enum Call {
         size: CoverSize,
     },
     Wanted,
-    LearnWanted(Vec<Wanted>),
+    LearnWanted {
+        from: PublicKey,
+        games: Vec<GameKey>,
+    },
     Offer(Item),
     Source {
         item: Item,
@@ -206,7 +208,7 @@ pub(crate) enum Reply {
     LackingCovers(Vec<GameKey>),
     /// Whether there is one, in the bytes of the frame.
     Cover(bool),
-    Wanted(Vec<Wanted>),
+    Wanted(Vec<GameKey>),
     Offer(Option<Offer>),
     /// The descriptor comes with the frame.
     File,

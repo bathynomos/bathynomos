@@ -15,8 +15,8 @@ use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_id::{GameId, ProfileId, SystemId};
 use bathynomos_library::{DISC_READER, HomeStore, Library, Place, ProfileAnswer};
 use bathynomos_peer::{
-    Device, DeviceKind, Event, Introduction, Node, NodeSettings, Part, PublicKey, Services,
-    TransferState,
+    Answer, Device, DeviceKind, Event, GameList, Introduction, Node, NodeSettings, Part, PublicKey,
+    Request, Services, TransferState,
 };
 use tempfile::TempDir;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -108,6 +108,28 @@ impl Console {
             }
         };
         timeout(LIMIT, heard).await?
+    }
+
+    /// Waits until the service has the list of the games of this console, with one game.
+    async fn told_its_game(&self) -> Outcome {
+        let own = self.device()?.key;
+        let known = self.library.device_list()?;
+        let service = known
+            .devices()
+            .find(|it| it.kind == DeviceKind::HomeService);
+        let service = service.ok_or("no service")?.key;
+        let is_told = async {
+            loop {
+                let answer = self.node()?.request(&service, Request::Games(own)).await?;
+                if let Answer::Games(Some(list)) = answer
+                    && GameList::said_by(&own, &list).is_some_and(|list| list.games.len() == 1)
+                {
+                    return Ok(());
+                }
+                sleep(Duration::from_millis(20)).await;
+            }
+        };
+        timeout(LIMIT, is_told).await?
     }
 
     fn device(&self) -> Outcome<Device> {
@@ -331,9 +353,10 @@ async fn two_consoles_never_on_together_share_all_through_the_service() -> Outco
         .answer_for_profile(&salon.player, ProfileAnswer::Add)?;
     let told = service.running.log().len();
     salon.node()?.changed();
-    for part in [Part::Players, Part::Games, Part::Saves] {
+    for part in [Part::Players, Part::Saves] {
         service.learns(part, told).await?;
     }
+    salon.told_its_game().await?;
     salon.turn_off().await;
 
     bedroom.join(service.address().await?).await?;
@@ -382,6 +405,34 @@ async fn two_consoles_never_on_together_share_all_through_the_service() -> Outco
 
     salon.join(service.address().await?).await?;
     until("the save came back", || salon.goes_on_from(&quest, b"two")).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_game_that_a_console_no_longer_asks_for_leaves_the_service() -> Outcome {
+    let service = Service::start(tempfile::tempdir()?)?;
+    let (mut salon, mut bedroom) = home(&service).await?;
+    salon.import(&[1; 4096])?;
+    salon.node()?.changed();
+    salon.told_its_game().await?;
+    salon.turn_off().await;
+
+    bedroom.join(service.address().await?).await?;
+    let elsewhere = || bedroom.library.games_elsewhere(&|_| true);
+    until("the game is listed", || Ok(!elsewhere()?.is_empty())).await?;
+    let key = elsewhere()?[0].versions[0].key.clone();
+    let told = service.running.log().len();
+    bedroom.library.want_game(&key)?;
+    bedroom.node()?.changed();
+    service.learns(Part::Wanted, told).await?;
+    bedroom.turn_off().await;
+
+    salon.join(service.address().await?).await?;
+    service.logs("a game came", 0).await?;
+    salon.turn_off().await;
+
+    bedroom.library.unwant_game(&key)?;
+    bedroom.join(service.address().await?).await?;
+    service.logs("a game that passed through leaves", 0).await
 }
 
 #[tokio::test(flavor = "multi_thread")]

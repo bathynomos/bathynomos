@@ -232,6 +232,28 @@ pub(super) struct GameRecord {
     pub dates: BTreeMap<String, u64>,
 }
 
+/// What is told of a game without its files.
+#[derive(Clone, Debug)]
+pub(super) struct Summary {
+    pub game: Description,
+    pub version: Digest,
+    pub added: u64,
+    pub is_passing: bool,
+    pub is_damaged: bool,
+    pub cover: Option<Cover>,
+    /// Size of its files, in bytes.
+    pub size: u64,
+}
+
+impl Summary {
+    pub fn key(&self) -> GameKey {
+        GameKey {
+            id: self.game.id,
+            version: self.version,
+        }
+    }
+}
+
 impl GameRecord {
     /// The record of a game that is to be received, without its cover.
     pub fn new(offer: &Offer, is_passing: bool) -> Self {
@@ -275,6 +297,18 @@ impl GameRecord {
         GameKey {
             id: self.game.id,
             version: self.version,
+        }
+    }
+
+    pub fn summary(&self) -> Summary {
+        Summary {
+            game: self.game.clone(),
+            version: self.version,
+            added: self.added,
+            is_passing: self.is_passing,
+            is_damaged: self.is_damaged,
+            cover: self.cover.clone(),
+            size: self.contents.size(),
         }
     }
 

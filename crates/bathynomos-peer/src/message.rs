@@ -12,9 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::devices::{Statement, Statements};
 use crate::key::PublicKey;
-use crate::shared::{
-    CoverSize, GameKey, Layout, Marks, Player, SaveHead, SaveKey, SaveOffer, Wanted,
-};
+use crate::shared::{CoverSize, GameKey, Layout, Marks, Player, SaveHead, SaveKey, SaveOffer};
 use crate::store::{Item, Offer, Overview};
 
 /// Bytes of a request at most, whose largest is a list of devices.
@@ -98,7 +96,7 @@ pub enum Answer {
     Saves(Vec<SaveHead>),
     EarlierSaves(Vec<SaveOffer>),
     Games(Option<Statement>),
-    Wanted(Vec<Wanted>),
+    Wanted(Vec<GameKey>),
     Offer(Option<Offer>),
     /// The bytes that follow, from the offset that was asked.
     Bytes(u64),

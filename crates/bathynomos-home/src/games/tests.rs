@@ -584,7 +584,7 @@ fn a_game_that_does_not_fit_is_refused() -> TestResult {
     assert!(is_empty(&incoming)?);
 
     // Two that fit apart and not together: the first counts while it is under way.
-    let most = disk::room(data.path())? / 3 * 2;
+    let most = disk::room(data.path(), disk::RESERVE_OF_GAMES)? / 3 * 2;
     let first = accepted(games.offer(&of_size("First", most)?, Purpose::Kept)?)?;
     write(&first, &Digest::of(b"First"), 0, b"some")?;
     let second = of_size("Second", most)?;
@@ -635,9 +635,9 @@ fn the_oldest_leftovers_make_room_first() {
         taken,
     };
     let all = [leftover(3, 10), leftover(1, 10), leftover(2, 10)];
-    let given = give_up(all.to_vec(), 15);
+    let given = enough(all.to_vec(), 15);
     assert_eq!(given, Some(vec![leftover(1, 10), leftover(2, 10)]));
-    assert_eq!(give_up(all.to_vec(), 31), None);
+    assert_eq!(enough(all.to_vec(), 31), None);
 }
 
 #[test]

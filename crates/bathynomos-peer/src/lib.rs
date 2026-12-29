@@ -41,7 +41,7 @@ pub use node::{
 pub use pairing::{Digits, Introduction, Proof, Random, Side};
 pub use shared::{
     CoverSize, GameKey, GameList, GameOffer, Layout, ListedGame, Marks, PlayTime, Player,
-    PlayerLook, SaveHead, SaveKey, SaveOffer, Wanted,
+    PlayerLook, SaveHead, SaveKey, SaveOffer,
 };
 pub use store::{
     Item, MissingFile, Offer, Overview, Reception, SMALL_FILE, SMALL_FILES_BYTES,

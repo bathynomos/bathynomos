@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use bathynomos_id::GameId;
-use bathynomos_peer::{GameKey, GameList, PublicKey, Statement, Wanted};
+use bathynomos_peer::{GameKey, GameList, PublicKey, Statement};
 use bathynomos_save::Digest;
 use rusqlite::types::{FromSql, FromSqlResult, ValueRef};
 use rusqlite::{Connection, OptionalExtension as _, Row, params};
@@ -132,15 +132,19 @@ pub(crate) fn listed_size(
     Ok(size.map(i64::unsigned_abs))
 }
 
-/// Forgets what the devices for which `is_gone` holds said, and what they asked for.
+/// Forgets what the devices for which `is_gone` holds said, asked for and were sending.
 pub(crate) fn forget_devices(db: &Connection, is_gone: impl Fn(&PublicKey) -> bool) -> Result<()> {
-    let mut query = db.prepare("SELECT device FROM lists UNION SELECT console FROM wanted")?;
+    let mut query = db.prepare(
+        "SELECT device FROM lists UNION SELECT console FROM wanted
+         UNION SELECT console FROM sent",
+    )?;
     let devices = query
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<Vec<Key>>>()?;
     for Key(device) in devices.iter().filter(|Key(device)| is_gone(device)) {
         db.execute("DELETE FROM lists WHERE device = ?1", [device.as_bytes()])?;
         db.execute("DELETE FROM wanted WHERE console = ?1", [device.as_bytes()])?;
+        db.execute("DELETE FROM sent WHERE console = ?1", [device.as_bytes()])?;
     }
     Ok(())
 }
@@ -175,25 +179,24 @@ pub(crate) fn pass_own_revision(db: &Connection, known: u64) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn wanted(db: &Connection) -> Result<Vec<Wanted>> {
+/// The games that consoles wait for, each with a console.
+pub(crate) fn wanted(db: &Connection) -> Result<Vec<(GameKey, PublicKey)>> {
     let mut query =
         db.prepare("SELECT game, version, console FROM wanted ORDER BY game, version, console")?;
     let rows = query.query_map([], |row| {
-        let Key(by) = row.get(2)?;
-        Ok(Wanted {
-            key: game_key(row, 0)?,
-            by,
-        })
+        let Key(console) = row.get(2)?;
+        Ok((game_key(row, 0)?, console))
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Adds what consoles wait for to what is known of it. A request ends when the list of the
-/// games of its console has the game, or when the console leaves the home.
-pub(crate) fn learn_wanted<'a>(
-    db: &Connection,
-    wanted: impl Iterator<Item = &'a Wanted>,
-) -> Result<()> {
+/// Keeps what `console` waits for now in the place of what it did before. A request also ends
+/// when the list of the games of its console has the game, or when the console leaves the home.
+pub(crate) fn learn_wanted(db: &Connection, console: &PublicKey, games: &[GameKey]) -> Result<()> {
+    db.execute(
+        "DELETE FROM wanted WHERE console = ?1",
+        [console.as_bytes()],
+    )?;
     let mut room = Room::left(
         db,
         PART_LIMIT,
@@ -202,7 +205,7 @@ pub(crate) fn learn_wanted<'a>(
     let mut insert = db.prepare_cached(
         "INSERT OR IGNORE INTO wanted (game, version, console) VALUES (?1, ?2, ?3)",
     )?;
-    for Wanted { key, by } in wanted {
+    for key in games {
         if room.0 < ROW as u64 {
             warn!("too many games are waited for");
             break;
@@ -210,7 +213,7 @@ pub(crate) fn learn_wanted<'a>(
         let added = insert.execute(params![
             key.game.as_bytes(),
             key.version.as_bytes(),
-            by.as_bytes()
+            console.as_bytes()
         ])?;
         room.take(ROW * added);
     }
@@ -236,12 +239,17 @@ pub(crate) fn is_wanted(db: &Connection, key: &GameKey) -> Result<bool> {
     )
 }
 
-/// Notes that a player sends a game here; false when too many are on their way.
-pub(crate) fn expect_sent(db: &Connection, key: &GameKey) -> Result<bool> {
+/// Notes that a player sends a game here from `console`; false when too many are on their way.
+pub(crate) fn expect_sent(db: &Connection, console: &PublicKey, key: &GameKey) -> Result<bool> {
     let added = db.execute(
-        "INSERT OR IGNORE INTO sent (game, version)
-         SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM sent) < ?3",
-        params![key.game.as_bytes(), key.version.as_bytes(), SENT_LIMIT],
+        "INSERT OR IGNORE INTO sent (game, version, console)
+         SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM sent) < ?4",
+        params![
+            key.game.as_bytes(),
+            key.version.as_bytes(),
+            console.as_bytes(),
+            SENT_LIMIT
+        ],
     )?;
     Ok(added > 0 || is_sent(db, key)?)
 }

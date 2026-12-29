@@ -157,7 +157,7 @@ impl Home {
             Answer::AlreadyHere => return Ok(Outcome::AlreadyHere),
             Answer::Older => return Ok(Outcome::Older),
             Answer::Refused(refusal) => return Ok(Outcome::Refused(refusal)),
-            Answer::NoRoom => return Err("no room".into()),
+            Answer::NoRoom { .. } => return Err("no room".into()),
         };
         send_missing(&arrival, save)?;
         Ok(arrival.commit()?)
@@ -198,7 +198,7 @@ fn name(answer: &Answer) -> &'static str {
         Answer::AlreadyHere => "already here",
         Answer::Older => "older",
         Answer::Wanted(_) => "wanted",
-        Answer::NoRoom => "no room",
+        Answer::NoRoom { .. } => "no room",
         Answer::Refused(_) => "refused",
     }
 }
@@ -890,6 +890,61 @@ fn a_damaged_file_is_never_served_and_comes_again() -> TestResult {
 }
 
 #[test]
+fn a_file_that_is_whole_again_is_served_again() -> TestResult {
+    let home = Home::new()?;
+    let old = first("a", "old")?;
+    home.send(&old)?;
+    home.send(&next(&old, "a", 0, "good")?)?;
+    let digest = Digest::of(b"good");
+    let path = home.saves.0.path(&digest);
+    fs::remove_file(&path)?;
+    assert!(home.saves.open_file(&digest).is_err());
+    fs::write(&path, b"good")?;
+    let home = home.reopened()?;
+    home.saves.open_file(&digest)?;
+    assert_eq!(home.current_texts()?, set(&["good"]));
+    assert!(!home.current()?[0].is_damaged);
+    assert_eq!(home.saves.earlier(home.profile()?, &home.game)?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn beside_a_damaged_save_the_one_before_it_is_current() -> TestResult {
+    let home = Home::new()?;
+    let old = first("a", "old")?;
+    let middle = next(&old, "a", 0, "middle")?;
+    let new = next(&middle, "a", 0, "new")?;
+    let whole = |home: &Home| -> TestResult<Vec<Option<Digest>>> {
+        let current = home.current()?.into_iter().filter(|save| !save.is_damaged);
+        Ok(current.map(|save| save.record.content).collect())
+    };
+    for save in [&old, &middle, &new] {
+        home.send(save)?;
+    }
+    let digest = Digest::of(b"new");
+    fs::write(home.saves.0.path(&digest), b"nem")?;
+    assert!(home.saves.open_file(&digest).is_err());
+    assert_eq!(whole(&home)?, [middle.record.content]);
+    assert_eq!(home.send(&old)?, Outcome::Older);
+    assert_eq!(home.send(&middle)?, Outcome::AlreadyHere);
+
+    // Once it is whole again, it takes its place back.
+    assert_eq!(home.send(&new)?, Outcome::Kept);
+    assert_eq!(home.current()?.len(), 1);
+    assert_eq!(whole(&home)?, [new.record.content]);
+
+    // One that never was here is kept too.
+    let home = Home::new()?;
+    home.send(&new)?;
+    fs::write(home.saves.0.path(&digest), b"nem")?;
+    assert!(home.saves.open_file(&digest).is_err());
+    assert_eq!(home.send(&middle)?, Outcome::Kept);
+    assert_eq!(whole(&home)?, [middle.record.content]);
+    assert_eq!(home.send(&old)?, Outcome::Older);
+    Ok(())
+}
+
+#[test]
 fn a_damaged_save_takes_the_files_of_its_like() -> TestResult {
     let home = Home::new()?;
     let slot = |bytes: &'static str, revision: Option<&Sent>| -> TestResult<(Sent, Contents)> {
@@ -1110,7 +1165,7 @@ fn what_nobody_goes_on_sending_is_deleted() -> TestResult {
     let answer = home
         .saves
         .offer(&home.player, home.game, "Quest", &record, Some(huge))?;
-    assert!(matches!(answer, Answer::NoRoom));
+    assert!(matches!(answer, Answer::NoRoom { .. }));
     assert_eq!(fs::read_dir(&incoming)?.count(), 1);
     assert_eq!(arrival.missing()[0].received, 2);
     assert_eq!(home.send(&first("a", "small")?)?, Outcome::Kept);

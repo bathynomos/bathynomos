@@ -89,7 +89,7 @@ Two more commands speak to the service, in the same way:
 | `devices` | Lists the devices of the home, and says which are connected |
 | `remove <device>` | Takes a device out of the home, by its name or by the start of its key as `devices` shows it. That device can only come back by being paired again |
 
-A service that is taken out of its home, by one of its consoles, keeps its saves and its games. It can then be paired again, with the same home or with another one: whoever pairs it gets access to all that it keeps.
+A removal is for ever and holds for the whole home: use `remove` for a device that is lost or sold. To put the service itself in another home, take it out on one of its consoles, in My devices. A service that is taken out keeps its saves and its games. It can be paired again, with the same home or with another one: whoever pairs it gets access to all that it keeps.
 
 ### When a console does not find it
 
@@ -119,7 +119,7 @@ An empty variable counts as one that is not set.
 - the IPv6 networks that the machine is in, which it looks up again as the router changes them;
 - those of `--allow`. A private tunnel may need it: Tailscale, for example, gives addresses in `100.64.0.0/10`.
 
-`bathynomos-home status` and the log show the last two. These addresses are only a first barrier: the service answers no device that is not of its home, but for a console that is being paired.
+`bathynomos-home status` shows the last ones. These addresses are only a first barrier: the service answers no device that is not of its home, but for a console that is being paired.
 
 **It is made for a machine at home, not for a rented server.** There, the private ranges and the IPv6 network of the machine can hold machines of other customers, and the service cannot tell them from yours. If you run it there all the same, close the machine's firewall to everything but your tunnel.
 

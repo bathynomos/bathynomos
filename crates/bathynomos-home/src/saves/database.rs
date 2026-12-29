@@ -70,6 +70,46 @@ pub(crate) fn unite(db: &Connection, profiles: &BTreeSet<ProfileId>) -> Result<i
     Ok(united)
 }
 
+/// The players' games that have a save with one of `files`.
+pub(super) fn games_with(db: &Connection, files: &[Digest]) -> Result<BTreeSet<(i64, GameId)>> {
+    let mut statement = db.prepare(
+        "SELECT DISTINCT player, game FROM saves JOIN save_files ON save = saves.id
+         JOIN files ON files.id = file WHERE digest = ?1",
+    )?;
+    let mut games = BTreeSet::new();
+    for digest in files {
+        let of = statement.query_map([digest.as_bytes()], |row| {
+            Ok((row.get(0)?, GameId::from_digest(row.get(1)?)))
+        })?;
+        for game in of {
+            games.insert(game?);
+        }
+    }
+    Ok(games)
+}
+
+/// Notes which files were found damaged and which are whole again, and settles the saves that
+/// have them. False when no save has any of them.
+pub(super) fn note_found(db: &Connection, damaged: &[Digest], whole: &[Digest]) -> Result<bool> {
+    let mut changed = 0;
+    for (files, is_damaged) in [(damaged, true), (whole, false)] {
+        for digest in files {
+            changed += db.execute(
+                "UPDATE files SET is_damaged = ?2 WHERE digest = ?1",
+                params![digest.as_bytes(), is_damaged],
+            )?;
+        }
+    }
+    let mut games = games_with(db, damaged)?;
+    games.extend(games_with(db, whole)?);
+    for (player, game) in games {
+        let mut history = history(db, player, &game)?;
+        history.resettle()?;
+        write_history(db, &history)?;
+    }
+    Ok(changed > 0)
+}
+
 fn games_of(db: &Connection, player: i64) -> Result<Vec<GameId>> {
     let mut statement = db.prepare("SELECT DISTINCT game FROM saves WHERE player = ?1")?;
     let games = statement.query_map([player], |row| row.get(0).map(GameId::from_digest))?;
@@ -303,13 +343,11 @@ pub(super) fn add_file(db: &Connection, digest: &Digest, size: u64) -> Result<()
     Ok(())
 }
 
-/// Notes that the file is damaged; false when no save has it any more.
-pub(super) fn set_damaged(db: &Connection, digest: &Digest) -> Result<bool> {
-    let changed = db.execute(
-        "UPDATE files SET is_damaged = 1 WHERE digest = ?1",
-        [digest.as_bytes()],
-    )?;
-    Ok(changed > 0)
+/// The files that were found damaged.
+pub(super) fn damaged_files(db: &Connection) -> Result<Vec<Digest>> {
+    let mut statement = db.prepare("SELECT digest FROM files WHERE is_damaged")?;
+    let digests = statement.query_map([], |row| row.get(0).map(Digest::from_bytes))?;
+    Ok(digests.collect::<rusqlite::Result<_>>()?)
 }
 
 pub(super) fn all_files(db: &Connection) -> Result<HashSet<Digest>> {
@@ -356,6 +394,26 @@ pub(super) fn apply_limit(db: &Connection, limit: u64) -> Result<()> {
         total = total.saturating_sub(freed);
     }
     Ok(())
+}
+
+/// Forgets those of `files` that no save names, but for those that `is_claimed` tells of, and
+/// gives the ones forgotten.
+pub(super) fn forget_unnamed_of<'a>(
+    db: &Connection,
+    files: impl Iterator<Item = &'a Digest>,
+    is_claimed: impl Fn(&Digest) -> bool,
+) -> Result<Vec<Digest>> {
+    let mut forget = db.prepare_cached(
+        "DELETE FROM files WHERE digest = ?1
+         AND NOT EXISTS (SELECT 1 FROM save_files WHERE file = files.id)",
+    )?;
+    let mut forgotten = Vec::new();
+    for digest in files.filter(|file| !is_claimed(file)) {
+        if forget.execute([digest.as_bytes()])? > 0 {
+            forgotten.push(*digest);
+        }
+    }
+    Ok(forgotten)
 }
 
 /// Forgets the files that no save names, but for those that `is_claimed` tells of, and gives

@@ -212,6 +212,10 @@ impl Work {
     pub async fn run(mut self, stop: impl Future<Output = ()>) -> Result<(), Error> {
         let mut stop = std::pin::pin!(stop);
         loop {
+            // A stop may have come between hearing of it and this.
+            if self.store.is_removed() {
+                self.leave_home().await?;
+            }
             let (node, events) = self.start().await?;
             let port = node.port();
             lock(&self.state).port = Some(port);
@@ -232,11 +236,16 @@ impl Work {
             }
             self.fetched.clear();
             self.failed.clear();
-            self.store(HomeStore::leave_home).await?;
-            warn!(
-                "the service was taken out of its home. It keeps what it has, and can be paired again"
-            );
+            self.leave_home().await?;
         }
+    }
+
+    async fn leave_home(&self) -> StoreResult<()> {
+        self.store(HomeStore::leave_home).await?;
+        warn!(
+            "the service was taken out of its home. It keeps what it has, and can be paired again"
+        );
+        Ok(())
     }
 
     async fn start(&self) -> Result<(Node, mpsc::UnboundedReceiver<Event>), Error> {

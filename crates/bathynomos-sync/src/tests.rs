@@ -141,10 +141,8 @@ fn every_call_reaches_the_store_of_the_shell() -> TestResult {
     remote.learn_players(remote.players()?)?;
     remote.learn_marks(remote.marks()?)?;
     remote.learn_layouts(remote.layouts()?)?;
-    remote.learn_wanted(vec![bathynomos_peer::Wanted {
-        key: game.clone(),
-        by: device,
-    }])?;
+    remote.learn_wanted(&device, vec![game.clone()])?;
+    assert_eq!(store.wanted_by(&device), std::slice::from_ref(&game));
     assert_eq!(remote.wanted()?, store.wanted()?);
     assert_eq!(remote.saves()?, store.saves()?);
     assert_eq!(remote.lacking(&device, remote.saves()?)?, []);

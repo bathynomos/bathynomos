@@ -170,15 +170,6 @@ impl GameOffer {
     }
 }
 
-/// A game that a player asked for while no device that has it answered.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
-pub struct Wanted {
-    #[serde(flatten)]
-    pub key: GameKey,
-    /// The console that asks.
-    pub by: PublicKey,
-}
-
 /// A cover of a game.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]

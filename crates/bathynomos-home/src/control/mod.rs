@@ -20,8 +20,9 @@ pub use listener::{Control, Unavailable};
 /// The socket, in the directory of data.
 const SOCKET: &str = "control.sock";
 
-/// The longest line, its end included. A longer one ends the connection.
-const LINE_LENGTH: u64 = 64 << 10;
+/// The longest line, its end included. A longer one ends the connection. The devices of the
+/// largest list that a home can have fit in one.
+const LINE_LENGTH: u64 = 1 << 20;
 
 /// How long one side waits for the other, which answers what it knows at once.
 const PATIENCE: Duration = Duration::from_secs(10);
@@ -255,7 +256,8 @@ mod tests {
     #[test]
     fn a_line_without_end_is_not_kept() -> Outcome {
         let (mut service, mut command) = pair()?;
-        let writer = std::thread::spawn(move || command.write_all(&vec![b' '; 1 << 20]));
+        let line = io::repeat(b' ').take(2 * LINE_LENGTH);
+        let writer = std::thread::spawn(move || io::copy(&mut { line }, &mut command));
         assert!(service.receive::<Request>().is_err());
         drop(service);
         assert!(writer.join().is_ok_and(|written| written.is_err()));

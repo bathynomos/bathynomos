@@ -4,8 +4,12 @@ use std::fs::{self, File};
 use std::io;
 use std::path::Path;
 
-/// Bytes of the disk that the service leaves free.
-pub(crate) const RESERVE: u64 = 1 << 30;
+/// Bytes of the disk that saves leave free, for the database and for the rest of the machine.
+pub(crate) const RESERVE: u64 = 128 << 20;
+
+/// Bytes that games leave free: the rest of them is for saves, which a disk full of games
+/// must not keep out.
+pub(crate) const RESERVE_OF_GAMES: u64 = 1 << 30;
 
 /// Makes the names in `directory` durable.
 pub(crate) fn sync_dir(directory: &Path) -> io::Result<()> {
@@ -22,11 +26,11 @@ pub(crate) fn put(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
-/// Bytes that can still be written on the file system of `path`, the reserve left out.
-pub(crate) fn room(path: &Path) -> io::Result<u64> {
+/// Bytes that can still be written on the file system of `path` so that `reserve` stay free.
+pub(crate) fn room(path: &Path, reserve: u64) -> io::Result<u64> {
     let space = rustix::fs::statvfs(path)?;
     Ok(space
         .f_bavail
         .saturating_mul(space.f_frsize)
-        .saturating_sub(RESERVE))
+        .saturating_sub(reserve))
 }

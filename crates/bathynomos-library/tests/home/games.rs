@@ -510,7 +510,7 @@ fn only_a_game_that_was_asked_for_is_taken() -> TestResult {
     assert!(bedroom.library.want_game(&key)?);
     let bedroom = bedroom.restarted(|_| Ok(()))?;
     assert_eq!(bedroom.library.wanted_games()?, std::slice::from_ref(&key));
-    assert_eq!(bedroom.store.wanted()?[0].by, bedroom.key()?);
+    assert_eq!(bedroom.store.wanted()?, std::slice::from_ref(&key));
     assert!(elsewhere(&bedroom)?[0].versions[0].is_wanted);
     bedroom.library.unwant_game(&key)?;
     assert!(bedroom.store.wanted()?.is_empty());

@@ -117,8 +117,10 @@ pub enum Answer {
     Older,
     /// It is kept once its missing files are sent and it is committed.
     Wanted(Box<Arrival>),
-    /// The disk has no room for it.
-    NoRoom,
+    /// The disk has no room for it, by this many bytes.
+    NoRoom {
+        lacking: u64,
+    },
     Refused(Refusal),
 }
 
@@ -234,8 +236,31 @@ impl Saves {
             claims: Mutex::default(),
             database,
         };
-        store.clean()?;
-        Ok(Self(Arc::new(store)))
+        let absent = store.clean()?;
+        let saves = Self(Arc::new(store));
+        saves.check_damaged(&absent)?;
+        Ok(saves)
+    }
+
+    /// Notes that the files `absent` are gone, and reads again those found damaged before: the
+    /// disk may only have failed for a while, or the owner put a file back.
+    fn check_damaged(&self, absent: &[Digest]) -> Result<()> {
+        let damaged = database::damaged_files(&self.0.database.lock())?;
+        let is_whole = |digest: &Digest| {
+            let found = File::open(self.0.path(digest)).and_then(Digest::of_reader);
+            found.is_ok_and(|(found, _)| found == *digest)
+        };
+        let whole: Vec<Digest> = damaged.into_iter().filter(is_whole).collect();
+        if !whole.is_empty() {
+            info!(
+                files = whole.len(),
+                "damaged files of saves are whole again"
+            );
+        }
+        if !absent.is_empty() || !whole.is_empty() {
+            self.change(|db| database::note_found(db, absent, &whole))?;
+        }
+        Ok(())
     }
 
     /// Makes one player of those that `profiles` are known as. Their current saves of a game
@@ -311,11 +336,12 @@ impl Saves {
             files,
             awaited,
         };
-        if self.0.has_room_for(&arrival)? {
+        let lacking = self.0.lacking_for(&arrival)?;
+        if lacking == 0 {
             Ok(Answer::Wanted(Box::new(arrival)))
         } else {
-            warn!(%game, "no room for a save");
-            Ok(Answer::NoRoom)
+            warn!(%game, lacking, "no room for a save");
+            Ok(Answer::NoRoom { lacking })
         }
     }
 
@@ -364,7 +390,7 @@ impl Saves {
             Err(error) if error.kind() == io::ErrorKind::NotFound => "it is gone".to_owned(),
             Err(error) => return Err(error.into()),
         };
-        if !database::set_damaged(&self.0.database.lock(), digest)? {
+        if !self.change(|db| database::note_found(db, &[*digest], &[]))? {
             return Err(Error::NotKept(*digest));
         }
         error!(%digest, fault, "damaged file of a save");
@@ -578,11 +604,11 @@ impl Store {
         Ok(Ok(awaited))
     }
 
-    /// Whether all that is still to come for every arrival fits on the disk, if need be
+    /// The bytes that the disk lacks for all that is still to come for every arrival, if need be
     /// without the partial files that nobody goes on sending.
-    fn has_room_for(&self, arrival: &Arrival) -> Result<bool> {
+    fn lacking_for(&self, arrival: &Arrival) -> Result<u64> {
         if arrival.awaited.values().all(|file| file.awaited() == 0) {
-            return Ok(true);
+            return Ok(0);
         }
         let state = self.lock();
         let needed = state
@@ -591,11 +617,11 @@ impl Store {
             .filter_map(|claim| claim.incoming.as_ref())
             .map(|incoming| incoming.awaited())
             .fold(0, u64::saturating_add);
-        if needed <= disk::room(&self.incoming)? {
-            return Ok(true);
+        if needed <= disk::room(&self.incoming, disk::RESERVE)? {
+            return Ok(0);
         }
         self.clear_abandoned(&state.claims, Duration::ZERO)?;
-        Ok(needed <= disk::room(&self.incoming)?)
+        Ok(needed.saturating_sub(disk::room(&self.incoming, disk::RESERVE)?))
     }
 
     /// The transaction that keeps a save whose files are in their places. Gives the files to
@@ -627,6 +653,7 @@ impl Store {
                 let contents = arrival.contents.as_ref();
                 if let Verdict::Same(index) = verdict {
                     database::set_contents(&transaction, history.saves[index].id, contents)?;
+                    history.repair(index);
                     history.join(index, offered.record, offered.bytes)?;
                 } else {
                     let (game, session) = (offered.game, &offered.record.made.session);
@@ -663,7 +690,9 @@ impl Store {
             }
         }
         let transaction = db.transaction()?;
-        let forgotten = database::forget_unnamed(&transaction, |file| claims.contains_key(file))?;
+        let forgotten = database::forget_unnamed_of(&transaction, files.keys(), |file| {
+            claims.contains_key(file)
+        })?;
         transaction.commit()?;
         Ok(forgotten)
     }
@@ -701,8 +730,8 @@ impl Store {
         }
     }
 
-    /// Deletes what no save names and what cannot go on, and notes which files are gone.
-    fn clean(&self) -> Result<()> {
+    /// Deletes what no save names and what cannot go on, and gives the files that are gone.
+    fn clean(&self) -> Result<Vec<Digest>> {
         let mut state = self.lock();
         let State { db, claims } = &mut state;
         let transaction = db.transaction()?;
@@ -728,11 +757,11 @@ impl Store {
                 }
             }
         }
-        for digest in absent {
+        for digest in &absent {
             error!(%digest, "a file of a save is gone");
-            database::set_damaged(db, &digest)?;
         }
-        self.clear_abandoned(claims, ABANDONED)
+        self.clear_abandoned(claims, ABANDONED)?;
+        Ok(absent.into_iter().collect())
     }
 
     /// Deletes the partial files that no arrival awaits and that nobody has written to for

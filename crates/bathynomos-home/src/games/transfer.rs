@@ -274,7 +274,7 @@ impl Transfer {
             ..self.record.clone()
         };
         record.write(&self.root)?;
-        claim.games.put_in_place(&self.root, record)
+        claim.games.put_in_place(&self.root, &record)
     }
 
     fn missing_file(&self, digest: Digest, awaited: &Awaited) -> Missing {
@@ -365,13 +365,15 @@ fn survey(root: &Path, files: &Files) -> io::Result<()> {
 /// Links into a new transfer the files that other versions of the game have already. Their
 /// digests are checked with the rest before the game is stored.
 fn link(root: &Path, files: &Files, versions: &[Stored]) {
-    let there: HashMap<(Digest, u64), PathBuf> = versions
-        .iter()
-        .flat_map(|version| {
-            tree::files(&version.record.contents)
-                .map(|(path, digest, size)| ((digest, size), version.root.join(path)))
-        })
-        .collect();
+    let mut there: HashMap<(Digest, u64), PathBuf> = HashMap::new();
+    for version in versions {
+        // Without its record, its files are received.
+        let Ok(record) = GameRecord::read(&version.root) else {
+            continue;
+        };
+        let files = tree::files(&record.contents);
+        there.extend(files.map(|(path, digest, size)| ((digest, size), version.root.join(path))));
+    }
     for (digest, file) in files {
         if file.size > 0
             && let Some(from) = there.get(&(*digest, file.size))
