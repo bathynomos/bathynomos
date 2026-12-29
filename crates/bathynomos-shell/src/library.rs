@@ -232,13 +232,17 @@ pub struct Library {
 
 /// Titles that start with no letter come first; the accents of the others count
 /// for nothing.
+pub fn order_of(title: &str, id: GameId) -> (bool, String, GameId) {
+    let title = folded(title);
+    (title.starts_with(char::is_alphabetic), title, id)
+}
+
 fn title_order(game: &Game) -> (bool, String, GameId) {
-    let title = folded(&game.title);
-    (title.starts_with(char::is_alphabetic), title, game.id)
+    order_of(&game.title, game.id)
 }
 
 /// `text` without case or accents, as titles are sorted.
-fn folded(text: &str) -> String {
+pub fn folded(text: &str) -> String {
     text.nfd()
         .filter(|&character| !is_combining_mark(character))
         .collect::<String>()

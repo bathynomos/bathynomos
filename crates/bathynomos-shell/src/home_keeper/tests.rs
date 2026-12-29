@@ -13,7 +13,11 @@ use bathynomos_games::SystemId;
 use bathynomos_library::{DISC_READER, GameTypes, Interrupt, Place};
 use tempfile::TempDir;
 
+use super::games::key_of;
 use super::*;
+use crate::home_devices::{
+    ElsewhereGame, HomeTransfer, HomeTransferFailure, HomeTransferState, Runs, VersionId,
+};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -82,6 +86,7 @@ impl Console {
         let (sender, reports) = async_channel::unbounded();
         let keeper = start(
             Arc::clone(&library),
+            || vec![SystemId::Gba],
             network,
             receiver,
             changed,
@@ -623,5 +628,158 @@ fn a_save_is_deleted_on_every_console() -> TestResult {
         assert!(start.elapsed() < LIMIT, "the other console keeps it");
         thread::sleep(Duration::from_millis(20));
     }
+    Ok(())
+}
+
+impl Console {
+    fn wait_elsewhere(&self, count: usize) -> TestResult<Vec<ElsewhereGame>> {
+        self.wait_for("the games of the others", |report| match report {
+            Report::Elsewhere(games) if games.len() == count => Some(games.to_vec()),
+            _ => None,
+        })
+    }
+}
+
+#[test]
+fn a_game_of_another_console_shows_then_comes() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    let game = salon.import()?;
+    salon.changes.try_send(Local::Changed)?;
+    let shown = bedroom.wait_elsewhere(1)?.remove(0);
+    assert_eq!((shown.id, shown.runs), (game, Runs::Yes));
+    assert_eq!(shown.versions.len(), 1);
+    assert_eq!(shown.versions[0].devices, [salon.id()?]);
+    bedroom.ask(Command::Fetch(game, shown.versions[0].id))?;
+    // In either order.
+    let (mut arrived, mut is_gone) = (None, false);
+    bedroom.wait_for("the game", |report| {
+        match report {
+            Report::Arrived(game) => arrived = Some(game.id),
+            Report::Elsewhere(games) => is_gone = games.is_empty(),
+            _ => {}
+        }
+        (arrived.is_some() && is_gone).then_some(())
+    })?;
+    assert_eq!(arrived, Some(game));
+    assert!(bedroom.library.game(&game)?.is_some());
+    bedroom.wait_for("the end of the transfer", |report| match report {
+        Report::Transfers(transfers) => transfers.is_empty().then_some(()),
+        _ => None,
+    })?;
+    assert!(bedroom.library.wanted_games()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_game_that_comes_another_way_is_no_longer_asked_for() -> TestResult {
+    let (mut salon, bedroom) = paired()?;
+    let game = salon.import()?;
+    salon.changes.try_send(Local::Changed)?;
+    let version = bedroom.wait_elsewhere(1)?.remove(0).versions[0].id;
+    salon.commands = None;
+    if let Some(keeper) = salon.keeper.take() {
+        keeper.join().map_err(|_| "its keeper failed")?;
+    }
+    bedroom.wait_online(&[])?;
+    bedroom.ask(Command::Fetch(game, version))?;
+    bedroom.wait_for("the wait", |report| match report {
+        Report::Transfers(mut transfers) => transfers.pop(),
+        _ => None,
+    })?;
+    assert_eq!(bedroom.import()?, game);
+    bedroom.changes.try_send(Local::Changed)?;
+    bedroom.wait_for("the end of the wait", |report| match report {
+        Report::Transfers(transfers) => transfers.is_empty().then_some(()),
+        _ => None,
+    })?;
+    assert!(bedroom.library.wanted_games()?.is_empty());
+    Ok(())
+}
+
+/// A game of `salon` that `bedroom` asked for and holds back.
+fn held_game(salon: &Console, bedroom: &Console) -> TestResult<(GameId, VersionId)> {
+    let game = salon.import()?;
+    salon.changes.try_send(Local::Changed)?;
+    let version = bedroom.wait_elsewhere(1)?.remove(0).versions[0].id;
+    bedroom.ask(Command::HoldGames(true))?;
+    bedroom.ask(Command::Fetch(game, version))?;
+    bedroom.wait_for("the wait", |report| match report {
+        Report::Transfers(mut transfers) => transfers.pop(),
+        _ => None,
+    })?;
+    Ok((game, version))
+}
+
+#[test]
+fn a_game_that_no_console_lists_any_more_stays_asked_for() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    let (game, version) = held_game(&salon, &bedroom)?;
+    let title = salon.library.game(&game)?.ok_or("no game")?.title;
+    let told_to_be = |state| {
+        bedroom.wait_for("its state", |report| match report {
+            Report::Transfers(mut transfers) => {
+                transfers.pop().filter(|transfer| transfer.state == state)
+            }
+            _ => None,
+        })
+    };
+    salon.ask(Command::ShowGames(false))?;
+    salon.changes.try_send(Local::Changed)?;
+    told_to_be(HomeTransferState::Failed(HomeTransferFailure::Gone))?;
+    let wanted = key_of(game, version);
+    assert!(bedroom.library.wanted_games()?.contains(&wanted));
+    assert_eq!(bedroom.library.wanted_title(&wanted)?, Some(title));
+    salon.ask(Command::ShowGames(true))?;
+    salon.changes.try_send(Local::Changed)?;
+    told_to_be(HomeTransferState::Queued)?;
+    Ok(())
+}
+
+#[test]
+fn a_device_that_leaves_takes_the_wishes_for_what_it_alone_had() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    held_game(&salon, &bedroom)?;
+    let (device, with) = (salon.id()?, Vec::new());
+    bedroom.ask(Command::Remove { device, with })?;
+    bedroom.wait_for("the end of the wait", |report| match report {
+        Report::Transfers(transfers) => {
+            let is_gone = |it: &HomeTransfer| matches!(it.state, HomeTransferState::Failed(_));
+            assert!(
+                !transfers.iter().any(is_gone),
+                "it is not told to have failed"
+            );
+            transfers.is_empty().then_some(())
+        }
+        _ => None,
+    })?;
+    assert!(bedroom.library.wanted_games()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_game_waits_for_its_console_and_can_be_given_up() -> TestResult {
+    let (mut salon, bedroom) = paired()?;
+    let game = salon.import()?;
+    salon.changes.try_send(Local::Changed)?;
+    let version = bedroom.wait_elsewhere(1)?.remove(0).versions[0].id;
+    // It is off.
+    salon.commands = None;
+    if let Some(keeper) = salon.keeper.take() {
+        keeper.join().map_err(|_| "its keeper failed")?;
+    }
+    bedroom.wait_online(&[])?;
+    bedroom.ask(Command::Fetch(game, version))?;
+    let waits = bedroom.wait_for("the wait", |report| match report {
+        Report::Transfers(mut transfers) => transfers.pop(),
+        _ => None,
+    })?;
+    assert_eq!(waits.state, HomeTransferState::WaitingForDevice);
+    assert_eq!(waits.from, "Salon");
+    bedroom.ask(Command::StopFetching(game, version))?;
+    bedroom.wait_for("the end of the wait", |report| match report {
+        Report::Transfers(transfers) => transfers.is_empty().then_some(()),
+        _ => None,
+    })?;
+    assert!(bedroom.library.wanted_games()?.is_empty());
     Ok(())
 }

@@ -898,8 +898,8 @@ impl Driver {
     /// the server.
     pub fn install_bathynomos_app(&mut self) -> Result<()> {
         self.engine = Engine::Native;
-        // BathynomOS's own apps are under the USB drive.
-        self.press_all(&[Press::Down, Press::A, Press::Down, Press::A])?;
+        // BathynomOS's own apps are under the USB drive and the games of the other consoles.
+        self.press_all(&[Press::Down, Press::A, Press::Down, Press::Down, Press::A])?;
         self.wait(&[NEWER_LIST])?;
         self.capture("bathynomos-apps")?;
         self.controller.press(Press::A)?;

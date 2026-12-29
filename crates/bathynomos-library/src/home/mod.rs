@@ -43,7 +43,7 @@ use tracing::error;
 pub use carried::{MAX_CARRIED, MAX_CARRIED_SAVE};
 pub use choices::{EarlierSave, SaveVersion, Session, WaitingSaves};
 pub use device::{FriendConsole, HomeDevice, RemovedDevice};
-pub use games::{CanRun, ElsewhereGame, ElsewhereVersion};
+pub use games::{CanRun, ElsewhereGame, ElsewherePlay, ElsewhereVersion};
 pub(crate) use incoming::GAMES_DIR;
 pub(crate) use marks::sum;
 pub(crate) use players::forget_profile;

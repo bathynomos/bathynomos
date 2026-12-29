@@ -204,6 +204,7 @@ CREATE TABLE IF NOT EXISTS home_games (
 CREATE TABLE IF NOT EXISTS wanted_games (
     game TEXT NOT NULL,
     version TEXT NOT NULL,
+    title TEXT NOT NULL,
     PRIMARY KEY (game, version)
 ) STRICT;
 ";
@@ -325,7 +326,7 @@ const TABLES: &[Table] = &[
     },
     Table {
         name: "wanted_games",
-        columns: "game, version",
+        columns: "game, version, title",
     },
 ];
 
