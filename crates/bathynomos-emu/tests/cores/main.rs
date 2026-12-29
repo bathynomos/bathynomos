@@ -58,27 +58,7 @@ mod video {
     pub mod split;
     pub mod timer;
 }
-// The paths below are relative to this file rather than to a directory.
-#[path = "."]
-mod input {
-    //! The host's controller code, without the evdev devices.
-    #![allow(
-        dead_code,
-        reason = "the tests feed events and read buttons and the right stick"
-    )]
-    #[path = "../../src/input/layout.rs"]
-    pub mod layout;
-    #[path = "../../src/input/pad.rs"]
-    pub mod pad;
-
-    pub use layout::{Button, Position};
-    pub use pad::{Pad, Stick};
-}
 #[path = "../support/mod.rs"]
-#[allow(
-    dead_code,
-    reason = "the level 2 target uses all of the harness, this one its game, picture and save parts"
-)]
 mod support;
 
 use std::path::{Path, PathBuf};
@@ -90,7 +70,9 @@ use bathynomos_games::{Engine, SystemId};
 use rustix::process::Signal;
 
 use crate::games::{BLACK, Game, Rgb};
-use crate::support::harness::{self, Frame, Game as Running, Launch, Session, wait_until};
+use crate::support::harness::{
+    self, Frame, Game as Running, GameHost as _, Launch, Session, wait_until,
+};
 use crate::video::layout::{self, Rect};
 
 /// One core at a time: they share a few CPU cores with software rendering

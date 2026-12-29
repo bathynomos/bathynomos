@@ -18,7 +18,9 @@ use crate::controls::{self, Control};
 use crate::discs::{self, Changer, Set};
 use crate::games::BLACK;
 use crate::machine::Machine;
-use crate::support::harness::{self, Frame, Game as Running, Launch, Session, wait_until};
+use crate::support::harness::{
+    self, Frame, Game as Running, GameHost as _, Launch, Session, wait_until,
+};
 use crate::support::kept::{Run, read_kept_save};
 use crate::video::layout;
 use crate::{Played, SERIAL, core_library, game_loaded_field, manifest_arguments, run_alone};

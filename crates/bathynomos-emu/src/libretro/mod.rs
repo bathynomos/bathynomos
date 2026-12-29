@@ -24,7 +24,7 @@ pub use self::language::Language;
 
 /// The sample rate the host plays, in Hz, and asks of the cores that can
 /// choose theirs: SameBoy otherwise gives two million samples a second.
-pub const TARGET_SAMPLE_RATE: c_uint = 48_000;
+pub const TARGET_SAMPLE_RATE: c_uint = bathynomos_engine_io::audio::OUTPUT_RATE;
 
 /// What a core calls back into while it runs a frame.
 pub trait Frontend {

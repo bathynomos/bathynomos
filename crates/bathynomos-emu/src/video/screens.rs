@@ -3,13 +3,15 @@
 use std::rc::Rc;
 
 use bathynomos_engine::PictureSettings;
+use bathynomos_engine_io::egl::Gpu;
+use bathynomos_engine_io::screen::Screen;
+use bathynomos_engine_io::window::{Configured, WindowError};
 use wayland_client::protocol::wl_callback::WlCallback;
 use wayland_client::{Dispatch, QueueHandle};
 
-use super::egl::Gpu;
 use super::layout::Rect;
 use super::split::TOUCH_SCREEN;
-use super::{Cache, Configured, Game, Screen, Split, Window, WindowError};
+use super::{Cache, Game, Split, Window};
 use crate::libretro::{Frame, FrameFormat, Geometry, HardwareFrame};
 use crate::touch::{Mark, Point};
 
@@ -191,7 +193,7 @@ impl Screens {
         }
         for (screen, window) in self.windows.iter().enumerate() {
             let turn = pace.filter(|pace| pace.screen == screen).map(|p| p.turn);
-            window.commit(queue, turn)?;
+            window.window.commit(queue, turn)?;
         }
         Ok(())
     }

@@ -7,7 +7,6 @@ use anyhow::{Context as _, bail, ensure};
 
 use crate::games::Rgb;
 use crate::graphics::Graphics;
-use crate::input::pad::Mapper;
 use crate::libretro::{
     self, CoreLibrary, DEVICE_ANALOG, DEVICE_ID_ANALOG_X, DEVICE_ID_ANALOG_Y,
     DEVICE_ID_JOYPAD_MASK, DEVICE_INDEX_ANALOG_BUTTON, DEVICE_INDEX_ANALOG_LEFT,
@@ -16,6 +15,7 @@ use crate::libretro::{
 };
 use crate::players::Joining;
 use crate::{Played, built_directory, core_library, manifest_values};
+use bathynomos_engine_io::input::pad::Mapper;
 
 /// The device of a pointer over the picture, and what is asked of it: the
 /// position, and whether it presses.

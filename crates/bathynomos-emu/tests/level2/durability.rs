@@ -4,7 +4,7 @@
 
 use anyhow::{Context as _, ensure};
 
-use crate::support::harness::{Game, Session, wait_until};
+use crate::support::harness::{Game, GameHost as _, Session, wait_until};
 use crate::test_core::{TestGames as _, build_library};
 use crate::{SAVE_FRAME, SERIAL, frame_count, shows_the_game};
 
