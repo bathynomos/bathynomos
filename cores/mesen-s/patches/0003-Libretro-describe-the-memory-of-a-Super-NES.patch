@@ -1,0 +1,83 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: BathynomOS contributors <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 09:49:49 +0000
+Subject: [PATCH] Libretro: describe the memory of a Super NES
+
+Only the memory of a Game Boy was described. A frontend that evaluates
+achievements also reads the internal RAM of an SA-1 and the RAM of a Super
+FX without a battery, which retro_get_memory_data cannot give.
+---
+ Libretro/libretro.cpp | 43 +++++++++++++++++++++++++++++--------------
+ 1 file changed, 29 insertions(+), 14 deletions(-)
+
+diff --git a/Libretro/libretro.cpp b/Libretro/libretro.cpp
+index 3c17ac2..3d00a8b 100644
+--- a/Libretro/libretro.cpp
++++ b/Libretro/libretro.cpp
+@@ -9,6 +9,8 @@
+ #include "../Core/Console.h"
+ #include "../Core/Spc.h"
+ #include "../Core/Gameboy.h"
++#include "../Core/Gsu.h"
++#include "../Core/Sa1.h"
+ #include "../Core/BaseCartridge.h"
+ #include "../Core/MemoryManager.h"
+ #include "../Core/VideoDecoder.h"
+@@ -625,17 +627,17 @@ extern "C" {
+ 	{
+ 		shared_ptr<BaseCartridge> cart = _console->GetCartridge();
+ 		Gameboy* gb = cart->GetGameboy();
+-		if(gb) {
+-			retro_memory_descriptor descriptors[20] = {};
+-			uint32_t count = 0;
+-
+-			auto addDescriptor = [&count, &descriptors](uint8_t* ptr, uint32_t address, uint32_t length) {
+-				descriptors[count].ptr = ptr;
+-				descriptors[count].start = (size_t)address;
+-				descriptors[count].len = (size_t)length;
+-				count++;
+-			};
++		retro_memory_descriptor descriptors[20] = {};
++		uint32_t count = 0;
++
++		auto addDescriptor = [&count, &descriptors](uint8_t* ptr, uint32_t address, uint32_t length) {
++			descriptors[count].ptr = ptr;
++			descriptors[count].start = (size_t)address;
++			descriptors[count].len = (size_t)length;
++			count++;
++		};
+ 
++		if(gb) {
+ 			addDescriptor(gb->DebugGetMemory(SnesMemoryType::GbPrgRom), 0x0000, std::min(0x8000, (int)gb->DebugGetMemorySize(SnesMemoryType::GbPrgRom)));
+ 			addDescriptor(gb->DebugGetMemory(SnesMemoryType::GbVideoRam), 0x8000, 0x2000);
+ 			if(gb->DebugGetMemory(SnesMemoryType::GbCartRam)) {
+@@ -652,12 +654,25 @@ extern "C" {
+ 				//GBC - map extra work ram at "fake" 0x10000-0x16000 range
+ 				addDescriptor(gb->DebugGetMemory(SnesMemoryType::WorkRam) + 0x2000, 0x10000, 0x6000);
+ 			}
++		} else {
++			addDescriptor(_console->GetMemoryManager()->DebugGetWorkRam(), 0x7E0000, MemoryManager::WorkRamSize);
+ 
+-			retro_memory_map memoryMap = {};
+-			memoryMap.descriptors = descriptors;
+-			memoryMap.num_descriptors = count;
+-			retroEnv(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, &memoryMap);
++			//The place of the RAM of a cartridge depends on the cartridge: it is mapped at a "fake" address
++			if(Gsu* gsu = cart->GetGsu()) {
++				addDescriptor(gsu->DebugGetWorkRam(), 0x1000000, gsu->DebugGetWorkRamSize());
++			} else if(cart->DebugGetSaveRamSize() > 0) {
++				addDescriptor(cart->DebugGetSaveRam(), 0x1000000, cart->DebugGetSaveRamSize());
++			}
++
++			if(Sa1* sa1 = cart->GetSa1()) {
++				addDescriptor(sa1->DebugGetInternalRam(), 0x1080000, sa1->DebugGetInternalRamSize());
++			}
+ 		}
++
++		retro_memory_map memoryMap = {};
++		memoryMap.descriptors = descriptors;
++		memoryMap.num_descriptors = count;
++		retroEnv(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, &memoryMap);
+ 	}
+ 
+ 	RETRO_API void retro_set_controller_port_device(unsigned port, unsigned device)

@@ -9,6 +9,8 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::{CStr, CString, c_char, c_uint, c_void};
 use std::str::FromStr;
 
+use bathynomos_rcheevos::{Block, MemoryMap};
+
 use super::controllers::Ports;
 use super::core::{c_str, current_framebuffer, proc_address, set_rumble_state};
 use super::drive::DiskControl;
@@ -59,6 +61,10 @@ pub struct Environment {
     pub(super) framebuffer: Option<(u32, u32)>,
     /// The disc drive of the console, if the core lets the host change discs.
     pub(super) disk_control: Option<DiskControl>,
+    /// The console's memory, as the core last described it with `SET_MEMORY_MAPS`.
+    pub(super) memory_blocks: Vec<Block>,
+    /// The core described it again since the host last looked.
+    pub(super) memory_blocks_changed: bool,
     save_directory: CString,
     system_directory: CString,
     language: Language,
@@ -90,6 +96,8 @@ impl Environment {
             loading: false,
             framebuffer: None,
             disk_control: None,
+            memory_blocks: Vec::new(),
+            memory_blocks_changed: false,
             save_directory,
             system_directory,
             language: Language::default(),
@@ -265,6 +273,12 @@ impl Environment {
                 self.ports = unsafe { ports(data.cast::<ffi::ControllerInfo>()) };
                 true
             }
+            ffi::ENVIRONMENT_SET_MEMORY_MAPS => {
+                // SAFETY: the command takes a `const struct retro_memory_map *`.
+                self.memory_blocks = unsafe { memory_blocks(data.cast::<MemoryMap>()) };
+                self.memory_blocks_changed = true;
+                true
+            }
             ffi::ENVIRONMENT_SET_DISK_CONTROL_INTERFACE => {
                 // SAFETY: the command takes a
                 // `const struct retro_disk_control_callback *`.
@@ -295,10 +309,9 @@ impl Environment {
                 None => false,
             },
             // Accepted and not needed: the host maps controllers by
-            // position and keeps no performance or memory-map policy.
+            // position and keeps no performance policy.
             ffi::ENVIRONMENT_SET_PERFORMANCE_LEVEL
             | ffi::ENVIRONMENT_SET_INPUT_DESCRIPTORS
-            | ffi::ENVIRONMENT_SET_MEMORY_MAPS
             | ffi::ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY => true,
             // Version 0: cores declare their options with SET_VARIABLES.
             ffi::ENVIRONMENT_GET_CORE_OPTIONS_VERSION => {
@@ -428,6 +441,19 @@ impl Environment {
             None => false,
         }
     }
+}
+
+/// The blocks of the map a core declares.
+///
+/// # Safety
+/// `map` is null or a `retro_memory_map` with an array of `count` blocks.
+unsafe fn memory_blocks(map: *const MemoryMap) -> Vec<Block> {
+    // SAFETY: guaranteed by the caller.
+    let map = unsafe { map.as_ref() }.filter(|map| !map.blocks.is_null());
+    map.map_or_else(Vec::new, |map| {
+        // SAFETY: guaranteed by the caller.
+        unsafe { std::slice::from_raw_parts(map.blocks, map.count as usize) }.to_vec()
+    })
 }
 
 /// The devices of each port the core declares.

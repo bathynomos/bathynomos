@@ -12,6 +12,9 @@ const DATA: usize = 0x1_0000;
 /// Where the data are in memory for the parts of the console other than its processor.
 const PHYSICAL: u32 = 0x0002_0000;
 
+/// The start of the second memory of a Wii, not cached.
+const SECOND_MEMORY: u32 = 0xD000_0000;
+
 /// Where the program finds each part of its data, as its code has it.
 const READ_SAVE: usize = 0x10;
 /// How many requests connect one Wii Remote.
@@ -175,7 +178,10 @@ fn registers(system: System, region: Region) -> Vec<(u32, Value)> {
             (0xCC00_6438, Word(0x8000_0000)),
         ]);
     } else {
-        registers.push((0xCD00_00C0, Word(0x100))); // the lights that the pointers look at
+        registers.extend([
+            (0xCD00_00C0, Word(0x100)), // the lights that the pointers look at
+            (SECOND_MEMORY, Word(u32::from_be_bytes(SIGNATURE))),
+        ]);
     }
     registers
 }

@@ -154,6 +154,7 @@ impl Run {
             gpu_power: None,
             vulkan: None,
             program: &program_settings(),
+            achievements: None,
             network: false,
             app: None,
         };

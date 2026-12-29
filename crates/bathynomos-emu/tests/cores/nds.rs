@@ -538,6 +538,11 @@ fn rom(arm9: &[u32], arm7: &[u32]) -> Vec<u8> {
     rom
 }
 
+/// Where the program of `rom` is from the start of the main memory, and the program.
+pub fn program_in_memory(rom: &[u8]) -> (u32, &[u8]) {
+    (SECURE_AREA as u32, &rom[ARM9_FILE + SECURE_AREA..])
+}
+
 fn write_words(target: &mut [u8], words: &[u32]) {
     for (word, bytes) in words.iter().zip(target.as_chunks_mut().0) {
         *bytes = word.to_le_bytes();

@@ -518,3 +518,21 @@ path = "crates/bathynomos-controller/assets/sdl/**"
 precedence = "override"
 SPDX-FileCopyrightText = "Valve Corporation"
 SPDX-License-Identifier = "Zlib"
+
+[[annotations]]
+path = "crates/bathynomos-rcheevos/rcheevos/**"
+precedence = "override"
+SPDX-FileCopyrightText = "RetroAchievements.org"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "crates/bathynomos-rcheevos/rcheevos/src/rhash/md5.*"
+precedence = "override"
+SPDX-FileCopyrightText = "1999, 2000, 2002 Aladdin Enterprises"
+SPDX-License-Identifier = "Zlib"
+
+[[annotations]]
+path = "crates/bathynomos-rcheevos/rcheevos/include/libretro.h"
+precedence = "override"
+SPDX-FileCopyrightText = "The RetroArch team"
+SPDX-License-Identifier = "MIT"

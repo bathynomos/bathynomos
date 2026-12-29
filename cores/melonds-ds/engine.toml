@@ -4,6 +4,7 @@ exec = [
     "--core", "/usr/lib/libretro/melonds-ds_libretro.so",
     "--system", "{system}",
     "--save-dir", "{save_dir}",
+    "--achievements", "{achievements}",
     "--language", "{language}",
     "--picture", "{picture}",
     "--surround", "{surround}",

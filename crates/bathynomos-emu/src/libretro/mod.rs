@@ -11,7 +11,7 @@ mod language;
 use std::ffi::c_uint;
 
 pub use self::controllers::Controller;
-pub use self::core::{Core, CoreLibrary};
+pub use self::core::{ConsoleMemory, Core, CoreLibrary};
 pub use self::environment::{Environment, OptionOverride};
 pub use self::ffi::{
     DEVICE_ANALOG, DEVICE_ID_ANALOG_X, DEVICE_ID_ANALOG_Y, DEVICE_ID_JOYPAD_MASK,

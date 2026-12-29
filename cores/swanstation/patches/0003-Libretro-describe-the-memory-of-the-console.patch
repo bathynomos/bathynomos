@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: BathynomOS contributors <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 09:03:52 +0000
+Subject: [PATCH 3/3] Libretro: describe the memory of the console
+
+A frontend that evaluates achievements reads the scratchpad too, which
+retro_get_memory_data cannot give: conditions about it read zeros.
+---
+ src/libretro/libretro_host_interface.cpp | 20 ++++++++++++++++++++
+ 1 file changed, 20 insertions(+)
+
+diff --git a/src/libretro/libretro_host_interface.cpp b/src/libretro/libretro_host_interface.cpp
+index 6f97a84..ff325e0 100644
+--- a/src/libretro/libretro_host_interface.cpp
++++ b/src/libretro/libretro_host_interface.cpp
+@@ -10,6 +10,7 @@
+ #include "core/analog_joystick.h"
+ #include "core/bus.h"
+ #include "core/cheats.h"
++#include "core/cpu_core.h"
+ #include "core/digital_controller.h"
+ #include "core/gpu.h"
+ #include "core/namco_guncon.h"
+@@ -759,6 +760,23 @@ void HostInterface::ApplyGameSettings()
+   m_game_settings->ApplySettings(System::GetState() == System::State::Starting);
+ }
+ 
++// The memory that a game works in, where the processor sees it. The scratchpad has
++// no RETRO_MEMORY_ id, so a frontend finds it only here.
++static void DescribeMemory()
++{
++  std::array<retro_memory_descriptor, 2> descriptors = {};
++  descriptors[0].flags = RETRO_MEMDESC_SYSTEM_RAM;
++  descriptors[0].ptr = Bus::g_ram;
++  descriptors[0].len = Bus::g_ram_size;
++  descriptors[1].flags = RETRO_MEMDESC_SYSTEM_RAM;
++  descriptors[1].ptr = CPU::g_state.dcache.data();
++  descriptors[1].start = CPU::DCACHE_LOCATION;
++  descriptors[1].len = CPU::DCACHE_SIZE;
++
++  retro_memory_map map = {descriptors.data(), static_cast<unsigned>(descriptors.size())};
++  g_retro_environment_callback(RETRO_ENVIRONMENT_SET_MEMORY_MAPS, &map);
++}
++
+ bool HostInterface::retro_load_game(const struct retro_game_info* game)
+ {
+   std::shared_ptr<SystemBootParameters> bp = std::make_shared<SystemBootParameters>();
+@@ -804,6 +822,8 @@ bool HostInterface::retro_load_game(const struct retro_game_info* game)
+   if (!BootSystem(std::move(bp)))
+     return false;
+ 
++  DescribeMemory();
++
+   if (g_settings.gpu_renderer != GPURenderer::Software)
+   {
+     if (!m_hw_render_callback_valid)
+-- 
+2.43.0
+

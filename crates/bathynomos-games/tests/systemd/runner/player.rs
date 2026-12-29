@@ -144,6 +144,7 @@ impl Run {
             vulkan: None,
             program: &program_settings(),
             app: None,
+            achievements: None,
             network: false,
         };
         let start = games.start(launch, future::pending());

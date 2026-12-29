@@ -12,6 +12,7 @@
 //! `cargo test -p bathynomos-emu --test cores`. A missing variable fails the
 //! tests, since a core that is not run is a core that is not accepted.
 
+mod achievements;
 mod controls;
 #[path = "../../src/discs.rs"]
 mod discs;

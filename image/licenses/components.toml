@@ -74,6 +74,11 @@ directory = "libretro-database"
 license = "CC-BY-SA-4.0"
 
 [[component]]
+name = "rcheevos"
+directory = "rcheevos"
+license = "MIT AND Zlib"
+
+[[component]]
 name = "Rust standard library"
 directory = "rust"
 license = "MIT OR Apache-2.0"

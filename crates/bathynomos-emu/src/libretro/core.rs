@@ -16,6 +16,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use anyhow::{Context as _, bail, ensure};
+use bathynomos_rcheevos::Console;
 use libloading::Library;
 
 use super::controllers::Controller;
@@ -78,9 +79,18 @@ pub struct ContentNeeds {
     pub need_fullpath: bool,
 }
 
+/// What a core shows of the memory of its console.
+pub struct ConsoleMemory<'a> {
+    pub memory: &'a bathynomos_rcheevos::Memory,
+    /// It was not there at the last call, or not described as it is now.
+    pub found: bool,
+}
+
 /// A core with its game loaded.
 pub struct Core {
     pub(super) library: CoreLibrary,
+    /// The console's memory, once [`Core::console_memory`] found it.
+    console_memory: Option<bathynomos_rcheevos::Memory>,
     _path: CString,
 }
 
@@ -189,6 +199,7 @@ impl CoreLibrary {
         ensure!(loaded, "the core refused the content");
         Ok(Core {
             library: self,
+            console_memory: None,
             _path: c_path,
         })
     }
@@ -368,6 +379,34 @@ impl Core {
         // SAFETY: as in `memory`, and the mutable borrow of `self` makes
         // this the only slice of the region.
         Some(unsafe { std::slice::from_raw_parts_mut(pointer, size) })
+    }
+
+    /// The memory of `console`, which is the one of the game, where its achievements look for
+    /// it. A core can show it only after a few frames, and then describe it again: `found`
+    /// tells when that has just happened.
+    pub fn console_memory(&mut self, console: Console) -> Option<ConsoleMemory<'_>> {
+        let environment = &mut self.library.environment;
+        if std::mem::take(&mut environment.memory_blocks_changed) {
+            self.console_memory = None;
+        }
+        let found = self.console_memory.is_none();
+        if found {
+            let api = &self.library.api;
+            let region = |id| {
+                // SAFETY: as in `memory_region`.
+                let (data, size) =
+                    unsafe { ((api.get_memory_data)(id), (api.get_memory_size)(id)) };
+                (data.cast::<u8>(), if data.is_null() { 0 } else { size })
+            };
+            let blocks = &self.library.environment.memory_blocks;
+            // SAFETY: libretro guarantees that the regions stay valid while the game is
+            // loaded, and the blocks until the core describes them again, which is looked at
+            // before each use.
+            self.console_memory =
+                unsafe { bathynomos_rcheevos::Memory::new(console, blocks, &region) };
+        }
+        let memory = self.console_memory.as_ref()?;
+        Some(ConsoleMemory { memory, found })
     }
 
     fn memory_region(&self, memory: Memory) -> Option<(*mut u8, usize)> {

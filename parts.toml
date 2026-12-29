@@ -90,6 +90,15 @@ follow = { releases = "v{}" }
 test = "The scenarios `controller` and `input-plumber-killed`"
 
 [[part]]
+name = "rcheevos"
+source = "https://github.com/RetroAchievements/rcheevos"
+version = { files = ["crates/bathynomos-rcheevos/README.md"], text = "is release {}, commit" }
+commit = { files = ["crates/bathynomos-rcheevos/README.md"], text = "commit `{}`" }
+images = ["x86-64", "arm64"]
+follow = { releases = "v{}" }
+test = "The tests of `bathynomos-rcheevos`, and those of the cores that read their memory"
+
+[[part]]
 name = "Linux for PCs, by the recipe of Arch Linux"
 source = "https://gitlab.archlinux.org/archlinux/packaging/packages/linux"
 version = { files = ["image/linux/build.sh"], text = "# v{} commit=" }
