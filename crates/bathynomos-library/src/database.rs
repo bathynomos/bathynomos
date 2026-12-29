@@ -21,10 +21,10 @@ const SCHEMA: i64 = 1;
 /// `disc_files` keeps the SHA-256 of the data files of a game on discs in one value, so that
 /// damage never leaves a part of them, which another set would complete.
 ///
-/// `setups` lists the games whose files an installer wrote, `programs` those that a recipe
-/// installed, with what each is, where its recipe came from and which revision it was,
-/// `touch_apps` the apps that can be used by touch alone, and `slow_games` those that the
-/// console did not keep up with the last times they were played.
+/// `is_setup` says that an installer wrote the files of a game. `programs` lists the games that
+/// a recipe installed, with what each is, where its recipe came from, which revision it was and
+/// whether it can be used by touch alone, and `slow_games` those that the console did not keep
+/// up with the last times they were played.
 ///
 /// `additions` has the digest of all that was ever added to a game, itself told by its id.
 /// `installed` is about the console's own storage. A game on a drive is in `drive_games`
@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS games (
     cover TEXT,
     size INTEGER NOT NULL,
     added INTEGER NOT NULL,
+    is_setup INTEGER NOT NULL,
     installed INTEGER NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS sources (
@@ -65,17 +66,12 @@ CREATE TABLE IF NOT EXISTS disc_files (
     game TEXT PRIMARY KEY REFERENCES games (id),
     digests BLOB NOT NULL
 ) STRICT;
-CREATE TABLE IF NOT EXISTS setups (
-    game TEXT PRIMARY KEY REFERENCES games (id)
-) STRICT;
 CREATE TABLE IF NOT EXISTS programs (
     game TEXT PRIMARY KEY REFERENCES games (id),
     kind TEXT NOT NULL,
     origin TEXT NOT NULL,
-    revision INTEGER NOT NULL
-) STRICT;
-CREATE TABLE IF NOT EXISTS touch_apps (
-    game TEXT PRIMARY KEY REFERENCES games (id)
+    revision INTEGER NOT NULL,
+    touch INTEGER NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS additions (
     digest TEXT PRIMARY KEY,
@@ -213,7 +209,7 @@ struct Table {
 const TABLES: &[Table] = &[
     Table {
         name: "games",
-        columns: "id, system, title, extension, entry, cover, size, added, installed",
+        columns: "id, system, title, extension, entry, cover, size, added, is_setup, installed",
     },
     Table {
         name: "sources",
@@ -224,16 +220,8 @@ const TABLES: &[Table] = &[
         columns: "game, digests",
     },
     Table {
-        name: "setups",
-        columns: "game",
-    },
-    Table {
         name: "programs",
-        columns: "game, kind, origin, revision",
-    },
-    Table {
-        name: "touch_apps",
-        columns: "game",
+        columns: "game, kind, origin, revision, touch",
     },
     Table {
         name: "additions",
