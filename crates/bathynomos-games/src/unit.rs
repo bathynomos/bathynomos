@@ -533,6 +533,8 @@ pub(crate) struct Streams {
 /// Everything an installation unit is started from.
 pub(crate) struct InstallationPlan<'a> {
     pub unit: &'a UnitName,
+    /// What the journal calls it.
+    pub description: &'static str,
     pub program: &'a str,
     /// The command line, program first.
     pub command: Vec<String>,
@@ -549,6 +551,8 @@ pub(crate) struct InstallationPlan<'a> {
     pub network: Network,
     /// Most bytes of each file that it writes.
     pub file_limit: Option<u64>,
+    /// Most seconds of processor time that it takes. SIGXCPU ends it then.
+    pub work_limit: Option<u64>,
     /// Whether it shows its window, through the unit's security context.
     pub is_shown: bool,
     pub paths: &'a RuntimePaths,
@@ -567,7 +571,7 @@ impl InstallationPlan<'_> {
             .chain(resolver)
             .collect();
         let mut properties = vec![
-            ("Description", Variant::from("BathynomOS installation")),
+            ("Description", Variant::from(self.description)),
             ("ExecStartEx", exec(self.program, &self.command)),
             ("Type", Variant::from("exec")),
             ("NotifyAccess", Variant::from("main")),
@@ -615,6 +619,11 @@ impl InstallationPlan<'_> {
         properties.push(("BindPaths", Variant::from(written)));
         if let Some(limit) = self.file_limit {
             properties.push(("LimitFSIZE", Variant::from(limit)));
+        }
+        if let Some(limit) = self.work_limit {
+            // The first sets both limits. SIGKILL comes at the hard one.
+            properties.push(("LimitCPU", Variant::from(limit + 1)));
+            properties.push(("LimitCPUSoft", Variant::from(limit)));
         }
         properties.extend(confinement(&self.network, self.paths));
         if let Some(Streams { input, output }) = self.streams {
@@ -989,6 +998,7 @@ mod tests {
         let network = || Network::Apart(address_families(SystemId::Pc));
         let unit = UnitName::generate_installation();
         let installation = InstallationPlan {
+            description: "BathynomOS installation",
             unit: &unit,
             program: "/usr/bin/bathynomos-pc",
             command: vec!["/usr/bin/bathynomos-pc".to_owned()],
@@ -999,6 +1009,7 @@ mod tests {
             streams: None,
             network: network(),
             file_limit: None,
+            work_limit: None,
             is_shown: false,
             paths: &fixture.paths,
         }
@@ -1408,6 +1419,7 @@ mod tests {
         ] {
             let file_limit = is_console.then_some(4096);
             let properties = InstallationPlan {
+                description: "BathynomOS installation",
                 unit: &UnitName::generate_installation(),
                 program: "/usr/bin/curl",
                 command: Vec::new(),
@@ -1418,6 +1430,7 @@ mod tests {
                 streams: None,
                 network,
                 file_limit,
+                work_limit: None,
                 is_shown: false,
                 paths: &paths,
             }

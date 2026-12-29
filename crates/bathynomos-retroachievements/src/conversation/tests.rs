@@ -5,7 +5,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use bathynomos_achievements::talk::Unlock;
+use bathynomos_achievements::talk::{Achievement, Unlock};
 
 use super::*;
 
@@ -180,10 +180,9 @@ fn service(path: &str, body: &str) -> (u16, Vec<u8>) {
         }
         Some("awardachievement") => match field(body, "a") {
             Some("1") => r#"{"Success":true,"AchievementID":1}"#.to_owned(),
-            Some("2") => {
-                r#"{"Success":false,"Error":"User already has this achievement unlocked."}"#
-                    .to_owned()
-            }
+            Some("2") => r#"{"Success":false,"AchievementID":2,
+                    "Error":"User already has this achievement unlocked."}"#
+                .to_owned(),
             _ => return refused(404, "not_found"),
         },
         _ => return refused(404, "not_found"),
@@ -289,7 +288,9 @@ fn pictures_are_written_whole_and_one_that_is_missing_stops_nothing() -> TestRes
     let server = Server::start(service)?;
     let directory = tempfile::tempdir()?;
     let task = Task {
-        pictures: ["missing", "page", "p1"].map(str::to_owned).into(),
+        pictures: ["missing", "page", "../p1", "a b", "p1"]
+            .map(str::to_owned)
+            .into(),
         ..task(token())
     };
     let (answers, end) = server.hold(&task, directory.path())?;
@@ -320,6 +321,7 @@ fn a_conversation_stops_at_the_first_thing_that_is_not_answered() -> TestResult 
         (|_, _| (302, Vec::new()), End::Unreachable),
         (|_, _| (200, b"<html>".to_vec()), End::Unreachable),
         (|_, _| (200, Vec::new()), End::Unreachable),
+        (|_, _| (200, b"{}".to_vec()), End::Unreachable),
         (
             |_, _| (200, vec![b' '; ANSWER_LIMIT as usize + 1]),
             End::Unreachable,
@@ -351,9 +353,9 @@ fn a_conversation_stops_at_the_first_thing_that_is_not_answered() -> TestResult 
 
 #[test]
 fn no_server_is_one_that_cannot_be_reached() -> TestResult {
-    let free = TcpListener::bind("127.0.0.1:0")?.local_addr()?;
     let server = Server {
-        address: format!("http://{free}"),
+        // A port that is given to nobody.
+        address: "http://127.0.0.1:1".to_owned(),
         requests: Arc::default(),
     };
     let task = Task {

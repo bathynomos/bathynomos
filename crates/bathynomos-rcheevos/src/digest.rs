@@ -38,11 +38,18 @@ mod tests {
 
     /// The digest of a file with this name and this content.
     fn digest_of(console: Console, name: &str, content: &[u8]) -> io::Result<Option<String>> {
+        digest_among(console, &[(name, content)])
+    }
+
+    /// The digest of the first of these files, which are in one directory.
+    fn digest_among(console: Console, files: &[(&str, &[u8])]) -> io::Result<Option<String>> {
+        let name = files[0].0;
         let directory = env::temp_dir().join(format!("digest-{}-{name}", process::id()));
         fs::create_dir_all(&directory)?;
-        let path = directory.join(name);
-        fs::write(&path, content)?;
-        let digest = digest(console, &path);
+        for (name, content) in files {
+            fs::write(directory.join(name), content)?;
+        }
+        let digest = digest(console, &directory.join(name));
         fs::remove_dir_all(&directory)?;
         Ok(digest)
     }
@@ -65,6 +72,43 @@ mod tests {
         assert_eq!(
             digest,
             digest_of(Console::SuperNintendo, "copied.sfc", &copied)?
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_sheet_leads_to_the_program_of_its_disc() -> io::Result<()> {
+        const SECTOR: usize = 2048;
+        const ROOT: u8 = 18;
+        const PROGRAM: u8 = 19;
+        let mut program = vec![7; SECTOR];
+        program[..8].copy_from_slice(b"PS-X EXE");
+        program[28..32].fill(0);
+        // A file system of ISO 9660 with one file.
+        let mut disc = vec![0; SECTOR * 20];
+        let volume = &mut disc[SECTOR * 16..];
+        volume[..6].copy_from_slice(b"\x01CD001");
+        volume[156 + 2] = ROOT;
+        volume[156 + 11] = 8; // 2,048 bytes
+        let file = &mut disc[SECTOR * usize::from(ROOT)..];
+        file[0] = 42;
+        file[2] = PROGRAM;
+        file[11] = 8;
+        file[32] = 9;
+        file[33..42].copy_from_slice(b"PSX.EXE;1");
+        disc[SECTOR * usize::from(PROGRAM)..].copy_from_slice(&program);
+        let sheet = b"FILE \"a disc.bin\" BINARY\n  TRACK 01 MODE1/2048\n    INDEX 01 00:00:00\n";
+
+        let found = digest_among(
+            Console::PlayStation,
+            &[("a disc.cue", sheet), ("a disc.bin", &disc)],
+        )?;
+        // That of the name of the program and of what it holds.
+        let expected = [b"PSX.EXE", &program[..]].concat();
+        assert!(found.is_some());
+        assert_eq!(
+            found,
+            digest_of(Console::GameBoyAdvance, "expected.gba", &expected)?
         );
         Ok(())
     }

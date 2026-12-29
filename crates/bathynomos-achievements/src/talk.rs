@@ -116,7 +116,7 @@ pub enum End {
     Busy,
     /// The name or the password is wrong, or the token is worth nothing any more.
     Refused,
-    /// The account cannot be used yet: its owner has to confirm an address.
+    /// The account cannot be used, most often because its owner has yet to confirm an address.
     Unconfirmed,
     /// The service does not take this version of BathynomOS.
     Outdated,

@@ -6,11 +6,12 @@ use std::io;
 use std::path::Path;
 use std::time::SystemTime;
 
-use bathynomos_achievements::talk::{Account, Achievement, Answer, End, Game, SignedIn, Task};
-use bathynomos_rcheevos::service::{self, Player, Request, Service};
+use bathynomos_achievements::talk::{Account, Answer, End, Game, SignedIn, Task};
+use bathynomos_rcheevos::service::{Player, Request, Service};
 use serde::Deserialize;
 use tracing::warn;
 
+use crate::answers;
 use crate::curl::{Curl, Reply};
 
 /// The most that the service takes of the age of an unlock, in seconds: 14 days.
@@ -104,12 +105,7 @@ impl Conversation<'_> {
             .service
             .log_in(user, password)
             .ok_or(Failure::End(End::Refused))?;
-        let login = service::read_login(&self.ask(Some(request))?).ok_or(Failure::Nothing)?;
-        Ok(SignedIn {
-            user: login.user,
-            name: login.name,
-            token: login.token,
-        })
+        answers::sign_in(&self.ask(Some(request))?).ok_or(Failure::End(End::Unreachable))
     }
 
     /// Whether the service took an unlock made `at` this time in the game `digest`.
@@ -120,7 +116,8 @@ impl Conversation<'_> {
         let age = now.saturating_sub(at).min(OLDEST) as u32;
         let request = self.service.unlock(player, achievement, digest, age);
         match self.ask(request) {
-            Ok(body) => service::read_unlock(&body).ok_or(Failure::End(End::Unreachable)),
+            Ok(body) if answers::is_unlocked(&body, achievement) => Ok(true),
+            Ok(_) => Err(Failure::End(End::Unreachable)),
             Err(Failure::Nothing) => Ok(false),
             Err(failure) => Err(failure),
         }
@@ -137,7 +134,7 @@ impl Conversation<'_> {
             Err(Failure::Nothing) => return Ok(game),
             Err(failure) => return Err(failure),
         };
-        let sets = service::read_sets(&body).ok_or(Failure::End(End::Unreachable))?;
+        let sets = answers::sets(&body).ok_or(Failure::End(End::Unreachable))?;
         let mut asked = HashSet::new();
         for set in sets {
             if set.achievements.is_empty() {
@@ -145,29 +142,26 @@ impl Conversation<'_> {
             }
             if asked.insert(set.game) {
                 let body = self.ask(self.service.unlocks(player, set.game))?;
-                let unlocked = service::read_unlocks(&body);
+                let unlocked = answers::unlocks(&body);
                 game.unlocked
                     .extend(unlocked.ok_or(Failure::End(End::Unreachable))?);
             }
-            game.achievements
-                .extend(set.achievements.into_iter().map(|achievement| Achievement {
-                    id: achievement.id,
-                    title: achievement.title,
-                    description: achievement.description,
-                    condition: achievement.condition,
-                    picture: achievement.picture,
-                }));
+            game.achievements.extend(set.achievements);
         }
         Ok(game)
     }
 
     /// Writes a picture in the directory, whole or not at all.
     fn picture(&self, name: &str) -> Result<()> {
-        let request = self.service.picture(name).ok_or(Failure::Nothing)?;
+        let request = self
+            .service
+            .picture(name)
+            .filter(|_| answers::is_picture(name))
+            .ok_or(Failure::Nothing)?;
         let reply = self.reply(&request, PICTURE_LIMIT)?;
         match reply.status {
             200 if reply.body.starts_with(PNG) => {}
-            200 | 403 | 404 | 410 => return Err(Failure::Nothing),
+            200 | 404 | 410 => return Err(Failure::Nothing),
             _ => return Err(refusal(&reply)),
         }
         let partial = self.directory.join(format!("{name}.partial"));

@@ -145,6 +145,7 @@ impl Games {
             let ended = self
                 .run_installation(
                     InstallationPlan {
+                        description: "BathynomOS download",
                         unit: &UnitName::generate_installation(),
                         program: CURL,
                         command: fetch.command(file, absolute_utf8(&answer_file)?, present),
@@ -155,6 +156,7 @@ impl Games {
                         streams: None,
                         network: Network::Console,
                         file_limit: Some(fetch.unit_limit()),
+                        work_limit: None,
                         is_shown: false,
                         paths: self.paths(),
                     },

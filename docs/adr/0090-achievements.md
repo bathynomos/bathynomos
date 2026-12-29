@@ -59,7 +59,7 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 | `talk` | One directory, where it writes pictures | Yes |
 
 - **`identify`** computes the digest by which the service knows a game, with `rcheevos`. It is a digest of its own, neither the SHA-256 of [0018](0018-game-library.md) nor the SHA-1 of the catalogue. It parses files that anyone may have made, so it is a process that can only crash itself, like `bathynomos-disc`. The digest is computed once for each game and kept.
-- **`talk`** takes a task on its standard input and answers a line for each result on its standard output. So the password and the token are in no command line, environment, file or journal, and what arrived before a cut is kept. Requests are made and answers read by `rcheevos`; `curl`, already in the image, carries them.
+- **`talk`** takes a task on its standard input and answers a line for each result on its standard output. So the password and the token are in no command line, environment, file or journal, and what arrived before a cut is kept. Requests are made by `rcheevos`, and `curl`, already in the image, carries them. Answers are read in Rust: the reader of `rcheevos` trusts the service, and an answer of another form has it use memory that it did not write.
 - **The password is typed once and kept nowhere.** The service answers with a token, kept in the library database, which no game can read. When the service refuses it, the page of the profile says that the player has to sign in again; the unlocks wait.
 
 ### When the console talks

@@ -138,6 +138,7 @@ impl Installation<'_> {
             .install_command(self.kind, &installer, staging_dir, content_dir)
             .ok_or_else(|| Error::InstallsNothing(engine.id().to_owned()))?;
         Ok(InstallationPlan {
+            description: "BathynomOS installation",
             unit,
             program,
             command,
@@ -148,6 +149,7 @@ impl Installation<'_> {
             streams: None,
             network: Network::Apart(address_families(SystemId::Pc)),
             file_limit: None,
+            work_limit: None,
             is_shown,
             paths,
         })
@@ -267,6 +269,7 @@ impl Games {
         let termination = self
             .run_installation(
                 InstallationPlan {
+                    description: "BathynomOS installation",
                     unit: &UnitName::generate_installation(),
                     program,
                     command,
@@ -277,6 +280,7 @@ impl Games {
                     streams: None,
                     network: Network::Apart(address_families(SystemId::Native)),
                     file_limit: None,
+                    work_limit: None,
                     is_shown: false,
                     paths: self.paths(),
                 },
@@ -316,6 +320,7 @@ impl Games {
         let termination = self
             .run_installation(
                 InstallationPlan {
+                    description: "BathynomOS installation",
                     unit: &UnitName::generate_installation(),
                     program: command[0].clone().as_str(),
                     command,
@@ -326,6 +331,7 @@ impl Games {
                     streams: None,
                     network: Network::Apart(&["AF_UNIX"]),
                     file_limit: None,
+                    work_limit: None,
                     is_shown: false,
                     paths: self.paths(),
                 },
