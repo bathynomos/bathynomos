@@ -339,11 +339,6 @@
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
         <translation>%1 n’a pas encore répondu. Connectez la console à un réseau, puis rouvrez cette page.</translation>
     </message>
-    <message>
-        <source>From %1. Not checked by BathynomOS.</source>
-        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
-        <translation>À l’adresse %1. Non vérifié par BathynomOS.</translation>
-    </message>
     <message numerus="yes">
         <source>%Ln games and apps</source>
         <translation>
@@ -393,10 +388,6 @@
         <source>Not shown</source>
         <extracomment>What a catalogue of games and apps offers is hidden.</extracomment>
         <translation>Non affiché</translation>
-    </message>
-    <message>
-        <source>Being added</source>
-        <translation>En cours d’ajout</translation>
     </message>
     <message>
         <source>Update</source>
@@ -1020,7 +1011,7 @@
     </message>
     <message>
         <source>Replace</source>
-        <extracomment>A button: replaces an engine by the one of a USB drive.</extracomment>
+        <extracomment>A button: replaces an engine by another version of it.</extracomment>
         <translation>Remplacer</translation>
     </message>
     <message>
@@ -1116,6 +1107,10 @@
         <translation>Ses jeux restent sur la console avec leurs sauvegardes.</translation>
     </message>
     <message>
+        <source>From a USB drive or your catalogues. On a drive, the name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
+        <translation>Depuis une clé USB ou vos catalogues. Sur une clé, le nom de son fichier se termine par .bathynomos-engine ou .bathynomos-recipe.</translation>
+    </message>
+    <message>
         <source>Plug in a USB drive that holds an engine.</source>
         <translation>Branchez une clé USB qui contient un moteur.</translation>
     </message>
@@ -1143,10 +1138,6 @@
     <message>
         <source>It runs the next game that you start. Each engine keeps its own saves.</source>
         <translation>Il fera tourner le prochain jeu lancé. Chaque moteur garde ses propres sauvegardes.</translation>
-    </message>
-    <message>
-        <source>Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
-        <translation>Copie un moteur depuis une clé USB. Le nom de son fichier se termine par .bathynomos-engine ou .bathynomos-recipe.</translation>
     </message>
     <message>
         <source>Importing files</source>
@@ -1696,11 +1687,6 @@
         <source>Add-on for %1</source>
         <extracomment>Of an add-on on a USB drive: %1 is the title of its game.</extracomment>
         <translation>Extension pour %1</translation>
-    </message>
-    <message>
-        <source>Being added</source>
-        <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
-        <translation>En cours d’ajout</translation>
     </message>
     <message numerus="yes">
         <source>Import %Ln games · %1</source>
@@ -4063,6 +4049,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Disque de jeux requis</translation>
     </message>
     <message>
+        <source>Engine conflict</source>
+        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
+        <translation>Conflit de moteurs</translation>
+    </message>
+    <message>
         <source>External</source>
         <extracomment>The screens in use: the external display alone.</extracomment>
         <translation>Externe</translation>
@@ -4277,6 +4268,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Mise à jour</translation>
     </message>
     <message>
+        <source>Remove the other engine in Settings, then try again.</source>
+        <extracomment>“Settings” is the page. About an engine being added.</extracomment>
+        <translation>Supprimez l’autre moteur dans les Paramètres, puis réessayez.</translation>
+    </message>
+    <message>
         <source>Add-on</source>
         <extracomment>In the list of what was added to a game.</extracomment>
         <translation>Extension</translation>
@@ -4300,6 +4296,16 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Dark</source>
         <extracomment>A theme: the interface in dark colours.</extracomment>
         <translation>Sombre</translation>
+    </message>
+    <message>
+        <source>From %1. Not checked by BathynomOS.</source>
+        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>À l’adresse %1. Non vérifié par BathynomOS.</translation>
+    </message>
+    <message>
+        <source>Being added</source>
+        <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
+        <translation>En cours d’ajout</translation>
     </message>
     <message>
         <source>Address of the catalogue</source>

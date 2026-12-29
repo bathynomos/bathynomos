@@ -491,10 +491,8 @@ impl Shell {
 
     /// Tells the transfers which programs are open or start: their files stay.
     pub(super) fn follow_open_programs(&mut self) -> Vec<Effect> {
-        let known = !self.recovering && self.recovered.is_none();
-        let open = known.then(|| {
-            let launch = self.current_launch().map(|launch| launch.game);
-            let games = self.session_game().into_iter().chain(launch);
+        let open = self.open_games().map(|games| {
+            let games = games.into_iter();
             games
                 .filter_map(|game| self.library.get(game).map(|game| game.id))
                 .collect::<Vec<_>>()
@@ -503,6 +501,15 @@ impl Shell {
             return Vec::new();
         }
         self.change_transfers(|transfers| transfers.set_open(open))
+    }
+
+    /// The games that are open or start; none until it is known which one an earlier shell left.
+    pub(super) fn open_games(&self) -> Option<Vec<usize>> {
+        let known = !self.recovering && self.recovered.is_none();
+        known.then(|| {
+            let launch = self.current_launch().map(|launch| launch.game);
+            self.session_game().into_iter().chain(launch).collect()
+        })
     }
 
     /// Tells the transfers whether the console has a network, and leaves it to a program

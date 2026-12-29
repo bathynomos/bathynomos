@@ -359,11 +359,6 @@
         <translation>%1冒充BathynomOS：不显示其内容。</translation>
     </message>
     <message>
-        <source>From %1. Not checked by BathynomOS.</source>
-        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
-        <translation>来自%1。未经BathynomOS检查。</translation>
-    </message>
-    <message>
         <source>On the USB drive</source>
         <translation>在U盘上</translation>
     </message>
@@ -391,10 +386,6 @@
         <translation>
             <numerusform>%Ln个游戏和应用</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>Being added</source>
-        <translation>添加中</translation>
     </message>
     <message>
         <source>Update</source>
@@ -1018,7 +1009,7 @@
     </message>
     <message>
         <source>Replace</source>
-        <extracomment>A button: replaces an engine by the one of a USB drive.</extracomment>
+        <extracomment>A button: replaces an engine by another version of it.</extracomment>
         <translation>替换</translation>
     </message>
     <message>
@@ -1118,8 +1109,8 @@
         <translation>下次启动的游戏将由它运行。每个引擎单独保存存档。</translation>
     </message>
     <message>
-        <source>Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
-        <translation>从U盘复制引擎。文件名以.bathynomos-engine或.bathynomos-recipe结尾。</translation>
+        <source>From a USB drive or your catalogues. On a drive, the name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
+        <translation>来自U盘或你添加的目录。在U盘上，文件名以.bathynomos-engine或.bathynomos-recipe结尾。</translation>
     </message>
     <message>
         <source>Plug in a USB drive that holds an engine.</source>
@@ -1705,11 +1696,6 @@
         <source>Add-on for %1</source>
         <extracomment>Of an add-on on a USB drive: %1 is the title of its game.</extracomment>
         <translation>“%1”的扩展内容</translation>
-    </message>
-    <message>
-        <source>Being added</source>
-        <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
-        <translation>添加中</translation>
     </message>
     <message numerus="yes">
         <source>Import %Ln games · %1</source>
@@ -4737,6 +4723,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>此主机</translation>
     </message>
     <message>
+        <source>Engine conflict</source>
+        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
+        <translation>引擎冲突</translation>
+    </message>
+    <message>
         <source>Move to this console</source>
         <extracomment>Has a game that is on a drive kept on the console.</extracomment>
         <translation>移至此主机</translation>
@@ -5198,6 +5189,21 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Dark</source>
         <extracomment>A theme: the interface in dark colours.</extracomment>
         <translation>深色</translation>
+    </message>
+    <message>
+        <source>Remove the other engine in Settings, then try again.</source>
+        <extracomment>“Settings” is the page. About an engine being added.</extracomment>
+        <translation>请在设置中移除另一个引擎，然后重试。</translation>
+    </message>
+    <message>
+        <source>From %1. Not checked by BathynomOS.</source>
+        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>来自%1。未经BathynomOS检查。</translation>
+    </message>
+    <message>
+        <source>Being added</source>
+        <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
+        <translation>添加中</translation>
     </message>
     <message>
         <source>A file is missing: %1</source>

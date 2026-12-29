@@ -19,6 +19,7 @@ use bathynomos_shell::bridge::host::Host;
 use bathynomos_shell::catalogues;
 use bathynomos_shell::controller::{Installed, Services, ShellController};
 use bathynomos_shell::covers::Covers;
+use bathynomos_shell::engine_downloads::EngineDownloads;
 use bathynomos_shell::engines::{InUse, Wanted};
 use bathynomos_shell::first_boot::Step;
 use bathynomos_shell::home_keeper::{self, Local, Network};
@@ -314,9 +315,14 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 let recipe_finds = finds.clone();
                 let carried = Transfers::new(
                     Arc::clone(&store),
-                    Moves::new(
+                    EngineDownloads::new(
                         Arc::clone(&store),
-                        Recipes::new(Arc::clone(&store), finds, report.clone()),
+                        engines.clone(),
+                        report.clone(),
+                        Moves::new(
+                            Arc::clone(&store),
+                            Recipes::new(Arc::clone(&store), finds, report.clone()),
+                        ),
                     ),
                     report.clone(),
                     stay_awake,
@@ -332,6 +338,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     stay_awake,
                     move |id| engine_games.engine_cache_dir(id),
                 );
+                let engine_dirs = store.engine_dirs();
                 let recipe_store = Arc::clone(&store);
                 let recipe_report = report.clone();
                 let catalogue_report = report.clone();
@@ -404,6 +411,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                                         catalogues,
                                         fetchers,
                                         catalogue_finds,
+                                        engine_dirs,
                                         catalogue_commands,
                                         catalogue_report,
                                     ),

@@ -89,6 +89,8 @@ const PROGRAM_INSTALLED: Event = shell("a program is installed");
 const NEWER_LIST: Event = shell("a newer list of BathynomOS's apps is offered");
 const CATALOGUE_OFFERED: Event = shell("a catalogue is offered");
 const RECIPE_GIVEN: Event = shell("a catalogue gave a recipe");
+const ENGINE_RECIPE_GIVEN: Event = shell("a catalogue gave the recipe of an engine");
+const ENGINE_INSTALLED: Event = shell("a catalogue gave an engine");
 const UPDATE_FOUND: Event = shell("an update is on the USB drive");
 const UPDATE_ONLINE: Event = shell("an update is online");
 const UPDATE_READY: Event = shell("the update is ready");
@@ -1095,18 +1097,39 @@ impl Driver {
     /// one engine of the USB drive, up to the list that it was on.
     pub fn add_engine(&mut self) -> Result<()> {
         self.engine = Engine::Players;
+        self.find_engines()?;
+        self.capture("engine-found")?;
+        self.press_all(&[Press::A, Press::Right, Press::A])?;
+        self.wait(&[ENGINE_ADDED, GAME_OF_ENGINE_FOUND])?;
+        self.capture("engine-added")
+    }
+
+    /// From home, turns on developer mode in Settings, and opens the page that adds an engine.
+    fn find_engines(&mut self) -> Result<()> {
         self.open_settings()?;
-        // Over Factory reset, the last row.
+        // Over Factory reset, the last row, as long as the mode is off: Engines comes between.
         self.press_all(&[Press::Down; LIST_END])?;
         self.press_all(&[Press::Up, Press::A])?;
         self.capture("developer-mode")?;
         // Turn on, right of Cancel, then Engines, the row under developer mode, and its first
         // row, which adds one.
-        self.press_all(&[Press::Right, Press::A, Press::Down, Press::A, Press::A])?;
-        self.capture("engine-found")?;
-        self.press_all(&[Press::A, Press::Right, Press::A])?;
-        self.wait(&[ENGINE_ADDED, GAME_OF_ENGINE_FOUND])?;
-        self.capture("engine-added")
+        self.press_all(&[Press::Right, Press::A, Press::Down, Press::A, Press::A])
+    }
+
+    /// From home, turns on developer mode, adds the engine that the one catalogue lists, and goes
+    /// back to the first tile of home.
+    pub fn add_engine_of_the_catalogue(&mut self) -> Result<()> {
+        self.find_engines()?;
+        self.capture("engine-listed")?;
+        self.controller.press(Press::A)?;
+        self.wait(&[ENGINE_RECIPE_GIVEN])?;
+        self.capture("add-engine")?;
+        self.press_all(&[Press::Right, Press::A])?;
+        self.wait_up_to(IMPORT_TIMEOUT, &[ENGINE_INSTALLED], &[])?;
+        self.capture("engine-added")?;
+        // The engines, the rows of Settings, then home, on Settings.
+        self.press_all(&[Press::B; 3])?;
+        self.controller.press(Press::Up)
     }
 
     /// From there, imports for the engine the last file of the USB drive, and goes back to home.

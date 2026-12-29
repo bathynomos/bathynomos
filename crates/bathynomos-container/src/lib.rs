@@ -15,7 +15,7 @@
 //! file cannot be read and no slot is whole, when another version of the host
 //! wrote one, or when a damaged one cannot be renamed.
 //!
-//! Layout, little-endian: the magic `HEARTHSV`, a `u32` version (1), a `u64`
+//! Layout, little-endian: the magic `BATHYSAV`, a `u32` version (1), a `u64`
 //! generation, a `u32` count of media; per medium a `u32` kind and a `u64`
 //! length followed by the bytes; then the CRC-32 of everything before it.
 //! Every version starts with the magic and its number and ends with that
@@ -34,7 +34,7 @@ use anyhow::Context as _;
 use rustix::fs::{CWD, RenameFlags, renameat_with};
 use rustix::io::Errno;
 
-const MAGIC: &[u8; 8] = b"HEARTHSV";
+const MAGIC: &[u8; 8] = b"BATHYSAV";
 const VERSION: u32 = 1;
 
 /// The names of the two files, in the directory of the save.
@@ -467,13 +467,13 @@ mod tests {
     #[test]
     fn a_container_of_the_first_version_is_read() -> anyhow::Result<()> {
         let bytes = [
-            &b"HEARTHSV\x01\0\0\0"[..],
+            &b"BATHYSAV\x01\0\0\0"[..],
             b"\x07\0\0\0\0\0\0\0",
             b"\x03\0\0\0",
             b"\0\0\0\0\x03\0\0\0\0\0\0\0\x01\x02\x03",
             b"\x01\0\0\0\x02\0\0\0\0\0\0\0\x09\x08",
             b"\x02\0\0\0\x0a\0\0\0\0\0\0\0Disc 2.cue",
-            b"\x19\x36\xf5\x16",
+            b"\xd0\xa5\xb9\x90",
         ]
         .concat();
         let mut expected = snapshot(&[1, 2, 3], Some(&[9, 8]));

@@ -350,6 +350,9 @@ QtObject {
         case Shell.TransferDoesNotGoWith:
             //: The state of an update or an add-on.
             return qsTr("Doesn't go with its game");
+        case Shell.TransferSameGames:
+            //: The state of an engine being added: another one takes the same games.
+            return qsTr("Engine conflict");
         case Shell.TransferFinished:
             return WallClock.day(new Date(transfer.added), WallClock.today);
         default:
@@ -384,6 +387,9 @@ QtObject {
         case Shell.TransferDoesNotGoWith:
             //: Of an update or an add-on.
             return qsTr("It is for another game, or another version of it.");
+        case Shell.TransferSameGames:
+            //: “Settings” is the page. About an engine being added.
+            return qsTr("Remove the other engine in Settings, then try again.");
         case Shell.TransferOpen:
             //: Of the questions that a game asks before it installs.
             return qsTr("It waits where you left it.");
@@ -820,6 +826,10 @@ QtObject {
     readonly property string sameGames: qsTr("Remove %1 first: it takes the same games")
     //: %1 is the name of a file that must be on the USB drive.
     readonly property string lacksDownload: qsTr("The USB drive lacks the file %1")
+    //: %1 is the address of a catalogue, such as "example.org/games".
+    readonly property string fromCatalogue: qsTr("From %1. Not checked by BathynomOS.")
+    //: The state of a program in the list of a drive or of BathynomOS's apps: its installation has begun, or waits for its turn.
+    readonly property string beingAdded: qsTr("Being added")
     readonly property string testButtons: qsTr("Test buttons")
     readonly property string changePlayerOrder: qsTr("Change player order")
     readonly property string pairController: qsTr("Pair a controller")

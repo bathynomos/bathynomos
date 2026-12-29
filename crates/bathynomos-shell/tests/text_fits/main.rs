@@ -1014,6 +1014,30 @@ fn engines(check: &mut Check, scale: UiScale) -> Result<()> {
         )));
         check.view(&mut console, "NoticeLayer", "NoticeLayer", &scene);
     }
+    engines_of_a_catalogue(check, scale)
+}
+
+/// The rows of the engines that a catalogue lists.
+fn engines_of_a_catalogue(check: &mut Check, scale: UiScale) -> Result<()> {
+    let mut console = Console::new(1, scale)?;
+    let index = format!(
+        "format = 1\nname = \"{GAME}\"\n[[recipe]]\nid = \"new\"\ntitle = \"{ENGINE}\"\n\
+         type = \"engine\"\nrevision = 1\nfile = \"new.bathynomos-recipe\"\nsize = 1\n\
+         sha256 = \"{:064}\"\n",
+        0
+    );
+    let index = Answer::new(index.into_bytes(), None)?.index;
+    console.input(Input::Catalogue(catalogues::Report::All(vec![Catalogue {
+        address: CatalogueAddress::parse(&longest_address()).ok_or("no address")?,
+        index: Some(index),
+    }])));
+    console.open_engines()?;
+    console.press(Action::Accept);
+    let scene = "an engine of a catalogue";
+    check.home(&mut console, "EnginePages", scene);
+    console.press(Action::Accept);
+    let scene = "an engine of a catalogue whose recipe is on its way";
+    check.home(&mut console, "EnginePages", scene);
     Ok(())
 }
 
@@ -3340,6 +3364,7 @@ fn questions(check: &mut Check, scale: UiScale) -> Result<()> {
         Hold::Needs(Need::Answer),
         Hold::Failed(TransferFailure::NotInstalled),
         Hold::Failed(TransferFailure::DoesNotGoWith),
+        Hold::Failed(TransferFailure::SameGames),
     ] {
         let mut console = open(hold)?;
         console.presses(&list);

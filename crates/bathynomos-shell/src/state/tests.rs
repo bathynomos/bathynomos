@@ -13,8 +13,8 @@ use bathynomos_design::themes::THEMES;
 use bathynomos_games::{BackButton, Engine, Exit, InvalidGameId, Position, SaveError, Termination};
 use bathynomos_library::{
     Addition, Additions, Answer, Catalogue, CatalogueAddress, DriveContents, DriveEntry,
-    DriveFolder, EngineFiles, FoundRecipe, Game, GamesDrive, GamesDriveId, Hold, ImportEnd,
-    ImportReport, InstalledProgram, Interruption, KnownProgram, MAX_PROFILES, NotCopied,
+    DriveFolder, EngineFiles, FoundEngine, FoundRecipe, Game, GamesDrive, GamesDriveId, Hold,
+    ImportEnd, ImportReport, InstalledProgram, Interruption, KnownProgram, MAX_PROFILES, NotCopied,
     NotImported, Offer, Place as GamesPlace, PreviousVersion, Prospect, Reason, RecipeOrigin,
     STORAGE_RESERVE, Save, Usage,
 };
@@ -36,6 +36,7 @@ use super::*;
 use crate::callouts::{Callouts, Control, FACE_BUTTONS};
 use crate::catalogues::{self, NoCatalogue, NoRecipe};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
+use crate::engine_downloads;
 use crate::engines::tests::MANIFEST;
 use crate::engines_view::EnginesView;
 use crate::importer::tests::{Finding, found, found_folders, found_titles};
@@ -21858,6 +21859,10 @@ impl Console {
 
     fn open_engines(&mut self) {
         self.open_settings();
+        self.open_engines_of_settings();
+    }
+
+    fn open_engines_of_settings(&mut self) {
         while self.place().0 != Section::System {
             self.press(Action::R1);
         }
@@ -23053,5 +23058,261 @@ fn an_installer_and_a_move_of_the_game_that_it_updates_wait_for_each_other() -> 
     console.input(Input::TransferAdded(moved.clone()));
     assert!(!runs(&console));
     assert!(console.shell.transfers().get(id).is_some());
+    Ok(())
+}
+
+/// A catalogue that lists a program and the engine of [`with_engine_recipe`].
+fn catalogue_with_an_engine() -> CatalogueResult<Catalogue> {
+    let index = answer("Films", &["example-films", "example-runner"])?;
+    let mut index = index.index.clone();
+    let listed = index.recipes.pop().ok_or("no program")?;
+    let listed = format!(
+        "format = 1\nname = \"Films\"\n[[recipe]]\nid = \"{id}\"\ntitle = \"{id}\"\n\
+         type = \"engine\"\nrevision = 1\nfile = \"{id}.bathynomos-recipe\"\nsize = 1\n\
+         sha256 = \"{:064}\"\n",
+        0,
+        id = listed.id,
+    );
+    index.engines = Answer::new(listed.into_bytes(), None)?.index.engines;
+    Ok(Catalogue {
+        address: address_of("example.org")?,
+        index: Some(index),
+    })
+}
+
+/// The engine that the catalogue lists, once its recipe is there.
+fn listed_engine() -> Result<FoundEngine, Box<dyn std::error::Error>> {
+    let drive = with_engine_recipe(ScanId(0), false)?;
+    Ok(drive.contents.engines.first().ok_or("no engine")?.clone())
+}
+
+impl Console {
+    /// The page that adds an engine, which only a catalogue offers.
+    fn at_listed_engine(&mut self) -> ImportResult {
+        self.catalogues(catalogues::Report::All(vec![catalogue_with_an_engine()?]));
+        self.open_engines();
+        self.press(Action::Accept);
+        assert_eq!(self.place().1, Place::AddEngine(0));
+        Ok(())
+    }
+
+    /// A on it, and what the console answers once its recipe is there.
+    fn choose_listed_engine(&mut self) -> Result<Vec<Effect>, Box<dyn std::error::Error>> {
+        self.settle();
+        let effects = self.press(Action::Accept);
+        let [Effect::Catalogue(catalogues::Command::OpenEngine { listed, scan, .. })] = &*effects
+        else {
+            return Err(format!("no recipe is asked for: {effects:?}").into());
+        };
+        assert_eq!(listed.id, "example-runner");
+        let opened = catalogues::Report::OpenedEngine(*scan, Ok(Box::new(listed_engine()?)));
+        Ok(self.catalogues(opened))
+    }
+}
+
+/// The transfer that downloads the engine of the catalogue, the `count`th that was asked for.
+fn engine_transfer(count: usize) -> CatalogueResult<bathynomos_library::Transfer> {
+    let carriers = vec![bathynomos_library::Carrier::Network; count];
+    let mut transfer = transfers::tests::asked(&carriers)?.pop().ok_or("none")?;
+    transfer.subject = serde_json::to_string(&engine_downloads::Subject {
+        engine: "example-runner".into(),
+        digest: [0; 32],
+        origin: RecipeOrigin::Catalogue(address_of("example.org")?),
+    })?;
+    transfer.title = "Example Runner".into();
+    Ok(transfer)
+}
+
+#[test]
+fn the_engine_of_a_catalogue_shows_only_in_developer_mode() -> ImportResult {
+    let mut console = Console::new(3)?;
+    console.open_settings();
+    while console.place().0 != Section::System {
+        console.press(Action::R1);
+    }
+    let rows = console.shell.settings_rows();
+    assert!(!rows.contains(&SettingsRow::Engines));
+
+    let mut console = Console::new(3)?;
+    console.open_catalogues(vec![catalogue_with_an_engine()?]);
+    console.press(Action::Accept);
+    let programs = console.shell.catalogue().map(offered);
+    let programs = programs.ok_or("no catalogue")?;
+    let ids: Vec<_> = programs.iter().map(|listed| listed.id.as_str()).collect();
+    assert_eq!(ids, ["example-films"]);
+
+    let mut console = Console::at_engines(&engine_of(&*drive_with_an_engine()?)?, false)?;
+    console.at_listed_engine()?;
+    assert_eq!(console.shell.engines_offered().count(), 1);
+    Ok(())
+}
+
+#[test]
+fn the_engine_of_a_catalogue_is_downloaded_after_the_same_question_as_one_of_a_drive()
+-> ImportResult {
+    let mut console = Console::at_engines(&engine_of(&*drive_with_an_engine()?)?, false)?;
+    console.cable(true);
+    console.at_listed_engine()?;
+    assert_eq!(console.choose_listed_engine()?, []);
+    assert_eq!(console.shell.settings_dialog(), Some(Confirm::AddEngine));
+    assert_eq!(console.confirm(), [Effect::DownloadEngine]);
+    let transfer = engine_transfer(1)?;
+    let effects = console.input(Input::TransferAdded(transfer.clone()));
+    let start = Effect::Transfer(Order::Start(transfer.id));
+    assert!(effects.contains(&start), "{effects:?}");
+    assert!(
+        !console
+            .shell
+            .recent()
+            .filled()
+            .contains(&Slot::Transfer(transfer.id))
+    );
+
+    // The page says that it is on its way, and does not ask again.
+    console.settle();
+    console.press(Action::Accept);
+    let coming = NoticeKind::CannotInstall(RecipeRefusal::UnderWay);
+    assert_eq!(console.last_notice(), Some(coming));
+
+    console.transfer(transfer.id, Event::Done);
+    let ready = NoticeKind::EngineReady("Example Runner".into());
+    let mut notices = console.shell.notices().iter();
+    assert!(notices.any(|notice| notice.kind == ready));
+    Ok(())
+}
+
+#[test]
+fn the_engine_of_a_catalogue_passes_the_checks_of_one_of_a_drive() -> ImportResult {
+    let engine = engine_of(&*drive_with_an_engine()?)?;
+    let mut console = Console::at_engines(&engine, true)?;
+    console.play(1, UNIT);
+    console.press(Action::Guide);
+    console.at_listed_engine()?;
+    console.choose_listed_engine()?;
+    assert_eq!(console.shell.settings_dialog(), None);
+    assert_eq!(console.last_notice(), Some(NoticeKind::CloseFirst));
+
+    let other = MANIFEST.replace("example-runner", "other-runner");
+    let other = engine_of(&*with_engine_of(&*found(&[])?, &other)?)?;
+    let mut console = Console::at_engines(&other, true)?;
+    console.at_listed_engine()?;
+    console.choose_listed_engine()?;
+    assert_eq!(console.shell.settings_dialog(), None);
+    let refused = NoticeKind::EngineTakesGamesOf("Example Runner".into());
+    assert_eq!(console.last_notice(), Some(refused));
+    Ok(())
+}
+
+#[test]
+fn the_recipe_of_an_engine_asks_nothing_once_the_player_went_on() -> ImportResult {
+    let engine = engine_of(&*drive_with_an_engine()?)?;
+    for back in [Action::Back, Action::Guide, Action::L1] {
+        let mut console = Console::at_engines(&engine, false)?;
+        console.at_listed_engine()?;
+        // One of a drive, which takes the first row of the page.
+        console.drives(&[1]);
+        console.scanned(1, Some(&drive_with_an_engine()?));
+        console.press(Action::Down);
+        console.settle();
+        let effects = console.press(Action::Accept);
+        let [Effect::Catalogue(catalogues::Command::OpenEngine { scan, .. })] = &*effects else {
+            return Err(format!("no recipe is asked for: {effects:?}").into());
+        };
+        console.press(back);
+        console.settle();
+        match back {
+            Action::Back => {
+                console.press(Action::Accept);
+            }
+            Action::Guide => {
+                // The row of the system kept the focus on Settings.
+                console.press(Action::Down);
+                console.press(Action::Accept);
+                console.open_engines_of_settings();
+                console.press(Action::Accept);
+                assert_eq!(*console.screen(), Screen::SETTINGS);
+                assert_eq!(console.place().1, Place::AddEngine(0));
+            }
+            _ => {}
+        }
+        let opened = catalogues::Report::OpenedEngine(*scan, Ok(Box::new(listed_engine()?)));
+        assert_eq!(console.catalogues(opened), []);
+        assert_eq!(console.shell.settings_dialog(), None);
+    }
+    Ok(())
+}
+
+#[test]
+fn the_download_of_an_engine_waits_for_the_game_that_it_may_run() -> ImportResult {
+    let engine = engine_of(&*drive_with_an_engine()?)?;
+    let mut console = Console::at_engines(&engine, true)?;
+    console.cable(true);
+    let transfer = engine_transfer(1)?;
+    console.play(1, UNIT);
+    console.input(Input::Transfers(vec![transfer.clone()]));
+    let run = |console: &Console| {
+        let entry = console.shell.transfers().get(transfer.id);
+        entry.is_some_and(|entry| entry.phase.has_turn())
+    };
+    assert!(!run(&console));
+    console.end(Exit::Normal);
+    assert!(run(&console));
+    Ok(())
+}
+
+#[test]
+fn the_downloads_of_engines_go_with_developer_mode() -> ImportResult {
+    let engine = engine_of(&*drive_with_an_engine()?)?;
+    let mut console = Console::at_engines(&engine, false)?;
+    let transfer = engine_transfer(1)?;
+    console.input(Input::Transfers(vec![transfer.clone()]));
+    console.open_settings();
+    while console.place().0 != Section::System {
+        console.press(Action::R1);
+    }
+    console.focus_setting(SettingsRow::DeveloperMode);
+    let effects = console.press(Action::Accept);
+    let remove = Effect::Transfer(Order::Remove(transfer.id));
+    assert!(effects.contains(&remove), "{effects:?}");
+    assert!(console.shell.transfers().entries().is_empty());
+    Ok(())
+}
+
+#[test]
+fn the_download_of_an_engine_goes_with_its_catalogue() -> ImportResult {
+    let engine = engine_of(&*drive_with_an_engine()?)?;
+    let mut console = Console::at_engines(&engine, false)?;
+    let transfer = engine_transfer(1)?;
+    console.input(Input::Transfers(vec![transfer.clone()]));
+    console.open_catalogues(vec![catalogue_with_an_engine()?]);
+    console.press(Action::Accept);
+    console.settle();
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    let effects = console.confirm();
+    let remove = Effect::Transfer(Order::Remove(transfer.id));
+    assert!(effects.contains(&remove), "{effects:?}");
+    Ok(())
+}
+
+#[test]
+fn the_recipe_of_an_engine_that_its_catalogue_lost_asks_nothing() -> ImportResult {
+    let engine = engine_of(&*drive_with_an_engine()?)?;
+    let mut console = Console::at_engines(&engine, false)?;
+    console.at_listed_engine()?;
+    console.drives(&[1]);
+    console.scanned(1, Some(&drive_with_an_engine()?));
+    console.press(Action::Down);
+    console.settle();
+    let effects = console.press(Action::Accept);
+    let [Effect::Catalogue(catalogues::Command::OpenEngine { scan, .. })] = &*effects else {
+        return Err(format!("no recipe is asked for: {effects:?}").into());
+    };
+    let without = catalogue("example.org", "Films", &["example-films"])?;
+    console.catalogues(catalogues::Report::All(vec![without]));
+    assert_eq!(console.place().1, Place::AddEngine(0));
+    let opened = catalogues::Report::OpenedEngine(*scan, Ok(Box::new(listed_engine()?)));
+    console.catalogues(opened);
+    assert_eq!(console.shell.settings_dialog(), None);
     Ok(())
 }

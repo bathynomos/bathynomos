@@ -61,11 +61,11 @@ fn main() -> Result<ExitCode> {
     let is_packed = match Arguments::parse().command {
         Command::Check { recipes } => {
             let temporary = tempfile::tempdir()?;
-            pack_all(&recipes, temporary.path(), false, false)?.is_some()
+            pack_all(&recipes, temporary.path(), false)?.is_some()
         }
         Command::Pack { output, recipes } => {
             let temporary = temporary_in(&output)?;
-            let packed = pack_all(&recipes, temporary.path(), false, false)?;
+            let packed = pack_all(&recipes, temporary.path(), false)?;
             if let Some(packed) = &packed {
                 publish(packed, temporary.path(), &output)?;
             }
@@ -78,7 +78,7 @@ fn main() -> Result<ExitCode> {
             recipes,
         } => {
             let temporary = temporary_in(&output)?;
-            let packed = pack_all(&recipes, temporary.path(), number.is_some(), true)?;
+            let packed = pack_all(&recipes, temporary.path(), number.is_some())?;
             if let Some(packed) = &packed {
                 let index = temporary.path().join(INDEX);
                 fs::write(&index, index_text(name, number, packed)?)?;
@@ -115,11 +115,10 @@ fn pack_all(
     recipes: &[PathBuf],
     output: &Path,
     are_bathynomos: bool,
-    are_listed: bool,
 ) -> Result<Option<Vec<Listed>>> {
     let mut packed = Some(Vec::new());
     for recipe in recipes {
-        match pack(recipe, output, are_bathynomos, are_listed) {
+        match pack(recipe, output, are_bathynomos) {
             Ok(listed) => {
                 println!("{}: ok", recipe.display());
                 if let Some(packed) = &mut packed {
@@ -136,9 +135,8 @@ fn pack_all(
 }
 
 /// Writes the file of the recipe in `directory` into `output`, if BathynomOS reads it. One of
-/// BathynomOS's own has its ids, and no other bears its name. One to be listed installs a game
-/// or an app.
-fn pack(directory: &Path, output: &Path, is_bathynomos: bool, is_listed: bool) -> Result<Listed> {
+/// BathynomOS's own has its ids, and no other bears its name.
+fn pack(directory: &Path, output: &Path, is_bathynomos: bool) -> Result<Listed> {
     let mut files = Vec::new();
     list(directory, directory, &mut files)?;
     let name = directory.canonicalize()?;
@@ -154,10 +152,6 @@ fn pack(directory: &Path, output: &Path, is_bathynomos: bool, is_listed: bool) -
         name == recipe.id(),
         "the directory does not have the id of the recipe, {}",
         recipe.id()
-    );
-    ensure!(
-        !is_listed || matches!(recipe, AnyRecipe::Program(_)),
-        "an index lists no engine: the recipe of one comes from a USB drive"
     );
     if is_bathynomos {
         ensure!(
