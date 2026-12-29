@@ -81,11 +81,16 @@ impl Game {
 
     /// Its disc, as an image of it.
     pub fn disc(self) -> Vec<u8> {
-        let program = data::with_program(self);
+        let program = self.program();
         match self.system {
             System::GameCube => disc::gamecube(self.region, self.disc, &program),
             System::Wii => disc::wii(self.region, &program),
         }
+    }
+
+    /// Its program and data as they are in memory, from 0x80010000.
+    pub fn program(self) -> Vec<u8> {
+        data::with_program(self)
     }
 }
 

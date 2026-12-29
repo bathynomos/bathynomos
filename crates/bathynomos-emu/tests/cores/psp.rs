@@ -97,7 +97,7 @@ fn run_until(machine: &mut Machine, expected: [Rgb; 3]) -> anyhow::Result<()> {
     bail!("expected {expected:02x?} within {LIMIT} frames, saw {seen:02x?}")
 }
 
-fn start() -> anyhow::Result<Machine> {
+pub fn start() -> anyhow::Result<Machine> {
     let pads = vec![controls::controller(CORE)?];
     let mut machine = Machine::load(CORE, FILE_NAME, game(None), pads)?;
     run_until(&mut machine, screen(FIRST, 0, CENTRE))?;

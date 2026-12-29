@@ -19,8 +19,13 @@ pub enum Console {
     GameBoyAdvance = 5,
     GameBoyColor = 6,
     Nintendo = 7,
+    MasterSystem = 11,
     PlayStation = 12,
+    GameGear = 15,
+    GameCube = 16,
     NintendoDs = 18,
+    Wii = 19,
+    Dreamcast = 40,
     Psp = 41,
 }
 

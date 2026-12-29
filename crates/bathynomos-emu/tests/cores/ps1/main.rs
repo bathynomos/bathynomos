@@ -8,6 +8,7 @@
 //! `BATHYNOMOS_CORES_DIR` names the directory of the built cores, as for the
 //! `cores` target. Run it with `cargo test -p bathynomos-emu --test cores-ps1`.
 
+mod achievements;
 mod console;
 mod controls;
 mod disc_change;

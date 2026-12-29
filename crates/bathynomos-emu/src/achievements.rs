@@ -66,14 +66,17 @@ impl Achievements {
 
 fn console(system: &str) -> Option<Console> {
     Some(match system {
+        "dc" => Console::Dreamcast,
         "gb" => Console::GameBoy,
         "gba" => Console::GameBoyAdvance,
         "gbc" => Console::GameBoyColor,
+        "gg" => Console::GameGear,
         "md" => Console::MegaDrive,
         "nds" => Console::NintendoDs,
         "nes" => Console::Nintendo,
         "ps1" => Console::PlayStation,
         "psp" => Console::Psp,
+        "sms" => Console::MasterSystem,
         "snes" => Console::SuperNintendo,
         _ => return None,
     })
