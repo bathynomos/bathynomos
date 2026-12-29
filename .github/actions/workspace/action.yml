@@ -54,9 +54,9 @@ runs:
       shell: bash
       run: rm --force "$RUNNER_TEMP"/qt/6.12.1/*/lib/libicu*.so
 
-    # Saved on main only, where every branch finds it.
+    # Saved on main only, where every branch finds it, and not on ARM, as the packages.
     - name: Save Qt
-      if: ${{ inputs.qt == 'true' && steps.qt.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+      if: ${{ inputs.qt == 'true' && steps.qt.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' && runner.arch == 'X64' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/qt
