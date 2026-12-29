@@ -78,6 +78,9 @@ const PLAYERS_LEARNT: Event = Event {
     ..shell("learnt from the home")
 };
 const SAVE_ARRIVED: Event = shell("a save arrived");
+const GAME_TAKEN: Event = shell("another console takes a game");
+const GAME_PROPOSED: Event = shell("a console sends a game");
+const GAME_ARRIVED: Event = shell("a game that was asked for is here");
 const ONE_GAME_WAITS: Event = Event {
     fields: &[("IMPORTED", "1"), ("UPDATED", "1"), ("FAILED", "0")],
     ..IMPORT_FINISHED
@@ -1321,7 +1324,7 @@ impl Driver {
         self.controller.press(Press::A)
     }
 
-    /// From the page of the devices, back to the first game of home.
+    /// From the page of the devices, back to the first slot of home's row.
     pub fn leave_my_devices(&mut self) -> Result<()> {
         self.press_all(&[Press::B, Press::B, Press::Up])
     }
@@ -1375,6 +1378,34 @@ impl Driver {
     /// Waits for the save of the game from another console.
     pub fn wait_for_a_save(&mut self) -> Result<()> {
         self.wait_for(OTHER_CONSOLE_TIMEOUT, SAVE_ARRIVED)
+    }
+
+    /// From home, sends the first game to the console that is `place` rows down in the list of
+    /// the others, once its player takes it.
+    pub fn send_first_game(&mut self, place: usize) -> Result<()> {
+        self.controller.press(Press::Menu)?;
+        // Before Remove, which is the last action of the game's page.
+        self.press_all(&[Press::Right; LIST_END])?;
+        self.press_all(&[Press::Left, Press::A])?;
+        self.press_all(&[Press::Up; LIST_END])?;
+        self.press_all(&vec![Press::Down; place])?;
+        self.capture(&format!("send-to-row-{place}"))?;
+        self.controller.press(Press::A)?;
+        self.wait_for(OTHER_CONSOLE_TIMEOUT, GAME_TAKEN)?;
+        println!("game sent");
+        // The list closed; the page is still there.
+        self.controller.press(Press::B)
+    }
+
+    /// On home, takes the game that another console sends, and waits until it is here.
+    pub fn take_the_game_sent(&mut self) -> Result<()> {
+        self.wait_for(OTHER_CONSOLE_TIMEOUT, GAME_PROPOSED)?;
+        self.capture("game-sent")?;
+        // The focus is on Decline.
+        self.press_all(&[Press::Right, Press::A])?;
+        self.wait_for(OTHER_CONSOLE_TIMEOUT, GAME_ARRIVED)?;
+        println!("game received");
+        self.capture("game-received")
     }
 
     fn wait_for(&mut self, time: Duration, event: Event) -> Result<()> {

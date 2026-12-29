@@ -286,8 +286,8 @@ const MACHINE_FIT_PICTURES: [&str; 3] = ["import", "refused", "too-slow"];
 /// The consoles of the my devices scenario.
 pub const HOME_CONSOLES: u32 = 3;
 
-/// The picture that each console asks for in the my devices scenario. The lists that it shows next
-/// differ from it by their words only.
+/// The picture that every console asks for in the my devices scenario. The lists that it shows next
+/// differ from it by their words only, and those of the game that is sent are of one side.
 const MY_DEVICES_PICTURES: [&str; 1] = ["digits"];
 
 /// The pictures it asks for in the profiles scenario that show each another screen.
@@ -543,8 +543,9 @@ pub enum Scenario {
     PlayerEngine,
     /// Three consoles on one network, on which nothing of them listens at first. With a gamepad on
     /// each, the players add the second to the first, then the third, comparing the digits that
-    /// both show, and say that they are one player. That one then plays the same game for a while
-    /// on each console in turn, and each start must find the save of the one before.
+    /// both show, and say that they are one player. The first console, which alone has a game,
+    /// sends it to each other, whose player takes it. The player then plays it for a while on
+    /// each console in turn, and each start must find the save of the one before.
     MyDevices,
     /// As `play`, but InputPlumber is killed during play: the game carries on, InputPlumber
     /// comes back with the gamepad, and the player plays on. The game then waits each time the
