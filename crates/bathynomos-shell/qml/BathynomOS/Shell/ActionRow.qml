@@ -48,6 +48,8 @@ Row {
             icon: modelData.icon
             text: modelData.text
             named: root.named
+            nameFrom: -x
+            nameTo: root.room - x
             focused: root.focusIndex === index + 1
         }
     }

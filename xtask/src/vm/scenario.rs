@@ -283,6 +283,13 @@ const SEVERAL_CONSOLES_PICTURES: [&str; 11] = [
 /// up with.
 const MACHINE_FIT_PICTURES: [&str; 3] = ["import", "refused", "too-slow"];
 
+/// The consoles of the my devices scenario.
+pub const HOME_CONSOLES: u32 = 3;
+
+/// The picture that each console asks for in the my devices scenario. The lists that it shows next
+/// differ from it by their words only.
+const MY_DEVICES_PICTURES: [&str; 1] = ["digits"];
+
 /// The pictures it asks for in the profiles scenario that show each another screen.
 const PROFILES_PICTURES: [&str; 3] = ["profile-pictures", "name-by-touch", "who-plays-first"];
 
@@ -532,6 +539,11 @@ pub enum Scenario {
     /// file that the engine needs. The engine knows nothing of BathynomOS, and must not reach the
     /// network that a cable brings. The game is left for home and played on before it is closed.
     PlayerEngine,
+    /// Three consoles on one network, on which nothing of them listens at first. With a gamepad on
+    /// each, the players add the second to the first, then the third, comparing the digits that
+    /// both show, and say that they are one player. That one then plays the same game for a while
+    /// on each console in turn, and each start must find the save of the one before.
+    MyDevices,
     /// As `play`, but InputPlumber is killed during play: the game carries on, InputPlumber
     /// comes back with the gamepad, and the player plays on. The game then waits each time the
     /// gamepad is unplugged, and goes on once it is back; last, a trip to home and back.
@@ -582,7 +594,7 @@ impl Scenario {
 
     /// Whether the player starts a game, or an app.
     pub fn launches_a_program(self) -> bool {
-        self.plays() || matches!(self, Self::TouchApp | Self::Endurance)
+        self.plays() || matches!(self, Self::TouchApp | Self::Endurance | Self::MyDevices)
     }
 
     /// Times the game is started, in the last boot of a scenario that restarts the console; every
@@ -647,11 +659,12 @@ impl Scenario {
     /// Whether the game it plays is given a recording, and keeps in its save and in its sound
     /// what it saw of it.
     pub fn plays_recording(self) -> bool {
-        self.plays()
-            && !matches!(
-                self,
-                Self::TwoDiscs | Self::SeveralConsoles | Self::MachineFit
-            )
+        self == Self::MyDevices
+            || self.plays()
+                && !matches!(
+                    self,
+                    Self::TwoDiscs | Self::SeveralConsoles | Self::MachineFit
+                )
     }
 
     /// Whether the player installs what a USB drive leads to.
@@ -689,6 +702,7 @@ impl Scenario {
             Self::BathynomosApp => &BATHYNOMOS_APP_PICTURES,
             Self::Catalogue => &CATALOGUE_PICTURES,
             Self::PlayerEngine => &PLAYER_ENGINE_PICTURES,
+            Self::MyDevices => &MY_DEVICES_PICTURES,
             _ => &[],
         }
     }
@@ -1412,6 +1426,7 @@ fn boot_and_unit(
 ///   and four times in the second, with an exit after each of the first three.
 /// - Touch app passes once the session is up, the drive is done and the one app launched has
 ///   exited. It fails if the drive or a game unit fails, or if an app is launched again.
+/// - My devices is decided as touch app on each of its consoles, whose drives wait for each other.
 /// - Endurance passes once the session is up, the drive is done and every program launched has
 ///   exited. It fails if any program or unit of the console fails.
 /// - No session passes once the sentence shows, after the restarts that the session is
@@ -1463,7 +1478,7 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                 failed @ Verdict::Failed(_) => failed,
             }
         }
-        Scenario::TouchApp => {
+        Scenario::TouchApp | Scenario::MyDevices => {
             if observations.gamepad.failed {
                 return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
             }
@@ -1472,7 +1487,7 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                 return Verdict::Failed("a game unit failed".to_owned());
             }
             if play.games_launched > 1 {
-                return Verdict::Failed("an app was launched more than once".to_owned());
+                return Verdict::Failed("a program was launched more than once".to_owned());
             }
             match session(machine, observations, &complete, 1) {
                 Verdict::Passed

@@ -1,7 +1,7 @@
 //! The transitions of `docs/design/experience.md`, one test per rule.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
@@ -59,6 +59,10 @@ use crate::sheet;
 use crate::storage::{self, DriveReport};
 use crate::updates::{self, Failure, Update};
 
+mod earlier_saves;
+mod home_saves;
+pub(super) mod my_devices;
+
 const UNIT: &str = "bathynomos-game-1.service";
 const OTHER_UNIT: &str = "bathynomos-game-2.service";
 const COLUMNS: usize = 6;
@@ -108,6 +112,7 @@ fn panel(game: usize) -> Options {
         removable: true,
         markable: false,
         has_buttons: false,
+        has_earlier_saves: false,
         moves_to: Vec::new(),
         has_additions: false,
     };
@@ -122,6 +127,7 @@ fn markable(game: usize) -> Options {
         removable: true,
         markable: true,
         has_buttons: false,
+        has_earlier_saves: false,
         moves_to: Vec::new(),
         has_additions: false,
     };
@@ -347,6 +353,8 @@ impl Console {
                 | Subject::Transfer(_)
                 | Subject::Profiles
                 | Subject::Catalogue
+                | Subject::HomeDevices
+                | Subject::HomeDevice(_)
                 | Subject::Drive(_)
                 | Subject::Update
                 | Subject::UpdateOnline
@@ -9187,6 +9195,7 @@ fn save(player: usize, index: usize, title: Option<&str>) -> Result<Save, Invali
         installed: false,
         size: 1000,
         written: SystemTime::UNIX_EPOCH,
+        arrived: BTreeSet::new(),
     })
 }
 

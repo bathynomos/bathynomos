@@ -21,13 +21,14 @@ Shared rules:
 
 | Game state | Main action | Round buttons |
 |---|---|---|
-| Suspended (paused) | Resume `play` | Close `x` · Favourite `star` · Buttons `game-controller` · Updates `plus` |
-| Not running | Play `play` | Favourite `star` · Buttons `game-controller` · Updates `plus` · Move `hard-drive` · Remove `trash` |
+| Suspended (paused) | Resume `play` | Close `x` · Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Updates `plus` |
+| Not running | Play `play` | Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Updates `plus` · Move `hard-drive` · Remove `trash` |
 
 - **Resume** and **Play** do what A does on the tile ([experience.md](experience.md#journeys)). With two profiles or more, Play first asks ["Who's playing?"](experience.md#whos-playing), and B there returns to the page with Play focused; Resume never asks. While another game is suspended, Play then opens the switch dialog.
 - **Close** opens the close dialog of [experience.md](experience.md#close-a-game) over the page; Cancel returns to the page.
 - **Favourite** is a toggle: A switches it (hint "Add to favourites" or "Remove from favourites"), its icon becomes `check` while the game is one, and the page stays. It is [hidden](navigation.md#within-a-screen) while the console holds 12 games and apps or fewer, since the Favourites tab cannot show then, and for an app. Stored in the library database, for the current profile.
 - **Buttons** opens [Buttons of a game](#buttons-of-a-game); B there returns to the page with the button focused. It is hidden for a game whose engine places no buttons.
+- **Earlier saves** opens [the page of that name](#earlier-saves); B there returns to the page with the button focused. It is hidden until the current profile has some of the game.
 - **Updates** opens [Updates and add-ons of a game](#updates-and-add-ons-of-a-game); B there returns to the page with the button focused. It is hidden when nothing was added to the game and it has no previous version.
 - **Move**, one for each other connected place that keeps games ([Games drives](#games-drives)), whose name the hint gives ("Move to SanDisk", "Move to this console"), closes the page and adds the move to the list of [transfers](#a-game-that-moves). It is hidden while the game is open or changing, while its drive is not connected and while the list has a transfer of the game. Milestone: Developer mode and polish.
 - **Remove** is always last and opens [Remove a game](#remove-a-game) over the page. It is hidden while the game is suspended or closing, since a running game is closed first, and while the [drive](#games-drives) of the game is not connected.
@@ -139,6 +140,16 @@ Up and down move along a side, left and right cross to the callout of the same r
 The layout applies at once, to the paused game too, and is kept by game id in the settings file of the console. Custom is kept while another layout is chosen, and holds one place for each button, the same on every controller, while the others follow the marks of each. When the buttons an engine gives a console change, a Custom layout made before no longer fits and the game goes back to Same as Settings.
 
 Hints: Y Reset, unless the layout is Same as Settings and no back button has a choice, which it goes back to; B Back; Adjust on the layout, A Choose on a button. Back: B returns to the page of the game with Buttons focused.
+
+## Earlier saves
+
+T3 List without tabs, status bar title "Earlier saves", in two columns as [a profile's page](#profile-page), with the cover of the game at the right. Opened from the [page of the game](#game-page). Milestone: Local sync. The saves of the current profile that another took the place of ([ADR 0046](../adr/0046-saves-and-profiles-across-consoles.md)), so that nothing chosen by mistake is lost.
+
+Heading: the title of the game. Under it: "When you go on from another save, the one you had is kept here." One row per save, the last one replaced first: "This console", or the name of the one it comes from, and as its value when it was written and how long the game had been played.
+
+A opens a T6 dialog with the art of the game, "Go on from this save?", what tells the save from the others as its subtitle, "The save that you have now is kept in Earlier saves.", Cancel (focused) and "Use this save". That save then takes the place of the one here, on the other devices of the player too, and the one it replaces becomes the first of the list; until it has, A does nothing. While the game is open or closing, the rows are [greyed](navigation.md#within-a-screen): A shows "Close <title> first", or "<title> is closing". When the save cannot be put back, the notice is "The save of <title> couldn't be changed", and nothing changed.
+
+Hints: B Back, A Choose. Back: B returns to the page of the game with Earlier saves focused.
 
 ## Add
 
@@ -517,6 +528,7 @@ Milestone: Network and wireless. Owner of every value: NetworkManager ([technica
 | Bluetooth † | Toggle | — | "Wireless controllers and headphones use Bluetooth." (shown in airplane mode, with a Bluetooth adapter; outside of it, Bluetooth is always on) |
 | Wired connection † | Toggle | On | "Connects when a network cable is plugged in." While connected: "Connected by cable." (hidden without a network port) |
 | Wi-Fi † | Toggle; [greyed](navigation.md#within-a-screen) where it [lacks its files](#wi-fi-without-its-files) | Off | "The console works without a network." (hidden without a Wi-Fi adapter, unless it is there and lacks its files) |
+| [My devices](#my-devices) `caret-right` | "<n> devices", or "Waiting for your answer" while a player or a device does | — | "The consoles that share games and saves with this one." (shown once the console keeps a list of them) |
 | *Networks* (section) † | One row per network, see [The network list](#the-network-list) | — | shown while Wi-Fi is on |
 | Other network † | A opens the [text entry](#text-typed-to-join) for the name of a network that does not show its name | — | "Joins a network that doesn't show its name." (shown while Wi-Fi is on; the last row) |
 
@@ -725,6 +737,63 @@ When the connection starts or ends while the page shows, the first row changes i
 
 **Forget** is a T6 Dialog: title "Forget <name>?", body "The console will need its password to join it again." (an open network: "The console won't join it by itself any more."), buttons "Cancel" (focused) and "Forget". Forget disconnects, deletes the network and its password, and closes the dialog and the page. The network's row stays, as a new network's; one that was out of range goes, and focus follows [stable focus](navigation.md#navigation-stack).
 
+## My devices
+
+Milestone: Local sync ([ADR 0070](../adr/0070-one-home-of-paired-devices.md)). The consoles and the home server that belong to the players of a home share their games and their saves over its own network. The page shows what the console knows without a network. It never speaks of keys, addresses or servers but to type an address.
+
+T3, heading "My devices", opened from its row in [Network](#network-section). Its sections, each under a header, with the focus on the first row:
+
+| Section | Rows |
+|---|---|
+| New players | One per player that the console and the others have not matched: their name, "Plays on <console>", "Plays on another console" where the home has several, or "Plays on this console", `caret-right`. Opens [the question](#who-a-player-is) |
+| At home | One per device, those that wait for an answer first: its icon, its name, "Now" or the day and the time when it last answered, or "Waiting for your answer", `caret-right`. Opens [its page](#the-page-of-a-device). Then "Add a console", which opens [the stage](#adding-a-console) |
+| Friends' consoles | One per console of a friend, as above. Nothing is shared with them: games can be sent |
+| Removed | Read only: a device taken out that some still accept, "Accepted by <devices> until next turned on" |
+| This console | "Name", which opens the text entry; "Show its games", a toggle, on; "Stop sharing", while there is a device |
+
+**Stop sharing** is a T6 Dialog: "Stop sharing with your other devices?", "This console keeps its games and saves. To share again, it has to be added again.", buttons "Cancel" (focused) and "Stop sharing".
+
+### The page of a device
+
+T3. Heading: its name. Under it: "Console", "Home server" or "A friend's console" · "On now", "Last seen: <day>, <time>" or "Not seen yet" · "Added by <device>", the one without which it would not be in the home. Rows: "Name", for a device of the home, which every device then shows; "Remove this device".
+
+- **A removal** asks first about the devices that this one had added, and those that they had added in turn, if there are: a T3 page, "Remove this device", "<name> had added these devices. Turn off those that don't stay.", with a toggle for each, on, then "Remove <name>".
+- **The dialog**, T6: "Remove <name>?", "It receives nothing more, and keeps what it has. Your devices that are off refuse it once they are on again. To sign its apps out, change your passwords."; for a friend's console, "It can no longer send games to this console, or ask for them." Buttons "Cancel" (focused) and "Remove".
+- **A device that a removed one had added**, when another console removed it: its page says "The device that added it was removed. It receives no game and no save until you keep it.", with the rows "Keep this device" (focused) and "Remove this device".
+
+The page of a device that another one removes closes, with its dialog, and focus follows [stable focus](navigation.md#navigation-stack).
+
+### Adding a console
+
+T4 Stage, in place of the whole screen. Both consoles open it: while it is open, and only then, each looks for the others and can be found. Sleep and HOME end it.
+
+| Step | Title | Body | Control |
+|---|---|---|---|
+| The search | "Add a console" | "On the other console, open Settings, then Network, “My devices” and “Add a console”." | "Consoles found": one row per console, by its name, then "Type an address", and "Searching…" |
+| The meeting | "Add a console" | None | A Spinner, "Connecting to <name>…" |
+| The digits, on both, whichever chose the other | "Same digits on both screens?" | "<name> shows six digits too. If they differ, another device is in between: don't add it." | The six digits, at twice the Display size, by threes; "The digits are the same", "They differ" (focused, so that nobody answers without looking) |
+| The other player compares | "Answer on <name> too" | "Say there that the digits are the same." | A Spinner |
+| What it is | "Add <name> as a console?" | "It will receive the saves of the players you choose."; on the second button, "You will be able to send games to each other. No save is shared." | "My console" (focused), "A friend's console" |
+| The console keeps it | "Add a console" | None | A Spinner, "Adding <name>…" |
+
+A home server shows "Add <name> to your devices?", "It will keep the saves of the players you choose, even while your consoles are off.", and the button "Add" alone.
+
+What ends it shows in its place, with `warning-circle` and the button "Try again", which searches again: "The digits differ", "The other device gave up", "Both are the same console", "The other device no longer answers", "Nothing answers at this address", "<name> already shares with other devices", "The device couldn't be added", each with what to do, once: what the other end says after it changes nothing. B gives up a step and searches again; from the search and from a failure it goes back to the page.
+
+### Who a player is
+
+T3. Opens by itself for each new player once a device was added, one after the other, then from their rows: B leaves the question for later, and nothing of the player is shared until it is answered. Heading "Who is <player>?", under it "This player plays on <console>.", "This player plays on another console." or "Your other consoles don't know this player." Rows, with what each does beside them:
+
+| Row | Description |
+|---|---|
+| "The same as <player>", one per player of this console, or of the others for a player of this one | "Their saves and their play time are put together. No save is lost." |
+| "Add this player here", hidden while the console has the 8 profiles that it can keep, or "Add to the other consoles" | "This console gets this profile, with its saves.", or "The other consoles get this profile, with its saves." |
+| "Keep only on <console>", "Keep only there" or "Keep only here" | "The saves of this player stay on their console." |
+
+### What the other devices change
+
+Notices, Info with the `devices` icon, 6 s, on every device of the home: "<device> was added to your devices", "<device> was removed from your devices". On a console that another one takes out: "<device> removed this console from your devices. It keeps its games and saves." When a change could not be kept: "Your devices couldn't be changed". A newer save that waits because there is no room to keep both: "There is no room for the newest save of <title>. Free up space to go on from it." A save that only a newer BathynomOS can use, as its game starts: "Update BathynomOS to use the save of <title> from another console".
+
 ## Storage
 
 Settings > Storage. T3. Milestone: Library and import. The values describe the console's data partition, but for those of [the drives for games](#games-drives); no path is shown.
@@ -733,7 +802,8 @@ Settings > Storage. T3. Milestone: Library and import. The values describe the c
 |---|---|---|
 | Games on the console `caret-right` | "<size> · <n> games" | Page: every game on the console's own storage, largest first, title left, size right, those that nothing on the console runs among them (their engine removed, refused or off with developer mode), with "Can't be used" as their second line; A opens [Remove a game](#remove-a-game), except on the suspended game, whose row is [greyed](navigation.md#within-a-screen) with the reason line "Close <title> first", or "<title> is closing" while it [closes](navigation.md#end-of-a-game) (A shows the line as a notice); description "Games, largest first. Choose one to remove it." Removing the last game closes the page ([opener gone](navigation.md#navigation-stack)). With no game the row is read-only, value "0 games", without `caret-right` ([Unavailable elements](navigation.md#within-a-screen)) |
 | Saves | size, of every profile | read-only |
-| Saves without a game `caret-right` † | "<n> saves · <size>" (hidden when none, [Unavailable elements](navigation.md#within-a-screen)) | Page: one row per save, whichever profile it belongs to, the game's last known title ("Unknown game" when it is lost) and size; with two profiles or more, a second line in caption type, `textSecondary`, names the save's profile, its avatar `captionLine` wide `space2` before the name. A opens a T6 dialog "Delete the save of <title>?" ("Delete the save of an unknown game?"), with the profile's avatar and name as its subtitle under the same condition, "It can't be recovered.", Cancel (focused), Delete, which deletes that profile's save only; on failure, the row comes back with the notice "The save couldn't be deleted", 6 s. Deleting the last save closes the page ([opener gone](navigation.md#navigation-stack)) |
+| Saves without a game `caret-right` † | "<n> saves · <size>" (hidden when none, [Unavailable elements](navigation.md#within-a-screen)) | Page: one row per save, whichever profile it belongs to, the game's last known title ("Unknown game" when it is lost) and size; with two profiles or more, a second line in caption type, `textSecondary`, names the save's profile, its avatar `captionLine` wide `space2` before the name. A opens a T6 dialog "Delete the save of <title>?" ("Delete the save of an unknown game?"), with the profile's avatar and name as its subtitle under the same condition, "It can't be recovered.", Cancel (focused), Delete, which deletes that profile's save only. In a [home](#my-devices) with other devices, there is no body, and the buttons are Cancel (focused), "Delete here" and "Delete everywhere"; on failure, the row comes back with the notice "The save couldn't be deleted", 6 s. Deleting the last save closes the page ([opener gone](navigation.md#navigation-stack)) |
+| Saves from your other devices † | size, of the saves of the games that only they have (hidden when none, [Unavailable elements](navigation.md#within-a-screen)) | read-only |
 | System and other data | size | read-only: everything else on the partition (settings, logs, caches) |
 | Free space | size | read-only |
 | New games go to † | "This console" or the name of a drive (hidden with no drive for games connected) | Left and right change it: the console, then each drive for games that is connected. Developer mode and polish |

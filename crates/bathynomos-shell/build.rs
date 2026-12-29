@@ -19,7 +19,7 @@ const PROTOCOLS: [&str; 4] = [
 ];
 
 /// The `BathynomOS.Shell` QML module.
-const QML_FILES: [&str; 145] = [
+const QML_FILES: [&str; 154] = [
     "qml/BathynomOS/Shell/ShellWindow.qml",
     "qml/BathynomOS/Shell/WindowContent.qml",
     "qml/BathynomOS/Shell/HomeScreen.qml",
@@ -45,6 +45,7 @@ const QML_FILES: [&str; 145] = [
     "qml/BathynomOS/Shell/ActionRow.qml",
     "qml/BathynomOS/Shell/GameActions.qml",
     "qml/BathynomOS/Shell/GamePage.qml",
+    "qml/BathynomOS/Shell/EarlierSaves.qml",
     "qml/BathynomOS/Shell/ItemPage.qml",
     "qml/BathynomOS/Shell/LaunchCover.qml",
     "qml/BathynomOS/Shell/QuickAccessRow.qml",
@@ -75,6 +76,9 @@ const QML_FILES: [&str; 145] = [
     "qml/BathynomOS/Shell/DownloadRow.qml",
     "qml/BathynomOS/Shell/DownloadsView.qml",
     "qml/BathynomOS/Shell/SpeedGraph.qml",
+    "qml/BathynomOS/Shell/ChooseSaveDialog.qml",
+    "qml/BathynomOS/Shell/WentFurtherDialog.qml",
+    "qml/BathynomOS/Shell/ReturnToSaveDialog.qml",
     "qml/BathynomOS/Shell/ImportView.qml",
     "qml/BathynomOS/Shell/ImportChoice.qml",
     "qml/BathynomOS/Shell/ImportHelp.qml",
@@ -119,6 +123,11 @@ const QML_FILES: [&str; 145] = [
     "qml/BathynomOS/Shell/ControllerTestPage.qml",
     "qml/BathynomOS/Shell/PlayerOrderStage.qml",
     "qml/BathynomOS/Shell/ForgetDeviceDialog.qml",
+    "qml/BathynomOS/Shell/RowsPage.qml",
+    "qml/BathynomOS/Shell/MyDevicesPages.qml",
+    "qml/BathynomOS/Shell/AddDeviceStage.qml",
+    "qml/BathynomOS/Shell/RemoveDeviceDialog.qml",
+    "qml/BathynomOS/Shell/LeaveDevicesDialog.qml",
     "qml/BathynomOS/Shell/ForgetDriveDialog.qml",
     "qml/BathynomOS/Shell/PairingStage.qml",
     "qml/BathynomOS/Shell/CompareCodeDialog.qml",

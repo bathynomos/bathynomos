@@ -745,7 +745,7 @@ impl Shell {
             Report::Added(profile) => {
                 self.profiles.adding = None;
                 let added = Tile::Profile(profile.id);
-                self.profiles.list.push(profile);
+                self.list_profile(profile);
                 if self.profiles_open() && self.profiles.place == ProfilesPlace::New {
                     self.profiles.place = ProfilesPlace::Profiles;
                     self.profiles.tile = added;
@@ -782,7 +782,26 @@ impl Shell {
                 effects
             }
             Report::MadeCurrent(player) => self.made_current(player),
+            Report::ReadAgain(profiles, player) => {
+                for profile in profiles {
+                    self.list_profile(profile);
+                }
+                if self.profiles.current == Some(player.profile) {
+                    self.player_changed(player)
+                } else {
+                    Vec::new()
+                }
+            }
             Report::Failed(request) => self.profile_failed(request),
+        }
+    }
+
+    /// Adds a profile, or shows it as it is now.
+    fn list_profile(&mut self, profile: Profile) {
+        let mut listed = self.profiles.list.iter_mut();
+        match listed.find(|listed| listed.id == profile.id) {
+            Some(listed) => *listed = profile,
+            None => self.profiles.list.push(profile),
         }
     }
 
@@ -837,6 +856,8 @@ impl Shell {
                 profiles.chosen.take_if(|choice| choice.profile == profile);
                 NoticeKind::ProfileNotChanged
             }
+            // It goes on as it was.
+            Request::ReadAgain => return Vec::new(),
         };
         self.notify(kind, Subject::Profiles);
         if !self.profiles.settled() {

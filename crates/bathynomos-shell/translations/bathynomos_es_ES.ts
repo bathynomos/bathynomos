@@ -56,6 +56,163 @@
     </message>
 </context>
 <context>
+    <name>AddDeviceStage</name>
+    <message>
+        <source>Back</source>
+        <translation>Atrás</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Elegir</translation>
+    </message>
+    <message>
+        <source>The digits are the same</source>
+        <translation>Las cifras coinciden</translation>
+    </message>
+    <message>
+        <source>They differ</source>
+        <translation>No coinciden</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <extracomment>What a device is added as: the player&apos;s own.</extracomment>
+        <translation>Añadir</translation>
+    </message>
+    <message>
+        <source>My console</source>
+        <translation>Mi consola</translation>
+    </message>
+    <message>
+        <source>A friend&apos;s console</source>
+        <translation>Consola de un amigo</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Reintentar</translation>
+    </message>
+    <message>
+        <source>The digits differ</source>
+        <translation>Las cifras no coinciden</translation>
+    </message>
+    <message>
+        <source>The other device gave up</source>
+        <translation>El otro dispositivo ha cancelado</translation>
+    </message>
+    <message>
+        <source>Both are the same console</source>
+        <translation>Las dos son la misma consola</translation>
+    </message>
+    <message>
+        <source>The other device no longer answers</source>
+        <translation>El otro dispositivo ya no responde</translation>
+    </message>
+    <message>
+        <source>Nothing answers at this address</source>
+        <translation>Nada responde en esta dirección</translation>
+    </message>
+    <message>
+        <source>%1 already shares with other devices</source>
+        <extracomment>%1 is the name of the device that was to be added.</extracomment>
+        <translation>%1 ya comparte con otros dispositivos</translation>
+    </message>
+    <message>
+        <source>The device couldn&apos;t be added</source>
+        <translation>No se ha podido añadir el dispositivo</translation>
+    </message>
+    <message>
+        <source>Nothing was added. Check that you chose the right console, then try again.</source>
+        <translation>No se ha añadido nada. Comprueba que has elegido la consola correcta e inténtalo de nuevo.</translation>
+    </message>
+    <message>
+        <source>Nothing was added.</source>
+        <translation>No se ha añadido nada.</translation>
+    </message>
+    <message>
+        <source>One is a copy of the other. To add it, first reset it: in Settings, choose System, then Factory reset.</source>
+        <translation>Una es copia de la otra. Para añadirla, antes restablécela: en Ajustes, elige Sistema y luego Restablecimiento.</translation>
+    </message>
+    <message>
+        <source>Check that it is on, connected to the network, and that “Add a console” is open on it.</source>
+        <translation>Comprueba que está encendido, conectado a la red y con «Añadir una consola» abierto.</translation>
+    </message>
+    <message>
+        <source>On the other console, open “My devices” and choose “Stop sharing”. Then try again.</source>
+        <extracomment>“My devices” and “Stop sharing” are the names of a page and of a row on it.</extracomment>
+        <translation>En la otra consola, abre «Mis dispositivos» y elige «Dejar de compartir». Luego inténtalo de nuevo.</translation>
+    </message>
+    <message>
+        <source>Something went wrong on this console. Try again.</source>
+        <translation>Algo ha fallado en esta consola. Inténtalo de nuevo.</translation>
+    </message>
+    <message>
+        <source>Same digits on both screens?</source>
+        <translation>¿Mismas cifras en ambas pantallas?</translation>
+    </message>
+    <message>
+        <source>Answer on %1 too</source>
+        <extracomment>%1 is the name of the device being added.</extracomment>
+        <translation>Responde también en %1</translation>
+    </message>
+    <message>
+        <source>Add %1 to your devices?</source>
+        <extracomment>%1 is the name of the device being added.</extracomment>
+        <translation>¿Añadir %1 a tus dispositivos?</translation>
+    </message>
+    <message>
+        <source>Add %1 as a console?</source>
+        <extracomment>%1 is the name of the console being added.</extracomment>
+        <translation>¿Añadir %1 como consola?</translation>
+    </message>
+    <message>
+        <source>On the other console, open Settings, then Network, “My devices” and “Add a console”.</source>
+        <extracomment>“My devices” and “Add a console” are the names of pages.</extracomment>
+        <translation>En la otra consola, abre Ajustes y luego Red, «Mis dispositivos» y «Añadir una consola».</translation>
+    </message>
+    <message>
+        <source>%1 shows six digits too. If they differ, another device is in between: don&apos;t add it.</source>
+        <extracomment>%1 is the name of the device being added.</extracomment>
+        <translation>%1 también muestra seis cifras. Si no coinciden, hay otro dispositivo en medio: no lo añadas.</translation>
+    </message>
+    <message>
+        <source>Say there that the digits are the same.</source>
+        <translation>Indica allí que las cifras coinciden.</translation>
+    </message>
+    <message>
+        <source>It will keep the saves of the players you choose, even while your consoles are off.</source>
+        <translation>Guardará los datos de los jugadores que elijas, incluso con tus consolas apagadas.</translation>
+    </message>
+    <message>
+        <source>You will be able to send games to each other. No save is shared.</source>
+        <translation>Podréis enviaros juegos. No se comparte ningún dato guardado.</translation>
+    </message>
+    <message>
+        <source>It will receive the saves of the players you choose.</source>
+        <translation>Recibirá los datos guardados de los jugadores que elijas.</translation>
+    </message>
+    <message>
+        <source>Consoles found</source>
+        <translation>Consolas halladas</translation>
+    </message>
+    <message>
+        <source>Type an address</source>
+        <translation>Escribir dirección</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Buscando…</translation>
+    </message>
+    <message>
+        <source>Connecting to %1…</source>
+        <extracomment>%1 is the name of the device being added, or its address.</extracomment>
+        <translation>Conectando a %1…</translation>
+    </message>
+    <message>
+        <source>Adding %1…</source>
+        <extracomment>%1 is the name of the device being added.</extracomment>
+        <translation>Añadiendo %1…</translation>
+    </message>
+</context>
+<context>
     <name>AddView</name>
     <message>
         <source>Back</source>
@@ -314,6 +471,22 @@
     </message>
 </context>
 <context>
+    <name>ChooseSaveDialog</name>
+    <message>
+        <source>Choose</source>
+        <translation>Elegir</translation>
+    </message>
+    <message>
+        <source>Which save do you want to continue?</source>
+        <translation>¿Con qué datos guardados quieres seguir?</translation>
+    </message>
+    <message>
+        <source>What you don&apos;t choose is kept in Earlier saves.</source>
+        <extracomment>Under &quot;Which save do you want to continue?&quot;. &quot;Earlier saves&quot; is the name of a page of a game.</extracomment>
+        <translation>Lo que no elijas se conserva en «Guardados anteriores».</translation>
+    </message>
+</context>
+<context>
     <name>Companion</name>
     <message>
         <source>Installing: %1</source>
@@ -557,6 +730,16 @@
         <source>It can&apos;t be recovered.</source>
         <translation>No se podrán recuperar.</translation>
     </message>
+    <message>
+        <source>Delete here</source>
+        <extracomment>A button: deletes the save on this console; the other devices of the player keep it.</extracomment>
+        <translation>Eliminar aquí</translation>
+    </message>
+    <message>
+        <source>Delete everywhere</source>
+        <extracomment>A button: deletes the save on this console and on the player&apos;s other devices.</extracomment>
+        <translation>Eliminar en todos</translation>
+    </message>
 </context>
 <context>
     <name>DestinationPage</name>
@@ -710,6 +893,21 @@
     </message>
 </context>
 <context>
+    <name>EarlierSaves</name>
+    <message>
+        <source>Back</source>
+        <translation>Atrás</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Elegir</translation>
+    </message>
+    <message>
+        <source>When you go on from another save, the one you had is kept here.</source>
+        <translation>Cuando sigas desde otros datos guardados, los que tenías se conservan aquí.</translation>
+    </message>
+</context>
+<context>
     <name>EngineDialog</name>
     <message>
         <source>Add</source>
@@ -757,7 +955,7 @@
     </message>
     <message>
         <source>Turn on developer mode?</source>
-        <translation>¿Activar el modo de desarrollador?</translation>
+        <translation>¿Activar el modo desarrollador?</translation>
     </message>
     <message>
         <source>BathynomOS doesn&apos;t check it. An engine that needs a keyboard or a mouse can&apos;t be used.</source>
@@ -1161,6 +1359,11 @@
         <source>Choose</source>
         <translation>Elegir</translation>
     </message>
+    <message>
+        <source>Earlier saves</source>
+        <extracomment>The button that opens the page &quot;Earlier saves&quot; of a game.</extracomment>
+        <translation>Anteriores</translation>
+    </message>
 </context>
 <context>
     <name>GameAdditions</name>
@@ -1358,6 +1561,11 @@
     <message>
         <source>Cancel</source>
         <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Play without it</source>
+        <extracomment>What A does while a game waits for a save that comes from another console.</extracomment>
+        <translation>Jugar sin esperar</translation>
     </message>
 </context>
 <context>
@@ -1859,6 +2067,17 @@
     </message>
 </context>
 <context>
+    <name>LeaveDevicesDialog</name>
+    <message>
+        <source>Stop sharing with your other devices?</source>
+        <translation>¿Dejar de compartir con tus otros dispositivos?</translation>
+    </message>
+    <message>
+        <source>This console keeps its games and saves. To share again, it has to be added again.</source>
+        <translation>Esta consola conserva sus juegos y datos guardados. Para volver a compartir, habrá que añadirla de nuevo.</translation>
+    </message>
+</context>
+<context>
     <name>LibraryView</name>
     <message>
         <source>Favourites</source>
@@ -1941,7 +2160,7 @@
     <message>
         <source>Taking longer than usual</source>
         <extracomment>Under the cover of a game that is starting.</extracomment>
-        <translation>Está tardando más de lo habitual</translation>
+        <translation>Tarda más de lo habitual</translation>
     </message>
 </context>
 <context>
@@ -1987,6 +2206,160 @@
     <message>
         <source>Back</source>
         <translation>Atrás</translation>
+    </message>
+</context>
+<context>
+    <name>MyDevicesPages</name>
+    <message>
+        <source>The device that added it was removed. It receives no game and no save until you keep it.</source>
+        <translation>El dispositivo que lo añadió se ha quitado. No recibe juegos ni datos guardados hasta que lo conserves.</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Elegir</translation>
+    </message>
+    <message>
+        <source>New players</source>
+        <extracomment>The header of the players of other consoles that this one does not know yet.</extracomment>
+        <translation>Jugadores nuevos</translation>
+    </message>
+    <message>
+        <source>At home</source>
+        <extracomment>The header of the consoles and of the server that belong to the player.</extracomment>
+        <translation>En casa</translation>
+    </message>
+    <message>
+        <source>Friends&apos; consoles</source>
+        <translation>Consolas de amigos</translation>
+    </message>
+    <message>
+        <source>This console</source>
+        <translation>Esta consola</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nombre</translation>
+    </message>
+    <message>
+        <source>Show its games</source>
+        <translation>Ver sus juegos</translation>
+    </message>
+    <message>
+        <source>Accepted by %1 until next turned on</source>
+        <extracomment>Beside the name of a device that was taken out: %1 lists the names of the devices, off since then, that do not know it yet.</extracomment>
+        <translation>Aún aceptado por %1 hasta el próximo encendido</translation>
+    </message>
+    <message>
+        <source>Removed</source>
+        <translation>Quitados</translation>
+    </message>
+    <message>
+        <source>Tell who this player is to share their saves.</source>
+        <translation>Indica quién es este jugador para compartir sus datos guardados.</translation>
+    </message>
+    <message>
+        <source>Shares games and saves between your consoles, over your own network.</source>
+        <translation>Comparte juegos y datos guardados entre tus consolas, por tu propia red.</translation>
+    </message>
+    <message>
+        <source>The name that your other devices show.</source>
+        <translation>El nombre que muestran tus otros dispositivos.</translation>
+    </message>
+    <message>
+        <source>Your other devices can list the games of this console and ask for them.</source>
+        <translation>Tus otros dispositivos pueden ver los juegos de esta consola y pedirlos.</translation>
+    </message>
+    <message>
+        <source>This console leaves your other devices, and keeps its games and saves.</source>
+        <translation>Esta consola se separa de tus otros dispositivos y conserva sus juegos y datos guardados.</translation>
+    </message>
+    <message>
+        <source>Keep this device</source>
+        <extracomment>Says that a device that another one had added stays among those of the player.</extracomment>
+        <translation>Conservarlo</translation>
+    </message>
+    <message>
+        <source>Remove %1</source>
+        <extracomment>%1 is the name of a device.</extracomment>
+        <translation>Quitar %1</translation>
+    </message>
+    <message>
+        <source>Plays on this console</source>
+        <translation>Juega en esta consola</translation>
+    </message>
+    <message>
+        <source>Plays on another console</source>
+        <translation>Juega en otra consola</translation>
+    </message>
+    <message>
+        <source>Plays on %1</source>
+        <extracomment>%1 is the name of a console.</extracomment>
+        <translation>Juega en %1</translation>
+    </message>
+    <message>
+        <source>Your other consoles don&apos;t know this player.</source>
+        <translation>Tus otras consolas no conocen a este jugador.</translation>
+    </message>
+    <message>
+        <source>This player plays on another console.</source>
+        <translation>Este jugador juega en otra consola.</translation>
+    </message>
+    <message>
+        <source>This player plays on %1.</source>
+        <extracomment>%1 is the name of a console.</extracomment>
+        <translation>Este jugador juega en %1.</translation>
+    </message>
+    <message>
+        <source>The same as %1</source>
+        <extracomment>Who a player is: %1 is the name of a profile of the other consoles.</extracomment>
+        <translation>La misma persona que %1</translation>
+    </message>
+    <message>
+        <source>Add to the other consoles</source>
+        <translation>Añadir a otras consolas</translation>
+    </message>
+    <message>
+        <source>Add this player here</source>
+        <translation>Añadir jugador aquí</translation>
+    </message>
+    <message>
+        <source>Keep only here</source>
+        <translation>Conservar solo aquí</translation>
+    </message>
+    <message>
+        <source>Keep only there</source>
+        <translation>Conservar solo allí</translation>
+    </message>
+    <message>
+        <source>Keep only on %1</source>
+        <extracomment>%1 is the name of a console.</extracomment>
+        <translation>Conservar solo en %1</translation>
+    </message>
+    <message>
+        <source>Their saves and their play time are put together. No save is lost.</source>
+        <translation>Se juntan sus datos guardados y su tiempo jugado. No se pierde ningún dato guardado.</translation>
+    </message>
+    <message>
+        <source>The other consoles get this profile, with its saves.</source>
+        <translation>Las otras consolas reciben este perfil, con sus datos guardados.</translation>
+    </message>
+    <message>
+        <source>This console gets this profile, with its saves.</source>
+        <translation>Esta consola recibe este perfil, con sus datos guardados.</translation>
+    </message>
+    <message>
+        <source>The saves of this player stay on their console.</source>
+        <translation>Sus datos guardados se quedan en su consola.</translation>
+    </message>
+    <message>
+        <source>Who is %1?</source>
+        <extracomment>%1 is the name of a player of another console, or of this one.</extracomment>
+        <translation>¿Quién es %1?</translation>
+    </message>
+    <message>
+        <source>%1 had added these devices. Turn off those that don&apos;t stay.</source>
+        <extracomment>%1 is the name of the device to remove. The devices that it added follow, each with a switch.</extracomment>
+        <translation>%1 había añadido estos dispositivos. Desactiva los que no se queden.</translation>
     </message>
 </context>
 <context>
@@ -2585,6 +2958,26 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
 </context>
 <context>
+    <name>RemoveDeviceDialog</name>
+    <message>
+        <source>Remove</source>
+        <translation>Quitar</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of a device.</extracomment>
+        <translation>¿Quitar %1?</translation>
+    </message>
+    <message>
+        <source>It can no longer send games to this console, or ask for them.</source>
+        <translation>Ya no podrá enviar juegos a esta consola ni pedírselos.</translation>
+    </message>
+    <message>
+        <source>It receives nothing more, and keeps what it has. Your devices that are off refuse it once they are on again. To sign its apps out, change your passwords.</source>
+        <translation>Ya no recibe nada y conserva lo que tiene. Tus dispositivos apagados lo rechazarán cuando se enciendan. Para cerrar la sesión en sus apps, cambia tus contraseñas.</translation>
+    </message>
+</context>
+<context>
     <name>RemoveGameDialog</name>
     <message>
         <source>Remove</source>
@@ -2746,6 +3139,23 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Erase everything?</source>
         <translation>¿Borrar todo?</translation>
+    </message>
+</context>
+<context>
+    <name>ReturnToSaveDialog</name>
+    <message>
+        <source>Use this save</source>
+        <extracomment>A button: the game goes on from the earlier save that the dialog is about.</extracomment>
+        <translation>Usar estos datos</translation>
+    </message>
+    <message>
+        <source>Go on from this save?</source>
+        <translation>¿Seguir desde estos datos?</translation>
+    </message>
+    <message>
+        <source>The save that you have now is kept in Earlier saves.</source>
+        <extracomment>&quot;Earlier saves&quot; is the name of a page of a game.</extracomment>
+        <translation>Tus datos guardados actuales se conservan en «Guardados anteriores».</translation>
     </message>
 </context>
 <context>
@@ -3255,7 +3665,7 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>Developer mode</source>
-        <translation>Modo de desarrollador</translation>
+        <translation>Modo desarrollador</translation>
     </message>
     <message>
         <source>Runs games with engines that you bring.</source>
@@ -3264,6 +3674,22 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Add, remove and choose the engines that you bring.</source>
         <translation>Añade, quita y elige los motores que aportas.</translation>
+    </message>
+    <message>
+        <source>Saves from your other devices</source>
+        <extracomment>What the saves of the games that only the player&apos;s other devices have take on this console, in a list of what fills the storage.</extracomment>
+        <translation>Datos de tus otros dispositivos</translation>
+    </message>
+    <message>
+        <source>The consoles that share games and saves with this one.</source>
+        <translation>Las consolas que comparten juegos y datos guardados con esta.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln devices</source>
+        <translation>
+            <numerusform>%Ln dispositivo</numerusform>
+            <numerusform>%Ln dispositivos</numerusform>
+        </translation>
     </message>
 </context>
 <context>
@@ -4191,6 +4617,7 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     </message>
     <message>
         <source>This console</source>
+        <extracomment>The console that a save was made on, or that holds it, when it is this one.</extracomment>
         <translation>Esta consola</translation>
     </message>
     <message>
@@ -5126,6 +5553,133 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
             <numerusform>Memoria USB retirada · %Ln archivos importados</numerusform>
         </translation>
     </message>
+    <message>
+        <source>%1, %2</source>
+        <extracomment>%1 is a day, such as &quot;Today&quot; or &quot;18 July 2026&quot;, and %2 a time, such as &quot;20:15&quot;.</extracomment>
+        <translation>%1, %2</translation>
+    </message>
+    <message>
+        <source>Deleted · %1</source>
+        <extracomment>On another console, the save of a game was deleted: %1 is when, such as &quot;Today, 20:15&quot;.</extracomment>
+        <translation>Eliminados · %1</translation>
+    </message>
+    <message>
+        <source>Earlier saves</source>
+        <extracomment>The page of the saves of a game that others took the place of.</extracomment>
+        <translation>Guardados anteriores</translation>
+    </message>
+    <message>
+        <source>My devices</source>
+        <extracomment>The page of the consoles and of the server that share games and saves with this one.</extracomment>
+        <translation>Mis dispositivos</translation>
+    </message>
+    <message>
+        <source>Add a console</source>
+        <translation>Añadir una consola</translation>
+    </message>
+    <message>
+        <source>Remove this device</source>
+        <extracomment>Makes a device the player&apos;s no more.</extracomment>
+        <translation>Quitar dispositivo</translation>
+    </message>
+    <message>
+        <source>Stop sharing</source>
+        <extracomment>Takes the console out of the devices of the player, which share games and saves.</extracomment>
+        <translation>Dejar de compartir</translation>
+    </message>
+    <message>
+        <source>Waiting for your answer</source>
+        <extracomment>The player has to say if a device stays, or who a player is.</extracomment>
+        <translation>Espera tu respuesta</translation>
+    </message>
+    <message>
+        <source>Now</source>
+        <extracomment>In place of when a device was last seen: it is on and answers.</extracomment>
+        <translation>Ahora</translation>
+    </message>
+    <message>
+        <source>Not seen yet</source>
+        <extracomment>In place of when a device was last seen.</extracomment>
+        <translation>Nunca visto</translation>
+    </message>
+    <message>
+        <source>A friend&apos;s console</source>
+        <translation>Consola de un amigo</translation>
+    </message>
+    <message>
+        <source>Home server</source>
+        <translation>Servidor de casa</translation>
+    </message>
+    <message>
+        <source>Console</source>
+        <translation>Consola</translation>
+    </message>
+    <message>
+        <source>Last seen: %1</source>
+        <extracomment>%1 is a day and a time, such as &quot;Today, 20:15&quot;.</extracomment>
+        <translation>Última actividad: %1</translation>
+    </message>
+    <message>
+        <source>On now</source>
+        <translation>En línea</translation>
+    </message>
+    <message>
+        <source>Added by %1</source>
+        <extracomment>%1 is the name of the console that added this one.</extracomment>
+        <translation>Añadido por %1</translation>
+    </message>
+    <message>
+        <source>Name of this console</source>
+        <translation>Nombre de esta consola</translation>
+    </message>
+    <message>
+        <source>Name of the device</source>
+        <translation>Nombre del equipo</translation>
+    </message>
+    <message>
+        <source>Address of the other console</source>
+        <extracomment>The title of the screen where the player types where another console is on the network.</extracomment>
+        <translation>Dirección de la otra consola</translation>
+    </message>
+    <message>
+        <source>%1 was added to your devices</source>
+        <extracomment>%1 is the name of a device that another console of the player added.</extracomment>
+        <translation>%1 se ha añadido a tus dispositivos</translation>
+    </message>
+    <message>
+        <source>%1 was removed from your devices</source>
+        <extracomment>%1 is the name of a device that another console of the player removed.</extracomment>
+        <translation>%1 ya no está entre tus dispositivos</translation>
+    </message>
+    <message>
+        <source>%1 removed this console from your devices. It keeps its games and saves.</source>
+        <extracomment>%1 is the name of the device that removed this console.</extracomment>
+        <translation>%1 ha quitado esta consola de tus dispositivos. Sus juegos y datos guardados se conservan.</translation>
+    </message>
+    <message>
+        <source>Your save is coming from %1</source>
+        <extracomment>While a game starts: %1 is the name of the console that its newest save comes from.</extracomment>
+        <translation>Recibiendo tus datos de %1</translation>
+    </message>
+    <message>
+        <source>There is no room for the newest save of %1. Free up space to go on from it.</source>
+        <extracomment>%1 is the title of a game.</extracomment>
+        <translation>No hay espacio para los últimos datos guardados de %1. Libera espacio para seguir desde ellos.</translation>
+    </message>
+    <message>
+        <source>The save of %1 couldn&apos;t be changed</source>
+        <extracomment>The player chose an earlier save of a game: %1 is its title.</extracomment>
+        <translation>No se han podido cambiar los datos de %1</translation>
+    </message>
+    <message>
+        <source>Update BathynomOS to use the save of %1 from another console</source>
+        <extracomment>Another console of the player has a newer BathynomOS: %1 is the title of a game.</extracomment>
+        <translation>Actualiza BathynomOS para usar los datos guardados de %1 de otra consola</translation>
+    </message>
+    <message>
+        <source>Your devices couldn&apos;t be changed</source>
+        <translation>No se han podido modificar tus dispositivos</translation>
+    </message>
 </context>
 <context>
     <name>TextEntryScreen</name>
@@ -5273,6 +5827,27 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Connect the charger to update.</source>
         <translation>Conecta el cargador para actualizar.</translation>
+    </message>
+</context>
+<context>
+    <name>WentFurtherDialog</name>
+    <message>
+        <source>You went further on %1</source>
+        <extracomment>%1 is the name of a console.</extracomment>
+        <translation>Has avanzado más en %1</translation>
+    </message>
+    <message>
+        <source>With that save, the game starts again. What you haven&apos;t saved here is lost.</source>
+        <translation>Con esos datos, el juego vuelve a empezar. Se pierde lo que no hayas guardado aquí.</translation>
+    </message>
+    <message>
+        <source>Continue here</source>
+        <extracomment>What the player chooses for a game that is open here and went further on another console: to go on with it as it is here, or to take the save of the other one.</extracomment>
+        <translation>Continuar aquí</translation>
+    </message>
+    <message>
+        <source>Use that save</source>
+        <translation>Usar esos datos</translation>
     </message>
 </context>
 <context>

@@ -56,6 +56,7 @@ use crate::drives_view::{DrivesView, place_position};
 use crate::engines_view::{EnginesView, FileView, SystemView, system_maps};
 use crate::first_boot_view::FirstBootView;
 use crate::hid::Link;
+use crate::home_devices::{self, DeviceId, News};
 use crate::importer::{self, Found};
 use crate::input::{self, DisplayInfo, GameButton, RawAxis, RawButton, ShellAction, SystemKey};
 use crate::installer_view::InstallerView;
@@ -63,24 +64,26 @@ use crate::keymap;
 use crate::language::Language;
 use crate::licences;
 use crate::logind::PowerCommand;
+use crate::my_devices_view::{self, MyDevicesView};
 use crate::network_view::NetworkView;
 use crate::player_engines;
 use crate::recipes;
+use crate::saves_view::{EarlierSavesView, SaveView};
 use crate::settings::{
     ConfirmButton, LayoutChoice, LibrarySort, PhysicalLayout, ScreenLayout, UiScale,
 };
 use crate::sheet;
 use crate::state::{
     self, AboutRow, AddRow, Battery, ButtonsFocus, Charge, ChargeLimit, Configuration, Confirm,
-    Connection, ControllerEvent, ControllerTest, Copying, DestinationPage, Dialog, Display,
-    DisplayEvent, DisplayName, Edited, Effect, Element, EngineRow, Entry, EyePhase, GameButtons,
-    GameOption, GamePage, Group, HomeView, Identity, ImportStep, Input, KeyboardEvent, Level,
-    LibraryTab, Light, LightChange, List, Listed, MenuEntry, MenuOver, Milestone, Mode, NetworkRow,
-    Notice, NoticeKind, NoticeTone, OnlineSearch, Origin, Outcome, Phase, Place, PowerRequest,
-    PowerRow, ProfileRow, ProfilesPlace, Progress, Prompt, RecipeRefusal, RecipeRow, ResetButton,
-    Screen, ScrollStep, Section, SettingsRow, Shell, Slot, SortingRow, SoundOutput, Speed, Step,
-    Stop, Subject, Supply, SupplyFrom, SystemButton, TestEvent, TextEnds, TextSubject, Touch,
-    TransferAction, TransferOrder, UpdateStep, Warning, physical_keyboards,
+    Connection, ControllerEvent, ControllerTest, Copying, DestinationPage, DevicesPlace, Dialog,
+    Display, DisplayEvent, DisplayName, Edited, Effect, Element, EngineRow, Entry, EyePhase,
+    GameButtons, GameOption, GamePage, Group, HomeView, Identity, ImportStep, Input, KeyboardEvent,
+    Level, LibraryTab, Light, LightChange, List, Listed, MenuEntry, MenuOver, Milestone, Mode,
+    NetworkRow, Notice, NoticeKind, NoticeTone, OnlineSearch, Origin, Outcome, Phase, Place,
+    PowerRequest, PowerRow, ProfileRow, ProfilesPlace, Progress, Prompt, RecipeRefusal, RecipeRow,
+    ResetButton, Screen, ScrollStep, Section, SettingsRow, Shell, Slot, SortingRow, SoundOutput,
+    Speed, Step, Stop, Subject, Supply, SupplyFrom, SystemButton, TestEvent, TextEnds, TextSubject,
+    Touch, TransferAction, TransferOrder, UpdateStep, Warning, physical_keyboards,
 };
 use crate::storage;
 use crate::storage_view::StorageView;
@@ -117,6 +120,7 @@ pub struct Services {
     pub transfers: Sender<transfers::Command>,
     pub recipes: Sender<recipes::Command>,
     pub catalogues: Sender<catalogues::Command>,
+    pub home_devices: Sender<home_devices::Command>,
     pub updates: Sender<updates::Command>,
     /// The name of the disk to install the system on.
     pub installer: Sender<String>,
@@ -465,6 +469,14 @@ impl ShellController {
                 Self::launch_cancellable_changed,
             ),
             (
+                before.starts_without_save != after.starts_without_save,
+                Self::starts_without_save_changed,
+            ),
+            (
+                before.further_console != after.further_console,
+                Self::further_console_changed,
+            ),
+            (
                 before.home_dialog != after.home_dialog,
                 Self::home_dialog_changed,
             ),
@@ -748,6 +760,18 @@ impl ShellController {
             (
                 before.catalogues.offers != after.catalogues.offers,
                 Self::catalogue_offers_changed,
+            ),
+            (
+                before.saves_to_choose != after.saves_to_choose,
+                Self::saves_to_choose_changed,
+            ),
+            (
+                before.earlier_saves != after.earlier_saves,
+                Self::earlier_saves_changed,
+            ),
+            (
+                before.my_devices != after.my_devices,
+                Self::my_devices_changed,
             ),
             (before.import != after.import, Self::import_changed),
             (
@@ -1083,6 +1107,15 @@ impl ShellController {
             Effect::Catalogue(command) => {
                 if self.services.catalogues.try_send(command).is_err() {
                     error!("nothing reads the catalogues any more");
+                }
+                return;
+            }
+            Effect::HomeDevices(command) => {
+                if let Err(unsent) = self.services.home_devices.try_send(command) {
+                    error!("nothing speaks to the devices of the home any more");
+                    if let Some(answer) = unsent.into_inner().undone() {
+                        return self.handle_now(Input::HomeDevices(answer));
+                    }
                 }
                 return;
             }
@@ -2593,6 +2626,54 @@ impl ShellController {
         self.view.catalogues.added.to_qt()
     }
 
+    pub(crate) fn my_devices(&self) -> QList<QVariant> {
+        self.view.my_devices.rows_to_qt()
+    }
+
+    pub(crate) fn removed_devices(&self) -> QList<QVariant> {
+        self.view.my_devices.removed_to_qt()
+    }
+
+    pub(crate) fn home_device(&self) -> QMap<QMapPair_QString_QVariant> {
+        self.view.my_devices.device.to_qt()
+    }
+
+    pub(crate) fn home_device_rows(&self) -> QList<i32> {
+        list(self.view.my_devices.device_rows.iter().map(|row| row.repr))
+    }
+
+    pub(crate) fn added_devices(&self) -> QList<QVariant> {
+        self.view.my_devices.added_to_qt()
+    }
+
+    pub(crate) fn adding_device(&self) -> QMap<QMapPair_QString_QVariant> {
+        self.view.my_devices.adding.to_qt()
+    }
+
+    pub(crate) fn adding_choices(&self) -> QList<QVariant> {
+        self.view.my_devices.choices_to_qt()
+    }
+
+    pub(crate) fn unknown_player(&self) -> QMap<QMapPair_QString_QVariant> {
+        self.view.my_devices.player.to_qt()
+    }
+
+    pub(crate) fn player_answers(&self) -> QList<QVariant> {
+        self.view.my_devices.answers_to_qt()
+    }
+
+    pub(crate) fn saves_to_choose(&self) -> QList<QVariant> {
+        maps(self.view.saves_to_choose.iter().map(SaveView::entries))
+    }
+
+    pub(crate) fn starts_without_save(&self) -> bool {
+        self.view.starts_without_save
+    }
+
+    pub(crate) fn further_console(&self) -> QString {
+        QString::from(&self.view.further_console)
+    }
+
     pub(crate) fn import_open(&self) -> bool {
         self.view.import.open
     }
@@ -3112,6 +3193,10 @@ impl ShellController {
         &self.view.engines
     }
 
+    pub(crate) fn earlier_saves_view(&self) -> &EarlierSavesView {
+        &self.view.earlier_saves
+    }
+
     pub(crate) fn storage_view(&self) -> &StorageView {
         &self.view.storage
     }
@@ -3285,6 +3370,13 @@ struct View {
     makes_room: bool,
     add: AddView,
     catalogues: CataloguesView,
+    saves_to_choose: Vec<SaveView>,
+    earlier_saves: EarlierSavesView,
+    /// Whether A starts the game that launches without the save on its way.
+    starts_without_save: bool,
+    /// The console where the player went further with the open game.
+    further_console: String,
+    my_devices: MyDevicesView,
     import: ImportView,
     profiles: ProfilesView,
     update: UpdateView,
@@ -4367,14 +4459,18 @@ pub struct ProfileView {
 
 impl ProfileView {
     pub fn of(profile: &Profile) -> Self {
-        let (number, name) = match &profile.name {
+        Self::named(&profile.name, &profile.avatar)
+    }
+
+    pub fn named(name: &ProfileName, avatar: &str) -> Self {
+        let (number, name) = match name {
             ProfileName::Default(number) => (i32::try_from(*number).unwrap_or(i32::MAX), ""),
             ProfileName::Chosen(name) => (0, name.as_str()),
         };
         Self {
             number,
             name: name.to_owned(),
-            avatar: profile.avatar.clone(),
+            avatar: avatar.to_owned(),
         }
     }
 
@@ -4700,6 +4796,15 @@ impl NoticeView {
                 | NoticeKind::EngineNotRemoved(name),
                 _,
             ) => name.clone(),
+            (
+                NoticeKind::HomeDevices(
+                    News::DeviceAdded(_, name)
+                    | News::DeviceRemoved(_, name)
+                    | News::TakenOut(name),
+                )
+                | NoticeKind::SaveOnItsWay(name),
+                _,
+            ) => name.clone(),
             (NoticeKind::CannotInstall(refusal), _) => refused_name(refusal).to_owned(),
             (_, Subject::Game(game)) => library
                 .get(game)
@@ -4756,9 +4861,13 @@ impl NoticeView {
                 Subject::Catalogue => -12,
                 Subject::AppUpdates => -13,
                 Subject::Engines => -14,
-                Subject::Drive(DriveId(drive)) => numbered_subject(drive, -15),
-                Subject::UpdateOn(DriveId(drive)) => numbered_subject(drive, -16),
-                Subject::Transfer(id) => numbered_subject(id.number(), -17),
+                Subject::HomeDevices => -15,
+                Subject::Drive(DriveId(drive)) => numbered_subject(drive, -16),
+                Subject::UpdateOn(DriveId(drive)) => numbered_subject(drive, -17),
+                Subject::Transfer(id) => numbered_subject(id.number(), -18),
+                Subject::HomeDevice(DeviceId([first, second, third, ..])) => {
+                    FIRST_HOME_DEVICE - i32::from_be_bytes([0, first, second, third])
+                }
                 // From the other end of the range than the drives and the transfers.
                 Subject::Controller(number) => i32::MIN.saturating_add_unsigned(number),
             },
@@ -4901,7 +5010,9 @@ impl View {
                     Confirm::Switch { to: game }
                     | Confirm::RemoveGame { game }
                     | Confirm::GoBack { game }
-                    | Confirm::DeletePrevious { game },
+                    | Confirm::DeletePrevious { game }
+                    | Confirm::ChooseSave { game, .. }
+                    | Confirm::WentFurther { game },
                 ) => index(game),
                 _ => optional_index(shell.who_plays().map(|(game, _)| game)),
             },
@@ -5018,6 +5129,14 @@ impl View {
             makes_room: shell.makes_room(),
             add: AddView::of(shell),
             catalogues: CataloguesView::of(shell),
+            my_devices: MyDevicesView::of(shell),
+            saves_to_choose: match home_dialog.map(|dialog| dialog.confirm) {
+                Some(Confirm::ChooseSave { .. }) => SaveView::to_choose(shell),
+                _ => Vec::new(),
+            },
+            earlier_saves: EarlierSavesView::of(shell),
+            starts_without_save: shell.starts_without_save(),
+            further_console: shell.further_console().unwrap_or_default().to_owned(),
             import: ImportView::of(shell),
             profiles: ProfilesView::of(shell, home_dialog),
             update: UpdateView::of(shell),
@@ -5081,6 +5200,13 @@ impl View {
             self.dialog_target = before.dialog_target;
         }
         self.text_subject = self.text_subject.or(before.text_subject);
+        self.earlier_saves = self.earlier_saves.after(&before.earlier_saves);
+        if self.saves_to_choose.is_empty() {
+            self.saves_to_choose.clone_from(&before.saves_to_choose);
+        }
+        if self.further_console.is_empty() {
+            self.further_console.clone_from(&before.further_console);
+        }
         self.profiles = self.profiles.after(&before.profiles);
         if self.screen != ffi::Screen::QuickAccess {
             self.menu_entries.clone_from(&before.menu_entries);
@@ -5103,6 +5229,7 @@ impl View {
         self.network = self.network.after(&before.network);
         self.add = self.add.after(&before.add);
         self.catalogues = self.catalogues.after(&before.catalogues);
+        self.my_devices = self.my_devices.after(&before.my_devices);
         self.import = self.import.after(&before.import);
         self.storage = self.storage.after(&before.storage);
         self.drives = self.drives.after(&before.drives);
@@ -5217,11 +5344,14 @@ fn dialog_kind(dialog: Option<Dialog>) -> ffi::Dialog {
     match dialog.map(|dialog| dialog.confirm) {
         None => ffi::Dialog::NoDialog,
         Some(Confirm::Switch { .. }) => ffi::Dialog::SwitchDialog,
+        Some(Confirm::ChooseSave { .. }) => ffi::Dialog::ChooseSaveDialog,
+        Some(Confirm::WentFurther { .. }) => ffi::Dialog::WentFurtherDialog,
         Some(Confirm::Close) => ffi::Dialog::CloseDialog,
         Some(Confirm::RemoveGame { .. }) => ffi::Dialog::RemoveGameDialog,
+        Some(Confirm::DeleteSave { .. }) => ffi::Dialog::DeleteSaveDialog,
+        Some(Confirm::ReturnToSave) => ffi::Dialog::ReturnToSaveDialog,
         Some(Confirm::GoBack { .. }) => ffi::Dialog::GoBackDialog,
         Some(Confirm::DeletePrevious { .. }) => ffi::Dialog::DeletePreviousDialog,
-        Some(Confirm::DeleteSave) => ffi::Dialog::DeleteSaveDialog,
         Some(Confirm::ForgetDrive { .. }) => ffi::Dialog::ForgetDriveDialog,
         Some(Confirm::PrepareDrive) => ffi::Dialog::PrepareDriveDialog,
         Some(
@@ -5248,6 +5378,8 @@ fn dialog_kind(dialog: Option<Dialog>) -> ffi::Dialog {
         Some(Confirm::Joining) => ffi::Dialog::JoiningDialog,
         Some(Confirm::JoinFailed) => ffi::Dialog::JoinFailedDialog,
         Some(Confirm::ForgetDevice) => ffi::Dialog::ForgetDeviceDialog,
+        Some(Confirm::RemoveDevice) => ffi::Dialog::RemoveDeviceDialog,
+        Some(Confirm::LeaveDevices) => ffi::Dialog::LeaveDevicesDialog,
         Some(Confirm::CompareCode) => ffi::Dialog::CompareCodeDialog,
         Some(Confirm::TypeCode) => ffi::Dialog::TypeCodeDialog,
     }
@@ -5284,6 +5416,7 @@ fn game_option(entry: GameOption) -> ffi::GameOption {
         GameOption::Play => ffi::GameOption::PlayOption,
         GameOption::Favourite => ffi::GameOption::FavouriteOption,
         GameOption::Buttons => ffi::GameOption::ButtonsOption,
+        GameOption::EarlierSaves => ffi::GameOption::EarlierSavesOption,
         GameOption::Additions => ffi::GameOption::AdditionsOption,
         GameOption::Move(_) => ffi::GameOption::MoveOption,
         GameOption::Close => ffi::GameOption::CloseOption,
@@ -5374,6 +5507,13 @@ fn settings_place(place: Place) -> ffi::SettingsPlace {
         Place::ControllerTest => ffi::SettingsPlace::AtControllerTest,
         Place::PlayerOrder => ffi::SettingsPlace::AtPlayerOrder,
         Place::Pairing => ffi::SettingsPlace::AtPairing,
+        Place::MyDevices(place) => match place {
+            DevicesPlace::List(_) => ffi::SettingsPlace::AtMyDevices,
+            DevicesPlace::Device(..) => ffi::SettingsPlace::AtHomeDevice,
+            DevicesPlace::Removing(..) => ffi::SettingsPlace::AtRemovingDevice,
+            DevicesPlace::Adding(_) => ffi::SettingsPlace::AtAddingDevice,
+            DevicesPlace::Player(..) => ffi::SettingsPlace::AtUnknownPlayer,
+        },
         Place::StorageGames(_) => ffi::SettingsPlace::AtStorageGames,
         Place::KeptSaves(_) => ffi::SettingsPlace::AtKeptSaves,
         Place::GamesDrive { .. } => ffi::SettingsPlace::AtGamesDrive,
@@ -5407,6 +5547,7 @@ fn settings_page_focus(shell: &Shell) -> i32 {
         Place::GamesDrive { id, focus } => {
             optional_index(shell.drive_page(id).iter().position(|&at| at == focus))
         }
+        Place::MyDevices(place) => my_devices_view::focus(shell, place),
         Place::Language(language) => language_index(language),
         Place::PhysicalKeyboard(choice) => {
             optional_index(physical_keyboards().iter().position(|&it| it == choice))
@@ -5473,9 +5614,11 @@ fn settings_row(row: SettingsRow) -> ffi::SettingsRow {
         SettingsRow::Wifi => ffi::SettingsRow::WifiRow,
         SettingsRow::Network(_) => ffi::SettingsRow::NetworkRow,
         SettingsRow::OtherNetwork => ffi::SettingsRow::OtherNetworkRow,
+        SettingsRow::MyDevices => ffi::SettingsRow::MyDevicesRow,
         SettingsRow::GamesOnConsole => ffi::SettingsRow::StorageGamesRow,
         SettingsRow::Saves => ffi::SettingsRow::SavesRow,
         SettingsRow::KeptSaves => ffi::SettingsRow::KeptSavesRow,
+        SettingsRow::CarriedSaves => ffi::SettingsRow::CarriedSavesRow,
         SettingsRow::SystemData => ffi::SettingsRow::SystemDataRow,
         SettingsRow::FreeSpace => ffi::SettingsRow::FreeSpaceRow,
         SettingsRow::NewGamesPlace => ffi::SettingsRow::NewGamesPlaceRow,
@@ -5553,6 +5696,9 @@ fn text_subject(subject: TextSubject) -> ffi::TextSubject {
         TextSubject::WrongPassword => ffi::TextSubject::WrongPasswordText,
         TextSubject::NetworkName => ffi::TextSubject::NetworkNameText,
         TextSubject::CatalogueAddress => ffi::TextSubject::CatalogueAddressText,
+        TextSubject::ConsoleName => ffi::TextSubject::ConsoleNameText,
+        TextSubject::DeviceName => ffi::TextSubject::DeviceNameText,
+        TextSubject::DeviceAddress => ffi::TextSubject::DeviceAddressText,
     }
 }
 
@@ -5842,6 +5988,16 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::NoRecipe(NoRecipe::NeedsNewerBathynomos) => ffi::NoticeKind::RecipeTooRecent,
         NoticeKind::NoRecipe(NoRecipe::NotDownloaded) => ffi::NoticeKind::RecipeNotDownloaded,
         NoticeKind::CatalogueNotAdded => ffi::NoticeKind::CatalogueNotAdded,
+        NoticeKind::HomeDevices(news) => match news {
+            News::DeviceAdded(..) => ffi::NoticeKind::HomeDeviceAdded,
+            News::DeviceRemoved(..) => ffi::NoticeKind::HomeDeviceRemoved,
+            News::TakenOut(_) => ffi::NoticeKind::TakenOutOfHome,
+            News::NoRoomForSave(_) => ffi::NoticeKind::NoRoomForSave,
+            News::NotReturned(_) => ffi::NoticeKind::NotReturned,
+            News::NeedsNewerVersion(_) => ffi::NoticeKind::SaveNeedsNewerVersion,
+            News::NotChanged => ffi::NoticeKind::HomeNotChanged,
+        },
+        NoticeKind::SaveOnItsWay(_) => ffi::NoticeKind::SaveOnItsWay,
         NoticeKind::NothingToSupply => ffi::NoticeKind::NothingToSupply,
         NoticeKind::BeingInstalled => ffi::NoticeKind::BeingInstalled,
         NoticeKind::BeingMoved => ffi::NoticeKind::BeingMoved,
@@ -6003,7 +6159,7 @@ fn ffi_direction(direction: Option<state::Direction>) -> ffi::Direction {
 
 /// Milliseconds since the Unix epoch, as `QDateTime` counts them; 0 for a
 /// time before it.
-fn unix_ms(time: SystemTime) -> i64 {
+pub(crate) fn unix_ms(time: SystemTime) -> i64 {
     time.duration_since(SystemTime::UNIX_EPOCH)
         .ok()
         .and_then(|since| i64::try_from(since.as_millis()).ok())
@@ -6027,6 +6183,9 @@ pub(crate) fn list(values: impl Iterator<Item = i32>) -> QList<i32> {
 pub(crate) fn count(value: u32) -> i32 {
     i32::try_from(value).unwrap_or(i32::MAX)
 }
+
+/// Far under the drives and the transfers.
+const FIRST_HOME_DEVICE: i32 = i32::MIN / 2;
 
 /// A number of its own for one of the kinds of subjects that are counted,
 /// drives and transfers; `first` is that of the number 0.

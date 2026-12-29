@@ -282,6 +282,7 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         | Scenario::RoundTrips
         | Scenario::ShellKilled
         | Scenario::Profiles
+        | Scenario::MyDevices
         | Scenario::InputPlumberKilled
         | Scenario::EmptyBattery => &[GAMEPAD_BINARY, PLAY_RECORDING, LIBRARY_BINARY, TEST_ROM],
         Scenario::TwoScreens => &[
@@ -579,6 +580,9 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         }
         Scenario::MachineFit => "machine-fit".to_owned(),
         Scenario::Profiles => format!("profiles /run/payload/{PLAY_RECORDING}"),
+        Scenario::MyDevices => {
+            format!("my-devices /run/payload/{PLAY_RECORDING} --console ${{{CONSOLE_VARIABLE}}}")
+        }
         Scenario::Endurance => {
             format!("endurance /run/payload/{PLAY_RECORDING} --seconds ${{{LENGTH_VARIABLE}}}")
         }
@@ -659,6 +663,38 @@ ExecStart=/usr/bin/sh -c 'echo 1 > /sys/module/test_power/parameters/battery_cap
 
 /// The environment variable of [`GAMEPAD_UNIT`] that tells how long the endurance scenario lasts.
 const LENGTH_VARIABLE: &str = "BATHYNOMOS_VM_SECONDS";
+
+/// The one that tells which console of the my devices scenario this is.
+const CONSOLE_VARIABLE: &str = "BATHYNOMOS_VM_CONSOLE";
+
+/// Where the drives of its consoles tell each other how far they are.
+const STEPS_MOUNT_UNIT: &str = "\
+[Unit]
+Description=BathynomOS VM steps of the other consoles
+ConditionPathExists=!/etc/initrd-release
+Wants=modprobe@9pnet_virtio.service
+After=modprobe@9pnet_virtio.service
+
+[Mount]
+What=bathynomos-steps
+Where=/run/steps
+Type=9p
+Options=rw,trans=virtio,version=9p2000.L,msize=262144,cache=none
+";
+
+/// What makes this machine the `console` of its number in the my devices scenario.
+pub fn console_credentials(console: u32) -> [Credential; 2] {
+    [
+        Credential::new("systemd.extra-unit.run-steps.mount", STEPS_MOUNT_UNIT),
+        Credential::new(
+            format!("systemd.unit-dropin.{GAMEPAD_UNIT}"),
+            format!(
+                "[Unit]\nRequiresMountsFor=/run/steps\n\
+                 [Service]\nEnvironment={CONSOLE_VARIABLE}={console}\n"
+            ),
+        ),
+    ]
+}
 
 /// Has the kernel stop a sleep once every program is frozen, wait a second and wake up, which it
 /// counts as a sleep. The virtual graphics card loses its pictures in a real one, which only the
@@ -1440,6 +1476,7 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
         | Scenario::RoundTrips
         | Scenario::ShellKilled
         | Scenario::Profiles
+        | Scenario::MyDevices
         | Scenario::InputPlumberKilled
         | Scenario::EmptyBattery => {
             credentials.extend([
@@ -1652,6 +1689,7 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
         | Scenario::RoundTrips
         | Scenario::ShellKilled
         | Scenario::Profiles
+        | Scenario::MyDevices
         | Scenario::InputPlumberKilled
         | Scenario::EmptyBattery => {
             let _ = write!(

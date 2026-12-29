@@ -35,6 +35,8 @@ pub enum Request {
     Remove(ProfileId),
     /// Never while a game's unit is alive.
     MakeCurrent(ProfileId),
+    /// Another console changed what the library holds of the players.
+    ReadAgain,
 }
 
 /// What became of a [`Request`].
@@ -55,6 +57,8 @@ pub enum Report {
         player: Option<Player>,
     },
     MadeCurrent(Player),
+    /// Every profile, and the history of the current one.
+    ReadAgain(Vec<Profile>, Player),
     /// The library is as it was.
     Failed(Request),
 }
@@ -120,6 +124,10 @@ impl Request {
                 };
                 known(profile, library.remove_profile(&profile)?)?;
                 Ok(Report::Removed { profile, player })
+            }
+            Self::ReadAgain => {
+                let (profiles, player) = open(library)?;
+                Ok(Report::ReadAgain(profiles, player))
             }
             Self::MakeCurrent(profile) => {
                 let player = player(library, profile)?;

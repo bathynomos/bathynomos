@@ -14,9 +14,10 @@ use sha1::{Digest as _, Sha1};
 
 mod image;
 
+use image::iso::{SECTORS, VOLUME};
 use image::{
-    GAMECUBE, Mark, RAW_SECTOR, SECTOR, SECTORS, TRACK, VOLUME, cd_chd, chd, dreamcast, iso,
-    nintendo, playstation, raw, with_subchannels, zip,
+    GAMECUBE, Mark, RAW_SECTOR, SECTOR, TRACK, cd_chd, chd, dreamcast, iso, nintendo, playstation,
+    raw, with_subchannels, zip,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;

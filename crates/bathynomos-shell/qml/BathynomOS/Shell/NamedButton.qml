@@ -14,6 +14,9 @@ Item {
     property alias held: button.held
     // Whether the name shows without the focus.
     property bool named: true
+    // Between which the name stays, from the left of the button.
+    property real nameFrom: -Infinity
+    property real nameTo: Infinity
     // The width that the button takes with its name.
     readonly property real fullWidth: Math.max(button.width, name.implicitWidth)
 
@@ -32,7 +35,7 @@ Item {
     UiText {
         id: name
 
-        anchors.horizontalCenter: parent.horizontalCenter
+        x: Math.max(root.nameFrom, Math.min((root.width - width) / 2, root.nameTo - width))
         y: button.height + root.metrics.space3
         visible: root.named || root.focused
         metrics: root.metrics

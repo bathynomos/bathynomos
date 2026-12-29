@@ -10,8 +10,12 @@ publish.workspace = true
 [dependencies]
 chd = { version = "0.4", default-features = false, features = ["std", "cd_full", "verify_block_crc"] }
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+bathynomos-container = { path = "../bathynomos-container" }
 bathynomos-games = { path = "../bathynomos-games" }
+bathynomos-peer = { path = "../bathynomos-peer" }
 bathynomos-recipe = { path = "../bathynomos-recipe" }
+bathynomos-save = { path = "../bathynomos-save" }
+png = "0.18"
 rusqlite = { version = "0.44", features = ["backup", "bundled"] }
 rustix = { version = "1", features = ["fs", "process"] }
 serde = { version = "1", features = ["derive"] }
@@ -23,6 +27,8 @@ toml = { version = "1", default-features = false, features = ["display", "parse"
 tracing.workspace = true
 uuid = { version = "1", features = ["v4"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+zune-core = "0.5"
+zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 bathynomos-test-n3ds = { path = "../bathynomos-test-n3ds" }

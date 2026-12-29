@@ -34,6 +34,7 @@ Item {
     readonly property bool inEngines: [Shell.AtEngines, Shell.AtAddEngine, Shell.AtEngine, Shell.AtEngineFiles].includes(shell.settingsPlace)
     readonly property bool inController: shell.settingsPlace === Shell.AtController
     readonly property bool inControllerTest: shell.settingsPlace === Shell.AtControllerTest
+    readonly property bool inMyDevices: myDevices.isOpen
     readonly property bool inAbout: shell.settingsPlace === Shell.AtAbout
     readonly property bool inLicences: shell.settingsPlace === Shell.AtLicences
     // A page of text takes the whole width.
@@ -106,6 +107,8 @@ Item {
             return keptSave(shell.keptSaves[shell.settingsPageFocus]).text;
         if (inEngines)
             return enginePages.focusName;
+        if (inMyDevices)
+            return myDevices.focusName;
         return "";
     }
     // What it says of itself.
@@ -131,6 +134,8 @@ Item {
         }
         if (inEngines)
             return enginePages.focusText;
+        if (inMyDevices)
+            return myDevices.focusText;
         return "";
     }
     readonly property Component focusPicture: {
@@ -140,7 +145,7 @@ Item {
             return coverPicture;
         if (inController)
             return focusIcon === "game-controller" ? controllerPicture : iconPicture;
-        if (inNetwork || inDrive)
+        if (inNetwork || inDrive || focusedRow === Shell.MyDevicesRow || inMyDevices && myDevices.focusIcon !== "")
             return iconPicture;
         if (inAbout)
             return wordmarkPicture;
@@ -177,6 +182,10 @@ Item {
             return signalIcon(network);
         if (device)
             return Strings.deviceIcon(device);
+        if (inMyDevices)
+            return myDevices.focusIcon;
+        if (focusedRow === Shell.MyDevicesRow)
+            return "devices";
         if (inDrive || driveAt(shell.settingsFocus) !== null)
             return "hard-drive";
         return "game-controller";
@@ -199,6 +208,13 @@ Item {
             return Strings.clockHints(shell.editedField !== Shell.NoField);
         if (inSection && focusedRow < 0 || inEngines && enginePages.empty)
             return [back];
+        if (inMyDevices)
+            return [back,
+                {
+                    button: HintBar.Accept,
+                    label: myDevices.choice
+                }
+            ];
         if (inText)
             return [back,
                 {
@@ -373,6 +389,8 @@ Item {
             return network?.name ?? "";
         case Shell.OtherNetworkRow:
             return qsTr("Other network");
+        case Shell.MyDevicesRow:
+            return Strings.myDevices;
         case Shell.StorageGamesRow:
             return qsTr("Games on the console");
         case Shell.SavesRow:
@@ -381,6 +399,9 @@ Item {
         case Shell.KeptSavesRow:
             //: The saves of the games that were removed from the console.
             return qsTr("Saves without a game");
+        case Shell.CarriedSavesRow:
+            //: What the saves of the games that only the player's other devices have take on this console, in a list of what fills the storage.
+            return qsTr("Saves from your other devices");
         case Shell.SystemDataRow:
             return qsTr("System and other data");
         case Shell.FreeSpaceRow:
@@ -482,6 +503,8 @@ Item {
             return qsTr("The console works without a network.");
         case Shell.OtherNetworkRow:
             return qsTr("Joins a network that doesn't show its name.");
+        case Shell.MyDevicesRow:
+            return qsTr("The consoles that share games and saves with this one.");
         case Shell.DateAndTimeRow:
             return qsTr("Set here by hand, or by the network while the console is connected.");
         case Shell.DiskRow:
@@ -605,6 +628,10 @@ Item {
             return shell.wifiBlocked ? Strings.wifiBlocked : "";
         case Shell.NetworkRow:
             return network ? standing(network) : "";
+        case Shell.MyDevicesRow:
+            if (shell.myDevices.some(entry => entry.row === Shell.UnknownPlayerRow || entry.device.undecided))
+                return Strings.waitsForAnswer;
+            return qsTr("%Ln devices", "", shell.myDevices.filter(entry => entry.row === Shell.HomeDeviceRow).length);
         case Shell.StorageGamesRow:
             if (shell.storageGames.length === 0)
                 return Strings.gameCount(0);
@@ -615,6 +642,8 @@ Item {
             return qsTr("%Ln saves · %1", "", shell.keptSaves.length).arg(Strings.size(shell.keptSaves.reduce((sum, save) => sum + save.size, 0)));
         case Shell.SavesRow:
             return Strings.measured(shell.storageSaves);
+        case Shell.CarriedSavesRow:
+            return Strings.size(shell.storageCarried);
         case Shell.SystemDataRow:
             return Strings.measured(shell.storageOther);
         case Shell.FreeSpaceRow:
@@ -701,7 +730,7 @@ Item {
 
     // The rows that only tell something.
     function isReadOnly(row) {
-        return [Shell.SavesRow, Shell.SystemDataRow, Shell.FreeSpaceRow].includes(row) || row === Shell.StorageGamesRow && shell.storageGames.length === 0;
+        return [Shell.SavesRow, Shell.CarriedSavesRow, Shell.SystemDataRow, Shell.FreeSpaceRow].includes(row) || row === Shell.StorageGamesRow && shell.storageGames.length === 0;
     }
 
     function toggles(row) {
@@ -746,7 +775,7 @@ Item {
             return drive !== null && (drive.action !== Shell.NoDriveAction || drive.games.length > 0);
         if (row === Shell.StorageGamesRow)
             return shell.storageGames.length > 0;
-        return [Shell.PairHeadphonesRow, Shell.HeadphonesRow, Shell.KeptSavesRow, Shell.ControllerRow, Shell.PlayerOrderRow, Shell.PairControllerRow, Shell.DeviceRow,
+        return [Shell.PairHeadphonesRow, Shell.HeadphonesRow, Shell.KeptSavesRow, Shell.ControllerRow, Shell.PlayerOrderRow, Shell.PairControllerRow, Shell.DeviceRow, Shell.MyDevicesRow,
             Shell.LanguageRow, Shell.PhysicalKeyboardRow, Shell.ZoneRow, Shell.DateAndTimeRow, Shell.SystemUpdateRow, Shell.AboutRow, Shell.EnginesRow, Shell.FactoryResetRow].includes(row);
     }
 
@@ -963,6 +992,8 @@ Item {
                             }
                             text: root.label(modelData, network, device, controller, drive)
                             textElide: Text.ElideRight
+                            // The longest of the labels that the interface chooses.
+                            textLines: modelData === Shell.CarriedSavesRow ? 2 : 1
                             value: root.value(modelData, network, device, controller, drive)
                             cycles: value !== "" && !toggles && !opensPage && !network && !drive && !root.isReadOnly(modelData)
                             aligned: network !== null
@@ -1053,6 +1084,18 @@ Item {
                 focusIndex: root.inNetwork ? root.shell.settingsPageFocus : -1
                 showsFocus: root.showsFocus
                 visible: root.inNetwork
+            }
+
+            MyDevicesPages {
+                id: myDevices
+
+                y: root.rowsTop
+                width: parent.width
+                height: root.rowsBottom - y
+                shell: root.shell
+                metrics: root.metrics
+                showsFocus: root.showsFocus
+                visible: isOpen
             }
 
             ControllerPage {

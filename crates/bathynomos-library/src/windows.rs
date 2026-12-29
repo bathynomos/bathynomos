@@ -275,7 +275,7 @@ pub(crate) fn words(name: &str) -> Vec<String> {
 
 /// Whether the program in the file at `path` is one with windows, rather than one for a
 /// terminal; `None` for a file that holds no program for a PC.
-fn has_window(path: &Path) -> io::Result<Option<bool>> {
+pub(crate) fn has_window(path: &Path) -> io::Result<Option<bool>> {
     /// The offsets of the PE format.
     const HEADER_OFFSET: u64 = 0x3c;
     const MACHINE: usize = 4;

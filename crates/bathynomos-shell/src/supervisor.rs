@@ -21,6 +21,11 @@
 //! running, paused or ended, its play time is recorded and `Played` reports the
 //! profile's new history of it, before the end if it ended.
 //!
+//! The library knows when a game may write its save: a run begins before the
+//! game starts, is held while a pause keeps the save as it was written, and ends
+//! before the end is reported, so that whoever hears of it finds the save ready
+//! for the other devices of the home.
+//!
 //! A game may take a minute to close, so it is stopped beside the commands:
 //! a kill, the settings and what leaves the game alone are served meanwhile.
 //! What concerns the closing game waits for its end, as do a start, the removal
@@ -390,15 +395,21 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let mut adopted = None;
         match self.games.recover().await {
             Ok(recovered) => {
+                let mut running = Vec::new();
                 for recovered in recovered {
                     match recovered {
                         Recovered::Running(game) => {
+                            running.push((game.profile(), game.id()));
                             adopted =
                                 adopted.or(self.recover_game(game, false, games, player).await);
                         }
                         Recovered::Paused(game, save) => {
                             log_paused_save(&game, save);
                             (self.report)(Input::GameFrozen);
+                            running.push((game.profile(), game.id()));
+                            if matches!(save, PausedSave::Written) {
+                                self.hold_save(game.profile(), game.id()).await;
+                            }
                             adopted =
                                 adopted.or(self.recover_game(game, true, games, player).await);
                         }
@@ -409,12 +420,15 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                             exit,
                         } => {
                             info!(%game, %profile, engine, ?exit, "a game ended while no shell ran");
+                            end_run(&self.library, profile, game, is_save_whole(exit)).await;
                             if let Some(game) = games.index_of(&game) {
                                 (self.report)(Input::EndedUnwatched { game, exit });
                             }
                         }
                     }
                 }
+                let library = Arc::clone(&self.library);
+                blocking::unblock(move || library.end_other_sessions(&running)).await;
             }
             Err(error) => error!(%error, "cannot recover the game of a previous shell"),
         }
@@ -436,7 +450,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let Some(index) = index else {
             warn!(unit = %game.unit(), "stopping a game the shell cannot show");
             self.closing
-                .push(stop_stray(game).map(|()| Closed::Stray).boxed());
+                .push(stop_stray(game, Arc::clone(&self.library)).boxed());
             return None;
         };
         info!(unit = %game.unit(), paused, "recovered a running game");
@@ -569,6 +583,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
     /// Ends what is open and whose end can no longer be watched, unless it closes already.
     fn close_lost(&mut self) {
         if let Some(open) = self.current.clone().filter(|_| !self.closing_current) {
+            self.release_save();
             self.close_current(open.end_lost().map(|()| Closed::Lost).boxed());
         }
     }
@@ -742,6 +757,8 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 false
             }
             Command::Stop => {
+                // The engine writes as it ends, even a game that is paused.
+                self.release_save();
                 if let Some(open) = self.current.clone() {
                     let stopped = async move { Closed::Stopped(open.stop().await) };
                     self.close_current(stopped.boxed());
@@ -881,6 +898,8 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
 
     /// Asks the open game for another disc; returns whether it ended instead.
     async fn change_disc(&mut self, place: usize) -> bool {
+        // The engine may write as it takes the disc, even of a game that is paused.
+        self.release_save();
         let Some(game) = self.game() else {
             return false;
         };
@@ -987,8 +1006,30 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
     async fn ended(&mut self, input: Input) {
         self.current = None;
         self.record_play().await;
-        self.session = None;
+        if let Some(session) = self.session.take() {
+            let is_whole = matches!(input, Input::GameExited(exit) if is_save_whole(exit));
+            end_run(&self.library, session.profile, session.game, is_whole).await;
+            keep_ended(&self.library, session.profile, session.game);
+        }
         (self.report)(input);
+    }
+
+    /// The save of a paused game is whole, and stays so until it goes on.
+    async fn hold_save(&self, profile: ProfileId, game: GameId) {
+        let library = Arc::clone(&self.library);
+        let held = blocking::unblock(move || library.hold_session(&profile, &game)).await;
+        if let Err(error) = held {
+            warn!(%game, %error, "the other devices do not get the save of a paused game");
+        }
+    }
+
+    /// The current game may write its save again.
+    fn release_save(&self) {
+        let Some(session) = &self.session else {
+            return;
+        };
+        let (profile, game) = (session.profile, session.game);
+        self.library.resume_session(&profile, &game);
     }
 
     /// The current game stopped running: records what it was played since
@@ -1041,6 +1082,9 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             Ok(save) => {
                 log_paused_save(game, save);
                 (self.report)(Input::GameFrozen);
+                if matches!(save, PausedSave::Written) {
+                    self.hold_save(game.profile(), game.id()).await;
+                }
                 self.record_play().await;
                 false
             }
@@ -1060,6 +1104,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let Some(game) = self.game() else {
             return false;
         };
+        self.release_save();
         let owed = (self.owed != Owed::Nothing).then(|| self.game_settings());
         match game.resume(owed).await {
             Ok(taken) => {
@@ -1166,9 +1211,14 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let game = title.clone();
         let player_engine = engine.player().map(|_| engine.id().to_owned());
         let (save_dir, recipe) = blocking::unblock(move || {
-            library
-                .create_save_dir(&profile, &game.id, player_engine.as_deref())
-                .map(|save_dir| (save_dir, library.recipe(&game)))
+            let save_dir = match player_engine {
+                // Its saves are for no other engine, on no other device.
+                Some(engine) => library.create_save_dir(&profile, &game.id, Some(&engine)),
+                None => library
+                    .begin_session(&profile, &game.id)
+                    .map(|session| session.map(|session| session.save_dir)),
+            };
+            save_dir.map(|save_dir| (save_dir, library.recipe(&game)))
         })
         .await?;
         let save_dir = save_dir.ok_or(StartError::NoProfile(profile))?;
@@ -1180,7 +1230,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             warn!(%error, "nothing is known of the machine");
             Machine::default()
         });
-        let game = self
+        let started = self
             .games
             .start(
                 Launch {
@@ -1207,8 +1257,15 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 },
                 cancelled,
             )
-            .await?;
-        Ok(game)
+            .await;
+        if let Err(error) = &started {
+            let is_whole = match error {
+                bathynomos_games::Error::StartFailed(exit) => is_save_whole(*exit),
+                _ => false,
+            };
+            end_run(&self.library, profile, title.id, is_whole).await;
+        }
+        Ok(started?)
     }
 
     /// Tells what the program that runs, that of `recipe` if it has one, needs of the shell.
@@ -1266,11 +1323,47 @@ fn waits_for_closing(command: &Command, closing_current: bool, held: &VecDeque<C
     }
 }
 
-async fn stop_stray(game: Game) {
+async fn stop_stray(game: Game, library: Arc<bathynomos_library::Library>) -> Closed {
     match game.stop().await {
-        Ok(exit) => info!(unit = %game.unit(), ?exit, "stopped"),
+        Ok(exit) => {
+            info!(unit = %game.unit(), ?exit, "stopped");
+            end_run(&library, game.profile(), game.id(), is_save_whole(exit)).await;
+        }
+        // It may still write.
         Err(error) => error!(unit = %game.unit(), %error, "cannot stop the game"),
     }
+    Closed::Stray
+}
+
+/// Whether the engine wrote all that the game saved before it ended.
+fn is_save_whole(exit: Exit) -> bool {
+    matches!(exit, Exit::Normal | Exit::DisplayLost)
+}
+
+/// The game no longer writes its save, which goes to the other devices if it `is_whole`.
+/// Nothing happens for an engine of the player, whose saves stay here.
+async fn end_run(
+    library: &Arc<bathynomos_library::Library>,
+    profile: ProfileId,
+    game: GameId,
+    is_whole: bool,
+) {
+    let library = Arc::clone(library);
+    let ended = blocking::unblock(move || library.end_session(&profile, &game, is_whole)).await;
+    if let Err(error) = ended {
+        error!(%game, %error, "the save of a game stays as it left it");
+    }
+}
+
+/// Copies the save of a game that ended to its earlier ones, which nothing waits for.
+fn keep_ended(library: &Arc<bathynomos_library::Library>, profile: ProfileId, game: GameId) {
+    let library = Arc::clone(library);
+    let keeping = move || {
+        if let Err(error) = library.keep_ended(&profile, &game) {
+            warn!(%game, %error, "the next start of a game copies its save");
+        }
+    };
+    blocking::unblock(keeping).detach();
 }
 
 /// Ends an installer, whatever it installed.

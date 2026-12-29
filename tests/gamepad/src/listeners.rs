@@ -24,6 +24,10 @@ const CONSOLE_PORT: u16 = 8099;
 /// DHCP clients.
 const DHCP_PORTS: [u16; 2] = [68, 546];
 
+/// Where the program that speaks to the other devices of the home waits for them
+/// (docs/adr/0070-one-home-of-paired-devices.md).
+const HOME_PORT: u16 = 43270;
+
 /// The kernel gives the ports from here on to sockets that ask for none.
 const FIRST_GIVEN_PORT: u16 = 32768;
 
@@ -86,7 +90,8 @@ fn listens(protocol: &str, line: &str) -> Result<bool> {
     }
     let port = local.rsplit(':').next().unwrap_or(local);
     let port = u16::from_str_radix(port, 16).with_context(|| format!("the port of {line}"))?;
-    Ok(state == UDP_OPEN && port < FIRST_GIVEN_PORT && !DHCP_PORTS.contains(&port))
+    let is_chosen = port < FIRST_GIVEN_PORT || port == HOME_PORT;
+    Ok(state == UDP_OPEN && is_chosen && !DHCP_PORTS.contains(&port))
 }
 
 fn is_abstract_listener(line: &str) -> Result<bool> {
@@ -116,6 +121,7 @@ mod tests {
             ("udp", "3600007F:0035", "07", false),
             ("udp", "0F02000A:0044", "07", false),
             ("udp", "00000000:9C40", "07", false),
+            ("udp", "00000000:A906", "07", true),
         ] {
             assert_eq!(
                 listens(protocol, &socket(local, state))?,

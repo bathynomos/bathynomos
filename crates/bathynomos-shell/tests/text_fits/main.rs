@@ -31,6 +31,7 @@ use bathynomos_library::{
 use bathynomos_shell::catalogues::{self, NoCatalogue};
 use bathynomos_shell::drives::{DriveId, GamesDrives, GamesPartition};
 use bathynomos_shell::first_boot::Step;
+use bathynomos_shell::home_devices::{self, NotAdded, PlaysOn, Seen};
 use bathynomos_shell::importer::{Found, Place, Report};
 use bathynomos_shell::installation::{self, Disk};
 use bathynomos_shell::language::Language;
@@ -92,9 +93,9 @@ const FILES: [(&str, bool); 3] = [
     ("the-extraordinary-lanterns-of-the-old-harbour-2.bin", false),
 ];
 /// What a text may be cut short in: names that the interface does not choose.
-const NAMES: [&str; 18] = [
+const NAMES: [&str; 19] = [
     FILES[0].0, FILES[1].0, FILES[2].0, ENGINE, SYSTEM, GAME, OTHER_GAME, CONTROLLER, HEADPHONES,
-    DISPLAY, DRIVE, FILE, ARCHIVE, DISK, NETWORK, PROFILE, ADDRESS, COMPONENT,
+    DISPLAY, DRIVE, FILE, ARCHIVE, DISK, NETWORK, PROFILE, ADDRESS, COMPONENT, DEVICE,
 ];
 /// The longest name of a part of the console.
 const COMPONENT: &str = "8th Gen Console Vector Gamepad Collection";
@@ -126,6 +127,8 @@ const MACHINES: [(&str, [usize; 2]); 2] = [("steam-deck", [6, 10]), ("rg35xx", [
 /// Where a catalogue is, and the server it leads to.
 const ADDRESS: &str = "catalogues.games-and-apps.example.org/collections/adventures/2027";
 const SERVER: &str = "distribution.games-and-apps.example.net";
+/// A console or a server of the player, with a name as long as they can be.
+const DEVICE: &str = "The console of the upstairs room";
 /// The version that an update brings.
 const VERSION: &str = "2027.12.28.1234";
 
@@ -218,6 +221,8 @@ fn fits_at(scale: UiScale) -> Result<()> {
     networks(&mut check, scale)?;
     controllers(&mut check, scale)?;
     devices(&mut check, scale)?;
+    my_devices(&mut check, scale)?;
+    saves_of_consoles(&mut check, scale)?;
     headphones(&mut check, scale)?;
     airplane_mode(&mut check, scale)?;
     system_update(&mut check, scale)?;
@@ -449,6 +454,19 @@ fn settings(check: &mut Check, scale: UiScale) -> Result<()> {
     games_drives(check, scale)
 }
 
+/// A save of a game that is not on the console.
+fn save(player: usize, title: Option<&str>) -> Result<Save> {
+    Ok(Save {
+        profile: console::profile(player)?.id,
+        game: GameId::from_digest([0xff; 32]),
+        title: title.map(Into::into),
+        installed: false,
+        size: 888_800_000,
+        written: SystemTime::UNIX_EPOCH,
+        arrived: BTreeSet::new(),
+    })
+}
+
 /// Under one licence, under many, and under its own.
 fn components() -> Vec<Component> {
     let licences = [
@@ -466,16 +484,6 @@ fn components() -> Vec<Component> {
 
 /// Settings > Storage, its pages and the dialog about a save.
 fn storage(check: &mut Check, scale: UiScale) -> Result<()> {
-    let save = |player, title: Option<&str>| -> Result<Save> {
-        Ok(Save {
-            profile: console::profile(player)?.id,
-            game: GameId::from_digest([0xff; 32]),
-            title: title.map(Into::into),
-            installed: false,
-            size: 888_800_000,
-            written: SystemTime::UNIX_EPOCH,
-        })
-    };
     for (scene, free) in [
         ("with room", 300_000_000_000),
         ("almost full", 1_900_000_000),
@@ -686,20 +694,48 @@ fn games_drives(check: &mut Check, scale: UiScale) -> Result<()> {
 
 /// The page of a game with everything that can be done with it, and two places to move it to.
 fn game_page_with_drives(check: &mut Check, scale: UiScale) -> Result<()> {
-    let drives = [[1; 16], [2; 16]].map(|id| GamesDrive {
-        id: GamesDriveId::from_bytes(id),
+    let ids = [[1; 16], [2; 16]].map(GamesDriveId::from_bytes);
+    let drives = ids.map(|id| GamesDrive {
+        id,
         model: DISK.into(),
         size: 2_000_398_934_016,
         connected: true,
     });
+    let partitions = ids.map(|id| GamesPartition {
+        id,
+        at: Some("/run/media/games".into()),
+        is_damaged: false,
+        disk: "sda".into(),
+        is_removable: true,
+    });
     let mut console = Console::new(13, scale)?;
+    console.input(Input::GamesDrives(GamesDrives {
+        partitions: partitions.into(),
+        disks: Vec::new(),
+    }));
     let known = DriveReport::Known(drives.to_vec());
     console.input(Input::Storage(storage::Report::Drive(known)));
-    console.open_options(1);
+    console.input(Input::HomeDevices(home_devices::Report::Home(
+        Box::default(),
+    )));
+    console.press(Action::Option);
+    let earlier = |number: u64| home_devices::EarlierSave {
+        number,
+        console: number.is_multiple_of(2).then(|| DEVICE.to_owned()),
+        written: SystemTime::now() - Duration::from_secs(number * 9 * 86_400),
+        played: Duration::from_secs(4_000_000),
+    };
+    console.input(Input::HomeDevices(home_devices::Report::EarlierSaves(
+        console::profile(0)?.id,
+        console::game(0)?.id,
+        (1..=12).map(earlier).collect(),
+    )));
+    console.input(Input::Tick);
     for focus in [
         "play",
         "favourite",
         "buttons",
+        "earlier saves",
         "move",
         "move elsewhere",
         "remove",
@@ -708,6 +744,14 @@ fn game_page_with_drives(check: &mut Check, scale: UiScale) -> Result<()> {
         check.home(&mut console, "GamePage", &scene);
         console.press(Action::Right);
     }
+    console.presses(&[Action::Left, Action::Left, Action::Left, Action::Accept]);
+    for row in 1..=3 {
+        let scene = format!("earlier saves of a game, row {row}");
+        check.home(&mut console, "EarlierSaves", &scene);
+        console.press(Action::Down);
+    }
+    console.press(Action::Accept);
+    check.home(&mut console, "ReturnToSaveDialog", "going on from a save");
     Ok(())
 }
 
@@ -1482,6 +1526,278 @@ fn devices(check: &mut Check, scale: UiScale) -> Result<()> {
         let mut console = connecting()?;
         console.input(Input::Bluetooth(event));
         check.home(&mut console, shows, &format!("a code to pair, {shows}"));
+    }
+    Ok(())
+}
+
+/// Settings > Network > My devices, and the screens that add one.
+fn my_devices(check: &mut Check, scale: UiScale) -> Result<()> {
+    let id = |n| home_devices::DeviceId([n; 32]);
+    let device = |n, kind, seen, added_by: Option<_>| home_devices::Device {
+        id: id(n),
+        kind,
+        name: DEVICE.into(),
+        seen,
+        depends_on: added_by.into_iter().collect(),
+    };
+    let last_seen = Seen::At(SystemTime::now());
+    let player = |n| -> Result<home_devices::Player> {
+        let profile = console::profile(n)?;
+        Ok(home_devices::Player {
+            id: profile.id,
+            name: bathynomos_library::ProfileName::Chosen(PROFILE.into()),
+            avatar: profile.avatar,
+        })
+    };
+    let unknown = |n, plays_on| -> Result<home_devices::UnknownPlayer> {
+        Ok(home_devices::UnknownPlayer {
+            player: player(n)?,
+            plays_on,
+            same_as: vec![player(3)?],
+        })
+    };
+    let console_kind = home_devices::DeviceKind::Console;
+    let server_kind = home_devices::DeviceKind::Server;
+    let home = home_devices::Home {
+        name: DEVICE.into(),
+        shows_games: true,
+        devices: vec![
+            device(1, console_kind, last_seen, None),
+            device(2, server_kind, Seen::Now, Some(id(1))),
+            device(3, console_kind, Seen::Never, Some(id(1))),
+        ],
+        friends: vec![home_devices::Friend {
+            id: id(4),
+            name: DEVICE.into(),
+            seen: last_seen,
+        }],
+        removed: vec![home_devices::Removed {
+            name: DEVICE.into(),
+            accepted_by: vec![DEVICE.into(), DEVICE.into()],
+        }],
+        undecided: vec![device(5, console_kind, last_seen, None)],
+        players: vec![
+            unknown(1, PlaysOn::Console(DEVICE.into()))?,
+            unknown(2, PlaysOn::ThisConsole)?,
+            unknown(4, PlaysOn::AnotherConsole)?,
+        ],
+    };
+    let report = |report| Input::HomeDevices(report);
+    let open = |home: home_devices::Home| -> Result<Console> {
+        let mut console = Console::new(1, scale)?;
+        console.networks(wifi(Vec::new()));
+        console.input(report(home_devices::Report::Home(Box::new(home))));
+        console.open_networks();
+        Ok(console)
+    };
+
+    let mut console = open(home.clone())?;
+    check.home(&mut console, "MenuRow", "settings, Network, my devices");
+    console.press(Action::Accept);
+    let rows = 12;
+    for row in 0..rows {
+        let scene = format!("my devices, row {row}");
+        check.home(&mut console, "RowsPage", &scene);
+        if row != rows - 1 {
+            console.press(Action::Down);
+        }
+    }
+    console.press(Action::Accept);
+    check.home(&mut console, "LeaveDevicesDialog", "my devices, leaving");
+    // The pages of the players, of a device that added others, and of the one that waits
+    // for an answer.
+    for (row, scene, rows) in [
+        (0, "a player of another console", 3),
+        (1, "a player of this console", 3),
+        (2, "a player of one of the other consoles", 3),
+        (3, "a device to keep or not", 2),
+        (4, "a device", 2),
+    ] {
+        let mut console = open(home.clone())?;
+        console.press(Action::Accept);
+        console.presses(&vec![Action::Down; row]);
+        console.press(Action::Accept);
+        for place in 0..rows {
+            let scene = format!("my devices, {scene}, row {place}");
+            check.home(&mut console, "RowsPage", &scene);
+            if place != rows - 1 {
+                console.press(Action::Down);
+            }
+        }
+    }
+    let mut console = open(home)?;
+    console.press(Action::Accept);
+    console.presses(&[Action::Down; 4]);
+    console.presses(&[Action::Accept, Action::Down, Action::Accept]);
+    check.home(&mut console, "RowsPage", "my devices, what a device added");
+    console.presses(&[Action::Down, Action::Down, Action::Accept]);
+    check.home(&mut console, "RemoveDeviceDialog", "my devices, removing");
+    adding_a_device(check, &open)
+}
+
+/// The questions about a save that another console made.
+fn saves_of_consoles(check: &mut Check, scale: UiScale) -> Result<()> {
+    let shared = home_devices::Home {
+        devices: vec![home_devices::Device {
+            id: home_devices::DeviceId([1; 32]),
+            kind: home_devices::DeviceKind::Console,
+            name: DEVICE.into(),
+            seen: Seen::Now,
+            depends_on: Vec::new(),
+        }],
+        ..home_devices::Home::default()
+    };
+    let shares = |console: &mut Console| {
+        let home = home_devices::Report::Home(Box::new(shared.clone()));
+        console.input(Input::HomeDevices(home));
+    };
+    let game = console::game(0)?.id;
+    let player = console::profile(0)?.id;
+    let state = |state| Input::HomeDevices(home_devices::Report::Save(player, game, state));
+    let save = |number: u8| home_devices::HomeSave {
+        id: home_devices::SaveId([number; 16]),
+        console: (number > 0).then(|| DEVICE.to_owned()),
+        written: SystemTime::now(),
+        played: Duration::from_secs(4_000_000),
+        is_deletion: number == 1,
+    };
+    for count in [2, 12] {
+        let mut console = Console::new(3, scale)?;
+        shares(&mut console);
+        console.press(Action::Accept);
+        let saves = (0..count).map(save).collect();
+        console.input(state(home_devices::SaveState::Differ(saves)));
+        for row in 0..count.min(3) {
+            let scene = format!("{count} saves to choose from, row {row}");
+            check.home(&mut console, "ChooseSaveDialog", &scene);
+            console.press(Action::Down);
+        }
+    }
+    let mut console = Console::new(3, scale)?;
+    shares(&mut console);
+    console.press(Action::Accept);
+    console.input(state(home_devices::SaveState::Arriving(DEVICE.into())));
+    console.input(Input::Tick);
+    check.home(&mut console, "HintBar", "a save on its way");
+    let scene = "notice of a save on its way";
+    check.view(&mut console, "NoticeLayer", "NoticeLayer", scene);
+
+    let mut console = Console::new(3, scale)?;
+    console.suspend();
+    shares(&mut console);
+    let further = home_devices::Report::WentFurther(player, game, Some(DEVICE.into()));
+    console.input(Input::HomeDevices(further));
+    console.press(Action::Accept);
+    check.home(
+        &mut console,
+        "WentFurtherDialog",
+        "a game that went further",
+    );
+    console.press(Action::Right);
+    let scene = "a game that went further, the other save";
+    check.home(&mut console, "WentFurtherDialog", scene);
+    storage_in_a_home(check, scale, &shared)
+}
+
+/// The storage with the saves of games that only other devices have, and what deleting a save
+/// asks beside them.
+fn storage_in_a_home(check: &mut Check, scale: UiScale, home: &home_devices::Home) -> Result<()> {
+    let mut console = Console::new(3, scale)?;
+    for report in [
+        home_devices::Report::Home(Box::new(home.clone())),
+        home_devices::Report::Carried(987_600_000),
+    ] {
+        console.input(Input::HomeDevices(report));
+    }
+    console.open_storage(vec![save(0, Some(GAME))?], 300_000_000_000);
+    check.home(&mut console, "SettingsView", "a storage with carried saves");
+    console.presses(&[Action::Down, Action::Accept, Action::Accept]);
+    for button in ["cancel", "here", "everywhere"] {
+        let scene = format!("deleting a save of several devices, {button}");
+        check.home(&mut console, "DeleteSaveDialog", &scene);
+        console.press(Action::Down);
+    }
+    Ok(())
+}
+
+fn adding_a_device(
+    check: &mut Check,
+    open: &dyn Fn(home_devices::Home) -> Result<Console>,
+) -> Result<()> {
+    let report = |report| Input::HomeDevices(report);
+    let other = |kind| home_devices::Other {
+        kind,
+        name: DEVICE.into(),
+    };
+    let add = || -> Result<Console> {
+        let mut console = open(home_devices::Home::default())?;
+        console.presses(&[Action::Accept, Action::Accept]);
+        Ok(console)
+    };
+    let mut stage = |console: &mut Console, scene: &str| {
+        check.home(
+            console,
+            "AddDeviceStage",
+            &format!("adding a device, {scene}"),
+        );
+    };
+    let mut console = add()?;
+    stage(&mut console, "none found");
+    console.input(report(home_devices::Report::Found(
+        (0..20)
+            .map(|n| home_devices::Found {
+                id: home_devices::FoundId(n),
+                name: DEVICE.into(),
+            })
+            .collect(),
+    )));
+    stage(&mut console, "many found");
+    console.press(Action::Accept);
+    stage(&mut console, "meeting");
+    let digits = home_devices::Digits([4, 8, 2, 9, 1, 3]);
+    let console_kind = home_devices::DeviceKind::Console;
+    console.input(report(home_devices::Report::Compare(
+        digits.clone(),
+        other(console_kind),
+    )));
+    stage(&mut console, "the digits");
+    console.press(Action::Up);
+    stage(&mut console, "the same digits");
+    console.press(Action::Accept);
+    stage(&mut console, "waiting for the other");
+    for (kind, scene) in [
+        (console_kind, "a console"),
+        (home_devices::DeviceKind::Server, "a server"),
+    ] {
+        let mut console = add()?;
+        console.input(report(home_devices::Report::Compare(
+            digits.clone(),
+            other(kind),
+        )));
+        console.presses(&[Action::Up, Action::Accept]);
+        console.input(report(home_devices::Report::Agreed(other(kind))));
+        stage(&mut console, scene);
+        console.press(Action::Down);
+        stage(&mut console, &format!("{scene}, the last choice"));
+        console.press(Action::Accept);
+        stage(&mut console, &format!("{scene}, being kept"));
+    }
+    for failure in [
+        NotAdded::DigitsDiffer,
+        NotAdded::Refused,
+        NotAdded::SameConsole,
+        NotAdded::Lost,
+        NotAdded::NotFound,
+        NotAdded::InAnotherHome,
+        NotAdded::Failed,
+    ] {
+        let mut console = add()?;
+        console.input(report(home_devices::Report::Compare(
+            digits.clone(),
+            other(console_kind),
+        )));
+        console.input(report(home_devices::Report::NotAdded(failure)));
+        stage(&mut console, &format!("{failure:?}"));
     }
     Ok(())
 }
@@ -3113,6 +3429,38 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
             &mut console,
             &format!("notice of {exit:?} while saves fail"),
         );
+    }
+    let of_home = || home_devices::DeviceId([1; 32]);
+    for (scene, news) in [
+        (
+            "added",
+            home_devices::News::DeviceAdded(of_home(), DEVICE.into()),
+        ),
+        (
+            "removed",
+            home_devices::News::DeviceRemoved(of_home(), DEVICE.into()),
+        ),
+        (
+            "that took the console out",
+            home_devices::News::TakenOut(DEVICE.into()),
+        ),
+        (
+            "whose save has no room",
+            home_devices::News::NoRoomForSave(console::game(0)?.id),
+        ),
+        ("not changed", home_devices::News::NotChanged),
+        (
+            "save not put back",
+            home_devices::News::NotReturned(console::game(0)?.id),
+        ),
+        (
+            "with a save for a newer version",
+            home_devices::News::NeedsNewerVersion(console::game(0)?.id),
+        ),
+    ] {
+        let mut console = Console::new(1, scale)?;
+        console.input(Input::HomeDevices(home_devices::Report::News(news)));
+        notice(&mut console, &format!("notice of a device {scene}"));
     }
     for (scene, input) in [
         ("a game that did not start", Input::GameStartFailed(None)),

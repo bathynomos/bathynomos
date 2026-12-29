@@ -27,6 +27,7 @@ use bathynomos_shell::clock::{self, Date, Time};
 use bathynomos_shell::controller::{Installed, Services, ShellController};
 use bathynomos_shell::drives::{Drive, DriveId};
 use bathynomos_shell::first_boot::Step;
+use bathynomos_shell::home_devices;
 use bathynomos_shell::importer::{Found, Place, Report};
 use bathynomos_shell::installation::Found as Installation;
 use bathynomos_shell::language::Language;
@@ -527,6 +528,8 @@ pub fn is_narrow() -> bool {
 pub struct Console {
     pub controller: UniquePtr<ShellController>,
     now: u64,
+    /// What is asked of the other devices of the home, which do not answer.
+    _asked_of_home: async_channel::Receiver<home_devices::Command>,
     /// How many folders were read.
     listings: u32,
 }
@@ -709,6 +712,7 @@ impl Console {
         shell.handle(0, Input::ScreenReady);
         prepare(&mut shell);
         // Nothing carries the effects out.
+        let (home_devices, asked_of_home) = async_channel::unbounded();
         let services = Services {
             supervisor: async_channel::unbounded().0,
             power: async_channel::unbounded().0,
@@ -719,6 +723,7 @@ impl Console {
             charge_limit: async_channel::unbounded().0,
             clock: async_channel::unbounded().0,
             catalogues: async_channel::unbounded().0,
+            home_devices,
             importer: async_channel::unbounded().0,
             engines: async_channel::unbounded().0,
             storage: async_channel::unbounded().0,
@@ -738,6 +743,7 @@ impl Console {
         let mut console = Self {
             controller: ShellController::create(shell, services, installed),
             now: 10_000,
+            _asked_of_home: asked_of_home,
             listings: 0,
         };
         // The controllers are no longer waited for.

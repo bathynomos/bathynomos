@@ -66,6 +66,18 @@ const ENGINE_FILE_IMPORTED: Event = Event {
     fields: &[("FILES", "1")],
     ..shell("files imported for an engine")
 };
+const DEVICE_FOUND: Event = Event {
+    fields: &[("DEVICES", "1")],
+    ..shell("devices found")
+};
+const DIGITS_TO_COMPARE: Event = shell("digits to compare");
+const DIGITS_ARE_THE_SAME: Event = shell("both players see the same digits");
+const DEVICE_ADDED: Event = shell("device added");
+const PLAYERS_LEARNT: Event = Event {
+    fields: &[("PART", "Players")],
+    ..shell("learnt from the home")
+};
+const SAVE_ARRIVED: Event = shell("a save arrived");
 const ONE_GAME_WAITS: Event = Event {
     fields: &[("IMPORTED", "1"), ("UPDATED", "1"), ("FAILED", "0")],
     ..IMPORT_FINISHED
@@ -380,6 +392,11 @@ const PUSH_TO_BUTTON: Duration = Duration::from_millis(250);
 const LIST_END: usize = 10;
 /// Longer than the delay after which a new console turns its screens off.
 const IDLE_TIME: Duration = Duration::from_secs(330);
+/// Where the drives of several consoles tell each other how far they are.
+const STEPS: &str = "/run/steps";
+/// Waits for the drive of another console, which boots, pairs with a third one or plays
+/// meanwhile.
+const OTHER_CONSOLE_TIMEOUT: Duration = Duration::from_secs(600);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 /// What a paused download has to stop, under the minute after which it stops by itself.
@@ -1143,11 +1160,9 @@ impl Driver {
 
     /// From the game to home with a press of HOME, and back with A on its tile.
     pub fn round_trip(&mut self) -> Result<()> {
-        self.controller.press(Press::Home)?;
-        self.wait_for_home()
+        self.pause_game()
             .context("a press of HOME did not show home; a slow machine can make it a hold")?;
-        self.controller.press(Press::A)?;
-        self.wait_for_the_game()?;
+        self.resume_game()?;
         println!("HOME left the game and A came back to it");
         Ok(())
     }
@@ -1182,6 +1197,18 @@ impl Driver {
         self.wait(&[self.engine.closed(), GAME_ENDED, HOME_SHOWN])?;
         println!("game closed");
         Ok(())
+    }
+
+    /// From the game to home, where it stays paused.
+    pub fn pause_game(&mut self) -> Result<()> {
+        self.controller.press(Press::Home)?;
+        self.wait_for_home()
+    }
+
+    /// From home, back to the paused game.
+    pub fn resume_game(&mut self) -> Result<()> {
+        self.controller.press(Press::A)?;
+        self.wait_for_the_game()
     }
 
     /// From the program, types the letter that has the focus, G, and Enter with the on-screen
@@ -1236,6 +1263,99 @@ impl Driver {
         self.capture("disc-menu")?;
         self.controller.press(Press::A)?;
         self.wait(&[INPUT_TO_GAME, DISC_CHANGED])
+    }
+
+    /// Tells the drives of the other consoles that this one is at `step`.
+    pub fn reach(&self, step: &str) -> Result<()> {
+        println!("reached: {step}");
+        let path = Path::new(STEPS).join(step);
+        fs::write(&path, "").with_context(|| format!("writing {}", path.display()))
+    }
+
+    /// Waits until the drive of another console is at `step`.
+    pub fn wait_for_step(&self, step: &str) -> Result<()> {
+        println!("waiting for the step: {step}");
+        let path = Path::new(STEPS).join(step);
+        let limit = self.machine.wait_time(OTHER_CONSOLE_TIMEOUT);
+        let deadline = Instant::now() + limit;
+        while !path.exists() {
+            if Instant::now() >= deadline {
+                bail!("no other console was at `{step}` within {limit:?}");
+            }
+            thread::sleep(POLL_INTERVAL);
+        }
+        // What it did there shows on its screen, and here.
+        thread::sleep(REST_TIME);
+        Ok(())
+    }
+
+    /// From home: the page of the devices of the home.
+    pub fn open_my_devices(&mut self) -> Result<()> {
+        self.open_settings()?;
+        // Before Storage, Region and System, and the last row of its section without Wi-Fi.
+        self.press_all(&[Press::L1; 3])?;
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.controller.press(Press::A)
+    }
+
+    /// From the page of the devices, back to the first game of home.
+    pub fn leave_my_devices(&mut self) -> Result<()> {
+        self.press_all(&[Press::B, Press::B, Press::Up])
+    }
+
+    /// From the page of the devices, whose first rows are the `known` ones, has this console
+    /// look for another one and be found.
+    pub fn look_for_a_device(&mut self, known: usize) -> Result<()> {
+        self.press_all(&[Press::Up; LIST_END])?;
+        self.press_all(&vec![Press::Down; known])?;
+        self.controller.press(Press::A)
+    }
+
+    /// Chooses the one console found.
+    pub fn meet_the_device_found(&mut self) -> Result<()> {
+        self.wait(&[DEVICE_FOUND])?;
+        thread::sleep(REST_TIME);
+        self.controller.press(Press::A)
+    }
+
+    /// Says that the digits of both consoles are the same, once both show them, and that the
+    /// other one is of this home.
+    pub fn add_the_device_met(&mut self, picture: Option<&str>) -> Result<()> {
+        self.wait(&[DIGITS_TO_COMPARE])?;
+        match picture {
+            Some(picture) => self.capture(picture)?,
+            None => thread::sleep(REST_TIME),
+        }
+        // The focus is on the answer that they differ.
+        self.press_all(&[Press::Up, Press::A])?;
+        self.wait_for(OTHER_CONSOLE_TIMEOUT, DIGITS_ARE_THE_SAME)?;
+        thread::sleep(REST_TIME);
+        self.controller.press(Press::A)?;
+        self.wait(&[DEVICE_ADDED])?;
+        println!("device added");
+        Ok(())
+    }
+
+    /// Waits for the players of the home that this console has just joined.
+    pub fn wait_for_its_players(&mut self) -> Result<()> {
+        self.wait_for(OTHER_CONSOLE_TIMEOUT, PLAYERS_LEARNT)
+    }
+
+    /// Gives the first answer to who the player of this console is: a player of the home, or a
+    /// new one while there is none.
+    pub fn say_who_plays(&mut self, picture: &str) -> Result<()> {
+        self.capture(picture)?;
+        self.press_all(&[Press::Up; LIST_END])?;
+        self.controller.press(Press::A)
+    }
+
+    /// Waits for the save of the game from another console.
+    pub fn wait_for_a_save(&mut self) -> Result<()> {
+        self.wait_for(OTHER_CONSOLE_TIMEOUT, SAVE_ARRIVED)
+    }
+
+    fn wait_for(&mut self, time: Duration, event: Event) -> Result<()> {
+        self.wait_up_to(time, &[event], &[])
     }
 
     /// From home, calls the current profile "Ada", with the gamepad alone.

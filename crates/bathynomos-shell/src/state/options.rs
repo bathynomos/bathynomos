@@ -1,5 +1,5 @@
-//! The page of a game, and those it opens (`docs/design/content.md`, "Game page"
-//! and "Buttons of a game").
+//! The page of a game, and those it opens (`docs/design/content.md`, "Game page",
+//! "Buttons of a game" and "Earlier saves").
 
 use bathynomos_games::{ButtonMarks, GameButton, PadButton};
 use bathynomos_library::Place;
@@ -18,6 +18,8 @@ pub enum GameOption {
     Favourite,
     /// Shows for a game whose engine places the buttons of its console.
     Buttons,
+    /// Shows while the current player has some of the game.
+    EarlierSaves,
     /// Shows for a game that something was added to.
     Additions,
     /// Copies the game to this place, then takes it away from its own. Shows for each other
@@ -36,6 +38,7 @@ pub(super) struct GameConditions {
     pub(super) removable: bool,
     pub(super) markable: bool,
     pub(super) has_buttons: bool,
+    pub(super) has_earlier_saves: bool,
     pub(super) moves_to: Vec<Place>,
     pub(super) has_additions: bool,
 }
@@ -46,6 +49,8 @@ pub enum GamePage {
     /// What was added to the game.
     Additions(AdditionsPage),
     Buttons(ButtonsPage),
+    /// The earlier saves of the game, with the focus on that of this number.
+    EarlierSaves(u64),
 }
 
 /// The page of what was added to a game.
@@ -161,6 +166,7 @@ impl Options {
             (GameOption::Close, conditions.suspended),
             (GameOption::Favourite, conditions.markable),
             (GameOption::Buttons, conditions.has_buttons),
+            (GameOption::EarlierSaves, conditions.has_earlier_saves),
             (GameOption::Additions, conditions.has_additions),
         ];
         let last = [(GameOption::Remove, conditions.removable)];

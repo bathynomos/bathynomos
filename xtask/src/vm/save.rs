@@ -11,7 +11,7 @@ use anyhow::{Context, Result, bail};
 use bathynomos_games::{GameId, ProfileId};
 
 use super::guest::PLAY_SECONDS;
-use super::scenario::Scenario;
+use super::scenario::{HOME_CONSOLES, Scenario};
 
 /// What each program of `tests/roms` keeps in its save memory after its signature, as
 /// little-endian 32-bit numbers.
@@ -191,12 +191,14 @@ fn played(scenario: Scenario) -> u32 {
         | Scenario::GamesDrive => 2 * RECORDING_SECONDS,
         // Twice before the console restarts, then once.
         Scenario::WindowsGame | Scenario::PlayerEngine => 3 * RECORDING_SECONDS,
+        // Once on each console.
+        Scenario::MyDevices => HOME_CONSOLES * RECORDING_SECONDS,
         _ => RECORDING_SECONDS,
     }
 }
 
 /// Checks the save that `scenario`, which plays, left under `saves`, and returns the
-/// seconds the game ran.
+/// seconds the game ran on this console.
 pub fn check(scenario: Scenario, saves: &Path) -> Result<u32> {
     let (save, starts) = match scenario {
         Scenario::WindowsGame => (Save::read_windows(saves)?, 2),
@@ -205,10 +207,15 @@ pub fn check(scenario: Scenario, saves: &Path) -> Result<u32> {
             (Save::read_native(&one_save::<GameId>(saves)?)?, 1)
         }
         Scenario::Import | Scenario::GamesDrive => (Save::read(&one_save::<GameId>(saves)?)?, 2),
+        Scenario::MyDevices => (Save::read(&one_save::<GameId>(saves)?)?, HOME_CONSOLES),
         _ => (Save::read(&one_save::<GameId>(saves)?)?, 1),
     };
     save.check(starts, played(scenario))?;
-    Ok(save.seconds)
+    Ok(match scenario {
+        // The save tells of the play on the others too.
+        Scenario::MyDevices => save.seconds / HOME_CONSOLES,
+        _ => save.seconds,
+    })
 }
 
 #[cfg(test)]

@@ -1143,6 +1143,15 @@ impl Group {
     }
 }
 
+/// What takes the focus of `focused` in the list that follows `before`: itself, or if it went,
+/// the next one that is left, then the one before.
+pub(super) fn neighbour<T: Copy + PartialEq>(before: &[T], after: &[T], focused: T) -> Option<T> {
+    let place = before.iter().position(|&one| one == focused)?;
+    let (earlier, later) = before.split_at(place);
+    let mut nearest = later.iter().chain(earlier.iter().rev()).copied();
+    nearest.find(|one| after.contains(one))
+}
+
 /// The next one down or up a list.
 pub(super) fn vertical<T: Copy + PartialEq>(
     list: &[T],

@@ -4,8 +4,8 @@ import QtQuick
 import BathynomOS.Design
 
 // The buttons of a dialog, from the body's x across the content width, which
-// they share (templates.md, T6).
-Row {
+// they share, or one under the other (templates.md, T6).
+Grid {
     id: root
 
     required property Metrics metrics
@@ -17,9 +17,12 @@ Row {
     // Whether the last one, which acts, has nothing to do for now.
     property bool lastHeld: false
     property bool takesTouch: false
+    // Whether each takes the whole width: more than two do not fit side by side.
+    property bool stacked: false
 
     signal tapped(int index, int finger)
 
+    columns: stacked ? 1 : labels.length
     spacing: metrics.space3
 
     Repeater {
@@ -31,7 +34,7 @@ Row {
             required property int index
             required property string modelData
 
-            width: (root.width - (root.labels.length - 1) * root.spacing) / root.labels.length
+            width: (root.width - (root.columns - 1) * root.spacing) / root.columns
             metrics: root.metrics
             focused: index === root.focusIndex
             held: root.held || root.lastHeld && index === root.labels.length - 1

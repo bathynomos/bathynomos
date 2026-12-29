@@ -48,6 +48,7 @@ Every moment the user can see or hear, from power on to power off, with the temp
 | Who's playing? | T6 Dialog | [experience.md](experience.md#whos-playing) | Profiles, keyboard and touch |
 | Add: the origins of games and apps; BathynomOS's own apps | T4 Stage | [content.md](content.md#add) | Developer mode and polish |
 | Downloads: what comes, what waits, what came | T3 List, T5 Panel | [content.md](content.md#downloads) | Developer mode and polish |
+| My devices: the consoles of a home, adding and removing one, matching its players | T3 List, T4 Stage, T6 Dialog | [content.md](content.md#my-devices) | Local sync |
 | Catalogues: the list, one of them, adding and removing one | T4 Stage, text entry, T6 Dialog | [content.md](content.md#catalogues) | Developer mode and polish |
 | Import from USB: detect, choose, copy, done, rejected files | T4 Stage, notice | [content.md](content.md#import) | Library and import |
 | Remove a game | T6 Dialog | [content.md](content.md#remove-a-game) | Library and import |

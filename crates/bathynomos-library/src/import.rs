@@ -823,7 +823,7 @@ impl Staging {
         &self.path
     }
 
-    /// An empty staging directory, in place of one of the same `name`.
+    /// An empty one in `incoming`, in place of one of the same `name`.
     pub(crate) fn create(incoming: &Path, name: &str) -> io::Result<Self> {
         let path = incoming.join(name);
         if path.exists() {

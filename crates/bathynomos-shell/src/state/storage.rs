@@ -8,6 +8,7 @@ use bathynomos_library::{Game, Place as GamesPlace, STORAGE_RESERVE, Save, Usage
 use super::games_drives::DriveFocus;
 use super::settings::{Place, Section};
 use super::{Confirm, Effect, MenuOver, NoticeKind, Screen, Shell, Subject};
+use crate::home_devices::{self, SaveId};
 use crate::storage::{Command, Report};
 
 /// Free space under which the storage is almost full.
@@ -40,9 +41,13 @@ pub(super) struct Storage {
     usage: Option<Usage>,
     /// The bytes that neither games nor saves took when it was measured.
     other: u64,
+    /// What the saves of the games that only other devices have take.
+    carried: u64,
     /// How many commands have yet to be answered: only the answer to the last one
     /// counts, since those before it may not know of a save deleted since.
     unanswered: u32,
+    /// How many saves have yet to be deleted on every device: a measure may still count them.
+    deletions: u32,
     /// The least room that the player was told of since there was more.
     told: Room,
 }
@@ -137,9 +142,25 @@ impl Shell {
         self.storage.other
     }
 
+    /// The bytes that the saves carried for the other devices take.
+    pub fn carried_saves(&self) -> u64 {
+        self.storage.carried
+    }
+
+    /// They changed: what else fills the storage is measured again.
+    pub(super) fn saves_are_carried(&mut self, size: u64) -> Vec<Effect> {
+        self.storage.carried = size;
+        self.measure_storage()
+    }
+
     /// The games on the console, the largest first.
     pub fn storage_games(&self) -> Vec<usize> {
         self.games_in(GamesPlace::Console)
+    }
+
+    /// Whether the other devices of the home may have that save too.
+    pub fn asked_save_is_shared(&self) -> bool {
+        self.settings_dialog() == Some(Confirm::DeleteSave { shared: true })
     }
 
     /// What `game` takes: its files, and those of the previous version it keeps, once they
@@ -161,7 +182,7 @@ impl Shell {
     /// The save that a dialog asks to delete, whether a menu is over it or not.
     pub fn save_asked(&self) -> Option<&Save> {
         self.settings_dialog()
-            .filter(|&confirm| confirm == Confirm::DeleteSave)?;
+            .filter(|confirm| matches!(confirm, Confirm::DeleteSave { .. }))?;
         self.focused_save()
     }
 
@@ -216,6 +237,7 @@ impl Shell {
                 self.storage.unanswered = self.storage.unanswered.saturating_sub(1);
                 // A game that leaves may still be on the disk: its end measures again.
                 if self.storage.unanswered == 0
+                    && self.storage.deletions == 0
                     && !self.import.removes_games()
                     && let Some(usage) = usage
                 {
@@ -226,6 +248,7 @@ impl Shell {
                     self.storage.other = games
                         .map(|game| game.size + previous(game).unwrap_or(0))
                         .chain(saves)
+                        .chain([self.storage.carried])
                         .fold(usage.total.saturating_sub(usage.free), u64::saturating_sub);
                     self.storage_measured(usage);
                 }
@@ -234,6 +257,15 @@ impl Shell {
             }
             Report::Drive(report) => self.drive_reported(report),
         }
+    }
+
+    /// The answer to a deletion on every device.
+    pub(super) fn deleted_everywhere(&mut self, is_done: bool) -> Vec<Effect> {
+        self.storage.deletions = self.storage.deletions.saturating_sub(1);
+        if !is_done {
+            self.notify(NoticeKind::SaveNotDeleted, Subject::Console);
+        }
+        self.measure_storage()
     }
 
     fn storage_measured(&mut self, mut usage: Usage) {
@@ -333,8 +365,9 @@ impl Shell {
         }
     }
 
-    /// The player confirmed that the focused save goes: its row does at once.
-    pub(super) fn delete_save(&mut self) -> Vec<Effect> {
+    /// The player confirmed that the focused save goes, here or on every device: its row does
+    /// at once.
+    pub(super) fn delete_save(&mut self, everywhere: bool) -> Vec<Effect> {
         self.dismiss_dialog();
         let row = match self.settings_screen.place() {
             Place::KeptSaves(row) if row < self.kept_saves().len() => row,
@@ -343,9 +376,24 @@ impl Shell {
         let Some(usage) = &mut self.storage.usage else {
             return Vec::new();
         };
-        let Save { profile, game, .. } = usage.saves.remove(row);
+        let Save {
+            profile,
+            game,
+            arrived,
+            ..
+        } = usage.saves.remove(row);
         self.focus_save(row);
         self.transfers.storage_freed();
+        if everywhere {
+            self.storage.deletions += 1;
+            let known = arrived.iter().map(|save| SaveId(*save.as_bytes()));
+            let command = home_devices::Command::DeleteSaveEverywhere {
+                player: profile,
+                game,
+                known: known.collect(),
+            };
+            return vec![Effect::HomeDevices(command)];
+        }
         self.storage.ask(Command::DeleteSave { profile, game })
     }
 }
