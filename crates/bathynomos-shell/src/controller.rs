@@ -6835,12 +6835,13 @@ mod tests {
         press(&mut shell, Action::Action);
         press(&mut shell, Action::Down);
         press(&mut shell, Action::Down);
+        press(&mut shell, Action::Down);
         press(&mut shell, Action::Accept);
         let page = as_shown(&shell, &row);
         assert!(page.profiles.place == ffi::ProfilesPlace::AtProfilePage);
         assert!(page.home_dialog == ffi::Dialog::RemoveProfileDialog);
         assert_eq!(page.profiles.chosen.number, 2);
-        assert_eq!((page.profiles.rows.len(), page.profiles.row_focus), (3, 2));
+        assert_eq!((page.profiles.rows.len(), page.profiles.row_focus), (4, 3));
 
         press(&mut shell, Action::Back);
         press(&mut shell, Action::Up);

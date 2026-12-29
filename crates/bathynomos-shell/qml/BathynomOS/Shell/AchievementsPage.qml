@@ -68,7 +68,7 @@ Item {
         metrics: root.metrics
         total: list.contentHeight
         shown: list.height
-        from: list.contentY
+        from: list.scroll
     }
 
     SettingsPreview {

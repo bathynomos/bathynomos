@@ -11577,7 +11577,7 @@ impl Console {
 
     /// Removes the profile whose page shows.
     fn remove(&mut self) -> Vec<Effect> {
-        self.presses(Action::Down, 2);
+        self.presses(Action::Down, 3);
         assert_eq!(self.shell.profile_row(), ProfileRow::Remove);
         self.press(Action::Accept);
         self.confirm()
@@ -12365,7 +12365,11 @@ fn a_picture_opens_on_the_one_in_effect_and_changes_it() -> TestResult {
     console.open_page_after(0);
     assert_eq!(
         console.shell.profile_rows(),
-        [ProfileRow::Name, ProfileRow::Picture]
+        [
+            ProfileRow::Name,
+            ProfileRow::Picture,
+            ProfileRow::ShowAchievements
+        ]
     );
     console.open_pictures();
     assert_eq!(console.shell.profiles().picture(), 0, "none chosen yet");
@@ -12482,18 +12486,20 @@ fn the_pictures_open_on_the_tab_of_the_one_in_effect() -> TestResult {
 fn a_profile_whose_game_is_not_over_cannot_be_removed() -> TestResult {
     let mut console = Console::with_a_game_suspended()?;
     console.open_profiles();
-    let both = [ProfileRow::Name, ProfileRow::Picture, ProfileRow::Remove];
+    let rows = [
+        ProfileRow::Name,
+        ProfileRow::Picture,
+        ProfileRow::ShowAchievements,
+        ProfileRow::Remove,
+    ];
     console.open_page_after(1);
-    assert_eq!(console.shell.profile_rows(), both);
+    assert_eq!(console.shell.profile_rows(), rows);
     console.press(Action::Back);
     console.press(Action::Left);
     console.open_page_after(0);
-    assert_eq!(
-        console.shell.profile_rows(),
-        [ProfileRow::Name, ProfileRow::Picture]
-    );
+    assert_eq!(console.shell.profile_rows(), rows[..3]);
     console.exit(Exit::Normal, UNIT);
-    assert_eq!(console.shell.profile_rows(), both);
+    assert_eq!(console.shell.profile_rows(), rows);
     Ok(())
 }
 
@@ -12502,7 +12508,7 @@ fn a_profile_removed_goes_at_once_and_its_neighbour_takes_the_focus() -> TestRes
     let mut console = Console::with_profiles(3, 3)?;
     console.open_profiles();
     console.open_page_after(1);
-    console.presses(Action::Down, 2);
+    console.presses(Action::Down, 3);
     console.press(Action::Accept);
     let asks = Dialog::new(Confirm::RemoveProfile);
     assert_eq!(*console.screen(), Screen::Profiles { dialog: Some(asks) });
@@ -12531,9 +12537,9 @@ fn a_profile_removed_goes_at_once_and_its_neighbour_takes_the_focus() -> TestRes
         "the one before the last"
     );
     console.open_page_after(0);
-    assert_eq!(
-        console.shell.profile_rows(),
-        [ProfileRow::Name, ProfileRow::Picture],
+    let rows = console.shell.profile_rows();
+    assert!(
+        !rows.contains(&ProfileRow::Remove),
         "the last profile stays"
     );
     Ok(())
@@ -12589,6 +12595,13 @@ fn what_the_library_could_not_do_shows_a_notice_and_changes_nothing() -> TestRes
             ProfileRequest::Rename {
                 profile: profile(0).id,
                 name: "Ada".into(),
+            },
+            NoticeKind::ProfileNotChanged,
+        ),
+        (
+            ProfileRequest::ShowAchievements {
+                profile: profile(0).id,
+                shown: true,
             },
             NoticeKind::ProfileNotChanged,
         ),
@@ -19408,14 +19421,15 @@ fn a_tap_opens_the_screens_of_the_buttons_of_home() -> TestResult {
         let mut console = Console::new(3)?;
         console.input(Input::TouchScreen(true));
         console.tap(List::HomeButtons, index);
-        assert_eq!(console.shell.power_menu().is_some(), index == 3);
+        assert_eq!(console.shell.power_menu().is_some(), index == 4);
         Ok(*console.screen())
     };
     assert_eq!(opens(0)?, Screen::Profiles { dialog: None });
     assert_eq!(opens(1)?, Screen::Add { dialog: None });
-    assert_eq!(opens(2)?, Screen::SETTINGS);
-    assert_eq!(opens(3)?, Screen::HOME);
-    assert_eq!(opens(4)?, Screen::HOME, "no such button");
+    assert_eq!(opens(2)?, Screen::HOME, "achievements are off");
+    assert_eq!(opens(3)?, Screen::SETTINGS);
+    assert_eq!(opens(4)?, Screen::HOME);
+    assert_eq!(opens(5)?, Screen::HOME, "no such button");
     Ok(())
 }
 

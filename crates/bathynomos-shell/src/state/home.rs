@@ -269,12 +269,13 @@ impl Home {
         self.system_button = button;
     }
 
-    /// Focuses the round button at `index`; false for none.
-    pub(super) fn focus_button_at(&mut self, index: usize) -> bool {
+    /// Focuses the round button at `index`, that of the profile or one of the system row of
+    /// `buttons`; false for none.
+    pub(super) fn focus_button_at(&mut self, index: usize, buttons: &[SystemButton]) -> bool {
         match SystemButton::ALL.get(index) {
             Some(SystemButton::Profile) => self.system_focus = Some(SystemButton::Profile),
-            Some(&button) => self.focus_button(button),
-            None => return false,
+            Some(button) if buttons.contains(button) => self.focus_button(*button),
+            _ => return false,
         }
         true
     }

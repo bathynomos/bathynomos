@@ -17,17 +17,20 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use bathynomos_achievements::talk::End;
 use bathynomos_components::Component;
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{self, Charset, Kind, Limit, Phase, Request};
 use bathynomos_games::{Exit, GameId, Position, SaveError, Termination};
 use bathynomos_library::{
-    Addition, Additions, Answer, Carrier, Catalogue, CatalogueAddress, DISC_READER, DriveContents,
-    EngineFiles, FromGame, Game, GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport,
-    InstallSizes, Interruption, KnownProgram, Library, MAX_PROFILES, Need, NotCopied, NotImported,
+    Achievement, AchievementCount, AchievementProgress, AchievementState, Addition, Additions,
+    Answer, Carrier, Catalogue, CatalogueAddress, DISC_READER, DriveContents, EngineFiles,
+    FromGame, Game, GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport, InstallSizes,
+    Interruption, KnownProgram, Library, MAX_PROFILES, Need, NotCopied, NotImported,
     Place as GamesPlace, PreviousVersion, Prospect, Reason, RecipeOrigin, STORAGE_RESERVE, Save,
     TitleKind, Transfer, TransferFailure, TransferProgress, TransferRequest,
 };
+use bathynomos_shell::achievements::{NotSignedIn, Overview, Report as Unlocks, Signed};
 use bathynomos_shell::catalogues::{self, NoCatalogue};
 use bathynomos_shell::drives::{DriveId, GamesDrives, GamesPartition};
 use bathynomos_shell::first_boot::Step;
@@ -38,6 +41,7 @@ use bathynomos_shell::language::Language;
 use bathynomos_shell::library::Systems;
 use bathynomos_shell::moves::{Move, NotMoved};
 use bathynomos_shell::player_engines;
+use bathynomos_shell::profiles as players;
 use bathynomos_shell::recipes::{self, Find};
 use bathynomos_shell::settings::{ScreenLayout, UiScale};
 use bathynomos_shell::sheet;
@@ -236,6 +240,7 @@ fn fits_at(scale: UiScale) -> Result<()> {
     additions(&mut check, scale)?;
     apps(&mut check, scale)?;
     profiles(&mut check, scale)?;
+    achievements(&mut check, scale)?;
     quick_access(&mut check, scale)?;
     importing(&mut check, scale)?;
     updates_of_games(&mut check, scale)?;
@@ -2482,6 +2487,165 @@ fn profiles(check: &mut Check, scale: UiScale) -> Result<()> {
     console.press(Action::Accept);
     check.home(&mut console, "WhoPlaysDialog", "who plays, of two profiles");
     Ok(())
+}
+
+/// The achievements of a player who turned them on, from the button of home and from the
+/// page of the profile, with an account and without one.
+fn achievements(check: &mut Check, scale: UiScale) -> Result<()> {
+    let player = console::profile(0)?.id;
+    let turned_on = players::Report::AchievementsShown {
+        profile: player,
+        shown: true,
+    };
+    let account = |is_refused| {
+        Some(Signed {
+            name: "WWWWWWWWWWWWWWWWWWWW".into(),
+            is_refused,
+        })
+    };
+    let overview =
+        |account, games| Unlocks::Overview(player, Box::new(Overview { account, ..games }));
+    let mut console = Console::new(12, scale)?;
+    console.input(Input::Profile(turned_on.clone()));
+    console.presses(&[Action::Down, Action::Right]);
+    check.home(&mut console, "RecentView", "home on the achievements");
+    console.press(Action::Accept);
+    console.input(Input::Achievements(overview(None, Overview::default())));
+    check.home(
+        &mut console,
+        "AllAchievements",
+        "no achievements, without an account",
+    );
+    console.input(Input::Achievements(overview(
+        account(false),
+        Overview::default(),
+    )));
+    check.home(
+        &mut console,
+        "AllAchievements",
+        "no achievements, with an account",
+    );
+    console.input(Input::Achievements(overview(account(false), achieved()?)));
+    for row in 0..3 {
+        let scene = format!("achievements of all the games, row {row}");
+        check.home(&mut console, "AllAchievements", &scene);
+        console.press(Action::Down);
+    }
+    console.press(Action::Accept);
+    let game = achieved()?.games[2].0;
+    console.input(Input::Achievements(Unlocks::Game(player, game, listed())));
+    for row in 0..4 {
+        let scene = format!("achievements of a game, row {row}");
+        check.home(&mut console, "AchievementsPage", &scene);
+        console.press(Action::Down);
+    }
+
+    let mut console = Console::new(12, scale)?;
+    console.input(Input::Profile(turned_on.clone()));
+    console.press(Action::Option);
+    let game = console::game(0)?.id;
+    console.input(Input::Achievements(Unlocks::Game(player, game, listed())));
+    console.press(Action::Down);
+    check.home(&mut console, "GamePage", "page of a game with achievements");
+
+    let mut console = Console::new(3, scale)?;
+    console.input(Input::Profile(turned_on));
+    console.presses(&[Action::Up, Action::Accept, Action::Action]);
+    console.input(Input::Achievements(overview(None, achieved()?)));
+    console.presses(&[Action::Down; 4]);
+    check.home(&mut console, "ProfilePage", "a profile without an account");
+    console.press(Action::Accept);
+    check.home(&mut console, "TextEntryScreen", "the name of an account");
+    console.input(Input::Typing(text_entry::Input::Typed('a')));
+    console.press(Action::Option);
+    check.home(
+        &mut console,
+        "TextEntryScreen",
+        "the password of an account",
+    );
+    console.press(Action::Back);
+    console.input(Input::Achievements(overview(account(true), achieved()?)));
+    check.home(
+        &mut console,
+        "ProfilePage",
+        "a profile whose account is refused",
+    );
+    for end in [
+        End::Refused,
+        End::Unconfirmed,
+        End::Unreachable,
+        End::Outdated,
+        End::Done,
+    ] {
+        console.presses(&[Action::Accept]);
+        console.input(Input::Typing(text_entry::Input::Typed('a')));
+        console.press(Action::Option);
+        console.input(Input::Typing(text_entry::Input::Typed('a')));
+        console.press(Action::Option);
+        let answer = Err(NotSignedIn::Service(end));
+        console.input(Input::Achievements(Unlocks::SignedIn(player, answer)));
+        let scene = format!("notice of a sign-in that ends {end:?}");
+        check.view(&mut console, "NoticeLayer", "NoticeLayer", &scene);
+    }
+    console.input(Input::AchievementsUnlocked(listed()));
+    check.view(
+        &mut console,
+        "NoticeLayer",
+        "NoticeLayer",
+        "notices of achievements",
+    );
+    Ok(())
+}
+
+/// The achievements of a game: unlocked, unlocked elsewhere, counted and locked.
+fn listed() -> Vec<Achievement> {
+    let unlocked_at = SystemTime::now() - Duration::from_secs(200 * 86_400);
+    let progress = AchievementProgress {
+        value: 999_999,
+        target: 1_000_000,
+    };
+    let states = [
+        AchievementState::Unlocked(Some(unlocked_at)),
+        AchievementState::Unlocked(None),
+        AchievementState::Locked(Some(progress)),
+        AchievementState::Locked(None),
+    ];
+    (0..)
+        .zip(states)
+        .map(|(position, state)| Achievement {
+            source: "retroachievements".into(),
+            id: position.to_string(),
+            position,
+            title: GAME.into(),
+            description: "Finish the first level of the game in under five minutes without \
+                          being hit once, and without the help of anything found on the way"
+                .into(),
+            picture: None,
+            state,
+        })
+        .collect()
+}
+
+/// What a player has in a few games, one of them completed.
+fn achieved() -> Result<Overview> {
+    let games = (0..12_u32).map(|game| {
+        let count = AchievementCount {
+            unlocked: 1_000,
+            total: 1_000 + game,
+        };
+        Ok((console::game(usize::try_from(game)?)?.id, count))
+    });
+    let games = games.collect::<Result<Vec<_>>>()?;
+    let first = games[0].0;
+    Ok(Overview {
+        account: None,
+        all: AchievementCount {
+            unlocked: 123_456,
+            total: 234_567,
+        },
+        latest: listed().into_iter().take(2).map(|it| (first, it)).collect(),
+        games,
+    })
 }
 
 fn quick_access(check: &mut Check, scale: UiScale) -> Result<()> {
