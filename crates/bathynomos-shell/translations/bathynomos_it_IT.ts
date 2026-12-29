@@ -487,6 +487,22 @@
     </message>
 </context>
 <context>
+    <name>ChooseVersionDialog</name>
+    <message>
+        <source>Choose</source>
+        <translation>Scegli</translation>
+    </message>
+    <message>
+        <source>Which version do you want?</source>
+        <translation>Quale versione vuoi?</translation>
+    </message>
+    <message>
+        <source>Added: %1 · %2</source>
+        <extracomment>What tells a version of a game from another: %1 is the day it was added to its console, and %2 its size.</extracomment>
+        <translation>Aggiunta: %1 · %2</translation>
+    </message>
+</context>
+<context>
     <name>Companion</name>
     <message>
         <source>Installing: %1</source>
@@ -905,6 +921,94 @@
     <message>
         <source>When you go on from another save, the one you had is kept here.</source>
         <translation>Quando riparti da un altro salvataggio, quello che avevi resta qui.</translation>
+    </message>
+</context>
+<context>
+    <name>ElsewherePage</name>
+    <message>
+        <source>Back</source>
+        <translation>Indietro</translation>
+    </message>
+    <message>
+        <source>Never played</source>
+        <translation>Mai giocato</translation>
+    </message>
+</context>
+<context>
+    <name>ElsewhereView</name>
+    <message>
+        <source>Back</source>
+        <translation>Indietro</translation>
+    </message>
+    <message>
+        <source>Options</source>
+        <translation>Opzioni</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Apri</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <extracomment>A row of games that the player started on another console.</extracomment>
+        <translation>Continua</translation>
+    </message>
+    <message>
+        <source>Never played</source>
+        <translation>Mai giocato</translation>
+    </message>
+    <message>
+        <source>Recently added</source>
+        <translation>Aggiunti di recente</translation>
+    </message>
+    <message>
+        <source>Selection</source>
+        <extracomment>The first tab of &quot;All my games&quot;: a few games to start with.</extracomment>
+        <translation>Selezione</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <comment>games</comment>
+        <translation>Tutti</translation>
+    </message>
+    <message>
+        <source>Available now</source>
+        <extracomment>The games of the devices that are on now.</extracomment>
+        <translation>Disponibili</translation>
+    </message>
+    <message>
+        <source>See all</source>
+        <extracomment>The last tile of a row of games: opens all of them.</extracomment>
+        <translation>Tutti</translation>
+    </message>
+    <message>
+        <source>No console is on</source>
+        <extracomment>None of the consoles that share their games is.</extracomment>
+        <translation>Nessuna console accesa</translation>
+    </message>
+    <message>
+        <source>No other console yet</source>
+        <translation>Ancora nessun’altra console</translation>
+    </message>
+    <message>
+        <source>Nothing to download</source>
+        <translation>Niente da scaricare</translation>
+    </message>
+    <message>
+        <source>The games of your other consoles show here while they are on.</source>
+        <translation>I giochi delle altre tue console compaiono qui quando sono accese.</translation>
+    </message>
+    <message>
+        <source>Add another console of yours to download its games here.</source>
+        <translation>Aggiungi un’altra tua console per scaricarne qui i giochi.</translation>
+    </message>
+    <message>
+        <source>The games that your other devices have and this console doesn&apos;t show here.</source>
+        <translation>Qui compaiono i giochi degli altri tuoi dispositivi che questa console non ha.</translation>
+    </message>
+    <message>
+        <source>My devices</source>
+        <translation>I miei dispositivi</translation>
     </message>
 </context>
 <context>
@@ -2105,15 +2209,6 @@
         <source>All</source>
         <comment>games</comment>
         <translation>Tutti</translation>
-    </message>
-    <message>
-        <source>No games match these filters.</source>
-        <translation>Nessun gioco corrisponde a questi filtri.</translation>
-    </message>
-    <message>
-        <source>Page %1 of %2</source>
-        <extracomment>The library, in pages: %1 is the one that shows, and %2 how many there are.</extracomment>
-        <translation>Pagina %1 di %2</translation>
     </message>
 </context>
 <context>
@@ -3754,6 +3849,27 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Original platform · %1</source>
         <extracomment>%1 is the platform chosen, such as &quot;Game Boy&quot;, or &quot;All&quot;.</extracomment>
         <translation>Piattaforma originale · %1</translation>
+    </message>
+    <message>
+        <source>Recently added</source>
+        <extracomment>An order of games: the last added to a console first.</extracomment>
+        <translation>Aggiunti di recente</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <extracomment>Asks for a part of the names of the games to show.</extracomment>
+        <translation>Cerca</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <comment>devices</comment>
+        <extracomment>The games of every device.</extracomment>
+        <translation>Tutti</translation>
+    </message>
+    <message>
+        <source>Device · %1</source>
+        <extracomment>%1 is the name of the device whose games show, or &quot;All&quot;.</extracomment>
+        <translation>Dispositivo · %1</translation>
     </message>
 </context>
 <context>
@@ -5680,12 +5796,109 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Your devices couldn&apos;t be changed</source>
         <translation>Impossibile modificare i tuoi dispositivi</translation>
     </message>
+    <message>
+        <source>No games match these filters.</source>
+        <translation>Nessun gioco corrisponde a questi filtri.</translation>
+    </message>
+    <message>
+        <source>All my games</source>
+        <extracomment>The games of all the consoles of the player, that this one does not have.</extracomment>
+        <translation>Tutti i miei giochi</translation>
+    </message>
+    <message>
+        <source>Started on %1, less than an hour ago</source>
+        <extracomment>%1 is the name of the console where a game was played last.</extracomment>
+        <translation>Iniziato su %1, meno di un’ora fa</translation>
+    </message>
+    <message numerus="yes">
+        <source>Started on %1, %Ln hours ago</source>
+        <extracomment>%1 is the name of the console where a game was played last.</extracomment>
+        <translation>
+            <numerusform>Iniziato su %1, %Ln ora fa</numerusform>
+            <numerusform>Iniziato su %1, %Ln ore fa</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Started on %1, %Ln days ago</source>
+        <extracomment>%1 is the name of the console where a game was played last.</extracomment>
+        <translation>
+            <numerusform>Iniziato su %1, %Ln giorno fa</numerusform>
+            <numerusform>Iniziato su %1, %Ln giorni fa</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Started on %1, %2</source>
+        <extracomment>%1 is the name of the console where a game was played last, and %2 a day, such as &quot;18 July 2026&quot;.</extracomment>
+        <translation>Iniziato su %1, %2</translation>
+    </message>
+    <message>
+        <source>%1, which is off</source>
+        <comment>server</comment>
+        <extracomment>%1 is the name of a home server.</extracomment>
+        <translation>%1, spento</translation>
+    </message>
+    <message>
+        <source>%1, which is off</source>
+        <comment>console</comment>
+        <extracomment>%1 is the name of a console.</extracomment>
+        <translation>%1, spenta</translation>
+    </message>
+    <message>
+        <source>On %1</source>
+        <extracomment>Where a game is: %1 is the name of a console, or &quot;Bedroom, which is off&quot;.</extracomment>
+        <translation>Su %1</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>Dettagli</translation>
+    </message>
+    <message>
+        <source>Choose a version</source>
+        <extracomment>What a button does on a game that has several versions: shows them.</extracomment>
+        <translation>Scegli versione</translation>
+    </message>
+    <message>
+        <source>Ask for it</source>
+        <extracomment>What a button does on a game of a console that is off: the game comes once it is on.</extracomment>
+        <translation>Richiedi</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <extracomment>What a button does, on a game being downloaded: shows how far the download of the focused game is.</extracomment>
+        <translation>Vedi</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Scarica</translation>
+    </message>
+    <message>
+        <source>Waiting for %1</source>
+        <extracomment>%1 is the name of the console that has the game, which is off.</extracomment>
+        <translation>In attesa di %1</translation>
+    </message>
+    <message>
+        <source>No console has it any more</source>
+        <translation>Nessuna console lo ha più</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <extracomment>The title of the page where the player types a part of the name of a game.</extracomment>
+        <translation>Cerca</translation>
+    </message>
 </context>
 <context>
     <name>TextEntryScreen</name>
     <message>
         <source>Back</source>
         <translation>Indietro</translation>
+    </message>
+</context>
+<context>
+    <name>TileGrid</name>
+    <message>
+        <source>Page %1 of %2</source>
+        <extracomment>Games, in pages: %1 is the one that shows, and %2 how many there are.</extracomment>
+        <translation>Pagina %1 di %2</translation>
     </message>
 </context>
 <context>

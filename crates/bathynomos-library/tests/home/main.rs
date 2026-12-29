@@ -4,6 +4,8 @@
 mod console;
 mod devices;
 mod games;
+#[path = "../installer/mod.rs"]
+mod installer;
 #[path = "../image/iso.rs"]
 mod iso;
 mod players;
@@ -11,3 +13,5 @@ mod players;
 mod program;
 mod saves;
 mod stolen;
+
+use console::TestResult;

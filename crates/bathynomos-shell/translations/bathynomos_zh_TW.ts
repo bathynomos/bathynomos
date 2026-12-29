@@ -485,6 +485,22 @@
     </message>
 </context>
 <context>
+    <name>ChooseVersionDialog</name>
+    <message>
+        <source>Choose</source>
+        <translation>選擇</translation>
+    </message>
+    <message>
+        <source>Which version do you want?</source>
+        <translation>要選哪個版本？</translation>
+    </message>
+    <message>
+        <source>Added: %1 · %2</source>
+        <extracomment>What tells a version of a game from another: %1 is the day it was added to its console, and %2 its size.</extracomment>
+        <translation>新增日期：%1 · %2</translation>
+    </message>
+</context>
+<context>
     <name>Companion</name>
     <message>
         <source>Installing: %1</source>
@@ -903,6 +919,94 @@
     <message>
         <source>When you go on from another save, the one you had is kept here.</source>
         <translation>從其他存檔繼續時，原本的存檔會保留在這裡。</translation>
+    </message>
+</context>
+<context>
+    <name>ElsewherePage</name>
+    <message>
+        <source>Back</source>
+        <translation>返回</translation>
+    </message>
+    <message>
+        <source>Never played</source>
+        <translation>從未遊玩</translation>
+    </message>
+</context>
+<context>
+    <name>ElsewhereView</name>
+    <message>
+        <source>Back</source>
+        <translation>返回</translation>
+    </message>
+    <message>
+        <source>Options</source>
+        <translation>選項</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>開啟</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <extracomment>A row of games that the player started on another console.</extracomment>
+        <translation>繼續</translation>
+    </message>
+    <message>
+        <source>Never played</source>
+        <translation>從未遊玩</translation>
+    </message>
+    <message>
+        <source>Recently added</source>
+        <translation>最近加入</translation>
+    </message>
+    <message>
+        <source>Selection</source>
+        <extracomment>The first tab of &quot;All my games&quot;: a few games to start with.</extracomment>
+        <translation>精選</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <comment>games</comment>
+        <translation>全部</translation>
+    </message>
+    <message>
+        <source>Available now</source>
+        <extracomment>The games of the devices that are on now.</extracomment>
+        <translation>目前可用</translation>
+    </message>
+    <message>
+        <source>See all</source>
+        <extracomment>The last tile of a row of games: opens all of them.</extracomment>
+        <translation>查看全部</translation>
+    </message>
+    <message>
+        <source>No console is on</source>
+        <extracomment>None of the consoles that share their games is.</extracomment>
+        <translation>沒有開機的主機</translation>
+    </message>
+    <message>
+        <source>No other console yet</source>
+        <translation>還沒有其他主機</translation>
+    </message>
+    <message>
+        <source>Nothing to download</source>
+        <translation>沒有可下載的內容</translation>
+    </message>
+    <message>
+        <source>The games of your other consoles show here while they are on.</source>
+        <translation>其他主機開機時，其中的遊戲會顯示在這裡。</translation>
+    </message>
+    <message>
+        <source>Add another console of yours to download its games here.</source>
+        <translation>新增自己的另一台主機，即可在此下載其中的遊戲。</translation>
+    </message>
+    <message>
+        <source>The games that your other devices have and this console doesn&apos;t show here.</source>
+        <translation>其他裝置上有、此主機沒有的遊戲會顯示在這裡。</translation>
+    </message>
+    <message>
+        <source>My devices</source>
+        <translation>我的裝置</translation>
     </message>
 </context>
 <context>
@@ -2093,15 +2197,6 @@
         <source>All</source>
         <comment>games</comment>
         <translation>全部</translation>
-    </message>
-    <message>
-        <source>No games match these filters.</source>
-        <translation>沒有符合篩選條件的遊戲。</translation>
-    </message>
-    <message>
-        <source>Page %1 of %2</source>
-        <extracomment>The library, in pages: %1 is the one that shows, and %2 how many there are.</extracomment>
-        <translation>第 %1／%2 頁</translation>
     </message>
 </context>
 <context>
@@ -3736,6 +3831,27 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Original platform · %1</source>
         <extracomment>%1 is the platform chosen, such as &quot;Game Boy&quot;, or &quot;All&quot;.</extracomment>
         <translation>原始平台 · %1</translation>
+    </message>
+    <message>
+        <source>Recently added</source>
+        <extracomment>An order of games: the last added to a console first.</extracomment>
+        <translation>最近加入</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <extracomment>Asks for a part of the names of the games to show.</extracomment>
+        <translation>搜尋</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <comment>devices</comment>
+        <extracomment>The games of every device.</extracomment>
+        <translation>全部</translation>
+    </message>
+    <message>
+        <source>Device · %1</source>
+        <extracomment>%1 is the name of the device whose games show, or &quot;All&quot;.</extracomment>
+        <translation>裝置 · %1</translation>
     </message>
 </context>
 <context>
@@ -5642,12 +5758,107 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Your devices couldn&apos;t be changed</source>
         <translation>無法變更裝置</translation>
     </message>
+    <message>
+        <source>No games match these filters.</source>
+        <translation>沒有符合篩選條件的遊戲。</translation>
+    </message>
+    <message>
+        <source>All my games</source>
+        <extracomment>The games of all the consoles of the player, that this one does not have.</extracomment>
+        <translation>我的所有遊戲</translation>
+    </message>
+    <message>
+        <source>Started on %1, less than an hour ago</source>
+        <extracomment>%1 is the name of the console where a game was played last.</extracomment>
+        <translation>在「%1」上開始，不到 1 小時前</translation>
+    </message>
+    <message numerus="yes">
+        <source>Started on %1, %Ln hours ago</source>
+        <extracomment>%1 is the name of the console where a game was played last.</extracomment>
+        <translation>
+            <numerusform>在「%1」上開始，%Ln 小時前</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Started on %1, %Ln days ago</source>
+        <extracomment>%1 is the name of the console where a game was played last.</extracomment>
+        <translation>
+            <numerusform>在「%1」上開始，%Ln 天前</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Started on %1, %2</source>
+        <extracomment>%1 is the name of the console where a game was played last, and %2 a day, such as &quot;18 July 2026&quot;.</extracomment>
+        <translation>在「%1」上開始，%2</translation>
+    </message>
+    <message>
+        <source>%1, which is off</source>
+        <comment>server</comment>
+        <extracomment>%1 is the name of a home server.</extracomment>
+        <translation>%1（未開機）</translation>
+    </message>
+    <message>
+        <source>%1, which is off</source>
+        <comment>console</comment>
+        <extracomment>%1 is the name of a console.</extracomment>
+        <translation>%1（未開機）</translation>
+    </message>
+    <message>
+        <source>On %1</source>
+        <extracomment>Where a game is: %1 is the name of a console, or &quot;Bedroom, which is off&quot;.</extracomment>
+        <translation>位於%1</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>詳細資訊</translation>
+    </message>
+    <message>
+        <source>Choose a version</source>
+        <extracomment>What a button does on a game that has several versions: shows them.</extracomment>
+        <translation>選擇版本</translation>
+    </message>
+    <message>
+        <source>Ask for it</source>
+        <extracomment>What a button does on a game of a console that is off: the game comes once it is on.</extracomment>
+        <translation>要求下載</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <extracomment>What a button does, on a game being downloaded: shows how far the download of the focused game is.</extracomment>
+        <translation>查看</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>下載</translation>
+    </message>
+    <message>
+        <source>Waiting for %1</source>
+        <extracomment>%1 is the name of the console that has the game, which is off.</extracomment>
+        <translation>正在等待「%1」</translation>
+    </message>
+    <message>
+        <source>No console has it any more</source>
+        <translation>已沒有主機存有此遊戲</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <extracomment>The title of the page where the player types a part of the name of a game.</extracomment>
+        <translation>搜尋</translation>
+    </message>
 </context>
 <context>
     <name>TextEntryScreen</name>
     <message>
         <source>Back</source>
         <translation>返回</translation>
+    </message>
+</context>
+<context>
+    <name>TileGrid</name>
+    <message>
+        <source>Page %1 of %2</source>
+        <extracomment>Games, in pages: %1 is the one that shows, and %2 how many there are.</extracomment>
+        <translation>第 %1／%2 頁</translation>
     </message>
 </context>
 <context>

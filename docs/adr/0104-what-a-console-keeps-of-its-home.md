@@ -32,7 +32,8 @@ Status: accepted (2026-12-28). Applies [0046](0046-saves-and-profiles-across-con
 - **A game is told once its files were read**: the list has the digest of them all. That is worked out once for each game, apart from the interface.
 - **Only a game that the player asked for on this console is received**, from the home or from a friend. A stolen console can so fill no disk.
 - **It passes the checks of an import**: the paths, the sizes, the room, then the type of its files and its id, worked out again from them. A file that no import would have taken with the game refuses it.
-- **The id of a game from an installer is taken at its word**: it is the digest of an installer that is not sent.
+- **The id of a game from an installer is taken at its word**: it is the digest of an installer that is not sent. So is that of a game whose files a newer version took the place of: only that version is worked out again.
+- **What was added to a game goes with it** ([0055](0055-updates-and-add-ons-of-imported-games.md)), told beside its files rather than among them: the same files with other dates of import are one version. An update that says which game it is for is held against that game, as in an import. The version before stays on its console.
 - **What a recipe installs is not sent**, since the recipe gives it again.
 
 ## Alternatives rejected
@@ -43,7 +44,7 @@ Status: accepted (2026-12-28). Applies [0046](0046-saves-and-profiles-across-con
 
 ## Consequences
 - A lost `device.json` makes a new console, which is paired again. Saves and games stay.
-- A console tells nothing of a game that an installer wrote or that was updated ([0055](0055-updates-and-add-ons-of-imported-games.md)) before that record is built, and refuses one that has it.
+- A game updated on one console and imported whole at the newer version on another has two ids, and is two games on the page of them all.
 - A set whose discs have several files each, completed on one console and imported whole on another, is still two games.
 - A stolen console can tell a false time of play for another, which nobody can take back. No save depends on it.
 - What a stolen console sends can go on through the others, and then counts as theirs. The saves that they send can so be refused until it leaves the home. No save is lost.

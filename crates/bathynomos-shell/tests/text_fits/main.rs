@@ -223,6 +223,7 @@ fn fits_at(scale: UiScale) -> Result<()> {
     devices(&mut check, scale)?;
     my_devices(&mut check, scale)?;
     saves_of_consoles(&mut check, scale)?;
+    all_my_games(&mut check, scale)?;
     headphones(&mut check, scale)?;
     airplane_mode(&mut check, scale)?;
     system_update(&mut check, scale)?;
@@ -1633,6 +1634,156 @@ fn my_devices(check: &mut Check, scale: UiScale) -> Result<()> {
     console.presses(&[Action::Down, Action::Down, Action::Accept]);
     check.home(&mut console, "RemoveDeviceDialog", "my devices, removing");
     adding_a_device(check, &open)
+}
+
+/// "All my games", with games of a device that is on, of one that is off, on their way, and
+/// that do not run here.
+fn all_my_games(check: &mut Check, scale: UiScale) -> Result<()> {
+    let now = SystemTime::now();
+    let days = |days: u64| now - Duration::from_secs(days * 86_400);
+    let id = |n| home_devices::DeviceId([n; 32]);
+    let device = |n, kind, seen| home_devices::Device {
+        id: id(n),
+        kind,
+        name: DEVICE.into(),
+        seen,
+        depends_on: Vec::new(),
+    };
+    let home = home_devices::Home {
+        devices: vec![
+            device(1, home_devices::DeviceKind::Console, Seen::Now),
+            device(2, home_devices::DeviceKind::Console, Seen::At(days(3))),
+            device(3, home_devices::DeviceKind::Server, Seen::At(days(3))),
+        ],
+        ..home_devices::Home::default()
+    };
+    let version = |n, on: u8| home_devices::ElsewhereVersion {
+        id: home_devices::VersionId([n; 32]),
+        size: 987_600_000_000,
+        added: days(400),
+        devices: vec![id(on)],
+    };
+    let player = console::profile(0)?.id;
+    let game = |n: u8, on: u8, runs| -> Result<home_devices::ElsewhereGame> {
+        Ok(home_devices::ElsewhereGame {
+            id: format!("{:064x}", 0xe000 + u32::from(n)).parse()?,
+            title: GAME.into(),
+            system: Some(bathynomos_games::SystemId::Psp),
+            runs,
+            cover: None,
+            versions: vec![version(n, on)],
+            plays: Vec::new(),
+        })
+    };
+    let yes = home_devices::Runs::Yes;
+    let mut games = vec![
+        game(1, 1, yes)?,
+        game(2, 2, yes)?,
+        game(3, 3, yes)?,
+        game(4, 1, yes)?,
+        game(5, 1, home_devices::Runs::No)?,
+        game(6, 1, home_devices::Runs::WithNewerBathynomos)?,
+        game(7, 1, yes)?,
+    ];
+    for (played, hours) in [(0, 0), (1, 5), (2, 24 * 9), (3, 24 * 400)] {
+        games[played].plays.push(home_devices::ElsewherePlay {
+            player,
+            last: now - Duration::from_secs(hours * 3600),
+            time: Duration::from_secs(4_000_000),
+            console: DEVICE.into(),
+        });
+    }
+    games[6].versions.push(version(8, 2));
+    let transfer = |n: usize, state| home_devices::HomeTransfer {
+        game: games[n].id,
+        version: games[n].versions[0].id,
+        title: GAME.into(),
+        cover: None,
+        size: 987_600_000_000,
+        received: 1,
+        from: DEVICE.into(),
+        state,
+    };
+    let open = |home: &home_devices::Home, games: &[home_devices::ElsewhereGame]| {
+        let mut console = Console::new(1, scale)?;
+        console.input(Input::HomeDevices(home_devices::Report::Home(Box::new(
+            home.clone(),
+        ))));
+        let games = home_devices::Report::Elsewhere(games.into());
+        console.input(Input::HomeDevices(games));
+        console.presses(&[Action::Down, Action::Accept, Action::Down]);
+        Ok::<_, Box<dyn Error>>(console)
+    };
+    let mut console = open(&home, &games)?;
+    check.home(&mut console, "AddView", "all my games, on Add");
+    console.press(Action::Accept);
+    for place in 0..4 {
+        let scene = format!("all my games, continue, tile {place}");
+        check.home(&mut console, "ElsewhereView", &scene);
+        console.press(Action::Right);
+    }
+    check.home(&mut console, "LibraryTile", "all my games, see all");
+    console.press(Action::Down);
+    check.home(&mut console, "ElsewhereView", "all my games, never played");
+    console.press(Action::Option);
+    check.home(&mut console, "ElsewherePage", "all my games, one of them");
+    console.press(Action::Back);
+    console.press(Action::R1);
+    for place in 0..games.len() {
+        let scene = format!("all my games, grid, tile {place}");
+        check.home(&mut console, "ElsewhereView", &scene);
+        console.press(Action::Right);
+    }
+    console.press(Action::Action);
+    for row in 0..14 {
+        let scene = format!("all my games, sorting, row {row}");
+        check.home(&mut console, "SortingPanel", &scene);
+        console.press(Action::Down);
+    }
+    let mut console = open(&home, &games[6..])?;
+    console.presses(&[Action::Accept, Action::Accept]);
+    check.home(
+        &mut console,
+        "ChooseVersionDialog",
+        "all my games, versions",
+    );
+    let mut console = open(&home, &games[4..5])?;
+    console.presses(&[Action::Accept, Action::Accept]);
+    check.home(&mut console, "ElsewherePage", "all my games, cannot run");
+
+    let states = [
+        home_devices::HomeTransferState::WaitingForDevice,
+        home_devices::HomeTransferState::Failed(home_devices::HomeTransferFailure::Gone),
+    ];
+    for (row, state) in states.into_iter().enumerate() {
+        let mut console = open(&home, &games[..1])?;
+        let transfers = home_devices::Report::Transfers(vec![transfer(0, state)]);
+        console.input(Input::HomeDevices(transfers));
+        console.press(Action::Accept);
+        let scene = format!("all my games, on its way {row}");
+        check.home(&mut console, "ElsewhereView", &scene);
+        console.press(Action::Accept);
+        check.home(&mut console, "DownloadsView", &scene);
+        console.press(Action::Option);
+        check.home(&mut console, "TransferOptions", &scene);
+    }
+
+    let mut console = open(&home, &games[1..2])?;
+    console.presses(&[Action::Accept, Action::R1, Action::R1]);
+    check.home(&mut console, "StageTemplate", "all my games, none on");
+    for (scene, home) in [
+        ("nothing to download", home),
+        ("no other device", home_devices::Home::default()),
+    ] {
+        let mut console = open(&home, &[])?;
+        console.press(Action::Accept);
+        check.home(
+            &mut console,
+            "StageTemplate",
+            &format!("all my games, {scene}"),
+        );
+    }
+    Ok(())
 }
 
 /// The questions about a save that another console made.

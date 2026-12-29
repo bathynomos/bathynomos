@@ -12,8 +12,9 @@ use std::io;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
-use bathynomos_games::{GameId, SystemId};
+use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_peer::{
     ANSWER_LIMIT, GameKey, GameList, GameOffer, Item, ListedGame, PublicKey, Statement, Wanted,
 };
@@ -27,6 +28,7 @@ use super::digest_of;
 use super::incoming::open_below;
 use super::players::{read_json, to_json};
 use super::received::is_acceptable;
+use crate::additions::{self, Unchanged};
 use crate::library::{Error, Game, IN_LIBRARY, Library, Result, decoded, lock, unix_seconds};
 use crate::title;
 
@@ -42,9 +44,17 @@ const MAX_DESCRIPTION: usize = ANSWER_LIMIT - (1 << 20);
 /// The games that are asked for at once at most.
 const MAX_WANTED: usize = 1000;
 
-/// What the directory of a game has beside its files: its cover, what an import noted, and
-/// the way back to a version before (ADR 0055), which stays on the console that made it.
-const BESIDE: [&str; 5] = ["cover.png", "cover.jpg", "sha1", "store.json", "previous"];
+/// What the directory of a game has beside its files: its cover, what an import noted, what
+/// was added, which [`GameRecord`] tells, and the way back to a version before (ADR 0055),
+/// which stays on the console that made it.
+const BESIDE: [&str; 6] = [
+    "cover.png",
+    "cover.jpg",
+    "sha1",
+    "store.json",
+    additions::FILE,
+    additions::PREVIOUS_DIR,
+];
 
 /// What the files of a game cannot tell.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -58,6 +68,9 @@ pub(super) struct GameRecord {
     /// Whether an installer wrote them.
     #[serde(default)]
     pub is_setup: bool,
+    /// What they are, for a game that an installer wrote or that something changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<additions::State>,
 }
 
 /// The directories of the last games that were given, and the paths of their files: a game of
@@ -87,6 +100,18 @@ pub struct ElsewhereGame {
     pub can_run: CanRun,
     /// More than one where a disc or an update makes a difference: the player picks one.
     pub versions: Vec<ElsewhereVersion>,
+    /// What the profiles of this console did with it, on whichever console.
+    pub plays: Vec<ElsewherePlay>,
+}
+
+/// What a profile did with a game, on all the consoles of the home.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ElsewherePlay {
+    pub profile: ProfileId,
+    pub time: Duration,
+    pub last: SystemTime,
+    /// The console where it was played last.
+    pub console: PublicKey,
 }
 
 /// A game as some devices have it, with the same files on each.
@@ -100,6 +125,8 @@ pub struct ElsewhereVersion {
     pub devices: Vec<PublicKey>,
     /// Whether it was asked for here, and is not here yet.
     pub is_wanted: bool,
+    /// Its small cover, by its digest.
+    pub(super) cover: Option<Digest>,
 }
 
 /// What this console told of a game when its files were last read.
@@ -134,7 +161,13 @@ impl Library {
             let contents = match contents_of(&directory, &game) {
                 Ok(contents) => {
                     let is_short = to_json(&contents)?.len() <= MAX_DESCRIPTION;
-                    let record = self.record_of(&game)?.filter(|_| is_short);
+                    let record = match self.record_of(&game) {
+                        Ok(record) => record.filter(|_| is_short),
+                        Err(error) => {
+                            warn!(game = %game.id, %error, "cannot tell what a game is made of");
+                            continue;
+                        }
+                    };
                     Some(contents).filter(|contents| {
                         record.is_some_and(|record| is_acceptable(game.system, contents, &record))
                     })
@@ -319,8 +352,13 @@ impl Library {
         let Some(contents) = contents.filter(|contents| contents.digest() == key.version) else {
             return Ok(None);
         };
-        let Some(record) = self.record_of(&game)? else {
-            return Ok(None);
+        let record = match self.record_of(&game) {
+            Ok(Some(record)) => record,
+            Ok(None) => return Ok(None),
+            Err(error) => {
+                warn!(game = %game.id, %error, "cannot tell what a game is made of");
+                return Ok(None);
+            }
         };
         let record = match serde_json::to_value(record).map_err(io::Error::from)? {
             Value::Object(record) => record,
@@ -335,8 +373,8 @@ impl Library {
     }
 
     /// `None` when the files of `game` are away.
-    fn record_of(&self, game: &Game) -> Result<Option<GameRecord>> {
-        let Some(files) = &game.files else {
+    fn record_of(&self, game: &Game) -> Result<Option<GameRecord>, Unchanged> {
+        let (Some(files), Some(directory)) = (&game.files, self.directory_given(game)) else {
             return Ok(None);
         };
         let entry = files.content_dir.as_ref().and_then(|directory| {
@@ -348,6 +386,7 @@ impl Library {
             extension: extension.unwrap_or_default().to_owned(),
             entry,
             is_setup: game.installed,
+            state: additions::State::read(&directory)?,
         }))
     }
 
@@ -478,7 +517,9 @@ impl Library {
         let here: BTreeSet<GameId> = self.games()?.into_iter().map(|game| game.id).collect();
         let ids = self.other_ids()?;
         let wanted: BTreeSet<GameKey> = self.wanted_games()?.into_iter().collect();
+        let mut plays = self.plays_everywhere()?;
         let mut elsewhere: BTreeMap<GameId, ElsewhereGame> = BTreeMap::new();
+        let mut versions: BTreeMap<GameKey, ElsewhereVersion> = BTreeMap::new();
         for (device, list) in self.known_lists()? {
             for listed in list.games {
                 if here.contains(&ids.here(&listed.key.game)) {
@@ -492,7 +533,7 @@ impl Library {
                     },
                     _ => CanRun::NeedsNewerVersion,
                 };
-                let game = elsewhere
+                elsewhere
                     .entry(listed.key.game)
                     .or_insert_with(|| ElsewhereGame {
                         game: listed.key.game,
@@ -500,24 +541,28 @@ impl Library {
                         system,
                         can_run: runs,
                         versions: Vec::new(),
+                        plays: plays
+                            .remove(&ids.here(&listed.key.game))
+                            .unwrap_or_default(),
                     });
-                match game
-                    .versions
-                    .iter_mut()
-                    .find(|version| version.key == listed.key)
-                {
-                    Some(version) => {
-                        version.added = version.added.min(listed.added);
-                        version.devices.push(device);
-                    }
-                    None => game.versions.push(ElsewhereVersion {
-                        is_wanted: wanted.contains(&listed.key),
-                        key: listed.key,
-                        size: listed.size,
-                        added: listed.added,
-                        devices: vec![device],
-                    }),
-                }
+                let version =
+                    versions
+                        .entry(listed.key.clone())
+                        .or_insert_with(|| ElsewhereVersion {
+                            is_wanted: wanted.contains(&listed.key),
+                            key: listed.key,
+                            size: listed.size,
+                            added: listed.added,
+                            devices: Vec::new(),
+                            cover: listed.cover,
+                        });
+                version.added = version.added.min(listed.added);
+                version.devices.push(device);
+            }
+        }
+        for version in versions.into_values() {
+            if let Some(game) = elsewhere.get_mut(&version.key.game) {
+                game.versions.push(version);
             }
         }
         Ok(elsewhere.into_values().collect())
@@ -534,11 +579,37 @@ impl Library {
         if wanted.len() >= MAX_WANTED {
             return Ok(false);
         }
+        let lists = self.known_lists()?;
+        let mut listed = lists.iter().flat_map(|(_, list)| &list.games);
+        let title = listed
+            .find(|listed| listed.key == *game)
+            .map_or("", |listed| &listed.title);
         self.db().execute(
-            "INSERT INTO wanted_games (game, version) VALUES (?1, ?2) ON CONFLICT DO NOTHING",
-            [game.game.to_string(), game.version.to_string()],
+            "INSERT INTO wanted_games (game, version, title) VALUES (?1, ?2, ?3)
+             ON CONFLICT DO NOTHING",
+            [&game.game.to_string(), &game.version.to_string(), title],
         )?;
         Ok(true)
+    }
+
+    /// The title that a game had when it was asked for: its console may be out of the home, or
+    /// list it no more.
+    pub fn wanted_title(&self, game: &GameKey) -> Result<Option<String>> {
+        let title = self
+            .db()
+            .query_row(
+                "SELECT title FROM wanted_games WHERE game = ?1 AND version = ?2",
+                [game.game.to_string(), game.version.to_string()],
+                |row| decoded(row.get(0)),
+            )
+            .optional()?;
+        Ok(title.flatten())
+    }
+
+    /// The game that another console knows as `game`, if it is here, where a set of discs may
+    /// have another id.
+    pub fn game_known_as(&self, game: &GameId) -> Result<Option<Game>> {
+        self.game(&self.other_ids()?.here(game))
     }
 
     /// No longer asks for a game. What was received of it is deleted.

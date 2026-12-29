@@ -19,7 +19,7 @@ const PROTOCOLS: [&str; 4] = [
 ];
 
 /// The `BathynomOS.Shell` QML module.
-const QML_FILES: [&str; 154] = [
+const QML_FILES: [&str; 162] = [
     "qml/BathynomOS/Shell/ShellWindow.qml",
     "qml/BathynomOS/Shell/WindowContent.qml",
     "qml/BathynomOS/Shell/HomeScreen.qml",
@@ -79,6 +79,14 @@ const QML_FILES: [&str; 154] = [
     "qml/BathynomOS/Shell/ChooseSaveDialog.qml",
     "qml/BathynomOS/Shell/WentFurtherDialog.qml",
     "qml/BathynomOS/Shell/ReturnToSaveDialog.qml",
+    "qml/BathynomOS/Shell/TileGrid.qml",
+    "qml/BathynomOS/Shell/TileMark.qml",
+    "qml/BathynomOS/Shell/TileStrip.qml",
+    "qml/BathynomOS/Shell/SortingHint.qml",
+    "qml/BathynomOS/Shell/ElsewhereView.qml",
+    "qml/BathynomOS/Shell/ElsewhereTile.qml",
+    "qml/BathynomOS/Shell/ElsewherePage.qml",
+    "qml/BathynomOS/Shell/ChooseVersionDialog.qml",
     "qml/BathynomOS/Shell/ImportView.qml",
     "qml/BathynomOS/Shell/ImportChoice.qml",
     "qml/BathynomOS/Shell/ImportHelp.qml",
