@@ -450,6 +450,41 @@ fn turning_achievements_off_calls_off_a_sign_in() -> TestResult {
 }
 
 #[test]
+fn a_sign_in_that_ends_leaves_what_another_profile_types() -> TestResult {
+    let mut console = Console::with_profiles(1, 2)?;
+    let (first, second) = (profile(0).id, profile(1).id);
+    for profile in [first, second] {
+        let shown = true;
+        let turned_on = ProfileReport::AchievementsShown { profile, shown };
+        console.input(Input::Profile(turned_on));
+    }
+    console.open_profile_page();
+    console.overview_is(Overview::default());
+    console.focus_row(ProfileRow::SignIn);
+    console.press(Action::Accept);
+    console.type_text("ada");
+    console.type_text("secret");
+
+    console.press(Action::Back);
+    console.press(Action::Right);
+    console.press(Action::Action);
+    console.learns(Report::Overview(second, Box::default()));
+    console.focus_row(ProfileRow::SignIn);
+    console.press(Action::Accept);
+    console.type_text("bo");
+    console.learns(Report::SignedIn(first, Ok(())));
+    let account = Account::Password {
+        user: "bo".into(),
+        password: "other".into(),
+    };
+    assert_eq!(
+        console.type_text("other"),
+        [COMMAND(Command::SignIn(second, account))]
+    );
+    Ok(())
+}
+
+#[test]
 fn the_page_of_a_game_has_its_achievements_under_its_line() -> TestResult {
     let mut console = with_achievements(2)?;
     let (player, game) = (profile(0).id, console.id(0)?);

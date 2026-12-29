@@ -563,7 +563,9 @@ impl Shell {
             Report::SignedIn(profile, signed_in) => {
                 let is_awaited = self.achievements.signing_in.take_if(|it| *it == profile);
                 match signed_in {
-                    Ok(()) => self.achievements.user = None,
+                    Ok(()) => {
+                        self.achievements.user.take_if(|(of, _)| *of == profile);
+                    }
                     Err(why)
                         if is_awaited.is_some() && self.profile_shows_achievements(profile) =>
                     {
