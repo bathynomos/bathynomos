@@ -21,8 +21,8 @@ Shared rules:
 
 | Game state | Main action | Round buttons |
 |---|---|---|
-| Suspended (paused) | Resume `play` | Close `x` · Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Updates `plus` |
-| Not running | Play `play` | Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Updates `plus` · Move `hard-drive` · Remove `trash` |
+| Suspended (paused) | Resume `play` | Close `x` · Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Updates `plus` · Send `paper-plane-tilt` |
+| Not running | Play `play` | Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Updates `plus` · Send `paper-plane-tilt` · Move `hard-drive` · Remove `trash` |
 
 - **Resume** and **Play** do what A does on the tile ([experience.md](experience.md#journeys)). With two profiles or more, Play first asks ["Who's playing?"](experience.md#whos-playing), and B there returns to the page with Play focused; Resume never asks. While another game is suspended, Play then opens the switch dialog.
 - **Close** opens the close dialog of [experience.md](experience.md#close-a-game) over the page; Cancel returns to the page.
@@ -30,6 +30,7 @@ Shared rules:
 - **Buttons** opens [Buttons of a game](#buttons-of-a-game); B there returns to the page with the button focused. It is hidden for a game whose engine places no buttons.
 - **Earlier saves** opens [the page of that name](#earlier-saves); B there returns to the page with the button focused. It is hidden until the current profile has some of the game.
 - **Updates** opens [Updates and add-ons of a game](#updates-and-add-ons-of-a-game); B there returns to the page with the button focused. It is hidden when nothing was added to the game and it has no previous version.
+- **Send** [sends the game to another console](#send-a-game). It shows once the console was added to a home with another console, or has that of a friend, on or off. It is hidden for what a recipe installed, which the recipe gives again there, and while the drive of the game is not connected. Milestone: Local sync.
 - **Move**, one for each other connected place that keeps games ([Games drives](#games-drives)), whose name the hint gives ("Move to SanDisk", "Move to this console"), closes the page and adds the move to the list of [transfers](#a-game-that-moves). It is hidden while the game is open or changing, while its drive is not connected and while the list has a transfer of the game. Milestone: Developer mode and polish.
 - **Remove** is always last and opens [Remove a game](#remove-a-game) over the page. It is hidden while the game is suspended or closing, since a running game is closed first, and while the [drive](#games-drives) of the game is not connected.
 
@@ -63,6 +64,34 @@ T5 Panel from the left, opened with Y in the library (screen action "Sort and fi
 - **No result**: the grid area shows "No games match these filters." in body type, left-aligned at the grid's first column. Nothing is focusable: the hint bar shows B only, and Y, drawn in the library header, reopens sort and filter.
 
 Hints: B Back, A Choose. Back: B closes the panel. HOME closes it and goes home; held, quick access over the panel.
+
+## Send a game
+
+Milestone: Local sync ([ADR 0104](../adr/0104-what-a-console-keeps-of-its-home.md)). A copy of the game, with what was added to it, goes to a console of the home or of a friend. The saves stay: those of the players of the home are shared apart.
+
+"Send", on the [page of the game](#game-page), sends to the only other console at once. With several, it opens a T6 Dialog over the page: the art of the game, "Send to which console?" and the title of the game, then one row per console, those of the home first, with its name and "On now", "Last seen: <day>, <time>" or "Not seen yet". Focus is on the first that is on. A sends the game and closes the dialog. The dialog closes too when one of the consoles leaves the home. Hints: B Cancel, A Choose.
+
+A console is sent a game only while it is on: otherwise the notice says "Turn on <console> to send it this game", and the dialog stays.
+
+What comes of it is told in notices, 6 s, with the icon `paper-plane-tilt`:
+
+| The other console | Notice |
+|---|---|
+| Is not asked yet: the files of the game, which was just added, are read first | "Getting the game ready for <console>" |
+| Asks its player | "Accept the game on <console>" |
+| Its player takes the game | "The game is being sent to <console>" |
+| Its player does not | "<console> declined the game" |
+| Has the game | "<console> already has this game" |
+| [Cannot run it](#games-beyond-the-console) | "<console> can't run this game" |
+| Does not answer, or failed | "The game couldn't be sent to <console>" |
+
+A game that its player asked for already, from [All my games](#all-my-games), is taken from a console of the home without another question. The few games with files that cannot leave, such as a name that other systems refuse, stay: "This game can't be sent to another console".
+
+### A game that another console sends
+
+Nothing is received before the player says so. Home asks, in a T6 dialog: the cover, "<console> is sending you a game", the title, "It will take up <size> on this console.", "Decline" (focused, and what B does) and "Accept". Accepted, the game joins [Downloads](#downloads).
+
+Anywhere else, a notice says "<console> is sending you a game", 6 s, and Home asks once it shows. Several games are asked about one after the other, one at most from each console: the last that it sent. The question closes when that console goes off, leaves or sends another game, or when the game comes another way, and is not kept when this console turns off. A console asks five times in ten minutes at most, until the player takes one of its games.
 
 ## Updates and add-ons of a game
 
@@ -161,10 +190,45 @@ Entry point: Home > Add (system row). Title "Add", body "Choose where your games
 |---|---|---|---|
 | Downloads, icon `download-simple` `caret-right` | Always | The share that is done of all that comes ("42 %"); nothing when nothing does | [Downloads](#downloads) |
 | USB drive, icon `usb` `caret-right` | Always | "<n> new games" once the drives are read, those that cannot be read aside, "<n> to install" when they hold no new game but [recipes](#recipes-on-a-drive) of programs that the console lacks, "<n> catalogues to add" when they hold neither, otherwise "No new games"; nothing without a readable drive, nor while a copy runs | [Import](#import), in the state the drives lead to |
+| All my games, icon `devices` `caret-right` | Once the console keeps a list of [the devices of its home](#my-devices) | "<n> games" | [All my games](#all-my-games) |
 | BathynomOS apps, icon `squares-four` `caret-right` | While the list of [BathynomOS's own apps](../adr/0052-bathynomos-own-apps.md) holds one | None | [BathynomOS apps](#bathynomos-apps) |
 | Catalogues, icon `books` `caret-right` | Always | None | [Catalogues](#catalogues) |
 
 In a control group narrower than `buttonStackWidth` the rows have no icon. Hints: B Back, A Choose. When the row BathynomOS apps goes while the page shows, the focus on it moves to USB drive.
+
+## All my games
+
+Milestone: Local sync ([ADR 0070](../adr/0070-one-home-of-paired-devices.md)). The games that the other devices of the home have and this console does not, whether those devices are on or not: the console keeps the list, with the covers. Title "All my games", with "<n> games" at the right.
+
+Three tabs, on L1 and R1:
+
+| Tab | Shows |
+|---|---|
+| Selection | T10 Browse: the rows "Continue" (what the player started on another console, the last one first), "Never played" and "Recently added" (the last added to a console first), of twelve games at most. The last tile of a row, "See all", opens the tab All with the order and the filter of the row |
+| All | T2 Grid: every game, by name |
+| Available now | The same grid, with the games of the devices that are on |
+
+- **The order, the filters and the search** are those of the library, in its panel ([Sort and filter](#sort-and-filter)), over both grids: Y opens it, on its first row, "Search", which asks for a part of a name in the text entry. "Recently added" is one more order, and "Device" one more filter, with one row per device that has a game. The order is by name at first: nothing was played here. They last until the page closes.
+- **The facts of the focused game** are on the line under its name in Selection, and after its name on the line of the hints in a grid: in Selection "Started on <console>, <n> days ago", its play time, then where it is when that is off; elsewhere "On <console>", or "On <console>, which is off"; then its size. The first reason below that applies takes their place.
+
+| The game | Its tile | Facts | A |
+|---|---|---|---|
+| Is on a device that is on | Nothing | As above | Download: it joins [Downloads](#downloads), and the page stays |
+| Is only on devices that are off | `power`, as a mark at the top right | "On <console>, which is off" | Ask for it: the same, and it comes once one of them is on |
+| Is on its way | `download-simple`, at the top left, and a bar with what was received | Its state | Show: opens Downloads on it |
+| Cannot run here ([ADR 0048](../adr/0048-what-a-machine-can-run.md)) | `warning-circle`, at the top left | "Can't run on this console" or "Needs a system update" | Details, which opens its page: it cannot be asked for |
+
+- **Versions.** The same game with other discs or updates is one tile, whose A is "Choose a version". It opens a T6 Dialog, "Which version do you want?", with the cover, and one choice per version: the console that has it, or "<console>, which is off", then "Added: <day> · <size>". A asks for the focused one.
+- **The page of a game** ([T11](templates.md#t11-item)), on ≡, has its cover, its name, its state when it comes or the reason when it cannot run here, when and where it was last played, where it is, its original platform and its size. Its one button does what A does on the tile. A game that cannot run here has none.
+- **Nothing to show** is a T4 Stage in place of the content:
+
+| State | Icon | Title | Body | Button |
+|---|---|---|---|---|
+| No other device | `devices` | "No other console yet" | "Add another console of yours to download its games here." | My devices, which opens [the page](#my-devices) |
+| No game that is not here | `game-controller` | "Nothing to download" | "The games that your other devices have and this console doesn't show here." | None |
+| None is on, on Available now | `power` | "No console is on" | "The games of your other consoles show here while they are on." | None |
+
+A game that arrives leaves the page and joins the library, and the notice "<title> was added" tells it.
 
 ## BathynomOS apps
 
@@ -261,17 +325,17 @@ The list follows what happens. The focus stays on its entry when it changes grou
 
 ### A download
 
-What comes over a network, from a recipe, or a game that [needs its questions answered](#a-game-that-asks-questions). Its states, and what its options hold beside Remove:
+What comes over a network, from a recipe or from [another device](#all-my-games), or a game that [needs its questions answered](#a-game-that-asks-questions). Its states, and what its options hold beside Remove:
 
 | State | Text | Options |
 |---|---|---|
 | For its turn | "Waiting" | Do this one first, when another over the same carrier comes before it; not for a new version of a program that is open, which waits for its end |
-| For its origin | "Waiting for the network"; for a drive, "Needs its USB drive" in `warning` | — |
-| Copying | "Downloading", or "Copying" from a drive | Pause (for a network it can go on from) |
+| For its origin | "Waiting for the network"; for a console that is off, "Waiting for <console>"; for a drive, "Needs its USB drive" in `warning` | — |
+| Copying | "Downloading", or "Copying" from a drive | Pause (for a server it can go on from) |
 | Paused | "Paused" | Resume |
 | Installing | "Installing" | — |
 | Needs the player | "Needs other files", "Needs its USB drive", or "Needs the games drive" for [one that keeps games](../adr/0057-games-on-a-second-drive.md) | Continue |
-| Failed | "Damaged file", "Not enough space", "Needs a system update", "The drive can't be read", "Couldn't be downloaded", "A newer version is needed", "No longer offered" or "Couldn't be prepared" | Try again, after Free up space when it lacked room |
+| Failed | "Damaged file", "Not enough space", "Needs a system update", "The drive can't be read", "Couldn't be downloaded", "A newer version is needed", "No longer offered", "No console has it any more" or "Couldn't be prepared" | Try again, after Free up space when it lacked room |
 
 - **A way out.** In the right column, what needs the player or failed shows its reason beside a `warning` icon, then a sentence that says what to do: "Remove a game you no longer play: it goes on by itself.", "Connect the drive again: it goes on by itself.", and so on, with "Free space", that of the place where it goes, under the sizes when it lacked room.
 - **Options.** ≡ opens a T5 Panel from the left, under the cover, the title, the origin and the size, and closes it: Free up space `hard-drive`, Resume and Continue `play`, Try again `arrow-clockwise`, Pause `pause`, Do this one first `arrow-fat-line-up`, then, with several downloads, Pause all `pause` and Resume all `play`, and Remove `trash`. Focus is on the first one. An action closes the panel; an entry that no longer applies leaves it, by stable focus. The panel closes when its download ends.
@@ -281,7 +345,7 @@ What comes over a network, from a recipe, or a game that [needs its questions an
 - **Network.** A download waits while the console has no network, and goes on from where it was once it has one. When its server does not answer, it asks again after 10 s, 1, 5 and 15 min, and fails if nothing came in between. One that starts, or goes on, with a drive that has the same recipe file and all that it downloads takes them from the drive, without a network; it downloads them if the drive goes or gives a damaged one.
 - **Remove** takes the download off the list at once while nothing was received. Otherwise it asks first, in a T6 dialog: "Stop adding <title>?", "What was already copied is deleted.", buttons Cancel (focused), Remove.
 - **Room.** What does not fit, with what the others and a running import have still to write, is refused where it is asked, with the text of [Import](#import)'s Choose.
-- **Notices**, Info with the `download-simple` icon, 6 s, none while the page is on screen: "<title> was added". The two that need the player are Warnings: "<title> needs you to continue" and "<title> couldn't be added". A start, a pause or a wait for the network gives none.
+- **Notices**, Info with the `download-simple` icon, 6 s, none while the page is on screen: "<title> was added". The two that need the player are Warnings: "<title> needs you to continue" and "<title> couldn't be added", except for a game that no console has any more: one may list it again, and the page tells it. A start, a pause or a wait for the network gives none.
 - **Power.** Only a copy from a drive and [a game that moves](#a-game-that-moves) are a [write in progress](navigation.md#system-events). A download is interrupted by a sleep, a restart or a power off, and goes on afterwards.
 
 ### A game that moves

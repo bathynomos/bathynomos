@@ -17,7 +17,7 @@ use bathynomos_games::{
     ConsoleButtons, DeclaredConsole, Engine, Engines, GameId, ManifestError, PlayerEngine,
     PlayerEngineError, SystemId,
 };
-use bathynomos_library::{Game, GameTypes, Place, Play};
+use bathynomos_library::{Game, GameTypes, Place, Play, game_types};
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
@@ -201,7 +201,7 @@ impl Systems {
         installed.sort_by_cached_key(|engine| (folded(engine.name()), engine.id.clone()));
         Self {
             buttons: buttons.collect(),
-            types: GameTypes::of(engines),
+            types: game_types(engines),
             installed,
             shared: shared.collect(),
             declared: declared.collect(),
@@ -232,13 +232,17 @@ pub struct Library {
 
 /// Titles that start with no letter come first; the accents of the others count
 /// for nothing.
+pub fn order_of(title: &str, id: GameId) -> (bool, String, GameId) {
+    let title = folded(title);
+    (title.starts_with(char::is_alphabetic), title, id)
+}
+
 fn title_order(game: &Game) -> (bool, String, GameId) {
-    let title = folded(&game.title);
-    (title.starts_with(char::is_alphabetic), title, game.id)
+    order_of(&game.title, game.id)
 }
 
 /// `text` without case or accents, as titles are sorted.
-fn folded(text: &str) -> String {
+pub fn folded(text: &str) -> String {
     text.nfd()
         .filter(|&character| !is_combining_mark(character))
         .collect::<String>()

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use bathynomos_games::{ENGINES_DIR, Engines};
-use bathynomos_library::{DISC_READER, GameTypes, ImportEnd, Interrupt, Library, Place};
+use bathynomos_library::{DISC_READER, ImportEnd, Interrupt, Library, Place, game_types};
 use clap::Parser;
 
 #[derive(Parser)]
@@ -34,7 +34,7 @@ fn main() -> Result<()> {
     let contents = library
         .scan(
             std::slice::from_ref(&args.games),
-            &GameTypes::of(&engines),
+            &game_types(&engines),
             &interrupt,
             |_| {},
         )?

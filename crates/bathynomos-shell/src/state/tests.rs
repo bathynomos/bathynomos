@@ -60,8 +60,10 @@ use crate::storage::{self, DriveReport};
 use crate::updates::{self, Failure, Update};
 
 mod earlier_saves;
+mod elsewhere;
 mod home_saves;
 pub(super) mod my_devices;
+mod sending;
 
 const UNIT: &str = "bathynomos-game-1.service";
 const OTHER_UNIT: &str = "bathynomos-game-2.service";
@@ -115,6 +117,7 @@ fn panel(game: usize) -> Options {
         has_earlier_saves: false,
         moves_to: Vec::new(),
         has_additions: false,
+        sendable: false,
     };
     Options::new(game, &conditions)
 }
@@ -130,6 +133,7 @@ fn markable(game: usize) -> Options {
         has_earlier_saves: false,
         moves_to: Vec::new(),
         has_additions: false,
+        sendable: false,
     };
     Options::new(game, &conditions)
 }
@@ -7361,7 +7365,10 @@ fn a_program_refused_for_its_files_takes_the_place_of_its_first_transfer() -> Im
     console.press(Action::Up);
     assert_eq!(console.shell.add_focus(), Some(AddRow::Transfers));
     console.press(Action::Accept);
-    assert_eq!(console.shell.main_action(id), Some(TransferAction::GoOn));
+    assert_eq!(
+        console.shell.main_action(Listed::Transfer(id)),
+        Some(TransferAction::GoOn)
+    );
     let look = look_in(&console.press(Action::Accept), GamesPlace::Console);
     assert_eq!(console.step(), Some(ImportStep::Recipe));
     assert_eq!(console.shell.recipe_said(), Some("Not this copy"));

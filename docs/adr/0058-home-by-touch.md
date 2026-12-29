@@ -51,7 +51,7 @@ Everywhere else, in a game, an app without the key, Settings, the first boot and
 
 ## Consequences
 - `bathynomos-shell-v1` gains two events, the touch screen of the primary output and the posture of the machine, and one request, which turns the built-in keyboards off. Its `keyboard` event tells which ones are built in.
-- The recipe format gains `touch`, and its number grows, as with any new key (0041). An app of the catalogue that sets it is tried by finger alone, its way out included.
+- The recipe format gains `touch`. Its number stays 1, since no version of BathynomOS has been released (0041). An app of the catalogue that sets it is tried by finger alone, its way out included.
 - A power or volume key among the keys of the folded keyboard still acts under the player's fingers, since nothing tells it from a button on the side.
 - libinput may change its quirks at any version, and one it cannot read turns off all of them. The build of each image checks that the version it ships still reads ours.
 - The picture does not turn when the machine is held upright.

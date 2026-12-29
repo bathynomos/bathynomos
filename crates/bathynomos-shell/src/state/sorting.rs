@@ -3,7 +3,8 @@
 
 use bathynomos_games::SystemId;
 
-use super::{Act, Direction, Effect, HomeView, Shell, step_in};
+use super::{Act, Direction, Effect, ElsewhereSort, HomeView, Shell, step_in};
+use crate::home_devices::DeviceId;
 use crate::library::Library;
 use crate::settings::LibrarySort;
 
@@ -33,9 +34,15 @@ impl Filter {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SortingRow {
     Sort(LibrarySort),
+    /// An order of "All my games".
+    SortElsewhere(ElsewhereSort),
+    /// Asks for a part of the titles, there.
+    Search,
     NeverPlayed,
     /// None for every platform. They show with games of two of them.
     Platform(Option<SystemId>),
+    /// None for every device. They show there, with games on two of them.
+    Device(Option<DeviceId>),
     /// Shows while a value is not its default.
     Reset,
 }
@@ -48,10 +55,13 @@ impl SortingRow {
 impl Shell {
     /// The focused row of the panel; none while it is closed.
     pub fn sorting(&self) -> Option<SortingRow> {
-        self.home.sorting
+        self.home.sorting.or_else(|| self.elsewhere_sorting())
     }
 
     pub fn sorting_rows(&self) -> Vec<SortingRow> {
+        if self.elsewhere_is_shown() {
+            return self.elsewhere_sorting_rows();
+        }
         let platforms = self.platforms();
         let every = (!platforms.is_empty()).then_some(None);
         let changed = self.preferences.library_sort != LibrarySort::default() || self.is_filtered();
@@ -137,6 +147,8 @@ impl Shell {
             self.home.sorting = Some(SortingRow::FIRST);
         } else if !self.system_layer_open() && self.screen == super::Screen::HOME {
             self.home.sorting = None;
+        } else if self.add_is_in_front() && self.elsewhere_is_shown() {
+            self.toggle_elsewhere_sorting();
         }
     }
 
@@ -176,6 +188,8 @@ impl Shell {
                 self.home.filter.never_played = !self.home.filter.never_played;
             }
             SortingRow::Platform(platform) => self.home.filter.platform = platform,
+            // "All my games" has them.
+            SortingRow::SortElsewhere(_) | SortingRow::Search | SortingRow::Device(_) => {}
             SortingRow::Reset => {
                 self.preferences.library_sort = LibrarySort::default();
                 self.home.filter = Filter::default();

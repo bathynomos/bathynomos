@@ -14,15 +14,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use async_io::Timer;
 use async_lock::OnceCell;
+use bathynomos_id::DISC_LIMIT;
 use futures_util::future::{self, Either};
 use futures_util::stream::{self, BoxStream, SelectAll};
 use futures_util::{FutureExt, Stream, StreamExt};
 use zbus::proxy::CacheProperties;
 use zbus::{Connection, OwnedObjectPath, Variant};
 
-use crate::control::{
-    AchievementProgress, DISC_LIMIT, DiscDrive, Game1Proxy, SaveError, Speed, Unlocked,
-};
+use crate::control::{AchievementProgress, DiscDrive, Game1Proxy, SaveError, Speed, Unlocked};
 use crate::manifest::{Control, Placeholders};
 use crate::security_context::{ProgramKind, SecurityContext, SecurityContextError};
 use crate::systemd::{ManagerProxy, ServiceProxy, UnitProxy};

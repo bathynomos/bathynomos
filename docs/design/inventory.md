@@ -40,6 +40,7 @@ Every moment the user can see or hear, from power on to power off, with the temp
 | Page of a game | T11 Item | [content.md](content.md#game-page) | One game; Library and import |
 | Sort and filter | T5 Panel | [content.md](content.md#sort-and-filter) | Library and import |
 | Updates and add-ons of a game: the list, going back, deleting the previous version | T4 Stage, T6 Dialog | [content.md](content.md#updates-and-add-ons-of-a-game) | Developer mode and polish |
+| Sending a game to another console, and taking one | T6 Dialog | [content.md](content.md#send-a-game) | Local sync |
 | Which game an update is for | T4 Stage | [content.md](content.md#which-game-it-is-for) | Developer mode and polish |
 | Buttons of a game, choice of a button | T9 Controller, T6 Dialog | [content.md](content.md#buttons-of-a-game) | Library and import |
 | Favourites | T11 Item action | [content.md](content.md#game-page) | Library and import |
@@ -49,6 +50,7 @@ Every moment the user can see or hear, from power on to power off, with the temp
 | Add: the origins of games and apps; BathynomOS's own apps | T4 Stage | [content.md](content.md#add) | Developer mode and polish |
 | Downloads: what comes, what waits, what came | T3 List, T5 Panel | [content.md](content.md#downloads) | Developer mode and polish |
 | My devices: the consoles of a home, adding and removing one, matching its players | T3 List, T4 Stage, T6 Dialog | [content.md](content.md#my-devices) | Local sync |
+| All my games: a selection, all of them, those available now, the page of one, choosing a version | T10 Browse, T2 Grid, T4 Stage, T5 Panel, T6 Dialog, T11 Item | [content.md](content.md#all-my-games) | Local sync |
 | Catalogues: the list, one of them, adding and removing one | T4 Stage, text entry, T6 Dialog | [content.md](content.md#catalogues) | Developer mode and polish |
 | Import from USB: detect, choose, copy, done, rejected files | T4 Stage, notice | [content.md](content.md#import) | Library and import |
 | Remove a game | T6 Dialog | [content.md](content.md#remove-a-game) | Library and import |
