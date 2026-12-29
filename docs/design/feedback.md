@@ -46,7 +46,7 @@ A notice is shown during play when it concerns the play itself; housekeeping is 
 
 | Shown during play (silent) | Deferred to the next time home or quick access appears | Dropped during play |
 |---|---|---|
-| Level indicator, battery low and almost empty, controller connected, disconnected and low battery, audio output changed, display changed, USB drive connected, save failed | Storage almost full, storage full, an update online of the system or of games and apps (until home appears, [lifecycle.md](lifecycle.md#update)) | Charging, battery charged |
+| Level indicator, battery low and almost empty, controller connected, disconnected and low battery, audio output changed, display changed, USB drive connected, save failed, achievement unlocked | Storage almost full, storage full, an update online of the system or of games and apps (until home appears, [lifecycle.md](lifecycle.md#update)) | Charging, battery charged |
 
 A deferred notice is dropped if its condition no longer holds when it would show. Deferred notices show once, in event order, after the quick access slide or the home transition ends.
 
@@ -292,6 +292,21 @@ Source: udisks2, as above, for the partitions of the type that BathynomOS gives 
 | Drive not forgotten | Notice, danger | "The drive couldn't be forgotten" | 6 s |
 | A drive for games that cannot be read | Notice, warning | "The games on the drive can't be read" | 6 s |
 | Sleep or power off while a drive is prepared | Notice, info | "Wait until the drive is ready" | 3 s |
+
+## Achievements
+
+Source: the open game reports an unlock, and the shell records it before it shows it. Nothing here shows for a profile whose [achievements](content.md#profile-page) are off.
+
+| Event | Layer | String | Duration | Home | Game |
+|---|---|---|---|---|---|
+| Achievement unlocked | Notice, info, the achievement's picture at `iconSize`, `trophy` without one | "Achievement unlocked · <its title>" | 3 s | yes | yes |
+| Sign-in refused | Notice, danger, `warning-circle` icon | "Wrong name or password" | 6 s | yes | yes |
+| Sign-in to an account whose address was never confirmed | Notice, danger, `warning-circle` icon | "Confirm the address of the account on RetroAchievements first" | 6 s | yes | yes |
+| Sign-in without an answer | Notice, danger, `warning-circle` icon | "RetroAchievements doesn't answer" | 6 s | yes | yes |
+| Sign-in that the service no longer takes from this version | Notice, danger, `warning-circle` icon | "Update BathynomOS to sign in to RetroAchievements" | 6 s | yes | yes |
+| Account that could not be kept | Notice, danger, `warning-circle` icon | "The account couldn't be added" | 6 s | yes | yes |
+
+Several unlocks at once each have their notice. What the console could not fetch or send is never announced: it tries again.
 
 ## Storage
 

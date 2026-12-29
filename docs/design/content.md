@@ -15,7 +15,7 @@ Shared rules:
 
 [T11 Item](templates.md#t11-item) with a large cover, opened with ≡ on a game tile in the recent row or the library grid; not on the Library tile. A on the tile still plays the game. Milestone: One game (Resume, Play, Close game); Library and import (the rest).
 
-**Facts**, two lines in label type, `textSecondary`: how long and when the current profile played ("Played 31 h 05 min · Last played: 28 November", or "Never played"), then the platform and the size of the game on the console, its [previous version](#updates-and-add-ons-of-a-game) included ("Super Nintendo · 2.1 MB"), and for a Windows or a Nintendo 3DS game its version when it is known ("PC · 1.2 GB · Version 1.4"). For a program that a recipe installed, the size comes first, then who offers it in place of the platform ("734 MB · BathynomOS"): "BathynomOS", "USB drive" or the name of the [catalogue](#catalogues), its address until its server has answered or once it was removed. This page and the filter of the library are the only places of the interface where the name of a platform appears ([experience.md](experience.md#principles)). A third line shows only when the game has something to say: "Runs slower than it should on this console", for a game that the console did not keep up with the last times it was played ([ADR 0048](../adr/0048-what-a-machine-can-run.md)). Where the cover is [not large](templates.md#large-cover), each fact has its line, with the day the game was added last.
+**Facts**, two lines in label type, `textSecondary`: how long and when the current profile played ("Played 31 h 05 min · Last played: 28 November", or "Never played"), then the platform and the size of the game on the console, its [previous version](#updates-and-add-ons-of-a-game) included ("Super Nintendo · 2.1 MB"), and for a Windows or a Nintendo 3DS game its version when it is known ("PC · 1.2 GB · Version 1.4"). For a program that a recipe installed, the size comes first, then who offers it in place of the platform ("734 MB · BathynomOS"): "BathynomOS", "USB drive" or the name of the [catalogue](#catalogues), its address until its server has answered or once it was removed. This page and the filter of the library are the only places of the interface where the name of a platform appears ([experience.md](experience.md#principles)). A third line shows only when the game has something to say: "Runs slower than it should on this console", for a game that the console did not keep up with the last times it was played ([ADR 0048](../adr/0048-what-a-machine-can-run.md)). Where the cover is [not large](templates.md#large-cover), each fact has its line, with the day the game was added last; a game that shows its [achievements](#achievements-of-a-game) there keeps the first lines, down to how long it was played.
 
 **Actions**, in this order, with the icons of the [icon table](design-system.md#icons):
 
@@ -36,13 +36,15 @@ Shared rules:
 
 The page of an app has the same place and the same actions, with Open for Play.
 
+**Achievements** `trophy`, a [Row](design-system.md#components) under the line of actions, how many the player unlocked as its value ("12 of 40"), `caret-right`: opens the [achievements of the game](#achievements-of-a-game). It is [hidden](navigation.md#within-a-screen) while the current profile's [achievements](#profile-page) are off, and for a game that has none the console knows of. Milestone: Achievements.
+
 ### Games beyond the console
 
 A console can lack what every game of a system needs, such as a feature of its graphics chip ([ADR 0048](../adr/0048-what-a-machine-can-run.md)). Such a game stays on the console and in every list, with its saves, for a drive or another console may have brought it. Its page says "Can't run on this console" on the line of what it has to say, and has no Play. A on its tile shows the notice "This console can't run this game" ([feedback.md](feedback.md)). Nothing names the feature, and nothing is said while the console does not know.
 
 ### Focus and hints
 
-Focus starts on the first action every time (Resume or Play where one shows). Left and right move along the line, up and down meet an edge. Resume clears the stack to Home ([Clearing](navigation.md#navigation-stack)); Play closes the page, and the game [leaves from its cover](experience.md#start-a-game). Hints: B Back, and A with the verb of the main action, "Choose" on a round button. B closes the page and returns focus to the tile; ≡ closes it too, as the button that opened it. HOME closes it and goes to home's recent row; held, quick access over the page ([navigation.md](navigation.md#ways-back-and-exceptions)).
+Focus starts on the first action every time (Resume or Play where one shows). Left and right move along the line; down goes to Achievements and up comes back to the action left. Otherwise up and down meet an edge. Resume clears the stack to Home ([Clearing](navigation.md#navigation-stack)); Play closes the page, and the game [leaves from its cover](experience.md#start-a-game). Hints: B Back, and A with the verb of the main action, "Choose" on a round button and on Achievements. B closes the page and returns focus to the tile; ≡ closes it too, as the button that opened it. HOME closes it and goes to home's recent row; held, quick access over the page ([navigation.md](navigation.md#ways-back-and-exceptions)).
 
 ## Sort and filter
 
@@ -126,6 +128,10 @@ T3 List without tabs, status bar title "Profile", in two columns: on the left, t
 
 - **Name** `pencil-simple`, the name as its value, `caret-right`: opens [text entry](keyboard.md#text-entry) with the title "Name", the name shown as its starting text, one character at least and 16 at most. The text becomes the name; B, or the name as it was, changes nothing. A name the player wrote is never translated; a [default one](#pictures) follows the interface language. Two profiles may share a name.
 - **Picture** `user`, `caret-right`: opens the [pictures](#pictures).
+- **Show achievements** `eye`, a toggle, off at first ([ADR 0090](../adr/0090-achievements.md)). While it is off, nothing in the interface speaks of achievements to this profile, no account is offered and nothing is asked over the network. Milestone: Achievements, as the next three rows, which are [hidden](navigation.md#within-a-screen) while it is off.
+- **All achievements** `trophy`, how many the profile unlocked as its value, `caret-right`: opens [Achievements](#achievements). B there returns to this row.
+- **Sign in** `globe`, "RetroAchievements" as its value, `caret-right`: opens [text entry](keyboard.md#text-entry) for the name, "RetroAchievements username", then for the password, hidden, "RetroAchievements password". Under the row, while it has the focus: "The achievements of your games come from RetroAchievements, which learns this console's internet address, its version, and which games are in its library." While the service answers, the row shows the [Spinner](design-system.md#components) and does nothing. The password is never kept. What went wrong is a [notice](feedback.md#achievements), and the name typed stays for the next try. When the service no longer takes the account, the row says "Sign in again", with the name of the account, and under it "RetroAchievements asks you to sign in again. What you unlock until then is kept, and sent afterwards."
+- **Sign out** `x`, the name of the account as its value, once there is one: forgets the account on this console. What was unlocked stays with the profile, and shows again once the same account is back.
 - **Delete profile** `trash`: opens [Delete a profile](#delete-a-profile). [Hidden](navigation.md#within-a-screen) for the last profile, and for the current one while a game is starting, open or [closing](navigation.md#end-of-a-game).
 
 Hints: B Back, A Choose. Back: B returns to Profiles with the profile focused.
@@ -146,6 +152,28 @@ Hints: B Back, A Choose.
 ### Delete a profile
 
 T6 Dialog over the profile's page: its avatar, "Delete <name>?", "Its saves and play history will be deleted. This can't be undone.", buttons Cancel (focused) and Delete, since nothing brings them back, unlike [Remove game](#remove-a-game). Delete closes the dialog and the page: Profiles shows, with focus on the next profile, otherwise the previous one, never on "Add a profile". When the profile was the current one, the oldest one left becomes the current one and takes the mark ([ADR 0029](../adr/0029-player-profiles.md)). Games stay on the console. No notice on success. B or Cancel returns to the page with "Delete profile" focused.
+
+## Achievements
+
+T3 List without tabs, status bar title "Achievements", with the number of games beside it. What a profile unlocked in all its games together, whatever the source: the page never tells one source from another. Opened by the [button of Home](experience.md#home), for the current profile, or from a [profile's page](#profile-page). Milestone: Achievements.
+
+- **Rows**, on the left, in two columns of equal width: first "All games", with `trophy`, how many games are completed ("3 games completed") and the number of achievements unlocked; then each game that has achievements, the last played first, with its cover, its platform and "12 of 40". Each has a [ProgressBar](design-system.md#components) under its texts, and a completed game `trophy` before its count. Focus starts on "All games".
+- **Beside them**, more about the focused row: the avatar or the cover, the number unlocked or the title, the share in heading type over a large bar, then the last four unlocks, each with its picture, its title, its game on "All games", and its day. An unlock whose day nobody knows has none.
+- **A on a game**, with the hint "Choose", opens its [achievements](#achievements-of-a-game). A does nothing on "All games", without a hint.
+- **With nothing to list**, T4 Stage: `trophy`, "No achievements". For a profile with an account: "None of your games has achievements yet." For one without: "The achievements of all your games show here." and the button "Add an account", which opens the profile's page on Sign in.
+
+On a [small screen](templates.md#small-screens), the rows alone, as wide as the page.
+
+Back: B returns to the button of Home, or to the row of the profile's page.
+
+### Achievements of a game
+
+T3 List without tabs, in the place of the page that opened it: the [page of the game](#game-page), for the current profile, or [Achievements](#achievements). Status bar title "Achievements", with the title of the game and "4 of 8" beside it.
+
+- **A row** for each achievement, in the order of its source: its picture, dimmed while it is locked, its title, what it asks for, on one line that may be cut, and on the right the day it was unlocked, or how far the player is ("7 of 12") when it is counted.
+- **Beside them**, about the focused one: its picture, its title, all of what it asks for, and "Unlocked: 18 July 2026" or its count. On a small screen, only what it asks for, under the list.
+
+An achievement does nothing, so the only hint is B Back. The titles and the texts are those of the source, in its language.
 
 ## Buttons of a game
 

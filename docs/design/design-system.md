@@ -288,11 +288,11 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Options of a download: Pause, Resume and Continue, Try again, Do this one first, Free up space, Remove | `pause`, `play`, `arrow-clockwise`, `arrow-fat-line-up`, `hard-drive`, `trash` |
 | "Sort and filter" on a small screen, where it has no words | `arrows-down-up` |
 | The page of a game: Close, Favourite, Buttons, Earlier saves, Updates, Send, Move, Remove | `x`, `star`, `game-controller`, `clock-counter-clockwise`, `plus`, `paper-plane-tilt`, `hard-drive`, `trash` |
-| Achievements | `trophy` |
+| Achievements: the button of Home, the row of a game, that of a profile, all the games, a completed game | `trophy` |
 | Avatar of a profile without a known picture | `user` |
 | Add a profile, a catalogue; "My list", among an item's actions | `plus` |
 | Remove a catalogue | `trash` |
-| A profile's page: Name, Picture, Delete profile | `pencil-simple`, `user`, `trash` |
+| A profile's page: Name, Picture, Show achievements, Sign in, Sign out, Delete profile | `pencil-simple`, `user`, `eye`, `globe`, `x`, `trash` |
 | Settings > Language and region | `globe` |
 | Battery in five steps, charging | `battery-empty`, `battery-low`, `battery-medium`, `battery-high`, `battery-full`; `battery-charging` |
 | Volume, muted; Settings > Sound | `speaker-high`, `speaker-x` |
