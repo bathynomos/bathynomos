@@ -91,6 +91,7 @@ The service and the consoles are updated apart. The protocol settles on the olde
 - Each save that arrives reads through the rows of all the files, to apply the limit of the earlier ones: 0.4 s with 200,000 files on a computer.
 - A copy of the data made while the service runs may miss what is being written: the documentation says to stop it first.
 - The first pairing needs a terminal on the machine. Everything else is done on a console with a controller.
+- The scenario `home-service` pairs the service with a console on the image, which adds a second one. From then on they are never on together, and the player goes on, on the second, from the save of the first.
 
 ## To check
 - That the sandbox of the reader of discs starts inside that of the systemd unit.

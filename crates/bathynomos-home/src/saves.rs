@@ -460,8 +460,12 @@ impl Arrival {
         }
         let (outcome, dropped) = self.store.keep(self)?;
         self.store.delete(&dropped);
-        if let Outcome::Refused(refusal) = &outcome {
-            error!(game = %self.game, %refusal, "a save is refused");
+        match &outcome {
+            Outcome::Kept => info!(game = %self.game, "a save came"),
+            Outcome::Refused(refusal) => {
+                error!(game = %self.game, %refusal, "a save is refused");
+            }
+            Outcome::AlreadyHere | Outcome::Older | Outcome::Incomplete => {}
         }
         Ok(outcome)
     }
