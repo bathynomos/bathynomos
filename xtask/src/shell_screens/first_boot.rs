@@ -6,8 +6,8 @@ use std::fs;
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use hearth_test_inputplumber::FakeInputPlumber;
-use hearth_test_udisks::{FakeDrive, FakeUdisks};
+use bathynomos_test_inputplumber::FakeInputPlumber;
+use bathynomos_test_udisks::{FakeDrive, FakeUdisks};
 
 use super::{
     Captures, Console, ENGLISH, STILL, Session, fixture, press, qml_warnings, read_log, wait_until,
@@ -72,7 +72,7 @@ pub fn capture_all(
 
     logged("ready")?;
     capture("1-language")?;
-    presses(&["ui_down", "ui_accept"])?;
+    presses(&["ui_down", "ui_down", "ui_accept"])?;
     completed("language")?;
     logged("language=\"fr_FR\"")?;
 

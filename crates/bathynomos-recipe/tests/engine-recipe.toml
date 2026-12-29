@@ -1,0 +1,17 @@
+format = 1
+id = "example-runner"
+revision = 2
+type = "engine"
+title = "Example Runner"
+version = "3.1"
+licence = "GPL-2.0-or-later"
+sources = "https://example.org/runner"
+build = "official"
+
+[[download]]
+url = "https://example.org/runner/3.1/runner-3.1.tar.xz"
+size = 30000000
+sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+kind = "tar"
+unpacked = 90000000
+root = "runner-3.1"

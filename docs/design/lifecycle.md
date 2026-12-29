@@ -22,14 +22,14 @@ Rules that hold for every moment below:
 | Element | Value |
 |---|---|
 | Background | `bgBase`, full output, every output |
-| Wordmark | The [Wordmark](design-system.md#components), its H `bootLogoSize` high, centred horizontally and vertically on each output, after panel orientation is applied |
-| Movement | The flame catches in the arch of the H, alone and larger in the middle, and rises; its light shows the H, which takes its place in the name, then the letters. It lasts 2.2 s, after which the flame burns gently until the first screen. With reduced motion, the whole logo shows at once, still |
+| Wordmark | The [Wordmark](design-system.md#components), its capitals `bootLogoSize` high, centred horizontally and vertically on each output, after panel orientation is applied |
+| Movement | A woodlouse walks in from the left, shuts its eye and rolls into a ball, which rolls along the name, uncovers it and stops as its O; its eye opens. It lasts 2.1 s, after which nothing is drawn until the first screen but a blink every `blinkInterval`. With reduced motion, the whole logo shows at once, still |
 | Anything else | Nothing: no version, no tagline, no spinner, no progress, no text |
 | Minimum time | None. A shell whose first screen is ready when its first frame is due shows that screen instead, and neither the wordmark nor its movement is ever held |
 | Exit | The shell cross-fades the first screen over it in `durationSlow`, on each output separately |
-| Sound | `boot` (677 ms) starts with the first frame of the first screen, whichever screen it is (home, first boot, installer), only on the first screen after power on; never after a shell restart or a wake. It follows the system volume and the interface sounds setting |
+| Sound | `boot` (1300 ms) starts when the first screen shows, whichever screen it is (home, first boot, installer), or once the sound output is known, within 2 s; after that, or if another sound comes first, it is dropped. Only the first start of the shell in a session has it: not its restarts, nor a wake. A session that starts again after a failure has it again. It follows the system volume and the interface sounds setting |
 
-Targets, all unverified: under 15 s from the power button to the first screen on a supported device (the firmware's share is outside Hearth's control); the compositor's first frame within 3 s of the kernel's start, and the boot scene committed within 500 ms of the shell's start, on a Steam Deck ([ADR 0014](../adr/0014-no-splash-before-the-compositor.md), [ADR 0015](../adr/0015-text-is-a-client-surface.md)).
+Targets, all unverified: under 15 s from the power button to the first screen on a supported device (the firmware's share is outside BathynomOS's control); the compositor's first frame within 3 s of the kernel's start, and the boot scene committed within 500 ms of the shell's start, on a Steam Deck ([ADR 0014](../adr/0014-no-splash-before-the-compositor.md), [ADR 0015](../adr/0015-text-is-a-client-surface.md)).
 
 **No display.** A console without a panel may start before its television. The shell waits for a display, however long, and shows the first screen on the first one that connects. A version on trial ([Confirming a boot](#boot)) does not wait: without a display it can prove nothing, and restarts after 120 s. A television left off for three attempts brings the previous version back, as if the new one had not started.
 
@@ -50,7 +50,7 @@ The record is then cleared. The notice appears on whatever screen is first (home
 
 ## First boot
 
-**Trigger.** The first screen after an installation or a factory reset: the shell finds no completed first-boot record under `/var/lib/hearth/`.
+**Trigger.** The first screen after an installation or a factory reset: the shell finds no completed first-boot record under `/var/lib/bathynomos/`.
 
 **Template.** T4 Stage on the primary output, one step per screen, [StepDots](design-system.md#components) at the bottom left, one per step. Secondary outputs show the boot scene (wordmark only) until home.
 
@@ -63,13 +63,13 @@ The record is then cleared. The notice appears on whatever screen is first (home
 | 3 | "Date and time" | "Set the clock of the console. You can change it later in Settings." | Rows: "Time zone" `caret-right`, "Date", "Time", "Time format" (24-hour, 12-hour), then a "Next" button | A on Next |
 | 4 | "Interface size" | "You can change it later in Settings." | Rows "Standard", "Large", "Larger", the current one with a `check` icon and focused | A on a size: applied at once, next step |
 | 5 | "Your profile" | "Choose a picture and a name. You can change them later from home." | The [avatar](design-system.md#components) of the first profile, `avatarTile` wide, `space4` above the rows "Name", with the name as its value, and "Picture", both `caret-right`, then a "Next" button (focused) | A on Next |
-| 6 | "Your games" | "Copy your games onto a USB drive, then plug it into the console. Hearth offers to import them." | Buttons "How to prepare the drive" and "Go to home" (focused). While drives holding new games are connected, "Import <n> games" (n is the sum of the new games over the connected drives) shows before "Go to home" and is focused instead, unless the player has moved the focus | A on Go to home: home, with the step-6 record written. A on Import <n> games: the same, then Import opens over home ([content.md](content.md#import)) |
+| 6 | "Your games" | "Copy your games onto a USB drive, then plug it into the console. BathynomOS offers to import them." | Buttons "How to prepare the drive" and "Go to home" (focused). While drives holding new games are connected, "Import <n> games" (n is the sum of the new games over the connected drives) shows before "Go to home" and is focused instead, unless the player has moved the focus | A on Go to home: home, with the step-6 record written. A on Import <n> games: the same, then Import opens over home ([content.md](content.md#import)) |
 
 Details:
 
 - **Step 2, checking.** A from any controller marks that controller's row "Responds" and moves focus to it; A again from the controller whose row is focused and responds goes to the next step. The hint follows the focused row: "Check" until it shows "Responds", then "Next".
 - **Step 2, no controller.** If no gamepad and no keyboard is connected, the [no-controller state](feedback.md#no-controller) shows over the step, with its text. While it shows, a wireless controller in pairing mode is paired without a question, and its first press closes the state ([feedback.md](feedback.md#pairing-without-a-controller); unverified). A keyboard's Enter counts as the confirm button. When a controller or a keyboard connects, the state closes and the step shows its rows.
-- **Step 3, time zone.** "Time zone" shows "<city> (UTC±hh:mm)", or "UTC" alone. A on it opens the list of regions over Date and time, then A on a region the region's cities, each focused on the current value or, on a console still on UTC, on the region and the city of the language's country, UTC staying the value until A on a city: the same two pages as in [Settings](content.md#language-and-region), shown without the Settings navigation column, with the same letter jump in the cities. A on a city applies it and closes both lists, Date and time showing with the Time zone row focused. B from the cities returns to the regions with the region focused; B from the regions returns to Date and time with the Time zone row focused, without change.
+- **Step 3, time zone.** "Time zone" shows "<city> (UTC±hh:mm)", or "UTC" alone. A on it opens the list of regions over Date and time, then A on a region the region's cities, each focused on the current value or, on a console still on UTC, on the region and the city of the language's country, UTC staying the value until A on a city: the same two pages as in [Settings](content.md#language-and-region), shown without the tabs of Settings, with the same letter jump in the cities. A on a city applies it and closes both lists, Date and time showing with the Time zone row focused. B from the cities returns to the regions with the region focused; B from the regions returns to Date and time with the Time zone row focused, without change.
 - **Step 3, date and time.** The initial value is the hardware clock, read as UTC. A on "Date" or "Time" enters editing: the field being edited (day, month, year; hours, minutes) is drawn with a `focusFill` fill and `textOnFocus` text within the focused row, the colons with `space2` on each side, up and down change it with navigation repeat, left and right move between fields. A keeps the new value, B restores the value from before editing, as a hold of HOME, which opens quick access, and the dimming of the screen do; each leaves editing ([hints](navigation.md#button-grammar)). The value is written through timedated (`SetTime`, `SetTimezone`) when A leaves editing; the time in quick access follows at once. "Time format" cycles with left and right; its default follows the language. This step is the date and time editor; Settings opens the same editor. While [the network sets the clock](content.md#language-and-region), "Date" and "Time" are greyed here too, and the body says so.
 - **Steps 1 and 4 are list steps** and behave alike: focus starts on the current value, A applies the choice and goes to the next step, and coming back with B restores the current value. A step left by a row or a button focuses that element when returned to: Date and time focuses Next when B comes back from step 4, and the Time zone row when the time zone lists close.
 - **Step 4.** The size applies at once to every output. It sets the same value as [Settings > Display > Interface size](content.md#display), which owns it.
@@ -84,19 +84,19 @@ Details:
 
 **Idle.** Dimming and screen off apply ([Idle](#idle)); sleep does not.
 
-**Sound.** `boot` with the first frame of the first step ([Boot](#boot)); then the interface sounds (move, accept, back, boundary).
+**Sound.** `boot` when the first step shows ([Boot](#boot)); then the interface sounds (move, accept, back, boundary).
 
 **What experience.md keeps.** The row "First boot" of the Screens table, pointing to this section, and the "First boot | HOME" row of the states table. Its journey and its power key section are one-sentence summaries linking here.
 
 ## Sleep and wake
 
-**Availability.** Sleep exists only in the shell phase, where logind's `CanSuspend` answers `yes` (or `inhibited`, its answer while a write holds the inhibitor), and never while a write is in progress ([System events](navigation.md#system-events)). Elsewhere every Sleep entry is hidden, the power key's short press opens the [power menu](#power-menu) (during a write it shows a notice), and idle stops at screen off. Sleep on any given device is unverified until tested on it.
+**Availability.** Sleep exists only in the shell phase, and as the last test of the self-test drive ([ADR 0061](../adr/0061-a-drive-that-tests-a-machine.md)), where logind's `CanSuspend` answers `yes` (or `inhibited`, its answer while a write holds the inhibitor), and never while a write is in progress ([System events](navigation.md#system-events)). Elsewhere every Sleep entry is hidden, the power key's short press opens the [power menu](#power-menu) (during a write it shows a notice), and idle stops at screen off. Sleep on any given device is unverified until tested on it.
 
 **Triggers.**
 
 | Trigger | Source |
 |---|---|
-| Power key, short press | `hearth_shell_v1.system_key` power, released within 3 s; the shell calls logind `Suspend` ([system event](navigation.md#system-events)) |
+| Power key, short press | `bathynomos_shell_v1.system_key` power, released within 3 s; the shell calls logind `Suspend` ([system event](navigation.md#system-events)) |
 | Sleep in quick access or the power menu, or in the critical battery dialog, or the end of that dialog's countdown | the shell calls logind `Suspend`; the menu or dialog stays until sleep starts |
 | Idle timer | the shell calls logind `Suspend` ([Idle](#idle)) |
 | Power menu left alone for 10 s | the shell calls logind `Suspend` ([Power menu](#power-menu)) |
@@ -105,24 +105,37 @@ Details:
 **Going to sleep**, on `PrepareForSleep(true)`:
 
 1. The layers close as [Closing layers](navigation.md#navigation-stack) states, whatever asked for sleep. If a game is in the foreground, under quick access or not: `Pause()`, then `FreezeUnit` (2 s at most). If a game is launching: stop it, as a cancelled launch.
-2. Notices are withdrawn. The H of the logo fades in over the picture of the primary output, on `bgBase`, and its flame falls to its embers, in half a second.
+2. Notices are withdrawn. The ball of the logo fades in over the picture of the primary output, on `bgBase`, and its eye shuts, in half a second.
 3. Every output fades to black in `durationSlow` and turns off (compositor), and the shell releases its delay inhibitor: the system suspends. logind's `InhibitDelayMaxSec` (5 s) bounds the whole sequence.
 
 **Waking**, on `PrepareForSleep(false)`:
 
-1. Every output turns on and fades from black in `durationSlow`. On the primary one, the flame of the H rises for half a second, then fades out in `durationSlow` over what step 1 of going to sleep left, with the stack as it was ([Closing layers](navigation.md#navigation-stack)). As the flame leaves, a game in the foreground thaws and resumes as soon as a controller or a keyboard is connected, or [where touch is enough](feedback.md#no-controller), at once: the player is back where they were. A game suspended behind another screen stays suspended.
-2. Every action is swallowed while the flame covers the picture, and without it the first one received in the first 500 ms after waking, so the press that woke the console does not also act and nothing acts unseen. Over a game the shell receives HOME, `quick` and the keys of the console only: another press goes to the game, if the hardware delivers the one that woke the console at all (unverified).
+1. Every output turns on and fades from black in `durationSlow`. On the primary one, the eye of the ball opens within half a second, then the ball fades out in `durationSlow` over what step 1 of going to sleep left, with the stack as it was ([Closing layers](navigation.md#navigation-stack)). As the ball leaves, a game in the foreground thaws and resumes as soon as a controller or a keyboard is connected, or [where touch is enough](feedback.md#no-controller), at once: the player is back where they were. A game suspended behind another screen stays suspended.
+2. Every action is swallowed while the ball covers the picture, and without it the first one received in the first 500 ms after waking, so the press that woke the console does not also act and nothing acts unseen. Over a game the shell receives HOME, `quick` and the keys of the console only: another press goes to the game, if the hardware delivers the one that woke the console at all (unverified).
 3. Time, battery and controllers refresh; controllers that reconnect raise their usual notices ([feedback.md](feedback.md#controllers)).
 
-**The flame.** It is worth the half second that it takes, twice: the project owner chose it. It never holds a sleep that nobody sees, with the screen dimmed or off or the lid closed over the only picture, and shows only its embers then; it rises at every wake. With reduced motion there is none, nor over the boot scene: the outputs fade at once, and the game resumes at once.
+**The eye.** It is worth the half second that it takes, twice: the project owner chose it. It never holds a sleep that nobody sees, with the screen dimmed or off or the lid closed over the only picture, and shows only shut then; it opens at every wake. With reduced motion there is none, nor over the boot scene: the outputs fade at once, and the game resumes at once.
 
-**Failure.** If logind refuses, the node that asked stays as it is; if the kernel fails to suspend, which its count of failures tells (`/sys/power/suspend_stats`), the outputs fade back in. Either way the notice "The console couldn't go to sleep" shows (Failure class: tone `danger`, 6 s, `error` sound). While a write is in progress ([System events](navigation.md#system-events)), the power key shows "Wait until <operation> finishes" ("Wait until the update finishes", "Wait until the installation finishes" and "Wait until the import finishes"; Info class, 6 s) and does nothing else, but for a hold over [an app used by touch](#power-menu).
+**Failure.** If logind refuses, the node that asked stays as it is; if the kernel fails to suspend, which its count of failures tells (`/sys/power/suspend_stats`), the outputs fade back in. Either way the notice "The console couldn't go to sleep" shows (Failure class: tone `danger`, 6 s, `error` sound). While a write is in progress ([System events](navigation.md#system-events)), the power key shows "Wait until <operation> finishes" ("Wait until the update finishes", "Wait until the installation finishes", "Wait until the import finishes", "Wait until the move finishes" and "Wait until the engine is added or removed"; Info class, 6 s) and does nothing else, but for a hold over [an app used by touch](#power-menu).
 
 **Wake sources.** HOME on a paired controller wakes the console where the hardware allows it; this is the target for every supported controller, so that a console in a dock needs no reach for the power key. Whether it works depends on the device and its connection (Bluetooth wake from the adapter, USB remote wake from a wired controller), and is unverified on every device until tested on it. The power key always wakes the console and is the fallback; on laptops, opening the lid wakes it too. The HOME press that wakes is the first action after waking and is swallowed (step 2 of Waking), so it neither goes home nor, held longer, opens quick access.
 
 **Sound.** `accept` when Sleep is chosen in a menu; nothing for the power key, nothing on wake.
 
 **Two screens.** Both outputs fade out and off together and come back together. A television on HDMI may report a disconnect and reconnect on wake; that is handled by [hotplug](multi-screen.md#hotplug): the disconnect applies at once, and an output that returns during sleep or within 5 s of waking has its remembered mode restored with no notice ([feedback.md](feedback.md#displays)).
+
+### Battery during sleep
+
+A sleeping console runs no program, so its battery could empty unseen ([ADR 0103](../adr/0103-a-sleeping-console-looks-at-its-battery.md)). The console wakes by itself to look at it, and powers off before it is empty.
+
+1. **The alarm.** On `PrepareForSleep(true)`, before the shell lets the system sleep, it reads the battery and sets an alarm on the machine's clock: 3 minutes for each percent left, so 5 hours for a full battery and 9 minutes at 3 %. A console that loses 10 % an hour asleep, far more than it should, still has half of its charge at each look. When the battery cannot be read, the alarm comes after 30 minutes; without a battery there is none. With the charger connected there is one all the same, since it can be unplugged during the sleep.
+2. **The look.** When the alarm woke the console, the outputs stay off, no sound plays, the game stays paused and nothing opens. The shell takes its delay inhibitor again, gives UPower one second to read the battery anew, sets the alarm again and asks logind for sleep.
+3. **Empty.** At UPower's action level (2 %), the same as awake, the shell does not ask for sleep: UPower powers off through logind after its own delay of 20 s. The game's save was written when the sleep began, and the game stops as in any [power off](#power-off-and-restart), but the outputs stay off for as long as the shell runs. If the charger comes first, the console sleeps again.
+4. **A player who comes.** A press, a key of the console or the lid that opens during a look ends it and wakes the console as usual. In the moment between the shell's request and the sleep, it is too late: the console lights and sleeps all the same. A sleep that logind refuses wakes it too, with its notice.
+
+The console never powers off because of time alone: with charge left, a sleep lasts as long as the player likes.
+
+State: in the VM scenario `empty-battery`, a console with a simulated battery sleeps to RAM, its clock wakes it, and it powers off with the game's save. Unverified on a real machine: that its clock wakes it, and what it draws asleep.
 
 ## Idle
 
@@ -178,8 +191,8 @@ Focus starts on Sleep, which keeps everything, including the game. Where Sleep i
 **Sequence**, on `PrepareForShutdown(true)`:
 
 1. If a game is open: `Pause()` (writes its save; 2 s at most), then stop its unit.
-2. Every output cross-fades to the boot scene in `durationSlow` (shell). Where a frame of the shell takes more than 120 ms, too long for a fade to show, its scene covers the output at once: the display is soon taken from it. Notices are withdrawn; no hint shows. The H of the logo shows alone, in the middle, once the name has left if the scene showed already: its flame falls to its embers, leaps once and goes out, 0.65 s after logind's signal; then all is `bgBase`. With reduced motion, where frames are that slow, and in the recovery client, which reads no setting, the logo stays, still.
-3. The shell releases its delay inhibitor as soon as the scene covers the primary output, without waiting for the flame. logind's `InhibitDelayMaxSec` (5 s) alone bounds that wait, as when no output is on. logind takes the display from the compositor as the session closes, 0.7 to 0.8 s after its signal in the test machine: the flame is out before, and where a machine stops faster, the screen goes dark over embers. The boot scene stays, drawn by the compositor, until the session stops. No component takes over after the compositor ([ADR 0014](../adr/0014-no-splash-before-the-compositor.md)).
+2. Every output cross-fades to the boot scene in `durationSlow` (shell). Where a frame of the shell takes more than 120 ms, too long for a fade to show, its scene covers the output at once: the display is soon taken from it. Notices are withdrawn; no hint shows. The ball of the logo shows alone, in the middle, or the logo as it stands if the scene showed already: the letters fade, then the ball, and its eye shuts and goes last, 0.65 s after logind's signal; then all is `bgBase`. With reduced motion, where frames are that slow, and in the recovery client, which reads no setting, the logo stays, still.
+3. The shell releases its delay inhibitor as soon as the scene covers the primary output, without waiting for the logo to go. logind's `InhibitDelayMaxSec` (5 s) alone bounds that wait, as when no output is on. logind takes the display from the compositor as the session closes, 0.7 to 0.8 s after its signal in the test machine: the eye is out before, and where a machine stops faster, the screen goes dark over what is left of it. The boot scene stays, drawn by the compositor, until the session stops. No component takes over after the compositor ([ADR 0014](../adr/0014-no-splash-before-the-compositor.md)).
 4. The session stops and the kernel's screen shows: dark, or where the driver reused the firmware's framebuffer, possibly the firmware's logo (unverified). Power off: the machine powers off. Restart: the screen stays so until the firmware takes over, then [Boot](#boot) runs.
 
 **Given up**, on `PrepareForShutdown(false)`: the shell takes its delay inhibitor again and Home shows, or the step of a [first boot](#first-boot) that is not done. A game that was not stopped yet is suspended.
@@ -198,7 +211,9 @@ System update from a USB drive, the reference path, which never needs a network 
 
 **Trigger.** Settings > System > "System update" ([content.md](content.md#system)). The row opens the stage on the step the update is at: Applying while one is applied, Ready once it waits for the restart, Stopped until the player has seen why the last one ended, Found when a USB drive mounted by udisks2 holds an update newer than the running version, otherwise Waiting. With several such drives, Found offers the update of the one connected last. While the stage is in Waiting and the console is connected, by cable or Wi-Fi, it looks online: each time it opens, and when the console connects under it. It does not look a second time after an answer, and says nothing of a network that the console does not have. A connection lost ends the look; the next one starts another. Inserting the drive never opens the stage: it shows only a notice, but the stage in Waiting goes to Found ([content.md](content.md#drive-events-notice-layer)). A drive with the same or an older version offers nothing; no downgrade is offered. The drive layout belongs to the import help ([content.md](content.md#import-help)).
 
-**Looking by itself.** While "Look for updates" is on in [Settings > System](content.md#system), the console also looks online when nothing waits for it: once after it starts or wakes, then 24 h after each answer, or 15 min after a look without one; once more when the switch is turned on, and when the connection that a look lost is back. It looks only while home shows, over a paused game or not, the console is connected, and no update is on a drive, being applied, ready or stopped. A new version gives the notice "Version <new> is available, ready to download from Settings > System" (Info class, `download-simple` icon, 6 s, sound `notice`), once for each version until the console restarts, and never for one that the stage showed. If the answer comes elsewhere than on home, or while the screen is dimmed or off, the notice waits for home and for the player; a launch withdraws it. There is no notice of a version that did not start: the stage still offers it. A look that finds nothing or fails says nothing.
+**Looking by itself.** While "Look for updates" is on in [Settings > System](content.md#system), the console also looks online when nothing waits for it: once after it starts or wakes, then 24 h after each answer, or 15 min after a look without one; once more when the switch is turned on, and when the connection that a look lost is back. It looks only while home shows, over a paused game or not, the console is connected, and no update is on a drive, being applied, ready or stopped. A new version gives the notice "Version <new> is available, ready to download from Settings > System" (Info class, `download-simple` icon, 6 s, sound `notice`), once for each version until the console restarts, and never for one that the stage showed. If the answer comes elsewhere than on home, or while the screen is dimmed or off, the notice waits for home and for the player; a launch withdraws it. There is no notice of a version that did not start: the stage still offers it. A look that finds nothing or fails says nothing. The lists of games and apps are read by the same switch, each at its own times ([ADR 0052](../adr/0052-bathynomos-own-apps.md#looking-for-updates)): once after the console starts or wakes, then every day, and again when the network sets the clock or another connection takes over if their server had not answered.
+
+While the switch is on, the console also reads the list of [BathynomOS's own apps](content.md#bathynomos-apps) and the [catalogues](content.md#catalogues) that something on it came from, and no other: once after it starts or wakes, when the switch is turned on, then every 24 h, and when the connection is back that was lost before one answered. It does so while home shows and the console is connected, whatever the server of the system answers. When one offers a newer version of what came from it, a notice says "Update available for <title> on the page “Add”", or "Updates available for <n> games and apps on the page “Add”" (Info class, `download-simple` icon, 6 s, sound `notice`), once for each version until the console restarts, at the same moments as that of the system. It leaves out what the page of that list showed and what is already in the [downloads](content.md#downloads).
 
 **Template.** T4 Stage for every state, on the primary output. No step indicator.
 
@@ -220,7 +235,7 @@ System update from a USB drive, the reference path, which never needs a network 
 
 | From | Event | To | Effects |
 |---|---|---|---|
-| Found | Update | Applying | record version <new> in `/var/lib/hearth/update.toml`; start the sysupdate job for the drive's version; take the sleep block inhibitor |
+| Found | Update | Applying | record version <new> in `/var/lib/bathynomos/update.toml`; start the sysupdate job for the drive's version; take the sleep block inhibitor |
 | Found | Later, B | the screen that opened the update | |
 | Waiting | a drive holds an update, or the look online finds one | Found | |
 | Found, online | the console is no longer connected | Waiting | an A pressed within 500 ms does nothing |
@@ -236,7 +251,7 @@ System update from a USB drive, the reference path, which never needs a network 
 
 A power cut during Applying leaves the running version untouched; its record does not say that the update is ready, so the next boot shows no notice and the drive offers the update again. A power cut in the half minute or so after Ready can lose the update as well: the running version starts again and the drive offers the update again.
 
-**Rollback.** Automatic, at boot ([Boot](#boot)): no screen, the notice only. The shell's settings and library formats under `/var/lib/hearth/` stay readable by the previous version, because a rollback boots it on data the newer version wrote. A version that failed to start is offered again as long as the drive is connected, and whenever it is inserted again; there is no manual rollback in v1.
+**Rollback.** Automatic, at boot ([Boot](#boot)): no screen, the notice only. The shell's settings and library formats under `/var/lib/bathynomos/` stay readable by the previous version, because a rollback boots it on data the newer version wrote. A version that failed to start is offered again as long as the drive is connected, and whenever it is inserted again; there is no manual rollback in v1.
 
 **Sound.** `accept` and `back` on buttons; `error` when a Stopped state appears; none on completion.
 
@@ -246,7 +261,7 @@ A power cut during Applying leaves the running version untouched; its record doe
 
 **Trigger.** Settings > System > "Factory reset", or the failure screen ([Unrecoverable failure](#unrecoverable-failure)).
 
-**Mechanism.** A factory reset empties the state partition, `/etc` and `/var`: the shell starts a polkit-authorized system unit, which requests it, then restarts the console; at the next boot systemd-repart re-creates the partition (`FactoryReset=yes`), and first boot runs. The system version does not change, unless an update waits for the restart: that version then starts, on trial, with the new state. The request holds until the next start, whatever starts it.
+**Mechanism.** A factory reset empties the state partition, `/etc` and `/var`: the shell starts a polkit-authorized system unit, which requests it, then restarts the console; at the next boot systemd-repart re-creates the partition (`FactoryReset=yes`), and first boot runs. The system version does not change, unless an update waits for the restart: that version then starts, on trial, with the new state. The request holds until the next start, whatever starts it. On a machine started by U-Boot, the system saves the request, then its end, on the boot partition ([ADR 0100](../adr/0100-the-factory-reset-through-u-boot.md)).
 
 **Screens.**
 
@@ -269,7 +284,7 @@ The erase at boot recreates a partition rather than overwriting it, so the stand
 
 ## Installation
 
-**Preparing and booting the drive.** The installer drive is prepared on a computer, outside the console: exception (a) of [principle 7](experience.md#principles). The console boots from it with the firmware's own boot key, which belongs to the firmware and not to Hearth (exception (b) of [principle 7](experience.md#principles)), so the documentation of each supported device names its key (there is no in-house hardware profile format, [ADR 0009](../adr/0009-inputplumber-and-standard-hardware-knowledge.md)). Steam Deck: hold Volume down and press Power to open the firmware's boot manager, then choose the drive (unverified: not confirmed against Valve's documentation). Once the installer runs, a controller is enough.
+**Preparing and booting the drive.** The installer drive is prepared on a computer, outside the console: exception (a) of [principle 7](experience.md#principles). The console boots from it with the firmware's own boot key, which belongs to the firmware and not to BathynomOS (exception (b) of [principle 7](experience.md#principles)), so the documentation of each supported device names its key (there is no in-house hardware profile format, [ADR 0009](../adr/0009-inputplumber-and-standard-hardware-knowledge.md)). Steam Deck: hold Volume down and press Power to open the firmware's boot manager, then choose the drive (unverified: not confirmed against Valve's documentation). Once the installer runs, a controller is enough.
 
 **Trigger.** The console booted from the installation medium, which its kernel command line tells ([technical-needs.md](technical-needs.md#installer-detection)). The USB image is an installer only; it does not offer play. With no controller connected, the [no-controller state](feedback.md#no-controller) shows over the installer, whatever its state.
 
@@ -278,15 +293,15 @@ The erase at boot recreates a partition rather than overwriting it, so the stand
 | State | Title | Body | Control group | Hints |
 |---|---|---|---|---|
 | Language | "Language" | as [First boot](#first-boot) step 1 | Language list; A on a language opens Choose, or No drive when no internal drive is large enough | A Choose |
-| Choose | "Install Hearth" | "Hearth will be installed on this console's internal storage. Everything on it will be erased, including any other system." | One row per internal drive large enough (its model, "Internal storage" when it is unknown, with its size as the value), then button "Install". Focus starts on the first drive row, or on "Install" when there is a single drive; that single drive row then shows its check in `textSecondary` and is not focusable | B Back, A Choose (a drive) or Install |
-| Choose, battery low (under 50 % and not charging) | "Install Hearth" | as Choose | "Install" greyed in `textDisabled`, still focusable, with the line "Connect the charger to install." in `textSecondary` beneath it; A on it shows the notice "Connect the charger to install" ([Unavailable elements](navigation.md#within-a-screen)) | B Back, A Install |
-| No drive | "Install Hearth" | "No internal storage large enough was found. Hearth needs at least 32 GB." (minimum unverified) | Button "Power off" | B Back, A Power off |
+| Choose | "Install BathynomOS" | "BathynomOS will be installed on this console's internal storage. Everything on it will be erased, including any other system." | One row per internal drive large enough (its model, "Internal storage" when it is unknown, with its size as the value), then button "Install". Focus starts on the first drive row, or on "Install" when there is a single drive; that single drive row then shows its check in `textSecondary` and is not focusable | B Back, A Choose (a drive) or Install |
+| Choose, battery low (under 50 % and not charging) | "Install BathynomOS" | as Choose | "Install" greyed in `textDisabled`, still focusable, with the line "Connect the charger to install." in `textSecondary` beneath it; A on it shows the notice "Connect the charger to install" ([Unavailable elements](navigation.md#within-a-screen)) | B Back, A Install |
+| No drive | "Install BathynomOS" | "No internal storage large enough was found. BathynomOS needs at least 32 GB." (minimum unverified) | Button "Power off" | B Back, A Power off |
 | Confirm | T6 Dialog: "Erase <model> · <size>?" | "Everything on it will be erased. This can't be undone." | "Cancel" (focused), "Erase and install"; if the battery got low meanwhile, "Erase and install" leads back to Choose with the notice "Connect the charger to install" | B Cancel |
 | Installing | "Installing" | "Keep the USB drive connected and the console turned on." | Progress bar and percentage | none |
 | Done | "Installation complete" | "Power off the console, remove the USB drive, then turn the console on." | Button "Power off" (focused) | A Power off |
 | Failed | "Installation failed" | "The system couldn't be copied. The USB drive or the internal storage may be damaged." | Buttons "Try again" (focused), "Power off"; with the battery low, "Try again" is greyed as "Install" in Choose | B Back, A Try again |
 
-**Mechanism.** Install starts `hearth-install@<disk>.service`, in which the running version is checked, the bar still at 0 %, then copied by systemd-repart onto the chosen disk, authorized by polkit ([ADR 0028](../adr/0028-updates-and-installation-by-systemd.md)). The chosen language is copied to the new `/var` with first boot's step-1 record, so first boot on the internal storage starts at step 2 ([First boot](#first-boot)). Progress comes from the service; without it the bar cannot be shown ([technical-needs.md](technical-needs.md#installation-service)). A shell that restarts meanwhile asks systemd for that service, and shows Installing or Done again.
+**Mechanism.** Install starts `bathynomos-install@<disk>.service`, in which the running version is checked, the bar still at 0 %, then copied by systemd-repart onto the chosen disk, authorized by polkit ([ADR 0028](../adr/0028-updates-and-installation-by-systemd.md)). The chosen language is copied to the new `/var` with first boot's step-1 record, so first boot on the internal storage starts at step 2 ([First boot](#first-boot)). Progress comes from the service; without it the bar cannot be shown ([technical-needs.md](technical-needs.md#installation-service)). A shell that restarts meanwhile asks systemd for that service, and shows Installing or Done again.
 
 The installer ends with Power off rather than Restart because the running system lives on the USB drive and the firmware may boot it again.
 
@@ -294,7 +309,7 @@ The installer ends with Power off rather than Restart because the running system
 
 **Idle.** Dimming and screen off apply; sleep is unavailable in the installer ([System events](navigation.md#system-events)).
 
-**Sound.** `boot` with the first frame of the first screen; interface sounds; `error` on Failed.
+**Sound.** `boot` when the first screen shows ([Boot](#boot)); interface sounds; `error` on Failed.
 
 **Two screens.** Primary output only; others show the boot scene.
 
@@ -302,7 +317,7 @@ The installer ends with Power off rather than Restart because the running system
 
 Three cases, from most to least likely. In none of them is a log line, unit name or error code shown.
 
-**1. The shell cannot start**. `hearth-shell.service` restarts after a crash; a restart is invisible ([experience.md](experience.md#states-and-transitions)): the compositor keeps the last shell frame on screen until the new shell's first frame has faded in over it, and the game, if any, continues. When the unit reaches its start limit (4 starts in 150 s, each at most 30 s long once a display is there), it enters the failed state and `hearth-recovery`, a separate client of the compositor, takes the shell's place and draws the failure screen on the primary output and the boot scene on the others ([ADR 0015](../adr/0015-text-is-a-client-surface.md); its needs are in [technical-needs.md](technical-needs.md#failure-screen)). The compositor draws no text. The recovery client reads the interface language from the system locale, like the shell.
+**1. The shell cannot start**. `bathynomos-shell.service` restarts after a crash; a restart is invisible ([experience.md](experience.md#states-and-transitions)): the compositor keeps the last shell frame on screen until the new shell's first frame has faded in over it, and the game, if any, continues. When the unit reaches its start limit (4 starts in 150 s, each at most 30 s long once a display is there), it enters the failed state and `bathynomos-recovery`, a separate client of the compositor, takes the shell's place and draws the failure screen on the primary output and the boot scene on the others ([ADR 0015](../adr/0015-text-is-a-client-surface.md); its needs are in [technical-needs.md](technical-needs.md#failure-screen)). The compositor draws no text. The recovery client reads the interface language from the system locale, like the shell.
 
 While a game is being played, the recovery client shows nothing and the player keeps playing; a game that the shell left paused under its menu goes on. On HOME, pressed or held, or when the game ends, it stops the game, which lets the engine write its save, then shows the screen. A restart or a power off meanwhile waits for the game to stop, as in [Power off and restart](#power-off-and-restart).
 
@@ -325,4 +340,4 @@ The wordmark moves up by half the text block's height so wordmark and text toget
 
 The screens here use the Wordmark, ProgressBar and StepDots components ([design-system.md](design-system.md#components)). Their sizes (`wordmarkSize`, `bootMessageWidth`, `meterHeight`, `stepDot`, `stepDotActive`) are in [Sizes](design-system.md#sizes); `idleDimLevel` is a `Tokens` value. This document adds no token.
 
-The 500 ms wake swallow, the 500 ms of the flame around a sleep, the 30 s dim lead and the 120 s trial limit are constants of the Rust state, like the other input timings.
+The 500 ms wake swallow, the 500 ms of the eye around a sleep, the 30 s dim lead and the 120 s trial limit are constants of the Rust state, like the other input timings.

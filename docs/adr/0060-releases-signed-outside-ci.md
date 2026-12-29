@@ -26,10 +26,10 @@ The files it was given stay as they are, so a run that stops is started again.
 
 | File | Content |
 |---|---|
-| `hearth_<version>.<processor>.efi` | the kernel image |
-| `hearth_<version>.usr-<processor>-verity.<uuid>.raw.zst` | the hash tree of the system |
-| `hearth_<version>.usr-<processor>.<uuid>.raw.zst` | the system |
-| `hearth-installer_<version>.<processor>.raw.zst` | the installation medium |
+| `bathynomos_<version>.<processor>.efi` | the kernel image |
+| `bathynomos_<version>.usr-<processor>-verity.<uuid>.raw.zst` | the hash tree of the system |
+| `bathynomos_<version>.usr-<processor>.<uuid>.raw.zst` | the system |
+| `bathynomos-installer_<version>.<processor>.raw.zst` | the installation medium |
 | `SHA256SUMS`, `SHA256SUMS.gpg` | the list of the others, and its signature |
 
 A console takes those that match its processor (`%a` in the transfers). systemd-sysupdate decompresses the partitions as it writes them. A player can copy them all to one USB drive.
@@ -46,7 +46,7 @@ A console takes those that match its processor (`%a` in the transfers). systemd-
 ## Consequences
 - The boot loader that `/usr` holds, from which an update replaces the installed one, keeps the test signature: `/usr` cannot change after the tests. Where Secure Boot is on, the console therefore keeps the boot loader it was installed with. Where it is off, updates replace the boot loader, and turning Secure Boot on later takes a new installation. Record 0027 leaves open how a player's firmware comes to trust a release at all; whoever settles it has to settle this too.
 - Signing needs a Linux machine with systemd 257 or later, cryptsetup, OpenSSL, erofs-utils, mtools, GnuPG and zstd, and moves about 6 GB each way.
-- GitHub takes files under 2 GiB: `release pack` refuses larger ones. The first rehearsal found `/usr` at 2.3 GB, which is why the partitions are compressed (zstd, level 10): 1.7 GB on 2026-12-24. `/usr` is compressed already, but in blocks of 4 KiB, each on its own.
+- GitHub takes files under 2 GiB: `release pack` refuses larger ones. The first rehearsal found `/usr` at 2.3 GB, which is why the partitions are compressed (zstd, level 10): 1.7 GB on 2026-12-24. `/usr` is compressed already, but in small blocks, each on its own.
 - No scenario has the files of both processors on one drive. systemd-sysupdate of the pinned snapshot, run by hand on a signed release made of small files (2026-12-24), took those of its own.
 - The scenario writes the boot loader's configuration on the medium again before it starts it, as for any image, so a fault of `release pack` there would not show.
 - The rehearsal starts the signed medium on x86-64 only. The virtual ARM machine has no Secure Boot, so nothing checks the signatures of the ARM files there (unverified).

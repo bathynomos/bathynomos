@@ -15,9 +15,9 @@ mkdir -p "$out"
 "$root/image/arm64/fetch-u-boot.sh" "$out/source"
 cd "$out/source"
 git apply "$here"/patches/*.patch
-cp "$here/u-boot.config" board/emulation/configs/hearth.config
-cp "$here/u-boot.env" board/emulation/configs/hearth.env
-make qemu_arm64_defconfig hearth.config
+cp "$here/u-boot.config" board/emulation/configs/bathynomos.config
+cp "$here/u-boot.env" board/emulation/configs/bathynomos.env
+make qemu_arm64_defconfig bathynomos-common.config bathynomos.config
 make --jobs "$(nproc)" u-boot.bin
 
 cp u-boot.bin "$out/flash.bin"

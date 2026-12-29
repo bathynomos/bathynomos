@@ -18,7 +18,7 @@ Every moment the user can see or hear, from power on to power off, with the temp
 | Factory reset | T4 Stage, T6 Dialog | [lifecycle.md](lifecycle.md#factory-reset) | Installable and updatable |
 | Installation to an internal disk | T4 Stage | [lifecycle.md](lifecycle.md#installation) | Installable and updatable |
 | Shell restarted after a crash | none visible | [experience.md](experience.md#states-and-transitions) | One game |
-| Unrecoverable shell failure (restart loop) | Failure screen (`hearth-recovery`) | [lifecycle.md](lifecycle.md#unrecoverable-failure) | Installable and updatable |
+| Unrecoverable shell failure (restart loop) | Failure screen (`bathynomos-recovery`) | [lifecycle.md](lifecycle.md#unrecoverable-failure) | Installable and updatable |
 | No session can run | Flat `bgBase` and one English sentence (Plymouth) | [lifecycle.md](lifecycle.md#unrecoverable-failure) | Installable and updatable |
 | **System feedback** | | | |
 | Volume change and mute | Level indicator, quick access row | [feedback.md](feedback.md#volume-and-brightness) | One game |
@@ -37,15 +37,21 @@ Every moment the user can see or hear, from power on to power off, with the temp
 | Notice priority, queueing and while a game runs | Notice | [feedback.md](feedback.md#notice-rules) | One game |
 | **Content and settings** | | | |
 | Home (12 slots: games then empty slots; past 12 games, the Library tile), library, launch, quick access (volume, screen, brightness, game, sleep, power) | T1, T2, T5 | [experience.md](experience.md) | One game; Library and import |
-| Game options, sort and filter | T5 Panel | [content.md](content.md#game-options) | One game; Library and import |
-| Game details | T3 List | [content.md](content.md#game-details) | Library and import |
+| Page of a game | T11 Item | [content.md](content.md#game-page) | One game; Library and import |
+| Sort and filter | T5 Panel | [content.md](content.md#sort-and-filter) | Library and import |
+| Updates and add-ons of a game: the list, going back, deleting the previous version | T4 Stage, T6 Dialog | [content.md](content.md#updates-and-add-ons-of-a-game) | Developer mode and polish |
+| Sending a game to another console, and taking one | T6 Dialog | [content.md](content.md#send-a-game) | Local sync |
+| Which game an update is for | T4 Stage | [content.md](content.md#which-game-it-is-for) | Developer mode and polish |
 | Buttons of a game, choice of a button | T9 Controller, T6 Dialog | [content.md](content.md#buttons-of-a-game) | Library and import |
-| Favourites | T5 Panel action | [content.md](content.md#game-options) | Library and import |
+| Favourites | T11 Item action | [content.md](content.md#game-page) | Library and import |
 | Profile button on Home | T1 | [experience.md](experience.md#home) | Profiles, keyboard and touch |
 | Profiles: choose, add, edit, picture, remove; closing a game to change profile | T2 Grid, T3 List, T6 Dialog | [content.md](content.md#profiles) | Profiles, keyboard and touch |
 | Who's playing? | T6 Dialog | [experience.md](experience.md#whos-playing) | Profiles, keyboard and touch |
-| Add: the origins of games | T4 Stage | [content.md](content.md#add) | Developer mode and polish |
+| Add: the origins of games and apps; BathynomOS's own apps | T4 Stage | [content.md](content.md#add) | Developer mode and polish |
 | Downloads: what comes, what waits, what came | T3 List, T5 Panel | [content.md](content.md#downloads) | Developer mode and polish |
+| My devices: the consoles of a home, adding and removing one, matching its players | T3 List, T4 Stage, T6 Dialog | [content.md](content.md#my-devices) | Local sync |
+| All my games: a selection, all of them, those available now, the page of one, choosing a version | T10 Browse, T2 Grid, T4 Stage, T5 Panel, T6 Dialog, T11 Item | [content.md](content.md#all-my-games) | Local sync |
+| Catalogues: the list, one of them, adding and removing one | T4 Stage, text entry, T6 Dialog | [content.md](content.md#catalogues) | Developer mode and polish |
 | Import from USB: detect, choose, copy, done, rejected files | T4 Stage, notice | [content.md](content.md#import) | Library and import |
 | Remove a game | T6 Dialog | [content.md](content.md#remove-a-game) | Library and import |
 | Settings: every section and page | T3 List | [content.md](content.md#settings) | From One game to Developer mode and polish |
@@ -58,7 +64,7 @@ Every moment the user can see or hear, from power on to power off, with the temp
 | Storage usage | T3 List | [content.md](content.md#storage) | Library and import |
 | Drives for games: page of a drive, erase, forget | T3 List, T6 Dialog, notice | [content.md](content.md#games-drives), [feedback.md](feedback.md#drives-for-games) | Developer mode and polish |
 | About and legal notices | T3 List | [content.md](content.md#about) | One game |
-| Text entry: a name, a password | T8 | [keyboard.md](keyboard.md) | Profiles, keyboard and touch |
+| Text entry: a name, a password, an address | T8 | [keyboard.md](keyboard.md) | Profiles, keyboard and touch |
 | Keyboard over a program | None; the panel of the keyboard, at the bottom or the top | [keyboard.md](keyboard.md#over-a-program) | Developer mode and polish |
 | Two-screen layouts and secondary outputs | T7, T5 | [multi-screen.md](multi-screen.md) | Breadth and dual screen |
 | Sound of each moment | — | [design-system.md](design-system.md#sound) | One game |

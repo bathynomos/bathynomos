@@ -1,6 +1,6 @@
 # Multiple screens
 
-Every enabled output shows a `home` toplevel of the shell; quick access and notices are always on the primary output ([`hearth-shell-v1`](../../protocols/wayland/hearth-shell-v1.xml)). Focus and the hint bar are only ever on the primary output. "Two-screen game" means a game made for two screens; the interface never names its platform.
+Every enabled output shows a `home` toplevel of the shell; quick access and notices are always on the primary output ([`bathynomos-shell-v1`](../../protocols/wayland/bathynomos-shell-v1.xml)). Focus and the hint bar are only ever on the primary output. "Two-screen game" means a game made for two screens; the interface never names its platform.
 
 ## Display modes
 
@@ -51,20 +51,22 @@ Screen 0 on the primary output, screen 1 on the secondary, each scaled to fit, o
 
 ## One output
 
-A two-screen game alone on one output is shown side by side, as [`hearth-game-v1`](../../protocols/wayland/hearth-game-v1.xml) defines; scale and spacing are the compositor's. The quick access "Layout" row, a value row that left and right cycle, shows only while both screens share one output and offers, once the protocol carries it ([open question 2](README.md#open-questions)):
+A two-screen game alone on one output shares it as `set_game_screens` of [`bathynomos-shell-v1`](../../protocols/wayland/bathynomos-shell-v1.xml) says; the parts are the compositor's, and the game fits its picture in each. Until the player chooses, it is side by side on a landscape output and stacked on a portrait one. The quick access "Layout" row, a value row that left and right cycle, shows only while both screens share one output and offers:
 
 | Layout | Description |
 |---|---|
 | Side by side | Both screens at the same scale (default on landscape outputs) |
 | Stacked | Screen 0 above screen 1 (default on portrait outputs) |
-| Large and small | Screen 0 large, screen 1 small in a corner |
+| One larger | Screen 0 on three quarters of the output, screen 1 in the middle of the rest, beside it, or under it on a portrait output |
 | One screen | Screen 0 alone |
+
+The layout changes at once, with no repeat while left or right is held, and is remembered for each game. The default is kept as no choice, so that it goes on following the output.
 
 [Swapped](#swap-screens), the two screens trade places in every layout: screen 1 is on the left, above, large or alone.
 
 ## Swap screens
 
-To build, with "Companion screen" ([ADR 0047](../adr/0047-a-phone-as-second-screen.md#swapping-the-two-screens)). The quick access row "Swap screens" shows while a two-screen game is in front. A makes its two screens trade places at once, on two outputs as on one, and the menu stays open. The game is not paused. The choice is remembered for each game, once for two outputs and once, with the layout, for one.
+The quick access row "Swap screens" shows while a two-screen game is in front ([ADR 0047](../adr/0047-a-phone-as-second-screen.md#swapping-the-two-screens)). A makes its two screens trade places at once, on two outputs as on one, and the menu stays open. The game is not paused. The choice is remembered for each game, once for two outputs and once, with the layout, for one.
 
 ## Arrangement
 
@@ -76,15 +78,15 @@ Controls: a T3 page (name in heading type) with one row per output, each a devic
 
 ## Compositor contract
 
-The boundary between the shell, which holds the policy, and the compositor, which holds the outputs ([`hearth-shell-v1`](../../protocols/wayland/hearth-shell-v1.xml); [ADR 0026](../adr/0026-display-switching-without-dialogs.md)).
+The boundary between the shell, which holds the policy, and the compositor, which holds the outputs ([`bathynomos-shell-v1`](../../protocols/wayland/bathynomos-shell-v1.xml); [ADR 0026](../adr/0026-display-switching-without-dialogs.md)).
 
-- **Every connected output is advertised.** The compositor advertises each connected output, enabled or not, as a `hearth_display_v1` object carrying its built-in flag and its identity, says which are enabled in `output_configuration`, and reports the connection and the removal of a disabled output as of an enabled one. It advertises the outputs in connection order and keeps that order across shell restarts. `wl_output` exists for enabled outputs only.
+- **Every connected output is advertised.** The compositor advertises each connected output, enabled or not, as a `bathynomos_display_v1` object carrying its built-in flag and its identity, says which are enabled in `output_configuration`, and reports the connection and the removal of a disabled output as of an enabled one. It advertises the outputs in connection order and keeps that order across shell restarts. `wl_output` exists for enabled outputs only.
 - **One request, one answer.** `configure_outputs` names outputs by these output objects and carries the enabled outputs and the primary output together, and the compositor applies them as one change: it enables the new outputs before it disables the old ones, so there is no moment with no output, and reports no intermediate state. Both displays may be lit briefly during the change. An event answers every request with the resulting enabled outputs and primary and the serial of the request it answers: the request's own values, or, when the compositor could not apply it, the previous state. An event the compositor sends without a request carries serial 0, so it is never read as a refusal. A request that enables no output, whose primary is not one of its enabled outputs, or that names a removed output is refused the same way. `set_primary_output` is replaced by it.
-- **Built-in flag.** Each output carries a `built_in` flag, derived from the connector type (eDP, LVDS, DSI), with an override, the udev property `HEARTH_BUILT_IN` of the connector's device, for a machine whose panel the connector does not tell ([ADR 0009](../adr/0009-inputplumber-and-standard-hardware-knowledge.md): hardware knowledge is data, never code naming a machine).
+- **Built-in flag.** Each output carries a `built_in` flag, derived from the connector type (eDP, LVDS, DSI, DPI), with an override, the udev property `BATHYNOMOS_BUILT_IN` of the connector's device, for a machine whose panel the connector does not tell ([ADR 0009](../adr/0009-inputplumber-and-standard-hardware-knowledge.md): hardware knowledge is data, never code naming a machine).
 - **Identity.** An output's identity is its EDID make, model and serial, or its connector name for a display with no EDID; the shell builds the key of its memory from it ([Memory](#hotplug)). The output object also carries the connector name, which is the name of an enabled output's `wl_output`.
-- **Policy in the shell.** Hotplug policy, the per-display memory and the mode live in the shell, and so does the lid's display mode. The shell takes the output policy with a request on its `hearth_shell_v1` binding; binding alone does not take it, and the recovery client does not make the request ([technical need](technical-needs.md#output-configuration)). While the shell holds the output policy the compositor changes nothing by itself, except as the invariant below requires. A shell that takes it again applies its policy to the outputs as they are; the configuration the compositor holds survives a shell restart, as the primary output does ([ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md), "Primary output").
+- **Policy in the shell.** Hotplug policy, the per-display memory and the mode live in the shell, and so does the lid's display mode. The shell takes the output policy with a request on its `bathynomos_shell_v1` binding; binding alone does not take it, and the recovery client does not make the request ([technical need](technical-needs.md#output-configuration)). While the shell holds the output policy the compositor changes nothing by itself, except as the invariant below requires. A shell that takes it again applies its policy to the outputs as they are; the configuration the compositor holds survives a shell restart, as the primary output does ([ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md), "Primary output").
 - **Never no output, never no primary (invariant).** Whenever no output is enabled and one is connected, after a disconnection as after a connection, the compositor itself enables the built-in panel, or else the first connected output, as the primary. When the primary output disappears and others stay enabled, it makes the built-in panel primary, or else the first enabled output. It reports the result in the event that answers `configure_outputs`, sent without a request, and the shell then applies its own policy. Neither a hung shell nor the recovery client can therefore leave no output enabled; a lid closed over the only enabled panel while no client holds the policy leaves the configuration as it is, and opening the lid shows the panel.
-- **Starting level.** An output that becomes enabled starts at level 0 when the last primary output was at 0 or fading to it, so nothing lights while the screen is off. Otherwise it starts at 1. While no `hearth_shell_v1` object exists it always starts at 1, and destroying the object forgets the last level, so a lost shell never leaves a display dark. The shell then brings every output that becomes enabled to its current [idle state](lifecycle.md#idle): level 1 when active or waking, `idleDimLevel` when dimmed, or level 0 when off or asleep. The starting level only prevents a flash; it never decides what stays on screen.
+- **Starting level.** An output that becomes enabled starts at level 0 when the last primary output was at 0 or fading to it, so nothing lights while the screen is off. Otherwise it starts at 1. While no `bathynomos_shell_v1` object exists it always starts at 1, and destroying the object forgets the last level, so a lost shell never leaves a display dark. The shell then brings every output that becomes enabled to its current [idle state](lifecycle.md#idle): level 1 when active or waking, `idleDimLevel` when dimmed, or level 0 when off or asleep. The starting level only prevents a flash; it never decides what stays on screen.
 - **No output policy.** While no client holds the output policy (no shell is bound, or only the recovery client is), the compositor applies its default. On a device with a built-in panel, a new external display becomes the primary output and the built-in panel stays on. Without a built-in panel, a new output is enabled and the primary stays. The invariant holds, no display mode applies and the lid is logind's alone.
 
 ## Game continuity

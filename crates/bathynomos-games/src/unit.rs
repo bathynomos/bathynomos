@@ -1,0 +1,1383 @@
+//! Game units: names, the properties of `StartTransientUnit` and exit statuses.
+
+use std::fmt;
+use std::fs;
+use std::path::Path;
+
+use zbus::Variant;
+
+use crate::manifest::Control;
+use crate::{GameId, PlayerEngine, ProfileId, SystemId};
+
+const PREFIX: &str = "bathynomos-game-";
+const INSTALLATION_PREFIX: &str = "bathynomos-install-";
+const SUFFIX: &str = ".service";
+
+/// Pattern of every game unit, for `ListUnitsByPatterns`.
+pub(crate) const PATTERN: &str = "bathynomos-game-*.service";
+
+/// Pattern of every installation unit.
+pub(crate) const INSTALLATION_PATTERN: &str = "bathynomos-install-*.service";
+
+/// Slice of every game unit, and of the installations, which leave the game that is played
+/// the processor it asks for.
+const SLICE: &str = "bathynomos-games.slice";
+
+/// The compositor's unit. Games stop before it, so that they write their saves and exit
+/// with their display still there.
+const COMPOSITOR_UNIT: &str = "bathynomos-compositor.service";
+
+/// Time the engine has to load its content and report ready.
+const START_TIMEOUT_USEC: u64 = 60_000_000;
+
+/// Time the engine has after SIGTERM before systemd kills the unit, unless it asks for more to
+/// write its save.
+const STOP_TIMEOUT_USEC: u64 = 5_000_000;
+
+/// SIGKILL, for an engine that asks systemd to watch it (`WATCHDOG_USEC=`) and stops sending
+/// signs of life. The default, SIGABRT, does nothing to PID 1 of a namespace.
+const WATCHDOG_SIGNAL: i32 = 9;
+
+/// `MS_REC`: bind mounts in the sandbox are recursive, like systemd's own `BindPaths=`.
+const MS_REC: u64 = 1 << 14;
+
+/// The `CLONE_NEW*` flags of the namespaces a game may create, which the container tools of
+/// Wine and Proton need: time, mount, UTS, IPC, user, PID and network. It may not create a
+/// cgroup namespace, in which it could mount its own cgroup again, writable.
+const ALLOWED_NAMESPACES: u64 =
+    0x80 | 0x0002_0000 | 0x0400_0000 | 0x0800_0000 | 0x1000_0000 | 0x2000_0000 | 0x4000_0000;
+
+/// Name of a game unit, `bathynomos-game-<uuid>.service`, which is also the instance id of the
+/// game's Wayland security context, or of an installation, `bathynomos-install-<uuid>.service`.
+#[derive(Clone, PartialEq, Eq, Hash, Debug)]
+pub struct UnitName(String);
+
+impl UnitName {
+    pub(crate) fn generate() -> Self {
+        Self::with(PREFIX)
+    }
+
+    pub(crate) fn generate_installation() -> Self {
+        Self::with(INSTALLATION_PREFIX)
+    }
+
+    fn with(prefix: &str) -> Self {
+        Self(format!("{prefix}{}{SUFFIX}", uuid::Uuid::new_v4().simple()))
+    }
+
+    /// Accepts a name of the game unit form.
+    pub(crate) fn parse(name: &str) -> Option<Self> {
+        Self::parse_with(PREFIX, name)
+    }
+
+    /// Accepts a name of the installation unit form.
+    pub(crate) fn parse_installation(name: &str) -> Option<Self> {
+        Self::parse_with(INSTALLATION_PREFIX, name)
+    }
+
+    fn parse_with(prefix: &str, name: &str) -> Option<Self> {
+        let uuid = name.strip_prefix(prefix)?.strip_suffix(SUFFIX)?;
+        uuid::Uuid::try_parse(uuid).ok()?;
+        Some(Self(name.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for UnitName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// Directory of the engines' caches under the user manager's cache root, the parent of
+/// `CacheDirectory=`'s relative paths.
+const ENGINES_CACHE: &str = "bathynomos/engines";
+
+/// Paths a game unit is set up from: its own under the user's runtime directory, the cache
+/// root of the user manager, and the player data it must not see. They are strings because
+/// they go into unit properties, and all three directories are checked to be UTF-8.
+#[derive(Clone, Debug)]
+pub(crate) struct RuntimePaths {
+    runtime_dir: String,
+    cache_root: String,
+    player_data: String,
+}
+
+impl RuntimePaths {
+    /// All directories are absolute, without a trailing slash, and the cache root and the
+    /// player data are apart from the runtime directory as [`is_apart`] checks.
+    pub(crate) fn new(runtime_dir: String, cache_root: String, player_data: String) -> Self {
+        Self {
+            runtime_dir,
+            cache_root,
+            player_data,
+        }
+    }
+
+    /// Directory of every engine's cache, which a game sees empty but for its own engine's.
+    pub(crate) fn engines_cache_dir(&self) -> String {
+        format!("{}/{ENGINES_CACHE}", self.cache_root)
+    }
+
+    /// The `CacheDirectory=` of the games of `engine`.
+    pub(crate) fn engine_cache_dir(&self, engine: &str) -> String {
+        format!("{}/{engine}", self.engines_cache_dir())
+    }
+
+    /// Directory of the security context sockets.
+    pub(crate) fn wayland_dir(&self) -> String {
+        format!("{}/bathynomos-games", self.runtime_dir)
+    }
+
+    /// Listening socket of the unit's Wayland security context.
+    pub(crate) fn wayland_socket(&self, unit: &UnitName) -> String {
+        format!("{}/{unit}.wayland", self.wayland_dir())
+    }
+
+    /// The unit's `RuntimeDirectory=`.
+    pub(crate) fn unit_dir(&self, unit: &UnitName) -> String {
+        format!("{}/{unit}", self.runtime_dir)
+    }
+
+    /// The engine's `org.bathynomos.Game1` socket.
+    pub(crate) fn control_socket(&self, unit: &UnitName) -> String {
+        format!("{}/game.sock", self.unit_dir(unit))
+    }
+
+    /// Where an engine asks for the network of its program.
+    fn network_socket(&self) -> String {
+        format!("{}/bathynomos-app-network", self.runtime_dir)
+    }
+
+    /// The image's socket for games, which gives them no microphone and no say over the outputs,
+    /// in the place where a program looks for PipeWire.
+    fn sound(&self) -> Bind {
+        (
+            format!("{}/pipewire-games", self.runtime_dir),
+            format!("{}/pipewire-0", self.runtime_dir),
+            true,
+            MS_REC,
+        )
+    }
+
+    /// Directories a game sees empty: `/run`, which holds the runtime directory and every
+    /// system socket; `/dev/shm`, which `PrivateDevices=` shares with the host; `/var`, which
+    /// holds the journal and the core dumps, readable by the player's user; `/media`, where the
+    /// drives for games are mounted; the player data, which holds other games' saves and the
+    /// library; and the engines' caches, which hold every other engine's cache wherever the
+    /// cache root lies. Only entries bound back in are visible.
+    fn emptied(&self) -> impl Iterator<Item = String> {
+        let outside_run = self.runtime_dir != "/run" && !self.runtime_dir.starts_with("/run/");
+        ["/run", "/dev/shm", "/var", "/media"]
+            .map(str::to_owned)
+            .into_iter()
+            .chain(outside_run.then(|| self.runtime_dir.clone()))
+            .chain([self.player_data.clone(), self.engines_cache_dir()])
+    }
+
+    /// The service manager's notification socket, which `Type=notify` needs.
+    fn notify_socket(&self) -> String {
+        format!("{}/systemd/notify", self.runtime_dir)
+    }
+}
+
+/// journald's socket for structured entries, through which the engine logs once
+/// `JOURNAL_STREAM` tells it that its output goes to the journal; `/run` is emptied.
+const JOURNAL_SOCKET: &str = "/run/systemd/journal/socket";
+
+/// Directory of the GPUs' device nodes.
+const DRI_DIR: &str = "/dev/dri";
+
+/// The render nodes in `dir`, sorted. The primary nodes next to them, `card*`, control the
+/// displays: whoever opens one while the compositor is away takes the screen.
+fn render_nodes(dir: &Path) -> Vec<String> {
+    let mut nodes: Vec<String> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|entry| entry.path().into_os_string().into_string().ok())
+        .filter(|path| {
+            path.rsplit('/')
+                .next()
+                .is_some_and(|name| name.starts_with("renderD"))
+        })
+        .collect();
+    nodes.sort();
+    nodes
+}
+
+/// Directories the sandbox mounts its own file systems over.
+const SANDBOX_MOUNTS: [&str; 4] = ["/run", "/dev", "/proc", "/sys"];
+
+/// Whether `dir`, absolute and without a trailing slash, can be emptied or bound in a game
+/// unit: it is not the root, and neither contains nor lies in the runtime directory or a
+/// directory the sandbox mounts over.
+pub(crate) fn is_apart(dir: &str, runtime_dir: &str) -> bool {
+    let nested = |inner: &str, outer: &str| {
+        inner
+            .strip_prefix(outer)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    let apart = |other: &str| !nested(dir, other) && !nested(other, dir);
+    !dir.is_empty() && apart(runtime_dir) && SANDBOX_MOUNTS.into_iter().all(apart)
+}
+
+/// The sockets a program may create, in a network of its own that leads nowhere, when it finds
+/// its controllers by itself, as SDL does.
+const PROGRAM_FAMILIES: &[&str] = &["AF_UNIX", "AF_NETLINK", "AF_INET", "AF_INET6"];
+
+/// The sockets a game of `system` may create on an engine of BathynomOS, in the same network.
+pub(crate) fn address_families(system: SystemId) -> &'static [&'static str] {
+    match system {
+        // Without netlink, the controllers a Windows program sees have no force feedback, and
+        // Proton then sees none at all; Windows programs talk to each other through the local
+        // address (ADR 0037). Native programs need netlink for their controllers too, and the
+        // runtimes of some end when it is refused (ADR 0041).
+        SystemId::Pc | SystemId::Native => PROGRAM_FAMILIES,
+        _ => &["AF_UNIX"],
+    }
+}
+
+/// Everything a game unit is started from.
+pub(crate) struct UnitPlan<'a> {
+    pub unit: &'a UnitName,
+    pub system: SystemId,
+    pub program: &'a str,
+    /// The command line, program first.
+    pub command: Vec<String>,
+    pub game: GameId,
+    pub profile: ProfileId,
+    pub engine: &'a str,
+    pub control: Control,
+    /// The engine's own directories, if the player brought it.
+    pub player: Option<&'a PlayerEngine>,
+    /// The game's file, or the directory of its files.
+    pub files: &'a str,
+    pub save_dir: &'a str,
+    /// Whether the unit has the USB drives.
+    pub drives: bool,
+    /// Whether an engine of BathynomOS can ask for the console's network. One of the player says so
+    /// itself.
+    pub network: bool,
+    pub paths: &'a RuntimePaths,
+}
+
+pub(crate) const ENV_GAME: &str = "BATHYNOMOS_GAME";
+pub(crate) const ENV_PROFILE: &str = "BATHYNOMOS_PROFILE";
+pub(crate) const ENV_ENGINE: &str = "BATHYNOMOS_ENGINE";
+/// Only in the units of the engines that nothing can be asked of, as `none`.
+pub(crate) const ENV_CONTROL: &str = "BATHYNOMOS_CONTROL";
+pub(crate) const NO_CONTROL: &str = "none";
+
+/// PID 1 of the units whose program knows nothing of BathynomOS. It passes SIGTERM on, which the
+/// kernel would keep from a program in its place, and reaps what the program leaves behind.
+const INIT: &str = "/usr/bin/catatonit";
+
+/// PID 1 of the units of the player's engines that have a network. It asks for the network, puts
+/// the way to ask out of the program's reach, then does what [`INIT`] does.
+const NETWORK_INIT: &str = "/usr/bin/bathynomos-engine-init";
+
+impl UnitPlan<'_> {
+    /// Properties for `StartTransientUnit`, as `protocols/engine-manifest.md` lists them.
+    pub(crate) fn properties(&self) -> Vec<(&'static str, Variant<'static>)> {
+        let wayland_socket = self.paths.wayland_socket(self.unit);
+        let render_nodes = render_nodes(Path::new(DRI_DIR));
+        let has_network = self.player.is_some_and(PlayerEngine::network);
+        let mut environment = vec![
+            format!("WAYLAND_DISPLAY={wayland_socket}"),
+            format!("{ENV_GAME}={}", self.game),
+            format!("{ENV_PROFILE}={}", self.profile),
+            format!("{ENV_ENGINE}={}", self.engine),
+        ];
+        let mut written = vec![
+            bind(self.save_dir),
+            bind(&wayland_socket),
+            bind_optional(JOURNAL_SOCKET),
+            bind(&self.paths.unit_dir(self.unit)),
+            bind(&self.paths.engine_cache_dir(self.engine)),
+            self.paths.sound(),
+            bind_optional("/dev/input"),
+        ];
+        written.extend(render_nodes.iter().map(|node| bind_optional(node)));
+        let init = match self.control {
+            _ if has_network => Some(NETWORK_INIT),
+            Control::None => Some(INIT),
+            Control::Game1 => None,
+        };
+        let start = match init {
+            Some(init) => {
+                let mut command = vec![init.to_owned(), "--".to_owned()];
+                command.extend_from_slice(&self.command);
+                exec(init, &command)
+            }
+            None => exec(self.program, &self.command),
+        };
+        let (kind, notify_access) = match self.control {
+            Control::Game1 => {
+                written.push(bind(&self.paths.notify_socket()));
+                ("notify", if init.is_some() { "all" } else { "main" })
+            }
+            Control::None => {
+                environment.push(format!("{ENV_CONTROL}={NO_CONTROL}"));
+                ("exec", "none")
+            }
+        };
+        let network = self.network || has_network;
+        written.extend(network.then(|| bind(&self.paths.network_socket())));
+        if let Some(player) = self.player {
+            written.push(bind(player.data_dir()));
+        }
+        let read = [
+            Some(bind(self.files)),
+            self.player.map(|player| bind(player.dir())),
+            self.drives.then(drives),
+            network.then(resolver),
+        ];
+        let mut properties = vec![
+            (
+                "Description",
+                Variant::from(format!("BathynomOS game {}", self.game)),
+            ),
+            ("KillMode", Variant::from("mixed")),
+            ("TimeoutStartUSec", Variant::from(START_TIMEOUT_USEC)),
+            ("TimeoutStopUSec", Variant::from(STOP_TIMEOUT_USEC)),
+            ("WatchdogSignal", Variant::from(WATCHDOG_SIGNAL)),
+            ("Slice", Variant::from(SLICE)),
+            ("After", Variant::from(vec![COMPOSITOR_UNIT.to_owned()])),
+            ("AddRef", Variant::from(true)),
+            (
+                "RuntimeDirectory",
+                Variant::from(vec![self.unit.as_str().to_owned()]),
+            ),
+            (
+                "CacheDirectory",
+                Variant::from(vec![format!("{ENGINES_CACHE}/{}", self.engine)]),
+            ),
+            (
+                "LogExtraFields",
+                Variant::from(vec![format!("{ENV_ENGINE}={}", self.engine).into_bytes()]),
+            ),
+            ("Environment", Variant::from(environment)),
+            (
+                "BindReadOnlyPaths",
+                Variant::from(read.into_iter().flatten().collect::<Vec<_>>()),
+            ),
+            ("BindPaths", Variant::from(written)),
+            (
+                "DeviceAllow",
+                Variant::from(
+                    [("char-input".to_owned(), "rw".to_owned())]
+                        .into_iter()
+                        .chain(render_nodes.into_iter().map(|node| (node, "rw".to_owned())))
+                        .collect::<Vec<_>>(),
+                ),
+            ),
+        ];
+        properties.extend([
+            ("ExecStartEx", start),
+            ("Type", Variant::from(kind)),
+            ("NotifyAccess", Variant::from(notify_access)),
+        ]);
+        let families = match self.player {
+            Some(_) => PROGRAM_FAMILIES,
+            None => address_families(self.system),
+        };
+        properties.extend(confinement(&Network::Apart(families), self.paths));
+        properties
+    }
+}
+
+/// Where udisks2 mounts the drives; the image creates it.
+const MOUNTS_DIR: &str = "/run/media";
+
+/// Where a program that reads the USB drives sees them. One plugged in later comes there too.
+pub const DRIVES_DIR: &str = "/run/bathynomos/drives";
+
+fn drives() -> Bind {
+    (MOUNTS_DIR.to_owned(), DRIVES_DIR.to_owned(), false, MS_REC)
+}
+
+/// What a program with a network finds where `/etc/resolv.conf` leads.
+fn resolver() -> Bind {
+    (
+        "/usr/lib/bathynomos/program-resolv.conf".to_owned(),
+        "/run/systemd/resolve/stub-resolv.conf".to_owned(),
+        false,
+        MS_REC,
+    )
+}
+
+/// An entry of `BindPaths=`: its source, its place in the unit, whether it may be missing,
+/// and its flags.
+type Bind = (String, String, bool, u64);
+
+fn bind(path: &str) -> Bind {
+    (path.to_owned(), path.to_owned(), false, MS_REC)
+}
+
+/// Absent on a machine without a GPU, controllers, sound server or journal: the engine
+/// reports what it cannot run without through its exit status, instead of the unit failing
+/// to set up.
+fn bind_optional(path: &str) -> Bind {
+    (path.to_owned(), path.to_owned(), true, MS_REC)
+}
+
+/// `ExecStartEx=` for one command line. Arguments are content paths: systemd must not expand
+/// `$` in them.
+fn exec(program: &str, command: &[String]) -> Variant<'static> {
+    Variant::from(vec![(
+        program.to_owned(),
+        command.to_vec(),
+        vec!["no-env-expand".to_owned()],
+    )])
+}
+
+/// The part of the sandbox that every unit has: what it sees of the console is what other
+/// properties bind back.
+fn confinement(network: &Network, paths: &RuntimePaths) -> Vec<(&'static str, Variant<'static>)> {
+    let (is_apart, address_families) = match network {
+        Network::Apart(families) => (true, *families),
+        Network::Console => (false, &["AF_INET", "AF_INET6", "AF_NETLINK"][..]),
+    };
+    vec![
+        ("PrivateUsers", Variant::from(true)),
+        ("PrivateIPC", Variant::from(true)),
+        ("PrivatePIDs", Variant::from("yes")),
+        ("PrivateTmp", Variant::from(true)),
+        ("ProtectSystem", Variant::from("strict")),
+        ("ProtectHome", Variant::from("tmpfs")),
+        ("PrivateDevices", Variant::from(true)),
+        ("PrivateNetwork", Variant::from(is_apart)),
+        ("ProtectControlGroups", Variant::from(true)),
+        ("RestrictNamespaces", Variant::from(ALLOWED_NAMESPACES)),
+        (
+            "RestrictAddressFamilies",
+            Variant::from((
+                true,
+                address_families
+                    .iter()
+                    .map(|&family| family.to_owned())
+                    .collect::<Vec<_>>(),
+            )),
+        ),
+        (
+            "TemporaryFileSystem",
+            Variant::from(
+                paths
+                    .emptied()
+                    .map(|path| (path, String::new()))
+                    .collect::<Vec<_>>(),
+            ),
+        ),
+    ]
+}
+
+/// The network of a unit.
+pub(crate) enum Network {
+    /// One of its own, which leads nowhere, with the sockets that the unit may create.
+    Apart(&'static [&'static str]),
+    /// That of the console, with the sockets that reach a server.
+    Console,
+}
+
+/// Where `/etc/resolv.conf` leads, while the network service runs.
+const RESOLVER: &str = "/run/systemd/resolve/stub-resolv.conf";
+
+/// Where an installation sees the files it reads, and nothing else.
+const INSTALLER_DIR: &str = "/run/bathynomos-installer";
+
+/// Where an installation sees the file `path`.
+pub(crate) fn installer_path(path: &str) -> String {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    format!("{INSTALLER_DIR}/{name}")
+}
+
+/// `IOPRIO_CLASS_IDLE`: the storage serves everything else first.
+const IO_CLASS_IDLE: i32 = 3;
+
+/// `CPUWeight=idle`: the unit has the processor when nothing else of its slice wants it.
+const CPU_WEIGHT_IDLE: u64 = 0;
+
+/// The kernel takes an installation before a game when the memory is full.
+const INSTALLATION_OOM_SCORE: i32 = 1000;
+
+/// SIGKILL: nothing that an installation has written needs an orderly end, and SIGTERM does
+/// nothing to PID 1 of a namespace that does not handle it.
+const INSTALLATION_KILL_SIGNAL: i32 = 9;
+
+/// Everything an installation unit is started from.
+pub(crate) struct InstallationPlan<'a> {
+    pub unit: &'a UnitName,
+    pub program: &'a str,
+    /// The command line, program first.
+    pub command: Vec<String>,
+    /// The engine that installs, whose cache the unit has.
+    pub engine: Option<&'a str>,
+    /// The files it reads.
+    pub files: &'a [&'a str],
+    /// The directory it reads, at its own place, where the one it writes in can be.
+    pub content_dir: Option<&'a str>,
+    /// The directory it writes in.
+    pub staging_dir: &'a str,
+    pub network: Network,
+    /// Most bytes of each file that it writes.
+    pub file_limit: Option<u64>,
+    /// Whether it shows its window, through the unit's security context.
+    pub is_shown: bool,
+    pub paths: &'a RuntimePaths,
+}
+
+impl InstallationPlan<'_> {
+    /// Properties for `StartTransientUnit`: the sandbox of a game, without the sound, the
+    /// controllers and the GPU, nor the display unless it shows its window.
+    pub(crate) fn properties(&self) -> Vec<(&'static str, Variant<'static>)> {
+        let resolver = matches!(self.network, Network::Console).then(|| bind_optional(RESOLVER));
+        let files: Vec<Bind> = self
+            .files
+            .iter()
+            .map(|file| ((*file).to_owned(), installer_path(file), false, MS_REC))
+            .chain(self.content_dir.map(bind))
+            .chain(resolver)
+            .collect();
+        let mut properties = vec![
+            ("Description", Variant::from("BathynomOS installation")),
+            ("ExecStartEx", exec(self.program, &self.command)),
+            ("Type", Variant::from("exec")),
+            ("NotifyAccess", Variant::from("main")),
+            ("KillSignal", Variant::from(INSTALLATION_KILL_SIGNAL)),
+            ("TimeoutStopUSec", Variant::from(STOP_TIMEOUT_USEC)),
+            ("Slice", Variant::from(SLICE)),
+            ("CPUWeight", Variant::from(CPU_WEIGHT_IDLE)),
+            ("IOSchedulingClass", Variant::from(IO_CLASS_IDLE)),
+            ("OOMScoreAdjust", Variant::from(INSTALLATION_OOM_SCORE)),
+            ("AddRef", Variant::from(true)),
+            (
+                "RuntimeDirectory",
+                Variant::from(vec![self.unit.as_str().to_owned()]),
+            ),
+            ("BindReadOnlyPaths", Variant::from(files)),
+        ];
+        let mut written = vec![
+            bind(self.staging_dir),
+            bind(&self.paths.notify_socket()),
+            bind_optional(JOURNAL_SOCKET),
+            bind(&self.paths.unit_dir(self.unit)),
+        ];
+        if let Some(engine) = self.engine {
+            properties.push((
+                "CacheDirectory",
+                Variant::from(vec![format!("{ENGINES_CACHE}/{engine}")]),
+            ));
+            written.push(bind(&self.paths.engine_cache_dir(engine)));
+        }
+        if self.is_shown {
+            let socket = self.paths.wayland_socket(self.unit);
+            properties.push(("After", Variant::from(vec![COMPOSITOR_UNIT.to_owned()])));
+            properties.push((
+                "Environment",
+                Variant::from(vec![format!("WAYLAND_DISPLAY={socket}")]),
+            ));
+            written.push(bind(&socket));
+        } else {
+            // Every unit of the session has it, and an engine shows its installer with it.
+            properties.push((
+                "UnsetEnvironment",
+                Variant::from(vec!["WAYLAND_DISPLAY".to_owned()]),
+            ));
+        }
+        properties.push(("BindPaths", Variant::from(written)));
+        if let Some(limit) = self.file_limit {
+            properties.push(("LimitFSIZE", Variant::from(limit)));
+        }
+        properties.extend(confinement(&self.network, self.paths));
+        properties
+    }
+}
+
+/// How a game unit ended, from its main process.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Exit {
+    /// Status 0: normal exit, save written.
+    Normal,
+    /// Status 2: content unreadable or not recognized.
+    ContentUnreadable,
+    /// Status 4: GPU or EGL failed.
+    GpuFailed,
+    /// Status 6: Wayland connection lost, save written.
+    DisplayLost,
+    /// Status 7: the game ended with its save unwritten, or did not start because
+    /// the storage is full.
+    SaveFailed,
+    /// Status 8: the game did not start because its save cannot be read or kept safe.
+    SaveUnreadable,
+    /// Any other status, or a signal.
+    Crashed(Termination),
+}
+
+/// How the main process of a unit terminated.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Termination {
+    /// An exit with this status, 0 included.
+    Status(i32),
+    Signal(i32),
+    /// No main process status was recorded.
+    Unknown,
+}
+
+/// `si_code` values systemd reports in `ExecMainCode`.
+const CLD_EXITED: i32 = 1;
+const CLD_KILLED: i32 = 2;
+const CLD_DUMPED: i32 = 3;
+
+/// What `catatonit` makes of SIGTERM, 15, when it ends the program: 128 and its number.
+const TERMINATED: i32 = 128 + 15;
+
+impl Exit {
+    /// Classifies the end of a program that knows nothing of the statuses above, and may end
+    /// with any after a stop that was `asked` of it. One that SIGTERM ended was asked too,
+    /// maybe by a shell that is gone.
+    pub(crate) fn of_program(code: i32, status: i32, asked: bool) -> Self {
+        match (code, status) {
+            _ if asked => Self::Normal,
+            (CLD_EXITED, 0 | TERMINATED) => Self::Normal,
+            (CLD_EXITED, status) => Self::Crashed(Termination::Status(status)),
+            _ => Termination::of_main_process(code, status).into(),
+        }
+    }
+}
+
+impl Termination {
+    /// Reads the `ExecMainCode` and the `ExecMainStatus` of a unit that ended.
+    pub(crate) fn of_main_process(code: i32, status: i32) -> Self {
+        match code {
+            CLD_EXITED => Self::Status(status),
+            CLD_KILLED | CLD_DUMPED => Self::Signal(status),
+            _ => Self::Unknown,
+        }
+    }
+}
+
+impl From<Termination> for Exit {
+    fn from(termination: Termination) -> Self {
+        match termination {
+            Termination::Status(0) => Self::Normal,
+            Termination::Status(2) => Self::ContentUnreadable,
+            Termination::Status(4) => Self::GpuFailed,
+            Termination::Status(6) => Self::DisplayLost,
+            Termination::Status(7) => Self::SaveFailed,
+            Termination::Status(8) => Self::SaveUnreadable,
+            other => Self::Crashed(other),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+    use crate::{Engine, PlayerEngineDirs};
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    const PROFILE: &str = "936da01f9abd4d9d80c702af85c822a8";
+    const GAME: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
+    #[test]
+    fn generated_names_have_the_unit_form() {
+        let unit = UnitName::generate();
+        let name = unit.as_str();
+        assert!(name.starts_with("bathynomos-game-"));
+        assert!(name.ends_with(".service"));
+        assert_eq!(name.len(), "bathynomos-game-".len() + 32 + ".service".len());
+        assert_eq!(unit.to_string(), name);
+        assert_eq!(UnitName::parse(name), Some(unit));
+        assert_ne!(UnitName::generate(), UnitName::generate());
+    }
+
+    #[test]
+    fn parse_rejects_other_names() {
+        let uuid = "0123456789abcdef0123456789abcdef";
+        for name in [
+            "",
+            "dbus.service",
+            "bathynomos-game-.service",
+            "bathynomos-game-nope.service",
+            &format!("bathynomos-game-{uuid}"),
+            &format!("{uuid}.service"),
+            &format!("other-{uuid}.service"),
+            &format!("bathynomos-game-{uuid}.socket"),
+        ] {
+            assert_eq!(UnitName::parse(name), None, "{name:?}");
+        }
+    }
+
+    fn of_main_process(code: i32, status: i32) -> Exit {
+        Termination::of_main_process(code, status).into()
+    }
+
+    #[test]
+    fn exit_statuses_are_classified() {
+        assert_eq!(of_main_process(CLD_EXITED, 0), Exit::Normal);
+        assert_eq!(of_main_process(CLD_EXITED, 2), Exit::ContentUnreadable);
+        assert_eq!(of_main_process(CLD_EXITED, 4), Exit::GpuFailed);
+        assert_eq!(of_main_process(CLD_EXITED, 6), Exit::DisplayLost);
+        assert_eq!(of_main_process(CLD_EXITED, 7), Exit::SaveFailed);
+        assert_eq!(of_main_process(CLD_EXITED, 8), Exit::SaveUnreadable);
+    }
+
+    #[test]
+    fn other_statuses_are_crashes() {
+        for status in [1, 3, 5, 9, 127, 255] {
+            assert_eq!(
+                of_main_process(CLD_EXITED, status),
+                Exit::Crashed(Termination::Status(status))
+            );
+        }
+    }
+
+    #[test]
+    fn signals_are_crashes_whatever_the_number() {
+        for code in [CLD_KILLED, CLD_DUMPED] {
+            for signal in [2, 4, 6, 9, 11] {
+                assert_eq!(
+                    of_main_process(code, signal),
+                    Exit::Crashed(Termination::Signal(signal)),
+                    "code {code}, signal {signal}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn an_unknown_code_is_a_crash_without_cause() {
+        for code in [0, 4, 5, 6, -1] {
+            assert_eq!(
+                of_main_process(code, 0),
+                Exit::Crashed(Termination::Unknown),
+                "code {code}"
+            );
+        }
+    }
+
+    struct Fixture {
+        unit: UnitName,
+        system: SystemId,
+        paths: RuntimePaths,
+        content: String,
+        save_dir: String,
+        drives: bool,
+        network: bool,
+        control: Control,
+        player: Option<PlayerEngine>,
+    }
+
+    impl Fixture {
+        fn new() -> Self {
+            Self {
+                unit: UnitName::generate(),
+                system: SystemId::Gba,
+                paths: RuntimePaths::new(
+                    "/run/user/1000".into(),
+                    "/var/lib/bathynomos/.cache".into(),
+                    "/var/lib/bathynomos".into(),
+                ),
+                content: "/games/a.gba".into(),
+                save_dir: "/saves/a".into(),
+                drives: false,
+                network: false,
+                control: Control::Game1,
+                player: None,
+            }
+        }
+
+        fn properties(
+            &self,
+        ) -> Result<Vec<(&'static str, Variant<'static>)>, Box<dyn std::error::Error>> {
+            let plan = UnitPlan {
+                unit: &self.unit,
+                system: self.system,
+                program: "/usr/bin/bathynomos-emu",
+                command: vec![
+                    "/usr/bin/bathynomos-emu".to_owned(),
+                    "/games/a.gba".to_owned(),
+                ],
+                game: GAME.parse()?,
+                profile: PROFILE.parse()?,
+                engine: "bathynomos-emu",
+                control: self.control,
+                player: self.player.as_ref(),
+                files: &self.content,
+                save_dir: &self.save_dir,
+                drives: self.drives,
+                network: self.network,
+                paths: &self.paths,
+            };
+            Ok(plan.properties())
+        }
+    }
+
+    fn find<'a>(
+        properties: &'a [(&'static str, Variant<'static>)],
+        name: &str,
+    ) -> Result<&'a Variant<'static>, String> {
+        properties
+            .iter()
+            .find(|(property, _)| *property == name)
+            .map(|(_, value)| value)
+            .ok_or_else(|| format!("missing property {name}"))
+    }
+
+    #[test]
+    fn property_names_are_unique() -> TestResult {
+        let properties = Fixture::new().properties()?;
+        let names: HashSet<_> = properties.iter().map(|(name, _)| *name).collect();
+        assert_eq!(names.len(), properties.len());
+        Ok(())
+    }
+
+    #[test]
+    fn property_signatures_match_systemd() -> TestResult {
+        let properties = Fixture::new().properties()?;
+        let expected = [
+            ("Description", "s"),
+            ("ExecStartEx", "a(sasas)"),
+            ("Type", "s"),
+            ("NotifyAccess", "s"),
+            ("KillMode", "s"),
+            ("TimeoutStartUSec", "t"),
+            ("TimeoutStopUSec", "t"),
+            ("WatchdogSignal", "i"),
+            ("Slice", "s"),
+            ("After", "as"),
+            ("AddRef", "b"),
+            ("RuntimeDirectory", "as"),
+            ("CacheDirectory", "as"),
+            ("LogExtraFields", "aay"),
+            ("Environment", "as"),
+            ("PrivateUsers", "b"),
+            ("PrivatePIDs", "s"),
+            ("PrivateIPC", "b"),
+            ("PrivateTmp", "b"),
+            ("ProtectSystem", "s"),
+            ("ProtectHome", "s"),
+            ("PrivateDevices", "b"),
+            ("PrivateNetwork", "b"),
+            ("ProtectControlGroups", "b"),
+            ("RestrictNamespaces", "t"),
+            ("RestrictAddressFamilies", "(bas)"),
+            ("TemporaryFileSystem", "a(ss)"),
+            ("BindReadOnlyPaths", "a(ssbt)"),
+            ("BindPaths", "a(ssbt)"),
+            ("DeviceAllow", "a(ss)"),
+        ];
+        for (name, signature) in expected {
+            let value = find(&properties, name)?;
+            assert_eq!(value.value_signature().to_string(), signature, "{name}");
+        }
+        assert_eq!(properties.len(), expected.len());
+        Ok(())
+    }
+
+    fn bind(path: &str) -> Variant<'static> {
+        Variant::from((path.to_owned(), path.to_owned(), false, MS_REC))
+    }
+
+    fn elements<'a>(
+        properties: &'a [(&'static str, Variant<'static>)],
+        name: &str,
+    ) -> Result<&'a [Variant<'static>], String> {
+        match find(properties, name)? {
+            Variant::Array(array) => Ok(array.inner()),
+            other => Err(format!("{name} is not an array: {other:?}")),
+        }
+    }
+
+    #[test]
+    fn only_games_for_computers_create_other_sockets_than_local_ones() -> TestResult {
+        for (system, families) in [
+            (SystemId::Gba, &["AF_UNIX"][..]),
+            (
+                SystemId::Pc,
+                &["AF_UNIX", "AF_NETLINK", "AF_INET", "AF_INET6"],
+            ),
+            (
+                SystemId::Native,
+                &["AF_UNIX", "AF_NETLINK", "AF_INET", "AF_INET6"],
+            ),
+        ] {
+            let fixture = Fixture {
+                system,
+                ..Fixture::new()
+            };
+            let properties = fixture.properties()?;
+            let families: Vec<_> = families.iter().map(|&family| family.to_owned()).collect();
+            assert_eq!(
+                find(&properties, "RestrictAddressFamilies")?,
+                &Variant::from((true, families)),
+                "{system}"
+            );
+            assert_eq!(find(&properties, "PrivateNetwork")?, &Variant::from(true));
+        }
+        Ok(())
+    }
+
+    /// The probes under systemd try only some of them.
+    #[test]
+    fn a_game_and_an_installation_are_confined_by_the_same_means() -> TestResult {
+        let fixture = Fixture {
+            system: SystemId::Pc,
+            ..Fixture::new()
+        };
+        let game = fixture.properties()?;
+        for (name, value) in [
+            ("PrivateUsers", Variant::from(true)),
+            ("PrivateIPC", Variant::from(true)),
+            ("PrivatePIDs", Variant::from("yes")),
+            ("PrivateTmp", Variant::from(true)),
+            ("ProtectSystem", Variant::from("strict")),
+            ("ProtectHome", Variant::from("tmpfs")),
+            ("PrivateDevices", Variant::from(true)),
+            ("PrivateNetwork", Variant::from(true)),
+        ] {
+            assert_eq!(find(&game, name)?, &value, "{name}");
+        }
+
+        let network = || Network::Apart(address_families(SystemId::Pc));
+        let unit = UnitName::generate_installation();
+        let installation = InstallationPlan {
+            unit: &unit,
+            program: "/usr/bin/bathynomos-pc",
+            command: vec!["/usr/bin/bathynomos-pc".to_owned()],
+            engine: Some("pc"),
+            files: &["/run/media/drive/setup.msi"],
+            content_dir: None,
+            staging_dir: "/games/staging",
+            network: network(),
+            file_limit: None,
+            is_shown: false,
+            paths: &fixture.paths,
+        }
+        .properties();
+        for (name, value) in confinement(&network(), &fixture.paths) {
+            assert_eq!(find(&game, name)?, &value, "{name} of a game");
+            assert_eq!(
+                find(&installation, name)?,
+                &value,
+                "{name} of an installation"
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn exec_start_runs_the_command() -> TestResult {
+        let properties = Fixture::new().properties()?;
+        let command = vec![
+            "/usr/bin/bathynomos-emu".to_owned(),
+            "/games/a.gba".to_owned(),
+        ];
+        let expected = Variant::from(vec![(
+            "/usr/bin/bathynomos-emu".to_owned(),
+            command,
+            vec!["no-env-expand".to_owned()],
+        )]);
+        assert_eq!(find(&properties, "ExecStartEx")?, &expected);
+        Ok(())
+    }
+
+    #[test]
+    fn environment_names_the_game_profile_engine_and_display() -> TestResult {
+        let fixture = Fixture::new();
+        let properties = fixture.properties()?;
+        let expected = Variant::from(vec![
+            format!(
+                "WAYLAND_DISPLAY=/run/user/1000/bathynomos-games/{}.wayland",
+                fixture.unit
+            ),
+            format!("BATHYNOMOS_GAME={GAME}"),
+            format!("BATHYNOMOS_PROFILE={PROFILE}"),
+            "BATHYNOMOS_ENGINE=bathynomos-emu".to_owned(),
+        ]);
+        assert_eq!(find(&properties, "Environment")?, &expected);
+        Ok(())
+    }
+
+    #[test]
+    fn bind_paths_hold_the_unit_sockets_and_directories() -> TestResult {
+        let fixture = Fixture::new();
+        let properties = fixture.properties()?;
+        let binds = elements(&properties, "BindPaths")?;
+        for expected in [
+            format!("/run/user/1000/{}", fixture.unit),
+            format!("/run/user/1000/bathynomos-games/{}.wayland", fixture.unit),
+            "/saves/a".to_owned(),
+            "/run/user/1000/systemd/notify".to_owned(),
+            "/var/lib/bathynomos/.cache/bathynomos/engines/bathynomos-emu".to_owned(),
+        ] {
+            assert!(binds.contains(&bind(&expected)), "{expected} not bound");
+        }
+        let journal = Variant::from((
+            JOURNAL_SOCKET.to_owned(),
+            JOURNAL_SOCKET.to_owned(),
+            true,
+            MS_REC,
+        ));
+        assert!(binds.contains(&journal), "the journal socket is not bound");
+        let sound = Variant::from((
+            "/run/user/1000/pipewire-games".to_owned(),
+            "/run/user/1000/pipewire-0".to_owned(),
+            true,
+            MS_REC,
+        ));
+        assert!(binds.contains(&sound), "the sound of games is not bound");
+        Ok(())
+    }
+
+    #[test]
+    fn a_program_that_knows_nothing_of_bathynomos_has_an_init_and_no_way_to_answer() -> TestResult {
+        let mut fixture = Fixture::new();
+        fixture.control = Control::None;
+        let properties = fixture.properties()?;
+        let command = [
+            "/usr/bin/catatonit",
+            "--",
+            "/usr/bin/bathynomos-emu",
+            "/games/a.gba",
+        ];
+        let expected = Variant::from(vec![(
+            "/usr/bin/catatonit".to_owned(),
+            command.map(str::to_owned).to_vec(),
+            vec!["no-env-expand".to_owned()],
+        )]);
+        assert_eq!(find(&properties, "ExecStartEx")?, &expected);
+        assert_eq!(find(&properties, "Type")?, &Variant::from("exec"));
+        assert_eq!(find(&properties, "NotifyAccess")?, &Variant::from("none"));
+        let control = Variant::from("BATHYNOMOS_CONTROL=none");
+        assert!(elements(&properties, "Environment")?.contains(&control));
+        let notify = bind("/run/user/1000/systemd/notify");
+        assert!(!elements(&properties, "BindPaths")?.contains(&notify));
+        Ok(())
+    }
+
+    #[test]
+    fn an_engine_of_the_player_reads_its_files_and_writes_its_data() -> TestResult {
+        let dirs = PlayerEngineDirs {
+            engines: "/var/lib/bathynomos/engines".into(),
+            data: "/var/lib/bathynomos/engine-data".into(),
+        };
+        let manifest = "format = 1\nid = \"runner\"\nname = \"Runner\"\nsystems = [\"gba\"]\n\
+                        exec = [\"{engine_dir}/run\"]\n";
+        let engine = Engine::parse_player(manifest, &dirs, &[])?;
+        let mut fixture = Fixture::new();
+        fixture.player = engine.player().cloned();
+        let properties = fixture.properties()?;
+        assert_eq!(
+            elements(&properties, "BindReadOnlyPaths")?,
+            [
+                bind("/games/a.gba"),
+                bind("/var/lib/bathynomos/engines/runner")
+            ]
+        );
+        let data = bind("/var/lib/bathynomos/engine-data/runner");
+        assert!(elements(&properties, "BindPaths")?.contains(&data));
+        let families = PROGRAM_FAMILIES.iter().map(|&family| family.to_owned());
+        assert_eq!(
+            find(&properties, "RestrictAddressFamilies")?,
+            &Variant::from((true, families.collect::<Vec<_>>()))
+        );
+        assert_eq!(find(&properties, "PrivateNetwork")?, &Variant::from(true));
+        Ok(())
+    }
+
+    #[test]
+    fn an_engine_of_the_player_with_a_network_starts_behind_the_init_that_joins_it() -> TestResult {
+        let dirs = PlayerEngineDirs {
+            engines: "/var/lib/bathynomos/engines".into(),
+            data: "/var/lib/bathynomos/engine-data".into(),
+        };
+        let manifest = "format = 1\nid = \"runner\"\nname = \"Runner\"\nnetwork = true\n\
+                        systems = [\"gba\"]\nexec = [\"{engine_dir}/run\"]\n";
+        let engine = Engine::parse_player(manifest, &dirs, &[])?;
+        let mut fixture = Fixture::new();
+        fixture.player = engine.player().cloned();
+        for (control, kind, notify_access) in [
+            (Control::None, "exec", "none"),
+            (Control::Game1, "notify", "all"),
+        ] {
+            fixture.control = control;
+            let properties = fixture.properties()?;
+            let command = [
+                "/usr/bin/bathynomos-engine-init",
+                "--",
+                "/usr/bin/bathynomos-emu",
+                "/games/a.gba",
+            ];
+            assert_eq!(
+                find(&properties, "ExecStartEx")?,
+                &Variant::from(vec![(
+                    "/usr/bin/bathynomos-engine-init".to_owned(),
+                    command.map(str::to_owned).to_vec(),
+                    vec!["no-env-expand".to_owned()],
+                )])
+            );
+            assert_eq!(find(&properties, "Type")?, &Variant::from(kind));
+            assert_eq!(
+                find(&properties, "NotifyAccess")?,
+                &Variant::from(notify_access)
+            );
+            let socket = bind("/run/user/1000/bathynomos-app-network");
+            assert!(elements(&properties, "BindPaths")?.contains(&socket));
+            assert!(
+                elements(&properties, "BindReadOnlyPaths")?.contains(&Variant::from(resolver()))
+            );
+            assert_eq!(find(&properties, "PrivateNetwork")?, &Variant::from(true));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_program_may_end_with_any_status_once_it_was_asked_to() {
+        assert_eq!(Exit::of_program(CLD_EXITED, 143, true), Exit::Normal);
+        assert_eq!(Exit::of_program(CLD_KILLED, 9, true), Exit::Normal);
+        assert_eq!(Exit::of_program(CLD_EXITED, 0, false), Exit::Normal);
+        assert_eq!(Exit::of_program(CLD_EXITED, 143, false), Exit::Normal);
+        for status in [2, 4, 6, 7, 139] {
+            assert_eq!(
+                Exit::of_program(CLD_EXITED, status, false),
+                Exit::Crashed(Termination::Status(status))
+            );
+        }
+        assert_eq!(
+            Exit::of_program(CLD_KILLED, 9, false),
+            Exit::Crashed(Termination::Signal(9))
+        );
+    }
+
+    #[test]
+    fn content_is_bound_read_only_and_not_writable() -> TestResult {
+        let properties = Fixture::new().properties()?;
+        assert_eq!(
+            elements(&properties, "BindReadOnlyPaths")?,
+            [bind("/games/a.gba")]
+        );
+        assert!(!elements(&properties, "BindPaths")?.contains(&bind("/games/a.gba")));
+        Ok(())
+    }
+
+    #[test]
+    fn a_program_that_reads_the_drives_sees_them_where_recipes_say() -> TestResult {
+        let mut fixture = Fixture::new();
+        fixture.drives = true;
+        let drives = (
+            "/run/media".to_owned(),
+            "/run/bathynomos/drives".to_owned(),
+            false,
+            MS_REC,
+        );
+        assert_eq!(
+            elements(&fixture.properties()?, "BindReadOnlyPaths")?,
+            [bind("/games/a.gba"), drives.into()]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_program_with_a_network_can_ask_for_it_and_finds_the_resolver() -> TestResult {
+        let mut fixture = Fixture::new();
+        let socket = bind("/run/user/1000/bathynomos-app-network");
+        assert!(!elements(&fixture.properties()?, "BindPaths")?.contains(&socket));
+        fixture.network = true;
+        let properties = fixture.properties()?;
+        assert!(elements(&properties, "BindPaths")?.contains(&socket));
+        let resolver = (
+            "/usr/lib/bathynomos/program-resolv.conf".to_owned(),
+            "/run/systemd/resolve/stub-resolv.conf".to_owned(),
+            false,
+            MS_REC,
+        );
+        assert_eq!(
+            elements(&properties, "BindReadOnlyPaths")?,
+            [bind("/games/a.gba"), resolver.into()]
+        );
+        assert_eq!(find(&properties, "PrivateNetwork")?, &Variant::from(true));
+        Ok(())
+    }
+
+    #[test]
+    fn runtime_directory_and_player_data_are_emptied_and_the_unit_owns_its_own() -> TestResult {
+        let fixture = Fixture::new();
+        let properties = fixture.properties()?;
+        assert_eq!(
+            find(&properties, "TemporaryFileSystem")?,
+            &Variant::from(vec![
+                ("/run".to_owned(), String::new()),
+                ("/dev/shm".to_owned(), String::new()),
+                ("/var".to_owned(), String::new()),
+                ("/media".to_owned(), String::new()),
+                ("/var/lib/bathynomos".to_owned(), String::new()),
+                (
+                    "/var/lib/bathynomos/.cache/bathynomos/engines".to_owned(),
+                    String::new()
+                ),
+            ])
+        );
+        assert_eq!(
+            find(&properties, "RuntimeDirectory")?,
+            &Variant::from(vec![fixture.unit.to_string()])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn cgroups_are_read_only_and_cannot_be_mounted_again() -> TestResult {
+        const CLONE_NEWCGROUP: u64 = 0x0200_0000;
+        let properties = Fixture::new().properties()?;
+        assert_eq!(
+            find(&properties, "ProtectControlGroups")?,
+            &Variant::from(true)
+        );
+        let Variant::U64(allowed) = find(&properties, "RestrictNamespaces")? else {
+            return Err("RestrictNamespaces is not a u64".into());
+        };
+        assert_eq!(allowed & CLONE_NEWCGROUP, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn only_render_nodes_are_taken_from_the_gpu_directory() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        for name in ["card0", "renderD129", "renderD128", "controlD64"] {
+            fs::write(dir.path().join(name), b"")?;
+        }
+        fs::create_dir(dir.path().join("by-path"))?;
+        let expected =
+            ["renderD128", "renderD129"].map(|name| dir.path().join(name).display().to_string());
+        assert_eq!(render_nodes(dir.path()), expected);
+        assert!(render_nodes(&dir.path().join("absent")).is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn the_gpu_directory_is_not_bound_whole() -> TestResult {
+        let properties = Fixture::new().properties()?;
+        let whole = Variant::from((DRI_DIR.to_owned(), DRI_DIR.to_owned(), true, MS_REC));
+        assert!(!elements(&properties, "BindPaths")?.contains(&whole));
+        Ok(())
+    }
+
+    #[test]
+    fn the_engine_cache_is_asked_of_systemd_by_a_relative_path() -> TestResult {
+        let properties = Fixture::new().properties()?;
+        assert_eq!(
+            find(&properties, "CacheDirectory")?,
+            &Variant::from(vec!["bathynomos/engines/bathynomos-emu".to_owned()])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_engines_caches_are_emptied_wherever_the_cache_root_lies() -> TestResult {
+        let mut fixture = Fixture::new();
+        fixture.paths = RuntimePaths::new(
+            "/run/user/1000".into(),
+            "/srv/cache".into(),
+            "/var/lib/bathynomos".into(),
+        );
+        let properties = fixture.properties()?;
+        assert_eq!(
+            find(&properties, "TemporaryFileSystem")?,
+            &Variant::from(vec![
+                ("/run".to_owned(), String::new()),
+                ("/dev/shm".to_owned(), String::new()),
+                ("/var".to_owned(), String::new()),
+                ("/media".to_owned(), String::new()),
+                ("/var/lib/bathynomos".to_owned(), String::new()),
+                ("/srv/cache/bathynomos/engines".to_owned(), String::new()),
+            ])
+        );
+        assert!(
+            elements(&properties, "BindPaths")?
+                .contains(&bind("/srv/cache/bathynomos/engines/bathynomos-emu"))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn directories_must_lie_apart_from_the_sandbox_mounts() {
+        let runtime_dir = "/run/user/1000";
+        for apart in [
+            "/var/lib/bathynomos",
+            "/srv/bathynomos",
+            "/runner",
+            "/devices",
+        ] {
+            assert!(is_apart(apart, runtime_dir), "{apart}");
+        }
+        for overlapping in [
+            "",
+            "/run",
+            "/run/bathynomos",
+            "/dev",
+            "/dev/shm/x",
+            "/proc",
+            "/sys/fs",
+        ] {
+            assert!(!is_apart(overlapping, runtime_dir), "{overlapping}");
+        }
+        assert!(!is_apart("/home/player", "/home/player/run"));
+        assert!(!is_apart("/home/player/run/x", "/home/player/run"));
+    }
+
+    #[test]
+    fn the_network_of_the_console_comes_with_its_resolver() -> TestResult {
+        let paths = Fixture::new().paths;
+        for (network, is_console) in [
+            (Network::Apart(&["AF_UNIX"]), false),
+            (Network::Console, true),
+        ] {
+            let file_limit = is_console.then_some(4096);
+            let properties = InstallationPlan {
+                unit: &UnitName::generate_installation(),
+                program: "/usr/bin/curl",
+                command: Vec::new(),
+                engine: None,
+                files: &[],
+                content_dir: None,
+                staging_dir: "/var/lib/bathynomos/incoming",
+                network,
+                file_limit,
+                is_shown: false,
+                paths: &paths,
+            }
+            .properties();
+            let is_apart = Variant::from(!is_console);
+            assert_eq!(find(&properties, "PrivateNetwork")?, &is_apart);
+            let resolver = bind_optional(RESOLVER);
+            let read = elements(&properties, "BindReadOnlyPaths")?;
+            assert_eq!(read.contains(&resolver.into()), is_console);
+            let limit = properties.iter().find(|(name, _)| *name == "LimitFSIZE");
+            let limit = limit.map(|(_, limit)| limit);
+            assert_eq!(limit, file_limit.map(Variant::from).as_ref());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn runtime_paths_nest_under_the_runtime_directory() {
+        let paths = RuntimePaths::new(
+            "/run/user/1000".into(),
+            "/var/lib/bathynomos/.cache".into(),
+            "/var/lib/bathynomos".into(),
+        );
+        let unit = UnitName::generate();
+        assert_eq!(paths.wayland_dir(), "/run/user/1000/bathynomos-games");
+        assert_eq!(
+            paths.control_socket(&unit),
+            format!("/run/user/1000/{unit}/game.sock")
+        );
+    }
+}

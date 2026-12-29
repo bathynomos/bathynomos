@@ -8,7 +8,7 @@ use std::process::Command;
 use std::time::SystemTime;
 
 use anyhow::{Context, Result, bail, ensure};
-use hearth_test_inputplumber::FakeInputPlumber;
+use bathynomos_test_inputplumber::FakeInputPlumber;
 
 use super::layout::{DANGER, Home};
 use super::logind::FakeLogind;
@@ -17,10 +17,10 @@ use super::{
     first_boot, fixture, press, qml_warnings, read_log, wait_until,
 };
 
-/// The files that `hearth-emu` writes the battery memory of a game to, in turn.
+/// The files that `bathynomos-emu` writes the battery memory of a game to, in turn.
 const SLOTS: [&str; 2] = ["save.0", "save.1"];
 
-const GAME_UNITS: &str = "hearth-game-*.service";
+const GAME_UNITS: &str = "bathynomos-game-*.service";
 
 /// Plays a game through a sleep and to its crash, then again into a shutdown;
 /// returns what the checks found.
@@ -34,7 +34,7 @@ pub fn capture_all(
     first_boot::complete(data)?;
     session.localed.set_locale(FRENCH)?;
     let saves = data.join("saves");
-    let logind = FakeLogind::start(session.bus.address())?;
+    let logind = FakeLogind::start(session.bus.address(), "no")?;
     let Console {
         compositor,
         mut shell,

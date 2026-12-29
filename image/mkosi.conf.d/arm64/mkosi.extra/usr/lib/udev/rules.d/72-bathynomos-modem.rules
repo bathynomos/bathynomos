@@ -1,0 +1,3 @@
+# The processor that runs a Snapdragon's Wi-Fi starts with the service that gives
+# it its files, or the shell learns that they are missing (ADR 0068).
+ACTION=="add", SUBSYSTEM=="remoteproc", DRIVERS=="qcom-q6v5-mss", TAG+="systemd", ENV{SYSTEMD_WANTS}+="bathynomos-modem.service bathynomos-wifi-lacks-files.service"

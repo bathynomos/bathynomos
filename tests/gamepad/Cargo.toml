@@ -1,5 +1,5 @@
 [package]
-name = "hearth-test-gamepad"
+name = "bathynomos-test-gamepad"
 description = "Replays a controller recording through a USB gamepad on a virtual host controller of the guest, for VM scenarios."
 version.workspace = true
 edition.workspace = true
@@ -11,7 +11,8 @@ publish.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 evdev = "0.13"
-rustix = { version = "1", features = ["event", "mount"] }
+bathynomos-test-endurance = { path = "../../crates/bathynomos-test-endurance" }
+rustix = { version = "1", features = ["event", "fs", "mount", "param"] }
 serde_json.workspace = true
 
 [lints]

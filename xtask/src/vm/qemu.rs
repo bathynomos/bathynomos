@@ -14,7 +14,7 @@ use super::output::Output;
 use super::twin::Dmi;
 use super::{release, sound};
 use crate::arch::Arch;
-use crate::run_command;
+use crate::{run_command, video};
 
 /// QEMU's program for the machines of `arch`.
 pub fn program(arch: Arch) -> &'static str {
@@ -23,6 +23,12 @@ pub fn program(arch: Arch) -> &'static str {
         Arch::Arm64 => "qemu-system-aarch64",
     }
 }
+
+/// The 9p tag of the directory that the consoles of one network share.
+pub const STEPS_MOUNT_TAG: &str = "bathynomos-steps";
+
+/// The name of that directory on the host.
+pub const STEPS: &str = "steps";
 
 /// QMP device id of the virtio GPU, used for screen dumps.
 pub const GPU_ID: &str = "gpu0";
@@ -33,6 +39,8 @@ pub const DISK_ID: &str = "disk0";
 /// The server on the network of the cable, as `tests/program` knows it.
 const SERVER: &str = "10.0.2.100:80";
 const GREETING: &str = "reached";
+/// Where the server of the network gives its video to whoever connects.
+const VIDEO_SERVER: &str = "10.0.2.100:81";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -93,10 +101,10 @@ const ARM64_FIRMWARE: &[(&str, &str)] = &[(
 pub const ARM64_FLASH_SIZE: u64 = 64 * 1024 * 1024;
 
 impl Firmware {
-    /// Uses `HEARTH_OVMF_CODE` and `HEARTH_OVMF_VARS` if set, else the first installed pair.
+    /// Uses `BATHYNOMOS_OVMF_CODE` and `BATHYNOMOS_OVMF_VARS` if set, else the first installed pair.
     pub fn find(arch: Arch) -> Result<Self> {
-        let code = std::env::var_os("HEARTH_OVMF_CODE");
-        let vars = std::env::var_os("HEARTH_OVMF_VARS");
+        let code = std::env::var_os("BATHYNOMOS_OVMF_CODE");
+        let vars = std::env::var_os("BATHYNOMOS_OVMF_VARS");
         match (code, vars) {
             (Some(code), Some(vars)) => Ok(Self {
                 code: code.into(),
@@ -114,11 +122,11 @@ impl Firmware {
             .find(|firmware| firmware.code.is_file() && firmware.vars.is_file())
             .ok_or_else(|| {
                 anyhow::anyhow!(
-                    "no UEFI firmware found; install it or set HEARTH_OVMF_CODE and \
-                         HEARTH_OVMF_VARS"
+                    "no UEFI firmware found; install it or set BATHYNOMOS_OVMF_CODE and \
+                         BATHYNOMOS_OVMF_VARS"
                 )
             }),
-            _ => bail!("HEARTH_OVMF_CODE and HEARTH_OVMF_VARS must be set together"),
+            _ => bail!("BATHYNOMOS_OVMF_CODE and BATHYNOMOS_OVMF_VARS must be set together"),
         }
     }
 
@@ -135,6 +143,49 @@ impl Firmware {
             command.args([variable, KEY_OWNER]).arg(certificate);
         }
         run_command(&mut command)
+    }
+}
+
+/// A network of several consoles, which leads nowhere else. The first one's QEMU has the server
+/// that gives the addresses, and leads the others to each other.
+pub struct SharedNetwork {
+    /// The number of this console, from 1.
+    pub console: u32,
+    pub consoles: u32,
+    /// Holds the socket of each cable, and [`STEPS`].
+    pub directory: PathBuf,
+}
+
+impl SharedNetwork {
+    /// The cable between the first console and `other`.
+    fn cable(&self, other: u32) -> PathBuf {
+        self.directory.join(format!("cable-{other}.sock"))
+    }
+
+    /// The `-netdev` options, of which `cable` is that of the network card.
+    fn netdevs(&self) -> Vec<String> {
+        let cable = |other: u32, is_server: &str| {
+            let path = escape(&self.cable(other).display().to_string());
+            format!("stream,server={is_server},addr.type=unix,addr.path={path}")
+        };
+        if self.console > 1 {
+            return vec![format!(
+                "{},reconnect-ms=1000,id=cable",
+                cable(self.console, "off")
+            )];
+        }
+        let mut netdevs = vec![
+            "user,id=addresses,restrict=on".to_owned(),
+            "hubport,id=addresses-port,hubid=0,netdev=addresses".to_owned(),
+        ];
+        for other in 2..=self.consoles {
+            netdevs.push(format!("{},id=cable{other}", cable(other, "on")));
+            netdevs.push(format!(
+                "hubport,id=cable{other}-port,hubid=0,netdev=cable{other}"
+            ));
+        }
+        netdevs.push("hubport,id=cable,hubid=0".to_owned());
+        netdevs
     }
 }
 
@@ -161,12 +212,16 @@ pub struct Config<'a> {
     /// What answers on that network in place of the server of the releases: a command, run
     /// for each connection.
     pub release: Option<&'a str>,
+    /// The network that it shares with the other consoles of the scenario.
+    pub shared: Option<&'a SharedNetwork>,
     /// Whether the machine has a keyboard.
     pub keyboard: bool,
     pub touch_screen: bool,
     pub dmi: Option<&'a Dmi>,
     pub guest_cid: u32,
     pub outputs: &'a [Output],
+    /// Whether the driver of the graphics card is one that the initrd lacks.
+    pub late_graphics: bool,
     pub credentials: &'a [Credential],
     pub kernel_cmdline: &'a str,
     /// Index of the output that is unplugged and plugged in again.
@@ -175,6 +230,50 @@ pub struct Config<'a> {
     pub films: bool,
     /// Whether the guest may restart; otherwise a restart ends QEMU.
     pub restarts: bool,
+    /// Whether the guest sleeps.
+    pub sleeps: bool,
+}
+
+/// A directory of the host that the guest mounts.
+struct Share<'a> {
+    id: &'static str,
+    path: &'a Path,
+    mount_tag: &'static str,
+    readonly: bool,
+    /// The slot of the machine that the port in front of it stands for.
+    chassis: u8,
+}
+
+impl Share<'_> {
+    /// Linux resets the devices of a virtual machine when it sleeps, and its 9p driver does not
+    /// follow. It leaves alone a device that says it keeps its state, which only one behind a PCI
+    /// Express port can.
+    fn options(&self, sleeps: bool) -> Vec<(&'static str, String)> {
+        let Self {
+            id,
+            mount_tag,
+            chassis,
+            ..
+        } = self;
+        let mut directory = format!(
+            "local,id={id},path={},security_model=none",
+            escape(&self.path.display().to_string())
+        );
+        if self.readonly {
+            directory += ",readonly=on";
+        }
+        let mut device = format!("virtio-9p-pci,fsdev={id},mount_tag={mount_tag}");
+        let mut options = vec![("-fsdev", directory)];
+        if sleeps {
+            options.push((
+                "-device",
+                format!("pcie-root-port,id={id}-port,chassis={chassis}"),
+            ));
+            device += &format!(",bus={id}-port,x-pcie-pm-no-soft-reset=on");
+        }
+        options.push(("-device", device));
+        options
+    }
 }
 
 /// Arguments for [`program`], without its name.
@@ -219,13 +318,16 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
         args.push(value);
     };
     if config.arch == Arch::X86_64 {
-        // Only the firmware may write its variables, which hold the keys it trusts. OVMF
-        // needs the machine's sleep to RAM off for that.
+        // Only the firmware may write its variables, which hold the keys it trusts.
         push(
             "-global",
             "driver=cfi.pflash01,property=secure,value=on".to_owned(),
         );
-        push("-global", "ICH9-LPC.disable_s3=1".to_owned());
+        // OVMF asks for the machine's sleep to RAM to be off for that, though it starts and wakes
+        // with it.
+        if !config.sleeps {
+            push("-global", "ICH9-LPC.disable_s3=1".to_owned());
+        }
     }
     push("-m", config.memory_mib.to_string());
     push("-smp", config.cpus.to_string());
@@ -256,7 +358,12 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
         format!("virtio-blk-pci,drive={DISK_ID},bootindex=0"),
     );
     push("-vga", "none".to_owned());
-    push("-device", gpu_device(config.arch, config.outputs));
+    let gpu = if config.late_graphics {
+        standard_vga(config.outputs)
+    } else {
+        gpu_device(config.arch, config.outputs)
+    };
+    push("-device", gpu);
     push("-display", "none".to_owned());
     if let Some(head) = config.television {
         push(
@@ -272,14 +379,34 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
     }
     push("-nic", "none".to_owned());
     if config.cable {
-        let mut network =
-            format!("user,id=cable,restrict=on,guestfwd=tcp:{SERVER}-cmd:echo {GREETING}");
+        let video = video::written(video::SERVER);
+        let mut network = format!(
+            "user,id=cable,restrict=on,guestfwd=tcp:{SERVER}-cmd:echo {GREETING},\
+             guestfwd=tcp:{VIDEO_SERVER}-cmd:echo {video}"
+        );
         if let Some(command) = config.release {
             let address = release::ADDRESS;
             network += &format!(",guestfwd=tcp:{address}:443-cmd:{}", escape(command));
         }
         push("-netdev", network);
         push("-device", "virtio-net-pci,netdev=cable,romfile=".to_owned());
+    }
+    if let Some(network) = config.shared {
+        for netdev in network.netdevs() {
+            push("-netdev", netdev);
+        }
+        let console = network.console;
+        push(
+            "-device",
+            format!("virtio-net-pci,netdev=cable,mac=52:54:00:00:00:{console:02x},romfile="),
+        );
+        push(
+            "-virtfs",
+            format!(
+                "local,path={},mount_tag={STEPS_MOUNT_TAG},security_model=none,id=steps",
+                escape(&network.directory.join(STEPS).display().to_string())
+            ),
+        );
     }
     push(
         "-audiodev",
@@ -342,22 +469,24 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
             ),
         );
     }
-    push(
-        "-virtfs",
-        format!(
-            "local,path={},mount_tag={RESULTS_MOUNT_TAG},security_model=none,id=results",
-            escape(&results.guest().display().to_string())
-        ),
-    );
-    if let Some(payload) = config.payload {
-        push(
-            "-virtfs",
-            format!(
-                "local,path={},mount_tag={PAYLOAD_MOUNT_TAG},security_model=none,readonly=on,\
-                 id=payload",
-                escape(&payload.display().to_string())
-            ),
-        );
+    let results_share = Share {
+        id: "results",
+        path: &results.guest(),
+        mount_tag: RESULTS_MOUNT_TAG,
+        readonly: false,
+        chassis: 1,
+    };
+    let payload_share = config.payload.map(|path| Share {
+        id: "payload",
+        path,
+        mount_tag: PAYLOAD_MOUNT_TAG,
+        readonly: true,
+        chassis: 2,
+    });
+    for share in [Some(results_share), payload_share].into_iter().flatten() {
+        for (option, value) in share.options(config.sleeps) {
+            push(option, value);
+        }
     }
     if let Some(drive) = config.usb_drive {
         push(
@@ -417,7 +546,7 @@ fn gpu_device(arch: Arch, outputs: &[Output]) -> String {
         .enumerate()
         .map(|(index, output)| {
             json!({
-                "name": format!("hearth-{}", index + 1),
+                "name": format!("bathynomos-{}", index + 1),
                 "xres": output.mode.width,
                 "yres": output.mode.height,
             })
@@ -431,6 +560,19 @@ fn gpu_device(arch: Arch, outputs: &[Output]) -> String {
         "id": GPU_ID,
         "max_outputs": outputs.len(),
         "outputs": heads,
+    })
+    .to_string()
+}
+
+/// The standard card of QEMU at the mode of the first output, the only one it has. Its driver,
+/// `bochs`, is not in the initrd.
+fn standard_vga(outputs: &[Output]) -> String {
+    let mode = outputs.first().map(|output| output.mode);
+    json!({
+        "driver": "VGA",
+        "id": GPU_ID,
+        "xres": mode.map(|mode| mode.width),
+        "yres": mode.map(|mode| mode.height),
     })
     .to_string()
 }
@@ -483,16 +625,19 @@ mod tests {
             bluetooth: None,
             cable: false,
             release: None,
+            shared: None,
             keyboard: true,
             touch_screen: true,
             dmi: Some(&dmi),
             guest_cid: 1234,
             outputs: &outputs,
+            late_graphics: false,
             credentials: &credentials,
             kernel_cmdline: "console=ttyS0 video=Virtual-1:panel_orientation=right_side_up",
             television: Some(1),
             films: true,
             restarts: false,
+            sleeps: false,
         });
 
         assert_eq!(
@@ -521,11 +666,13 @@ mod tests {
             option_values(&args, "-device"),
             [
                 "virtio-blk-pci,drive=disk0,bootindex=0",
-                r#"{"driver":"virtio-vga","id":"gpu0","max_outputs":2,"outputs":[{"name":"hearth-1","xres":800,"yres":1280},{"name":"hearth-2","xres":1920,"yres":1080}]}"#,
+                r#"{"driver":"virtio-vga","id":"gpu0","max_outputs":2,"outputs":[{"name":"bathynomos-1","xres":800,"yres":1280},{"name":"bathynomos-2","xres":1920,"yres":1080}]}"#,
                 "virtio-multitouch-pci",
                 "qemu-xhci,id=usb",
                 "usb-audio,bus=usb.0,audiodev=audio0",
                 "vhost-vsock-pci,guest-cid=1234",
+                "virtio-9p-pci,fsdev=results,mount_tag=bathynomos-results",
+                "virtio-9p-pci,fsdev=payload,mount_tag=bathynomos-payload",
             ]
         );
         assert_eq!(option_values(&args, "-vga"), ["none"]);
@@ -552,12 +699,10 @@ mod tests {
             ["unix:/out/vm/boot/television.sock,display=gpu0,head=1"]
         );
         assert_eq!(
-            option_values(&args, "-virtfs"),
+            option_values(&args, "-fsdev"),
             [
-                "local,path=/out/vm/boot/guest,mount_tag=hearth-results,\
-                 security_model=none,id=results",
-                "local,path=/out/payload,mount_tag=hearth-payload,\
-                 security_model=none,readonly=on,id=payload",
+                "local,id=results,path=/out/vm/boot/guest,security_model=none",
+                "local,id=payload,path=/out/payload,security_model=none,readonly=on",
             ]
         );
         assert_eq!(
@@ -589,39 +734,50 @@ mod tests {
             bluetooth: Some(Path::new("/r/bluetooth.sock")),
             cable: true,
             release: Some("serve '/a,b'"),
+            shared: None,
             keyboard: true,
             touch_screen: false,
             dmi: None,
             guest_cid: 3,
             outputs: &[parse("Virtual-1=1280x800")],
+            late_graphics: false,
             credentials: &[],
             kernel_cmdline: "",
             television: None,
             films: false,
             restarts: true,
+            sleeps: true,
         });
         assert_eq!(
             args[..6],
             ["-machine", "q35,smm=on", "-accel", "tcg", "-cpu", "max"]
         );
         assert!(!args.iter().any(|arg| arg == "-no-reboot"));
+        assert_eq!(
+            option_values(&args, "-global"),
+            ["driver=cfi.pflash01,property=secure,value=on"]
+        );
         assert_eq!(option_values(&args, "-d"), ["cpu_reset"]);
         assert_eq!(
             option_values(&args, "-netdev"),
             [
-                "user,id=cable,restrict=on,guestfwd=tcp:10.0.2.100:80-cmd:echo reached,guestfwd=tcp:10.0.2.100:443-cmd:serve '/a,,b'"
+                "user,id=cable,restrict=on,guestfwd=tcp:10.0.2.100:80-cmd:echo reached,\
+                 guestfwd=tcp:10.0.2.100:81-cmd:echo 00ff00 ff00ff 0000ff,guestfwd=tcp:10.0.2.100:443-cmd:serve '/a,,b'"
             ]
         );
         assert_eq!(
             option_values(&args, "-device"),
             [
                 "virtio-blk-pci,drive=disk0,bootindex=0",
-                r#"{"driver":"virtio-vga","id":"gpu0","max_outputs":1,"outputs":[{"name":"hearth-1","xres":1280,"yres":800}]}"#,
+                r#"{"driver":"virtio-vga","id":"gpu0","max_outputs":1,"outputs":[{"name":"bathynomos-1","xres":1280,"yres":800}]}"#,
                 "virtio-net-pci,netdev=cable,romfile=",
                 "qemu-xhci,id=usb",
                 "usb-audio,bus=usb.0,audiodev=audio0",
                 "vhost-vsock-pci,guest-cid=3",
                 "usb-serial,bus=usb.0,chardev=bluetooth",
+                "pcie-root-port,id=results-port,chassis=1",
+                "virtio-9p-pci,fsdev=results,mount_tag=bathynomos-results,bus=results-port,\
+                 x-pcie-pm-no-soft-reset=on",
             ]
         );
         assert_eq!(
@@ -631,7 +787,6 @@ mod tests {
                 "socket,id=bluetooth,path=/r/bluetooth.sock",
             ]
         );
-        assert_eq!(option_values(&args, "-virtfs").len(), 1);
         assert!(
             option_values(&args, "-smbios")
                 .iter()
@@ -655,16 +810,19 @@ mod tests {
             bluetooth: None,
             cable: false,
             release: None,
+            shared: None,
             keyboard: true,
             touch_screen: false,
             dmi: None,
             guest_cid: 3,
             outputs: &[parse("Virtual-1=1280x800")],
+            late_graphics: false,
             credentials: &[],
             kernel_cmdline: "",
             television: None,
             films: false,
             restarts: false,
+            sleeps: false,
         });
         assert_eq!(
             args[..6],
@@ -675,11 +833,42 @@ mod tests {
             option_values(&args, "-device"),
             [
                 "virtio-blk-pci,drive=disk0,bootindex=0",
-                r#"{"driver":"virtio-gpu-pci","id":"gpu0","max_outputs":1,"outputs":[{"name":"hearth-1","xres":1280,"yres":800}]}"#,
+                r#"{"driver":"virtio-gpu-pci","id":"gpu0","max_outputs":1,"outputs":[{"name":"bathynomos-1","xres":1280,"yres":800}]}"#,
                 "qemu-xhci,id=usb",
                 "usb-audio,bus=usb.0,audiodev=audio0",
                 "virtio-keyboard-pci",
                 "vhost-vsock-pci,guest-cid=3",
+                "virtio-9p-pci,fsdev=results,mount_tag=bathynomos-results",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_first_console_of_a_network_leads_the_others_to_each_other() {
+        let netdevs = |console| {
+            SharedNetwork {
+                console,
+                consoles: 3,
+                directory: "/n".into(),
+            }
+            .netdevs()
+        };
+        assert_eq!(
+            netdevs(1),
+            [
+                "user,id=addresses,restrict=on",
+                "hubport,id=addresses-port,hubid=0,netdev=addresses",
+                "stream,server=on,addr.type=unix,addr.path=/n/cable-2.sock,id=cable2",
+                "hubport,id=cable2-port,hubid=0,netdev=cable2",
+                "stream,server=on,addr.type=unix,addr.path=/n/cable-3.sock,id=cable3",
+                "hubport,id=cable3-port,hubid=0,netdev=cable3",
+                "hubport,id=cable,hubid=0",
+            ]
+        );
+        assert_eq!(
+            netdevs(3),
+            [
+                "stream,server=off,addr.type=unix,addr.path=/n/cable-3.sock,reconnect-ms=1000,id=cable"
             ]
         );
     }

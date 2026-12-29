@@ -9,8 +9,8 @@ use std::ffi::OsStr;
 use std::fmt;
 use std::path::Path;
 
+use bathynomos_test_sega_8_bit::System;
 use clap::ValueEnum;
-use hearth_test_sega_8_bit::System;
 use serde::{Serialize, Serializer};
 
 use super::budget::Usage;
@@ -18,25 +18,25 @@ use super::journal::Entry;
 use super::output::{Output, expected_primary};
 
 /// User unit of the compositor.
-pub const COMPOSITOR_UNIT: &str = "hearth-compositor.service";
+pub const COMPOSITOR_UNIT: &str = "bathynomos-compositor.service";
 
 /// User unit of the shell.
-pub const SHELL_UNIT: &str = "hearth-shell.service";
+pub const SHELL_UNIT: &str = "bathynomos-shell.service";
 
 /// User unit that reports on the machine each time the compositor starts.
-const MACHINE_UNIT: &str = "hearth-machine.service";
+const MACHINE_UNIT: &str = "bathynomos-machine.service";
 
 /// User unit of the recovery client, which takes the shell's place once it has failed for good.
-pub const RECOVERY_UNIT: &str = "hearth-recovery.service";
+pub const RECOVERY_UNIT: &str = "bathynomos-recovery.service";
 
 /// System unit that runs the player's session.
-const SESSION_UNIT: &str = "hearth-session.service";
+const SESSION_UNIT: &str = "bathynomos-session.service";
 
 /// `SYSLOG_IDENTIFIER` of the compositor's journal entries.
-const COMPOSITOR_IDENTIFIER: &str = "hearth-compositor";
+const COMPOSITOR_IDENTIFIER: &str = "bathynomos-compositor";
 
 /// Executable of the compositor, as systemd-coredump reports it in `COREDUMP_EXE`.
-const COMPOSITOR_EXE: &str = "/usr/bin/hearth-compositor";
+const COMPOSITOR_EXE: &str = "/usr/bin/bathynomos-compositor";
 
 /// Start of the message the compositor logs once per output after presenting its first
 /// frame; `<connector> <W>x<H>` follows.
@@ -58,15 +58,19 @@ const EMERGENCY_UNIT: &str = "emergency.service";
 const RESCUE_UNIT: &str = "rescue.service";
 
 /// System unit that fails boot in the boot failure scenarios.
-pub const FAILURE_UNIT: &str = "hearth-vm-failure.service";
+pub const FAILURE_UNIT: &str = "bathynomos-vm-failure.service";
 
 /// System unit of the update scenarios that logs the version of the system, and the
 /// `SYSLOG_IDENTIFIER` it logs under.
-pub const VERSION_UNIT: &str = "hearth-vm-version.service";
-pub const VERSION_IDENTIFIER: &str = "hearth-vm-version";
+pub const VERSION_UNIT: &str = "bathynomos-vm-version.service";
+pub const VERSION_IDENTIFIER: &str = "bathynomos-vm-version";
 
 /// System unit that shows a sentence once no session can run.
-const LAST_RESORT_UNIT: &str = "hearth-last-resort.service";
+const LAST_RESORT_UNIT: &str = "bathynomos-last-resort.service";
+
+/// What systemd logs once a factory reset is done and its request removed from the EFI variables.
+const RESET_COMPLETE_UNIT: &str = "systemd-factory-reset-complete.service";
+const RESET_COMPLETE_MESSAGE: &str = "Successfully left factory reset mode.";
 
 /// Restarts of the session that systemd schedules before that; its start limit refuses the
 /// last one.
@@ -74,12 +78,12 @@ const SESSION_RESTARTS: u32 = 3;
 
 /// System unit that waits for the first screen of a version on trial, and restarts the
 /// machine when the shell fails.
-pub const CONFIRM_UNIT: &str = "hearth-confirm-boot.service";
+pub const CONFIRM_UNIT: &str = "bathynomos-confirm-boot.service";
 
 /// User unit of the scenarios that follow the player's data, which writes or checks it, the
 /// `SYSLOG_IDENTIFIER` it logs under, and what it logs.
-pub const DATA_UNIT: &str = "hearth-vm-data.service";
-pub const DATA_IDENTIFIER: &str = "hearth-vm-data";
+pub const DATA_UNIT: &str = "bathynomos-vm-data.service";
+pub const DATA_IDENTIFIER: &str = "bathynomos-vm-data";
 pub const DATA_WRITTEN: &str = "written";
 pub const DATA_INTACT: &str = "intact";
 pub const DATA_LOST: &str = "lost";
@@ -100,8 +104,8 @@ const RESTARTED_BOOTS: usize = 2;
 
 /// System unit of the scenarios that drive the console with a virtual gamepad, and the
 /// `SYSLOG_IDENTIFIER` it logs under.
-pub const GAMEPAD_UNIT: &str = "hearth-vm-gamepad.service";
-const GAMEPAD_IDENTIFIER: &str = "hearth-test-gamepad";
+pub const GAMEPAD_UNIT: &str = "bathynomos-vm-gamepad.service";
+const GAMEPAD_IDENTIFIER: &str = "bathynomos-test-gamepad";
 /// What it logs to ask the harness for a television unplugged, or plugged in.
 const UNPLUG_TELEVISION: &str = "unplug the television";
 const PLUG_TELEVISION: &str = "plug the television in";
@@ -114,7 +118,7 @@ const MIDDLE: &str = "the middle";
 
 /// `SYSLOG_IDENTIFIER`s of the shell and of the game host, and what they log as a game
 /// starts, comes back to the front, and as the game host writes its save on its way out.
-const SHELL_IDENTIFIER: &str = "hearth-shell";
+const SHELL_IDENTIFIER: &str = "bathynomos-shell";
 /// The shell's `MESSAGE` when it reads the system locale, with the interface's language
 /// in `LANGUAGE`.
 const SYSTEM_LOCALE: &str = "system locale";
@@ -127,9 +131,16 @@ const CHOSEN_LANGUAGE: &str = "fr_FR";
 const APPLYING_UPDATE: &str = "applying the update";
 const UPDATED: &str = "the system is updated";
 const ROLLED_BACK: &str = "the update did not start";
-const ENGINE_IDENTIFIER: &str = "hearth-emu";
-const WINDOWS_ENGINE_IDENTIFIER: &str = "hearth-pc";
-const NATIVE_ENGINE_IDENTIFIER: &str = "hearth-native";
+const ENGINE_IDENTIFIER: &str = "bathynomos-emu";
+const WINDOWS_ENGINE_IDENTIFIER: &str = "bathynomos-pc";
+const NATIVE_ENGINE_IDENTIFIER: &str = "bathynomos-native";
+/// What an engine of the player says bears the name of the first program of its unit. The test
+/// engine says the same as BathynomOS's own.
+const PLAYER_ENGINE_IDENTIFIER: &str = "catatonit";
+/// The shell's `MESSAGE` when its alarm woke the console to look at its battery.
+const WOKEN_FOR_BATTERY: &str = "woken to look at the battery";
+/// The compositor's `MESSAGE` when the shell lights an output or turns it off, to its `F_LEVEL`.
+const OUTPUT_LEVEL_REQUESTED: &str = "output level requested";
 const GAME_LAUNCHED: &str = "game launched";
 const GAME_RESUMED: &str = "game resumed";
 const ENGINE_STARTING: &str = "starting";
@@ -138,10 +149,15 @@ const ENGINE_EXITING: &str = "save written; exiting";
 const PROGRAM_EXITING: &str = "exiting";
 
 /// Prefix of the transient user units of games.
-pub const GAME_UNIT_PREFIX: &str = "hearth-game-";
+pub const GAME_UNIT_PREFIX: &str = "bathynomos-game-";
 
 /// `MESSAGE_ID` of logind's entry about the power key held past its long press.
 const POWER_KEY_LONG_PRESS_MESSAGE_ID: &str = "3e0117101eb243c1b9a50db3494ab10b";
+
+/// `MESSAGE_ID` of logind's entry as it accepts a request, whose `ACTION` is [`POWER_OFF`] or
+/// another, such as a sleep.
+const REQUEST_MESSAGE_ID: &str = "9e7066279dc8403da79ce4b1a69064b2";
+const POWER_OFF: &str = "poweroff";
 
 const LOGIND_UNIT: &str = "systemd-logind.service";
 
@@ -156,17 +172,39 @@ pub const ROUND_TRIPS: u32 = 50;
 /// first, then quick access over it, then home.
 pub const GAME_PICTURE: &str = "game";
 const ROUND_TRIP_PICTURES: [&str; 3] = [GAME_PICTURE, "quick-access", "home"];
+/// The same in the Windows game scenario, after the downloads, where a game waits for an answer,
+/// and what it asks. The picture of the word typed there differs by that word only.
+const WINDOWS_GAME_PICTURES: [&str; 6] = [
+    "downloads",
+    "question-offered",
+    "question",
+    GAME_PICTURE,
+    "quick-access",
+    "home",
+];
 /// Names of pictures it asks for in the import scenario: the games to choose from, then home.
 /// The picture of what became of them differs from the first by a few words only.
 pub const HOME_IMPORTED_PICTURE: &str = "home-imported";
 const IMPORT_PICTURES: [&str; 3] = ["import", HOME_IMPORTED_PICTURE, "game-to-remove"];
 /// The pictures it asks for in the games drive scenario that show each another screen: the
-/// question before the drive is erased, then as in the import scenario.
-const GAMES_DRIVE_PICTURES: [&str; 3] = ["drive-to-erase", "import", HOME_IMPORTED_PICTURE];
+/// question before the drive is erased, then as in the import scenario, and the page of the game
+/// before it moves.
+const GAMES_DRIVE_PICTURES: [&str; 4] = [
+    "drive-to-erase",
+    "import",
+    HOME_IMPORTED_PICTURE,
+    "game-to-move",
+];
 /// The pictures it asks for in the two screens scenario, with a button held: before the
-/// television is unplugged, while it is, and once it is plugged in again.
+/// television is unplugged, while it is, once it is plugged in again, and with the screens swapped.
 pub const PANEL_ALONE_PICTURE: &str = "panel-alone";
-const TWO_SCREENS_PICTURES: [&str; 3] = ["both-outputs", PANEL_ALONE_PICTURE, "both-outputs-again"];
+pub const SWAPPED_PICTURE: &str = "swapped";
+const TWO_SCREENS_PICTURES: [&str; 4] = [
+    "both-outputs",
+    PANEL_ALONE_PICTURE,
+    "both-outputs-again",
+    SWAPPED_PICTURE,
+];
 /// The pictures it asks for in the two discs scenario: the games to choose from, the game with
 /// its first disc, the choice of the disc over it, then the game with the second.
 pub const FIRST_DISC_PICTURE: &str = "first-disc";
@@ -194,7 +232,13 @@ pub struct Console {
 pub const PICTURE_LINES: [usize; 2] = [2, 98];
 
 /// The consoles, in the order of the titles of their games, which is that of home.
-pub const CONSOLES: [Console; 4] = [
+pub const CONSOLES: [Console; 5] = [
+    Console {
+        first_picture: "dreamcast",
+        again_picture: "dreamcast-again",
+        colours: bathynomos_test_dreamcast::TOP_COLOURS,
+        lines: [2, 25],
+    },
     Console {
         first_picture: "game-gear",
         again_picture: "game-gear-again",
@@ -204,7 +248,7 @@ pub const CONSOLES: [Console; 4] = [
     Console {
         first_picture: "gamecube",
         again_picture: "gamecube-again",
-        colours: hearth_test_gamecube_wii::TOP_COLOURS,
+        colours: bathynomos_test_gamecube_wii::TOP_COLOURS,
         lines: [2, 25],
     },
     Console {
@@ -216,11 +260,11 @@ pub const CONSOLES: [Console; 4] = [
     Console {
         first_picture: "wii",
         again_picture: "wii-again",
-        colours: hearth_test_gamecube_wii::TOP_COLOURS,
+        colours: bathynomos_test_gamecube_wii::TOP_COLOURS,
         lines: [2, 25],
     },
 ];
-const SEVERAL_CONSOLES_PICTURES: [&str; 9] = [
+const SEVERAL_CONSOLES_PICTURES: [&str; 11] = [
     "import",
     CONSOLES[0].first_picture,
     CONSOLES[0].again_picture,
@@ -230,12 +274,21 @@ const SEVERAL_CONSOLES_PICTURES: [&str; 9] = [
     CONSOLES[2].again_picture,
     CONSOLES[3].first_picture,
     CONSOLES[3].again_picture,
+    CONSOLES[4].first_picture,
+    CONSOLES[4].again_picture,
 ];
 
 /// The pictures it asks for in the scenario of a game that fits the machine: the games to choose
 /// from, home once the console refused to start one, then the details of the game it does not keep
 /// up with.
 const MACHINE_FIT_PICTURES: [&str; 3] = ["import", "refused", "too-slow"];
+
+/// The consoles of the my devices scenario.
+pub const HOME_CONSOLES: u32 = 3;
+
+/// The picture that each console asks for in the my devices scenario. The lists that it shows next
+/// differ from it by their words only.
+const MY_DEVICES_PICTURES: [&str; 1] = ["digits"];
 
 /// The pictures it asks for in the profiles scenario that show each another screen.
 const PROFILES_PICTURES: [&str; 3] = ["profile-pictures", "name-by-touch", "who-plays-first"];
@@ -250,12 +303,35 @@ const NATIVE_GAME_PICTURES: [&str; 6] = [
     "who-plays-first",
     "program-keyboard",
 ];
+/// Those of the scenario that installs one of BathynomOS's own apps. The list of these differs from
+/// the page of one by a few words and a button only.
+const BATHYNOMOS_APP_PICTURES: [&str; 2] = ["recipe", "home-installed"];
+/// Those of the scenario that adds a catalogue. The catalogues of the drive and the page of one
+/// differ from the page of its app by a few words and a button only, and the paused downloads
+/// by too little of the screen to tell them apart.
+const CATALOGUE_PICTURES: [&str; 4] = [
+    "catalogue-address",
+    "add-catalogue",
+    "recipe",
+    "home-installed",
+];
 
-/// That of the app in the touch app scenario.
-pub const APP_PICTURE: &str = "app";
+/// Those of the app in the touch app scenario, once it has played the video of each source.
+pub const SERVER_VIDEO_PICTURE: &str = "server-video";
+pub const DRIVE_VIDEO_PICTURE: &str = "drive-video";
 
 /// The pictures it asks for in the touch app scenario that show each another screen.
-const TOUCH_APP_PICTURES: [&str; 4] = ["recipe", "home-installed", "no-controller", APP_PICTURE];
+const TOUCH_APP_PICTURES: [&str; 5] = [
+    "recipe",
+    "home-installed",
+    "no-controller",
+    SERVER_VIDEO_PICTURE,
+    DRIVE_VIDEO_PICTURE,
+];
+/// The pictures it asks for in the player engine scenario that show each another screen: the
+/// question of developer mode, the files of the drive, then home. Those of the engines and of the
+/// games of the drive are lists too, which differ from the files by their words only.
+const PLAYER_ENGINE_PICTURES: [&str; 3] = ["developer-mode", "engine-files", "home-imported"];
 
 /// What the compositor logs when InputPlumber announces a controller, and when it
 /// cannot take a controller's input away from games.
@@ -272,22 +348,22 @@ const LABELS_FIELD: &str = "F_LABELS";
 const GAMEPAD_LABELS: &str = "Xbox";
 
 /// System unit that installs the system on the internal disk, as the guest names it.
-const INSTALLER_UNIT: &str = "hearth-install@vda.service";
+const INSTALLER_UNIT: &str = "bathynomos-install@vda.service";
 
 /// User units of the install scenario: on the medium, checks that the installer
 /// refuses it; on the installed system, checks what the installation brought from there.
-pub const MEDIUM_UNIT: &str = "hearth-vm-medium.service";
-pub const INSTALLED_UNIT: &str = "hearth-vm-installed.service";
+pub const MEDIUM_UNIT: &str = "bathynomos-vm-medium.service";
+pub const INSTALLED_UNIT: &str = "bathynomos-vm-installed.service";
 
 /// User unit of the services scenario.
-pub const SERVICES_UNIT: &str = "hearth-vm-services.service";
+pub const SERVICES_UNIT: &str = "bathynomos-vm-services.service";
 
 /// User unit of the wireless scenario.
-pub const WIRELESS_UNIT: &str = "hearth-vm-wireless.service";
+pub const WIRELESS_UNIT: &str = "bathynomos-vm-wireless.service";
 
 /// User unit of the games scenario, and the `SYSLOG_IDENTIFIER` it logs its checks under.
-pub const GAMES_CHECK_UNIT: &str = "hearth-vm-games.service";
-pub const GAMES_CHECK_IDENTIFIER: &str = "hearth-games-check";
+pub const GAMES_CHECK_UNIT: &str = "bathynomos-vm-games.service";
+pub const GAMES_CHECK_IDENTIFIER: &str = "bathynomos-games-check";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, ValueEnum, Serialize)]
 #[serde(rename_all = "kebab-case")]
@@ -339,13 +415,19 @@ pub enum Scenario {
     /// boot past its choice of the language.
     Install,
     /// The compositor boots as in `boot` from the self-test drive, on a machine whose internal
-    /// disk holds the same version. The drive then holds a report on the machine and its
-    /// start, and the disk is as it was.
+    /// disk holds the same version, once its tests have waited in vain for a player. The drive
+    /// then holds a report on the machine and its start, and the disk is as it was.
     SelfTest,
     /// With a gamepad, the player has the console erase everything from Settings while an
     /// update is being written; the same version then boots as in `boot`, without the
     /// player's data, and the player goes through the first boot again.
     FactoryReset,
+    /// On a machine started by U-Boot, whose system keeps the EFI variables, the player has the
+    /// console erase everything from Settings. The power is cut once systemd has removed the
+    /// request from memory, before the system saves that. The next boot erases again; the
+    /// player goes through the first boot and restarts, and the console still has their data.
+    /// U-Boot first tries a USB drive with a damaged boot loader, and must not take its variables.
+    ResetPowerCut,
     /// The shell cannot draw, and reaches its start limit. With a gamepad, the player has the
     /// recovery client erase everything; the same version then boots as in `boot`, without
     /// the player's data, with a shell that starts, and the player goes through the first boot.
@@ -369,7 +451,7 @@ pub enum Scenario {
     /// session also turns off and on a cable that is plugged in from the start, and pairs
     /// headphones, which its sound reaches.
     Wireless,
-    /// The compositor boots as in `boot`, and every `hearth-games` check passes against it:
+    /// The compositor boots as in `boot`, and every `bathynomos-games` check passes against it:
     /// game units start, pause, stop, recover and stay in their sandbox on the real image.
     Games,
     /// With a gamepad alone, the first boot is done, then the first game of the library
@@ -380,7 +462,8 @@ pub enum Scenario {
     /// As `play`, but the game has two screens, and the player first has the console use both
     /// the television and its own panel, from the menu. After ten minutes on both, the
     /// television is unplugged during play, then plugged in again: the same game carries on,
-    /// on the panel alone, then on both.
+    /// on the panel alone, then on both. The player then swaps its screens from the menu, and
+    /// swaps them back.
     TwoScreens,
     /// As `play`, but instead of playing, the player goes from the game to home and back
     /// fifty times, then plays on; the same game process carries on throughout. The first
@@ -400,8 +483,8 @@ pub enum Scenario {
     /// As `import`, but a second drive is plugged in and prepared for games from Settings
     /// first, and the game goes to it. That drive is unplugged during play, which closes the
     /// game. The console restarts without it, and asks for it when the player chooses the
-    /// game. Once it is back, the game finds its save and is played until the power key is
-    /// held.
+    /// game. Once it is back, the player moves the game to the console, and the drive goes
+    /// again: the game finds its save and is played until the power key is held.
     GamesDrive,
     /// As `import`, but the drive holds the installer of a Windows game of several files, which
     /// draws with Direct3D: it is installed, and left for home and played on before it is
@@ -433,12 +516,42 @@ pub enum Scenario {
     NativeGame,
     /// On a console without games or a keyboard, the player installs with the gamepad an app used
     /// by touch, from the recipe of a USB drive, and unplugs the gamepad. A finger then opens the
-    /// app from home, and quits it.
+    /// app from home. It plays a video from a server that a cable leads to, at a tap one from the
+    /// drive, and quits at the next.
     TouchApp,
+    /// For hours, with the gamepad, the player plays the games of several consoles that a USB drive
+    /// brought, uses an app, removes it and installs it again, puts the console to sleep and
+    /// leaves it alone. No program may fail or crash, and what the console uses may not grow
+    /// ([`super::endurance`]). It can go on from an earlier run.
+    Endurance,
+    /// On a console without games, the player opens the apps that BathynomOS offers. The image ships
+    /// their list, whose one recipe has nothing left to download; a server that a cable leads to
+    /// has a newer list with another recipe, which the console installs from there and plays.
+    BathynomosApp,
+    /// On a console without games, a USB drive has the address of a catalogue, whose server a
+    /// cable leads to. The player looks for it by its address typed with the controller, adds it
+    /// from the drive and installs the app that it offers. Its download, which the server gives a
+    /// part at a time, is paused and resumed, then cut by a restart, after which it ends by
+    /// itself, and the player plays.
+    Catalogue,
+    /// As `import`, with a game of a system that BathynomOS does not know: in Settings, the player
+    /// first turns on developer mode, adds the engine of the USB drive that runs it, and imports a
+    /// file that the engine needs. The engine knows nothing of BathynomOS, and must not reach the
+    /// network that a cable brings. The game is left for home and played on before it is closed.
+    PlayerEngine,
+    /// Three consoles on one network, on which nothing of them listens at first. With a gamepad on
+    /// each, the players add the second to the first, then the third, comparing the digits that
+    /// both show, and say that they are one player. That one then plays the same game for a while
+    /// on each console in turn, and each start must find the save of the one before.
+    MyDevices,
     /// As `play`, but InputPlumber is killed during play: the game carries on, InputPlumber
     /// comes back with the gamepad, and the player plays on. The game then waits each time the
     /// gamepad is unplugged, and goes on once it is back; last, a trip to home and back.
     InputPlumberKilled,
+    /// As `play`, on a console that runs on its battery, whose charge falls to the level at which
+    /// the console warns, and sleeps by itself when nobody answers. Asleep, it loses what is
+    /// left: it wakes by itself with its screens off, powers off, and the game writes its save.
+    EmptyBattery,
 }
 
 impl fmt::Display for Scenario {
@@ -465,13 +578,23 @@ impl Scenario {
                 | Self::MachineFit
                 | Self::Profiles
                 | Self::NativeGame
+                | Self::BathynomosApp
+                | Self::Catalogue
+                | Self::PlayerEngine
                 | Self::InputPlumberKilled
+                | Self::EmptyBattery
         )
+    }
+
+    /// Whether the console sleeps on its battery until that is empty, and then powers off by
+    /// itself.
+    pub fn empties_battery(self) -> bool {
+        self == Self::EmptyBattery
     }
 
     /// Whether the player starts a game, or an app.
     pub fn launches_a_program(self) -> bool {
-        self.plays() || self == Self::TouchApp
+        self.plays() || matches!(self, Self::TouchApp | Self::Endurance | Self::MyDevices)
     }
 
     /// Times the game is started, in the last boot of a scenario that restarts the console; every
@@ -490,13 +613,22 @@ impl Scenario {
     fn starts_before_restart(self) -> usize {
         match self {
             Self::MachineFit => 2,
+            // Its app is still downloading then.
+            Self::Catalogue => 0,
             _ => 1,
         }
     }
 
     /// Whether its game uses too little for systemd to say how much ([`super::budget`]).
     pub fn plays_small_program(self) -> bool {
-        matches!(self, Self::NativeGame | Self::TouchApp)
+        matches!(
+            self,
+            Self::NativeGame
+                | Self::TouchApp
+                | Self::BathynomosApp
+                | Self::Catalogue
+                | Self::PlayerEngine
+        )
     }
 
     /// Whether the machine has a keyboard from the start; without one, the shell misses a
@@ -507,7 +639,16 @@ impl Scenario {
 
     /// Whether a cable leads to a network.
     pub fn has_a_cable(self) -> bool {
-        matches!(self, Self::Wireless | Self::NativeGame)
+        matches!(
+            self,
+            Self::Wireless
+                | Self::NativeGame
+                | Self::TouchApp
+                | Self::Endurance
+                | Self::BathynomosApp
+                | Self::Catalogue
+                | Self::PlayerEngine
+        )
     }
 
     /// Whether a finger touches the screen.
@@ -518,14 +659,15 @@ impl Scenario {
     /// Whether the game it plays is given a recording, and keeps in its save and in its sound
     /// what it saw of it.
     pub fn plays_recording(self) -> bool {
-        self.plays()
-            && !matches!(
-                self,
-                Self::TwoDiscs | Self::SeveralConsoles | Self::MachineFit
-            )
+        self == Self::MyDevices
+            || self.plays()
+                && !matches!(
+                    self,
+                    Self::TwoDiscs | Self::SeveralConsoles | Self::MachineFit
+                )
     }
 
-    /// Whether the player imports the games of a USB drive.
+    /// Whether the player installs what a USB drive leads to.
     pub fn imports(self) -> bool {
         matches!(
             self,
@@ -537,13 +679,17 @@ impl Scenario {
                 | Self::WindowsGame
                 | Self::NativeGame
                 | Self::TouchApp
+                | Self::Endurance
+                | Self::Catalogue
+                | Self::PlayerEngine
         )
     }
 
     /// Names of the pictures taken during the scenario that show each another screen.
     pub fn pictures(self) -> &'static [&'static str] {
         match self {
-            Self::RoundTrips | Self::WindowsGame => &ROUND_TRIP_PICTURES,
+            Self::RoundTrips => &ROUND_TRIP_PICTURES,
+            Self::WindowsGame => &WINDOWS_GAME_PICTURES,
             Self::Import => &IMPORT_PICTURES,
             Self::GamesDrive => &GAMES_DRIVE_PICTURES,
             Self::TwoScreens => &TWO_SCREENS_PICTURES,
@@ -553,6 +699,10 @@ impl Scenario {
             Self::Profiles => &PROFILES_PICTURES,
             Self::NativeGame => &NATIVE_GAME_PICTURES,
             Self::TouchApp => &TOUCH_APP_PICTURES,
+            Self::BathynomosApp => &BATHYNOMOS_APP_PICTURES,
+            Self::Catalogue => &CATALOGUE_PICTURES,
+            Self::PlayerEngine => &PLAYER_ENGINE_PICTURES,
+            Self::MyDevices => &MY_DEVICES_PICTURES,
             _ => &[],
         }
     }
@@ -584,7 +734,7 @@ impl Scenario {
         (self.updates() && self != Self::OnlineUpdate)
             || self.imports()
             || self.starts_usb_drive()
-            || self == Self::Services
+            || matches!(self, Self::Services | Self::ResetPowerCut)
     }
 
     /// Whether the firmware starts the USB drive, as the internal disk has no boot files.
@@ -592,11 +742,16 @@ impl Scenario {
         matches!(self, Self::Install | Self::SelfTest)
     }
 
-    /// Whether it plays a game, restarts the console and plays that game again.
+    /// Whether the gamepad restarts the console, and a game is played after that.
     pub fn plays_after_restart(self) -> bool {
         matches!(
             self,
-            Self::Import | Self::GamesDrive | Self::MachineFit | Self::WindowsGame
+            Self::Import
+                | Self::GamesDrive
+                | Self::MachineFit
+                | Self::WindowsGame
+                | Self::PlayerEngine
+                | Self::Catalogue
         )
     }
 
@@ -604,7 +759,7 @@ impl Scenario {
     pub fn restarts(self) -> bool {
         self.updates()
             || self.plays_after_restart()
-            || matches!(self, Self::Install | Self::Recovery)
+            || matches!(self, Self::Install | Self::ResetPowerCut | Self::Recovery)
             || (self.ends_before_session() && self != Self::AlteredKernel)
     }
 
@@ -628,6 +783,8 @@ pub struct Machine<'a> {
     pub outputs: &'a [Output],
     /// Controllers built into the machine.
     pub controllers: u32,
+    /// Whether the driver of the graphics card loads after the initrd, and slowly.
+    pub late_graphics: bool,
     /// Whether QEMU emulates the processor.
     pub emulated: bool,
 }
@@ -686,7 +843,7 @@ pub struct Observations {
     pub session_restarts: u32,
     /// What the system manager reported in each boot, in order of first entry.
     pub boots: Vec<Boot>,
-    /// Results of the `hearth-games` checks.
+    /// Results of the `bathynomos-games` checks.
     pub games: GameChecks,
     /// Controllers the compositor saw connected.
     pub controllers_connected: u32,
@@ -711,11 +868,15 @@ pub struct Observations {
     pub update_started: bool,
     /// The firmware refused to start the kernel image.
     pub kernel_refused: bool,
+    /// U-Boot tried the USB drive first, which could not start.
+    pub usb_drive_failed: bool,
     pub play: Play,
     /// What logind said, in any boot, of a sleep or a shutdown that no longer waited for a
     /// program.
     pub overdue_inhibitor: Option<String>,
     pub usage: Usage,
+    /// The first program of the system or of the player that failed or dumped core.
+    pub fault: Option<String>,
     /// Boot ids seen, in order.
     boot_ids: Vec<String>,
 }
@@ -738,12 +899,16 @@ pub struct Play {
     pub games_resumed: u32,
     /// Game host processes that started, in order.
     pub engines: Vec<u32>,
-    /// Game host processes that wrote their save and exited before the power key was
-    /// held, then after it.
+    /// Game host processes that wrote their save and exited before the power off began, then
+    /// after it.
     pub exits_in_play: Vec<u32>,
     pub exits_at_power_off: Vec<u32>,
-    /// logind saw the power key held past its long press.
+    /// logind saw the power key held past its long press, or a program asked it to power off.
     pub power_off: bool,
+    /// The console woke from sleep to look at its battery.
+    pub woken_for_battery: bool,
+    /// It lit a picture after that.
+    pub lit_for_battery: bool,
     /// A game unit failed.
     pub game_unit_failed: bool,
 }
@@ -759,12 +924,15 @@ impl Play {
             match message {
                 Some(GAME_LAUNCHED) => self.games_launched += 1,
                 Some(GAME_RESUMED) => self.games_resumed += 1,
+                Some(WOKEN_FOR_BATTERY) => self.woken_for_battery = true,
                 _ => return false,
             }
         } else if is_game(unit)
             && let Some(exiting) = match identifier {
                 Some(ENGINE_IDENTIFIER) => Some(ENGINE_EXITING),
-                Some(WINDOWS_ENGINE_IDENTIFIER | NATIVE_ENGINE_IDENTIFIER) => Some(PROGRAM_EXITING),
+                Some(
+                    WINDOWS_ENGINE_IDENTIFIER | NATIVE_ENGINE_IDENTIFIER | PLAYER_ENGINE_IDENTIFIER,
+                ) => Some(PROGRAM_EXITING),
                 _ => None,
             }
         {
@@ -777,7 +945,14 @@ impl Play {
                 Some(message) if message == exiting => self.exits_in_play.extend(pid),
                 _ => return false,
             }
-        } else if message_id == Some(POWER_KEY_LONG_PRESS_MESSAGE_ID) {
+        } else if self.woken_for_battery
+            && identifier == Some(COMPOSITOR_IDENTIFIER)
+            && message == Some(OUTPUT_LEVEL_REQUESTED)
+        {
+            self.lit_for_battery |= entry.text("F_LEVEL") != Some("0.0");
+        } else if message_id == Some(POWER_KEY_LONG_PRESS_MESSAGE_ID)
+            || message_id == Some(REQUEST_MESSAGE_ID) && entry.text("ACTION") == Some(POWER_OFF)
+        {
             self.power_off = true;
         } else if is_game(entry.text("USER_UNIT")) && message_id == Some(UNIT_FAILED_MESSAGE_ID) {
             self.game_unit_failed = true;
@@ -788,10 +963,14 @@ impl Play {
     }
 
     /// Fails on what must not happen during play, in which the game is started `starts` times:
-    /// a failed game unit, a last game host that exited, or more game hosts than starts.
+    /// a failed game unit, a last game host that exited, more game hosts than starts, or a picture
+    /// while the console looks at its battery.
     fn failure(&self, starts: usize) -> Option<String> {
         if self.game_unit_failed {
             return Some("a game unit failed".to_owned());
+        }
+        if self.lit_for_battery {
+            return Some("a screen lit as the console looked at its battery".to_owned());
         }
         if let Some(pid) = self.exits_in_play.get(starts - 1) {
             return Some(format!("game host {pid} exited during play"));
@@ -805,13 +984,13 @@ impl Play {
     }
 
     /// Checks, once the guest powered off, that each of `starts` game hosts wrote its save and
-    /// exited, the last one after the power key was held.
+    /// exited, the last one after the power off began.
     pub fn check_power_off(&self, starts: usize) -> Option<String> {
         if let Some(failure) = self.failure(starts) {
             return Some(failure);
         }
         if !self.power_off {
-            return Some("logind did not report the power key's long press".to_owned());
+            return Some("logind did not report that the console powers off".to_owned());
         }
         match (self.engines.as_slice(), self.exits_at_power_off.as_slice()) {
             ([closed @ .., engine], [exited])
@@ -908,7 +1087,7 @@ pub enum PlayerData {
     Lost,
 }
 
-/// What the `hearth-games` checks logged: `check=<name> result=pass|fail|blocked[ detail=…]`
+/// What the `bathynomos-games` checks logged: `check=<name> result=pass|fail|blocked[ detail=…]`
 /// per check, then `done passed=<n> failed=<n> blocked=<n>`, or `error detail=…` if the run
 /// could not go on.
 #[derive(Debug, Default, PartialEq, Eq, Serialize)]
@@ -999,6 +1178,9 @@ impl Observations {
             };
         }
         self.usage.record(entry);
+        if self.fault.is_none() {
+            self.fault = fault(entry);
+        }
         if self.play.record(entry) {
             return;
         }
@@ -1101,6 +1283,12 @@ impl Observations {
         } else {
             self.shell_unit.record(SHELL_UNIT, entry);
         }
+    }
+
+    /// Whether `entry` says that the second boot has erased the console, which the reset power
+    /// cut scenario cuts short there.
+    pub fn is_reset_to_cut(&self, entry: &Entry) -> bool {
+        self.boot_ids.len() == 2 && reset_done(entry)
     }
 
     /// The run of the compositor process `pid`, begun by its first entry.
@@ -1209,6 +1397,9 @@ fn boot_and_unit(
 /// - Factory reset passes once the installed version booted twice, each time without the
 ///   player's data, and in the second boot, which passes as Boot does, the gamepad's drive
 ///   is done with the first boot. It fails if the drive does.
+/// - Reset power cut passes once the installed version booted four times, the second cut
+///   short, and the player's data, new in the third, is intact in the fourth, which passes
+///   as Boot does. It fails if the drive does.
 /// - Controller passes once Boot passes, the virtual gamepad replayed its recording and
 ///   the compositor saw a controller connected and one with the gamepad's button labels,
 ///   which the image's udev hwdb gives it; it fails if the replay fails or the
@@ -1225,15 +1416,19 @@ fn boot_and_unit(
 ///   drive is done and the game was resumed as often as the scenario goes home; the shell
 ///   starts twice in shell killed, and the television is the primary output again in two
 ///   screens. They fail if the drive or a game unit fails, or the game host exits during play.
+///   Empty battery passes the same way, once the console woke to look at its battery.
 ///   Profiles and several consoles pass the same way, with more starts of a game and an exit
 ///   after each but the last.
-/// - Import, machine fit and Windows game pass once the gamepad's drive closed the game and
-///   restarted the guest, and the second boot passes as Play does. They fail in the first boot if
-///   a game unit fails, the game is launched more often than the scenario starts it, or the
-///   session fails as in Play. Machine fit starts the game twice in the first boot, and four
-///   times in the second, with an exit after each of the first three.
+/// - Import, machine fit, Windows game and player engine pass once the gamepad's drive closed
+///   the game and restarted the guest, and the second boot passes as Play does. They fail in the
+///   first boot if a game unit fails, the game is launched more often than the scenario starts
+///   it, or the session fails as in Play. Machine fit starts the game twice in the first boot,
+///   and four times in the second, with an exit after each of the first three.
 /// - Touch app passes once the session is up, the drive is done and the one app launched has
 ///   exited. It fails if the drive or a game unit fails, or if an app is launched again.
+/// - My devices is decided as touch app on each of its consoles, whose drives wait for each other.
+/// - Endurance passes once the session is up, the drive is done and every program launched has
+///   exited. It fails if any program or unit of the console fails.
 /// - No session passes once the sentence shows, after the restarts that the session is
 ///   allowed.
 ///
@@ -1283,7 +1478,7 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                 failed @ Verdict::Failed(_) => failed,
             }
         }
-        Scenario::TouchApp => {
+        Scenario::TouchApp | Scenario::MyDevices => {
             if observations.gamepad.failed {
                 return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
             }
@@ -1292,13 +1487,29 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                 return Verdict::Failed("a game unit failed".to_owned());
             }
             if play.games_launched > 1 {
-                return Verdict::Failed("an app was launched more than once".to_owned());
+                return Verdict::Failed("a program was launched more than once".to_owned());
             }
             match session(machine, observations, &complete, 1) {
                 Verdict::Passed
                     if !observations.gamepad.done
                         || play.games_launched != 1
                         || play.engines.len() != 1
+                        || play.exits_in_play != play.engines =>
+                {
+                    Verdict::Pending
+                }
+                verdict => verdict,
+            }
+        }
+        Scenario::Endurance => {
+            if let Some(fault) = &observations.fault {
+                return Verdict::Failed(fault.clone());
+            }
+            let play = &observations.play;
+            match session(machine, observations, &complete, 1) {
+                Verdict::Passed
+                    if !observations.gamepad.done
+                        || play.games_launched != play.engines.len()
                         || play.exits_in_play != play.engines =>
                 {
                     Verdict::Pending
@@ -1377,12 +1588,17 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                 verdict => verdict,
             }
         }
-        Scenario::Update | Scenario::OnlineUpdate | Scenario::Rollback | Scenario::PowerCuts => {
+        Scenario::Update
+        | Scenario::OnlineUpdate
+        | Scenario::Rollback
+        | Scenario::PowerCuts
+        | Scenario::ResetPowerCut => {
             if observations.gamepad.failed {
                 return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
             }
             let update = match scenario {
                 Scenario::PowerCuts => interrupted(observations),
+                Scenario::ResetPowerCut => reset_cut(observations),
                 _ => trial(scenario, &observations.boots),
             };
             match update {
@@ -1402,7 +1618,11 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
         | Scenario::MachineFit
         | Scenario::Profiles
         | Scenario::NativeGame
-        | Scenario::InputPlumberKilled => {
+        | Scenario::BathynomosApp
+        | Scenario::Catalogue
+        | Scenario::PlayerEngine
+        | Scenario::InputPlumberKilled
+        | Scenario::EmptyBattery => {
             if observations.gamepad.failed {
                 return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
             }
@@ -1448,6 +1668,7 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                         && play.games_launched == starts
                         && play.engines.len() == starts
                         && play.games_resumed >= resumed
+                        && play.woken_for_battery == scenario.empties_battery()
                     {
                         Verdict::Passed
                     } else {
@@ -1671,6 +1892,47 @@ fn reset(observations: &Observations) -> Verdict {
     }
 }
 
+/// Decides the boots of the reset power cut scenario, all of the installed version: the
+/// player's data is new in the first and in the one after the cut, and kept in the last. The
+/// boot that is cut ends before the unit that looks at the data.
+fn reset_cut(observations: &Observations) -> Verdict {
+    const DATA: [PlayerData; 3] = [PlayerData::Written, PlayerData::Written, PlayerData::Intact];
+    let boots = observations.boots.as_slice();
+    if observations.boot_ids.len() > DATA.len() + 1 || boots.len() > DATA.len() {
+        return Verdict::Failed("the guest booted more often than it should".to_owned());
+    }
+    if boots.iter().any(|boot| boot.emergency_mode) {
+        return Verdict::Failed("a boot did not reach the session".to_owned());
+    }
+    if boots.windows(2).any(|pair| {
+        pair[1].version.is_some() && pair[0].version.is_some() && pair[1].version != pair[0].version
+    }) {
+        return Verdict::Failed("the guest booted another version".to_owned());
+    }
+    for (index, (boot, expected)) in boots.iter().zip(DATA).enumerate() {
+        if let Some(data) = boot.data
+            && data != expected
+        {
+            return Verdict::Failed(format!(
+                "the player's data was {data:?} instead of {expected:?} in session {}",
+                index + 1
+            ));
+        }
+    }
+    if observations.boot_ids.len() == DATA.len() + 1
+        && boots.len() == DATA.len()
+        && boots.iter().all(|boot| boot.data.is_some())
+    {
+        if observations.usb_drive_failed {
+            Verdict::Passed
+        } else {
+            Verdict::Failed("U-Boot did not try the damaged USB drive".to_owned())
+        }
+    } else {
+        Verdict::Pending
+    }
+}
+
 /// Decides a session in which one compositor process showed every output, saw the
 /// machine's own controllers and started once, and the shell started `shell_starts` times,
 /// each start after the first following one failure and one restart, and the report on the
@@ -1750,7 +2012,7 @@ fn closed_before_restart(
     }
 }
 
-const RECOVERY_STARTED: &str = "hearth-recovery.service started for a shell that restarts";
+const RECOVERY_STARTED: &str = "bathynomos-recovery.service started for a shell that restarts";
 
 fn times(count: u32) -> String {
     match count {
@@ -1973,7 +2235,14 @@ fn compositor_message(entry: &Entry) -> Option<&str> {
 pub fn refuses_kernel(console: &str) -> bool {
     console
         .lines()
-        .any(|line| line.contains(r"\EFI\Linux\hearth") && line.contains("Access denied"))
+        .any(|line| line.contains(r"\EFI\Linux\bathynomos") && line.contains("Access denied"))
+}
+
+/// Whether U-Boot wrote to the console that it tried a USB drive and could not start it.
+pub fn fails_usb_drive(console: &str) -> bool {
+    console
+        .split("Booting bootflow '")
+        .any(|attempt| attempt.starts_with("usb_mass_storage") && attempt.contains("Boot failed"))
 }
 
 /// Whether the compositor reports a keyboard in `entry`.
@@ -2050,6 +2319,12 @@ impl fmt::Display for Request<'_> {
     }
 }
 
+/// Whether systemd has just erased the console and removed the request from memory.
+fn reset_done(entry: &Entry) -> bool {
+    entry.text("_SYSTEMD_UNIT") == Some(RESET_COMPLETE_UNIT)
+        && entry.text("MESSAGE") == Some(RESET_COMPLETE_MESSAGE)
+}
+
 /// The request in `entry`, if the virtual gamepad makes one.
 pub fn request(entry: &Entry) -> Option<Request<'_>> {
     if entry.text("_SYSTEMD_UNIT")? != GAMEPAD_UNIT
@@ -2104,6 +2379,19 @@ fn unit_end(unit: &str, entry: &Entry) -> Option<bool> {
     match entry.text("MESSAGE_ID")? {
         UNIT_STARTED_MESSAGE_ID => Some(entry.text("JOB_RESULT")? == "done"),
         UNIT_FAILED_MESSAGE_ID => Some(false),
+        _ => None,
+    }
+}
+
+/// The failure of a unit, one that is started again included, or the crash of a program, that an
+/// entry reports.
+fn fault(entry: &Entry) -> Option<String> {
+    match entry.text("MESSAGE_ID")? {
+        UNIT_FAILED_MESSAGE_ID | UNIT_RESTART_MESSAGE_ID => {
+            let unit = entry.text("UNIT").or_else(|| entry.text("USER_UNIT"))?;
+            Some(format!("{unit} failed"))
+        }
+        COREDUMP_MESSAGE_ID => Some(format!("{} dumped core", entry.text("COREDUMP_EXE")?)),
         _ => None,
     }
 }
@@ -2170,8 +2458,9 @@ mod tests {
     }
 
     fn core_dump(exe: &str, pid: &str) -> Entry {
-        let message = format!("Process {pid} (hearth-composit) of user 1000 dumped core.");
-        let filename = format!("/var/lib/systemd/coredump/core.hearth-composit.1000.b.{pid}.1.zst");
+        let message = format!("Process {pid} (bathynomos-composit) of user 1000 dumped core.");
+        let filename =
+            format!("/var/lib/systemd/coredump/core.bathynomos-composit.1000.b.{pid}.1.zst");
         entry(&[
             ("SYSLOG_IDENTIFIER", "systemd-coredump"),
             ("MESSAGE_ID", COREDUMP_MESSAGE_ID),
@@ -2243,6 +2532,7 @@ mod tests {
         Machine {
             outputs,
             controllers: 0,
+            late_graphics: false,
             emulated: false,
         }
     }
@@ -2314,7 +2604,7 @@ mod tests {
         with_shell.push(shell_started());
         assert!(matches!(
             games(&booted_without_shell(with_shell)),
-            Verdict::Failed(reason) if reason == "hearth-shell.service started"
+            Verdict::Failed(reason) if reason == "bathynomos-shell.service started"
         ));
     }
 
@@ -2361,14 +2651,14 @@ mod tests {
         ));
         assert!(matches!(
             games(&[unit_failed]),
-            Verdict::Failed(reason) if reason.contains("hearth-vm-games.service failed")
+            Verdict::Failed(reason) if reason.contains("bathynomos-vm-games.service failed")
         ));
     }
 
     #[test]
     fn games_ignores_lines_from_other_units() {
         let elsewhere = entry(&[
-            ("_SYSTEMD_USER_UNIT", "hearth-game-1.service"),
+            ("_SYSTEMD_USER_UNIT", "bathynomos-game-1.service"),
             ("SYSLOG_IDENTIFIER", GAMES_CHECK_IDENTIFIER),
             ("MESSAGE", "check=start result=fail"),
         ]);
@@ -2407,11 +2697,11 @@ mod tests {
         for fields in [
             [
                 ("_SYSTEMD_USER_UNIT", COMPOSITOR_UNIT),
-                ("SYSLOG_IDENTIFIER", "hearth-shell"),
+                ("SYSLOG_IDENTIFIER", "bathynomos-shell"),
                 ("_PID", P1),
             ],
             [
-                ("_SYSTEMD_USER_UNIT", "hearth-shell.service"),
+                ("_SYSTEMD_USER_UNIT", "bathynomos-shell.service"),
                 ("SYSLOG_IDENTIFIER", COMPOSITOR_IDENTIFIER),
                 ("_PID", P1),
             ],
@@ -2497,7 +2787,7 @@ mod tests {
         );
         assert!(matches!(
             boot(&after_boot(vec![failed_report])),
-            Verdict::Failed(reason) if reason == "hearth-machine.service failed"
+            Verdict::Failed(reason) if reason == "bathynomos-machine.service failed"
         ));
     }
 
@@ -2522,7 +2812,7 @@ mod tests {
         ));
         assert!(matches!(
             boot(&[frame_1(P1), frame_2(P1), started(), shell_started(), shell_started()]),
-            Verdict::Failed(reason) if reason == "hearth-shell.service started more than once"
+            Verdict::Failed(reason) if reason == "bathynomos-shell.service started more than once"
         ));
     }
 
@@ -2560,6 +2850,7 @@ mod tests {
         let handheld = Machine {
             outputs: &outputs,
             controllers: 1,
+            late_graphics: false,
             emulated: false,
         };
         let boot = |extra| evaluate(Scenario::Boot, handheld, &observe(&after_boot(extra)));
@@ -2639,7 +2930,8 @@ mod tests {
             [CoreDump {
                 pid: 812,
                 filename: Some(
-                    "/var/lib/systemd/coredump/core.hearth-composit.1000.b.812.1.zst".to_owned()
+                    "/var/lib/systemd/coredump/core.bathynomos-composit.1000.b.812.1.zst"
+                        .to_owned()
                 ),
             }]
         );
@@ -2722,7 +3014,7 @@ mod tests {
         );
         assert!(matches!(
             crash(&[shell_restarted(), shell_restarted()]),
-            Verdict::Failed(reason) if reason.contains("hearth-shell.service failed or restarted")
+            Verdict::Failed(reason) if reason.contains("bathynomos-shell.service failed or restarted")
         ));
     }
 
@@ -2761,7 +3053,7 @@ mod tests {
         assert_eq!(crashed(vec![shell_started()]), Verdict::Passed);
         assert!(matches!(
             crashed(vec![shell_started(), shell_started()]),
-            Verdict::Failed(reason) if reason == "hearth-shell.service started more than once"
+            Verdict::Failed(reason) if reason == "bathynomos-shell.service started more than once"
         ));
     }
 
@@ -3039,6 +3331,68 @@ mod tests {
     }
 
     #[test]
+    fn a_reset_cut_short_is_decided_by_the_data_of_each_session() {
+        let session = |boot_id: &str, version: &str, data: &str| {
+            vec![
+                entry(&[
+                    ("_BOOT_ID", boot_id),
+                    ("_SYSTEMD_UNIT", VERSION_UNIT),
+                    ("SYSLOG_IDENTIFIER", VERSION_IDENTIFIER),
+                    ("MESSAGE", version),
+                ]),
+                entry(&[
+                    ("_BOOT_ID", boot_id),
+                    ("SYSLOG_IDENTIFIER", DATA_IDENTIFIER),
+                    ("MESSAGE", data),
+                ]),
+            ]
+        };
+        let cut = entry(&[
+            ("_BOOT_ID", "b"),
+            ("_SYSTEMD_UNIT", RESET_COMPLETE_UNIT),
+            ("MESSAGE", RESET_COMPLETE_MESSAGE),
+        ]);
+        assert!(reset_done(&cut));
+        let start = || [session("a", "1", DATA_WRITTEN), vec![cut.clone()]].concat();
+        let tried = "** Booting bootflow 'usb_mass_storage.lun0.bootdev.part_1' with efi\r\n\
+            Boot failed (err=-22)\r\n\
+            ** Booting bootflow 'virtio-blk#32.bootdev.part_1' with efi\r\n";
+        let decide_after = |console: &str, last: &[Vec<Entry>]| {
+            let mut observations = observe(&[start(), last.concat()].concat());
+            observations.usb_drive_failed = fails_usb_drive(console);
+            reset_cut(&observations)
+        };
+        let decide = |last: &[Vec<Entry>]| decide_after(tried, last);
+        let erased = || session("c", "1", DATA_WRITTEN);
+
+        assert_eq!(decide(&[]), Verdict::Pending);
+        assert_eq!(decide(&[erased()]), Verdict::Pending);
+        assert_eq!(
+            decide(&[erased(), session("d", "1", DATA_INTACT)]),
+            Verdict::Passed
+        );
+        assert!(matches!(
+            decide_after(
+                &tried.replace("usb_mass_storage", "virtio-blk#31"),
+                &[erased(), session("d", "1", DATA_INTACT)]
+            ),
+            Verdict::Failed(_)
+        ));
+        for last in [
+            vec![session("c", "1", DATA_INTACT)],
+            vec![erased(), session("d", "1", DATA_WRITTEN)],
+            vec![erased(), session("d", "2", DATA_INTACT)],
+            vec![
+                erased(),
+                session("d", "1", DATA_INTACT),
+                session("e", "1", DATA_INTACT),
+            ],
+        ] {
+            assert!(matches!(decide(&last), Verdict::Failed(_)));
+        }
+    }
+
+    #[test]
     fn factory_reset_passes_once_the_first_boot_is_done_again() {
         let boot = |boot_id: &str| {
             let version = entry(&[
@@ -3312,7 +3666,8 @@ mod tests {
             observations.kernel_refused = refuses_kernel(console);
             evaluate(Scenario::AlteredKernel, machine(&outputs()), &observations)
         };
-        let refusal = "Error loading EFI binary \\EFI\\Linux\\hearth_0.1.0.efi: Access denied\r\n";
+        let refusal =
+            "Error loading EFI binary \\EFI\\Linux\\bathynomos_0.1.0.efi: Access denied\r\n";
         assert_eq!(altered(refusal, &[]), Verdict::Passed);
         assert_eq!(
             altered(&refusal.replace("Access denied", "Load error"), &[]),
@@ -3572,7 +3927,7 @@ mod tests {
         ));
     }
 
-    const GAME_UNIT: &str = "hearth-game-0123456789abcdef0123456789abcdef.service";
+    const GAME_UNIT: &str = "bathynomos-game-0123456789abcdef0123456789abcdef.service";
 
     fn logged(unit: &str, identifier: &str, pid: &str, message: &str) -> Entry {
         entry(&[
@@ -3643,6 +3998,31 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_battery_passes_once_the_console_woke_to_look_at_it() {
+        let woken = logged(SHELL_UNIT, SHELL_IDENTIFIER, "700", WOKEN_FOR_BATTERY);
+        let requested = |action| entry(&[("MESSAGE_ID", REQUEST_MESSAGE_ID), ("ACTION", action)]);
+        let mut entries = played(vec![gamepad_done(), requested("suspend")]);
+        assert_eq!(verdict(Scenario::EmptyBattery, &entries), Verdict::Pending);
+        entries.push(woken);
+        assert_eq!(verdict(Scenario::EmptyBattery, &entries), Verdict::Passed);
+
+        assert!(observe(&entries).play.check_power_off(1).is_some());
+        entries.extend([requested(POWER_OFF), engine(ENGINE_EXITING)]);
+        assert_eq!(verdict(Scenario::EmptyBattery, &entries), Verdict::Passed);
+        assert_eq!(observe(&entries).play.check_power_off(1), None);
+
+        for (level, lit) in [("0.0", false), ("1.0", true)] {
+            entries.push(entry(&[
+                ("SYSLOG_IDENTIFIER", COMPOSITOR_IDENTIFIER),
+                ("MESSAGE", OUTPUT_LEVEL_REQUESTED),
+                ("F_LEVEL", level),
+            ]));
+            let failure = observe(&entries).play.check_power_off(1);
+            assert_eq!(failure.is_some(), lit, "at the level {level}");
+        }
+    }
+
+    #[test]
     fn the_game_host_must_write_its_save_at_power_off() {
         let at_power_off = observe(&played(vec![
             gamepad_done(),
@@ -3665,7 +4045,7 @@ mod tests {
 
     #[test]
     fn a_delay_of_logind_that_runs_out_is_kept_after_a_restart() {
-        let message = "Delay lock is active (UID 1000/hearth, PID 812/hearth-shell) but inhibitor \
+        let message = "Delay lock is active (UID 1000/bathynomos, PID 812/bathynomos-shell) but inhibitor \
                        timeout is reached.";
         let said_by = |unit| {
             observe(&[
@@ -3691,6 +4071,11 @@ mod tests {
             (
                 Scenario::WindowsGame,
                 WINDOWS_ENGINE_IDENTIFIER,
+                PROGRAM_EXITING,
+            ),
+            (
+                Scenario::PlayerEngine,
+                PLAYER_ENGINE_IDENTIFIER,
                 PROGRAM_EXITING,
             ),
         ] {
@@ -3783,6 +4168,45 @@ mod tests {
     }
 
     #[test]
+    fn hours_of_play_end_with_every_program_closed_and_none_failed() {
+        let emulated = |message| logged(GAME_UNIT, ENGINE_IDENTIFIER, "1200", message);
+        let app = |message| logged(GAME_UNIT, NATIVE_ENGINE_IDENTIFIER, "1300", message);
+        let mut entries = after_boot(vec![
+            launched(),
+            app(ENGINE_STARTING),
+            app(PROGRAM_EXITING),
+            launched(),
+            emulated(ENGINE_STARTING),
+            gamepad_done(),
+        ]);
+        assert_eq!(verdict(Scenario::Endurance, &entries), Verdict::Pending);
+        entries.push(emulated(ENGINE_EXITING));
+        assert_eq!(verdict(Scenario::Endurance, &entries), Verdict::Passed);
+
+        let of_the_system = entry(&[
+            ("_SYSTEMD_UNIT", "init.scope"),
+            ("UNIT", "bluetooth.service"),
+            ("MESSAGE_ID", UNIT_FAILED_MESSAGE_ID),
+        ]);
+        for (fault, reason) in [
+            (of_the_system, "bluetooth.service failed".to_owned()),
+            (shell_failed(), format!("{SHELL_UNIT} failed")),
+            (shell_restarted(), format!("{SHELL_UNIT} failed")),
+            (
+                core_dump("/usr/bin/bathynomos-emu", "1200"),
+                "/usr/bin/bathynomos-emu dumped core".to_owned(),
+            ),
+        ] {
+            let mut entries = entries.clone();
+            entries.push(fault);
+            assert_eq!(
+                verdict(Scenario::Endurance, &entries),
+                Verdict::Failed(reason)
+            );
+        }
+    }
+
+    #[test]
     fn profiles_need_three_starts_of_the_game_and_its_save_after_each() {
         for (scenario, identifier, exiting) in [
             (Scenario::Profiles, ENGINE_IDENTIFIER, ENGINE_EXITING),
@@ -3844,7 +4268,7 @@ mod tests {
         assert_eq!(killed(vec![resumed()]), Verdict::Passed);
         assert!(matches!(
             killed(vec![resumed(), shell_failed()]),
-            Verdict::Failed(reason) if reason.contains("hearth-shell.service failed or restarted")
+            Verdict::Failed(reason) if reason.contains("bathynomos-shell.service failed or restarted")
         ));
     }
 
@@ -3868,7 +4292,7 @@ mod tests {
                 Scenario::ShellKilled,
                 &killed(vec![shell_started(), shell_failed(), shell_restarted()])
             ),
-            Verdict::Failed(reason) if reason.contains("hearth-shell.service failed or restarted")
+            Verdict::Failed(reason) if reason.contains("bathynomos-shell.service failed or restarted")
         ));
         let recovery = unit_event(RECOVERY_UNIT, UNIT_STARTED_MESSAGE_ID, "done");
         assert_eq!(
@@ -3880,7 +4304,7 @@ mod tests {
         );
         assert!(matches!(
             verdict(Scenario::Play, &played(vec![shell_failed()])),
-            Verdict::Failed(reason) if reason.contains("hearth-shell.service failed or restarted")
+            Verdict::Failed(reason) if reason.contains("bathynomos-shell.service failed or restarted")
         ));
     }
 }

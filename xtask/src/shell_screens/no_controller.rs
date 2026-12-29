@@ -7,8 +7,8 @@
 use std::path::Path;
 
 use anyhow::{Result, bail};
-use hearth_test_bluez::{FakeBluez, Script};
-use hearth_test_inputplumber::{FakeInputPlumber, FakeUPower};
+use bathynomos_test_bluez::{FakeBluez, Script};
+use bathynomos_test_inputplumber::{FakeInputPlumber, FakeUPower};
 
 use super::layout::{CONTROLLERS, Home};
 use super::{

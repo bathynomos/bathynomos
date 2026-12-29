@@ -7,22 +7,38 @@ CI builds and tests a release, and never signs it: the keys belong to the projec
 Do this on a computer you trust, in your home directory and never in the repository. Keep a copy of the folder offline: a console accepts nothing signed with another key, so a lost key means installing every console again.
 
 ```sh
-mkdir -m 0700 ~/hearth-keys ~/hearth-keys/update
-gpg --homedir ~/hearth-keys/update --quick-generate-key "Hearth releases" ed25519 sign never
-openssl req -x509 -newkey rsa:2048 -days 3650 -subj "/CN=Hearth releases" \
-    -keyout ~/hearth-keys/boot-key.pem -out ~/hearth-keys/boot-certificate.pem
+mkdir -m 0700 ~/bathynomos-keys ~/bathynomos-keys/update
+gpg --homedir ~/bathynomos-keys/update --quick-generate-key "BathynomOS releases" ed25519 sign never
+openssl req -x509 -newkey rsa:2048 -days 3650 -subj "/CN=BathynomOS releases" \
+    -keyout ~/bathynomos-keys/boot-key.pem -out ~/bathynomos-keys/boot-certificate.pem
 ```
 
 Both ask for a passphrase. Then propose the public half of the first key, and nothing else, in a pull request. In the repository:
 
 ```sh
 mkdir -p image/release-key
-gpg --homedir ~/hearth-keys/update --export --output image/release-key/update.pgp
+gpg --homedir ~/bathynomos-keys/update --export --output image/release-key/update.pgp
 ```
 
 ## Once: let everyone read the sources
 
-The licences of what Hearth contains ask for its sources to be public ([sources.md](sources.md)). GitHub creates their package as private. On the [page of its settings](https://github.com/orgs/hearth-console/packages/container/hearth%2Fsources/settings), under "Danger Zone", change the visibility to public. A release stops until it is.
+The licences of what BathynomOS contains ask for its sources to be public ([sources.md](sources.md)). GitHub creates their package as private. On the [page of its settings](https://github.com/orgs/bathynomos/packages/container/bathynomos%2Fsources/settings), under "Danger Zone", change the visibility to public. A release stops until it is.
+
+## Once: freeze the saves
+
+Before the first release, once no change to an engine or a core is left to merge, write the [kept saves](../crates/bathynomos-test-save/saves/README.md) again, merge them, and release from there. No later release writes them again.
+
+## Once: register the address of catalogues
+
+A catalogue without a path in its address is at `/.well-known/bathynomos-recipes/` ([ADR 0053](adr/0053-catalogues-for-every-player.md#easy-to-add)). Before the first release, ask for that name as the [registry](https://www.iana.org/assignments/well-known-uris/) says:
+
+- URI suffix: `bathynomos-recipes`
+- Change controller: the BathynomOS project, https://github.com/bathynomos
+- Specification document: https://github.com/bathynomos/bathynomos/blob/main/protocols/recipe-index.md
+- Status: provisional
+- Related information: a directory, which holds `index.toml` and the files that it names; `https` only
+
+If another name is asked for, change it before the release.
 
 ## Each time
 
@@ -33,9 +49,9 @@ The licences of what Hearth contains ask for its sources to be public ([sources.
    ```sh
    gh release download v1.2.0 --dir out/draft
    cargo xtask release sign 1.2.0 out/draft out/signed \
-       --boot-key ~/hearth-keys/boot-key.pem \
-       --boot-certificate ~/hearth-keys/boot-certificate.pem \
-       --update-key ~/hearth-keys/update
+       --boot-key ~/bathynomos-keys/boot-key.pem \
+       --boot-certificate ~/bathynomos-keys/boot-certificate.pem \
+       --update-key ~/bathynomos-keys/update
    gh release upload v1.2.0 --clobber out/signed/*
    ```
 

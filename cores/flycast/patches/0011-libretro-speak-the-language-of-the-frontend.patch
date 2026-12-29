@@ -1,0 +1,127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: BathynomOS contributors <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 11:37:27 +0000
+Subject: [PATCH 11/11] libretro: speak the language of the frontend by default
+
+The language of the console was an option of the core, English unless it was set.
+It now follows the frontend's by default, as in other cores. It is read with the
+other options, which a game's settings may still override.
+---
+ core/cfg/option.h                      |  7 +++-
+ shell/libretro/libretro_core_options.h |  3 +-
+ shell/libretro/option.cpp              |  2 +-
+ shell/libretro/option_lr.h             | 44 ++++++++++++++++++++++++++
+ 4 files changed, 53 insertions(+), 3 deletions(-)
+
+diff --git a/core/cfg/option.h b/core/cfg/option.h
+index 05f9489..3cab40d 100644
+--- a/core/cfg/option.h
++++ b/core/cfg/option.h
+@@ -359,7 +359,12 @@ extern Option<int> Sh4Clock;
+ extern Option<int> Cable;		// 0 -> VGA, 1 -> VGA, 2 -> RGB, 3 -> TV Composite
+ extern Option<int> Region;		// 0 -> JP, 1 -> USA, 2 -> EU, 3 -> default
+ extern Option<int> Broadcast;	// 0 -> NTSC, 1 -> PAL, 2 -> PAL/M, 3 -> PAL/N, 4 -> default
+-extern Option<int> Language;	// 0 -> JP, 1 -> EN, 2 -> DE, 3 -> FR, 4 -> SP, 5 -> IT, 6 -> default
++// 0 -> JP, 1 -> EN, 2 -> DE, 3 -> FR, 4 -> SP, 5 -> IT, 6 -> default
++#ifdef LIBRETRO
++extern LanguageOption Language;
++#else
++extern Option<int> Language;
++#endif
+ extern OptionString UILanguage;
+ extern Option<bool> AutoLoadState;
+ extern Option<bool> AutoSaveState;
+diff --git a/shell/libretro/libretro_core_options.h b/shell/libretro/libretro_core_options.h
+index e314102..ed87ef4 100644
+--- a/shell/libretro/libretro_core_options.h
++++ b/shell/libretro/libretro_core_options.h
+@@ -139,9 +139,10 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+          { "Spanish",  NULL },
+          { "Italian",  NULL },
+          { "Default",  NULL },
++         { "Auto",     "Auto (Frontend's Language)" },
+          { NULL, NULL },
+       },
+-      "English",
++      "Auto",
+    },
+    {
+       CORE_OPTION_NAME "_hle_bios",
+diff --git a/shell/libretro/option.cpp b/shell/libretro/option.cpp
+index ee041d7..7683cd1 100644
+--- a/shell/libretro/option.cpp
++++ b/shell/libretro/option.cpp
+@@ -31,7 +31,7 @@ IntOption Sh4Clock(CORE_OPTION_NAME "_sh4clock", 200);
+ Option<int> Cable("", 3);									// TV Composite
+ Option<int> Region(CORE_OPTION_NAME "_region", 1);			// USA
+ Option<int> Broadcast(CORE_OPTION_NAME "_broadcast", 0);	// NTSC
+-Option<int> Language(CORE_OPTION_NAME "_language", 1);		// English
++LanguageOption Language(CORE_OPTION_NAME "_language", 1);	// English
+ Option<bool> AutoLoadState("");
+ Option<bool> AutoSaveState("");
+ Option<int, false> SavestateSlot("");
+diff --git a/shell/libretro/option_lr.h b/shell/libretro/option_lr.h
+index d86dd89..f620727 100644
+--- a/shell/libretro/option_lr.h
++++ b/shell/libretro/option_lr.h
+@@ -64,6 +64,7 @@ private:
+ 	template<typename T, bool>
+ 	friend class Option;
+ 	friend class IntOption;
++	friend class LanguageOption;
+ };
+ 
+ // Missing in C++11
+@@ -204,6 +205,49 @@ public:
+ 	}
+ };
+ 
++// The language of the console: by default the frontend's, English if the console has it not.
++class LanguageOption : public Option<int> {
++public:
++	LanguageOption(const std::string& name, int defaultValue = 0)
++		: Option<int>(name, defaultValue)
++	{
++	}
++
++	void load() override
++	{
++		if (overridden)
++			return;
++		retro_variable var { name.c_str() };
++		if (settings.retroEnv(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value != nullptr
++				&& !strcmp(var.value, "Auto"))
++			set(frontendLanguage());
++		else
++			Option<int>::load();
++	}
++
++private:
++	int frontendLanguage() const
++	{
++		unsigned language = RETRO_LANGUAGE_ENGLISH;
++		settings.retroEnv(RETRO_ENVIRONMENT_GET_LANGUAGE, &language);
++		switch (language)
++		{
++		case RETRO_LANGUAGE_JAPANESE:
++			return 0;
++		case RETRO_LANGUAGE_GERMAN:
++			return 2;
++		case RETRO_LANGUAGE_FRENCH:
++			return 3;
++		case RETRO_LANGUAGE_SPANISH:
++			return 4;
++		case RETRO_LANGUAGE_ITALIAN:
++			return 5;
++		default:
++			return 1;
++		}
++	}
++};
++
+ extern Option<bool> PowerVR2Filter;
+ extern IntOption TextureUpscale;
+ extern IntOption MaxFilteredTextureSize;
+-- 
+2.43.0
+

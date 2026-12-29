@@ -1,0 +1,58 @@
+systems = ["dc"]
+source = "https://github.com/flyinghead/flycast"
+commit = "b515623c6a88a10b76417891119cbe5c02faee23"
+submodules = true
+# Flycast is GPL-2.0-or-later. One of its files offers version 3 beside CC-BY-NC-ND-4.0, and
+# its headers for ISO 9660 are GPL-3.0-or-later. The build includes xBRZ (GPL-3.0-only),
+# picoTCP (GPL-2.0-only or GPL-3.0-only), libchdr, libzip, Zstandard, xbyak and MiniUPnP
+# (BSD-3-Clause), xxHash (BSD-2-Clause), GLM (MIT), Asio and Nowide (BSL-1.0), zlib and
+# tinygettext (Zlib), the fonts that stand in for the console's (HPND), and an MD5 and the
+# LZMA SDK in the public domain.
+license = "GPL-2.0-or-later AND GPL-3.0-or-later AND (GPL-3.0-only OR CC-BY-NC-ND-4.0) AND GPL-3.0-only AND (GPL-2.0-only OR GPL-3.0-only) AND MIT AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND Zlib AND HPND AND LicenseRef-public-domain"
+build = [
+    # An object among the tests of a library that is not built, which no source explains.
+    ["rm", "core/deps/breakpad/src/tools/solaris/dump_syms/testdata/dump_syms_regtest.o"],
+    [
+        "cmake", "-S", ".", "-B", "build",
+        "-DCMAKE_BUILD_TYPE=Release",
+        "-DLIBRETRO=ON",
+        "-DENABLE_ARCADE=OFF",
+        "-DUSE_GLES=ON",
+        "-DUSE_VULKAN=OFF",
+        "-DUSE_HOST_LIBZIP=OFF",
+        "-DUSE_OPENMP=OFF",
+        "-DUSE_LUA=OFF",
+        "-DUSE_BREAKPAD=OFF",
+        "-DCMAKE_ASM_FLAGS=-MMD",
+        "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--no-undefined",
+    ],
+    ["cmake", "--build", "build", "--target", "flycast_libretro", "--parallel", "{jobs}"],
+    ["strip", "--strip-unneeded", "build/flycast_libretro.so"],
+]
+output = "build/flycast_libretro.so"
+license_files = [
+    "LICENSE",
+    # Where the fonts that stand in for the console's own come from.
+    "fonts/biosfont.cpp",
+    "core/deps/glm/copying.txt",
+    "core/deps/libchdr/LICENSE.txt",
+    "core/deps/libchdr/deps/zlib-1.3.1/LICENSE",
+    "core/deps/libchdr/deps/zstd-1.5.6/LICENSE",
+    "core/deps/libzip/LICENSE",
+    "core/deps/nowide/LICENSE",
+    "core/deps/picotcp/COPYING",
+    "core/deps/picotcp/LICENSE.GPLv3",
+    "core/deps/tinygettext/LICENSE.md",
+    "core/deps/xbrz/License.txt",
+    "core/deps/xbyak/COPYRIGHT",
+    "core/deps/xxHash/LICENSE",
+    "core/deps/asio/asio/LICENSE_1_0.txt",
+]
+# The first comes from CDIrip, which its author publishes under the GPL, without
+# a notice in the files; the second is written after a public domain one.
+unverified = [
+    "core/deps/chdpsr/cdipsr.cpp",
+    "core/deps/chdpsr/cdipsr.h",
+    "core/deps/md5/md5.cpp",
+    "core/deps/md5/md5.h",
+]

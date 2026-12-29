@@ -5,12 +5,12 @@ Status: accepted (2026-12-25). Delivers the home service of [0070](0070-one-home
 ## Context
 [0070](0070-one-home-of-paired-devices.md) settles what the home service is for: a member of the home that is always on, without a screen or a player, which keeps every save with more earlier ones, and games. [0046](0046-saves-and-profiles-across-consoles.md) settles which of two saves is the newer. What is left is the program itself: what it runs on, how it stores what it is given, how many earlier saves it keeps, and what it refuses.
 
-It runs on a machine that Hearth knows nothing about: a small board beside a media server, a NAS, an old computer. Its owner may never look at it again.
+It runs on a machine that BathynomOS knows nothing about: a small board beside a media server, a NAS, an old computer. Its owner may never look at it again.
 
 ## Decision
 
 ### The program
-- **`hearth-home` is one static program**, for x86-64 and 64-bit ARM, in this repository. It shares with the consoles the crates that decide: `hearth-save` (which save is the newer, which earlier ones stay), the protocol of the members, and the part of `hearth-library` that recognises the games of a directory.
+- **`bathynomos-home` is one static program**, for x86-64 and 64-bit ARM, in this repository. It shares with the consoles the crates that decide: `bathynomos-save` (which save is the newer, which earlier ones stay), the protocol of the members, and `bathynomos-game-files` (what the games of a directory are).
 - **It is its own reader of discs**: started again with a hidden argument, it reads a compressed disc in the sandbox that a console uses for this ([0018](0018-game-library.md)), since the container holds no other program.
 - **Two ways to install it**: a container image that holds the program and nothing else, or the program with a systemd unit. In a container it needs the network of the host, since announcements on the local network do not enter that of a container.
 - **It has no settings file and no page.** Its options are arguments, or environment variables of the same names, which is what a container is given.
@@ -22,17 +22,17 @@ It runs on a machine that Hearth knows nothing about: a small board beside a med
 <data>/home.db                      players, saves, what is shared, the devices of the home
 <data>/files/<ab>/<sha256>          the files of the saves, each once
 <data>/games/<system>/<title>/      a game, its files as they came
-<data>/games/<system>/<title>/hearth.json
+<data>/games/<system>/<title>/bathynomos.json
 <data>/incoming/                    what is being received
 <data>/shelf.db                     digests of the directory its owner names; made again if lost
 ```
 - **A save is a record in the database and files named by their digest.** Two saves that share a file store it once, so an earlier save costs what it changed.
-- **A game is a directory a person can read**, with `hearth.json` beside its files: the id, the title, the date, what was added to it, and what no file can tell, such as the files that an update hides. No database holds any of it: a directory of games copied to another machine is whole, and a lost database costs no game.
+- **A game is a directory a person can read**, with `bathynomos.json` beside its files: the id, the title, the date, what was added to it, and what no file can tell, such as the files that an update hides. No database holds any of it: a directory of games copied to another machine is whole, and a lost database costs no game.
 - **Nothing is acknowledged before it is synced to the disk**, its digests checked: first the files, then what names them. A stop at any point leaves files that nothing names, which the next start deletes, and never a name without its files. What was received of a file of a game is kept, and goes on from there.
 - **A damaged file is never given as a good one.** A save's file is checked whole when it is opened, a game's as it is read, and the device that receives checks both. A console that holds the same save repairs it by offering it again.
 - **A console deletes a game that it moved here only after the service has read every byte of it again.** That can take minutes.
 - **A damaged `home.db`, or one of a newer version, stops the service**, which deletes nothing. Without `home.db`, the files of the saves are put aside, never deleted.
-- **What a disk of any kind may not hold is only recorded**: links, files that an update hides, which files are programs. The names `hearth.json`, `hearth.new`, `hearth.png` and `hearth.jpg` are the service's.
+- **What a disk of any kind may not hold is only recorded**: links, files that an update hides, which files are programs. The names `bathynomos.json`, `bathynomos.new`, `bathynomos.png` and `bathynomos.jpg` are the service's.
 
 ### Which saves it keeps
 - **Every save that none is newer than**, for each player and game: one, or several until a player chooses. No limit removes one.
@@ -44,7 +44,7 @@ It runs on a machine that Hearth knows nothing about: a small board beside a med
 - **Days are those on which the game was played**, so nothing expires while nobody plays. Saves are in the order in which the service got them; the dates that consoles give only group them.
 - **A limit on the earlier saves of all games**, 20 GB unless the owner says otherwise, past which the oldest leave first, those just replaced last.
 - **A save that is already known, or older than one it holds, changes nothing.** Two with the same content become one, by the rule of 0046.
-- **A save outlives a deletion made beside it**, and then comes from it: what the player deleted does not come back, in whatever order the service hears of both.
+- **A deletion made beside a save waits beside it**, as two saves do, until the player chooses on a console. The service settles nothing by itself.
 - **A save of a player it does not know is kept**, since a console sends none without the player's consent and refusing it could lose the only copy.
 - **Players who turn out to be one** bring their saves together: their current ones then wait side by side, as if two consoles had played apart.
 
@@ -60,7 +60,7 @@ It runs on a machine that Hearth knows nothing about: a small board beside a med
 
 ### What it refuses
 - **It answers only the machines of its network**: private and link-local addresses, and the IPv6 prefixes of its own interfaces. A prefix is at most as wide as a /64. An option names other ranges, for a private tunnel. This holds before any key is looked at. On a rented server, neighbours can be in those ranges: only the keys keep them out there.
-- **It answers only the devices of the home**, by the protocol of the members. It adds none by itself, and a removal at its terminal is the one thing that it signs.
+- **It answers only the devices of the home**, by the protocol of the members. It signs the entry of a console that was paired at its terminal, which counts for itself alone, and the removals made there. It adds no device to the home.
 - **It opens no connection to the Internet**, not even to look for a new version. The version it runs shows in "My devices".
 - **It never runs or converts what it is given**, and a path or a link in it never leads out of its directory: nothing is created through a link, and the links of a save are only data.
 - **Saves are stored as they are**, not encrypted: whoever administers the machine can read them. The documentation says so.
@@ -70,7 +70,7 @@ The service and the consoles are updated apart. The protocol settles on the olde
 
 ## Alternatives rejected
 - **The database of the console's library for the games**: it is made for one console with players and engines, and a game would be hidden behind it.
-- **The files of the games by digest too**: each file once, but a directory that nobody can read without Hearth, which 0070 excludes.
+- **The files of the games by digest too**: each file once, but a directory that nobody can read without BathynomOS, which 0070 excludes.
 - **Saves as plain directories**: a copy of all of a PC game's save for each earlier one. What a save holds, such as a file hidden by an overlay, could not be written on every disk either.
 - **A web page to administer it**: a second interface, with a password of its own, open on the network.
 - **The packages of distributions**: one more thing to build for each; a static program runs on all of them.
@@ -78,7 +78,7 @@ The service and the consoles are updated apart. The protocol settles on the olde
 
 ## Consequences
 - SQLite and the cryptography of the protocol are compiled with musl in CI for both processors.
-- The names of directories follow the titles at the time the game came. One that is renamed on a console keeps its first name on the service, and its new title in `hearth.json` when it is sent again.
+- The names of directories follow the titles at the time the game came. One that is renamed on a console keeps its first name on the service, and its new title in `bathynomos.json` when it is sent again.
 - A partial transfer gives up its room when something else needs it, the oldest first.
 - Each look at the named directory reads the start of every disc and archive again, which may keep the disks of a NAS awake.
 - A copy of the data made while the service runs may miss what is being written: the documentation says to stop it first.

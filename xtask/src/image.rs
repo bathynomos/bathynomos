@@ -51,11 +51,19 @@ impl Variant {
     }
 }
 
+/// The most that the system may take on the disk, in MB. An update brings all of it, and the
+/// disk holds two versions. The image for ARM, without what plays Windows games, is smaller.
+const MOST_SYSTEM: u64 = 1975;
+
 /// Files made for the image rather than kept under `image/`, relative to the repository root.
 const GENERATED_TREE: &str = "out/mkosi/generated";
 
 /// Directories used by mkosi, relative to the repository root.
 const MKOSI_DIRS: [&str; 2] = ["out/mkosi/packages", "out/mkosi/build"];
+
+/// What `image/linux/build.sh` made, the kernel of the image for PCs (ADR 0045), relative to
+/// the repository root.
+const KERNEL_DIR: &str = "out/linux";
 
 /// Package databases of the pinned snapshot, relative to the repository root.
 const DATABASES_DIR: &str = "out/mkosi/databases";
@@ -108,6 +116,11 @@ pub fn build(
     if let Some(family) = family {
         Family::open(root, family)?.build(&databases.distribution)?;
     }
+    let kernel = (Arch::HOST == Arch::X86_64).then(|| root.join(KERNEL_DIR));
+    if let Some(kernel) = &kernel {
+        // Without it, mkosi would take Arch's.
+        check_kernel(kernel)?;
+    }
     let generated = root.join(GENERATED_TREE);
     update::install_keyring(root, &generated, update_keyring)?;
     let boot_key = BootKey::open(root)?;
@@ -119,6 +132,7 @@ pub fn build(
             generated: &generated,
             boot_key: &boot_key,
             databases: &databases,
+            kernel: kernel.as_deref(),
         },
         output_dir,
         workspace_dir,
@@ -128,12 +142,68 @@ pub fn build(
     )))?;
     databases.mark_complete()?;
 
-    let image = output_dir.join("hearth.raw");
+    let image = output_dir.join("bathynomos.raw");
     if !image.is_file() {
         bail!("mkosi succeeded but {} is missing", image.display());
     }
     println!("image: {}", image.display());
+    let system = system_size(output_dir)?.div_ceil(1_000_000);
+    println!("system: {system} MB");
+    if variant == Variant::Prod && system > MOST_SYSTEM {
+        bail!("the system takes {system} MB, over its limit of {MOST_SYSTEM}");
+    }
+    if Arch::HOST == Arch::X86_64 {
+        check_microcode(&output_dir.join("bathynomos.efi"))?;
+    }
     Ok(())
+}
+
+/// Fails unless `dir` holds one kernel, as a package.
+fn check_kernel(dir: &Path) -> Result<()> {
+    let mut packages = 0;
+    if dir.is_dir() {
+        for entry in fs::read_dir(dir)? {
+            let name = entry?.file_name();
+            let name = name.to_string_lossy();
+            packages += usize::from(name.starts_with("linux-") && name.contains(".pkg.tar."));
+        }
+    }
+    if packages != 1 {
+        bail!(
+            "{} holds {packages} kernels instead of one: image/linux/build.sh builds it",
+            dir.display()
+        );
+    }
+    Ok(())
+}
+
+/// Fails without the processors' microcode in `kernel_image`, for which mkosi only warns:
+/// the kernel loads it from there and at no other time.
+fn check_microcode(kernel_image: &Path) -> Result<()> {
+    let content = fs::read(kernel_image)
+        .with_context(|| format!("failed to read {}", kernel_image.display()))?;
+    for vendor in ["AuthenticAMD", "GenuineIntel"] {
+        let name = format!("kernel/x86/microcode/{vendor}.bin");
+        if !content
+            .windows(name.len())
+            .any(|part| part == name.as_bytes())
+        {
+            bail!("{} has no {name}", kernel_image.display());
+        }
+    }
+    Ok(())
+}
+
+/// The size of the partition that holds /usr, from its file in `output_dir`.
+fn system_size(output_dir: &Path) -> Result<u64> {
+    let prefix = format!("bathynomos.usr-{}.", Arch::HOST.name());
+    for entry in fs::read_dir(output_dir)? {
+        let entry = entry?;
+        if entry.file_name().to_string_lossy().starts_with(&prefix) {
+            return Ok(entry.metadata()?.len());
+        }
+    }
+    bail!("{} has no partition for /usr", output_dir.display())
 }
 
 /// The package databases that `[Distribution]` chooses, in `image/mkosi.conf` and in the
@@ -223,6 +293,8 @@ struct Inputs<'a> {
     generated: &'a Path,
     boot_key: &'a BootKey,
     databases: &'a Databases,
+    /// Directory of the package that replaces the kernel of the distribution, if there is one.
+    kernel: Option<&'a Path>,
 }
 
 fn mkosi_args(
@@ -247,6 +319,9 @@ fn mkosi_args(
         "--cache-directory".to_owned(),
         inputs.databases.dir.display().to_string(),
     ];
+    if let Some(dir) = inputs.kernel {
+        args.extend(["--package-directory".to_owned(), dir.display().to_string()]);
+    }
     if inputs.databases.complete {
         args.extend(["--cache-only".to_owned(), "metadata".to_owned()]);
     }
@@ -295,6 +370,7 @@ mod tests {
                 generated: Path::new("/r/generated"),
                 boot_key: &boot_key(),
                 databases: &databases,
+                kernel: None,
             },
             Path::new("/r/o"),
             workspace_dir.map(Path::new),
@@ -327,9 +403,50 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_kernel_comes_before_that_of_the_distribution() {
+        let databases = Databases {
+            dir: PathBuf::from("/r/databases"),
+            distribution: String::new(),
+            complete: false,
+        };
+        let args = mkosi_args(
+            &Inputs {
+                image_dir: Path::new("/r/image"),
+                generated: Path::new("/r/generated"),
+                boot_key: &boot_key(),
+                databases: &databases,
+                kernel: Some(Path::new("/r/linux")),
+            },
+            Path::new("/r/o"),
+            None,
+            Variant::Prod,
+            None,
+            None,
+        );
+        assert_eq!(
+            args[12..],
+            ["--package-directory", "/r/linux", "--force", "build"]
+        );
+    }
+
+    #[test]
+    fn an_image_is_not_built_without_one_kernel() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let dir = root.path().join("linux");
+        assert!(check_kernel(&dir).is_err());
+        fs::create_dir(&dir)?;
+        assert!(check_kernel(&dir).is_err());
+        fs::write(dir.join("linux-1-1.1-x86_64.pkg.tar.zst"), "")?;
+        check_kernel(&dir)?;
+        fs::write(dir.join("linux-2-1.1-x86_64.pkg.tar.zst"), "")?;
+        assert!(check_kernel(&dir).is_err());
+        Ok(())
+    }
+
     /// The first boot copies the image's `/etc` to the state partition, which no update
     /// reaches (ADR 0019). The initrd has its own `/etc`, which every update replaces and no
-    /// boot copies.
+    /// boot copies. That of the sandbox is for the tools that build the image.
     #[test]
     fn the_image_configures_nothing_in_etc() -> Result<()> {
         let image = repo_root().join("image");
@@ -348,7 +465,11 @@ mod tests {
                 }
             }
         }
-        assert_eq!(found, [Path::new("mkosi.initrd.conf/mkosi.extra/etc")]);
+        found.sort();
+        assert_eq!(
+            found,
+            ["mkosi.initrd.conf/mkosi.extra/etc", "mkosi.sandbox/etc"].map(Path::new)
+        );
         Ok(())
     }
 
@@ -358,7 +479,7 @@ mod tests {
         fs::create_dir_all(factory.join("pam.d"))?;
         fs::create_dir_all(factory.join("udisks2"))?;
         fs::write(factory.join("pam.d/other"), "factory")?;
-        let rules = repo_root().join("image/mkosi.extra/usr/lib/tmpfiles.d/hearth-etc.conf");
+        let rules = repo_root().join("image/mkosi.extra/usr/lib/tmpfiles.d/bathynomos-etc.conf");
         run_command(
             Command::new("systemd-tmpfiles")
                 .args(["--create", "--remove", "--boot", "--root"])
@@ -367,10 +488,17 @@ mod tests {
         )?;
 
         let etc = root.join("etc");
-        assert!(!etc.join("pam.d/hearth-session").exists());
         assert_eq!(
             fs::read_link(etc.join("udisks2/mount_options.conf"))?,
-            Path::new("/usr/lib/hearth/mount_options.conf")
+            Path::new("/usr/lib/bathynomos/mount_options.conf")
+        );
+        assert_eq!(
+            fs::read_link(etc.join("ld.so.cache"))?,
+            Path::new("/usr/lib/bathynomos/ld.so.cache")
+        );
+        assert_eq!(
+            fs::read_link(etc.join("fonts/conf.d/05-bathynomos.conf"))?,
+            Path::new("/usr/lib/bathynomos/fontconfig.conf")
         );
         Ok(())
     }
@@ -385,13 +513,46 @@ mod tests {
     }
 
     #[test]
-    fn a_boot_takes_back_the_policies_an_earlier_version_left_in_etc() -> Result<()> {
+    fn a_kernel_image_has_the_microcode_of_both_vendors() -> Result<()> {
+        let output = tempfile::tempdir()?;
+        let image = output.path().join("bathynomos.efi");
+        let amd = "\0kernel/x86/microcode/AuthenticAMD.bin\0";
+        fs::write(&image, amd)?;
+        assert!(check_microcode(&image).is_err());
+        fs::write(
+            &image,
+            format!("{amd}kernel/x86/microcode/GenuineIntel.bin"),
+        )?;
+        check_microcode(&image)
+    }
+
+    #[test]
+    fn the_size_of_the_system_is_that_of_its_partition() -> Result<()> {
+        let output = tempfile::tempdir()?;
+        assert!(system_size(output.path()).is_err());
+        let arch = Arch::HOST.name();
+        fs::write(
+            output
+                .path()
+                .join(format!("bathynomos.usr-{arch}-verity.f0.raw")),
+            "ab",
+        )?;
+        fs::write(
+            output.path().join(format!("bathynomos.usr-{arch}.a2.raw")),
+            "abc",
+        )?;
+        assert_eq!(system_size(output.path())?, 3);
+        Ok(())
+    }
+
+    #[test]
+    fn a_boot_takes_back_what_an_earlier_version_left_in_etc() -> Result<()> {
         let root = tempfile::tempdir()?;
         let etc = root.path().join("etc");
         for (dir, name) in [
-            ("pam.d", "hearth-session"),
             ("pam.d", "other"),
             ("udisks2", "mount_options.conf"),
+            ("", "ld.so.cache"),
         ] {
             fs::create_dir_all(etc.join(dir))?;
             fs::write(etc.join(dir).join(name), "earlier")?;
@@ -438,6 +599,7 @@ mod tests {
                 generated: Path::new("/r/generated"),
                 boot_key: &boot_key(),
                 databases: &databases,
+                kernel: None,
             },
             Path::new("/r/o"),
             None,
@@ -481,7 +643,7 @@ mod tests {
 
     #[test]
     fn section_ends_at_the_next_header() {
-        let config = "# Hearth\n\n[Distribution]\nSnapshot=1\n[Output]\nFormat=disk\n";
+        let config = "# BathynomOS\n\n[Distribution]\nSnapshot=1\n[Output]\nFormat=disk\n";
         assert_eq!(section(config, "[Distribution]"), "Snapshot=1");
     }
 }

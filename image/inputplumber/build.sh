@@ -1,9 +1,9 @@
 #!/bin/sh
 # Builds InputPlumber (GPL-3.0-or-later) from a pinned upstream commit with
-# Hearth's patches applied, and installs it into the image. Called by
+# BathynomOS's patches applied, and installs it into the image. Called by
 # third-party.sh.
 #
-# Patches. 0006 and 0008 are Hearth's own, and 0009 says when it goes; the
+# Patches. 0006 and 0008 are BathynomOS's own, and 0009 says when it goes; the
 # others are dropped once an upstream release includes them:
 # - 0001: a target device stopped over D-Bus stays in its composite device, so
 #   the next suspend or GamepadOrder write leaves the device without a virtual
@@ -53,6 +53,13 @@
 # - 0017: the virtual consoles are read and looked up again, never to be managed.
 # - 0018: udev removes and adds every input device each time InputPlumber starts or
 #   stops, even when it had hidden none.
+# - 0019: the events of a device are sent from a task each, so a release can come
+#   before its press on a busy machine. The button then looks held, and its next
+#   press is dropped.
+# - 0020: the Flydigi Vader 4 Pro has no mouse, which a profile needs to turn a
+#   stick into a pointer.
+# - 0021: a button of the virtual mouse held while a profile is loaded stays
+#   pressed, and its next press is dropped.
 #
 # The source comes from GitHub at build time, and so does the git dependency
 # its Cargo.lock pins (evdev); both are checked by their commit hashes.
@@ -72,7 +79,7 @@ git checkout --quiet FETCH_HEAD
 test "$(git rev-parse HEAD)" = "$commit"
 git apply "$patches"/*.patch
 
-# Built with Hearth's pinned toolchain.
+# Built with BathynomOS's pinned toolchain.
 RUSTUP_TOOLCHAIN=$(sed -n 's/^channel = "\(.*\)"$/\1/p' "$SRCDIR/rust-toolchain.toml")
 export RUSTUP_TOOLCHAIN
 cargo build --release --locked --target-dir "$BUILDDIR/inputplumber-target"

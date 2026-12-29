@@ -1,0 +1,35 @@
+From bdbd568c5705d52c4ff8f2faf0712ffb9fb04350 Mon Sep 17 00:00:00 2001
+From: BathynomOS contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 19:14:44 +0000
+Subject: [PATCH 01/10] Load a game when the frontend has no log
+
+The interface of the log is optional, and two of its uses did not check it.
+---
+ shell/libretro/libretro.cpp | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/shell/libretro/libretro.cpp b/shell/libretro/libretro.cpp
+index 1117ca1..7082911 100644
+--- a/shell/libretro/libretro.cpp
++++ b/shell/libretro/libretro.cpp
+@@ -2278,7 +2278,7 @@ bool retro_load_game(const struct retro_game_info *game)
+ 		 * automatically to Naomi or AtomisWave. */
+ 		if (ext)
+ 		{
+-			log_cb(RETRO_LOG_INFO, "File extension is: %s\n", ext);
++			INFO_LOG(BOOT, "File extension is: %s", ext);
+ 			if (!strcmp(".lst", ext)
+ 					|| !strcmp(".bin", ext) || !strcmp(".BIN", ext)
+ 					|| !strcmp(".dat", ext) || !strcmp(".DAT", ext)
+@@ -3874,7 +3874,7 @@ static bool read_m3u(const char *file)
+ 
+ 	if (!f)
+ 	{
+-		log_cb(RETRO_LOG_ERROR, "Could not read file\n");
++		ERROR_LOG(COMMON, "Could not read file");
+ 		return false;
+ 	}
+ 	unsigned disk_index = 0;
+-- 
+2.43.0
+

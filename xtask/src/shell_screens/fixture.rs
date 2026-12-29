@@ -1,6 +1,6 @@
 //! The player data the shell starts with: libraries of a few games, which
 //! leave empty slots in the recent row, and of more games than the row
-//! holds, imported and played through `hearth-library` as the shell's own
+//! holds, imported and played through `bathynomos-library` as the shell's own
 //! import and sessions would record them.
 
 use std::fs::{self, File};
@@ -9,8 +9,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use anyhow::{Context, Result, ensure};
-use hearth_games::SystemId;
-use hearth_library::{DISC_READER, ImportEnd, Interrupt, Library, Place};
+use bathynomos_components::Component;
+use bathynomos_games::SystemId;
+use bathynomos_library::{DISC_READER, GameTypes, ImportEnd, Interrupt, Library, Place};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
@@ -58,6 +59,27 @@ pub const PROFILES: [&str; 3] = ["cubes/fox", "birds-and-cats/cat-05", "people/c
 /// The profile that plays the game.
 pub const PLAYER: usize = 1;
 const NEW_GAME_SIZE: u64 = 32 * 1024 * 1024;
+
+/// What the console is made of: more than a page shows. The text of each licence is in the
+/// directory `LICENSES` of the repository.
+const COMPONENTS: [(&str, &str); 16] = [
+    ("abseil", "Apache-2.0"),
+    ("blake3", "CC0-1.0"),
+    ("curl", "MIT"),
+    ("dav1d", "BSD-3-Clause"),
+    ("evdev", "MIT"),
+    ("fuse3", "GPL-2.0-only"),
+    ("glibc", "LGPL-2.1-or-later"),
+    ("hidapi", "GPL-3.0-only"),
+    ("iwd", "LGPL-2.1-or-later"),
+    ("kmod", "GPL-2.0-or-later"),
+    ("libpng", "Zlib"),
+    ("nss", "MPL-2.0"),
+    ("openssl", "Apache-2.0"),
+    ("pipewire", "MIT"),
+    ("squashfs", "GPL-2.0-or-later"),
+    ("zlib", "Zlib"),
+];
 
 /// The recipe of a game that needs a file of the player's.
 const RECIPE: &str = r#"
@@ -117,7 +139,7 @@ pub fn create(data: &Path, catalog: &Path, games: usize) -> Result<()> {
         let suffix = if index == SLOW { SLOW_SUFFIX } else { "" };
         fs::write(
             drive.join(format!("{title}.gba")),
-            format!("HEARTH-TEST shell screens {index}{suffix}"),
+            format!("BATHYN-TEST shell screens {index}{suffix}"),
         )?;
         if index == COVERED {
             cover::write(&drive.join(format!("{title}.png")))?;
@@ -127,7 +149,7 @@ pub fn create(data: &Path, catalog: &Path, games: usize) -> Result<()> {
     let contents = library
         .scan(
             std::slice::from_ref(&drive),
-            &[SystemId::Gba],
+            &GameTypes::known(&[SystemId::Gba]),
             &interrupt,
             |_| {},
         )?
@@ -199,10 +221,10 @@ pub fn usb_drive(data: &Path) -> Result<PathBuf> {
     for (index, title) in TITLES.iter().take(USB_GAMES - NEW_TITLES.len()).enumerate() {
         fs::write(
             drive.join(format!("{title}.gba")),
-            format!("HEARTH-TEST shell screens {index}"),
+            format!("BATHYN-TEST shell screens {index}"),
         )?;
     }
-    fs::write(drive.join("Zephyr Pier.hearth"), "not a package")?;
+    fs::write(drive.join("Zephyr Pier.bathynomos"), "not a package")?;
     Ok(drive)
 }
 
@@ -214,7 +236,7 @@ pub fn recipe_drive(data: &Path) -> Result<PathBuf> {
     fs::create_dir(&drive)?;
     fs::write(drive.join("quest.tar"), "damaged")?;
     fs::write(drive.join("Quest.dat"), "the data of the game")?;
-    let recipe = File::create(drive.join("quest.hearth-recipe"))?;
+    let recipe = File::create(drive.join("quest.bathynomos-recipe"))?;
     let mut archive = ZipWriter::new(recipe);
     let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
     archive.start_file("recipe.toml", stored)?;
@@ -234,4 +256,15 @@ pub fn update_drive(data: &Path, image: &str) -> Result<PathBuf> {
         fs::write(drive.join(file), "")?;
     }
     Ok(drive)
+}
+
+/// Writes the list of what the console is made of in the file `list`.
+pub fn components(list: &Path) -> Result<()> {
+    let component = |(name, licence): (&str, &str)| Component {
+        name: name.to_owned(),
+        licenses: vec![licence.to_owned()],
+        texts: vec![format!("{licence}.txt").into()],
+    };
+    bathynomos_components::write(COMPONENTS.map(component).to_vec(), list)
+        .with_context(|| format!("cannot write {}", list.display()))
 }

@@ -2,7 +2,7 @@
 
 Written by `cargo xtask machines` from the kernel of the image ([ADR 0059](adr/0059-arm-machines-from-device-trees.md)). The numbers count device trees: a machine may have several, one for each version of its board.
 
-513 machines have storage, a USB port, a screen or an output for one, and a GPU with OpenGL ES 3. The image has the drivers of all four for 313 of them. **None is known to work until someone tries it**, and each needs firmware that starts UEFI programs from a USB drive, its own or one that Hearth provides. The Anbernic handhelds with an Allwinner H700 are not here: they have an image of their own, with another kernel, and none has been tried either ([ADR 0069](adr/0069-a-family-with-a-kernel-of-its-own.md), [first try](first-try-h700.md)).
+513 machines have storage, a USB port, a screen or an output for one, and a GPU with OpenGL ES 3. The image has the drivers of all four for 313 of them. **None is known to work until someone tries it**, and each needs firmware that starts UEFI programs from a USB drive, its own or one that BathynomOS provides. The Anbernic handhelds with an Allwinner H700 are not here: they have an image of their own, with another kernel, and none has been tried either ([ADR 0069](adr/0069-a-family-with-a-kernel-of-its-own.md), [first try](first-try-h700.md)).
 
 ## Expected to start
 
@@ -32,6 +32,104 @@ Written by `cargo xtask machines` from the kernel of the image ([ADR 0059](adr/0
 | `rockchip,rk3576` | 100ASK DshanPi A1 board; ArmSoM CM5-IO; ArmSoM Sige5; FriendlyElec NanoPi M5; FriendlyElec NanoPi R76S; Khadas Edge-2L; Luckfox Omni3576 Carrier Board; Radxa ROCK 4D; Rockchip RK3576 EVB V10 Board; Rockchip RK3576 EVB2 V10 Board |
 | `rockchip,rk3588` | ArmSoM Sige7; ArmSoM W3; CoolPi CM5 GenBook; EmbedFire LubanCat 5IO; Firefly ITX-3588J; Firefly ROC-RK3588-RT; FriendlyElec CM3588 NAS; FriendlyElec NanoPC-T6; FriendlyElec NanoPC-T6 LTS; H96 Max V58 TV Box; MNT Reform 2 with RCORE RK3588 Module; RK3588 CoolPi CM5 EVB; Radxa ROCK 5 ITX; Radxa ROCK 5B; Radxa ROCK 5B+; Radxa ROCK 5T; Rockchip RK3588 EVB1 V10 Board; Rockchip RK3588 EVB2 V10 Board; Theobroma Systems RK3588-Q7 SoM on Haikou devkit; Theobroma Systems RK3588-SBC Jaguar; Vicharak Axon; Xunlong Orange Pi 5 Max; Xunlong Orange Pi 5 Plus; Xunlong Orange Pi 5 Ultra; Youyeetoo YY3588 |
 | `rockchip,rk3588s` | EmbedFire LubanCat-4; Firefly Station M3; FriendlyElec NanoPi M6; FriendlyElec NanoPi R6C; FriendlyElec NanoPi R6S; Hardkernel ODROID-M2; Indiedroid Nova; Khadas Edge2; RK3588S CoolPi 4 Model B; Radxa Compute Module 5 (CM5) IO Board; Radxa ROCK 5A; Radxa ROCK 5C; Xunlong Orange Pi 5; Xunlong Orange Pi 5 Pro; Xunlong Orange Pi 5B; Xunlong Orange Pi CM5 Base |
+
+## Recognized by their firmware
+
+Their own firmware starts BathynomOS but gives no device tree: the kernel image holds it, and systemd chooses it ([ADR 0096](adr/0096-arm-laptops-with-uefi.md)).
+
+Dell XPS 13 9345; Lenovo ThinkPad T14s Gen 6 (LCD); Lenovo ThinkPad T14s Gen 6 (OLED); Lenovo ThinkPad X13s; Lenovo Yoga Slim 7x; Qualcomm Technologies, Inc. X1E001DE Snapdragon Devkit for Windows; Qualcomm Technologies, Inc. X1E80100 CRD.
+
+## With a boot loader of BathynomOS
+
+Of those, the single-board computers for which `image/arm64/single-board` has a boot loader to build ([ADR 0095](adr/0095-boot-loaders-of-single-board-computers.md), which says which ones were), and the name of the file.
+
+| Machine | File |
+|---|---|
+| 9Tripod X3568 v4 | `9tripod,x3568-v4.img` |
+| ArmSoM Sige5 | `armsom,sige5.img` |
+| ArmSoM Sige7 | `armsom,sige7.img` |
+| Beelink GS1 | `azw,beelink-gs1.img` |
+| RK3588S CoolPi 4 Model B | `coolpi,pi-4b.img` |
+| RK3588 CoolPi CM5 EVB | `coolpi,pi-cm5-evb.img` |
+| CoolPi CM5 GenBook | `coolpi,pi-cm5-genbook.img` |
+| EmbedFire LubanCat 2 | `embedfire,lubancat-2.img` |
+| Firefly-RK3399 Board | `firefly,firefly-rk3399.img` |
+| Firefly Station M3 | `firefly,rk3588s-roc-pc.img` |
+| Firefly ROC-RK3399-PC Board | `firefly,roc-rk3399-pc.img` |
+| Firefly ROC-RK3399-PC Mezzanine Board | `firefly,roc-rk3399-pc-mezzanine.img` |
+| Firefly ROC-RK3399-PC-PLUS Board | `firefly,roc-rk3399-pc-plus.img` |
+| FriendlyElec CM3588 NAS | `friendlyarm,cm3588-nas.img` |
+| FriendlyElec NanoPC-T4 | `friendlyarm,nanopc-t4.img` |
+| FriendlyElec NanoPC-T6 | `friendlyarm,nanopc-t6.img` |
+| FriendlyElec NanoPC-T6 LTS | `friendlyarm,nanopc-t6-lts.img` |
+| FriendlyElec NanoPi M4 | `friendlyarm,nanopi-m4.img` |
+| FriendlyElec NanoPi M4B | `friendlyarm,nanopi-m4b.img` |
+| FriendlyElec NanoPi M5 | `friendlyarm,nanopi-m5.img` |
+| FriendlyARM NanoPi NEO4 | `friendlyarm,nanopi-neo4.img` |
+| FriendlyElec NanoPi R5C | `friendlyarm,nanopi-r5c.img` |
+| FriendlyElec NanoPi R5S | `friendlyarm,nanopi-r5s.img` |
+| FriendlyElec NanoPi R6C | `friendlyarm,nanopi-r6c.img` |
+| FriendlyElec NanoPi R6S | `friendlyarm,nanopi-r6s.img` |
+| FriendlyElec NanoPi R76S | `friendlyarm,nanopi-r76s.img` |
+| Graperain G3568 v2 | `graperain,g3568-v2.img` |
+| Hardkernel ODROID-M1 | `hardkernel,odroid-m1.img` |
+| Hardkernel ODROID-M1S | `hardkernel,odroid-m1s.img` |
+| Hardkernel ODROID-M2 | `hardkernel,odroid-m2.img` |
+| Indiedroid Nova | `indiedroid,nova.img` |
+| Khadas Edge | `khadas,edge.img` |
+| Khadas Edge-Captain | `khadas,edge-captain.img` |
+| Khadas Edge-V | `khadas,edge-v.img` |
+| Khadas Edge2 | `khadas,edge2.img` |
+| LCKFB Taishan Pi RK3566 | `lckfb,tspi-rk3566.img` |
+| Leez RK3399 P710 | `leez,p710.img` |
+| LinkEase EasePi R1 | `linkease,easepi-r1.img` |
+| Luckfox Omni3576 Carrier Board | `luckfox,omni3576.img` |
+| MNT Reform 2 with RCORE RK3588 Module | `mntre,reform2-rcore.img` |
+| OPEN AI LAB EAIDK-610 | `openailab,eaidk-610.img` |
+| Tanix TX6 | `oranth,tanix-tx6.img` |
+| Pine64 PINE H64 Model A | `pine64,pine-h64.img` |
+| Pine64 Pinebook Pro | `pine64,pinebook-pro.img` |
+| Pine64 Quartz64 Model A | `pine64,quartz64-a.img` |
+| Pine64 Quartz64 Model B | `pine64,quartz64-b.img` |
+| Pine64 RockPro64 v2.1 | `pine64,rockpro64-v2.1.img` |
+| Pine64 SOQuartz on Blade carrier board | `pine64,soquartz-blade.img` |
+| Pine64 SOQuartz on CM4-IO carrier board | `pine64,soquartz-cm4io.img` |
+| Pine64 SOQuartz on Model A carrier board | `pine64,soquartz-model-a.img` |
+| Radxa Compute Module 3(CM3) IO Board | `radxa,cm3-io.img` |
+| Radxa ROCK 3B | `radxa,rock-3b.img` |
+| Radxa ROCK 3C | `radxa,rock-3c.img` |
+| Radxa ROCK 4C+ | `radxa,rock-4c-plus.img` |
+| Radxa ROCK 4D | `radxa,rock-4d.img` |
+| Radxa ROCK 4SE | `radxa,rock-4se.img` |
+| Radxa ROCK 5 ITX | `radxa,rock-5-itx.img` |
+| Radxa ROCK 5A | `radxa,rock-5a.img` |
+| Radxa ROCK 5B | `radxa,rock-5b.img` |
+| Radxa ROCK 5B+ | `radxa,rock-5b-plus.img` |
+| Radxa ROCK 5C | `radxa,rock-5c.img` |
+| Radxa ROCK 5T | `radxa,rock-5t.img` |
+| Radxa ROCK 3A | `radxa,rock3a.img` |
+| Radxa ROCK Pi 4A | `radxa,rockpi4a.img` |
+| Radxa ROCK Pi 4C | `radxa,rockpi4c.img` |
+| Radxa ZERO 3E | `radxa,zero-3e.img` |
+| Radxa ZERO 3W | `radxa,zero-3w.img` |
+| Rockchip RK3588 EVB1 V10 Board | `rockchip,rk3588-evb1-v10.img` |
+| Bananapi-R2 Pro (RK3568) DDR4 Board | `sinovoip,rk3568-bpi-r2pro.img` |
+| Theobroma Systems RK3399-Q7 SoM | `tsd,rk3399-puma-haikou.img` |
+| Theobroma Systems RK3588-SBC Jaguar | `tsd,rk3588-jaguar.img` |
+| Theobroma Systems RK3588-Q7 SoM on Haikou devkit | `tsd,rk3588-tiger-haikou.img` |
+| 96boards RK3399 Ficus | `vamrs,ficus.img` |
+| 96boards Rock960 | `vamrs,rock960.img` |
+| OrangePi 3 | `xunlong,orangepi-3.img` |
+| Xunlong Orange Pi 3B v1.1 | `xunlong,orangepi-3b-v1.1.img` |
+| Xunlong Orange Pi 3B v2.1 | `xunlong,orangepi-3b-v2.1.img` |
+| Xunlong Orange Pi 5 | `xunlong,orangepi-5.img` |
+| Xunlong Orange Pi 5 Max | `xunlong,orangepi-5-max.img` |
+| Xunlong Orange Pi 5 Plus | `xunlong,orangepi-5-plus.img` |
+| Xunlong Orange Pi 5 Pro | `xunlong,orangepi-5-pro.img` |
+| Xunlong Orange Pi 5 Ultra | `xunlong,orangepi-5-ultra.img` |
+| OrangePi Lite2 | `xunlong,orangepi-lite2.img` |
+| OrangePi One Plus | `xunlong,orangepi-one-plus.img` |
+| Orange Pi RK3399 Board | `xunlong,rk3399-orangepi.img` |
 
 ## One step away
 

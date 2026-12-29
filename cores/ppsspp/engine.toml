@@ -1,10 +1,11 @@
 systems = ["psp"]
 exec = [
-    "/usr/bin/hearth-emu",
+    "/usr/bin/bathynomos-emu",
     "--core", "/usr/lib/libretro/ppsspp_libretro.so",
     "--system", "{system}",
     "--save-dir", "{save_dir}",
-    "--system-dir", "/usr/share/hearth/cores/ppsspp",
+    "--system-dir", "/usr/share/bathynomos/cores/ppsspp",
+    "--language", "{language}",
     "--picture", "{picture}",
     "--surround", "{surround}",
     "--fill-screen", "{fill_screen}",

@@ -1,0 +1,9 @@
+[Unit]
+Description=BathynomOS: the network of programs that have one
+
+[Socket]
+ListenStream=%t/bathynomos-app-network
+SocketMode=0600
+Accept=yes
+# One program runs at a time; the one before may still be leaving.
+MaxConnections=2

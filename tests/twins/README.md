@@ -20,6 +20,10 @@ Each `<name>.toml` file holds:
   controller from the other device its definition names, the keyboard.
 - `touch_screen` (optional, default false): whether the built-in panel is a
   touch screen.
+- `late_graphics` (optional, default false): whether the driver of the graphics
+  card is one that the initrd lacks and that takes seconds to load, as those of
+  NVIDIA's cards. The machine has QEMU's standard card, with one output, and a
+  udev rule holds its driver back; the firmware's framebuffer is there first.
 - `[dmi]` (optional): `sys_vendor`, `product_name`, `product_version`,
   `board_vendor` and `board_name`, exposed as SMBIOS system and baseboard
   information. DMI identifies the machine to userspace
@@ -34,7 +38,7 @@ Each `<name>.toml` file holds:
     because virtio-gpu has no panel quirks;
   - `built_in` (optional, default false): whether it is the machine's own
     panel, which the virtual connector does not tell. The VM marks it with the
-    udev property `HEARTH_BUILT_IN`, as a real machine whose connector does not
+    udev property `BATHYNOMOS_BUILT_IN`, as a real machine whose connector does not
     tell either would. Beside an external screen, the scenarios expect this
     panel to be off, as the shell leaves it for a display it has never seen.
 

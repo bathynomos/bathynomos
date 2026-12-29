@@ -11,7 +11,7 @@ What there is:
 - The kernel reports the posture as the switch `SW_TABLET_MODE`, on the machines whose firmware tells it. libinput passes it on, and [turns off by itself](https://wayland.freedesktop.org/libinput/doc/latest/switches.html) the keyboards it takes for internal. It tells nobody, and knows them by bus and from a list: a keyboard that is not in it keeps typing.
 
 ## Decision
-**A finger opens a game or an app from home, and leaves an app with the app's own button.** It does nothing else in the interface. The controller stays the way to use Hearth, and no gesture of the system exists: over a game or an app, every touch belongs to the program, and none can take the player out of it.
+**A finger opens a game or an app from home, and leaves an app with the app's own button.** It does nothing else in the interface. The controller stays the way to use BathynomOS, and no gesture of the system exists: over a game or an app, every touch belongs to the program, and none can take the player out of it.
 
 ### In the shell
 - **What a finger reaches**: the tiles of the recent row and of the library, scrolling both, the tabs of the library, where apps have their own, and the layers that can stand in the way: "Who's playing?", the dialog that closes the open game, a launch that can be cancelled, the power menu and the critical battery dialog. Wherever one of them shows the hint of B, a tap on it goes back. Over a game in front, none of them answers a finger: a brush of the screen must not be what turns the console off.
@@ -34,15 +34,15 @@ What there is:
 Everywhere else, in a game, an app without the key, Settings, the first boot and the installer, the state shows as before. So it does over a layer that ignores a finger, such as quick access or the options of a game. Where touch counts under that layer, a tap closes the state and the layer together; elsewhere a touch does nothing to the state.
 
 ### The built-in keyboard
-- **Folded back, it types nothing.** The compositor drops its keys, in Hearth and in programs, and releases those that are held; the shell no longer counts it. The other input devices of the same keyboard, as its media keys often are, go with it. The power, volume and mute keys still act, whatever device they are on: on some machines the buttons on the side are wired as part of the keyboard.
+- **Folded back, it types nothing.** The compositor drops its keys, in BathynomOS and in programs, and releases those that are held; the shell no longer counts it. The other input devices of the same keyboard, as its media keys often are, go with it. The power, volume and mute keys still act, whatever device they are on: on some machines the buttons on the side are wired as part of the keyboard.
 - **A built-in keyboard is one that no connector leads to**, by the rule that already tells a handheld's own controls (0023). The rule gains the devices of the virtual bus that have a real driver, as the keyboard of a ChromeOS embedded controller, which programs cannot create. A keyboard whose place is unknown stays on, as does one that the player plugs in or pairs.
 - **The shell decides.** The compositor tells it which keyboards are built in and whether the machine is folded, and turns them off at its request, which ends with the client. The shell asks once the first boot is over, with the setting on, and while a controller or a touch screen on the primary output is there. The installer and the failure screen never ask, so the last way in stays. As the last controller goes, the keyboard is back in the same step: on a machine without a touch screen on the primary output, no pairing starts, as with the keyboard of an open laptop.
 - **The setting**: "Turn off the keyboard when folded", on by default, in Settings > Controllers, on a machine that reports a posture and has such a keyboard. It is for a machine that reports it wrongly.
 - **libinput is told to leave it alone.** It would turn some keyboards off by itself, over all of the above and with their side buttons. The image has its [device quirk](https://wayland.freedesktop.org/libinput/doc/latest/device-quirks.html) against that, `ModelTabletModeNoSuspend`, for every built-in keyboard.
 
 ## Alternatives rejected
-- **Every screen by touch, and buttons on the screen in games.** Written first, then given up by the project owner: Hearth is used with a controller, and reading is what asks for a finger.
-- **A pointer that follows the finger.** Hearth has no cursor.
+- **Every screen by touch, and buttons on the screen in games.** Written first, then given up by the project owner: BathynomOS is used with a controller, and reading is what asks for a finger.
+- **A pointer that follows the finger.** BathynomOS has no cursor.
 - **Buttons of home that a finger cannot press without a controller.** A button that does nothing looks broken.
 - **A swipe from an edge that goes home.** It would have to work over every program, where a hand that holds the machine or brushes the screen would take the player out of a game. Limited to apps, it would still take touches from them that their own button does not.
 - **A button for home, always on the screen.** It would cover the app.
@@ -50,10 +50,10 @@ Everywhere else, in a game, an app without the key, Settings, the first boot and
 - **Turning the keyboard off by hand.** Turned back on from Settings, which a finger does not use, it could lock the player out. A machine that does not report its posture keeps its keyboard on.
 
 ## Consequences
-- `hearth-shell-v1` gains two events, the touch screen of the primary output and the posture of the machine, and one request, which turns the built-in keyboards off. Its `keyboard` event tells which ones are built in.
-- The recipe format gains `touch`, and its number grows, as with any new key (0041). An app of the catalogue that sets it is tried by finger alone, its way out included.
+- `bathynomos-shell-v1` gains two events, the touch screen of the primary output and the posture of the machine, and one request, which turns the built-in keyboards off. Its `keyboard` event tells which ones are built in.
+- The recipe format gains `touch`. Its number stays 1, since no version of BathynomOS has been released (0041). An app of the catalogue that sets it is tried by finger alone, its way out included.
 - A power or volume key among the keys of the folded keyboard still acts under the player's fingers, since nothing tells it from a button on the side.
-- libinput may change its quirks at any version, and one it cannot read turns off all of them. The build of the x86-64 image checks that the version it ships still reads ours. That of the ARM image, whose version can be another, does not yet.
+- libinput may change its quirks at any version, and one it cannot read turns off all of them. The build of each image checks that the version it ships still reads ours.
 - The picture does not turn when the machine is held upright.
 - On a machine that wrongly says it is folded, the keyboard goes off after the first boot. A controller or another keyboard is then needed to reach the setting.
 - Unproven until real hardware, in the list of [ARCHITECTURE.md](../../ARCHITECTURE.md#unproven-until-real-hardware): which machines report the posture, and whether rightly.

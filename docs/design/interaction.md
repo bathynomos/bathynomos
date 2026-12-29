@@ -2,7 +2,7 @@
 
 ## Actions
 
-The shell receives semantic actions from the compositor ([`hearth-shell-v1`](../../protocols/wayland/hearth-shell-v1.xml)); which physical button produces which action belongs to InputPlumber profiles ([ADR 0011](../adr/0011-input-focus-in-the-compositor.md)). Meaning in the shell; what each action does on each screen, focus, Back and HOME are specified in [navigation.md](navigation.md):
+The shell receives semantic actions from the compositor ([`bathynomos-shell-v1`](../../protocols/wayland/bathynomos-shell-v1.xml)); which physical button produces which action belongs to InputPlumber profiles ([ADR 0011](../adr/0011-input-focus-in-the-compositor.md)). Meaning in the shell; what each action does on each screen, focus, Back and HOME are specified in [navigation.md](navigation.md):
 
 | Action | Hint label | Meaning |
 |---|---|---|
@@ -17,7 +17,7 @@ The shell receives semantic actions from the compositor ([`hearth-shell-v1`](../
 | `guide` | ⌂ | HOME. Pressed: goes home ([HOME](navigation.md#home)). Held: opens [quick access](experience.md#quick-access); closes it when open |
 | `quick` | ··· | Opens and closes quick access, as a hold of HOME does (the Steam Deck's ··· button); no other meaning |
 
-A press acts on press, except `guide` ([Holding HOME](#holding-home)). Keyboard keys from keyboards InputPlumber does not manage map to the same actions: arrows, Enter (accept), Escape (back), Super (guide). While a game has keyboard focus, these keys go to the game, except Super, which the compositor always sends to the shell as `guide` ([ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md)).
+A press acts on press, except `guide` ([Holding HOME](#holding-home)). Keyboard keys from keyboards InputPlumber does not manage map to the same actions: arrows, Enter (accept), Escape or a Back key (back), Super (guide), the overview key of a Chromebook (quick access). While a game has keyboard focus, these keys go to the game, except Super and the overview key, which the compositor always sends to the shell ([ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md)). The other keys of a Chromebook's top row, Refresh and Full screen among them, mean nothing to BathynomOS. The keys of a keyboard type what [Physical keyboard](content.md#language-and-region) says is printed on them, in BathynomOS and in every program.
 
 While text entry shows, the buttons type ([keyboard.md](keyboard.md#controller)), and so do the keys of a connected keyboard.
 
@@ -83,11 +83,11 @@ A, B, X and Y are the same drawings in the set's Xbox and Nintendo Switch folder
 
 ## Built-in keyboard
 
-While the machine says that its keyboard is folded back, no key types, in Hearth or in a program, and a key that was held is released ([ADR 0058](../adr/0058-home-by-touch.md)). The power, volume and mute keys still act. The keyboard comes back as the machine is opened. It stays on in the first boot, the installer and the failure screen, while there is neither a controller nor a touch screen on the primary output, and with "Turn off the keyboard when folded" off, in Settings > Controllers. Nothing announces the change: what the player did with the machine says it.
+While the machine says that its keyboard is folded back, no key types, in BathynomOS or in a program, and a key that was held is released ([ADR 0058](../adr/0058-home-by-touch.md)). The power, volume and mute keys still act. The keyboard comes back as the machine is opened. It stays on in the first boot, the installer and the failure screen, while there is neither a controller nor a touch screen on the primary output, and with "Turn off the keyboard when folded" off, in Settings > Controllers. Nothing announces the change: what the player did with the machine says it.
 
 ## Navigation repeat
 
-A held direction moves once on press, again after 400 ms, then every 80 ms; after 1 s held, every 40 ms. These values are constants in Rust, in `hearth-design`, and the state of the program that reads the buttons detects the repeat. The repeat stops on release or when another direction is pressed, which starts its own sequence. Left and right on a row whose value cycles do not repeat, so that a held direction does not run past the values; those of a slider do. Jumps (L2, R2) repeat with the same curve; tabs (L1, R1) do not repeat, so a held shoulder moves one tab. The volume and brightness keys repeat with the same curve, on their own: a held direction and a held level key do not stop each other, and a [change of layer](feedback.md#level-indicator) stops only the direction. Mute does not repeat. In [text entry](keyboard.md#controller) X, L1 and R1 press Backspace, Left and Right and repeat, while L2 and R2 change the keys and do not. Scrolling during repeat follows a spring (`Tokens.scrollSpring`, `Tokens.scrollDamping`) so retargeting keeps velocity; moves are never queued beyond the current target.
+A held direction moves once on press, again after 400 ms, then every 80 ms; after 1 s held, every 40 ms. These values are constants in Rust, in `bathynomos-design`, and the state of the program that reads the buttons detects the repeat. The repeat stops on release or when another direction is pressed, which starts its own sequence. A short press stays short on a busy machine: before a held button acts again, the shell asks for the input that is still on its way ([ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md)). Left and right on a row whose value cycles do not repeat, so that a held direction does not run past the values; those of a slider do. Jumps (L2, R2) repeat with the same curve; tabs (L1, R1) do not repeat, so a held shoulder moves one tab. The volume and brightness keys repeat with the same curve, on their own: a held direction and a held level key do not stop each other, and a [change of layer](feedback.md#level-indicator) stops only the direction. Mute does not repeat. In [text entry](keyboard.md#controller) X, L1 and R1 press Backspace, Left and Right and repeat, while L2 and R2 change the keys and do not. Scrolling during repeat follows a spring (`Tokens.scrollSpring`, `Tokens.scrollDamping`) so retargeting keeps velocity; moves are never queued beyond the current target.
 
 ## Holding HOME
 

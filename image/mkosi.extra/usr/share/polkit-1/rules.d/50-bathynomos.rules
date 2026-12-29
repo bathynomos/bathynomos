@@ -1,0 +1,83 @@
+// What the player's session does without a prompt: the language, the clock and
+// the time zone from the shell's settings. Mounting USB drives needs no rule:
+// udisks2 allows it to the active local session, and mounts them read-only
+// (/usr/lib/bathynomos/mount_options.conf).
+polkit.addRule(function (action, subject) {
+    var actions = [
+        "org.freedesktop.locale1.set-locale",
+        "org.freedesktop.timedate1.set-time",
+        "org.freedesktop.timedate1.set-timezone",
+    ];
+    if (actions.indexOf(action.id) >= 0 &&
+        subject.user === "bathynomos" && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
+
+// The shell frees the slot that is not running before it applies an update, and
+// requests a factory reset (ADR 0028); the update itself is allowed by systemd's
+// own policy.
+polkit.addRule(function (action, subject) {
+    var units = [
+        "bathynomos-update-prepare.service",
+        "systemd-factory-reset-request.service",
+    ];
+    if (action.id === "org.freedesktop.systemd1.manage-units" &&
+        units.indexOf(action.lookup("unit")) >= 0 &&
+        action.lookup("verb") === "start" &&
+        subject.user === "bathynomos" && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
+
+// The network sets the clock while the console is connected: the shell starts
+// the service that does it, and stops it.
+polkit.addRule(function (action, subject) {
+    if (action.id === "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") === "systemd-timesyncd.service" &&
+        ["restart", "stop"].indexOf(action.lookup("verb")) >= 0 &&
+        subject.user === "bathynomos" && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
+
+// The installer writes the disk the player chose. The unit refuses to
+// start outside the installer, or on the disk it runs from (ADR 0028).
+polkit.addRule(function (action, subject) {
+    if (action.id === "org.freedesktop.systemd1.manage-units" &&
+        /^bathynomos-install@[a-z0-9]+\.service$/.test(action.lookup("unit")) &&
+        action.lookup("verb") === "start" &&
+        subject.user === "bathynomos" && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
+
+// The shell joins, keeps and forgets networks (ADR 0036). NetworkManager's own
+// policy lets the active local session turn Wi-Fi on, search and connect.
+polkit.addRule(function (action, subject) {
+    if (action.id === "org.freedesktop.NetworkManager.settings.modify.system" &&
+        subject.user === "bathynomos" && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
+
+// The shell prepares a drive for games, which erases it. The unit refuses the
+// disk the system runs from (ADR 0057).
+polkit.addRule(function (action, subject) {
+    if (action.id === "org.freedesktop.systemd1.manage-units" &&
+        /^bathynomos-prepare-drive@[a-z0-9]+\.service$/.test(action.lookup("unit")) &&
+        action.lookup("verb") === "start" &&
+        subject.user === "bathynomos" && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});
+
+// Such a drive may be an internal disk, which udisks2 mounts for an
+// administrator only. No other partition of an internal disk is mounted.
+polkit.addRule(function (action, subject) {
+    if (action.id === "org.freedesktop.udisks2.filesystem-mount-system" &&
+        action.lookup("partition.type") === "e1f4600f-fa75-42a6-bcdd-747b984b9cff" &&
+        subject.user === "bathynomos" && subject.local && subject.active) {
+        return polkit.Result.YES;
+    }
+});

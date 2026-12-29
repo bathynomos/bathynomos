@@ -1,0 +1,178 @@
+winewayland: Keep the popups of a full-screen window at their place.
+
+An activated popup window was a toplevel. A Wayland client cannot place a
+toplevel, and the driver moves the window to the corner of the output to match, so
+a dialog without a frame lost its place over the picture of its program. As an
+xdg_popup, it is placed relative to its owner. A popup that is full-screen itself
+has no place to lose and stays a toplevel. An xdg_popup never has the keyboard:
+when its owner gets it, the popup stays the foreground window.
+
+Also give the surface of a full-screen window the size of the window when it has
+no client surface. With a display mode of another shape than the monitor, the
+visible rect that win32u gives is that of the monitor, and the picture was
+stretched to it. A window larger than the output was cut to the size of the display
+mode, not to that of the output: its corner filled the screen.
+
+diff --git a/dlls/winewayland.drv/wayland_surface.c b/dlls/winewayland.drv/wayland_surface.c
+index ad0d70ff..b1749937 100644
+--- a/dlls/winewayland.drv/wayland_surface.c
++++ b/dlls/winewayland.drv/wayland_surface.c
+@@ -4,6 +4,8 @@
+  * Copyright 2020 Alexandros Frantzis for Collabora Ltd
+  * Copyright 2025 Etaash Mathamsetty
+  *
++ * Changed for BathynomOS on 2026-12-28: the part of a window in its monitor, once the mode changed.
++ *
+  * This library is free software; you can redistribute it and/or
+  * modify it under the terms of the GNU Lesser General Public
+  * License as published by the Free Software Foundation; either
+@@ -886,18 +888,31 @@ BOOL wayland_surface_config_is_compatible(struct wayland_surface_config *conf, R
+ static void wayland_surface_get_rect_in_monitor(struct wayland_surface *surface,
+                                                 RECT *rect)
+ {
+-    HMONITOR hmonitor;
+-    MONITORINFO mi;
++    struct wayland_output **output;
++    int size, best = 0;
++    RECT part;
++
++    SetRectEmpty(rect);
+ 
+-    mi.cbSize = sizeof(mi);
+-    if (!(hmonitor = NtUserMonitorFromRect(&surface->window.rect, 0)) ||
+-        !NtUserGetMonitorInfo(hmonitor, (MONITORINFO *)&mi))
++    /* The window rect is in the pixels of the outputs, not in those of the
++     * display mode that a program chose. */
++    pthread_mutex_lock(&process_wayland.output_mutex);
++    wl_array_for_each(output, &process_wayland.output_array)
+     {
+-        SetRectEmpty(rect);
+-        return;
++        struct wayland_output_state *current = &(*output)->current;
++
++        if (!current->current_mode) continue;
++        SetRect(&part, 0, 0, current->current_mode->width, current->current_mode->height);
++        OffsetRect(&part, current->physical_x, current->physical_y);
++        if (!intersect_rect(&part, &part, &surface->window.rect)) continue;
++        size = (part.right - part.left) * (part.bottom - part.top);
++        if (size <= best) continue;
++        best = size;
++        *rect = part;
+     }
++    pthread_mutex_unlock(&process_wayland.output_mutex);
+ 
+-    intersect_rect(rect, &mi.rcMonitor, &surface->window.rect);
++    if (!best) return;
+     OffsetRect(rect, -surface->window.rect.left, -surface->window.rect.top);
+ }
+ 
+diff --git a/dlls/winewayland.drv/window.c b/dlls/winewayland.drv/window.c
+index 1949dcb3..1610a63d 100644
+--- a/dlls/winewayland.drv/window.c
++++ b/dlls/winewayland.drv/window.c
+@@ -3,6 +3,8 @@
+  *
+  * Copyright 2020 Alexandros Frantzis for Collabora Ltd
+  *
++ * Changed for BathynomOS on 2026-12-28: bare popups of a full-screen window are xdg_popups.
++ *
+  * This library is free software; you can redistribute it and/or
+  * modify it under the terms of the GNU Lesser General Public
+  * License as published by the Free Software Foundation; either
+@@ -441,6 +443,27 @@ static inline HWND get_active_window(void)
+     return NtUserGetGUIThreadInfo(GetCurrentThreadId(), &info) ? info.hwndActive : 0;
+ }
+ 
++/***********************************************************************
++ *		is_fullscreen_overlay
++ *
++ * Check if a given window is a bare popup of a full-screen window. It is part
++ * of the picture of its owner, and a toplevel couldn't keep its place there.
++ */
++static BOOL is_fullscreen_overlay(HWND hwnd)
++{
++    DWORD style = NtUserGetWindowLongW(hwnd, GWL_STYLE);
++    struct wayland_win_data *data;
++    HWND owner;
++    BOOL ret;
++
++    if (!(style & WS_POPUP) || (style & (WS_CAPTION | WS_THICKFRAME | WS_SYSMENU))) return FALSE;
++    if (!(owner = NtUserGetWindowRelative(hwnd, GW_OWNER))) return FALSE;
++    if (!(data = wayland_win_data_get(owner))) return FALSE;
++    ret = data->is_fullscreen;
++    wayland_win_data_release(data);
++    return ret;
++}
++
+ /***********************************************************************
+  *		is_window_managed
+  *
+@@ -515,12 +538,17 @@ void WAYLAND_WindowPosChanged(HWND hwnd, HWND insert_after, HWND owner_hint, UIN
+     HWND owner = NtUserGetAncestor(hwnd, GA_ROOT);
+     struct wayland_surface *owner_surface;
+     struct wayland_win_data *data, *owner_data;
+-    BOOL managed, fullscreen = swp_flags & WINE_SWP_FULLSCREEN;
++    BOOL managed, presented, fullscreen = swp_flags & WINE_SWP_FULLSCREEN;
++    BOOL overlay = !fullscreen && is_fullscreen_overlay(hwnd);
++    RECT present_rect;
+ 
+     /* Get the managed state with win_data unlocked, as is_window_managed
+      * may need to query win_data information about other HWNDs and thus
+      * acquire the lock itself internally. */
+-    if (!(managed = is_window_managed(hwnd, swp_flags, fullscreen)) && surface) owner = owner_hint;
++    managed = !overlay && is_window_managed(hwnd, swp_flags, fullscreen);
++    if (!managed && surface) owner = owner_hint;
++
++    presented = NtUserGetPresentRect(hwnd, &present_rect, 0);
+ 
+     TRACE("hwnd %p owner %p new_rects %s after %p flags %08x\n", hwnd,
+           owner, debugstr_window_rects(new_rects), insert_after, swp_flags);
+@@ -538,6 +566,11 @@ void WAYLAND_WindowPosChanged(HWND hwnd, HWND insert_after, HWND owner_hint, UIN
+     }
+ 
+     data->rects = *new_rects;
++    /* win32u stretches the visible rect of a full-screen window to the monitor, for
++     * the borders around a client surface of another shape. Without one, the window
++     * surface holds the window alone. */
++    if (!presented && !data->client_surface)
++        intersect_rect(&data->rects.visible, &new_rects->visible, &new_rects->window);
+     data->is_fullscreen = fullscreen;
+     data->resizeable = swp_flags & WINE_SWP_RESIZABLE;
+     data->managed = managed;
+@@ -966,6 +999,26 @@ BOOL WAYLAND_GetWindowStyleMasks(HWND hwnd, UINT style, UINT ex_style,
+     return ret;
+ }
+ 
++/***********************************************************************
++ *           is_popup_of
++ *
++ * Check if a window is an xdg_popup over another one, which has the keyboard
++ * focus for both.
++ */
++static BOOL is_popup_of(HWND hwnd, HWND owner)
++{
++    struct wayland_win_data *data;
++
++    while (hwnd && hwnd != owner && (data = wayland_win_data_get(hwnd)))
++    {
++        struct wayland_surface *surface = data->wayland_surface;
++
++        hwnd = surface && surface->role == WAYLAND_SURFACE_ROLE_POPUP ? surface->owner_hwnd : 0;
++        wayland_win_data_release(data);
++    }
++    return hwnd == owner;
++}
++
+ /***********************************************************************
+  *           WAYLAND_GetWindowStateUpdates
+  */
+@@ -993,7 +1046,8 @@ BOOL WAYLAND_GetWindowStateUpdates(HWND hwnd, UINT *state_cmd, UINT *swp_flags,
+         focused_hwnd = NtUserGetDesktopWindow();
+     else if (focused_hwnd != hwnd) focused_hwnd = NULL;
+ 
+-    if (old_foreground != focused_hwnd) *foreground = focused_hwnd;
++    if (old_foreground != focused_hwnd && !(focused_hwnd == hwnd && is_popup_of(old_foreground, hwnd)))
++        *foreground = focused_hwnd;
+ 
+     /* we can't track if the host window is minimized or unminimized, but
+      * if we have keyboard focus on this window we can treat it as restored. */

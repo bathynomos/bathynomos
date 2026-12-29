@@ -1,9 +1,9 @@
 # 0036: NetworkManager for a network that stays optional
 
-Status: accepted (2026-12-22), amended (2026-12-23: a plugged cable connects by itself; 2026-12-24: the network's time, and by [0049](0049-updates-over-the-network.md): the connected console looks for updates; 2026-12-26: a cable without a server), also by [0052](0052-hearths-own-apps.md) (the search for updates of apps), makes the choice that [0020](0020-offline-first-and-player-engines.md) left to the first online feature.
+Status: accepted (2026-12-22), amended (2026-12-23: a plugged cable connects by itself; 2026-12-24: the network's time, and by [0049](0049-updates-over-the-network.md): the connected console looks for updates; 2026-12-26: a cable without a server; 2026-12-28: [a connection that carries nothing](#a-connection-that-carries-nothing) is repaired), also by [0052](0052-bathynomos-own-apps.md) (the search for updates of apps), makes the choice that [0020](0020-offline-first-and-player-engines.md) left to the first online feature.
 
 ## Context
-"Network and wireless" brings Wi-Fi to Settings. Record 0020 sets the frame: the network is off until the player sets it up, nothing depends on it, waits for it or speaks of its absence, and the shell drives the stack over D-Bus with polkit, without privileged code of Hearth's ([0008](0008-no-in-house-privileged-code.md)). It named two candidates: NetworkManager, and iwd with systemd-networkd.
+"Network and wireless" brings Wi-Fi to Settings. Record 0020 sets the frame: the network is off until the player sets it up, nothing depends on it, waits for it or speaks of its absence, and the shell drives the stack over D-Bus with polkit, without privileged code of BathynomOS's ([0008](0008-no-in-house-privileged-code.md)). It named two candidates: NetworkManager, and iwd with systemd-networkd.
 
 ## Decision
 **NetworkManager, with wpa_supplicant.**
@@ -15,23 +15,48 @@ Status: accepted (2026-12-22), amended (2026-12-23: a plugged cable connects by 
 
 **A cable between two consoles.** Nobody gives addresses there. NetworkManager gives up after three minutes, and takes back the link-local IPv6 address with the rest. The image has it ask for as long as the cable is in, with a link-local IPv4 address until a server answers, so that two consoles find each other ([0070](0070-one-home-of-paired-devices.md)) and a router that starts late is still followed. The connection then stays "connecting", since it leads nowhere else. Verified in two virtual machines with NetworkManager 1.58.1.
 
-**Started by the shell, not by the boot.** No boot target wants the network services: the shell asks the bus for NetworkManager, which asks for systemd-resolved. The packages start neither this way: the image adds the bus activation file of NetworkManager and the alias that systemd-resolved's names. Both are ordered before `network.target`, for which logins wait, so a service that hangs at boot would hold the first screen.
+**Started by the shell, not by the boot.** No boot target wants the network services: the shell, or the tests of the self-test drive before it ([0061](0061-a-drive-that-tests-a-machine.md)), asks the bus for NetworkManager, which asks for systemd-resolved. The packages start neither this way: the image adds the bus activation file of NetworkManager and the alias that systemd-resolved's names. Both are ordered before `network.target`, for which logins wait, so a service that hangs at boot would hold the first screen.
 
 **The network's time, from a public server open to products.** The shell has systemd-timesyncd run while the console is connected, as no boot target wants it either. It asks `time.cloudflare.com`, which is [free for anyone to use](https://developers.cloudflare.com/time-services/ntp/). The distribution's servers are for its own systems, and the NTP Pool [asks each product for a zone of its own](https://www.ntppool.org/vendors), which the project can request once it has users.
 
 **The services hold the state.** Saved networks, their passwords and whether Wi-Fi is on belong to NetworkManager, on the state partition, in files that only root reads; a factory reset erases them. The polkit rule covers these connections, so the processes of the player's session can read a password through NetworkManager; games cannot, as their sandbox does not reach the system bus. The shell stores none of it.
 
-**A crate for both radios.** `hearth-wireless` holds the clients of BlueZ and NetworkManager, without Qt, so that the same code runs in the shell and in a program that checks it in a virtual machine against the real services.
+**A crate for both radios.** `bathynomos-wireless` holds the clients of BlueZ and NetworkManager, without Qt, so that the same code runs in the shell and in a program that checks it in a virtual machine against the real services.
 
 - A network is added as a volatile connection and saved once it works, so a wrong password never leaves a known network behind.
 - The console registers no secret agent. NetworkManager then reports a refused password at once, and nothing asks for one outside a join.
 
-**Proof without radios.** The kernel's `mac80211_hwsim` gives two Wi-Fi radios that hear each other; one runs an access point in a network namespace. A Bluetooth adapter is emulated on the host with [Bumble](https://google.github.io/bumble/) and reaches the guest behind a USB serial converter, with a gamepad and headphones in its range. Neither shows range, interference or a driver's faults, which stay in the list of what only real hardware proves.
+### A connection that carries nothing
+
+A driver or an access point can fail so that the connection stays up while the kernel drops every frame that comes for the console, until its keys are renewed. The cause is to be fixed in the kernel. For the faults that nobody has fixed yet, `bathynomos-wireless` repairs the connection, on any machine.
+
+**How it tells.** From what the kernel tells anyone, and without a server on the Internet:
+
+1. The kernel already checks each neighbour on the local network that the console talks to and that gives no sign for a while. Its routing socket tells when it does. One that answers, as nearly all do at once, ends it there.
+2. If it has not answered after about a second, the console sends it twenty echo requests, and compares the frames that the kernel dropped on this connection (`rx_drop_misc`) meanwhile with those dropped over as long just before.
+3. About as many: nobody answers. At least half as many more as questions: the answers came and were lost, unless as many are still dropped just after, without a question.
+
+Neither half is enough alone. A router that is off does not answer either, and a healthy network has frames dropped too: the access point sends the console's own broadcasts back to it. If they are many, the console asks more questions, up to a hundred. The comparison is what keeps a quiet network, one without the Internet and one whose router is off from being taken for a fault.
+
+**What it does.** It has NetworkManager connect again through the same profile, which gives new keys. If that fails within ten minutes, it does it once more at 2.4 GHz only, if the network has an access point there. A try can fail by itself, so NetworkManager has a minute to connect on this band; after that the console connects on any. The profile is free again as soon as a connection is up, so the next one, after a sleep or a restart, may use 5 GHz. If this one fails too, the console leaves the connection alone and Settings says that it does not hold.
+
+**What it does not see.**
+
+- A driver that drops the frames itself, or its firmware, without counting them for the kernel: the connection stays as it is.
+- A network on which nothing answers echo requests, neither the router nor another machine that the console talks to.
+- A connection that drops too much already, such as a stream that goes on while it is lost, for a hundred answers to show.
+- A fault before the console has reached its first neighbour. NetworkManager then gets no address and tries again by itself.
+
+**What it takes.** Nothing while nothing is wrong, but a wake-up of the shell each time the kernel has news of a neighbour: at most a few in a minute for each machine that the console talks to. The kernel notices a silent neighbour 20 to 50 seconds after its last sign, if the console still sends to it, so a repair can take up to about a minute.
+
+**Proof without radios.** The kernel's `mac80211_hwsim` gives Wi-Fi radios that hear each other; one is the console's, the others run access points in a network namespace. A change of the counter of their keys makes the console drop all it receives, as a faulty driver does. A Bluetooth adapter is emulated on the host with [Bumble](https://google.github.io/bumble/) and reaches the guest behind a USB serial converter, with a gamepad and headphones in its range. Neither shows range, interference or a driver's faults, which stay in the list of what only real hardware proves.
 
 ## Alternatives rejected
 - iwd with systemd-networkd: smaller, and it reconnects faster after sleep, but it takes two interfaces for one page, and iwd has no polkit. NetworkManager can use iwd later without a change in the shell.
 - NetworkManager with iwd: NetworkManager still calls this backend experimental.
 - A wired connection that stays off until the player turns it on in Settings, the first choice of this record: no console does it, and a cable that does nothing looks like a fault.
+- A repair as soon as the router does not answer: it would cut a network whose router is off, where consoles still play together.
+- A question to the router every few seconds, to repair sooner: it would wake the console and its radio during a game, for a rare fault.
 - NetworkManager's automatic wired profiles: one for each port, named and recorded by NetworkManager, where Settings has one toggle.
 
 ## Consequences

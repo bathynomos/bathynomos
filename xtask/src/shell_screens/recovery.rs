@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
-use hearth_test_inputplumber::FakeInputPlumber;
+use bathynomos_test_inputplumber::FakeInputPlumber;
 
 use super::layout::{Frame, Home};
 use super::logind::FakeLogind;
@@ -26,7 +26,7 @@ pub fn capture_all(
     engines: &Path,
 ) -> Result<Vec<String>> {
     session.localed.set_locale(ENGLISH)?;
-    let logind = FakeLogind::start(session.bus.address())?;
+    let logind = FakeLogind::start(session.bus.address(), "no")?;
     let _compositor = session.start_compositor()?;
     let notify = session.notification_socket()?;
     let capture = |screen: &str, shows: &dyn Fn(&Home, &Frame) -> bool| {

@@ -1,5 +1,5 @@
 From 7431a2ac1ae23a4153abc160c38aaf62b3a0a57e Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Sat, 26 Dec 2026 19:58:27 +0000
 Subject: [PATCH 11/12] IOS/FS: keep a file until what replaces it is whole
 

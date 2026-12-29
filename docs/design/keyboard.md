@@ -56,25 +56,33 @@ Together the pages hold every printable ASCII character.
 
 | Letter | Forms |
 |---|---|
-| a | à â ä á ã å æ |
-| c | ç |
-| e | é è ê ë |
-| i | î ï í ì |
-| n | ñ |
+| a | à â ä á ã å æ ą |
+| c | ç ć č |
+| d | ď |
+| e | é è ê ë ę ě |
+| g | ğ |
+| i | î ï í ì ı |
+| l | ł |
+| n | ñ ń ň |
 | o | ô ö ó ò õ ø œ |
-| s | ß |
-| u | ù û ü ú |
+| r | ř |
+| s | ß ś š ş |
+| t | ť |
+| u | ù û ü ú ů |
 | y | ÿ ý |
+| z | ź ż ž |
 
 - Backspace, Left and Right repeat while held, with the curve of the navigation repeat. No other key repeats. Of several keys held, only the last pressed repeats or opens its forms.
 - A character that the request does not allow is greyed. Control characters, line breaks and the characters that change the direction of the text are never allowed.
-- **Arrangement of the letters.** At first the one that players of the interface's language know. The Arrangement key reads its name and goes to the next one; the letters change at once and the text stays. The console keeps the choice, for every text and every player, until it is back on the language's own; the arrangement then follows the language again. Settings > Language and region > Keyboard layout is the same setting ([content.md](content.md#language-and-region)). All hold the same characters; the digits, the symbols and every other key stay where they are. The table above is QWERTY.
+- **Arrangement of the letters.** At first the one that players of the interface's language know. The Arrangement key reads its name and goes to the next one; the letters change at once and the text stays. The console keeps the choice, for every text and every player, until it is back on the language's own; the arrangement then follows the language again. Settings > Language and region > Keyboard layout is the same setting ([content.md](content.md#language-and-region)). While [Physical keyboard](content.md#language-and-region) is Automatic, it also chooses what a physical keyboard types. All hold the same characters; the digits, the symbols and every other key stay where they are. The table above is QWERTY.
 
 | Arrangement | Languages | Row 2 | Row 3 | Row 4, after Shift |
 |---|---|---|---|---|
-| QWERTY | English, and every other but French | q w e r t y u i o p - _ | a s d f g h j k l ' @ / | z x c v b n m , . ! |
+| QWERTY | Every other | q w e r t y u i o p - _ | a s d f g h j k l ' @ / | z x c v b n m , . ! |
 | AZERTY | French | a z e r t y u i o p - _ | q s d f g h j k l m ' @ | w x c v b n / , . ! |
-| QWERTZ | None: chosen by the player | q w e r t z u i o p - _ | a s d f g h j k l ' @ / | y x c v b n m , . ! |
+| QWERTZ | German and Czech | q w e r t z u i o p - _ | a s d f g h j k l ' @ / | y x c v b n m , . ! |
+
+An application that knows the region of the player too gives French QWERTY in Canada and QWERTZ in Switzerland. The system knows the language alone.
 
 ## Controller
 
@@ -104,7 +112,7 @@ The focus starts on "g", the middle of the keyboard. The keys that have a button
 
 ## Keyboard with keys
 
-A connected keyboard types into the field: characters, Backspace, Delete, left and right for the caret, Home, End, Enter for Done and Escape for Cancel, also over a row of variants. Letters keep the case that keyboard gives them. Up and down do nothing.
+A connected keyboard types into the field: characters, Backspace, Delete, left and right for the caret, Home, End, Enter for Done and Escape or a Back key for Cancel, also over a row of variants. A dead key accents the next character. Letters keep the case that keyboard gives them. Up and down do nothing.
 
 ## Sizes
 

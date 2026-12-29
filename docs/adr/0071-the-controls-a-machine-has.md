@@ -1,25 +1,25 @@
 # 0071: The controls of a machine come from a sheet of data
 
-Status: accepted (2026-12-25), not built. Amends [0034](0034-button-layouts-of-games.md): back buttons, and the controls the page shows.
+Status: accepted (2026-12-25). Amends [0034](0034-button-layouts-of-games.md): back buttons, and the controls the page shows.
 
 ## Context
 The page that changes the [buttons of a game](../design/content.md#buttons-of-a-game) knows three controllers, by the labels on their face buttons, and gives each the same twelve buttons. Machines differ more than that: a Steam Deck has four buttons on its back and two trackpads, a handheld with an Allwinner H700 may have no sticks. The page would offer a player a button they do not have and leave out some they do.
 
-It also needs a picture of each. Hearth draws no art of its own, and a search on 2026-12-25 found no drawing under a free licence that shows every control of a Steam Deck, nor any of an H700 handheld (Wikimedia Commons could not be searched). Kenney Input Prompts, already in Hearth, has the marks of the Steam Deck's buttons, and the machine itself only as a small pictogram without its sticks.
+It also needs a picture of each. BathynomOS draws no art of its own, and a search on 2026-12-25 found no drawing under a free licence that shows every control of a Steam Deck, nor any of an H700 handheld (Wikimedia Commons could not be searched). Kenney Input Prompts, already in BathynomOS, has the marks of the Steam Deck's buttons, and the machine itself only as a small pictogram without its sticks.
 
 ## Decision
 **A free drawing when there is one, otherwise simple shapes**, as the project owner chose. The Xbox, PlayStation and Joy-Con drawings stay. Any other machine is shown by rounded rectangles, circles and bars, at the places of its controls, with no logo and no imitation of its case. A free drawing found later replaces the shapes.
 
 **A sheet describes the machine, and no code names it.**
-- `HEARTH_CONTROLLER_SHEET`, a udev property set through hwdb beside `HEARTH_BUTTON_LABELS` ([0012](0012-shell-protocol-input-and-outputs.md)), names the sheet of a controller. Without it, the labels choose one of the three drawings.
-- The compositor passes the name on in `hearth_shell_v1`, for the controller whose labels it announces.
-- The shell reads `/usr/share/hearth/controllers/<name>.toml`: the controls there are, what is printed on each, their places in millimetres, and the order of their callouts. The screen may be narrower than it is, to leave room for the controls. A sheet that is missing or cannot be read counts as no property.
+- `BATHYNOMOS_CONTROLLER_SHEET`, a udev property set through hwdb beside `BATHYNOMOS_BUTTON_LABELS` ([0012](0012-shell-protocol-input-and-outputs.md)), names the sheet of a controller. Without it, the labels choose one of the three drawings.
+- The compositor passes the name on in `bathynomos_shell_v1`, for the controller whose labels it announces.
+- The shell reads `/usr/share/bathynomos/controllers/<name>.toml`: the controls there are, what is printed on each, their places in millimetres, and the order of their callouts. The screen may be smaller than it is, to leave room for the controls. A sheet that is missing or cannot be read counts as no property.
 
 A new machine is one sheet and one line of hwdb.
 
 **The page offers what the sheet lists**, and the directions. Trackpads and system buttons are drawn, never offered.
 
-**A back button does what another button does, and takes nothing from it.** No console has buttons like `L4`, `R4`, `L5` and `R5`, so an engine places nothing on them, and they do nothing in its games until the player chooses. The choice is kept for the game apart from its layout, and holds under any of them. In `set_game_buttons`, the four follow the twelve. One without a choice gets no mapping, so 0034 still loads no profile while nothing moves: it stays as InputPlumber's virtual gamepad has it, and Hearth's game host does not read it. InputPlumber names them `LeftPaddle1`, `RightPaddle1`, `LeftPaddle2` and `RightPaddle2` (read in its source, not tried on a Steam Deck).
+**A back button does what another button does, and takes nothing from it.** No console has buttons like `L4`, `R4`, `L5` and `R5`, so an engine places nothing on them, and they do nothing in its games until the player chooses. The choice is kept for the game apart from its layout, and holds under any of them. In `set_game_buttons`, the four follow the twelve. One without a choice gets no mapping, so 0034 still loads no profile while nothing moves: it stays as InputPlumber's virtual gamepad has it, and BathynomOS's game host does not read it. InputPlumber names them `LeftPaddle1`, `RightPaddle1`, `LeftPaddle2` and `RightPaddle2` (read in its source, not tried on a Steam Deck).
 
 ## Alternatives rejected
 - **Only free drawings, and no picture without one**: buttons on the back are the hardest to find by name alone.

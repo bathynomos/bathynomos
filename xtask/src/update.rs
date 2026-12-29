@@ -147,10 +147,13 @@ fn update_files(
     arch: Arch,
     version: &str,
 ) -> Result<Vec<(String, String)>> {
-    let mut files = vec![("hearth.efi".to_owned(), kernel_image(image, version, arch))];
+    let mut files = vec![(
+        "bathynomos.efi".to_owned(),
+        kernel_image(image, version, arch),
+    )];
     let system = format!("usr-{}", arch.name());
     for partition in [format!("{system}-verity"), system] {
-        let prefix = format!("hearth.{partition}.");
+        let prefix = format!("bathynomos.{partition}.");
         let mut matching = built.iter().filter(|name| name.starts_with(&prefix));
         let (Some(name), None) = (matching.next(), matching.next()) else {
             bail!("mkosi did not write exactly one file for the partition {partition}");
@@ -159,7 +162,7 @@ fn update_files(
             name.clone(),
             format!(
                 "{}.zst",
-                name.replacen("hearth.", &format!("{image}_{version}."), 1)
+                name.replacen("bathynomos.", &format!("{image}_{version}."), 1)
             ),
         ));
     }
@@ -191,15 +194,7 @@ fn export_test_key(root: &Path, keyring: &Path) -> Result<()> {
         let new = home.with_extension("new");
         recreate_dir(&new)?;
         run_command(Command::new("chmod").arg("0700").arg(&new))?;
-        run_command(gpg(&new).args([
-            "--passphrase",
-            "",
-            "--quick-generate-key",
-            "Hearth test updates",
-            "ed25519",
-            "sign",
-            "never",
-        ]))?;
+        make_key(&new, "BathynomOS test updates")?;
         fs::rename(&new, &home).with_context(|| format!("failed to create {}", home.display()))?;
     }
     run_command(gpg(&home).args(["--export", "--output"]).arg(keyring))?;
@@ -214,7 +209,21 @@ fn key_dir(root: &Path) -> PathBuf {
     root.join("out/update-key")
 }
 
-fn gpg(home: &Path) -> Command {
+/// Makes a key that signs in the name of `signer`, in the directory `home`.
+pub fn make_key(home: &Path, signer: &str) -> Result<()> {
+    run_command(gpg(home).args([
+        "--passphrase",
+        "",
+        "--quick-generate-key",
+        signer,
+        "ed25519",
+        "sign",
+        "never",
+    ]))
+}
+
+/// GnuPG with its keys in `home`, without questions.
+pub fn gpg(home: &Path) -> Command {
     let mut command = Command::new("gpg");
     command.args(["--batch", "--quiet", "--homedir"]).arg(home);
     command
@@ -240,27 +249,27 @@ mod tests {
     #[test]
     fn update_takes_the_kernel_image_and_both_partitions() {
         let built = [
-            "hearth.efi",
-            "hearth.esp.raw",
-            "hearth.raw",
-            "hearth.usr-x86-64-verity.f0.raw",
-            "hearth.usr-x86-64.a2.raw",
+            "bathynomos.efi",
+            "bathynomos.esp.raw",
+            "bathynomos.raw",
+            "bathynomos.usr-x86-64-verity.f0.raw",
+            "bathynomos.usr-x86-64.a2.raw",
         ]
         .map(str::to_owned);
         let names = |files: Vec<(String, String)>| -> Vec<String> {
             files.into_iter().map(|(_, published)| published).collect()
         };
         assert_eq!(
-            update_files(&built, "hearth-f", Arch::X86_64, "1.2")
+            update_files(&built, "bathynomos-f", Arch::X86_64, "1.2")
                 .map(names)
                 .ok(),
             Some(vec![
-                "hearth-f_1.2.x86-64.efi".to_owned(),
-                "hearth-f_1.2.usr-x86-64-verity.f0.raw.zst".to_owned(),
-                "hearth-f_1.2.usr-x86-64.a2.raw.zst".to_owned(),
+                "bathynomos-f_1.2.x86-64.efi".to_owned(),
+                "bathynomos-f_1.2.usr-x86-64-verity.f0.raw.zst".to_owned(),
+                "bathynomos-f_1.2.usr-x86-64.a2.raw.zst".to_owned(),
             ])
         );
-        assert!(update_files(&built[..4], "hearth", Arch::X86_64, "1.2").is_err());
-        assert!(update_files(&built, "hearth", Arch::Arm64, "1.2").is_err());
+        assert!(update_files(&built[..4], "bathynomos", Arch::X86_64, "1.2").is_err());
+        assert!(update_files(&built, "bathynomos", Arch::Arm64, "1.2").is_err());
     }
 }

@@ -11,18 +11,24 @@ use super::scenario::{COMPOSITOR_UNIT, SHELL_UNIT};
 use super::twin::Dmi;
 use crate::spawn_error;
 
-/// What `hearth-report` says as it begins, and what the service manager says of the compositor.
+/// What `bathynomos-report` says as it begins, and what the service manager says of the compositor.
 const BEGINNING: &[u8] = b"MESSAGE=writing the report";
-const COMPOSITOR_STARTING: &[u8] = b"MESSAGE=Starting Hearth compositor";
+const COMPOSITOR_STARTING: &[u8] = b"MESSAGE=Starting BathynomOS compositor";
 
 /// What the kernel says first and the service manager says last, so that the journal on the
 /// drive is that of the whole start.
 const FIRST_MESSAGE: &[u8] = b"MESSAGE=Linux version ";
-const LAST_MESSAGE: &[u8] = b"MESSAGE=Stopping Hearth session";
+const LAST_MESSAGE: &[u8] = b"MESSAGE=Stopping BathynomOS session";
+
+/// The tests with the player: the picture, each speaker, the vibration, the
+/// controls, the two radios, sleep and the corners of a touch screen.
+const TESTS: usize = 30;
+/// Seconds that they wait at least when nobody answers.
+const UNANSWERED: i64 = 100;
 
 /// Checks the reports of a drive that was started once, copied into `reports`, on a machine
-/// with this identity.
-pub fn check(reports: &Path, dmi: Option<&Dmi>) -> Result<()> {
+/// with this identity, and with a touch screen or not.
+pub fn check(reports: &Path, dmi: Option<&Dmi>, touch_screen: bool) -> Result<()> {
     let folders = fs::read_dir(reports)
         .and_then(Iterator::collect::<std::io::Result<Vec<_>>>)
         .with_context(|| format!("failed to list {}", reports.display()))?;
@@ -34,7 +40,7 @@ pub fn check(reports: &Path, dmi: Option<&Dmi>) -> Result<()> {
         fs::read(&path).with_context(|| format!("failed to read {}", path.display()))
     };
     let report = String::from_utf8(read("report.toml")?)?;
-    check_summary(&toml::from_str(&report)?, dmi)?;
+    check_summary(&toml::from_str(&report)?, dmi, touch_screen)?;
     let journal = read("journal.export")?;
     for message in [FIRST_MESSAGE, LAST_MESSAGE] {
         ensure!(
@@ -82,7 +88,7 @@ pub fn check_firmware(vars: &Path) -> Result<()> {
     Ok(())
 }
 
-fn check_summary(report: &toml::Table, dmi: Option<&Dmi>) -> Result<()> {
+fn check_summary(report: &toml::Table, dmi: Option<&Dmi>, touch_screen: bool) -> Result<()> {
     let section = |name: &str| {
         let section = report.get(name).and_then(toml::Value::as_table);
         section.with_context(|| format!("the report has no {name}"))
@@ -136,6 +142,49 @@ fn check_summary(report: &toml::Table, dmi: Option<&Dmi>) -> Result<()> {
         session.contains_key("drivers"),
         "the report lacks what the drivers say"
     );
+    let tests = session
+        .get("tests")
+        .context("the report has no tests with the player")?;
+    ensure!(
+        is(tests, "finished"),
+        "the tests with the player did not end"
+    );
+    let outcomes = tests
+        .get("outcomes")
+        .and_then(toml::Value::as_array)
+        .context("the report has no outcome of the tests with the player")?;
+    ensure!(
+        outcomes.len() == TESTS,
+        "the report lists {} tests with the player",
+        outcomes.len()
+    );
+    let since = |unit: &str| active_after?.get(unit)?.as_integer();
+    ensure!(
+        since(SHELL_UNIT) >= since(COMPOSITOR_UNIT).map(|started| started + UNANSWERED),
+        "the shell did not wait for the tests"
+    );
+    // The guest has no player and no radio, and the controller of a handheld twin
+    // has no motors. Whether it can sleep is up to the virtual machine.
+    for outcome in outcomes {
+        let text = |key: &str| outcome.get(key).and_then(toml::Value::as_str);
+        let verdict = text("verdict");
+        let expected = match text("test") {
+            Some("touch") if !touch_screen => verdict == Some("not-applicable"),
+            Some("radio") => verdict == Some("not-applicable"),
+            Some("vibration" | "sleep") => matches!(verdict, Some("blocked" | "not-applicable")),
+            _ => verdict == Some("blocked"),
+        };
+        ensure!(expected, "a test that nobody answered is told as {outcome}");
+    }
+    let costs = section("cost")?
+        .get("units")
+        .and_then(toml::Value::as_table);
+    for unit in [COMPOSITOR_UNIT, SHELL_UNIT] {
+        ensure!(
+            costs.is_some_and(|units| units.contains_key(unit)),
+            "the report does not tell what {unit} took"
+        );
+    }
     Ok(())
 }
 
@@ -157,10 +206,22 @@ mod tests {
         driver = "virtio-pci"
         [session]
         [session.active_after]
-        "hearth-compositor.service" = 16
-        "hearth-shell.service" = 21
+        "bathynomos-compositor.service" = 16
+        "bathynomos-shell.service" = 176
         [session.drivers]
+        [session.tests]
+        finished = true
+        [cost.units."bathynomos-compositor.service"]
+        most_memory = 107
+        [cost.units."bathynomos-shell.service"]
+        most_memory = 249
     "#;
+
+    /// `SUMMARY` with every test, none answered.
+    fn summary() -> String {
+        let blocked = "[[session.tests.outcomes]]\n        verdict = \"blocked\"\n        ";
+        format!("{SUMMARY}{}", blocked.repeat(TESTS))
+    }
 
     fn jupiter() -> Dmi {
         Dmi {
@@ -183,16 +244,46 @@ mod tests {
     #[test]
     fn a_whole_report_passes() -> Result<()> {
         let reports = tempfile::tempdir()?;
-        assert!(check(reports.path(), None).is_err());
+        assert!(check(reports.path(), None, true).is_err());
         let journal = "MESSAGE=Linux version 7\n\nMESSAGE=writing the report\n\n\
-                       MESSAGE=Starting Hearth compositor...\n\nMESSAGE=Stopping Hearth session on tty1...\n";
-        write(reports.path(), SUMMARY, journal)?;
-        check(reports.path(), Some(&jupiter()))?;
-        write(reports.path(), SUMMARY, "MESSAGE=Linux version 7\n")?;
-        assert!(check(reports.path(), None).is_err());
-        write(reports.path(), SUMMARY, journal)?;
+                       MESSAGE=Starting BathynomOS compositor...\n\nMESSAGE=Stopping BathynomOS session on tty1...\n";
+        write(reports.path(), &summary(), journal)?;
+        check(reports.path(), Some(&jupiter()), true)?;
+        write(reports.path(), &summary(), "MESSAGE=Linux version 7\n")?;
+        assert!(check(reports.path(), None, true).is_err());
+        write(reports.path(), &summary(), journal)?;
         fs::create_dir(reports.path().join("002-jupiter"))?;
-        assert!(check(reports.path(), None).is_err());
+        assert!(check(reports.path(), None, true).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_shell_that_did_not_wait_for_the_tests_fails() -> Result<()> {
+        let report = toml::from_str(&summary().replace("= 176", "= 21"))?;
+        assert!(check_summary(&report, None, true).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn only_what_the_guest_lacks_can_be_not_applicable() -> Result<()> {
+        for (test, verdict, touch_screen, passes) in [
+            ("vibration", "not-applicable", true, true),
+            ("radio", "not-applicable", true, true),
+            ("radio", "blocked", true, false),
+            ("touch", "not-applicable", false, true),
+            ("touch", "blocked", false, false),
+            ("touch", "blocked", true, true),
+            ("touch", "not-applicable", true, false),
+            ("sound", "not-applicable", true, false),
+        ] {
+            let told = format!("test = \"{test}\"\n        verdict = \"{verdict}\"");
+            let report = toml::from_str(&summary().replacen("verdict = \"blocked\"", &told, 1))?;
+            assert_eq!(
+                check_summary(&report, None, touch_screen).is_ok(),
+                passes,
+                "{told}"
+            );
+        }
         Ok(())
     }
 
@@ -205,12 +296,19 @@ mod tests {
             "modes = [\"800x1280\"]",
             "[[inputs]]\n        id = \"0003:045e:028e:0110\"",
             "driver = \"virtio-pci\"",
-            "\"hearth-shell.service\" = 21",
+            "\"bathynomos-shell.service\" = 176",
             "[session.drivers]",
+            "finished = true",
+            "[[session.tests.outcomes]]\n        verdict = \"blocked\"\n",
+            "verdict = \"blocked\"",
         ] {
-            assert!(SUMMARY.contains(gap), "{gap}");
-            let report = toml::from_str(&SUMMARY.replace(gap, ""))?;
-            assert!(check_summary(&report, Some(&jupiter())).is_err(), "{gap}");
+            let whole = summary();
+            assert!(whole.contains(gap), "{gap}");
+            let report = toml::from_str(&whole.replacen(gap, "", 1))?;
+            assert!(
+                check_summary(&report, Some(&jupiter()), true).is_err(),
+                "{gap}"
+            );
         }
         Ok(())
     }

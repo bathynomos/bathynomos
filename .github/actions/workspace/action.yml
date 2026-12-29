@@ -26,7 +26,7 @@ runs:
           pipewire pipewire-bin wireplumber dbus dbus-daemon
           ${{ inputs.qt == 'true' && 'libgl1-mesa-dev lld' || '' }} ${{ inputs.packages }}
 
-    # Qt 6.8 LTS for hearth-shell (ADR 0010). The Linux desktop base
+    # The Qt of the image, for bathynomos-shell (ADR 0010). The Linux desktop base
     # package carries QtWaylandClient, its private headers and
     # qtwaylandscanner.
     - name: Restore Qt
@@ -35,7 +35,7 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/qt
-        key: qt-6.8.3-${{ runner.arch }}
+        key: qt-6.12.1-${{ runner.arch }}
 
     - name: Install Qt
       if: ${{ inputs.qt == 'true' && steps.qt.outputs.cache-hit != 'true' }}
@@ -44,7 +44,7 @@ runs:
       working-directory: ${{ runner.temp }}
       run: >-
         pipx run --spec aqtinstall==3.3.0
-        aqt install-qt ${{ runner.arch == 'ARM64' && 'linux_arm64' || 'linux' }} desktop 6.8.3
+        aqt install-qt ${{ runner.arch == 'ARM64' && 'linux_arm64' || 'linux' }} desktop 6.12.1
         linux_gcc_${{ runner.arch == 'ARM64' && 'arm64' || '64' }} --outputdir qt
 
     # Qt's package for ARM has them, unlike the one for x86-64. They would link the
@@ -52,7 +52,7 @@ runs:
     - name: Remove the development links of Qt's own ICU
       if: ${{ inputs.qt == 'true' && steps.qt.outputs.cache-hit != 'true' }}
       shell: bash
-      run: rm --force "$RUNNER_TEMP"/qt/6.8.3/*/lib/libicu*.so
+      run: rm --force "$RUNNER_TEMP"/qt/6.12.1/*/lib/libicu*.so
 
     # Saved on main only, where every branch finds it.
     - name: Save Qt
@@ -66,12 +66,9 @@ runs:
       if: ${{ inputs.qt == 'true' }}
       shell: bash
       run: |
-        qt="$RUNNER_TEMP/qt/6.8.3/gcc_${{ runner.arch == 'ARM64' && 'arm64' || '64' }}"
+        qt="$RUNNER_TEMP/qt/6.12.1/gcc_${{ runner.arch == 'ARM64' && 'arm64' || '64' }}"
         echo "QMAKE=$qt/bin/qmake" >> "$GITHUB_ENV"
         echo "LD_LIBRARY_PATH=$qt/lib" >> "$GITHUB_ENV"
-        # A collection of QML that is late to take its first step crashes the next component
-        # that loads. The Qt of the image has the fix. Without a time limit, no step is late.
-        echo "QV4_GC_TIMELIMIT=0" >> "$GITHUB_ENV"
 
     - name: Install the toolchain pinned in rust-toolchain.toml
       uses: ./.github/actions/toolchain

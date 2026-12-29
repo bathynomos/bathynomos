@@ -21,8 +21,8 @@ from bumble.link import LocalLink
 from bumble.pairing import PairingConfig
 from bumble.transport import open_transport
 
-GAMEPAD_NAME = "Hearth Test Gamepad"
-HEADPHONES_NAME = "Hearth Test Headphones"
+GAMEPAD_NAME = "BathynomOS Test Gamepad"
+HEADPHONES_NAME = "BathynomOS Test Headphones"
 ADAPTER_ADDRESS = hci.Address(
     "00:1B:DC:00:00:01", hci.Address.PUBLIC_DEVICE_ADDRESS
 )

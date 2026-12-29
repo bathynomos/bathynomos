@@ -1,0 +1,40 @@
+[Unit]
+Description=BathynomOS shell
+# A compositor that dies or hangs makes the shell lose its connection and
+# fail; the shell's restart waits for the compositor to be ready again
+# (ADR 0015). Requires= and not BindsTo=, which would stop the shell for good
+# while systemd aborts a hung compositor.
+Requires=bathynomos-compositor.service
+After=bathynomos-compositor.service
+# Listens for nobody but the shell, whose connection starts the program (ADR 0070).
+Wants=bathynomos-sync.socket
+After=bathynomos-sync.socket
+PartOf=bathynomos-session.target
+# The interval holds as many starts that hang until their timeout.
+StartLimitIntervalSec=150
+StartLimitBurst=4
+OnFailure=bathynomos-recovery.service
+
+[Service]
+Slice=session.slice
+# Ready once the first screen is up; a hung event loop misses the watchdog
+# and is restarted like a crash.
+Type=notify
+WatchdogSec=5
+TimeoutStartSec=30
+# A program that hangs as it starts may not end when it is asked to.
+TimeoutStartFailureMode=kill
+# Qt keeps a second graphics context for each window, only to draw the
+# decorations, which no window has.
+Environment=QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+# To wake the console from its sleep and look at its battery (ADR 0103). The
+# player's service manager has it, and keeps it from its units unless they ask.
+AmbientCapabilities=CAP_WAKE_ALARM
+ExecStart=/usr/bin/bathynomos-shell
+# Tells the first start from a restart, which has no sound.
+RuntimeDirectory=bathynomos-shell
+RuntimeDirectoryPreserve=yes
+Restart=on-failure
+# Only a failure past the start limit counts as one for OnFailure=.
+RestartMode=direct
+RestartSec=1

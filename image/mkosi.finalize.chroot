@@ -1,13 +1,13 @@
 #!/bin/sh
 # The image carries only /usr, so its /etc becomes the factory defaults that
-# systemd-tmpfiles copies into /etc at boot (usr/lib/tmpfiles.d/hearth-etc.conf).
+# systemd-tmpfiles copies into /etc at boot (usr/lib/tmpfiles.d/bathynomos-etc.conf).
 # Left out: what systemd creates at boot (machine ID, users and groups from
 # sysusers.d; the link to the resolver's resolv.conf), unit enablement, which
 # lives in /usr (ADR 0019), and caches built for this tree.
 set -eu
 
 # mkosi compiles the hardware database before it copies in the files of the
-# build and of mkosi.extra, so without the entries of Hearth and InputPlumber.
+# build and of mkosi.extra, so without the entries of BathynomOS and InputPlumber.
 systemd-hwdb --usr --strict update
 
 # NetworkManager refuses a profile that others than root can read, and Git keeps
@@ -15,9 +15,20 @@ systemd-hwdb --usr --strict update
 chmod 0600 /usr/lib/NetworkManager/system-connections/*.nmconnection
 
 # The authorities as ca-certificates extracts them into /etc, where a link to
-# this file takes their place (usr/lib/tmpfiles.d/hearth-etc.conf).
+# this file takes their place (usr/lib/tmpfiles.d/bathynomos-etc.conf).
 trust extract --comment --format=pem-bundle --filter=ca-anchors --overwrite \
-    --purpose=server-auth /usr/lib/hearth/tls-ca-bundle.pem
+    --purpose=server-auth /usr/lib/bathynomos/tls-ca-bundle.pem
+
+# The index of the libraries, to which a link in /etc leads, too: made once here, not at
+# the first start of each version, which would wait for it.
+ldconfig -X -C /usr/lib/bathynomos/ld.so.cache
+
+# That of the fonts, too, in the directory that /etc now names (bathynomos-etc.conf), once
+# the image has only those it keeps: without it, the first program that writes text reads
+# them all, 120 MB. It holds as long as their directories keep their times. The index that
+# pacman made is out of date, and fc-cache fails when it finds one beside its own.
+rm -r /var/cache/fontconfig
+fc-cache --system-only --force
 
 factory=/usr/share/factory/etc
 mkdir -p "$factory"

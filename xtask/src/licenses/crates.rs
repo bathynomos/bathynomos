@@ -7,11 +7,16 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
+use bathynomos_components::Component;
 use serde::Deserialize;
 
 use super::files::{copy, files_under};
+use super::list::{entries, terms};
 use super::rule;
 use crate::output;
+
+/// The directory of the crates' texts, in that of the licences.
+pub const DIRECTORY: &str = "crates";
 
 /// The crates that programs are built from, each with its licence texts.
 pub struct Graph {
@@ -24,8 +29,10 @@ pub struct Graph {
 
 /// A crate from outside of the workspace.
 pub struct Crate {
-    /// Name and version, as in `serde-1.0.228`.
-    id: String,
+    name: String,
+    version: String,
+    /// The `license` key of its manifest, as an SPDX expression.
+    license: String,
     /// Each text, and the path it is installed at in the crate's directory.
     texts: Vec<(PathBuf, PathBuf)>,
 }
@@ -122,14 +129,14 @@ impl Graph {
                 own.push(directory.to_owned());
                 continue;
             }
-            match &package.license {
-                Some(license) => {
-                    if let Err(error) = rule::check_crate(license) {
-                        problems.push(format!("{id}: {error}"));
-                    }
-                }
-                None => problems.push(format!("{id} declares no licence")),
+            let license = package.license.as_deref().unwrap_or_default();
+            if license.is_empty() {
+                problems.push(format!("{id} declares no licence"));
+            } else if let Err(error) = rule::check_crate(license) {
+                problems.push(format!("{id}: {error}"));
             }
+            // The older syntax of crates.io.
+            let license = license.replace('/', " OR ");
             used.insert(*name);
             let texts = texts(directory)?;
             let mut installed: Vec<_> = texts
@@ -155,7 +162,9 @@ impl Graph {
                 )),
             }
             crates.push(Crate {
-                id,
+                name: package.name.clone(),
+                version: package.version.clone(),
+                license,
                 texts: installed,
             });
         }
@@ -172,16 +181,43 @@ impl Graph {
         })
     }
 
-    /// Installs the texts of every crate under `licenses`, in `crates/<id>/`.
-    pub fn install(&self, licenses: &Path) -> Result<()> {
+    /// Installs the texts of every crate under `licenses`, each in a directory of its own, with
+    /// the description of these crates in a file named after the `programs` that they are in.
+    pub fn install(&self, licenses: &Path, programs: &str) -> Result<()> {
+        let directory = licenses.join(DIRECTORY);
+        let mut installed = Vec::new();
         for krate in &self.crates {
-            let to = licenses.join("crates").join(&krate.id);
+            let to = PathBuf::from(format!("{}-{}", krate.name, krate.version));
+            let mut texts = Vec::new();
             for (from, name) in &krate.texts {
-                copy(from, &to.join(name), 0o644)?;
+                copy(from, &directory.join(&to).join(name), 0o644)?;
+                texts.push(Path::new(DIRECTORY).join(&to).join(name));
             }
+            installed.push(Component {
+                name: krate.name.clone(),
+                licenses: terms(&krate.license).with_context(|| to.display().to_string())?,
+                texts,
+            });
         }
-        Ok(())
+        let list = directory.join(format!("{programs}.json"));
+        bathynomos_components::write(installed, &list)
+            .with_context(|| format!("failed to write {}", list.display()))
     }
+}
+
+/// The crates that every [`Graph`] installed under `licenses`. Removes their descriptions.
+pub fn take_installed(licenses: &Path) -> Result<Vec<Component>> {
+    let directory = licenses.join(DIRECTORY);
+    let mut crates = Vec::new();
+    for path in entries(&directory)? {
+        if path.is_file() {
+            let list = bathynomos_components::read(&path)
+                .with_context(|| format!("failed to read {}", path.display()))?;
+            crates.extend(list);
+            fs::remove_file(path)?;
+        }
+    }
+    Ok(crates)
 }
 
 /// The names and versions of the packages in the output of `cargo tree`.
@@ -336,7 +372,7 @@ bare v0.3.0
             ["app", "tool"].map(|name| fixture.root.path().join(name))
         );
         let licenses = tempfile::tempdir()?;
-        graph.install(licenses.path())?;
+        graph.install(licenses.path(), "tools")?;
         assert_eq!(
             files_under(licenses.path())?,
             [
@@ -344,8 +380,21 @@ bare v0.3.0
                 "crates/bare-0.3.0/vendor/LICENSE",
                 "crates/full-1.0.0/LICENSE-MIT",
                 "crates/macros-2.0.0/LICENSES/MIT.txt",
+                "crates/tools.json",
             ]
             .map(PathBuf::from)
+        );
+        let installed = take_installed(licenses.path())?;
+        assert_eq!(installed.len(), 3);
+        assert_eq!(
+            installed[0],
+            Component {
+                name: "bare".to_owned(),
+                licenses: vec!["MIT OR Apache-2.0".to_owned()],
+                texts: ["vendor/LICENSE", "bare.txt"]
+                    .map(|text| Path::new("crates/bare-0.3.0").join(text))
+                    .to_vec(),
+            }
         );
         Ok(())
     }

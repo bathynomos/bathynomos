@@ -9,11 +9,13 @@
 
 mod controller;
 mod drive;
+mod endurance;
 mod gadget;
 mod journal;
 mod listeners;
 mod recording;
 mod rest;
+mod usage;
 mod xpad;
 
 use std::fs;
@@ -88,7 +90,8 @@ enum Mode {
     },
     /// Starts the first game, which has two screens, has the console use both the television
     /// and its own panel, and plays. Then the television is unplugged and plugged in again, with
-    /// the recording replayed once each time. A picture is taken after each part.
+    /// the recording replayed once each time, and at last its screens trade places, and back. A
+    /// picture is taken after each part.
     TwoScreens {
         recording: PathBuf,
         /// How long to play before the television is unplugged.
@@ -149,6 +152,9 @@ enum Mode {
     /// Goes through the first boot, has the console erase everything from Settings while it
     /// writes an update, then goes through the first boot of the console made new again.
     FactoryReset,
+    /// Goes through the first boot and has the console erase everything from Settings, then goes
+    /// through the first boot of the console made new again and restarts it.
+    ResetAgain,
     /// Erases everything from the failure screen, then goes through the first boot of the
     /// console made new again.
     Recover,
@@ -161,9 +167,41 @@ enum Mode {
     /// Installs the app of the recipe on the USB drive on the empty console, then opens and quits
     /// it by touch, with the gamepad unplugged.
     TouchApp,
+    /// Imports the games of the USB drive into the empty console and installs its app, then plays
+    /// each, sleeps, installs the app again and leaves the console alone, over and over, and
+    /// measures what the console uses after each round. A console that has them goes on from there.
+    Endurance {
+        recording: PathBuf,
+        /// How long to go on; the last round is played to its end.
+        #[arg(long, value_parser = parse_seconds)]
+        seconds: Duration,
+    },
+    /// Installs the program that BathynomOS offers as an app on the empty console, by the list of a
+    /// server, then starts and plays it.
+    BathynomosApp { recording: PathBuf },
+    /// Adds the catalogue whose address is on the USB drive, installs its one app on the empty
+    /// console, then starts and plays it.
+    Catalogue { recording: PathBuf },
+    /// Turns on developer mode on the empty console, adds the engine of the USB drive, imports the
+    /// file that it needs and its game, starts that game, plays it, goes to home and back, plays
+    /// on, closes it and restarts the console; then starts it again from home and plays it.
+    PlayerEngine { recording: PathBuf },
+    /// Checks that nothing listens on the console, then makes one home of three of them, by the
+    /// digits that both show: the first adds the second, then the third, and their players are
+    /// one. That player then plays the first game on each in turn, going on from the save of the
+    /// one before.
+    MyDevices {
+        recording: PathBuf,
+        /// The number of this console.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..=3))]
+        console: u32,
+    },
     /// Starts the first game, kills InputPlumber during play, plays on once it is
     /// back, unplugs the gamepad and plugs it in several times, and goes to home and back.
     KillInputPlumber { recording: PathBuf },
+    /// Starts the first game, plays it, then drains the simulated battery until the console warns
+    /// and, without an answer, goes to sleep.
+    DrainBattery { recording: PathBuf },
 }
 
 fn main() -> Result<()> {
@@ -213,6 +251,9 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             driver.plug_television_in()?;
             driver.replay(&recording)?;
             driver.capture_play("both-outputs-again")?;
+            driver.swap_screens()?;
+            driver.capture_play("swapped")?;
+            driver.swap_screens()?;
             driver
         }
         Mode::RoundTrips { recording, count } => {
@@ -252,6 +293,17 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             }
             driver
         }
+        Mode::ResetAgain => {
+            let set_up = Driver::is_set_up();
+            let mut driver = Driver::start(machine)?;
+            if Path::new(RESET_COMPLETE).exists() {
+                driver.restart()?;
+            } else if !set_up {
+                driver.open_reset_dialog()?;
+                driver.erase()?;
+            }
+            driver
+        }
         Mode::Recover => {
             if Path::new(RESET_COMPLETE).exists() {
                 Driver::start(machine)?
@@ -286,6 +338,7 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
                 let mut driver = Driver::start(machine)?;
                 driver.choose_game_without_its_drive()?;
                 driver.plug_games_drive_in()?;
+                driver.move_first_game_to_the_console()?;
                 driver.launch_first_game()?;
                 driver.replay(&recording)?;
                 driver
@@ -310,7 +363,8 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
                 driver
             } else {
                 let mut driver = Driver::start_with_drive(machine)?;
-                driver.import_games()?;
+                driver.import_beside_a_game_that_asks()?;
+                driver.answer_the_game_that_asks()?;
                 driver.launch_first_windows_game()?;
                 driver.replay(&recording)?;
                 driver.round_trip_with_pictures()?;
@@ -332,7 +386,7 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
                 driver.launch_at_first_size()?;
                 driver.play_too_heavy_a_scene(SceneEnd::SaidSlow)?;
                 driver.close_game()?;
-                driver.capture_details("too-slow")?;
+                driver.capture_game_page("too-slow")?;
                 driver.launch_at_first_size()?;
                 driver
             } else {
@@ -407,6 +461,68 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             driver.use_app_by_touch()?;
             driver
         }
+        Mode::Endurance { recording, seconds } => {
+            let recording = read(&recording)?;
+            let is_set_up = Driver::is_set_up();
+            let mut driver = Driver::start_with_drive(machine)?;
+            if !is_set_up {
+                driver.import_games()?;
+                driver.install_app()?;
+            }
+            endurance::play(&mut driver, &recording, seconds)?;
+            driver
+        }
+        Mode::BathynomosApp { recording } => {
+            let recording = read(&recording)?;
+            let mut driver = Driver::start(machine)?;
+            driver.install_bathynomos_app()?;
+            driver.launch_first_game()?;
+            driver.replay(&recording)?;
+            driver
+        }
+        Mode::Catalogue { recording } => {
+            let recording = read(&recording)?;
+            if Driver::is_set_up() {
+                let mut driver = Driver::start_with_installation(machine)?;
+                driver.launch_first_game()?;
+                driver.replay(&recording)?;
+                driver
+            } else {
+                let mut driver = Driver::start_with_drive(machine)?;
+                driver.install_from_a_catalogue()?;
+                driver.restart()?;
+                driver
+            }
+        }
+        Mode::PlayerEngine { recording } => {
+            let recording = read(&recording)?;
+            if Driver::is_set_up() {
+                let mut driver = Driver::start(machine)?;
+                driver.launch_first_game()?;
+                driver.replay(&recording)?;
+                driver
+            } else {
+                let mut driver = Driver::start_with_drive(machine)?;
+                driver.add_engine()?;
+                driver.import_engine_file()?;
+                driver.import_game_of_engine()?;
+                driver.launch_first_game()?;
+                driver.replay(&recording)?;
+                driver.round_trip()?;
+                driver.replay(&recording)?;
+                driver.close_game()?;
+                driver.restart()?;
+                driver
+            }
+        }
+        Mode::MyDevices { recording, console } => {
+            let recording = read(&recording)?;
+            let mut driver = Driver::start(machine)?;
+            listeners::ensure_none()?;
+            make_one_home(&mut driver, console)?;
+            play_on_each_console(&mut driver, &recording, console)?;
+            driver
+        }
         Mode::KillInputPlumber { recording } => {
             let recording = read(&recording)?;
             let mut driver = Driver::start(machine)?;
@@ -418,6 +534,14 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
                 driver.unplug_during_play()?;
             }
             driver.round_trip()?;
+            driver
+        }
+        Mode::DrainBattery { recording } => {
+            let recording = read(&recording)?;
+            let mut driver = Driver::start(machine)?;
+            driver.launch_first_game()?;
+            driver.replay(&recording)?;
+            driver.drain_battery()?;
             driver
         }
     };
@@ -437,6 +561,62 @@ fn play_in_turn(driver: &mut Driver, recording: &Recording) -> Result<()> {
     driver.change_player(Press::Left)?;
     driver.launch_as_current_player("who-plays-again")?;
     driver.replay(recording)
+}
+
+/// The first console adds the others, one after the other.
+fn make_one_home(driver: &mut Driver, console: u32) -> Result<()> {
+    if console == 1 {
+        driver.open_my_devices()?;
+        for (known, other) in [2, 3].into_iter().enumerate() {
+            driver.look_for_a_device(known)?;
+            driver.reach(&format!("looking-for-{other}"))?;
+            driver.add_the_device_met((known == 0).then_some("digits"))?;
+            if known == 0 {
+                driver.say_who_plays("who-is-it")?;
+                driver.reach("player-known")?;
+            }
+            driver.wait_for_step(&format!("joined-{other}"))?;
+        }
+    } else {
+        driver.wait_for_step(&format!("looking-for-{console}"))?;
+        driver.open_my_devices()?;
+        driver.look_for_a_device(0)?;
+        driver.meet_the_device_found()?;
+        driver.add_the_device_met(Some("digits"))?;
+        driver.wait_for_step("player-known")?;
+        driver.wait_for_its_players()?;
+        driver.say_who_plays("who-is-it")?;
+        driver.reach(&format!("joined-{console}"))?;
+        driver.wait_for_step("joined-3")?;
+    }
+    driver.capture("my-devices")?;
+    driver.leave_my_devices()
+}
+
+/// The consoles play in the order of their numbers. Each has the save of every other in the
+/// end, as soon as the game is paused there.
+fn play_on_each_console(driver: &mut Driver, recording: &Recording, console: u32) -> Result<()> {
+    for playing in 1..=3 {
+        if playing == console {
+            driver.launch_first_game()?;
+            driver.replay(recording)?;
+            driver.pause_game()?;
+        } else {
+            driver.wait_for_a_save()?;
+        }
+        driver.reach(&format!("turn-{playing}-seen-by-{console}"))?;
+        for other in 1..=3 {
+            driver.wait_for_step(&format!("turn-{playing}-seen-by-{other}"))?;
+        }
+        if playing == console {
+            driver.resume_game()?;
+            driver.close_game()?;
+            driver.reach(&format!("turn-{playing}-over"))?;
+        } else {
+            driver.wait_for_step(&format!("turn-{playing}-over"))?;
+        }
+    }
+    Ok(())
 }
 
 fn read(path: &Path) -> Result<Recording> {

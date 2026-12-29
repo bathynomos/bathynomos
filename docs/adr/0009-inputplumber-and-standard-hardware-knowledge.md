@@ -7,21 +7,21 @@ Wayland has no gamepad protocol, so every program opens `/dev/input` itself. Wit
 
 ## Decision
 - [InputPlumber](https://github.com/ShadowBlip/InputPlumber) is the single owner of controllers. It takes the physical devices and exposes a normalized virtual gamepad. Its intercept mode lets an overlay withdraw input from the game. Per-machine profiles are YAML, selected by DMI.
-- Focus routing is Hearth's. [0011](0011-input-focus-in-the-compositor.md) places it in the compositor, which forwards HOME and reserved buttons to the shell whatever the game's state. The game host always reads a virtual gamepad of known layout, with no mapping database. "The button follows its label" applies in one place.
-- No in-house hardware profile format. Hearth reads standard properties:
+- Focus routing is BathynomOS's. [0011](0011-input-focus-in-the-compositor.md) places it in the compositor, which forwards HOME and reserved buttons to the shell whatever the game's state. The game host always reads a virtual gamepad of known layout, with no mapping database. "The button follows its label" applies in one place.
+- No in-house hardware profile format. BathynomOS reads standard properties:
 
 | Knowledge | Where it lives |
 |---|---|
 | Panel orientation | kernel quirk table (`drivers/gpu/drm/drm_panel_orientation_quirks.c`), exposed as a DRM connector property read by the compositor |
 | Built-in controllers, special buttons | InputPlumber profiles |
 | Module options (`hid_steam lizard_mode=0`) | `modprobe.d`, shipped for all machines, no effect elsewhere |
-| Hearth-specific deviation on one machine | udev hwdb property, matched by DMI |
+| BathynomOS-specific deviation on one machine | udev hwdb property, matched by DMI |
 | Labels printed on a controller's buttons ([0012](0012-shell-protocol-input-and-outputs.md)) | udev hwdb property, matched by the controller's interface, vendor or product |
 
 Adding a machine means contributing a hwdb entry or an InputPlumber profile, plus a hardware twin for tests.
 
 ## Alternatives rejected
-- Direct evdev reading by each process: no real focus; every machine handled in Hearth code.
+- Direct evdev reading by each process: no real focus; every machine handled in BathynomOS code.
 - An in-house broker inside the compositor that drives devices itself: one driver per handheld to write.
 
 ## Consequences

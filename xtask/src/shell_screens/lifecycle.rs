@@ -27,7 +27,7 @@ pub fn capture(
     catalog: &Path,
 ) -> Result<Vec<String>> {
     session.localed.set_locale(ENGLISH)?;
-    let logind = FakeLogind::start(session.bus.address())?;
+    let logind = FakeLogind::start(session.bus.address(), "no")?;
     let _compositor = session.start_compositor()?;
     let notify = session.notification_socket()?;
     let capture_until = |screen: &str, still: usize, shows: fn(&Home, &Frame) -> bool| {
@@ -94,9 +94,9 @@ pub fn capture(
         logged(&read_log(&log)?, "boot scene shown") > 0,
         "the shutdown goes on before the boot scene shows"
     );
-    capture("shutdown", Home::shows_flame_out)?;
+    capture("shutdown", Home::shows_logo_gone)?;
     failures.extend(qml_warnings(&read_log(&log)?));
     drop(shell);
-    capture("shutdown-retained", Home::shows_flame_out)?;
+    capture("shutdown-retained", Home::shows_logo_gone)?;
     Ok(failures)
 }

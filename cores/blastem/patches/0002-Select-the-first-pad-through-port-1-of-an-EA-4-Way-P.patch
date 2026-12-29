@@ -1,5 +1,5 @@
 From 611ccf11207d9403d936d84d9422adcee0b38945 Mon Sep 17 00:00:00 2001
-From: Hearth contributors <noreply@anthropic.com>
+From: BathynomOS contributors <noreply@anthropic.com>
 Date: Tue, 22 Dec 2026 07:58:01 +0000
 Subject: [PATCH] Select the first pad through port 1 of an EA 4-Way Play that
  passes through

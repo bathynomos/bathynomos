@@ -1,4 +1,4 @@
-# What Hearth is made of that ages without it: `cargo xtask parts` (ADR 0072).
+# What BathynomOS is made of that ages without it: `cargo xtask parts` (ADR 0072).
 #
 # No version is written here. Each is read from the files that pin it, by the text
 # around it: `{}` stands for the version, and a space for any space or end of line.
@@ -27,6 +27,10 @@ follow = { branch = "libretro" }
 
 [[core]]
 name = "dolphin"
+follow = { branch = "master" }
+
+[[core]]
+name = "flycast"
 follow = { branch = "master" }
 
 [[core]]
@@ -66,12 +70,12 @@ follow = { branch = "main" }
 [[library]]
 name = "libavcodec"
 follow = { releases = "n{}" }
-test = "The test `sunshine` of `hearth-gamestream`, for H.264 without a graphics card"
+test = "The test `sunshine` of `bathynomos-gamestream`, for H.264 without a graphics card"
 
 [[library]]
 name = "moonlight-common-c"
 follow = { branch = "master" }
-test = "The test `sunshine` of `hearth-gamestream`"
+test = "The test `sunshine` of `bathynomos-gamestream`"
 
 # The other parts.
 
@@ -84,6 +88,16 @@ patches = "image/inputplumber/patches"
 images = ["x86-64", "arm64"]
 follow = { releases = "v{}" }
 test = "The scenarios `controller` and `input-plumber-killed`"
+
+[[part]]
+name = "Linux for PCs, by the recipe of Arch Linux"
+source = "https://gitlab.archlinux.org/archlinux/packaging/packages/linux"
+version = { files = ["image/linux/build.sh"], text = "# v{} commit=" }
+commit = { files = ["image/linux/build.sh"], text = "commit={}" }
+patches = "image/linux/patches"
+images = ["x86-64"]
+follow = { nothing = "it is the version of the image's snapshot: its build fails with another" }
+test = "Every scenario runs on it, and none of them on a real adapter: a console"
 
 [[part]]
 name = "Proton"
@@ -103,7 +117,34 @@ commit = { files = ["image/proton/install.sh"], text = "wine_commit={}" }
 patches = "image/proton/patches"
 images = ["x86-64"]
 follow = { nothing = "the commit that Proton records; the build fails when it is another, or when a patch no longer applies" }
-test = "The scenario `windows-game`"
+test = "The scenarios `windows-game` and `games`"
+
+[[part]]
+name = "Licence texts of Wine Mono"
+source = "https://github.com/wine-mono/wine-mono"
+version = { files = ["image/proton/licenses.sh"], text = "mono_commit={}" }
+commit = { files = ["image/proton/licenses.sh"], text = "mono_commit={}" }
+images = ["x86-64"]
+follow = { nothing = "the version of Wine Mono in Proton; the build fails when it is another" }
+test = "`image/proton/licenses.sh`, which fails when a text is missing"
+
+[[part]]
+name = "Licence texts of Wine Gecko"
+source = "https://gitlab.winehq.org/wine/wine-gecko"
+version = { files = ["image/proton/licenses.sh"], text = "gecko_commit={}" }
+commit = { files = ["image/proton/licenses.sh"], text = "gecko_commit={}" }
+images = ["x86-64"]
+follow = { nothing = "the version of Wine Gecko in Proton; the build fails when it is another" }
+test = "`image/proton/licenses.sh`, which fails when a text is missing"
+
+[[part]]
+name = "Licence texts of Roslyn"
+source = "https://github.com/dotnet/roslyn"
+version = { files = ["image/proton/licenses.sh"], text = "roslyn_commit={}" }
+commit = { files = ["image/proton/licenses.sh"], text = "roslyn_commit={}" }
+images = ["x86-64"]
+follow = { nothing = "the compiler that Wine Mono holds" }
+test = "`image/proton/licenses.sh`, which fails when a text is missing"
 
 [[part]]
 name = "Recipe of Proton"
@@ -135,7 +176,7 @@ digests = { "image/fetch-catalogs.sh" = [
 ] }
 images = ["x86-64", "arm64"]
 follow = { nothing = "it changes every day; taken again when new games are missing" }
-test = "The tests of `hearth-library`"
+test = "The tests of `bathynomos-library`"
 
 [[part]]
 name = "Manrope, the typeface"
@@ -150,7 +191,7 @@ test = "The test `text_fits` of the shell"
 name = "Packages of Arch Linux"
 version = { files = ["image/mkosi.conf"], text = "Snapshot={}" }
 follow = { days = 30 }
-test = "Every scenario"
+test = "Every scenario, then the fast checks with the Qt of the new snapshot"
 
 [[part]]
 name = "Packages of Arch Linux ARM"
@@ -169,6 +210,16 @@ patches = "image/arm64/chromebook/patches"
 images = ["arm64"]
 follow = { nothing = "a release candidate, until v2027.01 is out; its releases are followed from then on" }
 test = "The scenario `rollback` of the ARM image, which starts through U-Boot; a Chromebook for its patches"
+
+[[part]]
+name = "Changes to U-Boot for every machine"
+source = "https://github.com/u-boot/u-boot"
+version = { files = ["image/arm64/fetch-u-boot.sh"], text = "# v{}: the first release" }
+commit = { files = ["image/arm64/fetch-u-boot.sh"], text = "commit={}" }
+patches = "image/arm64/u-boot/patches"
+images = ["arm64"]
+follow = { nothing = "they follow the U-Boot of the ARM image" }
+test = "The scenario `reset-power-cut` of the ARM image"
 
 [[part]]
 name = "Changes to U-Boot for the H700 handhelds"
@@ -258,6 +309,31 @@ follow = { releases = "{}" }
 test = "A Raspberry Pi 4"
 
 [[part]]
+name = "Trusted Firmware-A, in the boot loaders of single-board computers"
+source = "https://github.com/TrustedFirmware-A/trusted-firmware-a"
+version = { files = ["image/arm64/single-board/build.sh"], text = "# v{} firmware=" }
+commit = { files = ["image/arm64/single-board/build.sh"], text = "firmware={}" }
+patches = "image/arm64/single-board/patches"
+follow = { releases = "v{}" }
+test = "The build of the boot loaders of image/arm64/single-board, and each processor's board"
+
+[[part]]
+name = "Programs of Rockchip that start the memory"
+source = "https://github.com/rockchip-linux/rkbin"
+version = { files = ["image/arm64/single-board/build.sh"], text = "rockchip-linux/rkbin/{}" }
+commit = { files = ["image/arm64/single-board/build.sh"], text = "rockchip-linux/rkbin/{}" }
+digests = { "image/arm64/single-board/build.sh" = [
+    "{} \"$work/rkbin-license\"",
+], "image/arm64/single-board/processors" = [
+    "rk3566_ddr_1056MHz_v1.26.bin {}",
+    "rk3568_ddr_1560MHz_v1.26.bin {}",
+    "rk3576_ddr_lp4_2112MHz_lp5_2736MHz_v1.13.bin {}",
+    "rk3588_ddr_lp4_2112MHz_lp5_2400MHz_v1.24.bin {}",
+] }
+follow = { nothing = "without source, and a board that starts gains nothing from another" }
+test = "A board with each processor"
+
+[[part]]
 name = "First packages of the ARM container"
 version = { files = ["image/arm64/Containerfile"], text = "FROM ubuntu:{}@" }
 digests = { "image/arm64/Containerfile" = [
@@ -279,8 +355,8 @@ test = "The workflow `arm64-packages`"
 
 [[part]]
 name = "Arch Linux container"
-version = { files = [".github/workflows/image.yml", ".github/workflows/release.yml", ".github/workflows/sources.yml"], text = "image: archlinux:base-{}@" }
-digests = { ".github/workflows/image.yml" = ["archlinux:base-20261213.0.638843@sha256:{}"], ".github/workflows/release.yml" = ["archlinux:base-20261213.0.638843@sha256:{}"], ".github/workflows/sources.yml" = ["archlinux:base-20261213.0.638843@sha256:{}"] }
+version = { files = [".github/workflows/endurance.yml", ".github/workflows/image.yml", ".github/workflows/release.yml", ".github/workflows/sources.yml"], text = "image: archlinux:base-{}@" }
+digests = { ".github/workflows/endurance.yml" = ["archlinux:base-20261213.0.638843@sha256:{}"], ".github/workflows/image.yml" = ["archlinux:base-20261213.0.638843@sha256:{}"], ".github/workflows/release.yml" = ["archlinux:base-20261213.0.638843@sha256:{}"], ".github/workflows/sources.yml" = ["archlinux:base-20261213.0.638843@sha256:{}"] }
 follow = { nothing = "it only starts pacman, and every tool comes from the snapshot of the packages" }
 test = "The workflow `image`"
 
@@ -288,7 +364,7 @@ test = "The workflow `image`"
 name = "Qt of the fast checks"
 source = "https://github.com/qt/qtbase"
 version = { files = [".github/actions/workspace/action.yml"], text = "}} desktop {}" }
-follow = { nothing = "the oldest version that the shell and the applications support" }
+follow = { nothing = "the version of the image, which changes with the snapshot of its packages" }
 test = "The fast checks"
 
 [[part]]
@@ -301,9 +377,9 @@ test = "The fast checks"
 [[part]]
 name = "List of controllers of SDL"
 source = "https://github.com/libsdl-org/SDL"
-version = { files = ["crates/hearth-controller/build.rs"], text = "knows, as of /// {}, by" }
+version = { files = ["crates/bathynomos-controller/build.rs"], text = "knows, as of /// {}, by" }
 follow = { releases = "release-{}" }
-test = "The tests of `hearth-controller`"
+test = "The tests of `bathynomos-controller`"
 
 [[part]]
 name = "Rust"
@@ -314,9 +390,9 @@ test = "The fast checks"
 
 [[part]]
 name = "Community recipes, which CI reads"
-source = "https://github.com/hearth-console/hearth-recipes"
-version = { files = [".github/workflows/ci.yml"], text = "repository: hearth-console/hearth-recipes ref: {}" }
-commit = { files = [".github/workflows/ci.yml"], text = "repository: hearth-console/hearth-recipes ref: {}" }
+source = "https://github.com/bathynomos/bathynomos-recipes"
+version = { files = [".github/workflows/ci.yml"], text = "repository: bathynomos/bathynomos-recipes ref: {}" }
+commit = { files = [".github/workflows/ci.yml"], text = "repository: bathynomos/bathynomos-recipes ref: {}" }
 follow = { nothing = "moved when a change of the format needs it" }
 test = "The job `lint`"
 
@@ -433,4 +509,4 @@ source = "https://github.com/LizardByte/Sunshine"
 version = { files = [".github/workflows/tests.yml"], text = "# {} IMAGE: lizardbyte/sunshine@" }
 digests = { ".github/workflows/tests.yml" = ["lizardbyte/sunshine@sha256:{}"] }
 follow = { releases = "v{}" }
-test = "The test `sunshine` of `hearth-gamestream`"
+test = "The test `sunshine` of `bathynomos-gamestream`"

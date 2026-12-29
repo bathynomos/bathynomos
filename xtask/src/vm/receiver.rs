@@ -235,9 +235,9 @@ const EXCERPT_ENTRIES: usize = 100;
 const EXCERPT_PRIORITY: u8 = 3;
 
 /// Prefix of the units the harness adds to the guest, for its system and for its user.
-const HARNESS_UNIT_PREFIX: &str = "hearth-vm-";
+const HARNESS_UNIT_PREFIX: &str = "bathynomos-vm-";
 
-/// The latest journal entries worth showing when a scenario fails: those of Hearth's
+/// The latest journal entries worth showing when a scenario fails: those of BathynomOS's
 /// session units and of the harness's own, and those of priority `err` or more severe. The report
 /// on a late frame is left to the journal: it alone would fill the excerpt.
 #[derive(Default)]
@@ -325,13 +325,13 @@ mod tests {
         let line = |fields: &[(&str, &str)]| text_line(&entry(fields));
         assert_eq!(
             line(&[
-                ("SYSLOG_IDENTIFIER", "hearth-compositor"),
+                ("SYSLOG_IDENTIFIER", "bathynomos-compositor"),
                 ("_PID", "812"),
-                ("_COMM", "hearth-composit"),
+                ("_COMM", "bathynomos-comp"),
                 ("MESSAGE", "first-frame output=Virtual-1 1280x800"),
             ])
             .as_deref(),
-            Some("hearth-compositor[812]: first-frame output=Virtual-1 1280x800")
+            Some("bathynomos-compositor[812]: first-frame output=Virtual-1 1280x800")
         );
         assert_eq!(
             line(&[
@@ -358,7 +358,7 @@ mod tests {
             [("_SYSTEMD_USER_UNIT", SHELL_UNIT), ("PRIORITY", "6")],
             [("_SYSTEMD_USER_UNIT", RECOVERY_UNIT), ("PRIORITY", "6")],
             [
-                ("_SYSTEMD_USER_UNIT", "hearth-game-0123.service"),
+                ("_SYSTEMD_USER_UNIT", "bathynomos-game-0123.service"),
                 ("PRIORITY", "6"),
             ],
             [("_SYSTEMD_UNIT", GAMEPAD_UNIT), ("PRIORITY", "6")],

@@ -29,5 +29,36 @@ Of the image, it uses only what [recipes can count on](../../protocols/recipe-of
 
 ## The app
 
-Its recipe says `touch = true`. It shows a white window too, without the text
-field, and ends once a finger has tapped it, for the `touch-app` scenario.
+Its recipe says `touch = true`, `network = true` and `drives = true`. For the
+`touch-app` scenario it plays a video that a server of the harness gives, at a
+tap of a finger the one of its USB drive, `drive.video`, and ends at the next
+tap. A video here is one colour for each frame: the scenario proves that the
+app reaches both sources and shows what it reads, not that a format is decoded.
+
+## The game offered as an app
+
+The same command writes in `out/program/bathynomos-app` what offers the program as one of
+[BathynomOS's own apps](../../docs/adr/0052-bathynomos-own-apps.md), by the recipe `listed-app.toml`,
+for the `bathynomos-app` scenario: a list for the image, and a release with a newer one, its recipe
+and what that downloads. The key that signs both lists is made for the run and thrown away.
+
+In `out/program/catalogue` are, for the `catalogue` scenario, the files of the server of a
+[catalogue](../../docs/adr/0053-catalogues-for-every-player.md) that offers the program by the same
+recipe, and the USB drive with the address of that catalogue. Its server gives the
+download a part at a time: the scenario pauses and resumes it, restarts the console
+while it goes, and only a download that goes on from where it stopped ends.
+
+## As an engine that the player brings
+
+The same command writes in `out/program/engine-drive` the USB drive of the
+`player-engine` scenario: the program packed with [`engine.toml`](engine.toml) as
+an engine for a system that BathynomOS does not know, a game of that system, and
+`original.dat`, which the player imports for the engine.
+
+The engine ends at once unless it is given that game, finds that file where it
+asked for it, and is told the language of the console, English, in the word that its
+manifest has for it. It then plays in the same way, but ends if a network is in reach,
+and writes everything in the directory of the player's saves. It knows nothing of
+BathynomOS: it says `starting` and, once SIGTERM asks it to stop, `exiting`.
+
+Of the image, the program uses only what [recipes can count on](../../protocols/recipe-offers.txt).

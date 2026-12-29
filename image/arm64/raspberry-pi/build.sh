@@ -28,18 +28,18 @@ c7283ff51f863d93a275c66e3b4cb08021a5dd4d8c1e7acc47d872fbe52d3d6b  LICENCE.broadc
 SUMS
 
 cd "$work/u-boot"
-cp "$raspberry_pi/u-boot.config" board/raspberrypi/rpi/hearth.config
-cp "$raspberry_pi/u-boot.env" board/raspberrypi/rpi/hearth.env
-make rpi_arm64_defconfig hearth.config
+cp "$raspberry_pi/u-boot.config" board/raspberrypi/rpi/bathynomos.config
+cp "$raspberry_pi/u-boot.env" board/raspberrypi/rpi/bathynomos.env
+make rpi_arm64_defconfig bathynomos-common.config bathynomos.config
 make --jobs "$(nproc)" u-boot.bin dtbs DEVICE_TREE=broadcom/bcm2711-rpi-4-b
 
 usr="$DESTDIR/usr"
-boot="$usr/lib/hearth/raspberry-pi"
+boot="$usr/lib/bathynomos/raspberry-pi"
 install -D --mode=0644 --target-directory="$boot" "$raspberry_pi/config.txt" u-boot.bin \
     "$work/firmware/start4.elf" "$work/firmware/fixup4.dat" \
     dts/upstream/src/arm64/broadcom/bcm2711-rpi-*.dtb
 install -D --mode=0644 "$SRCDIR/image/mkosi.conf.d/arm64/mkosi.repart/00-esp.conf.d/raspberry-pi.conf" \
-    "$usr/lib/hearth/install.repart.d/00-esp.conf.d/raspberry-pi.conf"
+    "$usr/lib/bathynomos/install.repart.d/00-esp.conf.d/raspberry-pi.conf"
 install -D --mode=0644 "$work/firmware/LICENCE.broadcom" \
     "$usr/share/licenses/raspberrypi-firmware/LICENCE.broadcom"
 "$XTASK" licenses u-boot --source "$work/u-boot" --trees bcm2711-rpi- \

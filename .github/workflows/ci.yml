@@ -2,10 +2,15 @@
 # merge waits for is in image.yml.
 name: CI
 
-# Main itself gets no run: the queue tested the very commit that it moves to.
+# Main itself gets no run, for the queue tested the very commit that it moves to, unless
+# the toolchain changes: only a run of main saves the compiled dependencies for the others.
 on:
   pull_request:
   merge_group:
+  push:
+    branches: [main]
+    paths:
+      - rust-toolchain.toml
   # The night's run also saves the caches that the day's runs use.
   schedule:
     - cron: "17 4 * * *"
@@ -31,6 +36,7 @@ jobs:
       pull-requests: read
     outputs:
       code: ${{ steps.changes.outputs.related }}
+      computer: ${{ steps.computer.outputs.related }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The shell's tests read the navigation graph, docs/design/navigation.toml.
@@ -38,6 +44,17 @@ jobs:
         uses: ./.github/actions/changes
         with:
           unrelated: ^(docs/images|tools/(design|navigation)|LICENSES)/|\.md$|^REUSE\.toml$
+      # The programs for the player's computer, and what they are made of.
+      - id: computer
+        uses: ./.github/actions/changes
+        with:
+          related: |
+            ^crates/bathynomos-(id|toml|game-files|prepare|test-n3ds)/
+            ^crates/bathynomos-library/tests/(image|program)/
+            ^Cargo\.(toml|lock)$
+            ^rust-toolchain\.toml$
+            ^\.github/workflows/ci\.yml$
+            ^\.github/actions/(toolchain|rust-cache)/
 
   reuse:
     name: REUSE compliance and session links
@@ -82,14 +99,14 @@ jobs:
           python3 -B tools/navigation/gen.py "$RUNNER_TEMP/navigation.toml"
           diff -u docs/design/navigation.toml "$RUNNER_TEMP/navigation.toml"
       - name: Check that QML names its colours, sizes and durations
-        run: python3 -B tools/design/check.py crates/*/qml crates/hearth-shell/examples
+        run: python3 -B tools/design/check.py crates/*/qml crates/bathynomos-shell/examples
 
   lint:
     name: Format and lint
     needs: scope
     if: ${{ needs.scope.outputs.code == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     permissions:
       contents: read
       pull-requests: read
@@ -103,11 +120,11 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       # These targets have `test = false`, which `--all-targets` skips.
-      - run: cargo clippy --package hearth-emu --test cores --test cores-ps1 --locked -- -D warnings
-      - run: cargo clippy --package hearth-shell --test text_fits --locked -- -D warnings
-      - run: cargo clippy --package hearth-gamestream --test sunshine --locked -- -D warnings
+      - run: cargo clippy --package bathynomos-emu --test cores --test cores-ps1 --locked -- -D warnings
+      - run: cargo clippy --package bathynomos-shell --test text_fits --locked -- -D warnings
+      - run: cargo clippy --package bathynomos-gamestream --test sunshine --locked -- -D warnings
       # For the applications without Qt or controllers.
-      - run: cargo clippy --package hearth-design --package hearth-controller --no-default-features --all-targets --locked -- -D warnings
+      - run: cargo clippy --package bathynomos-design --package bathynomos-controller --no-default-features --all-targets --locked -- -D warnings
       - run: cargo xtask cores check
       - run: cargo xtask libraries check
       - run: cargo xtask parts check
@@ -117,20 +134,20 @@ jobs:
         uses: ./.github/actions/changes
         with:
           related: |-
-            ^crates/hearth-(games|library|recipe|recipe-tool)/
+            ^crates/bathynomos-(game-files|games|id|library|recipe|recipe-tool|toml)/
             ^Cargo\.lock$
             ^\.github/workflows/ci\.yml$
       - if: ${{ steps.recipes.outputs.related == 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: hearth-console/hearth-recipes
+          repository: bathynomos/bathynomos-recipes
           ref: 1073dae2a31c59785686fefd6612cd302fb68c13
-          path: target/hearth-recipes
+          path: target/bathynomos-recipes
           persist-credentials: false
       - if: ${{ steps.recipes.outputs.related == 'true' }}
         name: Read the recipes of the community
-        run: cargo run --locked --package hearth-recipe-tool -- check target/hearth-recipes/recipes/*
-      - run: cargo xtask licenses hearth
+        run: cargo run --locked --package bathynomos-recipe-tool -- check target/bathynomos-recipes/recipes/*
+      - run: cargo xtask licenses bathynomos
       - run: cargo xtask translations check
 
   tests:
@@ -155,6 +172,31 @@ jobs:
       target: x86_64-unknown-linux-musl
       save-cache: true
 
+  computer:
+    name: Programs for a computer, on Windows
+    needs: scope
+    if: ${{ needs.scope.outputs.computer == 'true' }}
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      PACKAGES: >-
+        --package bathynomos-id --package bathynomos-toml --package bathynomos-game-files
+        --package bathynomos-prepare
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Test files keep the ends of lines they were written with.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/toolchain
+      - uses: ./.github/actions/rust-cache
+        with:
+          name: windows
+          save: true
+      - run: cargo clippy $PACKAGES --all-targets --locked -- -D warnings
+      - run: cargo test $PACKAGES --locked
+
   games-systemd:
     name: User units under a systemd user manager
     needs: scope
@@ -168,18 +210,20 @@ jobs:
         uses: ./.github/actions/toolchain
       - uses: ./.github/actions/packages
         with:
-          # The archive tools are those of the image, which unpack downloads.
-          packages: libssl-dev dbus-user-session libarchive-tools squashfs-tools
-      - run: cargo clippy --package hearth-games --package hearth-sync --test systemd --locked -- -D warnings
+          # The init and the archive tools are those of the image: they start the engines of
+          # players and unpack downloads.
+          packages: libssl-dev catatonit dbus-user-session libarchive-tools squashfs-tools
+      - run: cargo clippy --package bathynomos-games --package bathynomos-sync --test systemd --locked -- -D warnings
       - name: Build the checks
         run: |
-          executable=$(cargo test --package hearth-games --test systemd --locked --no-run --message-format=json \
+          executable=$(cargo test --package bathynomos-games --test systemd --locked --no-run --message-format=json \
             | jq --raw-output 'select(.profile.test and .target.name == "systemd") | .executable')
           # Game units cannot execute from /home, which their sandbox replaces.
-          sudo install -D --mode=0755 "$executable" /usr/local/libexec/hearth-games-systemd
-          cargo build --package hearth-native --locked
-          sudo install -D --mode=0755 --target-directory=/usr/bin target/debug/hearth-native
-          sudo install -D --mode=0644 image/native/engine.toml /usr/share/hearth/engines/native.toml
+          sudo install -D --mode=0755 "$executable" /usr/local/libexec/bathynomos-games-systemd
+          cargo build --package bathynomos-engine-init --package bathynomos-native --locked
+          sudo install -D --mode=0755 --target-directory=/usr/bin target/debug/bathynomos-engine-init target/debug/bathynomos-native
+          sudo install -D --mode=0644 image/native/engine.toml /usr/share/bathynomos/engines/native.toml
+          sudo install -D --mode=0644 --target-directory=/usr/lib/bathynomos image/mkosi.extra/usr/lib/bathynomos/program-resolv.conf
       - name: Start a user service manager
         run: |
           # Ubuntu confines unprivileged user namespaces, which PrivateUsers= needs.
@@ -193,33 +237,33 @@ jobs:
           sync
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"
           export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
-          # Stands for /var/lib/hearth, which game units see empty but for their own files.
-          sudo install -d --owner="$USER" /var/lib/hearth-games-check
-          /usr/local/libexec/hearth-games-systemd level2 /var/lib/hearth-games-check
-      - name: Check the unit of hearth-sync
+          # Stands for /var/lib/bathynomos, which game units see empty but for their own files.
+          sudo install -d --owner="$USER" /var/lib/bathynomos-games-check
+          /usr/local/libexec/bathynomos-games-systemd level2 /var/lib/bathynomos-games-check
+      - name: Check the unit of bathynomos-sync
         run: |
-          executable=$(cargo test --package hearth-sync --test systemd --locked --no-run --message-format=json \
+          executable=$(cargo test --package bathynomos-sync --test systemd --locked --no-run --message-format=json \
             | jq --raw-output 'select(.profile.test and .target.name == "systemd") | .executable')
           # The sandbox shows /usr/lib and one program.
-          sudo install -D --mode=0755 "$executable" /usr/lib/hearth/sync-check
-          cargo build --package hearth-sync --locked
-          sudo install -D --mode=0755 --target-directory=/usr/bin target/debug/hearth-sync
+          sudo install -D --mode=0755 "$executable" /usr/lib/bathynomos/sync-check
+          cargo build --package bathynomos-sync --locked
+          sudo install -D --mode=0755 --target-directory=/usr/bin target/debug/bathynomos-sync
           units=image/mkosi.extra/usr/lib/systemd/user
-          sudo install -D --mode=0644 --target-directory=/usr/lib/systemd/user "$units"/hearth-sync.*
+          sudo install -D --mode=0644 --target-directory=/usr/lib/systemd/user "$units"/bathynomos-sync.*
           # Here the loader of programs is a link to /lib, which the image does not need.
           printf '[Service]\nBindReadOnlyPaths=/lib\n' \
-            | sudo install -D --mode=0644 /dev/stdin /etc/systemd/user/hearth-sync.service.d/loader.conf
-          echo library | sudo install -D --mode=0644 /dev/stdin /var/lib/hearth/library
+            | sudo install -D --mode=0644 /dev/stdin /etc/systemd/user/bathynomos-sync.service.d/loader.conf
+          echo library | sudo install -D --mode=0644 /dev/stdin /var/lib/bathynomos/library
           export XDG_RUNTIME_DIR="/run/user/$(id -u)"
           export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
           systemctl --user daemon-reload
-          systemctl --user start hearth-sync.socket
-          /usr/lib/hearth/sync-check
+          systemctl --user start bathynomos-sync.socket
+          /usr/lib/bathynomos/sync-check
       - name: Show the journal of the units
         if: failure()
         run: |
           systemctl --version
-          journalctl --user --no-pager --since=-30min --unit='hearth-game-*' --unit='hearth-install-*' --unit='hearth-sync.*'
+          journalctl --user --no-pager --since=-30min --unit='bathynomos-game-*' --unit='bathynomos-install-*' --unit='bathynomos-sync.*'
 
   dependencies:
     name: Dependency policy
@@ -248,15 +292,21 @@ jobs:
     name: Checks
     # A cancelled run fails the check too, without waiting for a runner to say so.
     if: ${{ !cancelled() }}
-    needs: [scope, reuse, navigation, lint, tests, home-service, games-systemd, dependencies]
+    needs: [scope, reuse, navigation, lint, tests, home-service, computer, games-systemd, dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Everything the change needs passed
         env:
-          CODE: ${{ needs.scope.outputs.code }}
-          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
-          SKIPPED: ${{ contains(needs.*.result, 'skipped') }}
+          NEEDS: ${{ toJSON(needs) }}
+        # A job may be skipped only when the change does not need it.
         run: |
-          test "$FAILED" = false
-          test "$SKIPPED" = false || test "$CODE" = false
+          jq --exit-status '
+            .scope.outputs as $changes
+            | to_entries
+            | all(
+                .value.result == "success"
+                or (.value.result == "skipped" and
+                  (if .key == "computer" then $changes.computer else $changes.code end) == "false")
+              )
+          ' <<< "$NEEDS"

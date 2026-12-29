@@ -5,6 +5,8 @@ targets = [
     # The home service.
     "x86_64-unknown-linux-musl",
     "aarch64-unknown-linux-musl",
+    # The preparation tool.
+    "x86_64-pc-windows-msvc",
 ]
 all-features = true
 
@@ -12,7 +14,7 @@ all-features = true
 yanked = "deny"
 
 [licenses]
-# Every licence here is compatible with distributing Hearth under GPL-3.0-or-later.
+# Every licence here is compatible with distributing BathynomOS under GPL-3.0-or-later.
 allow = [
     "GPL-3.0-or-later",
     "MIT",

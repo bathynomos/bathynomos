@@ -46,35 +46,35 @@ jobs:
         env:
           # For SQLite. Rust brings its own copy of musl to link with.
           TARGET_CC: musl-gcc
-        run: cargo build --release --locked --package hearth-home --target "$TARGET"
+        run: cargo build --release --locked --package bathynomos-home --target "$TARGET"
       - name: The program needs no library
         # Named, it has `pipefail`: without it, a readelf that fails would pass.
         shell: bash
         run: |
-          install -D --target-directory="$RUNNER_TEMP/tree/usr/bin" "target/$TARGET/release/hearth-home"
+          install -D --target-directory="$RUNNER_TEMP/tree/usr/bin" "target/$TARGET/release/bathynomos-home"
           mkdir "$RUNNER_TEMP/tree/data"
-          readelf --wide --program-headers --dynamic "$RUNNER_TEMP/tree/usr/bin/hearth-home" | tee headers
+          readelf --wide --program-headers --dynamic "$RUNNER_TEMP/tree/usr/bin/bathynomos-home" | tee headers
           ! grep --extended-regexp 'INTERP|NEEDED' headers
       - name: The container starts, answers and stops
         run: |
-          docker build --tag hearth-home --file crates/hearth-home/dist/Containerfile "$RUNNER_TEMP/tree"
-          docker run --detach --name hearth-home --network host --read-only --cap-drop ALL \
-            --security-opt no-new-privileges --volume hearth-home:/data hearth-home
-          timeout 30 sh -c 'until docker exec hearth-home hearth-home status; do sleep 1; done'
-          docker stop hearth-home
+          docker build --tag bathynomos-home --file crates/bathynomos-home/dist/Containerfile "$RUNNER_TEMP/tree"
+          docker run --detach --name bathynomos-home --network host --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --volume bathynomos-home:/data bathynomos-home
+          timeout 30 sh -c 'until docker exec bathynomos-home bathynomos-home status; do sleep 1; done'
+          docker stop bathynomos-home
           # 137 if it had to be killed.
-          test "$(docker inspect --format '{{.State.ExitCode}}' hearth-home)" = 0
+          test "$(docker inspect --format '{{.State.ExitCode}}' bathynomos-home)" = 0
       - name: The unit starts, answers and stops
         run: |
-          sudo install --target-directory=/usr/local/bin "$RUNNER_TEMP/tree/usr/bin/hearth-home"
-          sudo install --mode=0644 --target-directory=/etc/systemd/system crates/hearth-home/dist/hearth-home.service
-          systemd-analyze verify /etc/systemd/system/hearth-home.service
-          sudo systemctl start hearth-home
-          sudo timeout 30 sh -c 'until hearth-home status; do sleep 1; done'
-          sudo systemctl stop hearth-home
-          test "$(systemctl show --property=Result --value hearth-home)" = success
+          sudo install --target-directory=/usr/local/bin "$RUNNER_TEMP/tree/usr/bin/bathynomos-home"
+          sudo install --mode=0644 --target-directory=/etc/systemd/system crates/bathynomos-home/dist/bathynomos-home.service
+          systemd-analyze verify /etc/systemd/system/bathynomos-home.service
+          sudo systemctl start bathynomos-home
+          sudo timeout 30 sh -c 'until bathynomos-home status; do sleep 1; done'
+          sudo systemctl stop bathynomos-home
+          test "$(systemctl show --property=Result --value bathynomos-home)" = success
       - name: Show the logs
         if: failure()
         run: |
-          docker logs hearth-home || true
-          sudo journalctl --no-pager --unit=hearth-home
+          docker logs bathynomos-home || true
+          sudo journalctl --no-pager --unit=bathynomos-home

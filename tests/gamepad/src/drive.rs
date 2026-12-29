@@ -4,9 +4,9 @@
 use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
-use std::{fs, io, thread};
+use std::{fs, io, mem, thread};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 
 use crate::Machine;
 use crate::controller::{Controller, Press};
@@ -23,6 +23,7 @@ const SHELL_READY: Event = shell("ready");
 /// The disks that may be erased, when the shell starts and each time one comes or goes.
 const DISKS_LISTED: Event = shell("disks");
 const GAMES_DRIVE_CONNECTED: Event = shell("drive for games connected");
+const GAMES_DRIVE_GONE: Event = shell("drive for games disconnected");
 const DRIVE_READ: Event = shell("USB drive read");
 const IMPORT_FINISHED: Event = shell("import finished");
 const DAMAGED_GAME_REFUSED: Event = Event {
@@ -42,12 +43,52 @@ const SAID_SLOW: Event = Event {
     ..shell("whether the console keeps up is recorded")
 };
 const GAME_REMOVED: Event = shell("game removed");
+const GAME_MOVED: Event = shell("game moved");
 /// The other game is already there, and the package is as damaged as before.
 const REMOVED_GAME_IMPORTED: Event = Event {
     fields: &[("IMPORTED", "1"), ("FAILED", "1")],
     ..IMPORT_FINISHED
 };
+const ONE_IMPORTED: Event = Event {
+    fields: &[("IMPORTED", "1"), ("FAILED", "0")],
+    ..IMPORT_FINISHED
+};
+const ENGINE_ADDED: Event = Event {
+    fields: &[("PLAYER_ENGINES", "1")],
+    ..shell("engines loaded")
+};
+/// The drive was read again, for the games of the engine that was added.
+const GAME_OF_ENGINE_FOUND: Event = Event {
+    fields: &[("GAMES", "1")],
+    ..DRIVE_READ
+};
+const ENGINE_FILE_IMPORTED: Event = Event {
+    fields: &[("FILES", "1")],
+    ..shell("files imported for an engine")
+};
+const DEVICE_FOUND: Event = Event {
+    fields: &[("DEVICES", "1")],
+    ..shell("devices found")
+};
+const DIGITS_TO_COMPARE: Event = shell("digits to compare");
+const DIGITS_ARE_THE_SAME: Event = shell("both players see the same digits");
+const DEVICE_ADDED: Event = shell("device added");
+const PLAYERS_LEARNT: Event = Event {
+    fields: &[("PART", "Players")],
+    ..shell("learnt from the home")
+};
+const SAVE_ARRIVED: Event = shell("a save arrived");
+const ONE_GAME_WAITS: Event = Event {
+    fields: &[("IMPORTED", "1"), ("UPDATED", "1"), ("FAILED", "0")],
+    ..IMPORT_FINISHED
+};
+const INSTALLER_WAITS: Event = shell("an installer waits for an answer");
+const INSTALLER_SHOWN: Event = shell("installer shown");
+const GAME_INSTALLED: Event = shell("game installed");
 const PROGRAM_INSTALLED: Event = shell("a program is installed");
+const NEWER_LIST: Event = shell("a newer list of BathynomOS's apps is offered");
+const CATALOGUE_OFFERED: Event = shell("a catalogue is offered");
+const RECIPE_GIVEN: Event = shell("a catalogue gave a recipe");
 const UPDATE_FOUND: Event = shell("an update is on the USB drive");
 const UPDATE_ONLINE: Event = shell("an update is online");
 const UPDATE_READY: Event = shell("the update is ready");
@@ -72,10 +113,18 @@ const SIZE_LOWERED: Event = Event {
     fields: &[("F_SCALE", "1")],
     ..Engine::GameHost.event("level lowered in play")
 };
+const GOING_TO_SLEEP: Event = Event {
+    fields: &[("PHASE", "Sleep"), ("UNDER_WAY", "true")],
+    ..shell("logind prepares")
+};
+const AWAKE: Event = Event {
+    fields: &[("PHASE", "Sleep"), ("UNDER_WAY", "false")],
+    ..GOING_TO_SLEEP
+};
 const DISC_CHANGED: Event = Engine::GameHost.event("disc changed");
 
 const UPDATE_BEING_WRITTEN: Event = Event {
-    identifier: "hearth-vm-write-update",
+    identifier: "bathynomos-vm-write-update",
     message: "update being written",
     fields: &[],
 };
@@ -83,15 +132,19 @@ const UPDATE_BEING_WRITTEN: Event = Event {
 /// The unit of InputPlumber.
 pub const INPUT_PLUMBER: &str = "inputplumber.service";
 
-const SHELL: &str = "hearth-shell.service";
+const SHELL: &str = "bathynomos-shell.service";
 
 /// The options of systemctl that select the player's service manager.
-const PLAYER: [&str; 2] = ["--user", "--machine=hearth@.host"];
+const PLAYER: [&str; 2] = ["--user", "--machine=bathynomos@.host"];
 
 const INPUT_PLUMBER_GONE: Event =
     compositor("InputPlumber went away; controllers wait for it", &[]);
 const GAMEPAD_GONE: Event = compositor("controller disconnected", &[]);
 const GAMEPAD_REGISTERED: Event = compositor("controller registered", &[GAMEPAD_NAME]);
+
+/// The charge of the battery that the kernel simulates, in percent.
+const BATTERY_CHARGE: &str = "/sys/module/test_power/parameters/battery_capacity";
+const BATTERY_ALARM_SET: Event = shell("alarm set for the battery");
 
 const DISPLAY_CONNECTED: Event = compositor("display connected", &[]);
 const DISPLAY_DISCONNECTED: Event = compositor("display disconnected", &[]);
@@ -114,7 +167,7 @@ const CONTROLLERS_REORDERED: Event = Event {
 };
 
 const FAILURE_SHOWN: Event = Event {
-    identifier: "hearth-recovery",
+    identifier: "bathynomos-recovery",
     message: "failure screen shown",
     fields: &[],
 };
@@ -122,7 +175,7 @@ const FAILURE_SHOWN: Event = Event {
 /// The shell names its fields without the `F_` that the other programs put before theirs.
 const fn shell(message: &'static str) -> Event {
     Event {
-        identifier: "hearth-shell",
+        identifier: "bathynomos-shell",
         message,
         fields: &[],
     }
@@ -141,27 +194,39 @@ enum Engine {
     GameHost,
     Windows,
     Native,
+    /// One that the player brought, which knows nothing of BathynomOS.
+    Players,
 }
 
 impl Engine {
     const fn event(self, message: &'static str) -> Event {
         Event {
             identifier: match self {
-                Self::GameHost => "hearth-emu",
-                Self::Windows => "hearth-pc",
-                Self::Native => "hearth-native",
+                Self::GameHost => "bathynomos-emu",
+                Self::Windows => "bathynomos-pc",
+                Self::Native => "bathynomos-native",
+                // The first program of its unit, which starts it.
+                Self::Players => "catatonit",
             },
             message,
             fields: &[],
         }
     }
 
-    const fn paused(self) -> Event {
-        self.event("paused")
+    /// What it logs once it is paused; one of the player is frozen, and tells nothing.
+    const fn paused(self) -> Option<Event> {
+        match self {
+            Self::Players => None,
+            _ => Some(self.event("paused")),
+        }
     }
 
-    const fn resumed(self) -> Event {
-        self.event("resumed")
+    /// The same, once it runs again.
+    const fn resumed(self) -> Option<Event> {
+        match self {
+            Self::Players => None,
+            _ => Some(self.event("resumed")),
+        }
     }
 
     /// The game ended as the player asked, its save written.
@@ -175,6 +240,7 @@ impl Engine {
                 fields: &[("F_EXIT", "Ended")],
                 ..self.event("exiting")
             },
+            Self::Players => self.event("exiting"),
         }
     }
 }
@@ -184,7 +250,7 @@ const fn compositor(
     fields: &'static [(&'static str, &'static str)],
 ) -> Event {
     Event {
-        identifier: "hearth-compositor",
+        identifier: "bathynomos-compositor",
         message,
         fields,
     }
@@ -225,10 +291,10 @@ const KEEP_EVERYTHING: FirstBootPresses = [
     &[Press::A],
 ];
 
-/// As `KEEP_EVERYTHING`, but chooses French, which comes after English, then the time of
+/// As `KEEP_EVERYTHING`, but chooses French, two after English, then the time of
 /// Paris, whose region and city the lists start on in French, and hours counted to twelve.
 const CHOOSE_FRENCH_AND_PARIS: FirstBootPresses = [
-    &[Press::Down, Press::A],
+    &[Press::Down, Press::Down, Press::A],
     &[Press::A, Press::A],
     &[
         Press::A,
@@ -249,19 +315,26 @@ const CHOOSE_FRENCH_AND_PARIS: FirstBootPresses = [
 /// Where the system and the shell keep these choices.
 const LOCALE: &str = "/etc/locale.conf";
 const TIME_ZONE: &str = "/etc/localtime";
-const SETTINGS: &str = "/var/lib/hearth/settings.toml";
+const SETTINGS: &str = "/var/lib/bathynomos/settings.toml";
 
 /// Where the drives for games are mounted, and where the others are, which apps may read.
 const GAMES_MOUNTS: &str = "/media/";
 const READ_ONLY_MOUNTS: &str = "/run/media/";
 
 /// The shell's record of the first boot.
-const FIRST_BOOT_RECORD: &str = "/var/lib/hearth/first-boot.toml";
+const FIRST_BOOT_RECORD: &str = "/var/lib/bathynomos/first-boot.toml";
+
+/// The saves of every profile.
+const SAVES: &str = "/var/lib/bathynomos/saves";
+/// Where the library keeps what a transfer downloads.
+const TRANSFERS: &str = "/var/lib/bathynomos/library/transfers";
 
 /// Waits from power on.
 const BOOT_TIMEOUT: Duration = Duration::from_secs(180);
 /// Waits for a step the shell or the game host takes on a press.
 const STEP_TIMEOUT: Duration = Duration::from_secs(60);
+/// The console counts a minute before it sleeps on a battery almost empty.
+const LOW_BATTERY_TIMEOUT: Duration = Duration::from_secs(120);
 /// Waits until the games of a drive are imported, the installer of one run to its end.
 const IMPORT_TIMEOUT: Duration = Duration::from_secs(300);
 /// Waits until the first Windows game of a console is in front.
@@ -279,7 +352,7 @@ const DISC_READ_TIME: Duration = Duration::from_secs(15);
 /// The game of a Wii shows its picture once it has connected the Wii Remotes, after some four
 /// seconds; this leaves room for a slow machine.
 const CONSOLE_START_TIME: Duration = Duration::from_secs(10);
-/// Longer than the play that `hearth-emu` takes to tell that the machine has power to spare, five
+/// Longer than the play that `bathynomos-emu` takes to tell that the machine has power to spare, five
 /// minutes, and that a start is too slow, two minutes, each by stretches of 15 seconds, the first
 /// ten seconds left out. A tenth of the light stretches may miss frames, which happens on a busy
 /// host: more of them allow for more. None may be late because of the drawing.
@@ -293,14 +366,48 @@ const E: Key = (1, 2);
 const O: Key = (1, 8);
 const Z: Key = (3, 2);
 const DONE: Key = (4, 10);
+/// The one that has the focus at first.
+const G: Key = (2, 4);
+/// "github.com", the address of the catalogue of the tests.
+const CATALOGUE_ADDRESS: [Key; 10] = [
+    G,
+    (1, 7),
+    (1, 4),
+    (2, 5),
+    (1, 6),
+    (3, 6),
+    (3, 10),
+    (3, 4),
+    O,
+    (3, 8),
+];
 
-/// More than a list of the settings holds, so that Down as many times ends on its last item.
+/// Takes the pointer from the middle of the screen onto the button of `tests/windows/question.c`,
+/// which starts at a fifteenth of the height of the screen from there and is ten times as wide:
+/// the pointer crosses a little more than that height in a second.
+const PUSH_TO_BUTTON: Duration = Duration::from_millis(250);
+
+/// More than a list, a row or the tabs of the settings hold, so that as many presses
+/// end on the last item.
 const LIST_END: usize = 10;
+/// Longer than the delay after which a new console turns its screens off.
+const IDLE_TIME: Duration = Duration::from_secs(330);
+/// Where the drives of several consoles tell each other how far they are.
+const STEPS: &str = "/run/steps";
+/// Waits for the drive of another console, which boots, pairs with a third one or plays
+/// meanwhile.
+const OTHER_CONSOLE_TIMEOUT: Duration = Duration::from_secs(600);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
+
+/// What a paused download has to stop, under the minute after which it stops by itself.
+const DOWNLOAD_STOP_TIME: Duration = Duration::from_secs(20);
+
+/// The displays, as the kernel shows them.
+const CONNECTORS: &str = "/sys/class/drm";
 
 /// Directory shared with the harness, which creates `captured-<name>` there once it has
 /// taken the picture that `capture <name>` asked for.
-const RESULTS_DIR: &str = "/run/hearthvm";
+pub const RESULTS_DIR: &str = "/run/bathynomosvm";
 /// File that it creates there once a finger has touched what `touch <target>` asked for.
 const TOUCHED: &str = "touched";
 
@@ -316,11 +423,21 @@ pub enum SceneEnd {
     SaidSlow,
 }
 
+/// The presses from one row, or one column, to another.
+fn steps(from: u8, to: u8, back: Press, on: Press) -> Vec<Press> {
+    let press = if to < from { back } else { on };
+    vec![press; from.abs_diff(to).into()]
+}
+
 pub struct Driver {
     machine: Machine,
     controller: Controller,
     journal: Journal,
     engine: Engine,
+    /// See [`Self::take_answer_time`].
+    answer_time: Duration,
+    /// The end of what `answer_time` counts.
+    answered: Instant,
 }
 
 impl Driver {
@@ -393,6 +510,8 @@ impl Driver {
             controller: Controller::connect()?,
             journal,
             engine: Engine::GameHost,
+            answer_time: Duration::ZERO,
+            answered: Instant::now(),
         };
         driver.wait(&[GAMEPAD_REGISTERED, INPUT_TO_SHELL])?;
         if machine.handheld {
@@ -430,8 +549,8 @@ impl Driver {
     /// From the choice of the language, installs the system in French on the only disk of the
     /// console, with a picture of each screen on the way.
     pub fn install(&mut self) -> Result<()> {
-        // The languages are in the order of their names: French is last.
-        self.press_all(&[Press::Down; LIST_END])?;
+        // French is two after English.
+        self.press_all(&[Press::Down; 2])?;
         self.capture("installer-language")?;
         self.controller.press(Press::A)?;
         self.wait(&[first_boot_step(&[("COMPLETED", "Language")])])?;
@@ -463,12 +582,18 @@ impl Driver {
     /// As `launch_first_game`, for the game `tiles` to the right of it. A game that has just
     /// been closed comes first on home.
     pub fn launch_game_after(&mut self, tiles: usize) -> Result<()> {
+        self.focus_after(tiles)?;
+        self.launch_first_game()
+    }
+
+    /// From the first tile of home, once a game has been closed, goes to that `tiles` to the right.
+    pub fn focus_after(&mut self, tiles: usize) -> Result<()> {
         // The shell stores the time played, by which home orders the games.
         thread::sleep(REST_TIME);
         for _ in 0..tiles {
             self.controller.press(Press::Right)?;
         }
-        self.launch_first_game()
+        Ok(())
     }
 
     /// As `launch_first_game`, for a Windows game, the first of the console: the environment
@@ -522,10 +647,7 @@ impl Driver {
     /// From home, removes the game in focus, then imports it again from the USB drive, which
     /// stayed plugged in and is read again.
     pub fn remove_and_import_again(&mut self) -> Result<()> {
-        // Remove game is the last of the options, and the dialog has the focus on Cancel.
-        self.controller.press(Press::Menu)?;
-        self.press_all(&[Press::Down; LIST_END])?;
-        self.press_all(&[Press::A, Press::Right])?;
+        self.ask_to_remove()?;
         self.capture("game-to-remove")?;
         self.controller.press(Press::A)?;
         self.wait(&[GAME_REMOVED, DRIVE_READ])?;
@@ -539,6 +661,54 @@ impl Driver {
             self.machine.wait_time(IMPORT_TIMEOUT),
         )?;
         self.press_all(&[Press::A, Press::Home])
+    }
+
+    /// As `import_games`, with two games and a patch of the first on the drive. The patch goes
+    /// into its game, and the other game, which asks a question before it installs, waits for
+    /// the player in the downloads.
+    pub fn import_beside_a_game_that_asks(&mut self) -> Result<()> {
+        self.import(&[], &[INSTALLER_WAITS, ONE_GAME_WAITS])?;
+        self.capture("home-imported")
+    }
+
+    /// From home, opens what the game that waits in the downloads asks, types the word it wants
+    /// with the on-screen keyboard and clicks its button with the pointer, which installs it.
+    /// The first game imported keeps the focus, behind it.
+    pub fn answer_the_game_that_asks(&mut self) -> Result<()> {
+        // Add is under the recent row, and Downloads over the drive, its first row.
+        self.press_all(&[Press::Down, Press::A, Press::Up, Press::A])?;
+        self.capture("downloads")?;
+        // A on the game that waits, the first entry, offers its questions, with the focus on Cancel.
+        self.controller.press(Press::A)?;
+        self.capture("question-offered")?;
+        self.press_all(&[Press::Right, Press::A])?;
+        println!("waiting for: {}", INSTALLER_SHOWN.message);
+        self.journal
+            .wait(&[INSTALLER_SHOWN, INPUT_TO_GAME], WINDOWS_START_TIMEOUT)?;
+        self.capture("question")?;
+        // Over the entry that stops the installer, Downloads, Sleep and Power.
+        self.open_keyboard(4)?;
+        self.capture("question-keyboard")?;
+        // From G, on the row of A and S: G, A, S.
+        self.controller.press(Press::A)?;
+        self.press_all(&[Press::Left; 4])?;
+        self.press_all(&[Press::A, Press::Right, Press::A, Press::B])?;
+        self.wait(&[INPUT_TO_GAME])?;
+        self.capture("question-answered")?;
+        self.controller.push_right(PUSH_TO_BUTTON)?;
+        self.controller.press(Press::A)?;
+        println!("waiting for: {}", GAME_INSTALLED.message);
+        self.journal
+            .wait(&[GAME_INSTALLED, INPUT_TO_SHELL], IMPORT_TIMEOUT)?;
+        self.capture("home-answered")
+    }
+
+    /// From home, opens the dialog that removes the game in focus, on the button that does.
+    fn ask_to_remove(&mut self) -> Result<()> {
+        // Remove is the last action of the game's page, and the dialog has the focus on Cancel.
+        self.controller.press(Press::Menu)?;
+        self.press_all(&[Press::Right; LIST_END])?;
+        self.press_all(&[Press::A, Press::Right])
     }
 
     /// As `import_games`, with two games on the drive, the second of which the console cannot run:
@@ -603,15 +773,21 @@ impl Driver {
         self.controller.set(Press::Y, false)
     }
 
-    /// From home, takes a picture of the details of the focused game under `name`.
-    pub fn capture_details(&mut self, name: &str) -> Result<()> {
-        // Under Play, in the options of the game.
-        self.press_all(&[Press::Menu, Press::Down, Press::A])?;
+    /// From home, takes a picture of the page of the focused game under `name`.
+    pub fn capture_game_page(&mut self, name: &str) -> Result<()> {
+        self.controller.press(Press::Menu)?;
         self.capture(name)?;
-        self.press_all(&[Press::B, Press::B])
+        self.controller.press(Press::B)
     }
 
     fn import(&mut self, choose: &[Press], finished: &[Event]) -> Result<()> {
+        self.copy_games(choose, finished)?;
+        // OK.
+        self.controller.press(Press::A)
+    }
+
+    /// From the choice of the games of Import to the one that tells what became of them.
+    fn copy_games(&mut self, choose: &[Press], finished: &[Event]) -> Result<()> {
         self.capture("import")?;
         // Every new game that the console runs is chosen, and the button that imports them has the
         // focus.
@@ -621,9 +797,7 @@ impl Driver {
         println!("waiting for: {}", messages.join(", "));
         self.journal
             .wait(finished, self.machine.wait_time(IMPORT_TIMEOUT))?;
-        self.capture("import-done")?;
-        // OK.
-        self.controller.press(Press::A)
+        self.capture("import-done")
     }
 
     /// From Import, which the first boot opens, has the harness plug a second drive in, has the
@@ -633,8 +807,8 @@ impl Driver {
         self.wait(&[DISKS_LISTED])?;
         self.controller.press(Press::Home)?;
         self.open_settings()?;
-        // Storage is over Region and System; the disks are its last rows, the new one the last.
-        self.press_all(&[Press::Up, Press::Up, Press::Right])?;
+        // Storage is before Region and System; the disks are its last rows, the new one the last.
+        self.press_all(&[Press::L1, Press::L1])?;
         self.press_all(&[Press::Down; LIST_END])?;
         // The dialog has the focus on Cancel.
         self.press_all(&[Press::A, Press::Right])?;
@@ -690,6 +864,20 @@ impl Driver {
         self.wait(&[GAMES_DRIVE_CONNECTED])
     }
 
+    /// Moves the first game of home's row from its drive to the console, and has the harness
+    /// unplug the drive.
+    pub fn move_first_game_to_the_console(&mut self) -> Result<()> {
+        // Move is before Remove, the last on the line of the page.
+        self.controller.press(Press::Menu)?;
+        self.press_all(&[Press::Right; LIST_END])?;
+        self.controller.press(Press::Left)?;
+        self.capture("game-to-move")?;
+        self.controller.press(Press::A)?;
+        self.wait(&[GAME_MOVED])?;
+        println!("unplug the drive for games");
+        self.wait(&[GAMES_DRIVE_GONE])
+    }
+
     /// From the home of a console without games, installs the program of the one recipe of the
     /// USB drive, with a picture of each screen on the way, and goes back to home, where it has
     /// the focus.
@@ -699,14 +887,249 @@ impl Driver {
         self.press_all(&[Press::Down, Press::A, Press::A])?;
         self.capture("recipes")?;
         self.controller.press(Press::A)?;
-        self.capture("recipe")?;
-        // Install has the focus, with the one file of the drive that can be the player's.
+        self.install_from_its_page(2)
+    }
+
+    /// As `install_program`, for the one app that BathynomOS offers, once its newer list came from
+    /// the server.
+    pub fn install_bathynomos_app(&mut self) -> Result<()> {
+        self.engine = Engine::Native;
+        // BathynomOS's own apps are under the USB drive and the games of the other consoles.
+        self.press_all(&[Press::Down, Press::A, Press::Down, Press::Down, Press::A])?;
+        self.wait(&[NEWER_LIST])?;
+        self.capture("bathynomos-apps")?;
         self.controller.press(Press::A)?;
-        println!("waiting for: {}", PROGRAM_INSTALLED.message);
-        self.journal
-            .wait(&[PROGRAM_INSTALLED], self.machine.wait_time(IMPORT_TIMEOUT))?;
-        self.press_all(&[Press::B, Press::B, Press::Up])?;
+        self.install_from_its_page(2)
+    }
+
+    /// As `install_program`, for the one app of the catalogue whose address is the only thing on
+    /// the USB drive, once the player added that. Its address is typed first, and what is found
+    /// there is not added. The download of the app, of which the server holds some back, is
+    /// paused and resumed, and left going.
+    pub fn install_from_a_catalogue(&mut self) -> Result<()> {
+        self.engine = Engine::Native;
+        self.press_all(&[Press::Down, Press::A, Press::A])?;
+        self.capture("catalogue-on-a-drive")?;
+        // The list of the catalogues has it too, with the focus, over the row that adds another.
+        self.press_all(&[Press::A, Press::Down, Press::A])?;
+        self.type_keys(&CATALOGUE_ADDRESS)?;
+        self.capture("catalogue-address")?;
+        self.controller.press(Press::Menu)?;
+        self.wait(&[CATALOGUE_OFFERED])?;
+        // The shell leaves A alone for a moment once a dialog changes by itself.
+        thread::sleep(REST_TIME);
+        self.press_all(&[Press::B, Press::Up, Press::A])?;
+        self.wait(&[CATALOGUE_OFFERED])?;
+        self.capture("add-catalogue")?;
+        // Cancel has the focus.
+        self.press_all(&[Press::Right, Press::A, Press::A])?;
+        self.capture("catalogue")?;
+        self.controller.press(Press::A)?;
+        self.wait(&[RECIPE_GIVEN])?;
+        self.capture("recipe")?;
+        self.controller.press(Press::A)?;
+        let part = self.wait_for_a_part(0)?;
+        // The page of the catalogue, the list, the drive and Add.
+        self.press_all(&[Press::B; 4])?;
+        // Add, then the downloads, which have the focus while one goes on.
+        self.press_all(&[Press::A, Press::A])?;
+        ensure!(is_downloading()?, "no program downloads");
+        // Pause, on the one download.
+        self.controller.press(Press::A)?;
+        self.wait_for_the_download_to_stop()?;
+        self.capture("download-paused")?;
+        // Resume.
+        self.controller.press(Press::A)?;
+        self.wait_for_a_part(part)?;
+        Ok(())
+    }
+
+    /// As `start`, on a console that restarted during a download, up to the app it was of being
+    /// installed without a press, which may come before home does anything else.
+    pub fn start_with_installation(machine: Machine) -> Result<Self> {
+        let mut driver = Self::start_after(&[HOME_SHOWN, PROGRAM_INSTALLED], machine)?;
+        driver.engine = Engine::Native;
+        driver.capture("home-installed")?;
+        Ok(driver)
+    }
+
+    /// Waits until no program downloads, well before one would give up a silent server.
+    fn wait_for_the_download_to_stop(&self) -> Result<()> {
+        let deadline = Instant::now() + DOWNLOAD_STOP_TIME;
+        while is_downloading()? {
+            if Instant::now() >= deadline {
+                bail!("the download goes on {DOWNLOAD_STOP_TIME:?} after it was paused");
+            }
+            thread::sleep(POLL_INTERVAL);
+        }
+        Ok(())
+    }
+
+    /// Waits until the one download holds more than `bytes` and grows no more, as where the
+    /// server holds the rest back, and returns what it holds.
+    fn wait_for_a_part(&self, bytes: u64) -> Result<u64> {
+        let deadline = Instant::now() + self.machine.wait_time(STEP_TIMEOUT);
+        let mut held = 0;
+        loop {
+            thread::sleep(REST_TIME);
+            let now = downloaded()?;
+            if now > bytes && now == held {
+                println!("{now} bytes are downloaded");
+                return Ok(now);
+            }
+            if Instant::now() >= deadline {
+                bail!("the download stayed at {now} bytes");
+            }
+            held = now;
+        }
+    }
+
+    /// From the page of a recipe, installs its program and goes back to home, `depth` pages
+    /// below.
+    fn install_from_its_page(&mut self, depth: usize) -> Result<()> {
+        self.capture("recipe")?;
+        // Install has the focus, with the one file of a drive that can be the player's.
+        self.install_recipe(&[Press::A], depth)?;
         self.capture("home-installed")
+    }
+
+    /// From a recipe, whose Install has the focus, installs its program with the presses `confirm`
+    /// and goes back to home, `depth` pages below.
+    fn install_recipe(&mut self, confirm: &[Press], depth: usize) -> Result<()> {
+        self.press_all(confirm)?;
+        self.wait_up_to(IMPORT_TIMEOUT, &[PROGRAM_INSTALLED], &[])?;
+        self.press_all(&vec![Press::B; depth])?;
+        self.controller.press(Press::Up)
+    }
+
+    /// From home, installs the app of the one recipe of the USB drive, which holds games too, and
+    /// goes back to home, where it has the focus.
+    pub fn install_app(&mut self) -> Result<()> {
+        self.install_app_with(&[Press::A])
+    }
+
+    /// Does as [`Self::install_app`] with an app that has been removed. Its data was kept, which a
+    /// dialog says, with the focus on Cancel.
+    pub fn install_app_again(&mut self) -> Result<()> {
+        self.install_app_with(&[Press::A, Press::Right, Press::A])
+    }
+
+    fn install_app_with(&mut self, confirm: &[Press]) -> Result<()> {
+        // Add is under the recent row, where the drive has the focus. The recipe is under the
+        // games.
+        self.press_all(&[Press::Down, Press::A, Press::A])?;
+        thread::sleep(REST_TIME);
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.controller.press(Press::A)?;
+        thread::sleep(REST_TIME);
+        self.install_recipe(confirm, 2)?;
+        // The app came first, and the focus stayed on the tile where it was.
+        self.press_all(&[Press::Left; LIST_END])
+    }
+
+    /// From home, removes the program in focus, whose recipe the USB drive holds.
+    pub fn remove_program(&mut self) -> Result<()> {
+        self.ask_to_remove()?;
+        self.controller.press(Press::A)?;
+        self.wait(&[GAME_REMOVED, DRIVE_READ])
+    }
+
+    /// As `launch_first_game`, for an app.
+    pub fn launch_first_app(&mut self) -> Result<()> {
+        self.engine = Engine::Native;
+        self.launch_first_game()
+    }
+
+    /// As `launch_game_after`, on a console that also has apps.
+    pub fn launch_emulated_game_after(&mut self, tiles: usize) -> Result<()> {
+        self.engine = Engine::GameHost;
+        self.launch_game_after(tiles)
+    }
+
+    /// From the game, puts the console to sleep from quick access, and waits until it woke up and
+    /// the game goes on.
+    pub fn sleep_during_play(&mut self) -> Result<()> {
+        self.controller.hold(Press::Home)?;
+        self.wait(&[INPUT_TO_SHELL])?;
+        self.choose_sleep()?;
+        self.wait_for_the_game()
+    }
+
+    /// As `sleep_during_play`, from home and back to it.
+    pub fn sleep_on_home(&mut self) -> Result<()> {
+        self.controller.hold(Press::Home)?;
+        thread::sleep(REST_TIME);
+        self.choose_sleep()?;
+        thread::sleep(REST_TIME);
+        Ok(())
+    }
+
+    fn choose_sleep(&mut self) -> Result<()> {
+        // Over Power, the last entry.
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&[Press::Up, Press::A])?;
+        self.wait(&[GOING_TO_SLEEP])?;
+        // How long the machine sleeps is no answer of the console.
+        let answer_time = self.answer_time;
+        self.wait(&[AWAKE])?;
+        self.answer_time = answer_time;
+        Ok(())
+    }
+
+    /// Leaves the console alone on home until its screens are off, and lights them again.
+    pub fn leave_alone(&mut self) -> Result<()> {
+        println!("left alone for {}s", IDLE_TIME.as_secs());
+        thread::sleep(IDLE_TIME);
+        check_screens(false)?;
+        // The console swallows the press that lights its screens.
+        self.controller.press(Press::B)?;
+        thread::sleep(REST_TIME);
+        check_screens(true)
+    }
+
+    /// From the home of a console without games, turns on developer mode in Settings, and adds the
+    /// one engine of the USB drive, up to the list that it was on.
+    pub fn add_engine(&mut self) -> Result<()> {
+        self.engine = Engine::Players;
+        self.open_settings()?;
+        // Over Factory reset, the last row.
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&[Press::Up, Press::A])?;
+        self.capture("developer-mode")?;
+        // Turn on, right of Cancel, then Engines, the row under developer mode, and its first
+        // row, which adds one.
+        self.press_all(&[Press::Right, Press::A, Press::Down, Press::A, Press::A])?;
+        self.capture("engine-found")?;
+        self.press_all(&[Press::A, Press::Right, Press::A])?;
+        self.wait(&[ENGINE_ADDED, GAME_OF_ENGINE_FOUND])?;
+        self.capture("engine-added")
+    }
+
+    /// From there, imports for the engine the last file of the USB drive, and goes back to home.
+    pub fn import_engine_file(&mut self) -> Result<()> {
+        // The engine is under the row that adds one, and importing files is the first row of its
+        // page.
+        self.press_all(&[Press::B, Press::Down, Press::A, Press::A])?;
+        self.capture("engine-files")?;
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.controller.press(Press::A)?;
+        self.press_all(&[Press::Up; LIST_END])?;
+        self.controller.press(Press::A)?;
+        self.wait(&[ENGINE_FILE_IMPORTED])?;
+        self.capture("engine-file-imported")?;
+        // The page of the engine, the engines, the rows of Settings, then home.
+        self.press_all(&[Press::B; 4])
+    }
+
+    /// From home, with the focus on Settings, imports the one game of the USB drive, and goes back
+    /// to home, where it has the focus.
+    pub fn import_game_of_engine(&mut self) -> Result<()> {
+        // Add is left of Settings, and the drive is its one row.
+        self.press_all(&[Press::Left, Press::A, Press::A])?;
+        self.copy_games(&[], &[ONE_IMPORTED])?;
+        // OK, then from Add to home, which now shows the game.
+        self.press_all(&[Press::A, Press::B])?;
+        self.capture("home-imported")
     }
 
     /// Replays `recording` over and over for `length`, then to its end.
@@ -719,7 +1142,7 @@ impl Driver {
         Ok(())
     }
 
-    /// Checks that the shell and InputPlumber leave the processor to the game in front.
+    /// Checks that the console leaves the processor and the memory to the game in front.
     pub fn check_rest(&self) -> Result<()> {
         thread::sleep(REST_TIME);
         rest::check(&[
@@ -731,16 +1154,15 @@ impl Driver {
                 name: INPUT_PLUMBER,
                 manager: &[],
             },
-        ])
+        ])?;
+        rest::check_memory()
     }
 
     /// From the game to home with a press of HOME, and back with A on its tile.
     pub fn round_trip(&mut self) -> Result<()> {
-        self.controller.press(Press::Home)?;
-        self.wait(&[self.engine.paused(), HOME_SHOWN, INPUT_TO_SHELL])
+        self.pause_game()
             .context("a press of HOME did not show home; a slow machine can make it a hold")?;
-        self.controller.press(Press::A)?;
-        self.wait_for_the_game()?;
+        self.resume_game()?;
         println!("HOME left the game and A came back to it");
         Ok(())
     }
@@ -750,14 +1172,14 @@ impl Driver {
     pub fn round_trip_with_pictures(&mut self) -> Result<()> {
         self.capture("game")?;
         self.controller.hold(Press::Home)?;
-        self.wait_without(&[INPUT_TO_SHELL], &[self.engine.paused()])
+        self.wait_without(&[INPUT_TO_SHELL], self.engine.paused().as_slice())
             .context("the menu did not open over the running game")?;
         self.capture("quick-access")?;
         self.journal
-            .refuse(&[self.engine.paused()])
+            .refuse(self.engine.paused().as_slice())
             .context("the game stopped under the menu")?;
         self.controller.press(Press::Home)?;
-        self.wait(&[self.engine.paused(), HOME_SHOWN])?;
+        self.wait_with(&[HOME_SHOWN], self.engine.paused())?;
         self.capture("home")?;
         // The suspended game has the focus when home shows.
         self.controller.press(Press::A)?;
@@ -777,17 +1199,36 @@ impl Driver {
         Ok(())
     }
 
+    /// From the game to home, where it stays paused.
+    pub fn pause_game(&mut self) -> Result<()> {
+        self.controller.press(Press::Home)?;
+        self.wait_for_home()
+    }
+
+    /// From home, back to the paused game.
+    pub fn resume_game(&mut self) -> Result<()> {
+        self.controller.press(Press::A)?;
+        self.wait_for_the_game()
+    }
+
     /// From the program, types the letter that has the focus, G, and Enter with the on-screen
     /// keyboard of quick access, and closes the keyboard.
     pub fn type_into_the_program(&mut self) -> Result<()> {
-        self.controller.hold(Press::Home)?;
-        self.wait(&[INPUT_TO_SHELL])?;
-        // Over Close game, Sleep and Power, the last three entries.
-        self.press_all(&[Press::Down; LIST_END])?;
-        self.press_all(&[Press::Up, Press::Up, Press::Up, Press::A])?;
+        // Over the entry that ends the program, Sleep and Power.
+        self.open_keyboard(3)?;
         self.capture("program-keyboard")?;
         self.press_all(&[Press::A, Press::Menu, Press::B])?;
         self.wait(&[INPUT_TO_GAME])
+    }
+
+    /// From the program in front, opens the on-screen keyboard over it, from its entry in quick
+    /// access, which has `under` others below.
+    fn open_keyboard(&mut self, under: usize) -> Result<()> {
+        self.controller.hold(Press::Home)?;
+        self.wait(&[INPUT_TO_SHELL])?;
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&vec![Press::Up; under])?;
+        self.controller.press(Press::A)
     }
 
     /// From a game on the television, chooses Both in the menu's Screen row, which is under
@@ -797,6 +1238,17 @@ impl Driver {
         self.wait(&[INPUT_TO_SHELL])?;
         // From External, past This screen.
         self.press_all(&[Press::Down, Press::Right, Press::Right])?;
+        self.controller.hold(Press::Home)?;
+        self.wait(&[INPUT_TO_GAME])
+    }
+
+    /// From a game of two screens, makes them trade places, with quick access.
+    pub fn swap_screens(&mut self) -> Result<()> {
+        self.controller.hold(Press::Home)?;
+        self.wait(&[INPUT_TO_SHELL])?;
+        // Over Close game, Sleep and Power, the last three entries.
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&[Press::Up, Press::Up, Press::Up, Press::A])?;
         self.controller.hold(Press::Home)?;
         self.wait(&[INPUT_TO_GAME])
     }
@@ -811,6 +1263,99 @@ impl Driver {
         self.capture("disc-menu")?;
         self.controller.press(Press::A)?;
         self.wait(&[INPUT_TO_GAME, DISC_CHANGED])
+    }
+
+    /// Tells the drives of the other consoles that this one is at `step`.
+    pub fn reach(&self, step: &str) -> Result<()> {
+        println!("reached: {step}");
+        let path = Path::new(STEPS).join(step);
+        fs::write(&path, "").with_context(|| format!("writing {}", path.display()))
+    }
+
+    /// Waits until the drive of another console is at `step`.
+    pub fn wait_for_step(&self, step: &str) -> Result<()> {
+        println!("waiting for the step: {step}");
+        let path = Path::new(STEPS).join(step);
+        let limit = self.machine.wait_time(OTHER_CONSOLE_TIMEOUT);
+        let deadline = Instant::now() + limit;
+        while !path.exists() {
+            if Instant::now() >= deadline {
+                bail!("no other console was at `{step}` within {limit:?}");
+            }
+            thread::sleep(POLL_INTERVAL);
+        }
+        // What it did there shows on its screen, and here.
+        thread::sleep(REST_TIME);
+        Ok(())
+    }
+
+    /// From home: the page of the devices of the home.
+    pub fn open_my_devices(&mut self) -> Result<()> {
+        self.open_settings()?;
+        // Before Storage, Region and System, and the last row of its section without Wi-Fi.
+        self.press_all(&[Press::L1; 3])?;
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.controller.press(Press::A)
+    }
+
+    /// From the page of the devices, back to the first game of home.
+    pub fn leave_my_devices(&mut self) -> Result<()> {
+        self.press_all(&[Press::B, Press::B, Press::Up])
+    }
+
+    /// From the page of the devices, whose first rows are the `known` ones, has this console
+    /// look for another one and be found.
+    pub fn look_for_a_device(&mut self, known: usize) -> Result<()> {
+        self.press_all(&[Press::Up; LIST_END])?;
+        self.press_all(&vec![Press::Down; known])?;
+        self.controller.press(Press::A)
+    }
+
+    /// Chooses the one console found.
+    pub fn meet_the_device_found(&mut self) -> Result<()> {
+        self.wait(&[DEVICE_FOUND])?;
+        thread::sleep(REST_TIME);
+        self.controller.press(Press::A)
+    }
+
+    /// Says that the digits of both consoles are the same, once both show them, and that the
+    /// other one is of this home.
+    pub fn add_the_device_met(&mut self, picture: Option<&str>) -> Result<()> {
+        self.wait(&[DIGITS_TO_COMPARE])?;
+        match picture {
+            Some(picture) => self.capture(picture)?,
+            None => thread::sleep(REST_TIME),
+        }
+        // The focus is on the answer that they differ.
+        self.press_all(&[Press::Up, Press::A])?;
+        self.wait_for(OTHER_CONSOLE_TIMEOUT, DIGITS_ARE_THE_SAME)?;
+        thread::sleep(REST_TIME);
+        self.controller.press(Press::A)?;
+        self.wait(&[DEVICE_ADDED])?;
+        println!("device added");
+        Ok(())
+    }
+
+    /// Waits for the players of the home that this console has just joined.
+    pub fn wait_for_its_players(&mut self) -> Result<()> {
+        self.wait_for(OTHER_CONSOLE_TIMEOUT, PLAYERS_LEARNT)
+    }
+
+    /// Gives the first answer to who the player of this console is: a player of the home, or a
+    /// new one while there is none.
+    pub fn say_who_plays(&mut self, picture: &str) -> Result<()> {
+        self.capture(picture)?;
+        self.press_all(&[Press::Up; LIST_END])?;
+        self.controller.press(Press::A)
+    }
+
+    /// Waits for the save of the game from another console.
+    pub fn wait_for_a_save(&mut self) -> Result<()> {
+        self.wait_for(OTHER_CONSOLE_TIMEOUT, SAVE_ARRIVED)
+    }
+
+    fn wait_for(&mut self, time: Duration, event: Event) -> Result<()> {
+        self.wait_up_to(time, &[event], &[])
     }
 
     /// From home, calls the current profile "Ada", with the gamepad alone.
@@ -859,7 +1404,7 @@ impl Driver {
     /// which closes the game.
     pub fn change_player(&mut self, side: Press) -> Result<()> {
         self.controller.press(Press::Home)?;
-        self.wait(&[self.engine.paused(), HOME_SHOWN, INPUT_TO_SHELL])?;
+        self.wait_for_home()?;
         // On the dialog that asks to close the game, Cancel has the focus.
         self.press_all(&[Press::Up, Press::A, side, Press::A, Press::Right, Press::A])?;
         self.wait(&[GAME_ENDED])?;
@@ -879,12 +1424,26 @@ impl Driver {
         self.capture("home-without-controller")?;
         self.ask("touch the first tile", TOUCHED)?;
         self.wait(&[GAME_LAUNCHED])?;
-        self.capture("app")?;
+        self.capture("server-video")?;
+        self.ask("touch the middle", TOUCHED)?;
+        self.capture("drive-video")?;
         self.ask("touch the middle", TOUCHED)?;
         self.wait(&[GAME_ENDED])?;
         self.capture("home-after-app")?;
         self.controller.plug_in()?;
         self.wait(&[GAMEPAD_REGISTERED, INPUT_TO_SHELL])
+    }
+
+    /// Types `keys`, one column wide each, on the on-screen keyboard that just opened.
+    fn type_keys(&mut self, keys: &[Key]) -> Result<()> {
+        let mut focus = G;
+        for &key in keys {
+            let rows = steps(focus.0, key.0, Press::Up, Press::Down);
+            let columns = steps(focus.1, key.1, Press::Left, Press::Right);
+            self.press_all(&[rows, columns, vec![Press::A]].concat())?;
+            focus = key;
+        }
+        Ok(())
     }
 
     /// Has the harness press `key` of the on-screen keyboard with a finger.
@@ -925,14 +1484,29 @@ impl Driver {
 
     /// Waits until the suspended game is back in front and running.
     fn wait_for_the_game(&mut self) -> Result<()> {
-        self.wait(&[GAME_RESUMED, self.engine.resumed(), INPUT_TO_GAME])
+        self.wait_with(&[GAME_RESUMED, INPUT_TO_GAME], self.engine.resumed())
+    }
+
+    /// Waits until the game is suspended and home in its place.
+    fn wait_for_home(&mut self) -> Result<()> {
+        self.wait_with(&[HOME_SHOWN, INPUT_TO_SHELL], self.engine.paused())?;
+        match self.engine {
+            Engine::Players => check_frozen(),
+            _ => Ok(()),
+        }
+    }
+
+    /// Waits for `events`, and for what the engine logs of the same step, if it does.
+    fn wait_with(&mut self, events: &[Event], of_engine: Option<Event>) -> Result<()> {
+        let events: Vec<_> = events.iter().copied().chain(of_engine).collect();
+        self.wait(&events)
     }
 
     /// Starts writing the update on the USB drive to the slot that is not running.
     pub fn write_update(&mut self) -> Result<()> {
         systemctl(
             &PLAYER,
-            &["start", "--no-block", "hearth-vm-write-update.service"],
+            &["start", "--no-block", "bathynomos-vm-write-update.service"],
         )?;
         self.wait(&[UPDATE_BEING_WRITTEN])
     }
@@ -956,7 +1530,7 @@ impl Driver {
 
     /// From home: System update in Settings, the first row of its section.
     fn open_update(&mut self) -> Result<()> {
-        self.open_system_settings()?;
+        self.open_settings()?;
         self.controller.press(Press::A)
     }
 
@@ -983,19 +1557,13 @@ impl Driver {
     fn open_settings(&mut self) -> Result<()> {
         // Settings is under the recent row, right of Add.
         self.press_all(&[Press::Down, Press::Right, Press::A])?;
-        self.press_all(&[Press::Down; LIST_END])
-    }
-
-    /// From home: Settings, its last section, the first row of it.
-    fn open_system_settings(&mut self) -> Result<()> {
-        self.open_settings()?;
-        self.controller.press(Press::Right)
+        self.press_all(&[Press::R1; LIST_END])
     }
 
     /// From home: the last row of Settings, Factory reset, the button that erases, then the
     /// same one in the dialog, which takes the focus.
     pub fn open_reset_dialog(&mut self) -> Result<()> {
-        self.open_system_settings()?;
+        self.open_settings()?;
         self.press_all(&[Press::Down; LIST_END])?;
         self.press_all(&[Press::A, Press::Down, Press::A, Press::Right])
     }
@@ -1061,10 +1629,23 @@ impl Driver {
 
     /// Waits as [`Self::wait`] does, and fails if any of `refused` is logged first.
     fn wait_without(&mut self, events: &[Event], refused: &[Event]) -> Result<()> {
+        self.wait_up_to(STEP_TIMEOUT, events, refused)
+    }
+
+    /// Waits as [`Self::wait_without`] does, for `time` on a machine of ordinary speed.
+    fn wait_up_to(&mut self, time: Duration, events: &[Event], refused: &[Event]) -> Result<()> {
         let messages: Vec<&str> = events.iter().map(|event| event.message).collect();
         println!("waiting for: {}", messages.join(", "));
         self.journal
-            .wait_without(events, refused, self.machine.wait_time(STEP_TIMEOUT))
+            .wait_without(events, refused, self.machine.wait_time(time))?;
+        self.answer_time += self.controller.pressed().max(self.answered).elapsed();
+        self.answered = Instant::now();
+        Ok(())
+    }
+
+    /// How long the console took, since this was last asked, to do what presses asked for.
+    pub fn take_answer_time(&mut self) -> Duration {
+        mem::take(&mut self.answer_time)
     }
 
     /// Kills the shell as a crash would, and waits for its replacement.
@@ -1087,10 +1668,91 @@ impl Driver {
     /// again, which resumes it.
     pub fn unplug_during_play(&mut self) -> Result<()> {
         self.controller.unplug()?;
-        self.wait(&[GAMEPAD_GONE, self.engine.paused()])?;
+        self.wait_with(&[GAMEPAD_GONE], self.engine.paused())?;
         self.controller.plug_in()?;
-        self.wait(&[GAMEPAD_REGISTERED, INPUT_TO_GAME, self.engine.resumed()])
+        self.wait_with(&[GAMEPAD_REGISTERED, INPUT_TO_GAME], self.engine.resumed())
     }
+
+    /// During play, drains the battery to the level at which the console pauses the game and
+    /// warns, and lets its count end, which puts the console to sleep. The gamepad goes first, as
+    /// Linux refuses to sleep with one on its virtual host controller.
+    pub fn drain_battery(&mut self) -> Result<()> {
+        fs::write(BATTERY_CHARGE, "3").with_context(|| format!("writing {BATTERY_CHARGE}"))?;
+        self.wait_with(&[], self.engine.paused())?;
+        self.controller.unplug()?;
+        self.wait(&[GAMEPAD_GONE])?;
+        println!("waiting for: {}", BATTERY_ALARM_SET.message);
+        self.journal.wait(
+            &[BATTERY_ALARM_SET],
+            self.machine.wait_time(LOW_BATTERY_TIMEOUT),
+        )
+    }
+}
+
+/// Fails if a display of the console is not lit as `lit` says.
+fn check_screens(lit: bool) -> Result<()> {
+    let expected = if lit { "On" } else { "Off" };
+    for connector in fs::read_dir(CONNECTORS)? {
+        let connector = connector?.path();
+        // The graphics card itself has no such file.
+        let Ok(power) = fs::read_to_string(connector.join("dpms")) else {
+            continue;
+        };
+        let power = power.trim();
+        if power != expected {
+            bail!("{} is {power}, not {expected}", connector.display());
+        }
+    }
+    Ok(())
+}
+
+/// Fails if the test engine still runs: it adds to `played`, in its save, ten times a second.
+fn check_frozen() -> Result<()> {
+    thread::sleep(REST_TIME);
+    let before = time_played()?;
+    thread::sleep(REST_TIME);
+    ensure!(
+        time_played()? == before,
+        "the engine still runs behind home"
+    );
+    Ok(())
+}
+
+/// The length of the one file `played` of the saves.
+fn time_played() -> Result<u64> {
+    for profile in fs::read_dir(SAVES).with_context(|| format!("reading {SAVES}"))? {
+        for save in fs::read_dir(profile?.path())? {
+            let played = save?.path().join("played");
+            if played.exists() {
+                return Ok(fs::metadata(played)?.len());
+            }
+        }
+    }
+    bail!("the engine saved nothing")
+}
+
+/// Whether the program that downloads for the console runs.
+fn is_downloading() -> Result<bool> {
+    let processes = fs::read_dir("/proc").context("reading /proc")?;
+    // A process that ended meanwhile has no name any more.
+    Ok(processes
+        .flatten()
+        .any(|process| fs::read(process.path().join("comm")).is_ok_and(|name| name == b"curl\n")))
+}
+
+/// Bytes that the console holds of the first download of the one transfer that has one.
+fn downloaded() -> Result<u64> {
+    let transfers = match fs::read_dir(TRANSFERS) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(0),
+        transfers => transfers.with_context(|| format!("reading {TRANSFERS}"))?,
+    };
+    for transfer in transfers {
+        match fs::metadata(transfer?.path().join("0/download")) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            download => return Ok(download.context("reading a download")?.len()),
+        }
+    }
+    Ok(0)
 }
 
 /// Has the service manager that `manager`, options of systemctl, selects do `command`.

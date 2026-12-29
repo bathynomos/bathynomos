@@ -125,18 +125,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "async-broadcast"
-version = "0.7.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "435a87a52755b8f27fcf321ac4f04b2802e337c8c4872923137471ec39c37532"
-dependencies = [
- "event-listener",
- "event-listener-strategy",
- "futures-core",
- "pin-project-lite",
-]
-
-[[package]]
 name = "async-channel"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -189,53 +177,6 @@ dependencies = [
  "event-listener",
  "event-listener-strategy",
  "pin-project-lite",
-]
-
-[[package]]
-name = "async-process"
-version = "2.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9d70bec07044e0c42fcd4189783da1f378c3664e63145570fe43599b76a7dfba"
-dependencies = [
- "async-channel",
- "async-io",
- "async-lock",
- "async-signal",
- "async-task",
- "blocking",
- "cfg-if",
- "event-listener",
- "futures-lite",
- "rustix 1.1.6",
-]
-
-[[package]]
-name = "async-recursion"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4f8abc12baad266b1c8cec146854c195b5864b4221d4b2ca7296a7ae82d9e451"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "async-signal"
-version = "0.2.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "779776577c3b472c39320a898d999b19e3d31f416bfb5818df71c2f50dc5b17b"
-dependencies = [
- "async-io",
- "async-lock",
- "atomic-waker",
- "cfg-if",
- "futures-core",
- "futures-io",
- "rustix 1.1.6",
- "signal-hook-registry",
- "slab",
- "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -335,6 +276,904 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "72b3254f16251a8381aa12e40e3c4d2f0199f8c6508fbecb9d91f575e0fbb8c6"
 
 [[package]]
+name = "bathynomos-app-network"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-engine",
+ "rustix 1.1.6",
+ "tracing",
+]
+
+[[package]]
+name = "bathynomos-components"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "bathynomos-compositor"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "async-executor",
+ "async-io",
+ "bathynomos-test-inputplumber",
+ "calloop",
+ "clap",
+ "evdev",
+ "futures-lite",
+ "libdisplay-info",
+ "png",
+ "rustix 1.1.6",
+ "sd-notify",
+ "serde",
+ "smithay",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-journald",
+ "tracing-subscriber",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-misc",
+ "wayland-scanner",
+ "wayland-server",
+ "yaml_serde",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-container"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "crc32fast",
+ "libc",
+ "rustix 1.1.6",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+]
+
+[[package]]
+name = "bathynomos-controller"
+version = "0.0.0"
+dependencies = [
+ "evdev",
+ "gilrs",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "bathynomos-decoder"
+version = "0.0.0"
+dependencies = [
+ "libloading 0.9.1",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "bathynomos-design"
+version = "0.0.0"
+dependencies = [
+ "bathynomos-qt-build",
+ "cxx",
+ "cxx-qt",
+ "cxx-qt-build",
+ "cxx-qt-lib",
+ "serde",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "bathynomos-emu"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-container",
+ "bathynomos-engine",
+ "bathynomos-games",
+ "bathynomos-test-dreamcast",
+ "bathynomos-test-gamecube-wii",
+ "bathynomos-test-n3ds",
+ "bathynomos-test-pipewire",
+ "bathynomos-test-ps1",
+ "bathynomos-test-psp",
+ "bathynomos-test-save",
+ "bathynomos-test-sega-8-bit",
+ "calloop",
+ "clap",
+ "crc32fast",
+ "evdev",
+ "futures-util",
+ "glow",
+ "inotify",
+ "khronos-egl",
+ "libc",
+ "libloading 0.9.1",
+ "pipewire",
+ "png",
+ "rtrb",
+ "rubato",
+ "rustix 1.1.6",
+ "serde",
+ "sha1",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+ "tracing",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-egl",
+ "wayland-protocols",
+ "wayland-scanner",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-engine"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "calloop",
+ "clap",
+ "crc32fast",
+ "futures-channel",
+ "futures-util",
+ "libc",
+ "rustix 1.1.6",
+ "sd-notify",
+ "serde",
+ "tempfile",
+ "toml",
+ "tracing",
+ "tracing-journald",
+ "tracing-subscriber",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-scanner",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-engine-init"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-engine",
+ "bathynomos-program",
+ "bathynomos-test-unit",
+ "calloop",
+ "clap",
+ "rustix 1.1.6",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "bathynomos-game-files"
+version = "0.0.0"
+dependencies = [
+ "bathynomos-id",
+ "bathynomos-toml",
+ "chd",
+ "flate2",
+ "rustix 1.1.6",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+ "tracing",
+ "windows-sys 0.61.2",
+ "zip",
+]
+
+[[package]]
+name = "bathynomos-games"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-io",
+ "async-lock",
+ "bathynomos-engine",
+ "bathynomos-id",
+ "bathynomos-machine-report",
+ "bathynomos-test-save",
+ "bathynomos-toml",
+ "blocking",
+ "clap",
+ "futures-util",
+ "openssl",
+ "rustix 1.1.6",
+ "sd-notify",
+ "serde",
+ "sha2 0.11.3",
+ "signal-hook",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+ "tracing",
+ "uuid",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-server",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-gamestream"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "bathynomos-decoder",
+ "clap",
+ "curl",
+ "if-addrs 0.15.0",
+ "libloading 0.9.1",
+ "roxmltree",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "simple-dns",
+ "socket2",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
+name = "bathynomos-home"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-game-files",
+ "bathynomos-id",
+ "bathynomos-peer",
+ "bathynomos-save",
+ "clap",
+ "rusqlite",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "signal-hook",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "bathynomos-id"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
+name = "bathynomos-library"
+version = "0.0.0"
+dependencies = [
+ "bathynomos-container",
+ "bathynomos-game-files",
+ "bathynomos-games",
+ "bathynomos-peer",
+ "bathynomos-recipe",
+ "bathynomos-save",
+ "bathynomos-test-n3ds",
+ "bathynomos-test-save",
+ "flate2",
+ "libc",
+ "png",
+ "rusqlite",
+ "rustix 1.1.6",
+ "seccompiler",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+ "tracing",
+ "uuid",
+ "zip",
+ "zune-core",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "bathynomos-linguist"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "roxmltree",
+ "tempfile",
+]
+
+[[package]]
+name = "bathynomos-machine"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "ash",
+ "bathynomos-machine-report",
+ "bathynomos-system",
+ "glow",
+ "khronos-egl",
+ "rustix 1.1.6",
+ "tempfile",
+ "tracing",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+]
+
+[[package]]
+name = "bathynomos-machine-report"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
+name = "bathynomos-native"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-engine",
+ "bathynomos-program",
+ "bathynomos-recipe",
+ "bathynomos-test-save",
+ "bathynomos-test-unit",
+ "calloop",
+ "clap",
+ "rustix 1.1.6",
+ "tempfile",
+ "tracing",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-pc"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-engine",
+ "bathynomos-program",
+ "bathynomos-test-save",
+ "bathynomos-test-unit",
+ "calloop",
+ "clap",
+ "inotify",
+ "rustix 1.1.6",
+ "serde",
+ "tempfile",
+ "toml",
+ "tracing",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-scanner",
+ "wayland-server",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-peer"
+version = "0.0.0"
+dependencies = [
+ "aws-lc-rs",
+ "bathynomos-id",
+ "bathynomos-save",
+ "if-addrs 0.16.0",
+ "mdns-sd",
+ "quinn",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
+name = "bathynomos-prepare"
+version = "0.0.0"
+dependencies = [
+ "adler2",
+ "anyhow",
+ "bathynomos-game-files",
+ "bathynomos-id",
+ "bathynomos-library",
+ "bathynomos-test-n3ds",
+ "clap",
+ "crc32fast",
+ "ctrlc",
+ "flate2",
+ "image",
+ "lzma-rust2",
+ "serde",
+ "sha1",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+ "tracing-subscriber",
+ "zip",
+]
+
+[[package]]
+name = "bathynomos-program"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-engine",
+ "calloop",
+ "libc",
+ "rustix 1.1.6",
+ "tracing",
+]
+
+[[package]]
+name = "bathynomos-qt-build"
+version = "0.0.0"
+dependencies = [
+ "bathynomos-linguist",
+ "cc",
+]
+
+[[package]]
+name = "bathynomos-recipe"
+version = "0.0.0"
+dependencies = [
+ "bathynomos-games",
+ "bathynomos-toml",
+ "serde",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
+name = "bathynomos-recipe-tool"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-library",
+ "bathynomos-recipe",
+ "clap",
+ "serde",
+ "sha2 0.11.3",
+ "tempfile",
+ "toml",
+ "zip",
+]
+
+[[package]]
+name = "bathynomos-recovery"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "async-io",
+ "bathynomos-design",
+ "bathynomos-games",
+ "bathynomos-qt-build",
+ "bathynomos-shell-client",
+ "bathynomos-system",
+ "clap",
+ "cxx",
+ "cxx-qt",
+ "cxx-qt-build",
+ "cxx-qt-lib",
+ "futures-util",
+ "tracing",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-remote"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-decoder",
+ "glow",
+ "khronos-egl",
+ "tempfile",
+]
+
+[[package]]
+name = "bathynomos-report"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-io",
+ "bathynomos-system",
+ "rustix 1.1.6",
+ "serde",
+ "signal-hook",
+ "tempfile",
+ "toml",
+ "tracing",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-save"
+version = "0.0.0"
+dependencies = [
+ "base64",
+ "bathynomos-id",
+ "getrandom 0.4.4",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "bathynomos-self-test"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "async-io",
+ "bathynomos-design",
+ "bathynomos-qt-build",
+ "bathynomos-shell-client",
+ "bathynomos-sounds",
+ "bathynomos-system",
+ "bathynomos-wireless",
+ "cxx",
+ "cxx-qt",
+ "cxx-qt-build",
+ "cxx-qt-lib",
+ "futures-util",
+ "serde",
+ "tempfile",
+ "toml",
+ "tracing",
+]
+
+[[package]]
+name = "bathynomos-shell"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "async-io",
+ "bathynomos-components",
+ "bathynomos-design",
+ "bathynomos-games",
+ "bathynomos-library",
+ "bathynomos-machine-report",
+ "bathynomos-peer",
+ "bathynomos-qt-build",
+ "bathynomos-recipe",
+ "bathynomos-save",
+ "bathynomos-sounds",
+ "bathynomos-sync",
+ "bathynomos-system",
+ "bathynomos-test-inputplumber",
+ "bathynomos-test-localed",
+ "bathynomos-test-n3ds",
+ "bathynomos-test-pipewire",
+ "bathynomos-test-sysupdate",
+ "bathynomos-test-timedated",
+ "bathynomos-test-udisks",
+ "bathynomos-wireless",
+ "blocking",
+ "clap",
+ "cxx",
+ "cxx-qt",
+ "cxx-qt-build",
+ "cxx-qt-lib",
+ "futures-util",
+ "inotify",
+ "libc",
+ "pipewire",
+ "pkg-config",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml",
+ "tracing",
+ "unicode-normalization",
+ "xkbcommon",
+ "zbus",
+ "zip",
+]
+
+[[package]]
+name = "bathynomos-shell-client"
+version = "0.0.0"
+dependencies = [
+ "bathynomos-design",
+ "bathynomos-qt-build",
+ "bathynomos-system",
+ "cxx",
+ "cxx-qt",
+ "cxx-qt-build",
+ "cxx-qt-lib",
+ "thiserror 2.0.21",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-sounds"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-design",
+ "bathynomos-test-pipewire",
+ "hound",
+ "pipewire",
+ "rtrb",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "bathynomos-sync"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "async-io",
+ "base64",
+ "bathynomos-id",
+ "bathynomos-peer",
+ "bathynomos-save",
+ "futures-lite",
+ "libc",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "bathynomos-system"
+version = "0.0.0"
+dependencies = [
+ "async-io",
+ "bathynomos-test-inputplumber",
+ "futures-util",
+ "sd-notify",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-journald",
+ "tracing-subscriber",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-test-bluez"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "async-io",
+ "serde",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-test-dreamcast"
+version = "0.0.0"
+
+[[package]]
+name = "bathynomos-test-endurance"
+version = "0.0.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "bathynomos-test-gamecube-wii"
+version = "0.0.0"
+dependencies = [
+ "aes",
+ "cbc",
+]
+
+[[package]]
+name = "bathynomos-test-gamepad"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-test-endurance",
+ "clap",
+ "evdev",
+ "rustix 1.1.6",
+ "serde_json",
+]
+
+[[package]]
+name = "bathynomos-test-inputplumber"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-io",
+ "async-lock",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-test-library"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-games",
+ "bathynomos-library",
+ "clap",
+]
+
+[[package]]
+name = "bathynomos-test-localed"
+version = "0.0.0"
+dependencies = [
+ "async-io",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-test-n3ds"
+version = "0.0.0"
+
+[[package]]
+name = "bathynomos-test-networkmanager"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-io",
+ "futures-util",
+ "serde",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-test-pipewire"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "rustix 1.1.6",
+]
+
+[[package]]
+name = "bathynomos-test-program"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "evdev",
+ "pipewire",
+ "rustix 1.1.6",
+ "signal-hook",
+ "wayland-client",
+ "wayland-protocols",
+]
+
+[[package]]
+name = "bathynomos-test-ps1"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+]
+
+[[package]]
+name = "bathynomos-test-psp"
+version = "0.0.0"
+
+[[package]]
+name = "bathynomos-test-radios"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "async-channel",
+ "async-io",
+ "bathynomos-wireless",
+ "futures-util",
+ "tracing-subscriber",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-test-save"
+version = "0.0.0"
+
+[[package]]
+name = "bathynomos-test-sega-8-bit"
+version = "0.0.0"
+
+[[package]]
+name = "bathynomos-test-sysupdate"
+version = "0.0.0"
+dependencies = [
+ "async-io",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-test-timedated"
+version = "0.0.0"
+dependencies = [
+ "async-io",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-test-udisks"
+version = "0.0.0"
+dependencies = [
+ "async-io",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-test-unit"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "zbus",
+]
+
+[[package]]
+name = "bathynomos-toml"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "toml",
+ "toml_parser",
+]
+
+[[package]]
+name = "bathynomos-wireless"
+version = "0.0.0"
+dependencies = [
+ "async-channel",
+ "async-io",
+ "bathynomos-test-bluez",
+ "bathynomos-test-inputplumber",
+ "bathynomos-test-networkmanager",
+ "futures-util",
+ "rustix 1.1.6",
+ "serde",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "tracing-subscriber",
+ "zbus",
+]
+
+[[package]]
 name = "bindgen"
 version = "0.72.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -408,6 +1247,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "block2"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cdeb9d870516001442e364c5220d3574d2da8dc765554b4a617230d33fa58ef5"
+dependencies = [
+ "objc2",
+]
+
+[[package]]
 name = "blocking"
 version = "1.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -451,6 +1299,12 @@ name = "byteorder"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
+
+[[package]]
+name = "byteorder-lite"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
 
 [[package]]
 name = "bytes"
@@ -672,6 +1526,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "color_quant"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
+
+[[package]]
 name = "colorchoice"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -787,6 +1647,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
 dependencies = [
  "hybrid-array",
+]
+
+[[package]]
+name = "ctrlc"
+version = "3.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9e3856ec917bc75acd6f710368fe26b352b5d274c20642d2c0a3ee620e27f818"
+dependencies = [
+ "dispatch2",
+ "nix 0.31.4",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -992,6 +1863,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "dispatch2"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1e0e367e4e7da84520dedcac1901e4da967309406d1e51017ae1abfb97adbd38"
+dependencies = [
+ "bitflags",
+ "block2",
+ "libc",
+ "objc2",
+]
+
+[[package]]
 name = "dlib"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1076,27 +1959,6 @@ name = "endi"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
-
-[[package]]
-name = "enumflags2"
-version = "0.7.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1027f7680c853e056ebcec683615fb6fbbc07dbaa13b4d5d9442b146ded4ecef"
-dependencies = [
- "enumflags2_derive",
- "serde",
-]
-
-[[package]]
-name = "enumflags2_derive"
-version = "0.7.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67c78a4d8fdf9953a5c9d458f9efe940fd97a0cab0941c075a813ac594733827"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
 
 [[package]]
 name = "equivalent"
@@ -1370,6 +2232,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gif"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
+dependencies = [
+ "color_quant",
+ "weezl",
+]
+
+[[package]]
 name = "gilrs"
 version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1462,718 +2334,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "hearth-app-network"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "hearth-engine",
- "rustix 1.1.6",
- "tracing",
-]
-
-[[package]]
-name = "hearth-compositor"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "async-channel",
- "async-executor",
- "async-io",
- "calloop",
- "clap",
- "evdev",
- "futures-lite",
- "hearth-test-inputplumber",
- "libdisplay-info",
- "png",
- "rustix 1.1.6",
- "sd-notify",
- "serde",
- "smithay",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
- "tracing-journald",
- "tracing-subscriber",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-misc",
- "wayland-scanner",
- "wayland-server",
- "yaml_serde",
- "zbus 5.19.0",
-]
-
-[[package]]
-name = "hearth-controller"
-version = "0.0.0"
-dependencies = [
- "evdev",
- "gilrs",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "hearth-decoder"
-version = "0.0.0"
-dependencies = [
- "libloading 0.9.1",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "hearth-design"
-version = "0.0.0"
-dependencies = [
- "cxx",
- "cxx-qt",
- "cxx-qt-build",
- "cxx-qt-lib",
- "hearth-qt-build",
- "serde",
-]
-
-[[package]]
-name = "hearth-emu"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "calloop",
- "clap",
- "crc32fast",
- "evdev",
- "futures-util",
- "glow",
- "hearth-engine",
- "hearth-games",
- "hearth-test-gamecube-wii",
- "hearth-test-pipewire",
- "hearth-test-ps1",
- "hearth-test-psp",
- "hearth-test-save",
- "hearth-test-sega-8-bit",
- "inotify",
- "khronos-egl",
- "libc",
- "libloading 0.9.1",
- "pipewire",
- "png",
- "rtrb",
- "rubato",
- "rustix 1.1.6",
- "serde",
- "sha1",
- "tempfile",
- "thiserror 2.0.21",
- "toml",
- "tracing",
- "wayland-backend",
- "wayland-client",
- "wayland-egl",
- "wayland-protocols",
- "wayland-scanner",
- "zbus 6.8.0",
-]
-
-[[package]]
-name = "hearth-engine"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "calloop",
- "clap",
- "crc32fast",
- "futures-channel",
- "futures-util",
- "libc",
- "rustix 1.1.6",
- "sd-notify",
- "serde",
- "tempfile",
- "toml",
- "tracing",
- "tracing-journald",
- "tracing-subscriber",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "wayland-scanner",
- "zbus 6.8.0",
-]
-
-[[package]]
-name = "hearth-games"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "async-io",
- "async-lock",
- "blocking",
- "clap",
- "futures-util",
- "hearth-engine",
- "hearth-id",
- "hearth-machine-report",
- "hearth-test-save",
- "openssl",
- "rustix 1.1.6",
- "sd-notify",
- "serde",
- "sha2 0.11.3",
- "signal-hook",
- "tempfile",
- "thiserror 2.0.21",
- "toml",
- "tracing",
- "uuid",
- "wayland-client",
- "wayland-protocols",
- "wayland-server",
- "zbus 6.8.0",
-]
-
-[[package]]
-name = "hearth-gamestream"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "base64",
- "clap",
- "curl",
- "hearth-decoder",
- "if-addrs 0.15.0",
- "libloading 0.9.1",
- "roxmltree",
- "rustix 1.1.6",
- "serde",
- "serde_json",
- "simple-dns",
- "socket2",
- "tempfile",
- "thiserror 2.0.21",
- "toml",
-]
-
-[[package]]
-name = "hearth-home"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "clap",
- "hearth-id",
- "hearth-library",
- "hearth-peer",
- "hearth-save",
- "rusqlite",
- "rustix 1.1.6",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "signal-hook",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "hearth-id"
-version = "0.0.0"
-dependencies = [
- "serde",
- "sha2 0.11.3",
- "tempfile",
- "thiserror 2.0.21",
- "uuid",
-]
-
-[[package]]
-name = "hearth-library"
-version = "0.0.0"
-dependencies = [
- "chd",
- "flate2",
- "hearth-games",
- "hearth-recipe",
- "libc",
- "rusqlite",
- "rustix 1.1.6",
- "seccompiler",
- "serde",
- "serde_json",
- "sha1",
- "sha2 0.11.3",
- "tempfile",
- "thiserror 2.0.21",
- "toml",
- "tracing",
- "uuid",
- "zip",
-]
-
-[[package]]
-name = "hearth-linguist"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "roxmltree",
- "tempfile",
-]
-
-[[package]]
-name = "hearth-machine"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "ash",
- "glow",
- "hearth-machine-report",
- "hearth-system",
- "khronos-egl",
- "rustix 1.1.6",
- "tempfile",
- "tracing",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
-]
-
-[[package]]
-name = "hearth-machine-report"
-version = "0.0.0"
-dependencies = [
- "serde",
- "tempfile",
- "thiserror 2.0.21",
- "toml",
-]
-
-[[package]]
-name = "hearth-native"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "calloop",
- "clap",
- "hearth-engine",
- "hearth-program",
- "hearth-recipe",
- "hearth-test-unit",
- "rustix 1.1.6",
- "tempfile",
- "tracing",
- "zbus 6.8.0",
-]
-
-[[package]]
-name = "hearth-pc"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "calloop",
- "clap",
- "hearth-engine",
- "hearth-program",
- "hearth-test-unit",
- "inotify",
- "rustix 1.1.6",
- "tempfile",
- "tracing",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "wayland-scanner",
- "wayland-server",
- "zbus 6.8.0",
-]
-
-[[package]]
-name = "hearth-peer"
-version = "0.0.0"
-dependencies = [
- "aws-lc-rs",
- "hearth-id",
- "hearth-save",
- "if-addrs 0.16.0",
- "mdns-sd",
- "quinn",
- "rustls",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
-]
-
-[[package]]
-name = "hearth-program"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "calloop",
- "hearth-engine",
- "libc",
- "rustix 1.1.6",
- "tracing",
-]
-
-[[package]]
-name = "hearth-qt-build"
-version = "0.0.0"
-dependencies = [
- "cc",
- "hearth-linguist",
-]
-
-[[package]]
-name = "hearth-recipe"
-version = "0.0.0"
-dependencies = [
- "hearth-games",
- "serde",
- "thiserror 2.0.21",
- "toml",
- "toml_parser",
-]
-
-[[package]]
-name = "hearth-recipe-tool"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "clap",
- "hearth-library",
- "hearth-recipe",
- "serde",
- "sha2 0.11.3",
- "tempfile",
- "toml",
- "zip",
-]
-
-[[package]]
-name = "hearth-recovery"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "async-channel",
- "async-io",
- "clap",
- "cxx",
- "cxx-qt",
- "cxx-qt-build",
- "cxx-qt-lib",
- "futures-util",
- "hearth-design",
- "hearth-games",
- "hearth-qt-build",
- "hearth-system",
- "thiserror 2.0.21",
- "tracing",
- "zbus 6.8.0",
-]
-
-[[package]]
-name = "hearth-remote"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "glow",
- "hearth-decoder",
- "khronos-egl",
- "tempfile",
-]
-
-[[package]]
-name = "hearth-report"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "async-io",
- "hearth-system",
- "rustix 1.1.6",
- "serde",
- "signal-hook",
- "tempfile",
- "toml",
- "tracing",
- "zbus 6.8.0",
-]
-
-[[package]]
-name = "hearth-save"
-version = "0.0.0"
-dependencies = [
- "base64",
- "getrandom 0.4.4",
- "hearth-id",
- "rustix 1.1.6",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "tempfile",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "hearth-shell"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "async-channel",
- "async-io",
- "blocking",
- "clap",
- "cxx",
- "cxx-qt",
- "cxx-qt-build",
- "cxx-qt-lib",
- "futures-util",
- "hearth-design",
- "hearth-games",
- "hearth-library",
- "hearth-machine-report",
- "hearth-qt-build",
- "hearth-recipe",
- "hearth-system",
- "hearth-test-inputplumber",
- "hearth-test-localed",
- "hearth-test-pipewire",
- "hearth-test-sysupdate",
- "hearth-test-timedated",
- "hearth-test-udisks",
- "hearth-wireless",
- "hound",
- "inotify",
- "libc",
- "pipewire",
- "pkg-config",
- "rtrb",
- "rustix 1.1.6",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "toml",
- "tracing",
- "unicode-normalization",
- "xkbcommon",
- "zbus 6.8.0",
- "zip",
-]
-
-[[package]]
-name = "hearth-sync"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "async-channel",
- "async-io",
- "base64",
- "futures-lite",
- "hearth-id",
- "hearth-peer",
- "hearth-save",
- "libc",
- "rustix 1.1.6",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
- "tracing-subscriber",
-]
-
-[[package]]
-name = "hearth-system"
-version = "0.0.0"
-dependencies = [
- "async-io",
- "futures-util",
- "hearth-test-inputplumber",
- "sd-notify",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
- "tracing-journald",
- "tracing-subscriber",
- "zbus 6.8.0",
-]
-
-[[package]]
-name = "hearth-test-bluez"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "async-channel",
- "async-io",
- "serde",
- "zbus 6.8.0",
-]
-
-[[package]]
-name = "hearth-test-gamecube-wii"
-version = "0.0.0"
-dependencies = [
- "aes",
- "cbc",
-]
-
-[[package]]
-name = "hearth-test-gamepad"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "clap",
- "evdev",
- "rustix 1.1.6",
- "serde_json",
-]
-
-[[package]]
-name = "hearth-test-inputplumber"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "async-io",
- "zbus 5.19.0",
-]
-
-[[package]]
-name = "hearth-test-library"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "clap",
- "hearth-games",
- "hearth-library",
-]
-
-[[package]]
-name = "hearth-test-localed"
-version = "0.0.0"
-dependencies = [
- "zbus 5.19.0",
-]
-
-[[package]]
-name = "hearth-test-networkmanager"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "async-io",
- "futures-util",
- "serde",
- "zbus 6.8.0",
-]
-
-[[package]]
-name = "hearth-test-pipewire"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "rustix 1.1.6",
-]
-
-[[package]]
-name = "hearth-test-program"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "clap",
- "evdev",
- "pipewire",
- "rustix 1.1.6",
- "wayland-client",
- "wayland-protocols",
-]
-
-[[package]]
-name = "hearth-test-ps1"
-version = "0.0.0"
-dependencies = [
- "anyhow",
-]
-
-[[package]]
-name = "hearth-test-psp"
-version = "0.0.0"
-
-[[package]]
-name = "hearth-test-radios"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "async-channel",
- "async-io",
- "futures-util",
- "hearth-wireless",
- "tracing-subscriber",
- "zbus 6.8.0",
-]
-
-[[package]]
-name = "hearth-test-save"
-version = "0.0.0"
-
-[[package]]
-name = "hearth-test-sega-8-bit"
-version = "0.0.0"
-
-[[package]]
-name = "hearth-test-sysupdate"
-version = "0.0.0"
-dependencies = [
- "async-io",
- "zbus 6.8.0",
-]
-
-[[package]]
-name = "hearth-test-timedated"
-version = "0.0.0"
-dependencies = [
- "zbus 5.19.0",
-]
-
-[[package]]
-name = "hearth-test-udisks"
-version = "0.0.0"
-dependencies = [
- "async-io",
- "zbus 6.8.0",
-]
-
-[[package]]
-name = "hearth-test-unit"
-version = "0.0.0"
-dependencies = [
- "anyhow",
- "zbus 6.8.0",
-]
-
-[[package]]
-name = "hearth-wireless"
-version = "0.0.0"
-dependencies = [
- "async-channel",
- "async-io",
- "futures-util",
- "hearth-test-bluez",
- "hearth-test-inputplumber",
- "hearth-test-networkmanager",
- "serde",
- "tempfile",
- "thiserror 2.0.21",
- "tracing",
- "tracing-subscriber",
- "zbus 6.8.0",
-]
-
-[[package]]
 name = "heck"
 version = "0.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2230,6 +2390,34 @@ checksum = "66e27d2dfde140aa27f47efd755d684f7149e8144084b1ccca0c09870b1fca05"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "image"
+version = "0.25.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
+dependencies = [
+ "bytemuck",
+ "byteorder-lite",
+ "color_quant",
+ "gif",
+ "image-webp",
+ "moxcms",
+ "num-traits",
+ "png",
+ "zune-core",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "image-webp"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c8d2831f3eb9706eeac62164959a288f12c047a3c53b353c6c00d5d60eb5c7f"
+dependencies = [
+ "byteorder-lite",
+ "quick-error",
 ]
 
 [[package]]
@@ -2574,6 +2762,9 @@ name = "lzma-rust2"
 version = "0.22.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7277c9742229dc25243236d578b6471a798c554512c6f6a04365ec2e87c2a3bb"
+dependencies = [
+ "sha2 0.11.3",
+]
 
 [[package]]
 name = "matchers"
@@ -2658,6 +2849,16 @@ dependencies = [
  "log",
  "wasi",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "moxcms"
+version = "0.8.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c43bc72de2af4ccf9054523f29f90a5d5358c7fa55b10cbed92de2208ba71191"
+dependencies = [
+ "num-traits",
+ "pxfm",
 ]
 
 [[package]]
@@ -2752,6 +2953,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2"
+version = "0.6.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "08849bbd4767dfae9457696856ae1c84fe4e0281bbe4a7abff2d0e06fb7981f8"
+dependencies = [
+ "objc2-encode",
+]
+
+[[package]]
 name = "objc2-core-foundation"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2759,6 +2969,12 @@ checksum = "2a180dd8642fa45cdb7dd721cd4c11b1cadd4929ce112ebd8b9f5803cc79d536"
 dependencies = [
  "bitflags",
 ]
+
+[[package]]
+name = "objc2-encode"
+version = "4.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef25abbcd74fb2609453eb695bd2f860d389e457f67dc17cafc8b8cbc89d0c33"
 
 [[package]]
 name = "objc2-io-kit"
@@ -2966,15 +3182,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "proc-macro-crate"
-version = "3.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e67ba7e9b2b56446f1d419b1d807906278ffa1a658a8a5d8a39dcb1f5a78614f"
-dependencies = [
- "toml_edit",
-]
-
-[[package]]
 name = "proc-macro2"
 version = "1.0.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3003,6 +3210,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "pxfm"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "740e594f0899d249fa3a476bb2bdb6e1854ab64aa7729113a19b16db138a0a1c"
+
+[[package]]
 name = "qt-build-utils"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3015,6 +3228,12 @@ dependencies = [
  "thiserror 1.0.69",
  "which",
 ]
+
+[[package]]
+name = "quick-error"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
 
 [[package]]
 name = "quick-xml"
@@ -3904,18 +4123,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "toml_edit"
-version = "0.25.22+spec-1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6b9e2f174230a9e221833335599d494f42b5888d57ba05bad4ea1eea52708a79"
-dependencies = [
- "indexmap",
- "toml_datetime",
- "toml_parser",
- "winnow",
-]
-
-[[package]]
 name = "toml_parser"
 version = "1.1.7+spec-1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4352,6 +4559,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "weezl"
+version = "0.1.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+
+[[package]]
 name = "which"
 version = "8.0.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4712,25 +4925,29 @@ name = "xtask"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "async-io",
  "base64",
+ "bathynomos-components",
+ "bathynomos-games",
+ "bathynomos-library",
+ "bathynomos-linguist",
+ "bathynomos-test-bluez",
+ "bathynomos-test-dreamcast",
+ "bathynomos-test-endurance",
+ "bathynomos-test-gamecube-wii",
+ "bathynomos-test-inputplumber",
+ "bathynomos-test-localed",
+ "bathynomos-test-networkmanager",
+ "bathynomos-test-ps1",
+ "bathynomos-test-psp",
+ "bathynomos-test-save",
+ "bathynomos-test-sega-8-bit",
+ "bathynomos-test-sysupdate",
+ "bathynomos-test-timedated",
+ "bathynomos-test-udisks",
  "clap",
  "dtoolkit",
  "goblin",
- "hearth-games",
- "hearth-library",
- "hearth-linguist",
- "hearth-test-bluez",
- "hearth-test-gamecube-wii",
- "hearth-test-inputplumber",
- "hearth-test-localed",
- "hearth-test-networkmanager",
- "hearth-test-ps1",
- "hearth-test-psp",
- "hearth-test-save",
- "hearth-test-sega-8-bit",
- "hearth-test-sysupdate",
- "hearth-test-timedated",
- "hearth-test-udisks",
  "memchr",
  "png",
  "serde",
@@ -4740,7 +4957,7 @@ dependencies = [
  "tempfile",
  "toml",
  "vsock",
- "zbus 5.19.0",
+ "zbus",
  "zip",
 ]
 
@@ -4759,44 +4976,9 @@ dependencies = [
 
 [[package]]
 name = "zbus"
-version = "5.19.0"
+version = "6.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5db4be7c075cb421e4b7ee645541604239bd243ba7c357511f4ff3a74b555907"
-dependencies = [
- "async-broadcast",
- "async-executor",
- "async-io",
- "async-lock",
- "async-process",
- "async-recursion",
- "async-task",
- "async-trait",
- "blocking",
- "enumflags2",
- "event-listener",
- "futures-core",
- "futures-lite",
- "hex",
- "libc",
- "ordered-stream",
- "rustix 1.1.6",
- "serde",
- "serde_repr",
- "tracing",
- "uds_windows",
- "uuid",
- "windows-sys 0.61.2",
- "winnow",
- "zbus_macros 5.19.0",
- "zbus_names",
- "zvariant",
-]
-
-[[package]]
-name = "zbus"
-version = "6.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9aefdaeb64fd23280fd64bb0a13426ee68489806517c05b2702156b0c7199882"
+checksum = "e4adc72f1c326825fe21d3f56b348c70f0c300910f33154204b9b661f0803142"
 dependencies = [
  "async-trait",
  "bitflags",
@@ -4813,7 +4995,7 @@ dependencies = [
  "uuid",
  "windows-sys 0.101.0",
  "winnow",
- "zbus_macros 6.8.0",
+ "zbus_macros",
  "zbus_utils",
  "zcheapstr",
  "zocket",
@@ -4823,40 +5005,14 @@ dependencies = [
 
 [[package]]
 name = "zbus_macros"
-version = "5.19.0"
+version = "6.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2990635d09ade6df1868f72f8cac69a876a90981e8bd3c40b1be413f8dc88f40"
-dependencies = [
- "proc-macro-crate",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
- "zbus_names",
- "zvariant",
- "zvariant_utils",
-]
-
-[[package]]
-name = "zbus_macros"
-version = "6.8.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1dfa059ddc1df07102fa4990cce0fa04b784ed11da0633e4ef77b0fdf088b9e8"
+checksum = "20a1d9475002d1c9c4384c132dc115c530a26780472885d271202e1c7366e375"
 dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
  "zbus_utils",
-]
-
-[[package]]
-name = "zbus_names"
-version = "4.3.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "812a12be4ead7a59e18ea8f047d08add0066b73bc62fc1467066a2472ae088dd"
-dependencies = [
- "serde",
- "winnow",
- "zvariant",
 ]
 
 [[package]]
@@ -5025,42 +5181,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "zvariant"
-version = "5.15.1"
+name = "zune-core"
+version = "0.5.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "80bf6d6cd6a4b601acb64cfb8284cdc643fcfa75ef26ae3c46ec8aa4e8a1fbb7"
-dependencies = [
- "endi",
- "enumflags2",
- "serde",
- "winnow",
- "zcheapstr",
- "zvariant_derive",
- "zvariant_utils",
-]
+checksum = "7a0c9618cb48dd637f299644aee840956c4e0a4c758e53740bed4f0a780c595a"
 
 [[package]]
-name = "zvariant_derive"
-version = "5.15.1"
+name = "zune-jpeg"
+version = "0.5.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef2672456ba1cb54b5eaec136e63135b3c7495fb938e53b28a62e633496d486d"
+checksum = "e39092388c778273591853da532df6a144145767ed5e4f7ab7c909e1bd59ca15"
 dependencies = [
- "proc-macro-crate",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
- "zvariant_utils",
-]
-
-[[package]]
-name = "zvariant_utils"
-version = "4.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bad0294361a320b694a328460dc73add56c306150f5cb6bfafc44446120008a3"
-dependencies = [
- "proc-macro2",
- "quote",
- "serde",
- "syn 3.0.10",
- "winnow",
+ "zune-core",
 ]

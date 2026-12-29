@@ -3,7 +3,7 @@ systems = ["sms", "gg"]
 # that pauses, which is on the console itself for the Master System. Its Select is
 # the Reset button of that console, which few games read.
 exec = [
-    "/usr/bin/hearth-emu",
+    "/usr/bin/bathynomos-emu",
     "--core", "/usr/lib/libretro/gearsystem_libretro.so",
     "--system", "{system}",
     "--save-dir", "{save_dir}",

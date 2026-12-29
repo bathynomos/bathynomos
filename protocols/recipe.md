@@ -2,17 +2,19 @@
 
 A recipe says where a native game or an app is published, how to start it and
 which files the player supplies
-([ADR 0041](../docs/adr/0041-recipes.md)). `hearth-recipe` reads the format,
-`hearth-library` the file that holds it, and `hearth-native` runs the program.
+([ADR 0041](../docs/adr/0041-recipes.md)). `bathynomos-recipe` reads the format,
+`bathynomos-library` the file that holds it, and `bathynomos-native` runs the program.
 The console installs one from a USB drive, on its page "Add"; no other origin
-offers recipes yet (Developer mode and polish).
+offers recipes yet (Developer mode and polish). A recipe can also bring an
+[engine](#engines) of the player's: it has fewer keys, and is installed
+elsewhere.
 
-A `.hearth-recipe` file is a ZIP archive of at most 16 MiB, 64 MiB unpacked,
+A `.bathynomos-recipe` file is a ZIP archive of at most 16 MiB, 64 MiB unpacked,
 that holds:
 
 - `recipe.toml`, in UTF-8, at most 256 KiB;
-- the cover it names, a still PNG or JPEG image of at most 8 MiB and 4,096
-  pixels a side;
+- for a game or an app, the cover it names, a still PNG or JPEG image of at most
+  8 MiB and 4,096 pixels a side;
 - files under `program/` and `home/`, laid over the program and its home
   directory, executable when the archive says so.
 
@@ -53,14 +55,14 @@ fr = "french"
 A key that is not below is an error, so a key added later raises `format`.
 
 - A **text** is a string, or a table by language code (`fr`, `pt-BR`) with at
-  least `en`; each has 1 to 200 characters, without control characters or
+  least `en`, which a language without a text of its own or of another country gets; each has 1 to 200 characters, without control characters or
   others that do not show.
 - A **path** is relative, of plain names with `/` between them.
 - An **address** starts with `https://`.
 - A **licence** has the syntax of an SPDX expression.
 - An **id** is 1 to 64 of `a` to `z`, `0` to `9` and `-`. Those that start
-  with `hearth-`, and the word "Hearth" in `builder` or `from`, are for
-  Hearth's own apps ([ADR 0052](../docs/adr/0052-hearths-own-apps.md)).
+  with `bathynomos-`, and the word "BathynomOS" in `builder` or `from`, are for
+  BathynomOS's own apps ([ADR 0052](../docs/adr/0052-bathynomos-own-apps.md)).
 - Not more than two **inline tables** are in one another, whatever the format:
   this is checked before the format is read.
 
@@ -68,10 +70,10 @@ A key that is not below is an error, so a key added later raises `format`.
 
 | Key | Meaning |
 |---|---|
-| `format` | `1`, or `2` for a recipe with `touch`. A larger number needs a newer Hearth. |
+| `format` | `1`. A larger number needs a newer BathynomOS. |
 | `id` | Names the game or app for good: its saves are kept under it. |
 | `revision` | From 1; grows with each change of the recipe. |
-| `type` | `game` or `app`. |
+| `type` | `game` or `app`; or `engine`, for [another kind of recipe](#engines). |
 | `title` | A text. |
 | `version` | The version of the program, shown in the details. |
 | `cover` | Optional. The path of the cover in the file. |
@@ -84,8 +86,8 @@ A key that is not below is an error, so a key added later raises `format`.
 | `exec` | The command line. The first element is `{program}/` and a path. |
 | `environment` | Optional table of variables, for the program only. |
 
-Hearth sets, and a recipe cannot: `HOME`, `LANG`, `WAYLAND_DISPLAY`, those that
-start with `XDG_` or `HEARTH_`, `SDL_JOYSTICK_DISABLE_UDEV`, `APPDIR` when a
+BathynomOS sets, and a recipe cannot: `HOME`, `LANG`, `WAYLAND_DISPLAY`, those that
+start with `XDG_` or `BATHYNOMOS_`, `SDL_JOYSTICK_DISABLE_UDEV`, `APPDIR` when a
 download is an AppImage, and the variables of systemd.
 
 The program starts in `{program}`. What it writes there and in `{home}` is
@@ -110,7 +112,7 @@ The image offers a program the files that
 - the certificate authorities.
 
 It also offers the fonts `sans-serif` and `monospace`, through fontconfig, for
-the characters of the languages of Hearth's interface.
+the characters of the languages of BathynomOS's interface.
 
 It brings the rest. It draws on Wayland, since there is no X server, and can be
 used with a controller alone. It looks for controllers in `/dev/input`: one
@@ -166,10 +168,10 @@ In any argument or variable, any number of times. A brace has no other use.
 
 | Placeholder | Value |
 |---|---|
-| `{program}`, `{home}` | `/run/hearth/program`, `/run/hearth/home` |
-| `{file:<id>}` | A file without a `place`: `/run/hearth/files/<id>`, with the extension of what the player chose. An argument or a variable that names one the player went without is left out. |
-| `{drives}` | `/run/hearth/drives`, for an app with `drives` |
-| `{language}` | A code such as `fr` |
+| `{program}`, `{home}` | `/run/bathynomos/program`, `/run/bathynomos/home` |
+| `{file:<id>}` | A file without a `place`: `/run/bathynomos/files/<id>`, with the extension of what the player chose. An argument or a variable that names one the player went without is left out. |
+| `{drives}` | `/run/bathynomos/drives`, for an app with `drives` |
+| `{language}` | A code such as `fr`, or `zh-CN` and `zh-TW`, for simplified and traditional Chinese |
 | `{interface_size}` | `standard`, `large` or `larger`: 1, 1.15 and 1.3 times |
 | `{reduced_motion}`, `{fill_screen}`, `{vibration}` | `true` or `false` |
 | `{picture}`, `{surround}` | As in the [engine manifest](engine-manifest.md) |
@@ -183,6 +185,50 @@ variables that use them. They have the values of when the program starts.
 `[settings.<name>]`, optional, for any of them but `player`, gives the
 program's word for each value, and `other` for any value not listed.
 
+## Engines
+
+A recipe of `type = "engine"` brings a
+[player engine](engine-manifest.md#player-engines), a program that opens many
+games of the library. Its file holds `engine.toml` too, the manifest of that
+engine, which says how to start it, and no cover:
+
+```toml
+format = 1
+id = "example-runner"
+revision = 1
+type = "engine"
+title = "Example Runner"
+version = "2.0"
+licence = "GPL-3.0-or-later"
+sources = "https://example.org/runner"
+build = "official"
+
+[[download]]
+url = "https://example.org/runner/2.0/runner-2.0.tar.xz"
+size = 30000000
+sha256 = "<64 hexadecimal digits>"
+kind = "tar"
+unpacked = 90000000
+root = "runner-2.0"
+```
+
+- `recipe.toml` has the keys above, with `builder` when the build is not
+  official, and no other.
+- `id` is the one in `engine.toml`, so at most 32 characters, and `title` its
+  `name`, in one language.
+- The [downloads](#downloads), then the files under `program/`, make
+  `{engine_dir}`. `engine.toml` is put there last, in place of one that a
+  download brings; the recipe has none under `program/`, and nothing under
+  `home/`.
+- The program of `exec` is there once all this is in place, and can be executed,
+  or the engine is not installed.
+
+The console adds one from a USB drive that also has its downloads, in Settings >
+System > Engines, while developer mode is on. It takes the place of an engine
+with the same `id`, whatever the `revision` of either, and keeps
+`{engine_data}`. Turned off, developer mode hides such recipes
+([ADR 0053](../docs/adr/0053-catalogues-for-every-player.md)).
+
 ## How it fits the console
 
 | Key | Meaning |
@@ -194,13 +240,13 @@ program's word for each value, and `other` for any value not listed.
 
 ## What an app can be told
 
-An app finds in `HEARTH_APP` the path of a Unix stream socket. It has one
+An app finds in `BATHYNOMOS_APP` the path of a Unix stream socket. It has one
 connection at a time: a new one closes the one before, and starts afresh, with
 `pause-notice` to send again. Each message is a line of UTF-8. The app ignores a line
-it does not know: a later Hearth may add some. A line the app has no reason to
+it does not know: a later BathynomOS may add some. A line the app has no reason to
 send, or an app that stops reading, closes the connection.
 
-| From Hearth | Meaning |
+| From BathynomOS | Meaning |
 |---|---|
 | `button_labels <value>` | On connection and at each change, the value of `{button_labels}` |
 | `confirm_button <value>` | The same for `{confirm_button}` |
@@ -210,7 +256,7 @@ send, or an app that stops reading, closes the connection.
 | From the app | Meaning |
 |---|---|
 | `pause-notice` | It wants to know of each pause before it comes. Sent once. |
-| `ready` | It is done with what a `pause` asks of it: one for each, even late. Hearth waits one second at most for this. |
+| `ready` | It is done with what a `pause` asks of it: one for each, even late. BathynomOS waits one second at most for this. |
 
 An app that plays a film says so with the Wayland protocol
 `idle-inhibit-unstable-v1`, on a surface it shows. Otherwise the console dims
@@ -220,13 +266,13 @@ of the film too. After four hours without a press, it does in any case.
 ## For authors
 
 ```sh
-cargo run -p hearth-recipe-tool -- check <directory>...
-cargo run -p hearth-recipe-tool -- pack --output <directory> <directory>...
-cargo run -p hearth-recipe-tool -- index --name <name> --output <directory> <directory>...
+cargo run -p bathynomos-recipe-tool -- check <directory>...
+cargo run -p bathynomos-recipe-tool -- pack --output <directory> <directory>...
+cargo run -p bathynomos-recipe-tool -- index --name <name> --output <directory> <directory>...
 ```
 
 A recipe is written as a directory, named by its id, that holds what the file
 will. `check` says what is wrong with it, without the network. `pack` writes
 the file, the same for the same content. `index` writes the files and their
-[index](recipe-index.md). None takes a recipe that bears Hearth's name, but
-`index` with the `--number` of a list of Hearth's own apps.
+[index](recipe-index.md), which lists no engine: `index` refuses the recipe of one. None takes a recipe that bears BathynomOS's name, but
+`index` with the `--number` of a list of BathynomOS's own apps.

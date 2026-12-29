@@ -1,15 +1,19 @@
-# The link between the shell and `hearth-sync`
+# The link between the shell and `bathynomos-sync`
 
-`hearth-sync` alone speaks to the other devices of the home
+`bathynomos-sync` alone speaks to the other devices of the home
 ([ADR 0070](../docs/adr/0070-one-home-of-paired-devices.md)). It holds nothing:
 the shell keeps the library, the list of devices and the key that signs its
-entries, and answers the program over this link. The crate `hearth-sync` has
-both ends. What crosses it is of the types of `hearth-peer`.
+entries, and answers the program over this link. The crate `bathynomos-sync` has
+both ends. What crosses it is of the types of `bathynomos-peer`.
 
-- **Socket**: `$XDG_RUNTIME_DIR/hearth-sync`, of `hearth-sync.socket`, mode
+- **Socket**: `$XDG_RUNTIME_DIR/bathynomos-sync`, of `bathynomos-sync.socket`, mode
   0600. The shell connects while a device is paired or being paired, and at no
-  other time. This starts `hearth-sync.service`, which serves one connection
+  other time. This starts `bathynomos-sync.service`, which serves one connection
   and ends with it, so nothing listens on the network without the shell.
+- **The end**: once a connection is over, the shell stops the service and waits
+  until it is gone, before it connects again. When it leaves, it does the same
+  with `Client::end`. A program that was taken
+  over would otherwise stay on the network, and answer in the place of the next.
 - **Again**: when the program ends first, the shell connects again after
   250 ms, then after twice as long each time, up to two minutes, and from the
   beginning once a program stood for ten minutes. The units have no limit of
@@ -30,7 +34,7 @@ A stream of frames each way:
 | … | The JSON, then the bytes |
 
 Numbers are big-endian. The JSON is written as that of the devices, with names
-in kebab-case (`crates/hearth-sync/src/message.rs`).
+in kebab-case (`crates/bathynomos-sync/src/message.rs`).
 
 | Kind | From | Content | JSON at most |
 |---|---|---|---|
@@ -51,7 +55,10 @@ in kebab-case (`crates/hearth-sync/src/message.rs`).
   frame.
 - **Several at once**: up to 16 calls and 4 asks, which together hold 64 MiB
   at most. The program waits for a reply before it goes beyond. A call counts
-  until its reply, even once the program has given it up.
+  until its reply, even once the program has given it up. The next program
+  is connected to only once no call of the one before is under way. Its asks
+  may still wait for a player, and count among the 4 of the next one: an ask
+  beyond is answered as by a service that is not there.
 - **Time**: the program gives up a call after 60 s and an ask after 30 s. The
   calls that read, copy or delete a whole game (`receive`, `received`,
   `commit`, `abandon`, `remove_game`) last as long as they need. The shell
@@ -70,14 +77,15 @@ wants. The end of the shell enforces the following.
   device, which could otherwise cut the link at will, for instance with JSON
   one level too deep.
 - **A device is paired** only when the player confirmed its digits: `Paired`
-  must follow `Compare` and the answer of the player, for the same
-  introduction, which proves the transport key. Names are checked before they
-  are shown.
+  must follow `Compare` and the answer of the player, which names the digits,
+  for the same introduction, which proves the transport key. Names are checked
+  before they are shown.
 - **A file to read** is refused by the shell if its descriptor could write.
 - **A file to write** is checked only once nobody has it open for writing,
   which the kernel tells by granting a read lease, and is not given again
-  after that. The same holds for all the files of an item before it is
-  committed. The program closes a file before it calls `received`.
+  after that, nor while it is checked. The same holds for all the files of an
+  item before it is committed. An item is offered, written to, checked or put in
+  place, one at a time: a call waits for the one before. The program closes a file before it calls `received`.
 - **What remains.** The program is believed when it says which device something
   comes from. One that was taken over can do what any paired device can, show
   digits of its choice, and read the saves and the games that the store offers.
@@ -85,9 +93,9 @@ wants. The end of the shell enforces the following.
 
 ## The sandbox
 
-`hearth-sync.service` sees `/usr/lib`, its own file, its sockets, and nothing
-else: no home, no `/var/lib/hearth`, no `/run`, no `/dev`, no `/proc`. It makes
+`bathynomos-sync.service` sees `/usr/lib`, its own file, its sockets, and nothing
+else: no home, no `/var/lib/bathynomos`, no `/run`, no `/dev`, no `/proc`. It makes
 sockets of IPv4, IPv6 and netlink only, so it can reach neither the bus nor any
-other local socket. `crates/hearth-sync/tests/systemd.rs` checks this under a
+other local socket. `crates/bathynomos-sync/tests/systemd.rs` checks this under a
 real service manager. A user manager cannot filter addresses or ports: the
 program itself refuses those outside the home.

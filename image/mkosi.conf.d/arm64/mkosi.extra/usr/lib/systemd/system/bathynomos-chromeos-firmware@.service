@@ -1,0 +1,18 @@
+[Unit]
+Description=Keep the Wi-Fi firmware of ChromeOS, from its partition ROOT-%i
+# The installer takes it from the disk before it erases ChromeOS: BathynomOS cannot
+# ship it (ADR 0068).
+ConditionKernelCommandLine=bathynomos.installer
+ConditionFirmware=device-tree-compatible(qcom,sc7180)
+ConditionPathExists=/dev/disk/by-partlabel/ROOT-%i
+ConditionPathExists=!/run/bathynomos-firmware/sc7180-trogdor
+
+[Service]
+Type=oneshot
+# Mounted for this service alone, so that nothing holds the disk afterwards.
+MountImages=/dev/disk/by-partlabel/ROOT-%i:/run/bathynomos-chromeos:root:ro,nosuid,nodev,noexec
+RuntimeDirectory=bathynomos-firmware
+RuntimeDirectoryPreserve=yes
+# Under its name only once it is whole.
+ExecStart=/usr/bin/cp --recursive --dereference --no-target-directory /run/bathynomos-chromeos/lib/firmware/qcom/sc7180-trogdor /run/bathynomos-firmware/ROOT-%i
+ExecStart=/usr/bin/mv --no-target-directory /run/bathynomos-firmware/ROOT-%i /run/bathynomos-firmware/sc7180-trogdor

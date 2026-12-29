@@ -19,6 +19,8 @@ use crate::xpad::Pad;
 const PRESS_TIME: Duration = Duration::from_millis(100);
 /// How long a hold lasts: more than the 500 ms after which the shell opens the menu.
 const HOLD_TIME: Duration = Duration::from_secs(1);
+/// A stick at the end of its travel.
+const STICK_END: i32 = i16::MAX as i32;
 
 /// The bits of a file's mode that are for neither its owner nor its group.
 const EVERYONE: u32 = 0o007;
@@ -36,6 +38,8 @@ pub enum Press {
     Down,
     Left,
     Right,
+    L1,
+    R1,
 }
 
 impl Press {
@@ -46,6 +50,8 @@ impl Press {
             Self::B => InputEvent::new(EventType::KEY.0, KeyCode::BTN_EAST.0, value),
             Self::X => InputEvent::new(EventType::KEY.0, KeyCode::BTN_NORTH.0, value),
             Self::Y => InputEvent::new(EventType::KEY.0, KeyCode::BTN_WEST.0, value),
+            Self::L1 => InputEvent::new(EventType::KEY.0, KeyCode::BTN_TL.0, value),
+            Self::R1 => InputEvent::new(EventType::KEY.0, KeyCode::BTN_TR.0, value),
             Self::Menu => InputEvent::new(EventType::KEY.0, KeyCode::BTN_START.0, value),
             Self::Home => InputEvent::new(EventType::KEY.0, KeyCode::BTN_MODE.0, value),
             Self::Up => {
@@ -81,6 +87,7 @@ fn udevadm(arguments: &[&str]) -> Result<String> {
 pub struct Controller {
     gadget: Gadget,
     pad: Pad,
+    pressed: Instant,
 }
 
 impl Controller {
@@ -88,6 +95,7 @@ impl Controller {
         Ok(Self {
             gadget: Gadget::connect().context("connecting the USB gamepad")?,
             pad: Pad::default(),
+            pressed: Instant::now(),
         })
     }
 
@@ -158,7 +166,27 @@ impl Controller {
         self.press_for(press, HOLD_TIME)
     }
 
+    /// Pushes the left stick to the right for `length`, and lets go of it.
+    pub fn push_right(&mut self, length: Duration) -> Result<()> {
+        for (value, pause) in [(STICK_END, length), (0, PRESS_TIME)] {
+            self.pad.apply(&InputEvent::new(
+                EventType::ABSOLUTE.0,
+                AbsoluteAxisCode::ABS_X.0,
+                value,
+            ));
+            self.send()?;
+            thread::sleep(pause);
+        }
+        Ok(())
+    }
+
+    /// The start of the last press.
+    pub fn pressed(&self) -> Instant {
+        self.pressed
+    }
+
     fn press_for(&mut self, press: Press, length: Duration) -> Result<()> {
+        self.pressed = Instant::now();
         for (pressed, pause) in [(true, length), (false, PRESS_TIME)] {
             self.set(press, pressed)?;
             thread::sleep(pause);

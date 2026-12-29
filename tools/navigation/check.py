@@ -35,8 +35,8 @@ ACTION = {"button", "on", "when", "target", "effect", "request", "hint", "hint_i
 ACTION_REQUIRED = {"button", "hint"}
 
 KIND = {"screen", "layer", "step", "overlay"}
-TEMPLATE = {f"T{i}" for i in range(1, 13)} | {"boot", "recovery", "plymouth", "layer", "none"}
-PHASE = {"shell", "first-boot", "installer", "boot", "sleep", "failure", "shutdown"}
+TEMPLATE = {f"T{i}" for i in range(1, 13)} | {"boot", "recovery", "self-test", "plymouth", "layer", "none"}
+PHASE = {"shell", "first-boot", "installer", "boot", "sleep", "failure", "self-test", "shutdown"}
 EVENT_PHASES = {"shell", "first-boot", "installer"}
 TRIGGER = {"action", "event"}
 FLOW_RETURN = {"opener", "current-value"}
@@ -45,12 +45,14 @@ HOME = {"clear", "launch", "none"}
 MENU = {"open", "close", "close-all", "replace", "none"}
 MENU_ELSE = {"open"}
 BUTTONS = {"A", "Y", "option", "L1", "R1", "L2", "R2", "left-right", "up-down"}
-ON_KINDS = {"game", "tile", "slot", "button", "entry", "row", "key"}
-NAMELESS = {"game", "slot"}
-ROW_ROLES = {"value", "toggle", "section", "field", "choice"}
+ON_KINDS = {"game", "offer", "tile", "slot", "button", "entry", "row", "key"}
+NAMELESS = {"game", "offer", "slot"}
+ROW_ROLES = {"value", "toggle", "field", "choice"}
 ROW_FAMILIES = {"controller", "controller-button", "disk", "drive", "game", "game-button", "games-drive", "save",
-                "language", "region", "city", "component", "size", "output", "network", "device-with-display",
-                "keyboard", "gamepad", "audio-device", "transfer", "download", "recipe", "file", "supply"}
+                "language", "layout", "region", "city", "component", "size", "output", "network", "device-with-display",
+                "keyboard", "gamepad", "audio-device", "transfer", "download", "recipe", "file", "supply",
+                "catalogue", "program", "source", "folder", "engine", "engine-file", "home-device",
+                "friend-console", "found-device", "unknown-player", "version"}
 LABEL = re.compile(r"^[A-Z]")
 TARGET_KEYWORDS = {"pop", "flow-opener", "pop-layers"}
 FIRST_INCOMPLETE = "first-incomplete-step:"
@@ -91,10 +93,12 @@ TYPES = {"meta": "a table", "global_event": "a list of tables", "node": "a list 
 TOGGLE_VERBS = {"Turn on": "Turn off", "Include": "Exclude", "Add to favourites": "Remove from favourites"}
 STATE_HINTS = {"game": ("game-suspended", {"Play": "Resume"}, True),
                "row:toggle": ("toggled-on", TOGGLE_VERBS, True),
+               "row:Developer mode": ("toggled-on", TOGGLE_VERBS, True),
                "row:controller": ("focused-row-confirmed", {"Check": "Next"}, False)}
-ROLE_HINTS = {"tile": {"Open"}, "entry": {"Choose"}, "row": {"Choose"}, "row:field": {"Edit"},
+ROLE_HINTS = {"tile": {"Open"}, "offer": {"Download", "Choose a version", "Show", "Details"},
+              "entry": {"Choose"}, "entry:Move": {"Move to <place>"}, "row": {"Choose"}, "row:field": {"Edit"},
               "row:download": {"Free up space", "Resume", "Continue", "Try again", "Pause", "Do this one first",
-                               "Options"}}
+                               "Answer", "Open", "Options"}}
 EDITING_HINTS = {"A": "Keep", "up-down": "Adjust"}
 EDITING_BACK_HINT = "Cancel"
 
@@ -120,6 +124,11 @@ def doc_values(md):
 def phases(n):
     p = n.get("phase", "shell")
     return [p] if isinstance(p, str) else p
+
+
+def is_inert(a):
+    """Whether a press does nothing, which its effect says."""
+    return a.get("effect", "").startswith("nothing: ")
 
 
 def is_event(a):
@@ -495,8 +504,8 @@ def check_nodes(gr, err, opener):
             err.add(i, f"back = {b} outside a flow")
         if (h is not None) != gr.in_shell(i):
             err.add(i, "`home` belongs to the nodes of the shell phase, and to all of them")
-        if (h == "launch") != any(is_event(a) and a.get("target") == gr.playing for a in gr.actions(i)):
-            err.add(i, "home = launch belongs to the nodes that a game leaves for Playing, and only to them")
+        if (h == "launch") != any(a["button"] == "event:game-mapped" for a in gr.actions(i)):
+            err.add(i, "home = launch belongs to the nodes that wait for a game to map, and only to them")
         if (m == "close") != (i == gr.quick_access):
             err.add(i, "menu = close belongs to quick access, and only to it")
         if "menu_else" in n and m != "close-all":
@@ -588,7 +597,7 @@ def check_action(gr, err, i, a):
             err.add(i, f"{b} is a return-time event, but no action of the node opens a node above it")
         return
     if b in ("A", "Y", "option") and not hint:
-        if not (b in ("Y", "option") and t == "pop" and n["kind"] == "layer"):
+        if not (b in ("Y", "option") and t == "pop" and n["kind"] == "layer" or b == "A" and is_inert(a)):
             err.add(i, f"{b} without a hint")
     if b in ("left-right", "up-down") and hint not in ("", "Adjust"):
         err.add(i, f"{b} hint {hint!r} is not Adjust")
@@ -597,6 +606,8 @@ def check_action(gr, err, i, a):
         if on in STATE_HINTS and STATE_HINTS[on][0] in dict(atoms(a.get("when"))):
             return  # the label follows the state: check_state_labels
         kind, _, name = on.partition(":")
+        if is_inert(a):
+            return
         allowed = {name, "Open"} if kind == "button" else ROLE_HINTS.get(on, ROLE_HINTS.get(kind, set()))
         if hint not in allowed:
             err.add(i, f"A on {a['on']} reads {hint!r}, not one of {sorted(allowed)}")

@@ -1,6 +1,6 @@
-//! Publishes the sources of what Hearth's images contain (`cargo xtask sources`), as ADR 0074
+//! Publishes the sources of what BathynomOS's images contain (`cargo xtask sources`), as ADR 0074
 //! describes: those of the packages, by the recipes they were built from, and those of what
-//! Hearth builds or brings itself.
+//! BathynomOS builds or brings itself.
 //!
 //! Each component is one archive in the registry, kept from one publication to the next, so
 //! only what is new is fetched.
@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
 
 use self::fetch::Fetcher;
-use self::parts::{Crates, Hearth, Pinned};
+use self::parts::{Bathynomos, Crates, Pinned};
 use self::recipe::{Package, Recipes};
 use self::registry::{Layer, Registry};
 use crate::{recreate_dir, repo_root, run_command};
@@ -96,7 +96,7 @@ pub fn run(args: &Args) -> Result<()> {
 struct Exceptions {
     /// The parts of `parts.toml` whose sources are elsewhere, and where.
     parts: BTreeMap<String, String>,
-    /// The files to take for sources whose own address no longer answers.
+    /// The files to take for sources whose own address does not answer.
     moved: BTreeMap<String, Moved>,
     /// The repositories that a recipe names as submodules, and that no commit pins.
     unused: BTreeSet<String>,
@@ -128,6 +128,9 @@ struct Proton {
     unused: Vec<String>,
     /// The starts of the addresses of the files that the image does without.
     left_out: Vec<String>,
+    /// The directories whose licence does not let BathynomOS give them out. The image does without
+    /// what is built from them.
+    withheld: Vec<String>,
     built: Vec<Built>,
 }
 
@@ -146,7 +149,7 @@ struct Built {
 enum Component {
     Package(Package),
     Pinned(Pinned),
-    Hearth(Hearth),
+    Bathynomos(Bathynomos),
     Crates(Crates),
 }
 
@@ -156,7 +159,7 @@ impl Component {
         match self {
             Self::Package(package) => package.title(),
             Self::Pinned(part) => part.title(),
-            Self::Hearth(hearth) => hearth.title(),
+            Self::Bathynomos(bathynomos) => bathynomos.title(),
             Self::Crates(crates) => crates.title(),
         }
     }
@@ -175,7 +178,7 @@ impl Component {
                 part.unused_submodules.join(", ")
             ),
             Self::Pinned(part) if part.submodules => "with its submodules".to_owned(),
-            Self::Pinned(_) | Self::Hearth(_) | Self::Crates(_) => String::new(),
+            Self::Pinned(_) | Self::Bathynomos(_) | Self::Crates(_) => String::new(),
         };
         Ok(format!("{METHOD} {more}").trim_end().to_owned())
     }
@@ -191,7 +194,7 @@ fn publish(args: &PublishArgs) -> Result<()> {
     let recipes = Recipes::new(work.path().join("recipes"))?;
     let (pinned, proton) = parts::read(&root, &exceptions.parts)?;
     let mut components = vec![
-        Component::Hearth(Hearth::new(&root)?),
+        Component::Bathynomos(Bathynomos::new(&root)?),
         Component::Crates(Crates::new(&root)?),
         Component::Package(proton),
     ];
@@ -324,7 +327,7 @@ impl Collector<'_> {
                     .fetch(&sources, proton, &content, work.path())?;
             }
             Component::Pinned(part) => part.copy(&content, work.path())?,
-            Component::Hearth(hearth) => hearth.copy(self.root, &content)?,
+            Component::Bathynomos(bathynomos) => bathynomos.copy(self.root, &content)?,
             Component::Crates(_) => parts::vendor(self.root, &content)?,
         }
         let archive = work.path().join("archive");

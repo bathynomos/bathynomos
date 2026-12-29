@@ -1,6 +1,6 @@
 # 0065: GOG and itch.io, two more stores of the same kind
 
-Status: proposed (2026-12-25). Not built. The project owner wants GOG, and perhaps itch.io. Rests on [0063](0063-stores-installed-apart.md), whose contract was widened to fit both, and would extend its [exception](0063-stores-installed-apart.md#in-hearths-own-list) to Hearth's own list, one decision for each store.
+Status: proposed (2026-12-25). Not built. The project owner wants GOG, and perhaps itch.io. Rests on [0063](0063-stores-installed-apart.md), whose contract was widened to fit both, and would extend its [exception](0063-stores-installed-apart.md#in-bathynomos-own-list) to BathynomOS's own list, one decision for each store.
 
 ## Context
 0063 was written for Epic. Its place for a store is only worth building if it holds others. GOG sells its games without protection, with installers to keep. itch.io is where independent authors publish, often for free, and often for Linux too.
@@ -42,15 +42,15 @@ The downloader was run without an account, against a local server with two versi
 | Token at the start | Yes | No | No |
 | Arguments at the start | From the store | From a file of the game | None, or from `butler` |
 | Saves at the store | One folder | Several | None |
-| Place in Hearth's list | Exception, decided | Exception, to decide | Its own way for launchers, once its terms are read |
+| Place in BathynomOS's list | Exception, decided | Exception, to decide | Its own way for launchers, once its terms are read |
 
 - **A game of GOG or itch.io starts as one from a drive**, without a network. What asks for Galaxy is left out: the program that stands for it, [`comet`](https://github.com/imLinguin/comet), listens on a local port and would run beside each game.
-- **`hearth-gog` speaks to GOG itself**, as `gogdl` does. The functions of `gogdl` hide failures, print on the standard output that the contract uses, and try without end, so as a library they would need a workaround for each. The program asks for new addresses when they expire, and takes both ways GOG publishes games, the present one and the former.
+- **`bathynomos-gog` speaks to GOG itself**, as `gogdl` does. The functions of `gogdl` hide failures, print on the standard output that the contract uses, and try without end, so as a library they would need a workaround for each. The program asks for new addresses when they expire, and takes both ways GOG publishes games, the present one and the former.
 - **Some games ask for a script of GOG** when they are installed, or for files of its installer. The game is installed without them, and how many games need them is to be found with real ones.
-- **Games that start through DOSBox or ScummVM** are refused at first when their installation starts, before their files are downloaded, since GOG's list does not tell them apart: [0037](0037-the-engine-for-windows-games.md) does not take them.
-- **The Windows version first.** That is the one GOG updates, and the one `hearth-pc` runs. `hearth-gog` takes no other. A Linux version of itch.io is taken when there is no other, and only when it can draw on Wayland and uses the libraries of [0041](0041-recipes.md#the-engine-hearth-native): `hearth-native` then runs it.
+- **Games that start through DOSBox or ScummVM** are refused at first when their installation starts, before their files are downloaded, since GOG's list does not tell them apart: [0037](0037-the-engine-for-windows-games.md) does not take them from their folder alone. From an installer, they start by their shortcut ([0054](0054-installers-of-windows-games.md)).
+- **The Windows version first.** That is the one GOG updates, and the one `bathynomos-pc` runs. `bathynomos-gog` takes no other. A Linux version of itch.io is taken when there is no other, and only when it can draw on Wayland and uses the libraries of [0041](0041-recipes.md#the-engine-bathynomos-native): `bathynomos-native` then runs it.
 - **itch.io lists what can be played here**: a version for Windows or Linux to download. A page to play in a browser is not one. A game whose page does not say that it has a controller is listed with "May need a keyboard or a mouse".
-- **Installers to keep are the way that depends on nobody.** The player can put GOG's installers on a drive and import them ([0054](0054-installers-of-windows-games.md)), without any of this. No installer of a store was tried with it yet.
+- **Installers to keep are the way that depends on nobody.** The player can put GOG's installers on a drive and import them ([0054](0054-installers-of-windows-games.md)), without any of this. Three installers of a store were tried with it on 2026-12-28.
 
 ### The order
 1. **GOG.** Its games ask for no network, no token and no file of proof, so not the parts of 0063 that are hardest to prove. The sign-in page and a download whose addresses expired remain. It is the store that fits an offline console best, and shows the contract with the least.
@@ -58,7 +58,7 @@ The downloader was run without an account, against a local server with two versi
 3. **itch.io**, with a page of the web to sign in, unless it approves the code to scan by then.
 4. **Steam** ([0064](0064-steam-as-valves-own-client.md)), which goes another way and needs a real GPU to be tried on.
 
-Whether `hearth-gog` is listed despite those terms is the project owner's decision, taken when the program is ready: the account of the player is at stake, not only the project. The dialog of its installation says so. If it is not listed, GOG waits for its own client, and Epic goes first.
+Whether `bathynomos-gog` is listed despite those terms is the project owner's decision, taken when the program is ready: the account of the player is at stake, not only the project. The dialog of its installation says so. If it is not listed, GOG waits for its own client, and Epic goes first.
 
 ## Alternatives rejected
 - **Waiting for Galaxy on Linux**: 2027 is a year, not a date, and it is a client with a screen of its own. It is looked at when it comes.

@@ -1,0 +1,18 @@
+[package]
+name = "bathynomos-recipe"
+description = "The recipes of native games and apps: what one says, checked."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bathynomos-games = { path = "../bathynomos-games" }
+bathynomos-toml = { path = "../bathynomos-toml" }
+serde.workspace = true
+thiserror.workspace = true
+toml = { version = "1", default-features = false, features = ["parse", "serde"] }
+
+[lints]
+workspace = true

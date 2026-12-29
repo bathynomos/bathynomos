@@ -9,7 +9,7 @@ on:
         type: string
         required: true
       save-cache:
-        description: Whether the scheduled runs of main and those by hand save the compiled dependencies
+        description: Whether the runs of main save the compiled dependencies
         type: boolean
         default: false
 
@@ -23,24 +23,30 @@ jobs:
   test:
     name: Tests, levels 1 and 2 (${{ matrix.crates }})
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Two tests of the shell, each as long as all the others together.
+          # Two tests of the shell, one of them in three parts, each as long as all the
+          # others together.
           - crates: navigation of the shell
-            test: '--package hearth-shell --lib -- state::conformance::'
-          - crates: texts of the shell
-            test: '--package hearth-shell --test text_fits'
+            test: '--package bathynomos-shell --lib -- state::conformance::'
+          - crates: texts of the shell, 1 of 3
+            test: '--package bathynomos-shell --test text_fits -- 1/3'
+          - crates: texts of the shell, 2 of 3
+            test: '--package bathynomos-shell --test text_fits -- 2/3'
+          - crates: texts of the shell, 3 of 3
+            test: '--package bathynomos-shell --test text_fits -- 3/3'
           - crates: all others
+            packages: fonts-noto-cjk
             save-cache: ${{ inputs.save-cache }}
-            test: '--workspace --exclude hearth-emu -- --skip state::conformance::'
+            test: '--workspace --exclude bathynomos-emu -- --skip state::conformance::'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/workspace
         with:
-          packages: fontconfig mtools
+          packages: fontconfig mtools ${{ matrix.packages }}
       - uses: ./.github/actions/rust-cache
         with:
           name: tests
@@ -71,7 +77,7 @@ jobs:
           echo 'SUBSYSTEM=="input", KERNEL=="event*", MODE="0666"' |
             sudo tee /etc/udev/rules.d/99-test-controller.rules
           sudo udevadm control --reload
-          cargo test --locked --package hearth-controller --test listen -- --ignored
+          cargo test --locked --package bathynomos-controller --test listen -- --ignored
 
   cores:
     name: Game host, libretro cores and Sunshine (levels 1 and 2)
@@ -88,10 +94,10 @@ jobs:
         uses: ./.github/actions/changes
         with:
           related: |-
-            ^\.github/actions/(changes|packages|workspace)/
+            ^\.github/actions/(changes|keep|packages|workspace)/
             ^\.github/workflows/tests\.yml$
             ^Cargo\.(lock|toml)$
-            ^crates/hearth-(decoder|gamestream)/
+            ^crates/bathynomos-(decoder|gamestream)/
             ^libraries/
             ^rust-toolchain\.toml$
             ^xtask/src/(cores|licenses)/
@@ -113,8 +119,8 @@ jobs:
           name: game-host
           save: ${{ inputs.save-cache }}
       # The harness runs the compositor binary of target/debug.
-      - run: cargo build -p hearth-compositor --locked
-      - run: cargo test --locked --package hearth-emu
+      - run: cargo build -p bathynomos-compositor --locked
+      - run: cargo test --locked --package bathynomos-emu
       # Kept for the whole Ubuntu release: a compiler update within it does not
       # change what these tests check, and the image has its own build.
       - name: Restore the built cores
@@ -129,16 +135,25 @@ jobs:
         if: ${{ !cancelled() }}
         id: build
         run: cargo xtask cores build --toolchain ${{ inputs.runner }} --destdir target/cores
-      # Saved on main only, where every branch finds it.
+      # Saved on main only, where every branch finds it. What the queue built goes there by
+      # the workflow Keep.
       - name: Save the built cores
         if: ${{ !cancelled() && steps.build.outcome == 'success' && github.ref == 'refs/heads/main' && steps.cores.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target/cores-build/built
           key: ${{ steps.cores.outputs.cache-primary-key }}
+      - uses: ./.github/actions/keep
+        # Main then compiles them itself, later.
+        continue-on-error: true
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && github.event_name == 'merge_group' && steps.cores.outputs.cache-hit != 'true' }}
+        with:
+          name: cores
+          path: target/cores-build/built
+          key: ${{ steps.cores.outputs.cache-primary-key }}
       - name: Run the cores in the game host
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: HEARTH_CORES_DIR=$PWD/target/cores/usr/lib/libretro cargo test -p hearth-emu --test cores --test cores-ps1 --locked
+        run: BATHYNOMOS_CORES_DIR=$PWD/target/cores/usr/lib/libretro cargo test -p bathynomos-emu --test cores --test cores-ps1 --locked
       - name: Restore the built libraries
         if: ${{ !cancelled() && steps.remote-play.outputs.related == 'true' }}
         id: kept-libraries
@@ -157,6 +172,14 @@ jobs:
         with:
           path: target/libraries-build/built
           key: ${{ steps.kept-libraries.outputs.cache-primary-key }}
+      - uses: ./.github/actions/keep
+        # Main then compiles them itself, later.
+        continue-on-error: true
+        if: ${{ !cancelled() && steps.libraries.outcome == 'success' && github.event_name == 'merge_group' && steps.kept-libraries.outputs.cache-hit != 'true' }}
+        with:
+          name: libraries
+          path: target/libraries-build/built
+          key: ${{ steps.kept-libraries.outputs.cache-primary-key }}
       # Its packages are in its image, for both architectures.
       - name: Install Sunshine
         if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
@@ -171,4 +194,4 @@ jobs:
           sudo dpkg --install "$RUNNER_TEMP"/sunshine/*.deb
       - name: Play with Sunshine
         if: ${{ !cancelled() && steps.sunshine.outcome == 'success' }}
-        run: HEARTH_LIBRARIES_DIR=$PWD/target/libraries/usr/lib/hearth xvfb-run -s "-screen 0 1280x720x24 -noreset" cargo test -p hearth-gamestream --test sunshine --locked
+        run: BATHYNOMOS_LIBRARIES_DIR=$PWD/target/libraries/usr/lib/bathynomos xvfb-run -s "-screen 0 1280x720x24 -noreset" cargo test -p bathynomos-gamestream --test sunshine --locked

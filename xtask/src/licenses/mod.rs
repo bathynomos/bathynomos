@@ -4,7 +4,9 @@
 
 mod crates;
 pub mod files;
+mod html;
 mod kbuild;
+mod list;
 pub mod notice;
 pub mod rule;
 
@@ -20,38 +22,42 @@ use crate::repo_root;
 use crates::Graph;
 use files::{copy, files_under};
 
-/// Hearth's own programs in the image.
-const PROGRAMS: [&str; 11] = [
-    "hearth-app-network",
-    "hearth-compositor",
-    "hearth-disc",
-    "hearth-emu",
-    "hearth-machine",
-    "hearth-native",
-    "hearth-pc",
-    "hearth-recovery",
-    "hearth-report",
-    "hearth-shell",
-    "hearth-sync",
+/// BathynomOS's own programs in the image.
+const PROGRAMS: [&str; 13] = [
+    "bathynomos-app-network",
+    "bathynomos-compositor",
+    "bathynomos-disc",
+    "bathynomos-emu",
+    "bathynomos-engine-init",
+    "bathynomos-machine",
+    "bathynomos-native",
+    "bathynomos-pc",
+    "bathynomos-recovery",
+    "bathynomos-report",
+    "bathynomos-self-test",
+    "bathynomos-shell",
+    "bathynomos-sync",
 ];
 
 /// The packages that build them.
-const PACKAGES: [&str; 11] = [
-    "hearth-app-network",
-    "hearth-compositor",
-    "hearth-emu",
-    "hearth-library",
-    "hearth-machine",
-    "hearth-native",
-    "hearth-pc",
-    "hearth-recovery",
-    "hearth-report",
-    "hearth-shell",
-    "hearth-sync",
+const PACKAGES: [&str; 13] = [
+    "bathynomos-app-network",
+    "bathynomos-compositor",
+    "bathynomos-emu",
+    "bathynomos-engine-init",
+    "bathynomos-library",
+    "bathynomos-machine",
+    "bathynomos-native",
+    "bathynomos-pc",
+    "bathynomos-recovery",
+    "bathynomos-report",
+    "bathynomos-self-test",
+    "bathynomos-shell",
+    "bathynomos-sync",
 ];
 
 /// The home service, which is published apart from the image.
-const HOME: &str = "hearth-home";
+const HOME: &str = "bathynomos-home";
 
 /// Where the image installs licence texts and notices.
 const LICENSES_DIR: &str = "usr/share/licenses";
@@ -64,9 +70,9 @@ pub struct Args {
 
 #[derive(Subcommand)]
 enum Command {
-    /// The crates of Hearth's programs, the code from other projects in its own
+    /// The crates of BathynomOS's programs, the code from other projects in its own
     /// sources, and Rust's standard library. Checks those of the home service too.
-    Hearth {
+    Bathynomos {
         /// The image's tree, with the programs already in `usr/bin` [default: only check].
         #[arg(long, value_name = "DIR")]
         destdir: Option<PathBuf>,
@@ -79,12 +85,18 @@ enum Command {
     },
     /// The crates of InputPlumber.
     Inputplumber {
-        /// InputPlumber's source, with Hearth's patches applied.
+        /// InputPlumber's source, with BathynomOS's patches applied.
         #[arg(long, value_name = "DIR")]
         source: PathBuf,
         /// The image's tree [default: only check].
         #[arg(long, value_name = "DIR")]
         destdir: Option<PathBuf>,
+    },
+    /// The list of every component of an image, once all are installed.
+    List {
+        /// The image's tree.
+        #[arg(long, value_name = "DIR")]
+        root: PathBuf,
     },
     /// U-Boot, with the device trees that come with it.
     UBoot {
@@ -106,6 +118,9 @@ enum Command {
         /// Its source, where it was built.
         #[arg(long, value_name = "DIR")]
         source: PathBuf,
+        /// The platform it was built for.
+        #[arg(long, value_name = "NAME")]
+        platform: String,
         /// The image's tree.
         #[arg(long, value_name = "DIR")]
         destdir: PathBuf,
@@ -114,7 +129,7 @@ enum Command {
 
 pub fn run(args: &Args) -> Result<()> {
     match &args.command {
-        Command::Hearth { destdir } => hearth(destdir.as_deref()),
+        Command::Bathynomos { destdir } => bathynomos(destdir.as_deref()),
         Command::Home { destdir } => home(&destdir.join(LICENSES_DIR)),
         Command::Inputplumber { source, destdir } => {
             let texts = repo_root().join("image/inputplumber/licenses");
@@ -122,9 +137,16 @@ pub fn run(args: &Args) -> Result<()> {
             check_used(&graph.unused)?;
             println!("{} crates checked", graph.crates.len());
             if let Some(destdir) = destdir {
-                graph.install(&destdir.join(LICENSES_DIR))?;
+                graph.install(&destdir.join(LICENSES_DIR), "inputplumber")?;
             }
             Ok(())
+        }
+        Command::List { root } => {
+            let components = list::components(root, &list::others(&repo_root())?)?;
+            println!("{} components", components.len());
+            let list = root.join(bathynomos_components::LIST.trim_start_matches('/'));
+            bathynomos_components::write(components, &list)
+                .with_context(|| format!("failed to write {}", list.display()))
         }
         Command::UBoot {
             source,
@@ -137,19 +159,35 @@ pub fn run(args: &Args) -> Result<()> {
             let notices = licenses.join(format!("NOTICES-{machines}"));
             write_notices(source, &kbuild::sources(source, trees)?, &notices)
         }
-        Command::TrustedFirmware { source, destdir } => {
+        Command::TrustedFirmware {
+            source,
+            platform,
+            destdir,
+        } => {
             let licenses = destdir.join(LICENSES_DIR).join("trusted-firmware-a");
-            install_texts(&source.join("licenses"), &licenses)?;
-            // The text of its own licence, and which files have another.
-            copy(
-                &source.join("docs/license.rst"),
-                &licenses.join("license.rst"),
-                0o644,
-            )?;
-            let notices = licenses.join("NOTICES");
-            write_notices(source, &compiled::sources(source)?, &notices)
+            trusted_firmware(source, platform, &licenses)
         }
     }
+}
+
+/// Installs in `licenses` the notices of what Trusted Firmware-A is made from for `platform`,
+/// and the texts of the licences they name.
+fn trusted_firmware(source: &Path, platform: &str, licenses: &Path) -> Result<()> {
+    install_texts(&source.join("licenses"), licenses)?;
+    // The text of its own licence with the list of the files that have another, and the
+    // licence of the part of LLVM in it.
+    for text in ["docs/license.rst", "lib/compiler-rt/LICENSE.TXT"] {
+        copy(&source.join(text), &licenses.join(text), 0o644)?;
+    }
+    let build = source.join("build").join(platform).join("release");
+    // The firmware of the RK3399's second processor is compiled from its own directory.
+    let second = source
+        .join("plat/rockchip")
+        .join(platform)
+        .join("drivers/m0");
+    let sources = compiled::sources_of(source, &build, &second)?;
+    let notices = licenses.join(format!("NOTICES-{platform}"));
+    write_notices(source, &sources, &notices)
 }
 
 /// Installs in `output` the licence texts that a project keeps in the directory `texts`.
@@ -166,10 +204,12 @@ fn write_notices(source: &Path, sources: &[PathBuf], path: &Path) -> Result<()> 
     fs::write(path, notices).with_context(|| format!("failed to write {}", path.display()))
 }
 
-fn hearth(destdir: Option<&Path>) -> Result<()> {
+fn bathynomos(destdir: Option<&Path>) -> Result<()> {
     let image = Notices::collect(&PACKAGES)?;
     let home = Notices::collect(&[HOME])?;
     check_used(&(&image.graph.unused & &home.graph.unused))?;
+    let others = list::others(&repo_root())?;
+    println!("{} other components checked", others.len());
     let Some(destdir) = destdir else {
         return Ok(());
     };
@@ -180,7 +220,7 @@ fn hearth(destdir: Option<&Path>) -> Result<()> {
 fn home(licenses: &Path) -> Result<()> {
     Notices::collect(&[HOME])?.install(licenses)?;
     copy(
-        &repo_root().join("crates/hearth-home/dist/licenses/musl.txt"),
+        &repo_root().join("crates/bathynomos-home/dist/licenses/musl.txt"),
         &licenses.join("musl/COPYRIGHT"),
         0o644,
     )
@@ -195,10 +235,10 @@ fn check_used(unused: &BTreeSet<String>) -> Result<()> {
     Ok(())
 }
 
-/// What comes with programs of Hearth.
+/// What comes with programs of BathynomOS.
 struct Notices {
     graph: Graph,
-    /// The notices of the code from other projects in Hearth's own sources.
+    /// The notices of the code from other projects in BathynomOS's own sources.
     sources: String,
 }
 
@@ -222,16 +262,16 @@ impl Notices {
 
     fn install(&self, licenses: &Path) -> Result<()> {
         let root = repo_root();
-        self.graph.install(licenses)?;
-        let hearth = licenses.join("hearth");
+        self.graph.install(licenses, "bathynomos")?;
+        let bathynomos = licenses.join("bathynomos");
         for file in files_under(&root.join("LICENSES"))? {
             copy(
                 &root.join("LICENSES").join(&file),
-                &hearth.join(&file),
+                &bathynomos.join(&file),
                 0o644,
             )?;
         }
-        let path = hearth.join("NOTICES");
+        let path = bathynomos.join("NOTICES");
         fs::write(&path, &self.sources)
             .with_context(|| format!("failed to write {}", path.display()))?;
         copy(
@@ -242,16 +282,16 @@ impl Notices {
     }
 }
 
-/// Fails unless [`PROGRAMS`] are the programs of Hearth in `bin`.
+/// Fails unless [`PROGRAMS`] are the programs of BathynomOS in `bin`.
 fn check_programs(bin: &Path) -> Result<()> {
     let installed: BTreeSet<_> = files_under(bin)?
         .into_iter()
         .map(|file| file.display().to_string())
-        .filter(|name| name.starts_with("hearth-"))
+        .filter(|name| name.starts_with("bathynomos-"))
         .collect();
     ensure!(
         installed.iter().eq(PROGRAMS.iter()),
-        "the image has the programs {installed:?} of Hearth, and the notices cover {PROGRAMS:?}"
+        "the image has the programs {installed:?} of BathynomOS, and the notices cover {PROGRAMS:?}"
     );
     Ok(())
 }
@@ -263,7 +303,7 @@ fn tagged_sources(root: &Path, directories: &[PathBuf]) -> Result<Vec<PathBuf>> 
     for directory in directories {
         let directory = directory
             .strip_prefix(root)
-            .context("a crate of Hearth is outside of the repository")?;
+            .context("a crate of BathynomOS is outside of the repository")?;
         for file in files_under(&root.join(directory))? {
             let file = directory.join(file);
             let bytes = fs::read(root.join(&file))
@@ -288,7 +328,7 @@ mod tests {
             fs::write(bin.path().join(name), "")?;
         }
         check_programs(bin.path())?;
-        fs::write(bin.path().join("hearth-new"), "")?;
+        fs::write(bin.path().join("bathynomos-new"), "")?;
         assert!(check_programs(bin.path()).is_err());
         Ok(())
     }

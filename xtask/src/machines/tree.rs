@@ -236,6 +236,14 @@ impl Tree {
             .collect()
     }
 
+    /// The firmware that all the devices in use ask for by name.
+    pub fn all_firmware(&self) -> Vec<&str> {
+        let nodes = (0..self.nodes.len()).filter(|&node| self.nodes[node].enabled);
+        nodes
+            .flat_map(|node| self.strings(node, "firmware-name"))
+            .collect()
+    }
+
     fn add_linked(&self, node: usize, found: &mut Vec<usize>) {
         for &child in &self.nodes[node].children {
             if !matches!(self.name(child), "ports" | "port" | "endpoint") {
