@@ -99,7 +99,7 @@ impl Library {
     ) -> Result<Staged, Failure> {
         let copy = Copy {
             library: self,
-            key: copy_key(&candidate.files),
+            key: copy_key(&candidate.found.files),
             root,
             content: several_dir(root).join(CONTENT_DIR),
             before: over.and_then(|game| game.files.content_dir.as_deref()),
@@ -199,7 +199,7 @@ impl<'a> Copy<'a> {
         );
         if goes_on {
             self.checkpoint()
-                .map_err(|error| error.at(candidate.path()))?;
+                .map_err(|error| error.at(candidate.found.path()))?;
             self.library.tidy_kept(self.root)?;
         } else if staged.is_err() {
             self.library.discard_kept()?;
@@ -213,12 +213,13 @@ impl<'a> Copy<'a> {
         interrupt: &Interrupt,
         progress: &mut dyn FnMut(u64, u64),
     ) -> Result<Staged, Failure> {
-        let mut kept = self.kept(&candidate.files)?;
+        let mut kept = self.kept(&candidate.found.files)?;
         let space = import::space(&self.root.path)?;
         let promised = self.library.promised(self.root.place)?;
         let reserved = self.root.place.reserve().saturating_add(promised);
         // What is still to be written, but for the files that may be links to others.
         let mut to_write = candidate
+            .found
             .files
             .iter()
             .filter(|file| !kept.contains_key(&file.path) && self.like(file).is_none())
@@ -229,12 +230,14 @@ impl<'a> Copy<'a> {
         }
         fs::create_dir_all(&self.content)?;
 
-        let source = candidate.path();
+        let source = candidate.found.path();
         let fail = |failure: CopyFailure| failure.at(source);
         let mut archive = candidate
+            .found
             .open_archive()
             .map_err(|error| fail(error.into()))?;
         let there = candidate
+            .found
             .files
             .iter()
             .filter(|file| kept.contains_key(&file.path))
@@ -247,7 +250,7 @@ impl<'a> Copy<'a> {
         let mut unsynced = 0;
         let mut data = Vec::new();
         let mut first_data = None;
-        for file in &candidate.files {
+        for file in &candidate.found.files {
             let copied = match kept.remove(&file.path) {
                 Some(copied) => copied,
                 None => {

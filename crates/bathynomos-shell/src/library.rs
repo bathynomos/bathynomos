@@ -17,7 +17,7 @@ use bathynomos_games::{
     ConsoleButtons, DeclaredConsole, Engine, Engines, GameId, ManifestError, PlayerEngine,
     PlayerEngineError, SystemId,
 };
-use bathynomos_library::{Game, GameTypes, Place, Play};
+use bathynomos_library::{Game, GameTypes, Place, Play, game_types};
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
@@ -201,7 +201,7 @@ impl Systems {
         installed.sort_by_cached_key(|engine| (folded(engine.name()), engine.id.clone()));
         Self {
             buttons: buttons.collect(),
-            types: GameTypes::of(engines),
+            types: game_types(engines),
             installed,
             shared: shared.collect(),
             declared: declared.collect(),

@@ -1519,8 +1519,8 @@ fn a_row_that_does_not_decode_is_skipped_until_its_game_is_recorded_again() -> T
             )?;
         }
         db.execute_batch(
-            "INSERT INTO games (id, system, title, extension, size, added, installed)
-             VALUES (CAST(x'ff' AS TEXT), 'snes', 'Lost', 'sfc', 1, 0, 1);",
+            "INSERT INTO games (id, system, title, extension, size, added, is_setup, installed)
+             VALUES (CAST(x'ff' AS TEXT), 'snes', 'Lost', 'sfc', 1, 0, 0, 1);",
         )?;
         Ok(fs::write(catalog, dat_entry("Known Game (USA)", b"b"))?)
     })?;
@@ -1750,8 +1750,8 @@ fn rows_written_by_a_newer_version_survive_a_rollback() -> TestResult {
              PRAGMA user_version = 99;",
         )?;
         db.execute(
-            "INSERT INTO games (id, system, title, extension, size, added, installed)
-             VALUES (?1, 'n64', 'Future', 'z64', 1, 0, 1)",
+            "INSERT INTO games (id, system, title, extension, size, added, is_setup, installed)
+             VALUES (?1, 'n64', 'Future', 'z64', 1, 0, 0, 1)",
             [future.to_string()],
         )?;
         Ok(())
@@ -2165,8 +2165,8 @@ fn a_fake_end_record_in_the_comment_is_checked_too() -> TestResult {
 fn a_row_written_before_a_crash_shows_no_game() -> TestResult {
     let console = Console::new()?.reopen_after(|root| {
         database(root)?.execute(
-            "INSERT INTO games (id, system, title, extension, size, added, installed)
-             VALUES (?1, 'gba', 'Pending', 'gba', 1, 0, 0)",
+            "INSERT INTO games (id, system, title, extension, size, added, is_setup, installed)
+             VALUES (?1, 'gba', 'Pending', 'gba', 1, 0, 0, 0)",
             [id_of(b"pending").to_string()],
         )?;
         Ok(())
