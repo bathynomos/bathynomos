@@ -356,7 +356,7 @@ impl<F: Fetcher> Shelf<F> {
             warn!(%address, id = listed.id, %error, "no recipe");
             NoRecipe::of(&error)
         })?;
-        info!(%address, id = listed.id, "a catalogue gave a recipe");
+        info!(%address, id = listed.id, "a catalogue gave the recipe of an engine");
         Ok(Box::new(engine))
     }
 }

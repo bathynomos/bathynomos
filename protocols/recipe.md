@@ -223,8 +223,9 @@ root = "runner-2.0"
 - The program of `exec` is there once all this is in place, and can be executed,
   or the engine is not installed.
 
-The console adds one from a USB drive that also has its downloads, in Settings >
-System > Engines, while developer mode is on. It takes the place of an engine
+The console adds one from a [catalogue](recipe-index.md), or from a USB drive
+that also has its downloads, in Settings > System > Engines, while developer mode
+is on. It takes the place of an engine
 with the same `id`, whatever the `revision` of either, and keeps
 `{engine_data}`. Turned off, developer mode hides such recipes
 ([ADR 0053](../docs/adr/0053-catalogues-for-every-player.md)).
@@ -274,5 +275,6 @@ cargo run -p bathynomos-recipe-tool -- index --name <name> --output <directory> 
 A recipe is written as a directory, named by its id, that holds what the file
 will. `check` says what is wrong with it, without the network. `pack` writes
 the file, the same for the same content. `index` writes the files and their
-[index](recipe-index.md), which lists no engine: `index` refuses the recipe of one. None takes a recipe that bears BathynomOS's name, but
-`index` with the `--number` of a list of BathynomOS's own apps.
+[index](recipe-index.md). None takes a recipe that bears BathynomOS's name, but
+`index` with the `--number` of a list of BathynomOS's own apps, which lists apps
+alone.

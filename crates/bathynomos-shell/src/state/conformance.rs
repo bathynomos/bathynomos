@@ -66,6 +66,7 @@ use super::*;
 use crate::catalogues::{self, NoCatalogue, NoRecipe};
 use crate::clock::{City, Region, time_zones};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
+use crate::engine_downloads;
 use crate::importer::tests::{Finding, found, found_folders};
 use crate::importer::{self, Found, Report, VersionCommand};
 use crate::installers;
@@ -76,7 +77,7 @@ use crate::library::tests::{
 };
 use crate::moves::NotMoved;
 use crate::player_engines;
-use crate::player_engines::tests::with_engine;
+use crate::player_engines::tests::{with_engine, with_engine_recipe};
 use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
 use crate::recipes::tests::with_recipes;
@@ -317,7 +318,7 @@ struct Plan {
     /// Whether it has a catalogue, and a network that leads to others, or drives with the
     /// address of one.
     catalogues: bool,
-    /// Whether they hold an engine for developer mode.
+    /// Whether they, or the catalogue, hold an engine for developer mode.
     engines: bool,
     /// Whether the only USB drive holds a game that asks questions before it installs,
     /// which waits in the list of transfers.
@@ -371,7 +372,24 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 59] = [
+const PLANS: [Plan; 60] = [
+    // Over the engine of a catalogue.
+    Plan {
+        games: 1,
+        installer: None,
+        starts: &[Start {
+            path: &ENGINE_LISTED,
+            node: ADD_ENGINES,
+            game_open: false,
+        }],
+        depth: 5,
+        displays: false,
+        power_key_held: false,
+        system_row: true,
+        engines: true,
+        catalogues: true,
+        ..INSTALLER
+    },
     // Over developer mode and the engine of a drive, added and not.
     Plan {
         games: 1,
@@ -2895,7 +2913,28 @@ const ENGINE_FOUND: [Symbol; SETTINGS_SYSTEM.len() + 8] = then(
         Symbol::Scanned(Scanned::Games),
     ],
 );
-/// Its own page, once it is added.
+/// The engine of a catalogue, on that page of a console with a network.
+const ENGINE_LISTED: [Symbol; SETTINGS_OPEN.len() + 15] = then(
+    SETTINGS_OPEN,
+    [
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::Move(Direction::Down),
+        Symbol::Move(Direction::Down),
+        Symbol::Move(Direction::Down),
+        Symbol::A,
+        Symbol::Move(Direction::Right),
+        Symbol::A,
+        Symbol::Move(Direction::Down),
+        Symbol::A,
+        Symbol::A,
+    ],
+);
+/// The page of the engine of the drive, once it is added.
 const ENGINE_SHOWN: [Symbol; ENGINE_FOUND.len() + 7] = then(
     ENGINE_FOUND,
     [
@@ -4481,8 +4520,15 @@ fn settings_view(shell: &Shell) -> View {
         }
         Place::AddEngine(focused) => {
             let elements: Vec<_> = shell
-                .engines_found()
-                .map(|(drive, found)| Element::listed("engine-file", (drive, &found.path), false))
+                .engines_offered()
+                .map(|offered| match offered {
+                    OfferedEngine::OnDrive(drive, found) => {
+                        Element::listed("engine-file", (drive, &found.path), false)
+                    }
+                    OfferedEngine::Listed(_, listed) => {
+                        Element::listed("listed-engine", &listed.id, false)
+                    }
+                })
                 .collect();
             return View {
                 node: ADD_ENGINES,
@@ -5366,6 +5412,7 @@ struct EngineConditions {
     developer_mode: bool,
     installed: bool,
     on_drive: bool,
+    listed: bool,
     under_way: bool,
     /// Whether the focused one is being copied.
     copied: bool,
@@ -5545,6 +5592,7 @@ impl Expect<'_> {
             "engine-installed" => self.engines.installed,
             "system-shared" => self.engines.shares,
             "engine-on-drive" => self.engines.on_drive,
+            "engine-listed" => self.engines.listed,
             "engine-under-way" => self.engines.under_way,
             "engine-copied" => self.engines.copied,
             "engine-free" => self.engines.free,
@@ -6601,6 +6649,9 @@ impl World {
                 Effect::Catalogue(catalogues::Command::Open { listed, scan, .. }) => {
                     self.opening = Some((*scan, listed.id.clone()));
                 }
+                Effect::Catalogue(catalogues::Command::OpenEngine { listed, scan, .. }) => {
+                    self.opening = Some((*scan, listed.id.clone()));
+                }
                 Effect::ReadTimeZones => self.question = Some(Question::TimeZones),
                 Effect::ReadClock => self.question = Some(Question::Clock),
                 Effect::ReadComponents => self.question = Some(Question::Components),
@@ -7607,14 +7658,18 @@ impl State {
 
     fn engine_conditions(&self) -> EngineConditions {
         let focused = self.shell.focused_file();
-        let id = match focused {
-            Some((_, found)) => found.engine.as_ref().ok().map(Engine::id),
+        let added = self.shell.engine_to_add();
+        let id = match self.shell.focused_offer() {
+            Some(OfferedEngine::OnDrive(_, found)) => found.engine.as_ref().ok().map(Engine::id),
+            Some(OfferedEngine::Listed(_, listed)) => Some(listed.id.as_str()),
             None => self.shell.shown_engine().map(|engine| engine.id.as_str()),
         };
+        let mut offered = self.shell.engines_offered();
         EngineConditions {
             developer_mode: self.shell.preferences().developer_mode,
             installed: !self.shell.library.installed_engines().is_empty(),
             on_drive: self.shell.engines_found().next().is_some(),
+            listed: offered.any(|offered| matches!(offered, OfferedEngine::Listed(..))),
             under_way: self.world.engines.is_some_and(Engines::at_work),
             copied: focused.is_some_and(|(drive, _)| {
                 self.world
@@ -7640,7 +7695,7 @@ impl State {
                 .file_browser()
                 .is_some_and(|browser| browser.chosen().next().is_some()),
             free: !self.shell.writing()
-                && focused.is_none_or(|(_, found)| self.shell.conflicts_with(found).is_none())
+                && added.is_none_or(|found| self.shell.conflicts_with(found).is_none())
                 && id.is_some_and(|id| self.shell.engine_held_by(id).is_none()),
         }
     }
@@ -7826,7 +7881,13 @@ impl State {
         if self.shell.import().recipe().is_none() {
             self.world.looking = None;
         }
-        if self.shell.opening_program().is_none() {
+        let opens_engine = self.shell.engines_offered().any(|offered| match offered {
+            OfferedEngine::Listed(catalogue, listed) => {
+                self.shell.is_opening_engine(catalogue, listed)
+            }
+            OfferedEngine::OnDrive(..) => false,
+        });
+        if self.shell.opening_program().is_none() && !opens_engine {
             self.world.opening = None;
         }
         if let Some(foreground) = self.world.requested.take() {
@@ -7872,6 +7933,7 @@ impl State {
         };
         match effect {
             Effect::StoreSettings => self.report_engines(),
+            Effect::DownloadEngine => self.download_engine(),
             Effect::AddEngine => engines.copying = copied,
             Effect::SupplyEngine => engines.supplying = supplied,
             Effect::StopEngine if engines.supplying.is_some() => {
@@ -7887,6 +7949,27 @@ impl State {
                 self.handle(Input::PlayerEngine(removed));
             }
             _ => {}
+        }
+    }
+
+    /// The transfer that downloads the engine of a catalogue is added.
+    fn download_engine(&mut self) {
+        let subject = self
+            .shell
+            .engine_to_download()
+            .and_then(|(address, found)| {
+                Some(engine_downloads::Subject {
+                    engine: found.engine.as_ref().ok()?.id().to_owned(),
+                    digest: [0; 32],
+                    origin: RecipeOrigin::Catalogue(address.clone()),
+                })
+            });
+        let subject = subject.and_then(|subject| serde_json::to_string(&subject).ok());
+        if let Some((subject, transfer)) = subject.zip(self.asked.first()) {
+            self.handle(Input::TransferAdded(Transfer {
+                subject,
+                ..transfer.clone()
+            }));
         }
     }
 
@@ -9209,6 +9292,18 @@ impl State {
             }
             Symbol::RecipeGiven | Symbol::RecipeMissing => {
                 let (scan, id) = self.world.opening.take()?;
+                if node == ADD_ENGINES {
+                    let given = symbol == Symbol::RecipeGiven;
+                    let found = self.found.contents.engines.first().filter(|_| given);
+                    let found = found.cloned().map(Box::new).ok_or(NoRecipe::Unanswered);
+                    let report = catalogues::Report::OpenedEngine(scan, found);
+                    self.handle(Input::Catalogue(report));
+                    return Some(if given {
+                        Happening::Press
+                    } else {
+                        Happening::Event(&["recipe-missing"])
+                    });
+                }
                 let (found, happening) = if symbol == Symbol::RecipeGiven {
                     let mut recipes = self.found.contents.recipes.iter();
                     let recipe = recipes.find(|found| found.recipe.id == id)?;
@@ -9765,20 +9860,31 @@ fn networks() -> Result<wireless::State, String> {
 const CATALOGUE_THERE: &str = "example.org/games";
 const OTHER_CATALOGUE: &str = "example.net/games";
 
-/// The index of a catalogue that offers the recipes of `found`.
+/// The index of a catalogue that offers the recipes and the engines of `found`.
 fn answer(found: &Found) -> Result<Arc<Answer>, String> {
     let mut index = String::from("format = 1\nname = \"Example\"\n");
-    for FoundRecipe { recipe, .. } in &found.contents.recipes {
-        let kind = match recipe.kind {
-            bathynomos_recipe::Kind::Game => "game",
-            bathynomos_recipe::Kind::App => "app",
-        };
+    let recipes = found
+        .contents
+        .recipes
+        .iter()
+        .map(|FoundRecipe { recipe, .. }| {
+            let kind = match recipe.kind {
+                bathynomos_recipe::Kind::Game => "game",
+                bathynomos_recipe::Kind::App => "app",
+            };
+            (&recipe.id, kind, recipe.revision)
+        });
+    let engines = found
+        .contents
+        .engines
+        .iter()
+        .flat_map(|found| &found.recipe);
+    let engines = engines.map(|found| (&found.recipe.id, "engine", found.recipe.revision));
+    for (id, kind, revision) in recipes.chain(engines) {
         index += &format!(
-            "[[recipe]]\nid = \"{id}\"\ntitle = \"{id}\"\ntype = \"{kind}\"\nrevision = {}\n\
+            "[[recipe]]\nid = \"{id}\"\ntitle = \"{id}\"\ntype = \"{kind}\"\nrevision = {revision}\n\
              file = \"{id}.bathynomos-recipe\"\nsize = 1\nsha256 = \"{:064}\"\n",
-            recipe.revision,
-            0,
-            id = recipe.id,
+            0
         );
     }
     let answer = Answer::new(index.into_bytes(), None).map_err(|error| error.to_string())?;
@@ -10742,6 +10848,7 @@ fn the_shell_follows_the_navigation_graph() -> Result<(), Error> {
     })?;
     let found = found(&drive)?;
     let engines = with_engine(&found)?;
+    let listed_engine = with_engine_recipe(ScanId(0), true)?;
     let folders = found_folders(&[("New", None), ("Update", Some(game(1)?.id))])?;
     let mut reached = BTreeSet::new();
     let mut failures = Vec::new();
@@ -10784,7 +10891,9 @@ fn the_shell_follows_the_navigation_graph() -> Result<(), Error> {
                     });
                     plans
                         .map(|(at, plan)| {
-                            let found = if plan.catalogues && plan.drives {
+                            let found = if plan.catalogues && plan.engines {
+                                &listed_engine
+                            } else if plan.catalogues && plan.drives {
                                 &source
                             } else if plan.bathynomos_apps || plan.catalogues {
                                 &bathynomos_apps
