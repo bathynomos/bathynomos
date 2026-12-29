@@ -11,6 +11,7 @@ mod error;
 mod hex;
 pub mod host;
 mod http;
+pub mod interruption;
 pub mod library;
 pub mod pairing;
 mod random;

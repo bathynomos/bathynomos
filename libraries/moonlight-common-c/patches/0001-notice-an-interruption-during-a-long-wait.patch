@@ -1,0 +1,31 @@
+Notice an interruption during a long wait
+
+LiInterruptConnection() was noticed between two requests of RTSP only: a
+computer that says nothing kept LiStartConnection() for up to 15 seconds.
+
+diff --git a/src/PlatformSockets.c b/src/PlatformSockets.c
+--- a/src/PlatformSockets.c
++++ b/src/PlatformSockets.c
+@@ -1,6 +1,7 @@
+ #include "Limelight-internal.h"
+ 
+ #define TEST_PORT_TIMEOUT_SEC 3
++#define POLL_INTERVAL_MS 100
+ 
+ #define RCV_BUFFER_SIZE_MIN  32767
+ #define RCV_BUFFER_SIZE_STEP 16384
+@@ -159,6 +160,14 @@
+         return poll(pollFds, pollFdsCount, timeoutMs);
+     }
+ #else
++    // Notice LiInterruptConnection() during a long wait
++    while (timeoutMs > POLL_INTERVAL_MS) {
++        int err = poll(pollFds, pollFdsCount, POLL_INTERVAL_MS);
++        if (err != 0 || ConnectionInterrupted) {
++            return err;
++        }
++        timeoutMs -= POLL_INTERVAL_MS;
++    }
+     return poll(pollFds, pollFdsCount, timeoutMs);
+ #endif
+ }

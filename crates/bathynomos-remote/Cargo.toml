@@ -1,6 +1,6 @@
 [package]
 name = "bathynomos-remote"
-description = "Draws the picture of a game of a paired computer."
+description = "BathynomOS's engine for the games of a computer: its picture and its sound come here, and the controllers go there."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,12 +9,31 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+calloop = { version = "0.14", features = ["signals"] }
+clap.workspace = true
 glow = "0.18"
 bathynomos-decoder = { path = "../bathynomos-decoder" }
+bathynomos-engine = { path = "../bathynomos-engine" }
+bathynomos-engine-io = { path = "../bathynomos-engine-io" }
+bathynomos-gamestream = { path = "../bathynomos-gamestream" }
 khronos-egl = { version = "6", features = ["static"] }
+serde.workspace = true
+toml.workspace = true
+tracing.workspace = true
+wayland-client = "0.31"
 
 [dev-dependencies]
+bathynomos-test-engine = { path = "../bathynomos-test-engine" }
+bathynomos-test-pipewire = { path = "../bathynomos-test-pipewire" }
+bathynomos-test-sunshine = { path = "../bathynomos-test-sunshine" }
+rustix = { version = "1", features = ["process"] }
 tempfile.workspace = true
+
+[[test]]
+name = "sunshine"
+path = "tests/sunshine/main.rs"
+# Needs Sunshine and the built libraries (BATHYNOMOS_LIBRARIES_DIR): run with `--test sunshine`.
+test = false
 
 [lints]
 workspace = true
