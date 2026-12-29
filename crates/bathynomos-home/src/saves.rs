@@ -617,11 +617,11 @@ impl Store {
             .filter_map(|claim| claim.incoming.as_ref())
             .map(|incoming| incoming.awaited())
             .fold(0, u64::saturating_add);
-        if needed <= disk::room(&self.incoming, disk::RESERVE)? {
-            return Ok(0);
+        let lacking = || disk::lacking(&self.incoming, needed, disk::RESERVE);
+        if lacking()? > 0 {
+            self.clear_abandoned(&state.claims, Duration::ZERO)?;
         }
-        self.clear_abandoned(&state.claims, Duration::ZERO)?;
-        Ok(needed.saturating_sub(disk::room(&self.incoming, disk::RESERVE)?))
+        Ok(lacking()?)
     }
 
     /// The transaction that keeps a save whose files are in their places. Gives the files to
@@ -634,6 +634,7 @@ impl Store {
         let player = database::unite(&transaction, offered.profiles)?;
         let mut history = database::history(&transaction, player, offered.game)?;
         let verdict = history.judge(offered.record);
+        let mut repaired = Vec::new();
         let outcome = match verdict {
             Verdict::Reused => Outcome::Refused(Refusal::ReusedRevision),
             Verdict::Older => Outcome::Older,
@@ -644,6 +645,8 @@ impl Store {
             Verdict::Same(_) | Verdict::New => {
                 for (digest, size) in &arrival.files {
                     if arrival.awaited.contains_key(digest) {
+                        let row = database::file(&transaction, digest)?;
+                        repaired.extend(row.filter(|row| row.is_damaged).map(|_| *digest));
                         database::add_file(&transaction, digest, *size)?;
                     } else if database::file(&transaction, digest)?.is_none_or(|row| row.is_damaged)
                     {
@@ -666,6 +669,10 @@ impl Store {
             }
         };
         database::write_history(&transaction, &history)?;
+        if !repaired.is_empty() {
+            // Other saves can have them too.
+            database::note_found(&transaction, &[], &repaired)?;
+        }
         if matches!(outcome, Outcome::Kept | Outcome::AlreadyHere) {
             database::set_title(&transaction, player, offered.game, offered.title)?;
         }

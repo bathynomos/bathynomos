@@ -28,9 +28,16 @@ pub(crate) fn put(from: &Path, to: &Path) -> io::Result<()> {
 
 /// Bytes that can still be written on the file system of `path` so that `reserve` stay free.
 pub(crate) fn room(path: &Path, reserve: u64) -> io::Result<u64> {
+    Ok(free(path)?.saturating_sub(reserve))
+}
+
+/// Bytes to free on the file system of `path` before `needed` can be written there and
+/// `reserve` stay free.
+pub(crate) fn lacking(path: &Path, needed: u64, reserve: u64) -> io::Result<u64> {
+    Ok(needed.saturating_add(reserve).saturating_sub(free(path)?))
+}
+
+fn free(path: &Path) -> io::Result<u64> {
     let space = rustix::fs::statvfs(path)?;
-    Ok(space
-        .f_bavail
-        .saturating_mul(space.f_frsize)
-        .saturating_sub(reserve))
+    Ok(space.f_bavail.saturating_mul(space.f_frsize))
 }

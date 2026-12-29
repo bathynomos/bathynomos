@@ -139,7 +139,7 @@ CREATE TABLE sent (
     game BLOB NOT NULL,
     version BLOB NOT NULL,
     console BLOB NOT NULL,
-    PRIMARY KEY (game, version)
+    PRIMARY KEY (game, version, console)
 ) STRICT, WITHOUT ROWID;
 ";
 

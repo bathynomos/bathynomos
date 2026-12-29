@@ -138,6 +138,15 @@ impl History {
     /// Leaves as current only saves apart from one another, and beside a damaged one the newest
     /// whole save that it comes from: it may be all that is left.
     fn settle(&mut self) -> io::Result<()> {
+        self.join_same()?;
+        self.retire_older();
+        self.bring_back();
+        self.join_same()?;
+        self.retire_older();
+        Ok(())
+    }
+
+    fn join_same(&mut self) -> io::Result<()> {
         while let Some((one, other)) = self.current_pair(Relation::Same) {
             let is_other = self.saves[one].is_damaged && !self.saves[other].is_damaged;
             let (kept, left) = if is_other { (other, one) } else { (one, other) };
@@ -150,9 +159,6 @@ impl History {
             }
             self.remove(left);
         }
-        self.retire_older();
-        self.bring_back();
-        self.retire_older();
         Ok(())
     }
 

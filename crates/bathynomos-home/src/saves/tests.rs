@@ -945,6 +945,31 @@ fn beside_a_damaged_save_the_one_before_it_is_current() -> TestResult {
 }
 
 #[test]
+fn a_file_that_comes_again_repairs_every_save_that_has_it() -> TestResult {
+    let mut home = Home::new()?;
+    let old = first("a", "old")?;
+    let new = next(&old, "a", 0, "new")?;
+    let first_player = home.player.clone();
+    for player in [
+        first_player.clone(),
+        BTreeSet::from([ProfileId::generate()]),
+    ] {
+        home.player = player;
+        home.send(&old)?;
+        home.send(&new)?;
+    }
+    let digest = Digest::of(b"new");
+    fs::write(home.saves.0.path(&digest), b"nem")?;
+    assert!(home.saves.open_file(&digest).is_err());
+    assert_eq!(home.current()?.len(), 2);
+    assert_eq!(home.send(&new)?, Outcome::Kept);
+    assert_eq!(home.current_texts()?, set(&["new"]));
+    home.player = first_player;
+    assert_eq!(home.current_texts()?, set(&["new"]));
+    Ok(())
+}
+
+#[test]
 fn a_damaged_save_takes_the_files_of_its_like() -> TestResult {
     let home = Home::new()?;
     let slot = |bytes: &'static str, revision: Option<&Sent>| -> TestResult<(Sent, Contents)> {

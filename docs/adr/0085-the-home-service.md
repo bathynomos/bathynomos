@@ -87,7 +87,7 @@ The service and the consoles are updated apart. The protocol settles on the olde
 - Each look at the named directory reads the start of every disc and archive again, which may keep the disks of a NAS awake.
 - A Windows game that the service only has as an installer is not offered: what an installer leaves, and whether it asks something, is only known on the console that runs it.
 - Each small file of a game is synced for itself, so one of thousands of files comes slowly to a hard disk.
-- The record of a game with tens of thousands of files is large, so only that of the game being sent is held in memory, and the others are read when they are asked for.
+- The record of a game with tens of thousands of files is large, about 27 MB in memory for 50,000: of the games it was sent, the service only holds that of the one it is giving. Those of the named directory all stay in memory, where a game is most often one file.
 - Each save that arrives reads through the rows of all the files, to apply the limit of the earlier ones: 0.4 s with 200,000 files on a computer.
 - A copy of the data made while the service runs may miss what is being written: the documentation says to stop it first.
 - The first pairing needs a terminal on the machine. Everything else is done on a console with a controller.

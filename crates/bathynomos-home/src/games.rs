@@ -686,13 +686,14 @@ impl Games {
                     .fold(0, u64::saturating_add)
             };
             let (needed, reserved) = (owed(true), owed(false));
-            let there =
-                disk::room(&self.0.incoming, disk::RESERVE_OF_GAMES)?.saturating_sub(reserved);
-            if needed <= there {
+            let all = needed.saturating_add(reserved);
+            let lacking = disk::lacking(&self.0.incoming, all, disk::RESERVE_OF_GAMES)?;
+            if lacking == 0 {
                 return Ok(None);
             }
-            if !self.give_up(needed - there)? {
-                return Ok(Some((needed, there)));
+            if !self.give_up(lacking)? {
+                let room = disk::room(&self.0.incoming, disk::RESERVE_OF_GAMES)?;
+                return Ok(Some((needed, room.saturating_sub(reserved))));
             }
         }
     }

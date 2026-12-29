@@ -255,7 +255,7 @@ pub(crate) fn expect_sent(db: &Connection, console: &PublicKey, key: &GameKey) -
 }
 
 pub(crate) fn sent(db: &Connection) -> Result<Vec<GameKey>> {
-    let mut query = db.prepare("SELECT game, version FROM sent ORDER BY game, version")?;
+    let mut query = db.prepare("SELECT DISTINCT game, version FROM sent ORDER BY game, version")?;
     let rows = query.query_map([], |row| game_key(row, 0))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
