@@ -180,6 +180,9 @@ jobs:
           name: libraries
           path: target/libraries-build/built
           key: ${{ steps.kept-libraries.outputs.cache-primary-key }}
+      - name: Decode sound
+        if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
+        run: BATHYNOMOS_LIBRARIES_DIR=$PWD/target/libraries/usr/lib/bathynomos cargo test -p bathynomos-decoder --test sound --locked
       # Its packages are in its image, for both architectures.
       - name: Install Sunshine
         if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}

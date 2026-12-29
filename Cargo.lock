@@ -366,6 +366,7 @@ dependencies = [
 name = "bathynomos-decoder"
 version = "0.0.0"
 dependencies = [
+ "anyhow",
  "libloading 0.9.1",
  "thiserror 2.0.21",
 ]

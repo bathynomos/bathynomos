@@ -127,6 +127,8 @@ macro_rules! functions {
     };
 }
 
+pub(crate) use functions;
+
 functions!(Codecs {
     find_decoder = c"avcodec_find_decoder_by_name": fn(*const c_char) -> *const c_void,
     new_context = c"avcodec_alloc_context3": fn(*const c_void) -> *mut Context,

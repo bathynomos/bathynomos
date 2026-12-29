@@ -60,12 +60,12 @@ These were tried against the real Sunshine (build 2026.1225 for Ubuntu), with a 
 - **Size and rate** are those of the display, up to 60 pictures a second at first, within what the decoder says it can do. The computer scales the game to that size. The bit rate starts at an estimate for the size, then follows what the network carried without loss, by the rules of 0048: a change waits until the picture is not seen, at the next start or the return from home. There is no setting.
 
 ### Sound and controllers
-- **Stereo sound**, in Opus, through the same path as that of `bathynomos-emu`. The computer is silent meanwhile, which is Sunshine's own choice when a stream asks for it.
+- **Stereo sound**, in Opus, decoded by libopus and played through the same path as that of `bathynomos-emu`. What most likely was in a lost packet takes its place. The computer is silent meanwhile, which is Sunshine's own choice when a stream asks for it.
 - **Every controller of the console is one on the computer**, in the order of the players, up to 16. It is announced with its family, so that the game shows the right buttons where the computer can imitate it. Vibration comes back to the right one, under the setting "Vibration".
 - **HOME and quick access never reach the computer.** Keyboard, mouse and touch are not sent.
 
 ### The code
-`moonlight-common-c` and libavcodec are built from pinned sources as the cores are ([0022](0022-libretro-cores.md)), with their notices ([0039](0039-licence-notices-from-the-build.md)). A crate, `bathynomos-gamestream`, holds the protocol for both programs: the calls to the library, the requests over HTTP and the question of multicast DNS. The library brings the steps of the pairing, so BathynomOS writes no cryptography. libcurl, already in the image, carries the requests: it can present the console's key and accept one certificate alone. Another, `bathynomos-decoder`, calls libavcodec, and asks libva what the GPU decodes and up to which size.
+`moonlight-common-c`, libavcodec and libopus are built from pinned sources as the cores are ([0022](0022-libretro-cores.md)), with their notices ([0039](0039-licence-notices-from-the-build.md)). A crate, `bathynomos-gamestream`, holds the protocol for both programs: the calls to the library, the requests over HTTP and the question of multicast DNS. The library brings the steps of the pairing, so BathynomOS writes no cryptography. libcurl, already in the image, carries the requests: it can present the console's key and accept one certificate alone. Another, `bathynomos-decoder`, calls libavcodec and libopus, and asks libva what the GPU decodes and up to which size.
 
 ### What remains
 - **The picture can be read on the home network.** The engine asks to encrypt all that the computer offers to encrypt. What the controllers send always is, and the sound is. By default Sunshine does not offer it for the picture between two machines of one network, for speed; its settings can demand it.
@@ -104,7 +104,7 @@ Sunshine gives a game its controllers through a driver. ViGEmBus, free, imitates
 
 ## Consequences
 - Exit statuses of an engine are added: the computer does not answer, no longer knows the console, or cannot show the game.
-- The image gains the two libraries and `libva`, on both processors.
+- The image gains the three libraries and `libva`, on both processors.
 - Whether H.264, HEVC and AV1 can be decoded in the image under their patents is asked with "Companion screen" (0047) and settled before either is delivered. Mesa's drivers and PPSSPP already bring H.264 decoders. Sunshine can also send MPEG-2, whose patents have expired, but only once it is turned on in its settings.
 - The scenario has a second virtual machine, a Linux computer with Sunshine and a test game that shows the buttons it receives.
 - The decoder and the way it is presented serve "Play on another screen" too.
