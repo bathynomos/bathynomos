@@ -907,8 +907,8 @@ fn a_large_library_stays_fast() -> TestResult {
     for (n, game) in games.iter().enumerate() {
         let id = id_of(game);
         sql.push_str(&format!(
-            "INSERT INTO games (id, system, title, extension, size, added, installed)
-                 VALUES ('{id}', 'gba', '{game}', 'gba', 1, {n}, 0);
+            "INSERT INTO games (id, system, title, extension, size, added, is_setup, installed)
+                 VALUES ('{id}', 'gba', '{game}', 'gba', 1, {n}, 0, 0);
              INSERT INTO drive_games VALUES ('{id}', 'serial-1');
              INSERT INTO achievement_games VALUES ('{id}', 'retroachievements', 'digest{n}');"
         ));

@@ -27,7 +27,7 @@ pub fn windows_data(save_dir: &Path, name: &str) -> PathBuf {
 }
 
 /// The save memory in the newest valid generation of the engine's save
-/// container (`save.0`, `save.1`): `HEARTHSV`, version, generation, media
+/// container (`save.0`, `save.1`): `BATHYSAV`, version, generation, media
 /// count, then per medium its kind and length, and a CRC-32 at the end.
 pub fn saved_ram(save_dir: &Path) -> Option<Vec<u8>> {
     ["save.0", "save.1"]
@@ -39,7 +39,7 @@ pub fn saved_ram(save_dir: &Path) -> Option<Vec<u8>> {
 
 fn parse_container(bytes: &[u8]) -> Option<(u64, Option<Vec<u8>>)> {
     let (body, crc) = bytes.split_at_checked(bytes.len().checked_sub(4)?)?;
-    if crc32(body).to_le_bytes() != crc || body.get(..8)? != b"HEARTHSV" {
+    if crc32(body).to_le_bytes() != crc || body.get(..8)? != b"BATHYSAV" {
         return None;
     }
     let u32_at = |at: usize| Some(u32::from_le_bytes(body.get(at..at + 4)?.try_into().ok()?));

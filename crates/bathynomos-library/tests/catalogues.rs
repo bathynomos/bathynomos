@@ -5,10 +5,11 @@ use std::io::{Cursor, Write as _};
 use std::path::{Path, PathBuf};
 use std::slice;
 
+use bathynomos_games::PlayerEngineDirs;
 use bathynomos_library::{
     Catalogue, CatalogueAddress, CatalogueError, Catalogues, FetchFailed, Fetcher, RecipeFileError,
 };
-use bathynomos_recipe::{Index, RecipeError};
+use bathynomos_recipe::{Index, ListedEngine, RecipeError};
 use sha2::{Digest as _, Sha256};
 use tempfile::TempDir;
 use zip::ZipWriter;
@@ -274,6 +275,77 @@ fn an_index_does_not_pass_a_recipe_off_as_another() -> Result {
         let taken = catalogues.recipe(&bench.address, &listed, &bench.server, &|| false);
         assert!(matches!(taken, Err(CatalogueError::OtherRecipe)), "{id}");
     }
+    Ok(())
+}
+
+/// The recipe of an engine, with its manifest.
+fn engine_recipe() -> Result<Vec<u8>> {
+    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
+    archive.start_file("recipe.toml", SimpleFileOptions::default())?;
+    write!(
+        archive,
+        "format = 1\nid = \"example-engine\"\nrevision = 1\ntype = \"engine\"\n\
+         title = \"Example Engine\"\nversion = \"1.0\"\nlicence = \"MIT\"\n\
+         sources = \"https://example.org/engine\"\nbuild = \"official\"\n\n[[download]]\n\
+         url = \"https://example.org/engine\"\nsize = 5\nsha256 = \"{}\"\n\
+         kind = \"file\"\nname = \"engine\"\n",
+        "0".repeat(64)
+    )?;
+    archive.start_file("engine.toml", SimpleFileOptions::default())?;
+    write!(
+        archive,
+        "format = 1\nid = \"example-engine\"\nname = \"Example Engine\"\ncontrol = \"none\"\n\
+         systems = [\"x-example\"]\nexec = [\"{{engine_dir}}/engine\", \"{{content}}\"]\n\n\
+         [system.x-example]\nname = \"Example System\"\nextensions = [\"exa\"]\n"
+    )?;
+    Ok(archive.finish()?.into_inner())
+}
+
+#[test]
+fn an_engine_is_the_one_of_the_index_and_is_kept() -> Result {
+    let bench = Bench::new()?;
+    let catalogues = bench.open()?;
+    let dirs = PlayerEngineDirs {
+        engines: bench.dir.path().join("engines"),
+        data: bench.dir.path().join("engine-data"),
+    };
+    // An index that offers `recipe` as an engine of this id.
+    let offer = |id: &str, revision, recipe: &[u8]| -> Result<ListedEngine> {
+        bench.publish("quest.bathynomos-recipe", recipe)?;
+        let index = index(revision, recipe).replace("\"game\"", "\"engine\"");
+        bench.publish("index.toml", index.replace("example-quest", id))?;
+        let mut index = bench.ask(&catalogues)?;
+        assert_eq!(index.recipes, []);
+        Ok(index.engines.remove(0))
+    };
+    let give = |catalogues: &Catalogues, listed: &ListedEngine| {
+        catalogues.engine(&bench.address, listed, &dirs, &bench.server, &|| false)
+    };
+
+    let engine = engine_recipe()?;
+    let listed = offer("example-engine", 1, &engine)?;
+    let found = give(&catalogues, &listed)?;
+    let given = found.engine.map_err(|reason| format!("{reason:?}"))?;
+    assert_eq!((given.id(), found.size), ("example-engine", 5));
+    let again = bench.open()?;
+    bench.publish("quest.bathynomos-recipe", "changed")?;
+    assert!(give(&again, &listed).is_ok(), "the console kept it");
+
+    for (id, revision) in [("example-engine", 2), ("example-other", 1)] {
+        let listed = offer(id, revision, &engine)?;
+        let given = give(&catalogues, &listed);
+        assert!(matches!(given, Err(CatalogueError::OtherRecipe)), "{id}");
+    }
+    let quest = offer("example-quest", 1, &recipe("example-quest", 1)?)?;
+    let given = give(&catalogues, &quest);
+    assert!(matches!(given, Err(CatalogueError::Recipe(_))));
+
+    bench.publish("quest.bathynomos-recipe", &engine)?;
+    let as_a_game = index(1, &engine).replace("example-quest", "example-engine");
+    bench.publish("index.toml", as_a_game)?;
+    let listed = bench.ask(&catalogues)?.recipes.remove(0);
+    let given = catalogues.recipe(&bench.address, &listed, &bench.server, &|| false);
+    assert!(matches!(given, Err(CatalogueError::Recipe(_))));
     Ok(())
 }
 

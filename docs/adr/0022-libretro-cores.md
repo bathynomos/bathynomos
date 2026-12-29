@@ -51,7 +51,7 @@ The Master System and the Game Gear were to run on BlastEm, which BathynomOS alr
 
 PPSSPP, Dolphin, Cemu, Flycast and LRPS2 expose no save memory and write their save files themselves (LRPS2: unverified), in the directory the host syncs for them ([0013](0013-game-saves.md)). Dolphin also has data files of its own, installed and given to it as [PPSSPP's](#firmware-and-keys) are.
 
-The milestones in [ARCHITECTURE.md](../../ARCHITECTURE.md#milestones) give the order of the systems that are scheduled. Switch emulation is excluded.
+The [roadmap](https://github.com/bathynomos/bathynomos/issues/540) gives the order of the systems that are scheduled. Switch emulation is excluded.
 
 Alternatives that meet the licence rule, kept as second choices: FCEUmm and Nestopia UE (NES, GPL-2.0-or-later), bsnes (SNES, GPL-3.0-only, once its libretro port exposes its save memory), DeSmuME (DS, GPL-2.0-or-later). A core replaces another only through a record that says why.
 

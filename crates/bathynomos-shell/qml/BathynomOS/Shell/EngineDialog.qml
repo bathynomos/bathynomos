@@ -20,7 +20,7 @@ QuestionDialog {
             //: A button: adds an engine to the console.
             return qsTr("Add");
         case Shell.ReplaceEngine:
-            //: A button: replaces an engine by the one of a USB drive.
+            //: A button: replaces an engine by another version of it.
             return qsTr("Replace");
         case Shell.StopEngine:
         case Shell.StopFiles:

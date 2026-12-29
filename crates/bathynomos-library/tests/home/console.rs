@@ -13,7 +13,7 @@ use bathynomos_library::{
     Library, Place, ProfileAnswer,
 };
 use bathynomos_peer::{
-    Device, GameKey, GameList, Item, Offer, PublicKey, Reception, SecretKey, Store as _,
+    Device, GameKey, GameList, Item, Offer, PublicKey, Reception, SMALL_FILE, SecretKey, Store as _,
 };
 use tempfile::TempDir;
 
@@ -271,7 +271,14 @@ impl Console {
         let Reception::Missing(missing) = &reception else {
             return Ok(reception);
         };
-        for file in missing {
+        let (small, large): (Vec<_>, Vec<_>) =
+            (missing.iter()).partition(|file| file.size <= SMALL_FILE);
+        for files in small.chunks(3) {
+            let digests: Vec<_> = files.iter().map(|file| file.digest).collect();
+            let bytes = other.store.small_files(&item, &digests)?;
+            self.store.learn_small_files(&item, &digests, bytes)?;
+        }
+        for file in large {
             let mut source = other.store.source(&item, &file.digest)?;
             source.seek(SeekFrom::Start(file.held))?;
             io::copy(&mut source, &mut self.store.sink(&item, &file.digest)?)?;

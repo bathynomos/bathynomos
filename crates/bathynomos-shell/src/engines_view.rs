@@ -4,7 +4,8 @@
 use std::path::Path;
 
 use bathynomos_games::{Engine, PlayerEngine, SystemId};
-use bathynomos_library::{DriveFolder, FoundEngine};
+use bathynomos_library::{Catalogue, DriveFolder, FoundEngine};
+use bathynomos_recipe::ListedEngine;
 use cxx_qt_lib::{QList, QString, QVariant};
 
 use crate::bridge::controller::ffi;
@@ -13,7 +14,7 @@ use crate::controller::{
 };
 use crate::drives::{Drive, DriveId};
 use crate::library::{InstalledEngine, Runner, Unusable};
-use crate::state::{Confirm, FileBrowser, Listing, Place, Shell};
+use crate::state::{self, Confirm, FileBrowser, Listing, OfferedEngine, Place, Shell};
 
 #[derive(Clone, PartialEq)]
 pub struct EnginesView {
@@ -78,6 +79,14 @@ struct FoundView {
     lacks: String,
     /// Whether the open game keeps it from replacing the one installed.
     held: bool,
+    /// The name of the catalogue that offers it; empty for one of a drive.
+    catalogue: String,
+    /// The address of that catalogue.
+    address: String,
+    /// Whether its recipe is on its way.
+    opening: bool,
+    /// Whether it is among the downloads.
+    coming: bool,
 }
 
 #[derive(Clone, PartialEq)]
@@ -194,7 +203,34 @@ impl ChosenView {
 }
 
 impl FoundView {
-    fn of(shell: &Shell, drive: DriveId, found: &FoundEngine) -> Self {
+    fn of(shell: &Shell, offered: OfferedEngine<'_>) -> Self {
+        match offered {
+            OfferedEngine::OnDrive(drive, found) => Self::of_file(shell, drive, found),
+            OfferedEngine::Listed(catalogue, listed) => Self::of_listed(shell, catalogue, listed),
+        }
+    }
+
+    /// What it is, but for its name, is known once its recipe is there.
+    fn of_listed(shell: &Shell, catalogue: &Catalogue, listed: &ListedEngine) -> Self {
+        Self {
+            name: (listed.title)
+                .in_language(shell.language().code())
+                .to_owned(),
+            systems: Vec::new(),
+            size: 0,
+            failure: None,
+            progress: None,
+            other: String::new(),
+            lacks: String::new(),
+            held: shell.engine_held_by(&listed.id).is_some(),
+            catalogue: state::name_of(catalogue).to_owned(),
+            address: catalogue.address.to_string(),
+            opening: shell.is_opening_engine(catalogue, listed),
+            coming: shell.is_engine_in_transfers(&listed.id),
+        }
+    }
+
+    fn of_file(shell: &Shell, drive: DriveId, found: &FoundEngine) -> Self {
         let engine = found.engine.as_ref();
         Self {
             name: engine.map_or_else(|_| file_name(&found.path), name_of),
@@ -209,10 +245,14 @@ impl FoundView {
                 .lacks_download()
                 .map_or_else(String::new, |download| download.file_name().to_owned()),
             held: engine.is_ok_and(|engine| shell.engine_held_by(engine.id()).is_some()),
+            catalogue: String::new(),
+            address: String::new(),
+            opening: false,
+            coming: false,
         }
     }
 
-    fn entries(&self) -> [(&'static str, QVariant); 9] {
+    fn entries(&self) -> [(&'static str, QVariant); 13] {
         let (copied, total) = self.progress.unzip();
         [
             ("name", QVariant::from(&QString::from(self.name.as_str()))),
@@ -227,6 +267,16 @@ impl FoundView {
             ("other", QVariant::from(&QString::from(self.other.as_str()))),
             ("lacks", QVariant::from(&QString::from(self.lacks.as_str()))),
             ("held", QVariant::from(&self.held)),
+            (
+                "catalogue",
+                QVariant::from(&QString::from(self.catalogue.as_str())),
+            ),
+            (
+                "address",
+                QVariant::from(&QString::from(self.address.as_str())),
+            ),
+            ("opening", QVariant::from(&self.opening)),
+            ("coming", QVariant::from(&self.coming)),
         ]
     }
 }
@@ -345,7 +395,6 @@ pub fn system_maps(systems: &[SystemView]) -> QList<QVariant> {
 
 impl EnginesView {
     pub fn of(shell: &Shell) -> Self {
-        let found = shell.engines_found();
         Self {
             developer_mode: shell.preferences().developer_mode,
             installed: shell
@@ -355,8 +404,9 @@ impl EnginesView {
                 .map(InstalledView::of)
                 .collect(),
             chosen: shell.engines_chosen().map(ChosenView::of).collect(),
-            found: found
-                .map(|(drive, found)| FoundView::of(shell, drive, found))
+            found: shell
+                .engines_offered()
+                .map(|offered| FoundView::of(shell, offered))
                 .collect(),
             drives: if shell.import().reads() {
                 ffi::EngineDrives::ReadingDrives
@@ -395,7 +445,7 @@ impl AskedView {
     fn of(shell: &Shell) -> Option<Self> {
         let confirm = shell.settings_dialog()?;
         let found = || {
-            let (_, found) = shell.focused_file()?;
+            let found = shell.engine_to_add()?;
             Some((name_of(found.engine.as_ref().ok()?), found))
         };
         let mut network = false;

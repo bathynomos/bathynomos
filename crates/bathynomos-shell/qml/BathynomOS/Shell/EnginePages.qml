@@ -5,7 +5,7 @@ import BathynomOS.Design
 import BathynomOS.Shell
 
 // The pages about the engines that the player brings: their list, those on the USB
-// drives, the page of one, and the files that it needs.
+// drives and in the catalogues, the page of one, and the files that it needs.
 Item {
     id: root
 
@@ -63,11 +63,13 @@ Item {
             return Strings.sameGames.arg(focusedFound.other);
         if (focusedFound?.lacks)
             return Strings.lacksDownload.arg(focusedFound.lacks);
+        if (focusedFound?.address)
+            return Strings.fromCatalogue.arg(onOneLine(focusedFound.address));
         if (focusedFound)
             return Strings.systems(focusedFound.systems);
-        return inList ? qsTr("Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe.") : "";
+        return inList ? qsTr("From a USB drive or your catalogues. On a drive, the name of its file ends in .bathynomos-engine or .bathynomos-recipe.") : "";
     }
-    // What stands in the place of the engines of the drives while there are none.
+    // What stands in the place of the engines while there are none.
     readonly property string noneFound: {
         switch (shell.engineDrives) {
         case Shell.NoDrives:
@@ -77,6 +79,14 @@ Item {
         default:
             return qsTr("No engine on the USB drive.");
         }
+    }
+
+    // As much of an address as leaves the rows their room on a narrow screen. The page of
+    // the catalogue shows it whole.
+    function onOneLine(address) {
+        // A call does not make a binding follow the font.
+        void body.font;
+        return body.elidedText(address, Text.ElideRight, width - 2 * metrics.rowPadding);
     }
 
     // What an installed engine runs, or why it can't be used.
@@ -98,14 +108,17 @@ Item {
         const refused = engine.failure >= 0 || engine.other !== "" || engine.lacks !== "";
         const row = {
             text: engine.name,
-            detail: refused ? Strings.unusable : Strings.systems(engine.systems),
-            held: refused || engine.held
+            detail: refused ? Strings.unusable : engine.catalogue || Strings.systems(engine.systems),
+            held: refused || engine.held,
+            busy: engine.opening
         };
         if (!refused && engine.held && shell.blocker >= 0)
             row.detail = blocker;
         if (engine.copied >= 0)
             row.value = Strings.share(engine.copied, engine.total);
-        else if (engine.failure < 0)
+        else if (engine.coming)
+            row.value = Strings.beingAdded;
+        else if (engine.failure < 0 && !engine.catalogue)
             row.value = Strings.size(engine.size);
         return row;
     }
@@ -212,6 +225,12 @@ Item {
         return reason.arg(shell.titleName(shell.blocker));
     }
 
+    FontMetrics {
+        id: body
+
+        font: none.font
+    }
+
     RowList {
         id: list
 
@@ -287,6 +306,8 @@ Item {
     }
 
     UiText {
+        id: none
+
         x: root.metrics.rowPadding
         y: root.metrics.headingLine + root.metrics.space4
         width: parent.width - 2 * x

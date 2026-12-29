@@ -17,6 +17,7 @@ mod drawing;
 pub mod drives;
 mod drives_view;
 mod elsewhere_view;
+pub mod engine_downloads;
 pub mod engines;
 mod engines_view;
 mod files;
