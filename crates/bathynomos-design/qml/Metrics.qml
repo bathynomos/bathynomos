@@ -55,6 +55,8 @@ QtObject {
     readonly property real focusGap: 4 * unit
     readonly property real focusRingWidth: 5 * unit
     readonly property real focusFrameWidth: 4 * unit
+    // The outline of a surface, in whole pixels
+    readonly property int lineWidth: Math.max(1, Math.round(2 * unit))
     // The cover of the title that home shows: in its row, or over it on a narrow
     // screen, beside its name.
     readonly property real homeTile: narrow ? Math.min(0.46 * viewWidth, viewHeight - 322 * unit) : 360 * unit

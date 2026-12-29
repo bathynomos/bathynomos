@@ -12,6 +12,7 @@ use std::collections::{BTreeSet, HashMap};
 use bathynomos_design::avatars::{self, COLLECTIONS};
 use bathynomos_design::sounds::Sound;
 use bathynomos_design::text_entry::{self, Charset, Kind, Limit};
+use bathynomos_design::themes;
 use bathynomos_games::{GameId, ProfileId};
 use bathynomos_library::{MAX_PROFILE_NAME, MAX_PROFILES, Play, Profile, ProfileName};
 
@@ -111,6 +112,8 @@ pub struct Profiles {
     removing: BTreeSet<ProfileId>,
     /// The picture of the profile that the library is adding.
     adding: Option<&'static str>,
+    /// The theme that the library is storing, and whose it is: it shows already.
+    theming: Option<(ProfileId, &'static str)>,
     /// How the view words the name of a player who chose none, `%1` its
     /// number.
     default_name: String,
@@ -200,6 +203,19 @@ impl Profiles {
             .iter()
             .position(|&tile| tile == self.tile)
             .unwrap_or(tiles.len().saturating_sub(1))
+    }
+
+    /// The theme of the current profile, by its place in [`themes::THEMES`].
+    pub fn theme(&self) -> usize {
+        let current = self.current();
+        let chosen = self
+            .theming
+            .filter(|&(profile, _)| Some(profile) == current);
+        let stored = || {
+            let profile = self.listed().find(|profile| Some(profile.id) == current);
+            profile.map_or("", |profile| &profile.theme)
+        };
+        themes::position(chosen.map_or_else(stored, |(_, theme)| theme))
     }
 
     /// The profile whose tile is focused, or whose page shows.
@@ -669,6 +685,14 @@ impl Shell {
         vec![Effect::Profile(request)]
     }
 
+    /// Gives the current profile the theme at `index`.
+    pub(super) fn choose_theme(&mut self, index: usize) -> Vec<Effect> {
+        let theme = themes::THEMES.get(index).map(|theme| theme.name);
+        self.profiles.theming = self.profiles.current().zip(theme);
+        let set = |(profile, theme)| Effect::Profile(Request::SetTheme { profile, theme });
+        self.profiles.theming.map(set).into_iter().collect()
+    }
+
     /// Asks for the name of the focused profile, from the one that shows.
     pub(super) fn ask_name(&mut self) {
         let request = text_entry::Request {
@@ -773,6 +797,17 @@ impl Shell {
                 }
                 Vec::new()
             }
+            Report::ThemeSet { profile, theme } => {
+                self.profiles
+                    .theming
+                    .take_if(|chosen| *chosen == (profile, theme));
+                for listed in &mut self.profiles.list {
+                    if listed.id == profile {
+                        theme.clone_into(&mut listed.theme);
+                    }
+                }
+                Vec::new()
+            }
             Report::Removed { profile, player } => {
                 self.profiles.list.retain(|listed| listed.id != profile);
                 self.profiles.removing.remove(&profile);
@@ -845,6 +880,12 @@ impl Shell {
             Request::Add { .. } => {
                 profiles.adding = None;
                 NoticeKind::ProfileNotAdded
+            }
+            Request::SetTheme { profile, theme } => {
+                profiles
+                    .theming
+                    .take_if(|chosen| *chosen == (profile, theme));
+                NoticeKind::ProfileNotChanged
             }
             Request::SetAvatar { .. } | Request::Rename { .. } => NoticeKind::ProfileNotChanged,
             Request::Remove(profile) => {

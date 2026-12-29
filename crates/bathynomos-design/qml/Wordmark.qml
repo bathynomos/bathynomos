@@ -19,6 +19,9 @@ Item {
     property real ballX: Logo.middle(size)
     property real lettersOpacity: 1
     readonly property alias ball: ball
+    property color color: Tokens.textPrimary
+    // Of what is under it.
+    property color surface: Tokens.bgBase
 
     implicitWidth: Logo.width(size) * factor
     implicitHeight: size
@@ -40,7 +43,7 @@ Item {
             transformOrigin: Item.TopLeft
 
             ShapePath {
-                fillColor: Tokens.textPrimary
+                fillColor: root.color
                 strokeWidth: -1
 
                 PathSvg {
@@ -54,7 +57,7 @@ Item {
     Rectangle {
         anchors.fill: ball
         radius: width / 2
-        color: Tokens.bgBase
+        color: root.surface
         visible: ball.visible && root.lettersEnd < Logo.width(root.size)
     }
 
@@ -64,5 +67,6 @@ Item {
         x: root.ballX * root.factor - width / 2
         y: (root.height - height) / 2
         diameter: 2 * Logo.ballRadius * root.factor
+        color: root.color
     }
 }

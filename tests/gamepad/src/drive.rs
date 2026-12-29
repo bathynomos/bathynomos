@@ -387,12 +387,16 @@ const CATALOGUE_ADDRESS: [Key; 10] = [
     (3, 8),
 ];
 
+/// The places of the themes that the players choose, on the list that Settings opens on the first.
+pub const CANYON: usize = 3;
+pub const COAST: usize = 4;
+
 /// Takes the pointer from the middle of the screen onto the button of `tests/windows/question.c`,
 /// which starts at a fifteenth of the height of the screen from there and is ten times as wide:
 /// the pointer crosses a little more than that height in a second.
 const PUSH_TO_BUTTON: Duration = Duration::from_millis(250);
 
-/// More than a list, a row or the tabs of the settings hold, so that as many presses
+/// More than a list but that of the themes, a row or the tabs of the settings hold, so that as many presses
 /// end on the last item.
 const LIST_END: usize = 10;
 /// Longer than the delay after which a new console turns its screens off.
@@ -1446,6 +1450,30 @@ impl Driver {
         self.press_all(&[Press::B, Press::Down])
     }
 
+    /// From home, gives the current profile the theme at `place` in place of the first one, then
+    /// takes the picture `name` of home.
+    pub fn choose_theme(&mut self, place: usize, name: &str) -> Result<()> {
+        self.open_first_settings()?;
+        // Theme is the first row.
+        self.controller.press(Press::A)?;
+        for _ in 0..place {
+            self.controller.press(Press::Down)?;
+        }
+        self.controller.press(Press::A)?;
+        // To the system row, then to the recent row.
+        self.press_all(&[Press::B, Press::B])?;
+        self.capture(name)
+    }
+
+    /// From home, without an open game, to the home of the profile that is beside the current
+    /// one on Profiles.
+    pub fn choose_player(&mut self, side: Press) -> Result<()> {
+        self.press_all(&[Press::Up, Press::A, side, Press::A])?;
+        // The shell stores the choice, and home shows.
+        thread::sleep(REST_TIME);
+        Ok(())
+    }
+
     /// As `launch_first_game`, on a console with several profiles, which asks who plays: the
     /// current one has the focus. `picture` names the picture of the question.
     pub fn launch_as_current_player(&mut self, picture: &str) -> Result<()> {
@@ -1609,9 +1637,17 @@ impl Driver {
 
     /// From home: Settings, on its last section.
     fn open_settings(&mut self) -> Result<()> {
-        // Settings is under the recent row, right of Add.
-        self.press_all(&[Press::Down, Press::Right, Press::A])?;
+        self.open_first_settings()?;
         self.press_all(&[Press::R1; LIST_END])
+    }
+
+    /// From home: Settings, its first section, the first row of it.
+    fn open_first_settings(&mut self) -> Result<()> {
+        // Settings is under the recent row, right of Add, the first of a row that remembers its
+        // focus.
+        self.controller.press(Press::Down)?;
+        self.press_all(&[Press::Left; LIST_END])?;
+        self.press_all(&[Press::Right, Press::A])
     }
 
     /// From home: the last row of Settings, Factory reset, the button that erases, then the

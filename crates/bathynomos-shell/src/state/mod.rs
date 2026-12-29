@@ -4874,7 +4874,9 @@ impl Shell {
                     .map_or(Accepts::Nothing, Accepts::Row),
                 Place::UpdateStage { step, focus } => self.update_accepts(step, focus),
                 Place::DateAndTime(edited) => self.clock_accepts(edited),
-                Place::Language(_) | Place::PhysicalKeyboard(_) => Accepts::Nothing,
+                Place::Theme(_) | Place::Language(_) | Place::PhysicalKeyboard(_) => {
+                    Accepts::Nothing
+                }
                 place @ (Place::About(_)
                 | Place::LegalNotices
                 | Place::Licences(_)
@@ -6528,6 +6530,7 @@ impl Shell {
                 | Place::StorageGames(_)
                 | Place::KeptSaves(_)
                 | Place::GamesDrive { .. }
+                | Place::Theme(_)
                 | Place::Language(_)
                 | Place::PhysicalKeyboard(_)
                 | Place::DateAndTime(_)
@@ -6537,7 +6540,7 @@ impl Shell {
         }
     }
 
-    /// A language chosen applies at once, and its page closes.
+    /// A theme or a language chosen applies at once, and its page closes.
     fn act_settings_page(&mut self, action: Act, repeat: bool) -> Vec<Effect> {
         match (action, self.settings_screen.place()) {
             (Act::Move(direction), _) => {
@@ -6546,6 +6549,11 @@ impl Shell {
                 } else {
                     self.boundary(Some(direction), repeat)
                 }
+            }
+            (Act::Accept, Place::Theme(theme)) => {
+                self.settings_screen.place = Place::Rows;
+                self.stop_repeat();
+                self.choose_theme(theme)
             }
             (Act::Accept, Place::Language(language)) => {
                 self.settings_screen.place = Place::Rows;
@@ -6596,7 +6604,8 @@ impl Shell {
             (Act::Accept, Some(RowKind::Toggle)) => self.change_setting(row, true),
             (Act::Accept, Some(RowKind::Page(page))) => {
                 let keyboard = self.preferences.physical_keyboard;
-                self.settings_screen.open(page, self.language(), keyboard);
+                self.settings_screen
+                    .open(page, self.profiles.theme(), self.language(), keyboard);
                 self.stop_repeat();
                 Vec::new()
             }
@@ -6741,8 +6750,10 @@ impl Shell {
     /// focus.
     fn return_to_choices(&mut self) {
         let language = self.language();
-        if let Place::Language(focused) = &mut self.settings_screen.place {
-            *focused = language;
+        match &mut self.settings_screen.place {
+            Place::Theme(focused) => *focused = self.profiles.theme(),
+            Place::Language(focused) => *focused = language,
+            _ => {}
         }
         if let Place::PhysicalKeyboard(focused) = &mut self.settings_screen.place {
             *focused = self.preferences.physical_keyboard;
@@ -6790,6 +6801,7 @@ impl Shell {
                 | Place::AddEngine(_)
                 | Place::Engine(..)
                 | Place::EngineFiles(_)
+                | Place::Theme(_)
                 | Place::Language(_)
                 | Place::PhysicalKeyboard(_)
                 | Place::About(_)

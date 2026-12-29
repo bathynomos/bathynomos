@@ -3294,6 +3294,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Système</translation>
     </message>
     <message>
+        <source>Theme</source>
+        <extracomment>The look of the interface that a player chooses.</extracomment>
+        <translation>Thème</translation>
+    </message>
+    <message>
         <source>Interface size</source>
         <translation>Taille de l’interface</translation>
     </message>
@@ -3516,6 +3521,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Joins a network that doesn&apos;t show its name.</source>
         <translation>Pour un réseau qui n’affiche pas son nom.</translation>
+    </message>
+    <message>
+        <source>The colours of the interface, and what is behind home. Each profile has its own.</source>
+        <translation>Les couleurs de l’interface et ce qui se trouve derrière l’accueil. Chaque profil a le sien.</translation>
     </message>
     <message numerus="yes">
         <source>%Ln devices</source>
@@ -4060,6 +4069,66 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Les deux</translation>
     </message>
     <message>
+        <source>Ribbons</source>
+        <extracomment>A theme: ribbons that cross.</extracomment>
+        <translation>Rubans</translation>
+    </message>
+    <message>
+        <source>Canyon</source>
+        <extracomment>A theme: the walls of a canyon.</extracomment>
+        <translation>Canyon</translation>
+    </message>
+    <message>
+        <source>Coast</source>
+        <extracomment>A theme: a coast made of coils.</extracomment>
+        <translation>Côte</translation>
+    </message>
+    <message>
+        <source>Forest</source>
+        <extracomment>A theme: fir trees by a lake.</extracomment>
+        <translation>Forêt</translation>
+    </message>
+    <message>
+        <source>Meteors</source>
+        <extracomment>A theme: meteors that fall.</extracomment>
+        <translation>Météores</translation>
+    </message>
+    <message>
+        <source>Stardust</source>
+        <extracomment>A theme: specks of light.</extracomment>
+        <translation>Poussière d’étoiles</translation>
+    </message>
+    <message>
+        <source>River</source>
+        <extracomment>A theme: a river of coloured tiles.</extracomment>
+        <translation>Rivière</translation>
+    </message>
+    <message>
+        <source>Honeycomb</source>
+        <extracomment>A theme: the cells of a honeycomb.</extracomment>
+        <translation>Alvéoles</translation>
+    </message>
+    <message>
+        <source>Mountain</source>
+        <extracomment>A theme: a mountain at dusk.</extracomment>
+        <translation>Montagne</translation>
+    </message>
+    <message>
+        <source>Nebula</source>
+        <extracomment>A theme: a cloud of gas among stars.</extracomment>
+        <translation>Nébuleuse</translation>
+    </message>
+    <message>
+        <source>City lights</source>
+        <extracomment>A theme: cities at night, seen from space.</extracomment>
+        <translation>Lumières de la ville</translation>
+    </message>
+    <message>
+        <source>The Great Wave</source>
+        <extracomment>A theme: the print by Hokusai; use the name that it is known by.</extracomment>
+        <translation>La Grande Vague</translation>
+    </message>
+    <message>
         <source>Enter</source>
         <extracomment>On the key of the on-screen keyboard that does what Enter does in a program.</extracomment>
         <translation>Entrée</translation>
@@ -4217,6 +4286,16 @@ Leaves out a file that a program can do without.</extracomment>
         <source>The console has a newer one</source>
         <extracomment>Why an update or an add-on was not added: its game has a later version of it.</extracomment>
         <translation>La console en a une plus récente</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <extracomment>A theme: the interface in light colours.</extracomment>
+        <translation>Clair</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <extracomment>A theme: the interface in dark colours.</extracomment>
+        <translation>Sombre</translation>
     </message>
     <message>
         <source>From %1. Not checked by BathynomOS.</source>
