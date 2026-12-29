@@ -1643,6 +1643,8 @@ impl Session<'_> {
         fixture::components(&components)?;
         let mut shell = self.client("bathynomos-shell", log)?;
         shell
+            // The first shell of a session starts the console, the next ones restart it.
+            .env("RUNTIME_DIRECTORY", self.runtime)
             .arg("--data-dir")
             .arg(data)
             .arg("--catalog")
