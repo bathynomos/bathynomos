@@ -108,6 +108,10 @@ impl Server {
                 full.file = Some(read_only(store.source(&item, &digest)?)?.into());
                 Reply::File
             }
+            Call::SmallFiles { item, digests } => {
+                full.bytes = store.small_files(&item, &digests)?;
+                Reply::SmallFiles
+            }
             Call::Receive { from, offer } => {
                 let item = offer.item();
                 let receive = || store.receive(&from, *offer);
@@ -122,6 +126,10 @@ impl Server {
                 .sinks
                 .check(&item, &digest, || store.received(&item, &digest))
                 .map(done)?,
+            Call::LearnSmallFiles { item, digests } => {
+                let learn = || store.learn_small_files(&item, &digests, bytes);
+                self.sinks.learn(&item, &digests, learn).map(done)?
+            }
             Call::Commit(item) => self.finish(&item, Store::commit)?,
             Call::Abandon(item) => self.finish(&item, Store::abandon)?,
             Call::TakeGame { from, game } => Reply::Is(store.take_game(&from, &game)?),

@@ -937,3 +937,60 @@ fn a_game_with_a_name_that_others_refuse_stays() -> TestResult {
     assert!(!console.library.stays_here(&leaves)?);
     Ok(())
 }
+
+#[test]
+fn small_files_that_come_together_are_each_checked() -> TestResult {
+    let (salon, bedroom) = home()?;
+    let game = salon.import(
+        &[
+            ("Quest/Quest.exe", &program(0x200)),
+            ("Quest/one", b"first"),
+            ("Quest/two", b"second"),
+        ],
+        SystemId::Pc,
+    )?;
+    let key = salon.listed(&game)?;
+    exchange(&salon, &bedroom)?;
+    bedroom.library.want_game(&key)?;
+    let item = Item::Game(key.clone());
+    let from = salon.key()?;
+    let offer = || -> TestResult<Vec<Digest>> {
+        let offer = Offer::Game(offer_of(&salon, &key)?);
+        let Reception::Missing(missing) = bedroom.store.receive(&from, offer)? else {
+            return Err("nothing is missing".into());
+        };
+        Ok(missing.iter().map(|file| file.digest).collect())
+    };
+    let digests = offer()?;
+    assert_eq!(digests.len(), 3);
+    let (one, two) = (Digest::of(b"first"), Digest::of(b"second"));
+    let learn = |digests: &[Digest], bytes: &[u8]| {
+        (bedroom.store).learn_small_files(&item, digests, bytes.to_vec())
+    };
+
+    // One that was begun, by a program that still has it open.
+    let mut begun = bedroom.store.sink(&item, &one)?;
+    begun.write_all(b"fi")?;
+    let learnt = learn(&[one, two], b"firstsecund");
+    assert!(matches!(learnt, Err(StoreError::Damaged)));
+    begun.write_all(b"xxx")?;
+    let left = offer()?;
+    assert!(!left.contains(&one), "the sound one is kept");
+    assert!(left.contains(&two));
+    for wrong in [&b"secon"[..], b"seconds"] {
+        assert!(matches!(learn(&[two], wrong), Err(StoreError::Damaged)));
+    }
+    let other = Digest::of(b"other");
+    assert!(matches!(learn(&[other], b"other"), Err(StoreError::Gone)));
+    assert!(matches!(bedroom.store.commit(&item), Err(StoreError::Gone)));
+
+    let given = salon.store.small_files(&item, &left)?;
+    learn(&left, &given)?;
+    bedroom.store.commit(&item)?;
+    assert!(bedroom.library.game(&game)?.is_some());
+    assert!(matches!(
+        salon.store.small_files(&item, &[one, other]),
+        Err(StoreError::Gone)
+    ));
+    Ok(())
+}

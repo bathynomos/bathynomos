@@ -25,7 +25,7 @@ use crate::message::{
 };
 use crate::node::Part;
 use crate::session::Session;
-use crate::store::{Item, StoreError, StoreResult};
+use crate::store::{Item, SMALL_FILES_COUNT, StoreError, StoreResult};
 use crate::transport::Closing;
 use crate::wire::{self, CHUNK, WireError, time_for};
 
@@ -41,6 +41,7 @@ enum Body {
     Bytes(Vec<u8>),
     /// The end of a file, of this length, for this item.
     File(File, u64, Item),
+    SmallFiles(Vec<u8>, Item),
 }
 
 impl From<Answer> for (Answer, Body) {
@@ -110,7 +111,13 @@ async fn reply(
     mut receiving: RecvStream,
 ) -> Result<(), WireError> {
     let text = wire::receive_request(&mut receiving, REQUEST_LIMIT, SMALL, large).await?;
-    let (answer, body) = match Request::read(&text)? {
+    let request = Request::read(&text)?;
+    // Their bytes are held whole.
+    let _alone = match request {
+        Some(Request::SmallFiles { .. }) => large.acquire().await.ok(),
+        _ => None,
+    };
+    let (answer, body) = match request {
         Some(request) => answer(hub, session, request).await.unwrap_or_else(|error| {
             tracing::warn!(%error, "cannot answer a device");
             Answer::Failed.into()
@@ -142,8 +149,48 @@ async fn reply(
             .await
             .map_err(WireError::lost)??;
         }
+        Body::SmallFiles(bytes, item) => {
+            timeout(
+                time_for(bytes.len() as u64),
+                send_small_files(hub, &mut sending.stream, &bytes, &item),
+            )
+            .await
+            .map_err(WireError::lost)??;
+        }
     }
     sending.finish()
+}
+
+/// Saves go before games, also those of the same moment.
+fn put_behind(stream: &SendStream, item: &Item) -> Result<(), WireError> {
+    let priority = if matches!(item, Item::Save(_)) {
+        -1
+    } else {
+        -2
+    };
+    stream.set_priority(priority).map_err(WireError::lost)
+}
+
+/// Fails for a game while another in front uses the network.
+fn check_not_held(hub: &Hub, item: &Item) -> Result<(), WireError> {
+    if matches!(item, Item::Game(_)) && hub.jobs.are_held() {
+        return Err(WireError::lost("a game in front uses the network"));
+    }
+    Ok(())
+}
+
+async fn send_small_files(
+    hub: &Hub,
+    stream: &mut SendStream,
+    bytes: &[u8],
+    item: &Item,
+) -> Result<(), WireError> {
+    put_behind(stream, item)?;
+    for chunk in bytes.chunks(CHUNK) {
+        check_not_held(hub, item)?;
+        stream.write_all(chunk).await.map_err(WireError::lost)?;
+    }
+    Ok(())
 }
 
 async fn send_file(
@@ -153,17 +200,9 @@ async fn send_file(
     mut left: u64,
     item: &Item,
 ) -> Result<(), WireError> {
-    // Saves go before games, also those of the same moment.
-    let priority = if matches!(item, Item::Save(_)) {
-        -1
-    } else {
-        -2
-    };
-    stream.set_priority(priority).map_err(WireError::lost)?;
+    put_behind(stream, item)?;
     while left > 0 {
-        if matches!(item, Item::Game(_)) && hub.jobs.are_held() {
-            return Err(WireError::lost("a game in front uses the network"));
-        }
+        check_not_held(hub, item)?;
         let wanted = usize::try_from(left).map_or(CHUNK, |left| left.min(CHUNK));
         let read = hub.blocking(move || {
             let mut bytes = Vec::with_capacity(wanted);
@@ -235,6 +274,21 @@ async fn answer(
                 Err(error) => return Err(error),
             });
         }
+        Request::SmallFiles { item, digests } => {
+            if digests.len() > SMALL_FILES_COUNT {
+                return Ok(Answer::Refused.into());
+            }
+            let of = item.clone();
+            let read = hub.store(move |store| store.small_files(&of, &digests));
+            return Ok(match read.await {
+                Ok(bytes) => (
+                    Answer::Bytes(bytes.len() as u64),
+                    Body::SmallFiles(bytes, item),
+                ),
+                Err(StoreError::Gone) => Answer::Gone.into(),
+                Err(error) => return Err(error),
+            });
+        }
         Request::Cover { game, size } => {
             let cover = hub.store(move |store| store.cover(&game, size)).await?;
             return Ok(match cover {
@@ -288,7 +342,7 @@ fn may_ask(hub: &Hub, peer: &Peer, request: &Request) -> bool {
         Request::Devices(_) => matches!(peer.role, Role::Member(_)),
         Request::TakeGame(_) => peer.role.is_keeper() || peer.role == Role::Friend,
         Request::RemoveGame(_) => peer.role == Role::Member(DeviceKind::Console),
-        Request::Offer(item) | Request::File { item, .. } => {
+        Request::Offer(item) | Request::File { item, .. } | Request::SmallFiles { item, .. } => {
             peer.role.is_keeper() || (peer.role == Role::Friend && hub.was_sent(peer.key, item))
         }
         Request::Overview

@@ -42,7 +42,10 @@ pub use shared::{
     CoverSize, GameKey, GameList, GameOffer, Layout, ListedGame, Marks, PlayTime, Player,
     PlayerLook, SaveHead, SaveKey, SaveOffer, Wanted,
 };
-pub use store::{Item, MissingFile, Offer, Overview, Reception, Store, StoreError, StoreResult};
+pub use store::{
+    Item, MissingFile, Offer, Overview, Reception, SMALL_FILE, SMALL_FILES_BYTES,
+    SMALL_FILES_COUNT, Store, StoreError, StoreResult,
+};
 pub use transport::{
     Access, Arrival, Closing, Connection, Guests, PORT, Standing, Transport, TransportError, Use,
 };

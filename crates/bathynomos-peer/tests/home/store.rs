@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
-use std::io;
+use std::io::{self, Read as _};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -24,6 +24,8 @@ pub enum Called {
     /// A file was opened to go on from this byte.
     Sink(Digest, u64),
     Damaged(Digest),
+    /// Small files came together.
+    SmallFiles(usize),
     Abandoned(Item),
     /// The device from which a game was sent here.
     Taken(PublicKey, GameKey),
@@ -429,6 +431,14 @@ impl Store for MemoryStore {
         Ok(File::open(self.whole(digest))?)
     }
 
+    fn small_files(&self, item: &Item, digests: &[Digest]) -> StoreResult<Vec<u8>> {
+        let mut bytes = Vec::new();
+        for digest in digests {
+            self.source(item, digest)?.read_to_end(&mut bytes)?;
+        }
+        Ok(bytes)
+    }
+
     fn receive(&self, _from: &PublicKey, offer: Offer) -> StoreResult<Reception> {
         let item = offer.item();
         let mut kept = self.kept();
@@ -475,6 +485,32 @@ impl Store for MemoryStore {
             return Err(StoreError::Damaged);
         }
         Ok(fs::rename(path, self.whole(digest))?)
+    }
+
+    fn learn_small_files(
+        &self,
+        item: &Item,
+        digests: &[Digest],
+        bytes: Vec<u8>,
+    ) -> StoreResult<()> {
+        let sizes: BTreeMap<_, _> = {
+            let kept = self.kept();
+            let offer = kept.arriving.get(item).ok_or(StoreError::Gone)?;
+            contents_of(offer).files().into_iter().collect()
+        };
+        self.kept().called.push(Called::SmallFiles(digests.len()));
+        let mut bytes = &bytes[..];
+        for digest in digests {
+            let size = usize::try_from(sizes[digest]).unwrap_or(usize::MAX);
+            let (file, others) = bytes.split_at(size);
+            bytes = others;
+            if Digest::of(file) != *digest {
+                self.kept().called.push(Called::Damaged(*digest));
+                return Err(StoreError::Damaged);
+            }
+            fs::write(self.whole(digest), file)?;
+        }
+        Ok(())
     }
 
     fn commit(&self, item: &Item) -> StoreResult<()> {
