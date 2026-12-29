@@ -40,7 +40,7 @@ const RECIPES_DIR: &str = "recipes";
 const ADDRESS: &str = "address";
 
 /// The place of an index on a server whose address has no path.
-const WELL_KNOWN: &str = ".well-known/bathynomos";
+const WELL_KNOWN: &str = ".well-known/bathynomos-recipes";
 
 /// The longest part of the name of a server, in ASCII (RFC 1035).
 const LABEL_LIMIT: usize = 63;
@@ -453,7 +453,10 @@ mod tests {
             Some((address.to_string(), address.directory()))
         };
         for typed in ["example.org", " https://Example.org/ ", "example.org:443"] {
-            let short = ("example.org", "https://example.org/.well-known/bathynomos");
+            let short = (
+                "example.org",
+                "https://example.org/.well-known/bathynomos-recipes",
+            );
             let short = (short.0.to_owned(), short.1.to_owned());
             assert_eq!(directory(typed), Some(short), "{typed}");
         }
