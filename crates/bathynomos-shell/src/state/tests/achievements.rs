@@ -297,7 +297,15 @@ fn the_page_of_all_the_games_lists_them_and_leads_to_each() -> TestResult {
         [COMMAND(Command::Show(Some(shown)))]
     );
     let list = vec![achievement(1, true), achievement(2, false)];
-    console.learns(Report::Game(player, second, list.clone()));
+    console.milestones();
+    for _ in ["opened", "told again"] {
+        console.learns(Report::Game(player, second, list.clone()));
+    }
+    let shown = Milestone::AchievementsShown {
+        unlocked: 1,
+        total: 2,
+    };
+    assert_eq!(console.milestones(), [shown]);
     console.press(Action::Down);
     console.press(Action::Down);
     assert_eq!(console.shell.achievement_list(), Some((1, &list[..], 1)));
@@ -548,11 +556,16 @@ fn each_unlock_has_its_notice() -> TestResult {
             .collect::<Vec<_>>()
     };
     let unlocked = vec![achievement(1, true), achievement(2, true)];
-    console.input(Input::AchievementsUnlocked(unlocked.clone()));
+    console.milestones();
+    let effects = console.input(Input::AchievementsUnlocked(unlocked.clone()));
+    assert!(effects.contains(&COMMAND(Command::Look)), "they are sent");
     assert_eq!(titles(&console).len(), 2);
+    assert_eq!(console.milestones(), [Milestone::AchievementTold; 2]);
 
     let mut console = Console::new(1)?;
-    console.input(Input::AchievementsUnlocked(unlocked));
+    console.milestones();
+    assert_eq!(console.input(Input::AchievementsUnlocked(unlocked)), []);
     assert!(titles(&console).is_empty());
+    assert_eq!(console.milestones(), []);
     Ok(())
 }

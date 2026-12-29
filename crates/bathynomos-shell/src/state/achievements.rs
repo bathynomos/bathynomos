@@ -2,16 +2,18 @@
 //! the account of a profile on its page, the page of all the games, the list of a game and the
 //! notices. Nothing shows for a profile that did not turn them on.
 
+use std::mem;
+
 use bathynomos_achievements::talk::Account;
 use bathynomos_design::text_entry::{Charset, Kind, Limit, Request};
 use bathynomos_games::{GameId, ProfileId};
-use bathynomos_library::{Achievement, AchievementCount};
+use bathynomos_library::{Achievement, AchievementCount, AchievementState};
 
 use super::add::vertical;
 use super::options::{GamePage, Options};
 use super::{
-    Accepts, Act, Direction, Effect, MenuOver, NoticeKind, ProfileRow, ProfilesPlace, Screen,
-    Shell, Subject, SystemButton, TextSubject,
+    Accepts, Act, Direction, Effect, MenuOver, Milestone, NoticeKind, ProfileRow, ProfilesPlace,
+    Screen, Shell, Subject, SystemButton, TextSubject,
 };
 use crate::achievements::{Command, LATEST, Overview, Report, Shown, Situation};
 use crate::profiles;
@@ -32,6 +34,8 @@ pub(super) struct Achievements {
     /// The profile whose account the service is asked about.
     signing_in: Option<ProfileId>,
     page: Option<AchievementsPage>,
+    /// Whether the list of a game is open, with something in it.
+    lists: bool,
     /// How many unlocks were told, which tells their notices apart.
     told: u32,
 }
@@ -318,6 +322,18 @@ impl Shell {
         } else if library_changed && (situation.player.is_some() || shown.is_some()) {
             effects.push(Effect::Achievements(Command::Look));
         }
+        let listed = self
+            .achievement_list()
+            .map(|(_, list, _)| list)
+            .filter(|list| !list.is_empty())
+            .map(|list| Milestone::AchievementsShown {
+                unlocked: (list.iter())
+                    .filter(|it| matches!(it.state, AchievementState::Unlocked(_)))
+                    .count(),
+                total: list.len(),
+            });
+        let was_listed = mem::replace(&mut self.achievements.lists, listed.is_some());
+        effects.extend(listed.filter(|_| !was_listed).map(Effect::Milestone));
         effects
     }
 
@@ -578,10 +594,11 @@ impl Shell {
     }
 
     /// The open game had its player unlock these, by the order in which they were.
-    pub(super) fn achievements_unlocked(&mut self, unlocked: Vec<Achievement>) {
+    pub(super) fn achievements_unlocked(&mut self, unlocked: Vec<Achievement>) -> Vec<Effect> {
         if !self.shows_achievements() {
-            return;
+            return Vec::new();
         }
+        let told = vec![Effect::Milestone(Milestone::AchievementTold); unlocked.len()];
         for achievement in unlocked {
             self.achievements.told = self.achievements.told.wrapping_add(1);
             self.notify(
@@ -592,6 +609,7 @@ impl Shell {
                 Subject::Achievement(self.achievements.told),
             );
         }
+        told
     }
 }
 

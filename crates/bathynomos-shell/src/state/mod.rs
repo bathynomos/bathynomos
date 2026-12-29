@@ -908,6 +908,10 @@ pub enum Milestone {
     GameResumed { game: usize },
     /// An installer that the player answers comes to the front.
     InstallerShown,
+    /// A notice tells the player what they have just unlocked.
+    AchievementTold,
+    /// The list of the achievements of a game shows them.
+    AchievementsShown { unlocked: usize, total: usize },
 }
 
 /// An entry of quick access. Each one shows only where it applies
@@ -3356,7 +3360,7 @@ impl Shell {
         let storage_was_shown = self.storage_shown();
         let library_changed = matches!(
             input,
-            Input::Profile(crate::profiles::Report::ReadAgain(..))
+            Input::Profile(crate::profiles::Report::ReadAgain(..)) | Input::AchievementsUnlocked(_)
         ) || Local::of(&input) == Some(Local::Changed);
         let mut effects = self.dispatch(input);
         self.settle_import();
@@ -4265,10 +4269,7 @@ impl Shell {
                 self.achievements_reported(report);
                 Vec::new()
             }
-            Input::AchievementsUnlocked(unlocked) => {
-                self.achievements_unlocked(unlocked);
-                Vec::new()
-            }
+            Input::AchievementsUnlocked(unlocked) => self.achievements_unlocked(unlocked),
             Input::Transfers(kept) => self.keep_transfers(kept),
             Input::TransferAdded(transfer) => self.add_transfer(transfer),
             Input::NotMoved(game, why) => {

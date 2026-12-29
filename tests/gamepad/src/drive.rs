@@ -98,9 +98,10 @@ const UNLOCK_SENT: Event = Event {
     fields: &[("UNLOCKS", "1")],
     ..LIST_FETCHED
 };
-const ACHIEVEMENT_UNLOCKED: Event = Event {
-    fields: &[("COUNT", "1")],
-    ..shell("achievements unlocked")
+const ACHIEVEMENT_TOLD: Event = shell("achievement told");
+const ACHIEVEMENTS_SHOWN: Event = Event {
+    fields: &[("UNLOCKED", "1"), ("TOTAL", "2")],
+    ..shell("achievements shown")
 };
 const INSTALLER_WAITS: Event = shell("an installer waits for an answer");
 const INSTALLER_SHOWN: Event = shell("installer shown");
@@ -1509,7 +1510,7 @@ impl Driver {
         // An achievement whose condition holds from the start of a game is not unlocked.
         thread::sleep(REST_TIME);
         self.controller.set(Press::A, true)?;
-        self.wait(&[ACHIEVEMENT_UNLOCKED])?;
+        self.wait(&[ACHIEVEMENT_TOLD])?;
         self.capture("unlocked")?;
         self.controller.set(Press::A, false)
     }
@@ -1521,6 +1522,7 @@ impl Driver {
         self.press_all(&[Press::Down, Press::Right, Press::A])?;
         self.capture("all-achievements")?;
         self.press_all(&[Press::Down, Press::A])?;
+        self.wait(&[ACHIEVEMENTS_SHOWN])?;
         self.capture("achievements-of-the-game")?;
         // To the page, to the system row, then to the recent row.
         self.press_all(&[Press::B; 3])

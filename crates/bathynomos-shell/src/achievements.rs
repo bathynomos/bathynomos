@@ -286,6 +286,12 @@ pub fn picture_in(pictures: &Path, name: &str) -> PathBuf {
     pictures.join(format!("{name}.png"))
 }
 
+/// An achievement shows its picture once the console has it in `pictures`.
+pub fn check_picture(pictures: &Path, achievement: &mut Achievement) {
+    let is_absent = |name: &mut String| !picture_in(pictures, name).exists();
+    achievement.picture.take_if(is_absent);
+}
+
 /// With nothing to do yet.
 fn task(account: Account) -> Task {
     Task {
@@ -427,7 +433,7 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
                     .map(|mut achievements| {
                         achievements
                             .iter_mut()
-                            .for_each(|it| self.check_picture(it));
+                            .for_each(|it| check_picture(&self.pictures, it));
                         Report::Game(profile, game, achievements)
                     })
             }
@@ -441,7 +447,9 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
     fn overview(&self, profile: &ProfileId) -> Result<Overview, bathynomos_library::Error> {
         let account = self.library.achievement_account(profile)?;
         let mut latest = self.library.latest_unlocks(profile, LATEST)?;
-        latest.iter_mut().for_each(|(_, it)| self.check_picture(it));
+        for (_, achievement) in &mut latest {
+            check_picture(&self.pictures, achievement);
+        }
         Ok(Overview {
             account: account.map(|account| Signed {
                 name: account.name,
@@ -451,12 +459,6 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
             games: self.library.achievement_counts(profile)?,
             latest,
         })
-    }
-
-    /// An achievement shows its picture once the console has it.
-    fn check_picture(&self, achievement: &mut Achievement) {
-        let is_absent = |name: &mut String| !picture_in(&self.pictures, name).exists();
-        achievement.picture.take_if(is_absent);
     }
 
     /// Whether `work` may go on.

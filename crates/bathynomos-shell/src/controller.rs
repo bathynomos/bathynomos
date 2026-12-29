@@ -1399,6 +1399,14 @@ impl ShellController {
                 info!("installer shown");
                 return;
             }
+            Milestone::AchievementTold => {
+                info!("achievement told");
+                return;
+            }
+            Milestone::AchievementsShown { unlocked, total } => {
+                info!(unlocked, total, "achievements shown");
+                return;
+            }
             Milestone::GameLaunched { game } => ("game launched", game),
             Milestone::GameResumed { game } => ("game resumed", game),
         };

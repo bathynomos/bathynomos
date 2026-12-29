@@ -68,6 +68,7 @@ use futures_util::stream::{self, BoxStream, Fuse, FuturesUnordered};
 use futures_util::{FutureExt, Stream, StreamExt};
 use tracing::{error, info, warn};
 
+use crate::achievements;
 use crate::engines::{InUse, Wanted};
 use crate::first_boot::{self, Step};
 use crate::importer::{Report, clear_caches};
@@ -1060,8 +1061,14 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let Some(game) = self.game() else {
             return;
         };
-        let new = record_unlocks(&self.library, game, unlocked).await;
+        let mut new = record_unlocks(&self.library, game, unlocked).await;
         if !new.is_empty() {
+            let pictures = self.paths.achievements.clone();
+            let new = blocking::unblock(move || {
+                (new.iter_mut()).for_each(|it| achievements::check_picture(&pictures, it));
+                new
+            })
+            .await;
             (self.report)(Input::AchievementsUnlocked(new));
         }
     }

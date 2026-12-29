@@ -358,6 +358,13 @@ fn a_game_is_not_watched_while_achievements_are_off() -> TestResult {
     assert!(console.library.show_achievements(&bob, false)?);
     assert_eq!(shows()?, [false, false]);
     assert!(console.watched(&bob, "a")?.is_empty());
+    // By a game that was open when they were turned off.
+    let session = session("bob", "da");
+    assert!(console.unlock(&bob, "bob", "da", &[(1, 2_000)])?.is_empty());
+    let progress = [(1, 5, 10)];
+    (console.library).record_achievement_progress(&bob, &session, &progress)?;
+    assert!(console.waiting(&bob)?.is_empty());
+    assert_eq!(console.states(&bob, "a")?[0], (1, LOCKED));
     assert!(console.library.show_achievements(&bob, true)?);
     assert_eq!(console.watched(&bob, "a")?, [1]);
 

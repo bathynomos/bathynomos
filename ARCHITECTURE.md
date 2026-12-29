@@ -61,6 +61,8 @@ Text is always a client's surface ([0015](docs/adr/0015-text-is-a-client-surface
   - `game launched`, field `game`, when a started game is brought to the front for the first time: once its first toplevel maps, or later when HOME kept it behind home;
   - `game resumed`, field `game`, when the suspended game resumes in front, back from home (once the compositor reports it in front), after a sleep, or found paused in front by a restarted shell;
   - `installer shown`, when the first window of an installer that asks questions comes to the front;
+  - `achievement told`, when a notice tells the player an achievement they unlocked;
+  - `achievements shown`, fields `unlocked` and `total`, when the list of the achievements of a game opens, once they are known;
   - `first boot step`, field `completed`, when a step of the first boot is done, once it is recorded;
   - `USB drive read`, field `games`, when the scan of a drive ends, with the number of its games that are not on the console;
   - `a game was not imported`, from the library, field `reason`, a warning, when a game is refused or cannot be copied, not when the import is interrupted or the console's storage fails;

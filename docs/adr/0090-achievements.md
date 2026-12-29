@@ -28,7 +28,7 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 
 ### Off until the player turns it on
 - **One switch for each profile, off at first**, for every source together, on the page of the profile: the one place that mentions achievements while they are off.
-- **While it is off for the current profile**, no page, notice or button mentions them, no game is evaluated, and nothing is downloaded or sent. Turning it off deletes nothing.
+- **While it is off for the current profile**, no page, notice or button mentions them, no game starts evaluated, what a game that was already open unlocks is not recorded, and nothing is downloaded or sent. Turning it off deletes nothing.
 - **Accounts come after the switch**, on the same page, one for each source. RetroAchievements gives its lists only to a player who is signed in.
 - **Signing out** keeps the unlocks and deletes the token, and the conditions when no other profile is signed in. Unlocks that were not sent wait for the same account.
 - **Hardcore mode is not offered**, nor mentioned. Leaderboards, which exist only in it, and the live message about what a player does are left out: BathynomOS tells the service only what was unlocked.

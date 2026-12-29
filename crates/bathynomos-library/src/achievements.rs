@@ -374,7 +374,7 @@ impl Library {
     /// Records what a profile unlocked in a game that was started with `session`: the ids
     /// and the times that `Unlocked` of `org.bathynomos.Game1` gives. Returns those that were
     /// not recorded yet, to tell the player: none once the profile left the account, and
-    /// none that the list no longer has.
+    /// none that the list no longer has. Nothing is recorded while achievements are off for it.
     pub fn record_unlocks(
         &self,
         profile: &ProfileId,
@@ -390,7 +390,8 @@ impl Library {
             let mut unlock = transaction.prepare(
                 "INSERT INTO achievement_unlocks
                      (profile, source, user, achievement, key, at, waiting)
-                 SELECT id, ?2, ?3, ?4, ?5, ?6, 1 FROM profiles WHERE id = ?1 AND removed = 0
+                 SELECT id, ?2, ?3, ?4, ?5, ?6, 1 FROM profiles
+                 WHERE id = ?1 AND removed = 0 AND shows_achievements <> 0
                  ON CONFLICT DO NOTHING",
             )?;
             for (achievement, at) in unlocked {
@@ -426,7 +427,7 @@ impl Library {
     /// Records how far a profile is in a game that was started with `session`: the ids,
     /// counts and targets that `Progress` of `org.bathynomos.Game1` gives. An achievement that
     /// is not among them keeps its progress: a game that has not loaded its save yet counts
-    /// nothing.
+    /// nothing. Nothing is recorded while achievements are off for the profile.
     pub fn record_achievement_progress(
         &self,
         profile: &ProfileId,
@@ -439,7 +440,8 @@ impl Library {
             let mut write = transaction.prepare(
                 "INSERT INTO achievement_progress
                      (profile, source, user, achievement, value, target)
-                 SELECT id, ?2, ?3, ?4, ?5, ?6 FROM profiles WHERE id = ?1 AND removed = 0
+                 SELECT id, ?2, ?3, ?4, ?5, ?6 FROM profiles
+                 WHERE id = ?1 AND removed = 0 AND shows_achievements <> 0
                  ON CONFLICT DO UPDATE SET value = excluded.value, target = excluded.target",
             )?;
             for (achievement, value, target) in progress {
