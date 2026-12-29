@@ -45,8 +45,8 @@ runs:
           --option "Dir::Cache::Archives=$directory/archives"
           --option APT::Keep-Downloaded-Packages=true
         )
-        # Downloads take some seconds. When they do not, the next mirror goes on from what is
-        # there. The runners for ARM have a single one, which gets another connection.
+        # A download takes some seconds. One that lasts is stopped, and resumed from the next
+        # mirror. The runners for ARM have only one, asked again over a new connection.
         download() {
           local status=0 mirrors=/etc/apt/apt-mirrors.txt
           sudo timeout 90 "${apt[@]}" "$@" || status=$?
@@ -71,8 +71,8 @@ runs:
           sudo chown --recursive "$USER" "$directory"
         fi
 
-    # Saved on main only, where every branch finds it. Not on ARM, whose nightly run would
-    # find it dropped by GitHub: all the caches share 10 GB.
+    # Saved on main only, where every branch finds it. Not on ARM: all the caches
+    # share 10 GB, and only its nightly run would download less.
     - if: ${{ github.ref == 'refs/heads/main' && runner.arch == 'X64' && steps.cache.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:

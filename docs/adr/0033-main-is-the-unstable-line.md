@@ -95,5 +95,7 @@ The workflow `Caches` now deletes, after each run of `CI`, `image` or `Keep` on 
 
 That was not enough. The caches in use take about 10.4 GB by themselves, and the newer ones are saved before the older are deleted: at 12:53 UTC the same day, a run of `CI` on `main` had added 2.7 GB of compiled dependencies, and four minutes later the packages and the built cores were gone again. Meanwhile the usual mirror served some jobs their 117 MB in five seconds and others, at the same minute, in fifteen minutes, so that captures of the shell met their limit. Therefore:
 
-- **A missing cache of packages no longer costs a job its time:** a download that lasts 90 seconds is stopped, and goes on from the next mirror of the runner.
+- **A slow mirror costs a job a minute or two:** a download that lasts 90 seconds is stopped, and resumed from the next mirror of the runner.
 - **The nightly run on ARM saves neither its packages nor Qt,** 0.7 GB that no merge uses, and that were gone before the next night.
+
+The others still pass 10 GB for some minutes when all the compiled dependencies change on one day, and GitHub then drops some of them. A job that misses the built cores compiles them, as before.
