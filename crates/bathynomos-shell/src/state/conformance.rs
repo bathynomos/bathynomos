@@ -9643,12 +9643,20 @@ impl State {
                 Some(happening)
             }
             Symbol::Unsaved
-                if unit.started && unit.may_stay && unit.stop_requested && !unit.is_installer() =>
+                if unit.started
+                    && unit.may_stay
+                    && unit.stop_requested
+                    && !unit.killed
+                    && !unit.is_installer() =>
             {
-                current.stop_requested = false;
+                current.stop_requested = !unit.resumable();
                 current.paused = true;
                 self.handle(Input::GameUnsaved(SaveError::NoSpace));
-                Some(Happening::Event(&["stop-failed"]))
+                Some(if unit.resumable() {
+                    Happening::Event(&["stop-failed"])
+                } else {
+                    Happening::Unseen
+                })
             }
             Symbol::StopFailed if unit.started && unit.stop_requested && !unit.killed => {
                 current.stop_requested = !unit.resumable();

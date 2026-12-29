@@ -1042,15 +1042,11 @@ pub enum Confirm {
 }
 
 impl Confirm {
-    /// Whether it closes the open game, whose progress may be lost.
+    /// Whether it closes the open game, and says what a failed save loses.
     fn ends_the_game(self) -> bool {
         matches!(
             self,
-            Self::Close
-                | Self::Switch { .. }
-                | Self::SwitchProfile { .. }
-                | Self::OpenInstaller
-                | Self::WentFurther { .. }
+            Self::Close | Self::Switch { .. } | Self::SwitchProfile { .. } | Self::OpenInstaller
         )
     }
 
@@ -8289,16 +8285,10 @@ impl Shell {
     /// A suspended game that the player closed is suspended again: the stop
     /// may have thawed it. Any other has nothing to resume, and is killed.
     fn stop_failed(&mut self) -> Vec<Effect> {
-        let resumable = self.shown_instance().is_some();
-        let Some(session) = &mut self.session else {
+        if self.session.is_none() {
             return Vec::new();
-        };
-        // An installer was told to end anyway.
-        let Some(game) = session
-            .program
-            .game()
-            .filter(|_| resumable && session.launched && session.failed.is_none())
-        else {
+        }
+        let Some(game) = self.resumable_game() else {
             return vec![Effect::KillGame];
         };
         self.stay_open();
@@ -8306,9 +8296,19 @@ impl Shell {
         vec![Effect::PauseGame]
     }
 
+    /// The game that is closing, if it can be suspended again. An installer was
+    /// told to end anyway.
+    fn resumable_game(&self) -> Option<usize> {
+        self.shown_instance()?;
+        let session = self.session.as_ref()?;
+        let game = session.program.game()?;
+        (session.launched && session.failed.is_none()).then_some(game)
+    }
+
     /// The game that the player closed could not write its save: it is still
     /// suspended, and the dialog that closes it now says what would be lost.
-    /// One that a shutdown stops meanwhile goes on closing.
+    /// One that a shutdown stops meanwhile goes on closing, as does one whose
+    /// picture went.
     fn close_refused(&mut self, error: SaveError) -> Vec<Effect> {
         self.saves.error = Some(error);
         if self
@@ -8318,21 +8318,22 @@ impl Shell {
         {
             return Vec::new();
         }
+        let Some(game) = self.resumable_game() else {
+            return vec![Effect::StopGame];
+        };
         self.stay_open();
-        if let Some(game) = self.session_game() {
-            self.saves.told_ms = Some(self.now_ms);
-            self.notify(NoticeKind::NotSaved(error), Subject::Game(game));
-        }
+        self.saves.told_ms = Some(self.now_ms);
+        self.notify(NoticeKind::NotSaved(error), Subject::Game(game));
         Vec::new()
     }
 
     /// The game that was closing is suspended again, and what waited for its
     /// end is given up.
     fn stay_open(&mut self) {
-        let after = self
-            .session
-            .as_mut()
-            .and_then(|session| session.stopping.take());
+        let after = self.session.as_mut().and_then(|session| {
+            session.may_stay = false;
+            session.stopping.take()
+        });
         self.profiles.drop_choice();
         if matches!(after, Some(AfterStop::Start { .. })) {
             self.leave_launch();

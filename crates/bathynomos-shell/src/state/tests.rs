@@ -3089,6 +3089,20 @@ fn another_game_does_not_start_when_the_open_one_cannot_save() -> TestResult {
 }
 
 #[test]
+fn a_closing_game_whose_picture_went_does_not_stay_open() -> TestResult {
+    let mut console = Console::new(20)?;
+    console.suspend(0, UNIT);
+    console.focus_in_library(4);
+    console.press(Action::Accept);
+    console.press(Action::Right);
+    assert_eq!(console.press(Action::Accept), [Effect::CloseGame]);
+    console.input(Input::GameGone(UNIT.into()));
+    let effects = console.input(Input::GameUnsaved(SaveError::NoSpace));
+    assert_eq!(effects, [Effect::StopGame]);
+    Ok(())
+}
+
+#[test]
 fn a_shutdown_stops_a_closing_game_that_could_stay_open() -> TestResult {
     let mut console = Console::new(20)?;
     console.suspend(0, UNIT);
