@@ -111,12 +111,14 @@ fn a_profile_that_is_separated_is_known_to_nobody_and_keeps_its_saves() -> TestR
     exchange(&salon, &bedroom)?;
     bedroom.play(&game, b"two")?;
     let old = bedroom.player;
+    assert!(bedroom.library.set_theme(&old, "light")?);
     let new = bedroom
         .library
         .separate_profile(&old)?
         .ok_or("no such profile")?;
     assert_ne!(new, old);
     bedroom.player = new;
+    assert_eq!(bedroom.library.profiles()?[0].theme, "light");
     assert_eq!(bedroom.progress(&game)?.as_deref(), Some(&b"two"[..]));
     assert_eq!(bedroom.library.is_shared_profile(&new)?, Some(false));
     exchange(&salon, &bedroom)?;

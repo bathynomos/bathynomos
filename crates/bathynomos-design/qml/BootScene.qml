@@ -145,7 +145,8 @@ Rectangle {
         });
     }
 
-    color: Tokens.bgBase
+    // Dark whatever the theme: it joins the black of a screen that starts or stops.
+    color: Tokens.darkPalette.bgBase
     opacity: atOnce ? 1 : cover
     visible: opacity > 0
     onLeavingChanged: {
@@ -174,6 +175,8 @@ Rectangle {
         visible: !root.moment.alone
         metrics: root.metrics
         size: root.size
+        color: Tokens.darkPalette.textPrimary
+        surface: root.color
         lettersEnd: root.moment.lettersEnd
         lettersOpacity: root.moment.letters
         ballX: root.moment.x
@@ -189,6 +192,7 @@ Rectangle {
             visible: root.moment.pose < root.asBall
             rotation: root.moment.turn
             size: root.size
+            color: name.color
             pose: Math.min(root.moment.pose, root.asBall - 1)
             walked: root.moment.walked
             shut: root.moment.shut
@@ -201,6 +205,7 @@ Rectangle {
         anchors.centerIn: parent
         visible: root.moment.alone
         diameter: root.metrics.bootBallSize
+        color: name.color
         shut: root.moment.shut
         bodyOpacity: root.moment.body
         eyeOpacity: root.moment.eye

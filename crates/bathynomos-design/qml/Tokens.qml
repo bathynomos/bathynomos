@@ -6,28 +6,98 @@ import QtQuick
 // state and lives in the Rust shell.
 // Specification: docs/design/design-system.md.
 QtObject {
+    component Palette: QtObject {
+        required property color bgBase
+        required property color bgRaised
+        required property color bgElevated
+        required property color bgControl
+        required property color bgOverlay
+        // Over the colour of a surface, its outline where it has the colour of what is around it
+        required property color edge
+        required property color stroke
+        required property color strokeStrong
+        required property color textPrimary
+        required property color textSecondary
+        required property color textTertiary
+        required property color textDisabled
+        required property color focusRing
+        required property color danger
+        required property color success
+        required property color warning
+        // `stroke` over `bgBase`, for a tile that a picture must not show through
+        readonly property color bgTile: Qt.tint(bgBase, stroke)
+    }
+
     // Colour
-    readonly property color screenBlack: "#000000"
-    readonly property color bgBase: "#101113"
-    readonly property color bgRaised: "#18191c"
-    readonly property color bgElevated: "#222428"
-    readonly property color bgOverlay: bgRaised
-    readonly property color scrim: Qt.rgba(0, 0, 0, 0.6)
-    readonly property color scrimLight: Qt.rgba(0, 0, 0, 0.3)
-    readonly property color stroke: Qt.rgba(1, 1, 1, 0.08)
-    readonly property color strokeStrong: Qt.rgba(1, 1, 1, 0.16)
-    readonly property color textPrimary: "#f2f3f5"
-    readonly property color textSecondary: "#c3c6cc"
-    readonly property color textTertiary: "#9a9ea5"
-    readonly property color textDisabled: "#5a5d63"
+    // Set by the program: whether the interface is light.
+    property bool light: false
+    readonly property Palette palette: light ? lightPalette : darkPalette
+
+    readonly property Palette darkPalette: Palette {
+        bgBase: "#101113"
+        bgRaised: "#18191c"
+        bgElevated: "#222428"
+        bgControl: "#222428"
+        bgOverlay: "#18191c"
+        edge: "transparent"
+        stroke: Qt.rgba(1, 1, 1, 0.08)
+        strokeStrong: Qt.rgba(1, 1, 1, 0.16)
+        textPrimary: "#f2f3f5"
+        textSecondary: "#c3c6cc"
+        textTertiary: "#9a9ea5"
+        textDisabled: "#5a5d63"
+        focusRing: "#ffffff"
+        danger: "#ff6b6b"
+        success: "#5fd38d"
+        warning: "#f2c14e"
+    }
+    readonly property Palette lightPalette: Palette {
+        bgBase: "#ffffff"
+        bgRaised: "#f3f4f6"
+        bgElevated: "#ffffff"
+        bgControl: "#eceef1"
+        bgOverlay: "#ffffff"
+        edge: Qt.rgba(0, 0, 0, 0.2)
+        stroke: Qt.rgba(0, 0, 0, 0.08)
+        strokeStrong: Qt.rgba(0, 0, 0, 0.2)
+        textPrimary: "#17181b"
+        textSecondary: "#3d4046"
+        textTertiary: "#585c63"
+        textDisabled: "#94989f"
+        focusRing: "#101113"
+        danger: "#c0262d"
+        success: "#17703a"
+        warning: "#8a5a00"
+    }
+
+    // The colours of the palette in use
+    readonly property color bgBase: palette.bgBase
+    readonly property color bgRaised: palette.bgRaised
+    readonly property color bgElevated: palette.bgElevated
+    readonly property color bgControl: palette.bgControl
+    readonly property color bgOverlay: palette.bgOverlay
+    readonly property color edge: palette.edge
+    readonly property color bgTile: palette.bgTile
+    readonly property color stroke: palette.stroke
+    readonly property color strokeStrong: palette.strokeStrong
+    readonly property color textPrimary: palette.textPrimary
+    readonly property color textSecondary: palette.textSecondary
+    readonly property color textTertiary: palette.textTertiary
+    readonly property color textDisabled: palette.textDisabled
     readonly property color accent: textPrimary
     readonly property color textOnAccent: bgBase
-    readonly property color focusRing: "#ffffff"
+    readonly property color focusRing: palette.focusRing
     readonly property color focusFill: textPrimary
     readonly property color textOnFocus: bgBase
-    readonly property color danger: "#ff6b6b"
-    readonly property color success: "#5fd38d"
-    readonly property color warning: "#f2c14e"
+    readonly property color danger: palette.danger
+    readonly property color success: palette.success
+    readonly property color warning: palette.warning
+
+    // Dark in both, over a picture or a game, and what is drawn on them
+    readonly property color screenBlack: "#000000"
+    readonly property color scrim: Qt.rgba(0, 0, 0, 0.6)
+    readonly property color scrimLight: Qt.rgba(0, 0, 0, 0.3)
+    readonly property color textOverScrim: darkPalette.textPrimary
 
     // Type
     readonly property string fontFamily: "Manrope"
@@ -71,4 +141,7 @@ QtObject {
     readonly property real dialogScale: 0.94
     readonly property real knobScale: 1.22
     readonly property int pressTime: 75
+
+    // The most lines that the picture of a theme is read at, those of its file
+    readonly property int themeHeight: 1440
 }

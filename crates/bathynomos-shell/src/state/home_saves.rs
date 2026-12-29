@@ -264,10 +264,15 @@ impl Shell {
         self.resume_from_home()
     }
 
-    /// The game closes and starts again, with the save of the other console.
+    /// The game closes and starts again, with the save of the other console. The
+    /// player gave up what it has not saved here.
     pub(super) fn go_on_from_further(&mut self, game: usize) -> Vec<Effect> {
         self.home_saves.further = None;
-        self.switch_to(game)
+        if self.session.is_none() || self.awaits_its_files(game) {
+            return self.switch_to(game);
+        }
+        self.launch_after_stop(game);
+        vec![Effect::StopGame]
     }
 
     /// Closes the dialog of home, whether a menu is over it or not, if it asks this.

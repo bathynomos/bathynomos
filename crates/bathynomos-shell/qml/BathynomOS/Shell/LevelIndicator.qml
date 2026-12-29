@@ -15,6 +15,8 @@ Rectangle {
     height: Math.max(metrics.noticeHeight, value.height + 2 * metrics.space3)
     radius: metrics.radiusMedium
     color: Tokens.bgElevated
+    border.color: Qt.tint(color, Tokens.edge)
+    border.width: metrics.lineWidth
 
     Icon {
         id: icon

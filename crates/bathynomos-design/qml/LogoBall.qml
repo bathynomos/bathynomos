@@ -10,6 +10,7 @@ Item {
     property real diameter: 0
     // How far its eye is shut, from 0 to 1.
     property real shut: 0
+    property color color: Tokens.textPrimary
     property real bodyOpacity: 1
     property real eyeOpacity: 1
 
@@ -47,7 +48,7 @@ Item {
 
         Part {
             path: Logo.ball(root.capitals, root.shut)
-            color: Tokens.textPrimary
+            color: root.color
             opacity: root.bodyOpacity
         }
 

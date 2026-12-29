@@ -18,6 +18,8 @@ Item {
     // The game whose cover is away from its tile; -1 for none.
     required property int away
     required property bool library
+    // Whether a picture is behind it, over which only the brightest text is read.
+    required property bool overPicture
 
     height: metrics.homeTile
 
@@ -32,6 +34,7 @@ Item {
         width: root.width - x
         metrics: root.metrics
         nameLines: linesIn(root.height)
+        factsColor: root.overPicture ? Tokens.textPrimary : Tokens.textSecondary
     }
 
     Item {
@@ -65,6 +68,7 @@ Item {
                         width: root.metrics.homeTile
                         height: width
                         metrics: root.metrics
+                        color: Tokens.bgTile
                         name: entry.name
                         cover: entry.cover
                         showsTitle: false
@@ -91,6 +95,7 @@ Item {
                 width: root.metrics.homeTile
                 height: width
                 metrics: root.metrics
+                color: Tokens.bgTile
                 name: root.coming?.title ?? ""
                 cover: root.coming?.cover ?? ""
                 showsTitle: false
@@ -102,7 +107,7 @@ Item {
                     anchors.margins: root.metrics.space4
                     height: root.metrics.sliderTrack
                     metrics: root.metrics
-                    color: Tokens.bgElevated
+                    color: Tokens.bgControl
                     share: (root.coming?.percent ?? 0) / 100
                 }
             }

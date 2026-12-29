@@ -7,8 +7,10 @@
 //! machine issued them, so the inhibitor goes after the pause or the stop
 //! issued before. A start is answered by `GameStarted` or `GameStartFailed`; a
 //! stop that comes before its answer cancels it, and it is then answered once
-//! the unit has ended. A pause is answered by the length of its session; a stop
-//! by the game's exit, or by `GameStopFailed`. A kill is answered by the game's
+//! the unit has ended. A close is a stop that leaves the game open, paused,
+//! when its save cannot be written, which `GameUnsaved` reports. A pause is
+//! answered by the length of its session; a stop by the game's exit, or by
+//! `GameStopFailed`. A kill is answered by the game's
 //! exit alone. A pause, a resume or a change of the settings or of the disc is
 //! answered by `GameEffectFailed` when it fails, or by the game's exit if the
 //! game ended instead; a disc that the engine does not take, by `DiscNotTaken`.
@@ -54,9 +56,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 use bathynomos_achievements::watch;
 use bathynomos_games::{
-    AchievementProgress, App, ConsoleButtons, ControllerHints, DiscDrive, Exit, Game, GameId,
-    GameSettings, Games, Launch, OpenInstaller, PausedSave, ProfileId, ProgramSettings, Recovered,
-    SaveError, Speed, SystemId, Unlocked,
+    AchievementProgress, App, Closing, ConsoleButtons, ControllerHints, DiscDrive, Exit, Game,
+    GameId, GameSettings, Games, Launch, OpenInstaller, PausedSave, ProfileId, ProgramSettings,
+    Recovered, SaveError, Speed, SystemId, Unlocked,
 };
 use bathynomos_library::{Candidate, Interrupt, Place, TransferId};
 use bathynomos_machine_report::Machine;
@@ -94,6 +96,8 @@ pub enum Command {
     },
     Pause,
     Resume,
+    /// Closes what is open, unless it is a game whose save cannot be written.
+    Close,
     Stop,
     /// Kills the unit of a game whose stop failed.
     Kill,
@@ -169,8 +173,10 @@ enum Next {
 
 /// What closes beside the commands.
 enum Closed {
-    /// What is open, which a `Stop` asked to end.
+    /// What is open, which a `Stop` or a `Close` asked to end.
     Stopped(bathynomos_games::Result<End>),
+    /// The game that is open, which a `Close` left so: its save cannot be written.
+    Unsaved(SaveError),
     /// What is open, whose end could no longer be watched.
     Lost,
     /// A game of a previous shell, which this one cannot show.
@@ -308,6 +314,18 @@ impl Open {
                 interrupt.stop();
                 close(installer).await.map(|()| End::Installer)
             }
+        }
+    }
+
+    /// Ends it, unless it is a game whose save cannot be written.
+    async fn close(&self) -> Closed {
+        let Self::Game(game) = self else {
+            return Closed::Stopped(self.stop().await);
+        };
+        match game.close().await {
+            Ok(Closing::Ended(exit)) => Closed::Stopped(Ok(End::Game(exit))),
+            Ok(Closing::Unsaved(error)) => Closed::Unsaved(error),
+            Err(error) => Closed::Stopped(Err(error)),
         }
     }
 
@@ -625,6 +643,15 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 }
                 return false;
             }
+            Closed::Unsaved(error) => {
+                self.closing_current = false;
+                if self.current.is_some() {
+                    warn!(?error, "the game stays open: its save cannot be written");
+                    (self.report)(Input::GameFrozen);
+                    (self.report)(Input::GameUnsaved(error));
+                }
+                return false;
+            }
             Closed::Lost if matches!(self.current, Some(Open::Installer { .. })) => {
                 Input::InstallerEnded
             }
@@ -776,6 +803,13 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             }
             Command::Kill => {
                 self.kill().await;
+                false
+            }
+            Command::Close => {
+                self.release_save();
+                if let Some(open) = self.current.clone() {
+                    self.close_current(async move { open.close().await }.boxed());
+                }
                 false
             }
             Command::Stop => {
@@ -1356,9 +1390,11 @@ fn waits_for_closing(command: &Command, closing_current: bool, held: &VecDeque<C
         | Command::OpenInstaller { .. }
         | Command::ReleaseInhibitor
         | Command::TakeInhibitor => true,
-        Command::Pause | Command::Resume | Command::Stop | Command::ChangeDisc(_) => {
-            closing_current || behind_start
-        }
+        Command::Pause
+        | Command::Resume
+        | Command::Close
+        | Command::Stop
+        | Command::ChangeDisc(_) => closing_current || behind_start,
         // Its saves go with it, and a game may be writing one.
         Command::Profile(profiles::Request::Remove(_)) => true,
         // A start is for the profile that the library had when it was asked.
@@ -1491,14 +1527,14 @@ async fn close(installer: &OpenInstaller) -> bathynomos_games::Result<()> {
 async fn stop_asked(commands: &async_channel::Receiver<Command>, waiting: &mut VecDeque<Command>) {
     let asked = waiting
         .iter()
-        .position(|command| matches!(command, Command::Stop));
+        .position(|command| matches!(command, Command::Close | Command::Stop));
     if let Some(place) = asked {
         waiting.remove(place);
         return;
     }
     while let Ok(command) = commands.recv().await {
         match command {
-            Command::Stop => return,
+            Command::Close | Command::Stop => return,
             command => waiting.push_back(command),
         }
     }
@@ -1563,12 +1599,14 @@ mod tests {
     #[test]
     fn a_stop_that_waited_with_its_start_cancels_it() {
         let (sender, commands) = async_channel::unbounded::<Command>();
-        let mut waiting = VecDeque::from([Command::Shown, Command::Stop, Command::Pause]);
-        async_io::block_on(stop_asked(&commands, &mut waiting));
-        assert!(matches!(
-            waiting.make_contiguous(),
-            [Command::Shown, Command::Pause]
-        ));
+        for stop in [Command::Stop, Command::Close] {
+            let mut waiting = VecDeque::from([Command::Shown, stop, Command::Pause]);
+            async_io::block_on(stop_asked(&commands, &mut waiting));
+            assert!(matches!(
+                waiting.make_contiguous(),
+                [Command::Shown, Command::Pause]
+            ));
+        }
         drop(sender);
     }
 
@@ -1606,8 +1644,10 @@ mod tests {
         ] {
             assert!(waits_for_closing(command, false, &held), "{command:?}");
         }
-        assert!(waits_for_closing(&Command::Pause, true, &held));
-        assert!(!waits_for_closing(&Command::Pause, false, &held));
+        for command in [&Command::Pause, &Command::Close, &Command::Stop] {
+            assert!(waits_for_closing(command, true, &held), "{command:?}");
+            assert!(!waits_for_closing(command, false, &held), "{command:?}");
+        }
         held.push_back(removed);
         assert!(waits_for_closing(&added, false, &held), "out of its turn");
     }

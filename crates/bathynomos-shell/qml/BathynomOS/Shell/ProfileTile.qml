@@ -51,7 +51,7 @@ Item {
             Spinner {
                 anchors.centerIn: parent
                 metrics: root.metrics
-                color: Tokens.textPrimary
+                color: Tokens.textOverScrim
             }
         }
     }

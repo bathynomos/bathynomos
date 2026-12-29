@@ -612,7 +612,7 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario player-engine --label player-engine --payload out/payload --timeout 600
 
-      - name: Three consoles on one network, silent until then, are added to one home with a gamepad each, and a game goes on from one to the next
+      - name: Three consoles on one network, silent until then, are added to one home with a gamepad each, get the game of the first, and play it on from one to the next
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario my-devices --label my-devices --payload out/payload --timeout 900
 

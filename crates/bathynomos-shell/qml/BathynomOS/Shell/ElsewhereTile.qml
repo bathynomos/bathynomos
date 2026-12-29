@@ -51,7 +51,7 @@ Item {
             height: root.metrics.sliderTrack
             metrics: root.metrics
             // Seen on any cover.
-            color: Tokens.bgElevated
+            color: Tokens.bgControl
             reducedMotion: Motion.reduced
             share: root.mark?.share ?? 0
         }

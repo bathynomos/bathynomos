@@ -30,6 +30,11 @@ const AVATARS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../bathynomos-design/assets/avatars"
 );
+/// The pictures of the themes.
+const THEMES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../bathynomos-design/assets/themes"
+);
 /// The sheets of the controls of machines.
 const CONTROLLERS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -83,6 +88,7 @@ fn main() -> anyhow::Result<()> {
         id: ProfileId::generate(),
         name: ProfileName::Default(1),
         avatar: avatars::DEFAULT.to_owned(),
+        theme: String::new(),
         created: SystemTime::now(),
         shows_achievements: false,
     };
@@ -152,6 +158,7 @@ fn main() -> anyhow::Result<()> {
     let mut app = QGuiApplication::new();
     let installed = Installed {
         avatars: AVATARS.into(),
+        themes: THEMES.into(),
         controllers: CONTROLLERS.into(),
         components: LIST.into(),
         licences: TEXTS_DIR.into(),

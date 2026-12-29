@@ -31,7 +31,7 @@ use bathynomos_shell::library::{Library, Systems};
 use bathynomos_shell::logind::Inhibit;
 use bathynomos_shell::moves::Moves;
 use bathynomos_shell::paths::{
-    AVATARS_DIR, BATHYNOMOS_APPS_DIR, CATALOG_DIR, CONTROLLERS_DIR, Paths,
+    AVATARS_DIR, BATHYNOMOS_APPS_DIR, CATALOG_DIR, CONTROLLERS_DIR, Paths, THEMES_DIR,
 };
 use bathynomos_shell::profiles;
 use bathynomos_shell::recipes::{self, Recipes};
@@ -77,6 +77,10 @@ struct Cli {
     /// The texts of its licences.
     #[arg(long, value_name = "DIR", default_value = bathynomos_components::TEXTS_DIR)]
     licences: PathBuf,
+
+    /// Pictures of the themes.
+    #[arg(long, value_name = "DIR", default_value = THEMES_DIR)]
+    themes: PathBuf,
 
     /// The program that reads discs.
     #[arg(long, value_name = "FILE", default_value = bathynomos_library::DISC_READER)]
@@ -141,6 +145,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         cli.disc_reader,
         cli.bathynomos_apps,
         cli.avatars,
+        cli.themes,
         &cli.data_dir,
     );
     let installs = installation::is_offered(&cli.kernel_command_line)
@@ -152,7 +157,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         warn!("cannot tell a start from a restart: {error:#}");
         false
     });
-    let avatars = paths.avatars.clone();
+    let (avatars, themes) = (paths.avatars.clone(), paths.themes.clone());
     let settings = Settings::load(&paths.settings);
 
     // The supervisor thread opens the library and connects to systemd while
@@ -485,6 +490,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     };
     let installed = Installed {
         avatars,
+        themes,
         controllers: cli.controllers,
         components: cli.components,
         licences: cli.licences,

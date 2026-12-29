@@ -79,6 +79,7 @@ pub fn profile(index: usize) -> Result<Profile, Box<dyn Error>> {
             ProfileName::Chosen(PROFILE.to_owned())
         },
         avatar: avatars::DEFAULT.to_owned(),
+        theme: String::new(),
         created: SystemTime::UNIX_EPOCH,
         shows_achievements: false,
     })
@@ -507,6 +508,11 @@ const AVATARS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../bathynomos-design/assets/avatars"
 );
+/// The pictures of the themes.
+const THEMES: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../bathynomos-design/assets/themes"
+);
 /// The sheets of the controls of machines.
 pub const CONTROLLERS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -737,6 +743,7 @@ impl Console {
         };
         let installed = Installed {
             avatars: AVATARS.into(),
+            themes: THEMES.into(),
             controllers: CONTROLLERS.into(),
             components: LIST.into(),
             licences: TEXTS_DIR.into(),

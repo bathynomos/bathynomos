@@ -42,6 +42,7 @@ use std::time::{Duration, SystemTime};
 
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{Key, Placed};
+use bathynomos_design::themes::THEMES;
 use bathynomos_games::{Engine, Exit, Position};
 use bathynomos_library::{
     Addition, Additions, Answer, Candidate, Carrier, Catalogue, CatalogueAddress, DriveContents,
@@ -91,7 +92,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 121] = [
+const IMPLEMENTED: [&str; 122] = [
     DEVELOPER_MODE,
     ENGINES,
     ADD_ENGINES,
@@ -131,6 +132,7 @@ const IMPLEMENTED: [&str; 121] = [
     REMOVE_TRANSFER,
     OPEN_INSTALLER,
     ADD_PROFILE,
+    THEME,
     LANGUAGE,
     PHYSICAL_KEYBOARD,
     DATE_AND_TIME,
@@ -3278,6 +3280,7 @@ const RESET: &str = "Factory reset (explain)";
 const CONFIRM_RESET: &str = "Factory reset (confirm)";
 const LANGUAGE: &str = "Language page";
 const PHYSICAL_KEYBOARD: &str = "Physical keyboard page";
+const THEME: &str = "Theme page";
 const CONTROLLER_PAGE: &str = "Controller page";
 const HEADPHONES_PAGE: &str = "Headphones page";
 const CONTROLLER_TEST: &str = "Controller test";
@@ -3731,6 +3734,11 @@ impl Element {
         Self::listed("language", language.locale(), current)
     }
 
+    fn theme(shell: &Shell, theme: usize) -> Self {
+        let current = theme == shell.profiles().theme();
+        Self::listed("theme", THEMES[theme].name, current)
+    }
+
     fn edited(edited: Edited) -> Self {
         let name = match edited {
             Edited::Date => "Date",
@@ -3842,6 +3850,7 @@ impl Element {
             ..Self::named(
                 "row",
                 match row {
+                    SettingsRow::Theme => "Theme",
                     SettingsRow::InterfaceSize => "Interface size",
                     SettingsRow::ScreenOff => "Screen off after",
                     SettingsRow::SleepAfter => "Sleep after on this screen",
@@ -4357,6 +4366,14 @@ fn settings_view(shell: &Shell) -> View {
     }
     let screen = shell.settings_screen();
     let focus = match screen.place() {
+        Place::Theme(focused) => {
+            let row = |theme| Element::theme(shell, theme);
+            return View {
+                node: THEME,
+                elements: (0..THEMES.len()).map(row).collect(),
+                focus: Some(row(focused)),
+            };
+        }
         Place::Language(focused) => {
             let row = |language| Element::language(shell, language);
             return View {
@@ -6559,6 +6576,8 @@ struct Unit {
     /// Whether the game's launch is over, in front or behind home.
     launched: bool,
     stop_requested: bool,
+    /// Whether the last stop asked for leaves the game open if it cannot save.
+    may_stay: bool,
     /// Whether the game failed: it is closing, its stop asked for or not.
     failed: bool,
     killed: bool,
@@ -6606,6 +6625,7 @@ impl World {
             toplevel: Toplevel::Unmapped,
             launched: false,
             stop_requested: false,
+            may_stay: false,
             failed: false,
             killed: false,
             controlled: false,
@@ -6619,9 +6639,10 @@ impl World {
             match effect {
                 Effect::StartGame { game } => self.start(Program::Game(*game)),
                 Effect::Transfer(Order::Open(id)) => self.start(Program::Installer(*id)),
-                Effect::StopGame => {
+                Effect::CloseGame | Effect::StopGame => {
                     if let Some(unit) = &mut self.unit {
                         unit.stop_requested = true;
+                        unit.may_stay = matches!(effect, Effect::CloseGame);
                         // A stop thaws the unit.
                         unit.paused = false;
                     }
@@ -6751,6 +6772,8 @@ enum Symbol {
     ControlFailed,
     /// The stop asked for fails.
     StopFailed,
+    /// The game that is closing cannot write its save.
+    Unsaved,
     PowerKey,
     /// The power key, held until it opens the power menu.
     PowerKeyHeld,
@@ -6855,7 +6878,7 @@ impl Symbol {
     }
 }
 
-const SYMBOLS: [Symbol; 79] = [
+const SYMBOLS: [Symbol; 80] = [
     Symbol::A,
     Symbol::OtherA,
     Symbol::B,
@@ -6882,6 +6905,7 @@ const SYMBOLS: [Symbol; 79] = [
     Symbol::Lost,
     Symbol::ControlFailed,
     Symbol::StopFailed,
+    Symbol::Unsaved,
     Symbol::PowerKey,
     Symbol::PowerKeyHeld,
     Symbol::Refused,
@@ -7229,8 +7253,9 @@ impl State {
             }
         }
         for profile in profiles.listed() {
-            (profile.id, &profile.avatar).hash(&mut hasher);
+            (profile.id, &profile.avatar, &profile.theme).hash(&mut hasher);
         }
+        profiles.theme().hash(&mut hasher);
         (self.current, profiles.current(), profiles.waiting()).hash(&mut hasher);
         profiles.spinner().hash(&mut hasher);
         // What the screen last showed leads nowhere once it is closed.
@@ -8330,6 +8355,9 @@ impl State {
             }
             ProfileRequest::SetAvatar { profile, avatar } => {
                 ProfileReport::AvatarSet { profile, avatar }
+            }
+            ProfileRequest::SetTheme { profile, theme } => {
+                ProfileReport::ThemeSet { profile, theme }
             }
             ProfileRequest::Rename { profile, name } => ProfileReport::Renamed { profile, name },
             ProfileRequest::Remove(removed) => {
@@ -9729,6 +9757,22 @@ impl State {
                 let happening = unless_closing(failed);
                 self.handle(Input::GameEffectFailed);
                 Some(happening)
+            }
+            Symbol::Unsaved
+                if unit.started
+                    && unit.may_stay
+                    && unit.stop_requested
+                    && !unit.killed
+                    && !unit.is_installer() =>
+            {
+                current.stop_requested = !unit.resumable();
+                current.paused = true;
+                self.handle(Input::GameUnsaved(SaveError::NoSpace));
+                Some(if unit.resumable() {
+                    Happening::Event(&["stop-failed"])
+                } else {
+                    Happening::Unseen
+                })
             }
             Symbol::StopFailed if unit.started && unit.stop_requested && !unit.killed => {
                 current.stop_requested = !unit.resumable();
