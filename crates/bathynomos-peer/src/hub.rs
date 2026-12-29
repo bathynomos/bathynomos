@@ -19,7 +19,6 @@ use crate::meeting::Meeting;
 use crate::node::{Event, Friend, Part, Services};
 use crate::pairing::{Introduction, Side};
 use crate::session::Session;
-use crate::shared::GameKey;
 use crate::store::{Item, Overview, Store, StoreError, StoreResult};
 use crate::transport::{Closing, Guests, Transport};
 
@@ -58,8 +57,6 @@ pub(crate) struct Peer {
 struct People {
     list: DeviceList,
     friends: Vec<Friend>,
-    /// The games that a friend was offered here, whose files it may get.
-    offered: BTreeSet<(PublicKey, GameKey)>,
     /// The sessions, by the transport key of the other device.
     sessions: BTreeMap<PublicKey, Arc<Session>>,
     /// The devices that the user of the node was told are there.
@@ -121,7 +118,6 @@ impl Hub {
         let people = People {
             list: DeviceList::new(introduction.key),
             friends: Vec::new(),
-            offered: BTreeSet::new(),
             sessions: BTreeMap::new(),
             online: BTreeSet::new(),
             removed_by: BTreeSet::new(),
@@ -262,25 +258,18 @@ impl Hub {
     }
 
     pub(crate) fn set_friends(&self, friends: Vec<Friend>) {
-        {
-            let mut people = lock(&self.people);
-            people
-                .offered
-                .retain(|(to, _)| friends.iter().any(|friend| friend.key == *to));
-            people.friends = friends;
-        }
+        lock(&self.people).friends = friends;
         self.follow_the_list();
     }
 
-    pub(crate) fn offer_to_friend(&self, friend: PublicKey, game: GameKey) {
-        lock(&self.people).offered.insert((friend, game));
-    }
-
-    pub(crate) fn was_offered(&self, friend: PublicKey, item: &Item) -> bool {
-        match item {
-            Item::Game(game) => lock(&self.people).offered.contains(&(friend, game.clone())),
-            Item::Save(_) => false,
-        }
+    /// Whether `item` is a game that was sent to a friend from here.
+    pub(crate) fn was_sent(&self, to: PublicKey, item: &Item) -> bool {
+        let Item::Game(game) = item else {
+            return false;
+        };
+        let people = lock(&self.people);
+        let mut friends = people.friends.iter();
+        friends.any(|friend| friend.key == to && friend.games.contains(game))
     }
 
     /// Reads the list of devices of the store again.

@@ -360,7 +360,7 @@ fn standing(standing: ElsewhereStanding) -> ffi::ElsewhereStanding {
     }
 }
 
-fn url(cover: Option<&str>) -> QUrl {
+pub fn url(cover: Option<&str>) -> QUrl {
     cover.map_or_else(QUrl::default, |cover| {
         QUrl::from_local_file(&QString::from(cover))
     })

@@ -283,6 +283,14 @@ impl Stored {
             unknown: Map::new(),
         })
     }
+
+    /// The devices of the home are those of `list`. The console of a friend that joined it is
+    /// no longer that of a friend.
+    fn follow(&mut self, list: &DeviceList) {
+        self.list = list.statements();
+        self.friends
+            .retain(|friend| list.device(&friend.key).is_none());
+    }
 }
 
 impl Library {
@@ -486,7 +494,7 @@ impl Library {
                 });
                 let untold: Vec<_> = untold.collect();
                 own.change(|stored| {
-                    stored.list = list.statements();
+                    stored.follow(&list);
                     stored.untold.extend(untold);
                     stored.untold.retain(|untold| !untold.devices.is_empty());
                 })?;
@@ -495,6 +503,7 @@ impl Library {
             Ok(changed)
         })?;
         if changed.is_ok() {
+            self.forget_games_given_to_former_friends();
             self.forget_absent_devices();
         }
         Ok(changed)
@@ -506,11 +515,14 @@ impl Library {
             let mut list = own.list.clone();
             let changes = list.merge(statements);
             if changes.changed {
-                own.change(|stored| stored.list = list.statements())?;
+                own.change(|stored| stored.follow(&list))?;
                 own.list = list;
             }
             Ok(changes)
         })?;
+        if changes.changed {
+            self.forget_games_given_to_former_friends();
+        }
         if !changes.removed.is_empty() {
             self.forget_absent_devices();
         }
@@ -531,6 +543,7 @@ impl Library {
             let is_valid = is_device_name(&friend.name)
                 && friend.key != friend.transport
                 && !own.keys().contains(&friend.key)
+                && own.list.device(&friend.key).is_none()
                 && friends.len() < MAX_FRIENDS;
             if is_valid {
                 friends.push(friend.clone());
@@ -542,6 +555,7 @@ impl Library {
 
     /// False when there is no such friend.
     pub fn remove_friend(&self, key: &PublicKey) -> Result<bool> {
+        self.forget_games_of(key)?;
         self.with_own(|own| {
             let is_friend = own.stored.friends.iter().any(|friend| friend.key == *key);
             if is_friend {
@@ -551,12 +565,15 @@ impl Library {
         })
     }
 
-    /// Whether a game may come from a device: those of the home that keep games, and friends.
+    pub(super) fn is_friend(&self, key: &PublicKey) -> Result<bool> {
+        self.with_own(|own| Ok(own.stored.friends.iter().any(|friend| friend.key == *key)))
+    }
+
+    /// Whether games may come from a device of the home: one that keeps them.
     pub(super) fn may_give_games(&self, from: &PublicKey) -> Result<bool> {
         self.with_own(|own| {
             let device = own.list.device(from);
-            Ok(device.is_some_and(|device| device.kind.is_keeper())
-                || own.stored.friends.iter().any(|friend| friend.key == *from))
+            Ok(device.is_some_and(|device| device.kind.is_keeper()))
         })
     }
 

@@ -28,9 +28,9 @@ use super::digest_of;
 use super::incoming::open_below;
 use super::players::{read_json, to_json};
 use super::received::is_acceptable;
+use super::sent_games::shown_game;
 use crate::additions::{self, Unchanged};
 use crate::library::{Error, Game, IN_LIBRARY, Library, Result, decoded, lock, unix_seconds};
-use crate::title;
 
 /// The games that a device tells of at most.
 const MAX_GAMES: usize = 20_000;
@@ -42,7 +42,7 @@ const MAX_WORD: usize = 64;
 const MAX_DESCRIPTION: usize = ANSWER_LIMIT - (1 << 20);
 
 /// The games that are asked for at once at most.
-const MAX_WANTED: usize = 1000;
+pub(super) const MAX_WANTED: usize = 1000;
 
 /// What the directory of a game has beside its files: its cover, what an import noted, what
 /// was added, which [`GameRecord`] tells, and the way back to a version before (ADR 0055),
@@ -147,47 +147,52 @@ impl Library {
                 return Ok(self.own_games()?.revision != before);
             }
             present.insert(game.id.to_string());
-            let Some(directory) = self.directory_given(&game) else {
-                continue;
-            };
-            // The game can be removed meanwhile.
-            let Some(seen) = seen(&directory, &game)? else {
-                continue;
-            };
-            if self.was_seen(&game.id, &seen)? {
-                continue;
-            }
-            let contents = match contents_of(&directory, &game) {
-                Ok(contents) => {
-                    let is_short = to_json(&contents)?.len() <= MAX_DESCRIPTION;
-                    let record = match self.record_of(&game) {
-                        Ok(record) => record.filter(|_| is_short),
-                        Err(error) => {
-                            warn!(game = %game.id, %error, "cannot tell what a game is made of");
-                            continue;
-                        }
-                    };
-                    Some(contents).filter(|contents| {
-                        record.is_some_and(|record| is_acceptable(game.system, contents, &record))
-                    })
-                }
-                Err(Error::Io(error)) if error.kind() == io::ErrorKind::InvalidData => {
-                    warn!(game = %game.id, %error, "a game has files that cannot be sent");
-                    None
-                }
-                Err(error) => {
-                    warn!(game = %game.id, %error, "a game cannot be read");
-                    continue;
-                }
-            };
-            if contents.is_none() {
-                info!(game = %game.id, "a game stays on this console");
-            }
-            self.remember_state(&game, &seen, contents.as_ref())?;
+            self.read_game(&game)?;
         }
         self.forget_states_but(&present)?;
         self.tidy_covers()?;
         Ok(self.own_games()?.revision != before)
+    }
+
+    /// Works out what the others are told of `game`, unless that is known.
+    pub(super) fn read_game(&self, game: &Game) -> Result<()> {
+        let Some(directory) = self.directory_given(game) else {
+            return Ok(());
+        };
+        // The game can be removed meanwhile.
+        let Some(seen) = seen(&directory, game)? else {
+            return Ok(());
+        };
+        if self.was_seen(&game.id, &seen)? {
+            return Ok(());
+        }
+        let contents = match contents_of(&directory, game) {
+            Ok(contents) => {
+                let is_short = to_json(&contents)?.len() <= MAX_DESCRIPTION;
+                let record = match self.record_of(game) {
+                    Ok(record) => record.filter(|_| is_short),
+                    Err(error) => {
+                        warn!(game = %game.id, %error, "cannot tell what a game is made of");
+                        return Ok(());
+                    }
+                };
+                Some(contents).filter(|contents| {
+                    record.is_some_and(|record| is_acceptable(game.system, contents, &record))
+                })
+            }
+            Err(Error::Io(error)) if error.kind() == io::ErrorKind::InvalidData => {
+                warn!(game = %game.id, %error, "a game has files that cannot be sent");
+                None
+            }
+            Err(error) => {
+                warn!(game = %game.id, %error, "a game cannot be read");
+                return Ok(());
+            }
+        };
+        if contents.is_none() {
+            info!(game = %game.id, "a game stays on this console");
+        }
+        self.remember_state(game, &seen, contents.as_ref())
     }
 
     /// Notes what `game` holds, or that it cannot leave this console.
@@ -230,6 +235,17 @@ impl Library {
         Ok(statement.exists([&game.to_string(), seen])?)
     }
 
+    /// Whether its files, as they are now, were read and cannot leave this console.
+    pub(super) fn was_read_as_staying(&self, game: &Game) -> Result<bool> {
+        let Some(directory) = self.directory_given(game) else {
+            return Ok(false);
+        };
+        let Some(seen) = seen(&directory, game)? else {
+            return Ok(false);
+        };
+        Ok(self.was_seen(&game.id, &seen)? && self.state_of(&game.id)?.is_none())
+    }
+
     /// Forgets what was told of the games that are gone.
     fn forget_states_but(&self, present: &BTreeSet<String>) -> Result<()> {
         let db = self.db();
@@ -262,7 +278,7 @@ impl Library {
 
     /// What the others are told of `game`; `None` when it cannot leave this console, or when
     /// its files were not read yet.
-    fn listed(&self, game: &Game) -> Result<Option<ListedGame>> {
+    pub(super) fn listed(&self, game: &Game) -> Result<Option<ListedGame>> {
         let Some(directory) = self.directory_given(game) else {
             return Ok(None);
         };
@@ -288,14 +304,11 @@ impl Library {
         }))
     }
 
-    /// The directory of a game that may leave this console. The games of a store come again
-    /// from it, and what a recipe installs from the recipe; a drive that is away gives
-    /// nothing.
+    /// The directory of a game that may leave this console; a drive that is away gives nothing.
     fn directory_given(&self, game: &Game) -> Option<PathBuf> {
-        if game.program.is_some() || game.system == SystemId::Native {
+        if !game.can_leave() {
             return None;
         }
-        game.files.as_ref()?;
         Some(self.root_of(game.place)?.game_dir(&game.id))
     }
 
@@ -567,10 +580,14 @@ impl Library {
         Ok(elsewhere.into_values().collect())
     }
 
-    /// Asks for a game of another device, or accepts one that a friend sends. It is taken from
-    /// whichever has it when one answers, and only a game that was asked for here is taken at
-    /// all. False when too many are.
+    /// Asks for a game of another device. It is taken from whichever has it when one answers,
+    /// and only a game that was asked for here is taken at all. False when too many are.
     pub fn want_game(&self, game: &GameKey) -> Result<bool> {
+        let lists = self.known_lists()?;
+        let mut listed = lists.iter().flat_map(|(_, list)| &list.games);
+        let title = listed
+            .find(|listed| listed.key == *game)
+            .map_or("", |listed| &listed.title);
         let wanted = self.wanted_games()?;
         if wanted.contains(game) {
             return Ok(true);
@@ -578,11 +595,6 @@ impl Library {
         if wanted.len() >= MAX_WANTED {
             return Ok(false);
         }
-        let lists = self.known_lists()?;
-        let mut listed = lists.iter().flat_map(|(_, list)| &list.games);
-        let title = listed
-            .find(|listed| listed.key == *game)
-            .map_or("", |listed| &listed.title);
         self.db().execute(
             "INSERT INTO wanted_games (game, version, title) VALUES (?1, ?2, ?3)
              ON CONFLICT DO NOTHING",
@@ -617,6 +629,7 @@ impl Library {
             "DELETE FROM wanted_games WHERE game = ?1 AND version = ?2",
             [game.game.to_string(), game.version.to_string()],
         )?;
+        self.forget_senders()?;
         self.drop_incoming(&Item::Game(game.clone()))
     }
 
@@ -626,6 +639,16 @@ impl Library {
             &format!(
                 "DELETE FROM wanted_games WHERE game IN (SELECT id FROM games WHERE {IN_LIBRARY})"
             ),
+            [],
+        )?;
+        self.forget_senders()
+    }
+
+    /// Forgets who sent the games that are no longer asked for.
+    fn forget_senders(&self) -> Result<()> {
+        self.db().execute(
+            "DELETE FROM sent_games WHERE (game, version) NOT IN
+                 (SELECT game, version FROM wanted_games)",
             [],
         )?;
         Ok(())
@@ -722,16 +745,13 @@ fn read_list(db: &rusqlite::Connection, device: &PublicKey) -> rusqlite::Result<
 /// The games that a list names, which was checked when it came, with titles that can be shown.
 fn listed_in(signed: &Statement) -> Option<GameList> {
     let mut list: GameList = serde_json::from_str(&signed.body).ok()?;
-    list.games.retain(is_listable);
-    for game in &mut list.games {
-        game.title = title::sanitize(&game.title);
-    }
+    list.games = list.games.into_iter().filter_map(shown_game).collect();
     Some(list)
 }
 
 /// Whether the list of another device can name such a game. The system and the format of the
 /// saves may be ones that only a newer version knows.
-fn is_listable(game: &ListedGame) -> bool {
+pub(super) fn is_listable(game: &ListedGame) -> bool {
     let is_word = |word: &str| {
         (1..=MAX_WORD).contains(&word.len()) && word.bytes().all(|b| b.is_ascii_graphic())
     };
@@ -775,7 +795,8 @@ fn contents_of(directory: &Path, game: &Game) -> Result<Contents> {
             meaning: None,
         };
         let contents = BTreeMap::from([(name.to_owned(), file)]);
-        return Ok(Contents::try_from(contents).map_err(io::Error::other)?);
+        let contents = Contents::try_from(contents);
+        return Ok(contents.map_err(|it| io::Error::new(io::ErrorKind::InvalidData, it))?);
     }
     Ok(Contents::read(directory, |path| {
         Ok(match BESIDE.contains(&path) {

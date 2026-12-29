@@ -1472,6 +1472,11 @@
         <extracomment>The button that opens the page &quot;Earlier saves&quot; of a game.</extracomment>
         <translation>Starší pozice</translation>
     </message>
+    <message>
+        <source>Send</source>
+        <extracomment>Sends the game whose page is open to another console.</extracomment>
+        <translation>Odeslat</translation>
+    </message>
 </context>
 <context>
     <name>GameAdditions</name>
@@ -3266,6 +3271,17 @@ Leaves out a file that a program can do without.</extracomment>
         <source>The save that you have now is kept in Earlier saves.</source>
         <extracomment>&quot;Earlier saves&quot; is the name of a page of a game.</extracomment>
         <translation>Vaše současná pozice zůstane v sekci „Starší pozice“.</translation>
+    </message>
+</context>
+<context>
+    <name>SendGameDialog</name>
+    <message>
+        <source>Choose</source>
+        <translation>Vybrat</translation>
+    </message>
+    <message>
+        <source>Send to which console?</source>
+        <translation>Na kterou konzoli odeslat?</translation>
     </message>
 </context>
 <context>
@@ -5924,6 +5940,72 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Search</source>
         <extracomment>The title of the page where the player types a part of the name of a game.</extracomment>
         <translation>Hledat</translation>
+    </message>
+    <message>
+        <source>%1 is sending you a game</source>
+        <extracomment>Another console offers to copy a game to this one: %1 is its name.</extracomment>
+        <translation>%1 vám posílá hru</translation>
+    </message>
+    <message>
+        <source>Accept the game on %1</source>
+        <extracomment>The player sends a game to another console, which asks whether to take it: %1 is its name.</extracomment>
+        <translation>Přijměte hru na konzoli %1</translation>
+    </message>
+    <message>
+        <source>The game is being sent to %1</source>
+        <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
+        <translation>Hra se odesílá na konzoli %1</translation>
+    </message>
+    <message>
+        <source>%1 declined the game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to: someone there said no.</extracomment>
+        <translation>Hra byla na konzoli %1 odmítnuta</translation>
+    </message>
+    <message>
+        <source>%1 already has this game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>%1 už tuto hru má</translation>
+    </message>
+    <message>
+        <source>%1 can&apos;t run this game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>Na konzoli %1 tuto hru nelze spustit</translation>
+    </message>
+    <message>
+        <source>The game couldn&apos;t be sent to %1</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>Hru se nepodařilo odeslat na konzoli %1</translation>
+    </message>
+    <message>
+        <source>Turn on %1 to send it this game</source>
+        <extracomment>%1 is the name of a console that is off.</extracomment>
+        <translation>Chcete-li hru odeslat, zapněte %1</translation>
+    </message>
+    <message>
+        <source>Getting the game ready for %1</source>
+        <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
+        <translation>Hra se připravuje pro konzoli %1</translation>
+    </message>
+    <message>
+        <source>This game can&apos;t be sent to another console</source>
+        <translation>Tuto hru nelze odeslat na jinou konzoli</translation>
+    </message>
+</context>
+<context>
+    <name>TakeGameDialog</name>
+    <message>
+        <source>It will take up %1 on this console.</source>
+        <extracomment>About a game that another console sends: %1 is its size, such as &quot;734 MB&quot;.</extracomment>
+        <translation>Na této konzoli zabere %1.</translation>
+    </message>
+    <message>
+        <source>Decline</source>
+        <extracomment>What the player answers when another console sends them a game.</extracomment>
+        <translation>Odmítnout</translation>
+    </message>
+    <message>
+        <source>Accept</source>
+        <translation>Přijmout</translation>
     </message>
 </context>
 <context>

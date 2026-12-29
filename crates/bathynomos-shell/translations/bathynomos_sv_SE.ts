@@ -1468,6 +1468,11 @@
         <extracomment>The button that opens the page &quot;Earlier saves&quot; of a game.</extracomment>
         <translation>Sparfiler</translation>
     </message>
+    <message>
+        <source>Send</source>
+        <extracomment>Sends the game whose page is open to another console.</extracomment>
+        <translation>Skicka</translation>
+    </message>
 </context>
 <context>
     <name>GameAdditions</name>
@@ -3251,6 +3256,17 @@ Leaves out a file that a program can do without.</extracomment>
         <source>The save that you have now is kept in Earlier saves.</source>
         <extracomment>&quot;Earlier saves&quot; is the name of a page of a game.</extracomment>
         <translation>Din nuvarande sparfil sparas i ”Tidigare sparfiler”.</translation>
+    </message>
+</context>
+<context>
+    <name>SendGameDialog</name>
+    <message>
+        <source>Choose</source>
+        <translation>Välj</translation>
+    </message>
+    <message>
+        <source>Send to which console?</source>
+        <translation>Vilken konsol ska få spelet?</translation>
     </message>
 </context>
 <context>
@@ -5884,6 +5900,72 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Search</source>
         <extracomment>The title of the page where the player types a part of the name of a game.</extracomment>
         <translation>Sök</translation>
+    </message>
+    <message>
+        <source>%1 is sending you a game</source>
+        <extracomment>Another console offers to copy a game to this one: %1 is its name.</extracomment>
+        <translation>%1 skickar ett spel till dig</translation>
+    </message>
+    <message>
+        <source>Accept the game on %1</source>
+        <extracomment>The player sends a game to another console, which asks whether to take it: %1 is its name.</extracomment>
+        <translation>Godkänn spelet på %1</translation>
+    </message>
+    <message>
+        <source>The game is being sent to %1</source>
+        <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
+        <translation>Spelet skickas till %1</translation>
+    </message>
+    <message>
+        <source>%1 declined the game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to: someone there said no.</extracomment>
+        <translation>%1 tackade nej till spelet</translation>
+    </message>
+    <message>
+        <source>%1 already has this game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>%1 har redan spelet</translation>
+    </message>
+    <message>
+        <source>%1 can&apos;t run this game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>%1 kan inte köra spelet</translation>
+    </message>
+    <message>
+        <source>The game couldn&apos;t be sent to %1</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>Det gick inte att skicka spelet till %1</translation>
+    </message>
+    <message>
+        <source>Turn on %1 to send it this game</source>
+        <extracomment>%1 is the name of a console that is off.</extracomment>
+        <translation>Slå på %1 för att skicka spelet</translation>
+    </message>
+    <message>
+        <source>Getting the game ready for %1</source>
+        <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
+        <translation>Spelet förbereds för %1</translation>
+    </message>
+    <message>
+        <source>This game can&apos;t be sent to another console</source>
+        <translation>Spelet kan inte skickas till en annan konsol</translation>
+    </message>
+</context>
+<context>
+    <name>TakeGameDialog</name>
+    <message>
+        <source>It will take up %1 on this console.</source>
+        <extracomment>About a game that another console sends: %1 is its size, such as &quot;734 MB&quot;.</extracomment>
+        <translation>Det tar upp %1 på den här konsolen.</translation>
+    </message>
+    <message>
+        <source>Decline</source>
+        <extracomment>What the player answers when another console sends them a game.</extracomment>
+        <translation>Tacka nej</translation>
+    </message>
+    <message>
+        <source>Accept</source>
+        <translation>Ta emot</translation>
     </message>
 </context>
 <context>
