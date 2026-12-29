@@ -1,4 +1,4 @@
-//! Adding what the player brings for a Windows game to that game: which one it is for, in
+//! Adding what the player brings for a game to that game: which one it is for, in
 //! which order several go, and whether it goes with it
 //! ([ADR 0055](../../../docs/adr/0055-updates-and-add-ons-of-imported-games.md)).
 
@@ -13,15 +13,18 @@ use bathynomos_games::{GameId, SystemId};
 use serde::Deserialize;
 use tracing::{info, warn};
 
-use crate::additions::{Added, State, Unchanged, WindowsGame};
+use crate::additions::{Added, AddedTitle, ChangeableGame, State, Unchanged};
 use crate::format;
 use crate::import::{Failure, Staged};
 use crate::installers::{self, Over};
-use crate::library::{Game, Library, Result, SETUP_DIR, remove_tree};
+use crate::library::{CONTENT_DIR, Game, Library, Result, SETUP_DIR, remove_tree};
 use crate::matching::{self, Name};
 use crate::overlay;
+use crate::package::PackageError;
 use crate::scan::{Candidate, Reason, Source};
 use crate::title;
+use crate::titles::{self, Effect, Kind, Title};
+use crate::tree::{self, Unreadable};
 use crate::windows;
 
 /// Where the engine lists the programs that installers registered, beside what they wrote.
@@ -119,11 +122,23 @@ impl Candidate {
         let name = name.unwrap_or_else(|| self.title.clone());
         Added::new(name, version, self.source_key(), digest, added)
     }
+
+    /// The same for the title that it is, which goes with a game.
+    fn added_title(&self, title: Title, digest: &GameId, added: SystemTime) -> Added {
+        Added {
+            version: Some(title.shown_version),
+            title: Some(AddedTitle {
+                kind: title.kind,
+                file: title.file,
+            }),
+            ..self.added(digest, added)
+        }
+    }
 }
 
 /// Puts `games`, positions in `candidates`, in the order an import takes them: new games
-/// first, the oldest version of each before the others, then what goes into a game, by the
-/// numbers of its name.
+/// first, the oldest version of each before the others, then what goes into a game: by its
+/// version when it says so, updates before add-ons, or else by the numbers of its name.
 pub fn arrange(candidates: &[Candidate], games: &mut [usize]) {
     let names: HashMap<_, _> = games
         .iter()
@@ -141,7 +156,12 @@ pub fn arrange(candidates: &[Candidate], games: &mut [usize]) {
         .collect();
     games.sort_by_cached_key(|game| {
         let place = places.get(game);
-        let (Some(candidate), Some(own)) = (candidates.get(*game), names.get(game)) else {
+        let candidate = candidates.get(*game);
+        if let Some(title) = candidate.and_then(|candidate| candidate.holds.title()) {
+            let version = vec![(title.version.into(), String::new())];
+            return (true, None, Some((title.kind == Kind::AddOn, version)));
+        }
+        let (Some(candidate), Some(own)) = (candidate, names.get(game)) else {
             return (false, place, None);
         };
         let order = Some(matching::order_key(&candidate.file_name().file));
@@ -282,13 +302,21 @@ impl Library {
         Ok(games.iter().any(|game| candidate.may_go_into(game)))
     }
 
-    /// The game that a candidate goes into: as the player chose, or else by its names, among
-    /// those `there`.
-    pub(crate) fn destination(candidate: &Candidate, there: &[WindowsGame]) -> Option<GameId> {
+    /// The game that a candidate goes into, among those `there`: by its number if it is a
+    /// title, or else as the player chose, or by its names.
+    pub(crate) fn destination(candidate: &Candidate, there: &[ChangeableGame]) -> Option<GameId> {
+        if let Some(title) = candidate.holds.title() {
+            return there
+                .iter()
+                .filter(|game| game.game.system == candidate.system())
+                .filter(|game| game.number() == Some(title.game))
+                .max_by_key(|game| game.game.added)
+                .map(|game| game.game.id);
+        }
         if candidate.destination.is_chosen {
             return candidate.destination.game;
         }
-        let has_program = |game: &WindowsGame| {
+        let has_program = |game: &ChangeableGame| {
             game.game.installed
                 || candidate
                     .files
@@ -300,7 +328,7 @@ impl Library {
             .filter(|game| candidate.may_go_into(&game.game) && has_program(game))
             .collect();
         let name = candidate.name()?;
-        let sureness = |game: &WindowsGame| {
+        let sureness = |game: &ChangeableGame| {
             let registered = game.state.name.as_deref();
             let names = [game.game.title.as_str()].into_iter().chain(registered);
             names.filter_map(|of| name.is_for(&Name::new(of))).max()
@@ -313,11 +341,11 @@ impl Library {
     }
 
     /// The game `id`, to add something to it.
-    pub(crate) fn to_change(&self, id: &GameId) -> Result<WindowsGame, Failure> {
+    pub(crate) fn to_change(&self, id: &GameId) -> Result<ChangeableGame, Failure> {
         if let Some(game) = self.game(id)? {
             game.reachable_files()?;
         }
-        self.windows_game(id)?
+        self.changeable_game(id)?
             .ok_or(Failure::Skip(Reason::DoesNotGoWith))
     }
 
@@ -343,7 +371,7 @@ impl Library {
     /// has it already. The caller holds `commit_lock`.
     pub(crate) fn add_to(
         &self,
-        before: &WindowsGame,
+        before: &ChangeableGame,
         candidate: &Candidate,
         added: SystemTime,
         staged: &Staged,
@@ -356,14 +384,18 @@ impl Library {
         }
         // It may have gone, moved, or gone back to its previous version, since the installer
         // started.
-        let now = self.windows_game(&id)?;
+        let now = self.changeable_game(&id)?;
         if now.is_none_or(|now| now.game.place != before.game.place || now.state != before.state) {
             return Err(Failure::Skip(Reason::DoesNotGoWith));
         }
-        let addition = candidate.added(&digest, added);
-        let state = if before.game.installed {
+        let state = if candidate.title_kind().is_some() {
+            match put_beside(before, candidate, &digest, added, staged)? {
+                Some(state) => state,
+                None => return Ok(None),
+            }
+        } else if before.game.installed {
             let mut state = put_together(before, staged)?;
-            state.additions.push(addition);
+            state.additions.push(candidate.added(&digest, added));
             state
         } else {
             let entry = candidate.files.first().map(|file| file.path.as_str());
@@ -376,14 +408,14 @@ impl Library {
                 .ok_or(Failure::Skip(Reason::DoesNotGoWith))?;
             let mut state = State::new(program.to_owned(), candidate.size());
             state.origin = Some(digest.to_string());
-            state.additions.push(addition);
+            state.additions.push(candidate.added(&digest, added));
             state
         };
         let cover = match before.game.cover.as_deref() {
             Some(kept) => staged.staging.keep_cover(kept, staged.cover)?,
             None => staged.cover,
         };
-        if !before.game.installed {
+        if !before.game.installed && candidate.title_kind().is_none() {
             // It is about to have the older files, which must not pass for this copy.
             self.forget_kept()?;
         }
@@ -399,9 +431,47 @@ impl Library {
     }
 }
 
+/// Puts the title staged beside the files of its game, in the place of an older version of it,
+/// and says what they are; `None` when the game has it already.
+fn put_beside(
+    before: &ChangeableGame,
+    candidate: &Candidate,
+    digest: &GameId,
+    added: SystemTime,
+    staged: &Staged,
+) -> Result<Option<State>, Failure> {
+    let staging = staged.staging.path();
+    let copied = staging.join(candidate.file_on_console());
+    let skip = |error: PackageError| Failure::Skip(error.into());
+    let title = titles::read(before.game.system, &copied).map_err(skip)?;
+    let mut state = before.state.clone();
+    let there = before.version_of(&title).map_err(skip)?;
+    match there.map(|there| title.over(&there)) {
+        None | Some(Effect::Replaces) => {}
+        Some(Effect::Same) => return Ok(None),
+        Some(Effect::Older) => return Err(Failure::Skip(Reason::Older)),
+        Some(Effect::LosesContents) => return Err(Failure::Skip(Reason::DoesNotGoWith)),
+    }
+    let content = staging.join(CONTENT_DIR);
+    before.link_files(&content)?;
+    let place = content.join(&title.file);
+    state.additions.retain(|added| {
+        let there = added.title.as_ref();
+        there.is_none_or(|there| there.file != title.file)
+    });
+    fs::rename(copied, place)?;
+    state.size = tree::measure(&content, Unreadable::Fail)?.bytes;
+    if title.kind == Kind::Update {
+        state.version = Some(title.shown_version.clone());
+    }
+    let addition = candidate.added_title(title, digest, added);
+    state.additions.push(addition);
+    Ok(Some(state))
+}
+
 /// Puts what an installer wrote together with the game below it, and says what they are, if
 /// they go together.
-fn put_together(before: &WindowsGame, staged: &Staged) -> Result<State, Failure> {
+fn put_together(before: &ChangeableGame, staged: &Staged) -> Result<State, Failure> {
     let staging = staged.staging.path();
     let Some(below) = &before.files.content_dir else {
         return Err(Failure::Skip(Reason::DoesNotGoWith));

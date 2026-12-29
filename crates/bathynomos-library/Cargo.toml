@@ -25,6 +25,7 @@ uuid = { version = "1", features = ["v4"] }
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [dev-dependencies]
+bathynomos-test-n3ds = { path = "../bathynomos-test-n3ds" }
 libc = "0.2"
 seccompiler = "0.5"
 tempfile.workspace = true

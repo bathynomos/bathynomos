@@ -571,7 +571,10 @@ impl Import {
                 .enumerate()
                 .filter(|(_, game)| !game.already_on_console())
                 .filter(|(_, game)| {
-                    chosen.map_or_else(|| library.runs(game.system()), |chosen| chosen.holds(game))
+                    chosen.map_or_else(
+                        || library.runs(game.system()) && !found.contents.lacks_its_game(game),
+                        |chosen| chosen.holds(game),
+                    )
                 })
                 .map(|(index, _)| index)
                 .collect(),

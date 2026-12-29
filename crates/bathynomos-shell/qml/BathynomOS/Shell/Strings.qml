@@ -40,6 +40,8 @@ QtObject {
     readonly property string withdrawn: qsTr("No longer offered")
     //: A file or a catalogue is made for a later version of the system of the console.
     readonly property string needsNewerBathynomos: qsTr("Needs a system update")
+    //: Of an update or an add-on whose game the player does not have.
+    readonly property string gameMissing: qsTr("Its game isn't on the console")
     readonly property string notDownloaded: qsTr("Couldn't be downloaded")
     //: A program that a recipe installs, or an engine that the player adds.
     readonly property string usesNetwork: qsTr("Uses the network.")
@@ -124,12 +126,12 @@ QtObject {
             return [app ? qsTr("Never opened") : qsTr("Never played")];
         const day = WallClock.day(lastPlayed, WallClock.today);
         if (app)
-            //: %1 is a day, such as "Today" or "18 July 2026".
+            //: %1 is a day, such as "Today" or "18 Jul 2026".
             return [qsTr("Last opened: %1").arg(day)];
         return [
             //: %1 is the total time a game has been played, such as "12 h 40 min".
             qsTr("Played %1").arg(duration(playSeconds)),
-            //: %1 is a day, such as "Today" or "18 July 2026".
+            //: %1 is a day, such as "Today" or "18 Jul 2026".
             qsTr("Last played: %1").arg(day)
         ];
     }
@@ -354,7 +356,21 @@ QtObject {
         return qsTr("About %1").arg(duration(60 * Math.max(1, Math.round(seconds / 60))));
     }
 
-    // `game` is the title of the game of the console that it was for; empty without one.
+    // What was added to a game: a `Shell.TitleKind`, or its name when it does not say.
+    function addition(kind, name) {
+        switch (kind) {
+        case Shell.UpdateTitle:
+            //: In the list of what was added to a game.
+            return qsTr("Update");
+        case Shell.AddOnTitle:
+            //: In the list of what was added to a game.
+            return qsTr("Add-on");
+        default:
+            return name;
+        }
+    }
+
+    // `game` is the title of the game that it was for; empty when that is not known.
     function importFailure(reason, game) {
         switch (reason) {
         case Shell.DamagedFile:
@@ -365,7 +381,13 @@ QtObject {
             return qsTr("Encrypted game");
         case Shell.DoesNotGoWith:
             //: An update or an add-on that the installed game doesn't take: %1 is its title.
-            return game !== "" ? qsTr("Doesn't go with %1").arg(game) : qsTr("Its game isn't on the console");
+            return game !== "" ? qsTr("Doesn't go with %1").arg(game) : gameMissing;
+        case Shell.GameMissing:
+            //: Why an update or an add-on was not added: %1 is the title of its game.
+            return qsTr("%1 isn't on the console").arg(game);
+        case Shell.OlderUpdate:
+            //: Why an update or an add-on was not added: its game has a later version of it.
+            return qsTr("The console has a newer one");
         case Shell.AfterAnother:
             //: An update that goes over another one, which failed.
             return qsTr("Goes after one that wasn't added");
@@ -479,6 +501,26 @@ QtObject {
         case Shell.BothScreens:
             //: The screens in use: the external display and the console's own.
             return qsTr("Both");
+        default:
+            return "";
+        }
+    }
+
+    // How the two screens of a game share one display.
+    function screenLayout(layout) {
+        switch (layout) {
+        case Shell.SideBySide:
+            //: The two screens of a game: one beside the other, at the same size.
+            return qsTr("Side by side");
+        case Shell.Stacked:
+            //: The two screens of a game: one above the other, at the same size.
+            return qsTr("Stacked");
+        case Shell.LargeAndSmall:
+            //: The two screens of a game: one large, the other small beside or under it.
+            return qsTr("One larger");
+        case Shell.OneScreen:
+            //: The two screens of a game: one of them alone.
+            return qsTr("One screen");
         default:
             return "";
         }
@@ -1102,6 +1144,15 @@ QtObject {
                 return qsTr("%1 was closed because its data couldn't be saved, perhaps because storage is full").arg(name);
             //: %1 is the title of a game.
             return qsTr("%1 was closed because its progress couldn't be saved, perhaps because storage is full").arg(name);
+        case Shell.SaveUnreadable:
+            if (app)
+                //: %1 is the title of an app.
+                return qsTr("%1 couldn't start because its data can't be read").arg(name);
+            //: %1 is the title of a game.
+            return qsTr("%1 couldn't start because its save can't be read").arg(name);
+        case Shell.NoRoomToStart:
+            //: %1 is the title of a game or an app.
+            return qsTr("%1 couldn't start, perhaps because storage is full").arg(name);
         case Shell.NotSavedStorageFull:
             if (app)
                 //: %1 is the title of an app.

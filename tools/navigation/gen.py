@@ -147,11 +147,6 @@ def letter_jump(**kw):
     return [press("L2", "", effect="previous letter", **kw), press("R2", "", effect="next letter", **kw)]
 
 
-def language_jump():
-    """The language list jumps by letter only when it is longer than one screen."""
-    return letter_jump(when="long-list")
-
-
 EVENTS = [
     GlobalEvent("power-key-short", [SHELL], when="sleep-available, not write-in-progress, not request-pending",
                 effect=REQUEST_SLEEP),
@@ -495,6 +490,8 @@ HOME = [
           menu="close", phase=SETUP,
           actions=[*held(
               request("entry:Sleep", "Choose", "sleep", "sleep-available, not write-in-progress", REQUEST_SLEEP),
+              accept("entry:Swap screens", "Choose", when="game-in-front, two-screens",
+                     effect="the two screens trade places; the menu stays"),
               accept("entry:Keyboard", "Choose", PROGRAM_KEYBOARD, closes_layers=True,
                      when="game-in-front, takes-keyboard, not program-keyboard-open"),
               accept("entry:Change disc", "Choose", "Change disc", when="game-in-front, several-discs"),
@@ -505,12 +502,12 @@ HOME = [
               *toggle("Turn on", "Turn off", when="airplane-mode-offered", effect="switch airplane mode"),
               press("left-right", "Adjust", on="row:Screen", when="screen-choice",
                     effect="cycle External, This screen, Both, with no repeat while held; applied once the value has "
-                           "rested for 1 s, with no dialog")),
+                           "rested for 1 s, with no dialog"),
+              press("left-right", "Adjust", on="row:Layout", when="game-in-front, two-screens-one-output",
+                    effect="cycle the layouts of the two-screen game, with no repeat while held; applied at once")),
                    press("left-right", "Adjust", on="row:Volume", effect="change the volume in 5 % steps"),
                    press("left-right", "Adjust", on="row:Brightness", when="backlight",
                          effect="change the brightness in 5 % steps"),
-                   press("left-right", "Adjust", on="row:Layout", when="two-screens-one-output",
-                         effect="cycle the layouts of the two-screen game, including which screen shows"),
                    event("request-refused", effect="the matching notice; the menu stays")]),
     layer("Change disc", "T6", "experience.md#change-disc", "current-value", menu="close-all", ends_with_game=True,
           actions=[accept("row:choice", "Choose", "pop", when="disc-in-drive"),
@@ -849,7 +846,7 @@ SETTINGS = [
                   effect="remove the engine with what it keeps; its page closes once it is gone; stable focus"),
            OPENER_GONE),
     single_choice("Language page", "content.md#language-and-region", "row:language", "apply the language",
-                  *language_jump(), *SECTION_TABS),
+                  *SECTION_TABS),
     single_choice("Physical keyboard page", "content.md#language-and-region", "row:layout", "keep the layout",
                   *SECTION_TABS),
     section_page("Time zone: regions", "content.md#language-and-region",
@@ -1110,7 +1107,7 @@ def controller_check():
 
 FIRST_BOOT_FLOW = [
     first_boot_step("Language", 1, "current-value",
-                    accept("row:language", "Choose", "First boot: Controller"), *language_jump(),
+                    accept("row:language", "Choose", "First boot: Controller"),
                     ret="current-value", back="none",
                     back_reason="The first step of the flow: no previous step exists."),
     first_boot_step("Controller", 2, "first", *controller_check()),
@@ -1147,7 +1144,7 @@ INSTALLER_FLOW = [
     installer_step("Language", 1, "current-value",
                    accept("row:language", "Choose", "Installer: Choose", when="not no-internal-drive"),
                    accept("row:language", "Choose", "Installer: No drive", when="no-internal-drive"),
-                   *language_jump(), ret="current-value",
+                   ret="current-value",
                    back="none", back_reason="The first step of the flow: no previous step exists."),
     installer_step("Choose", 2, "first",
                    accept("button:Install", "Install", "Installer: Confirm", when="not battery-low"),

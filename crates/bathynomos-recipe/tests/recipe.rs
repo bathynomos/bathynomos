@@ -141,6 +141,10 @@ fn a_command_has_its_placeholders_replaced_once() -> TestResult {
         start.arguments[3..],
         ["--name=Ana {home}", "--language=english"]
     );
+    let mut canadian = settings();
+    canadian.language = "fr-CA".to_owned();
+    let start = recipe.start(&files(&[("original", None)]), &canadian);
+    assert_eq!(start.arguments[4], "--language=french");
     Ok(())
 }
 

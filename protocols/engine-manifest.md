@@ -60,7 +60,7 @@ tables in one another; the shell refuses any other.
 | `{gpu}` | What the GPU and its driver call themselves, as `bathynomos-machine` read it, or `unknown`. |
 | `{gpu_power}` | The raw power of the GPU in billions of operations a second, as `bathynomos-machine` read it from the driver, or `unknown`. |
 | `{vulkan}` | Whether a driver offers Vulkan 1.1 or later, `true` or `false` as `bathynomos-machine` found, or `unknown`. |
-| `{language}` | The language of the shell, as a code such as `fr`. |
+| `{language}` | The language of the shell, as a code such as `fr`, or `zh-CN` and `zh-TW`, for simplified and traditional Chinese. |
 | `{interface_size}` | The shell's setting "Interface size": `standard`, `large` or `larger`, which it draws at 1, 1.15 and 1.3 times. |
 | `{reduced_motion}` | The shell's setting "Reduced motion": `true` or `false`. |
 | `{button_labels}` | The marks of the controller last used: `position` when they are not known, `xbox`, `playstation` or `nintendo`. |
@@ -614,7 +614,8 @@ files: `setup/output` then has the end of what it said.
 | 2 | Content unreadable or not recognized. |
 | 4 | GPU or EGL failed. |
 | 6 | Wayland connection lost; save written. |
-| 7 | The game ended and its save could not be written, or it did not start because its save could not be read or kept safe. |
+| 7 | The game ended and its save could not be written, or it did not start because the storage is full. |
+| 8 | The game did not start because its save could not be read or kept safe. |
 
 Any other status, or a signal, is a crash.
 

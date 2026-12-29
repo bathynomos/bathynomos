@@ -608,8 +608,11 @@ pub enum Exit {
     GpuFailed,
     /// Status 6: Wayland connection lost, save written.
     DisplayLost,
-    /// Status 7: the game ended with its save unwritten.
+    /// Status 7: the game ended with its save unwritten, or did not start because
+    /// the storage is full.
     SaveFailed,
+    /// Status 8: the game did not start because its save cannot be read or kept safe.
+    SaveUnreadable,
     /// Any other status, or a signal.
     Crashed(Termination),
 }
@@ -665,6 +668,7 @@ impl From<Termination> for Exit {
             Termination::Status(4) => Self::GpuFailed,
             Termination::Status(6) => Self::DisplayLost,
             Termination::Status(7) => Self::SaveFailed,
+            Termination::Status(8) => Self::SaveUnreadable,
             other => Self::Crashed(other),
         }
     }
@@ -722,11 +726,12 @@ mod tests {
         assert_eq!(of_main_process(CLD_EXITED, 4), Exit::GpuFailed);
         assert_eq!(of_main_process(CLD_EXITED, 6), Exit::DisplayLost);
         assert_eq!(of_main_process(CLD_EXITED, 7), Exit::SaveFailed);
+        assert_eq!(of_main_process(CLD_EXITED, 8), Exit::SaveUnreadable);
     }
 
     #[test]
     fn other_statuses_are_crashes() {
-        for status in [1, 3, 5, 8, 127, 255] {
+        for status in [1, 3, 5, 9, 127, 255] {
             assert_eq!(
                 of_main_process(CLD_EXITED, status),
                 Exit::Crashed(Termination::Status(status))

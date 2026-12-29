@@ -1,6 +1,6 @@
 # 0055: Updates and add-ons of imported games: a new state of the game beside the previous one
 
-Status: accepted (2026-12-24). Completes [0054](0054-installers-of-windows-games.md), and amends [0031](0031-games-of-several-files.md) (a game's files can be replaced), [0037](0037-the-engine-for-windows-games.md) (the registry a player already has) and [0018](0018-game-library.md) (a Nintendo 3DS title that is not a game). The part on Windows games is built; Nintendo 3DS games are planned for "More consoles".
+Status: accepted (2026-12-24). Completes [0054](0054-installers-of-windows-games.md), and amends [0031](0031-games-of-several-files.md) (a game's files can be replaced), [0037](0037-the-engine-for-windows-games.md) (the registry a player already has) and [0018](0018-game-library.md) (the Nintendo 3DS titles that are installed). Amended (2026-12-27): the part on Nintendo 3DS games no longer waits for "More consoles", and is as built.
 
 ## Context
 A game the player imports can get a patch or an extension later. Three records left this open: [0031](0031-games-of-several-files.md) has no rule to replace part of `content/`, [0037](0037-the-engine-for-windows-games.md) found that the registry of a player hides what a later installer writes, and [0054](0054-installers-of-windows-games.md) refuses such installers. Recipes and BathynomOS's own apps have their updates ([0041](0041-recipes.md#updates), [0052](0052-bathynomos-own-apps.md)), and those of a store's games belong to the record of each store.
@@ -37,17 +37,26 @@ The finished engine was then tried with the same Proton, through its own command
 | Two players, one who had played and chosen another language and one who never had, on the game updated, then on its previous version | The entries of the patch came for both and left for both. The language chosen stayed |
 | An MSI package that takes the place of an older version | It never ends: see [Consequences](#consequences). Installed right when another program of the same Wine had opened the desktop first |
 
-Unverified: the patches of a store, those of Windows Installer (`.msp`), which the import does not recognise, and everything about the Nintendo 3DS beyond reading the source of its core.
+For the Nintendo 3DS, the source of the pinned core was read, then the core was run with a game, an update and an add-on that the test writes itself:
+
+| Tried or read | Result |
+|---|---|
+| Where the core looks for the titles of a game | At its start, by their numbers: in the console's storage, which it keeps in the save directory, or in a bundle, one file made of the game and of its titles. No menu, no installation |
+| A `.cia` given to it as the game | Not started |
+| A title whose ticket was not made for this console | Accepted: the core gives the rights itself |
+| The titles beside the game, each in its own file, with the patch [below](#nintendo-3ds-games) | The program of the update runs, the game reads the add-on, and both together. The save is the same one with the update and without |
+
+Unverified: the patches of a store, those of Windows Installer (`.msp`), which the import does not recognise, and Nintendo 3DS titles other than those of the test.
 
 ## Decision
 ### What the player sees
 - **What is brought for a game goes into that game.** It keeps its id, so its tile, its saves of every player, its play time, its favourite and its buttons. It never gets a tile of its own.
-- **In the import**, its row says "For <title>", with the cover of that game. For a Windows game BathynomOS cannot tell a patch from an extension, so it uses the same words for both; for a Nintendo 3DS game it can, and says "Update" or "Add-on".
+- **In the import**, its row says "For <title>", with the cover of that game. For a Windows game BathynomOS cannot tell a patch from an extension, so it uses the same words for both. A title says which it is, so its row says "Update for <title>" or "Add-on for <title>".
 - **The details of the game** gain the version when it is known, the list of what was added, each with its name, its version if it states one and its date, and, under "Previous version", the rows "Go back to it" and "Delete it", with the size this frees. The last two show only while there is one. The list and these rows have a page of their own, opened from the details, which keep one row for them.
 - **It is for every player** of the console, as the game is.
 
 ### Which game it is for
-**For a Nintendo 3DS title the answer is exact**, and one whose game is not on the console is "Not imported", with the name of what is missing.
+**A title says it, and the player is asked nothing**: see [below](#titles-that-say-which-game-they-are-for).
 
 **For a Windows game it is a guess, which the player can correct.**
 - The name of the product, or else of the file or folder, is cleaned of versions and of words such as "setup", "patch", "update" or "DLC". It is compared with the title of each Windows game and with the name its installer registered.
@@ -65,6 +74,16 @@ The game's own folder is the one registered for Windows' list of programs, or el
 
 A folder that BathynomOS matched by its name must also hold a program at the same path as the game's. One the player matched by hand is accepted when it is the folder of a game. What passes by mistake is undone by going back.
 
+### Titles that say which game they are for
+Some consoles install updates and add-ons as titles, each with a number. The reader of a system's titles tells the number that a game and its titles share, whether a title is an update or an add-on, its version, and what it holds. The rest is the same for every system:
+- **One game, whatever the order.** The number of a game is read in its own file, when a title looks for it. Of several files of one game, such as two dumps, the one added last gets the title.
+- **One that comes with its game**, on the same drive, goes into it: games are imported first, then updates by version, then add-ons.
+- **Without its game**, neither on the console nor on the drive, its row says "Its game isn't on the console" and is left out at first. Imported all the same, it is "Not imported", with the name of the game that is missing: the one its maker gave it, or else that of its file. A game whose drive is away counts as missing, since its number is read in its file.
+- **A newer update takes the place of the older one.** An older one is refused: "The console has a newer one". The scan marks one that brings nothing new, that is the same or an older one, as "Already on the console".
+- **Add-ons stay beside the update.** The file of an add-on may hold only a part of it. One that lacks something the game has of it is refused, rather than take that away.
+- **One that fails does not keep the others out**, since none needs another.
+- **There is nothing to choose**, so ≡ offers no other game.
+
 ### How it is applied
 - **From an installer, over a game from an installer.** The installer runs as in 0054, silently, without a display or a network, with the game's `setup/` below it and an empty layer above. Whether it is a patch, an extension or a whole newer version makes no difference.
 - **From a folder, over a game from a folder.** The new folder replaces `content/` whole. A file that is the same at the same path is linked, not copied.
@@ -75,6 +94,7 @@ A folder that BathynomOS matched by its name must also hold a program at the sam
 
 ### One state, and the previous one
 - **The engine always finds one whole game**, in `content/` or `setup/`, as today. The layer an installer wrote is not stacked at each start: it is put together with the one below, by hard links, into a new `setup/`. What hides a file is kept, since the system layer may have that file.
+- **A game of one file** gets a `content/` directory with its first addition, and keeps it.
 - **`additions.toml` describes a state**: what was added, with the digest of each, the version and the program to start. The [entries of the registry](#the-registry) are in `registry.toml`, inside `setup/`, where the engine finds them with the files they go with. The database holds a copy of the program and of the size. Opening the library makes it again from the file, before any game can start, as 0041 does with `recipe.toml`.
 - **The previous state is kept in `previous/`**, with its own `additions.toml`, until the next step replaces it or the player deletes it. The files that both have take their space once. Links are safe because neither state is ever written.
 - **Deleting it** moves it to `incoming/` in one rename, as 0031 does for a game, so it is there whole or not at all.
@@ -98,13 +118,14 @@ A folder that BathynomOS matched by its name must also hold a program at the sam
 ### The version
 - **For a game from an installer**, it is the one the game registers for Windows' list of programs. A patch that does not raise it leaves an old number, so the list of what was added is always there too.
 - **For a folder**, none: the version written in a program is often that of the tool that made the game. The details show the date.
-- **For a Nintendo 3DS title**, its own number.
+- **For a title**, that of its update, written as its console does, such as 1.2.0. None without an update.
 
 ### Nintendo 3DS games
-- **A `.cia` that holds an update or add-on content is recognised**; one that holds a game still is not. One that is encrypted is refused as the games are (0018).
-- **It is unpacked by the library**, below the directory of the game, with `previous/` as above. The engine binds it read-only where the core looks for installed titles. The core then starts the game with its update by itself, as its source reads.
-- **A version of BathynomOS that does not know them** can come back after a failed update of the system. `additions.toml` has a `format`, and a game whose format is unknown is not started: it reads "Needs a system update".
-- **It comes with "More consoles"**, whose Wii U has titles of the same kind.
+- **A `.cia` is recognised by what it holds**: the high half of the number of its title says whether it is a game, an update or an add-on, and the low half is that of the game. Any other, such as a part of the console's own system, is "Not a recognised game".
+- **One that holds a game is imported as that game**: the library keeps its program alone, which is the same file as a `.cxi`, so the same game. Its manual goes, as it does from a `.cxi`.
+- **An encrypted one is refused** as the games are ([0018](0018-game-library.md)), when its metadata or the header of one of its contents says so. BathynomOS holds no key and decrypts nothing. The scan reads the metadata and the first content; the copy is checked whole before the game changes.
+- **It is damaged** when it is shorter than it says. The digests of its contents are not checked: the tools with which an owner decrypts a title leave those of the encrypted one.
+- **The file stays whole**, in `content/` beside the game, under the number of its title. The core reads it there, never writing it, thanks to a patch that lets it use the titles beside the game as it does those of a bundle. Nothing is unpacked, and nothing of the game goes into the save directory.
 
 ## Alternatives rejected
 - **Layers stacked at each start, one for each update**: nothing to put together, but a mount that grows, files hidden for good that nothing deletes, and a second layout for the engine to know.
@@ -116,6 +137,9 @@ A folder that BathynomOS matched by its name must also hold a program at the sam
 - **Replacing each player's registry with the game's**: loses the settings the player chose.
 - **Running the installer again for each player**: needs the installer kept, and each player to wait.
 - **Folders of loose files laid over a game**: nothing says which game they are for, nor that they belong there.
+- **Installing titles in the console's storage**, as the console does: that storage is in each player's save directory, so the files would be there once for each player, and would travel with the saves.
+- **Binding them there at each start**: the engine would have to know a second layout, and leaves empty directories in the saves.
+- **A bundle of the game with its titles**: a second copy of the whole game for each change.
 
 ## Consequences
 - 0031's question on updates is settled: `content/` is replaced, never written.
@@ -127,7 +151,9 @@ A folder that BathynomOS matched by its name must also hold a program at the sam
 - A patch made for an installed game does not work on the same game brought as a folder, since it finds no entry in the registry. The help of the import says to bring the newer folder.
 - Sending a game to another console (Local sync) sends what was added with it, and not `previous/`.
 - An MSI package that removes an older version of its product blocks with the pinned Proton (`11.0.20261204`). Windows Installer starts itself again and waits without reading its messages, while the second one sends a message to the desktop, which belongs to the first. The desktop should belong to Wine's `explorer.exe`, but a fix for two games in `win32u` (`style_fixup_workarounds`) makes `explorer.exe` look for the desktop before it creates it. The game keeps its version, and the import says that the installer asks a question. It is a known limit until Proton corrects it: try again when its version is raised.
-- To prove on a console: installers of a store; a change of Proton between an installation and its patch.
+- An add-on brought in several files, each with a part that the others lack, is taken only from a file that holds all that the game has already. The refusal says that it doesn't go with the game.
+- A version of BathynomOS from before the amendment, back after a failed update of the system, starts a Nintendo 3DS game that was updated without its titles, and leaves them where they are.
+- To prove on a console: updates and add-ons of real Nintendo 3DS games; installers of a store; a change of Proton between an installation and its patch.
 
 ## What would change it
 Most patches of stores failing without a window; Wine changing the format of its registry files; games so large that one previous state is too many.

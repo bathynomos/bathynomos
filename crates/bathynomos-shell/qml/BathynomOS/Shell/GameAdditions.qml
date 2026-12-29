@@ -32,7 +32,7 @@ Item {
         const addition = shell.additions[index];
         const day = WallClock.day(addition.added, WallClock.today);
         return {
-            text: addition.name,
+            text: Strings.addition(addition.kind, addition.name),
             //: Of what was added to a game: %1 is its version, and %2 the day, such as "Today" or "18 July 2026".
             value: addition.version !== "" ? qsTr("%1 · %2").arg(addition.version).arg(day) : day
         };

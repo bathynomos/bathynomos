@@ -27,7 +27,7 @@ use bathynomos_games::{
 };
 use bathynomos_library::{
     Addition, Candidate, Carrier, FoundRecipe, Game, Hold, Need, NotImported, Offer, Play, Profile,
-    ProfileName, Reason, RecipeOrigin, TransferFailure,
+    ProfileName, Reason, RecipeOrigin, TitleKind, TransferFailure,
 };
 use bathynomos_recipe::{Build, Kind};
 use bathynomos_sounds::SoundSender;
@@ -66,7 +66,9 @@ use crate::logind::PowerCommand;
 use crate::network_view::NetworkView;
 use crate::player_engines;
 use crate::recipes;
-use crate::settings::{ConfirmButton, LayoutChoice, LibrarySort, PhysicalLayout, UiScale};
+use crate::settings::{
+    ConfirmButton, LayoutChoice, LibrarySort, PhysicalLayout, ScreenLayout, UiScale,
+};
 use crate::sheet;
 use crate::state::{
     self, AboutRow, AddRow, Battery, ButtonsFocus, Charge, ChargeLimit, Configuration, Confirm,
@@ -622,6 +624,10 @@ impl ShellController {
                 Self::screen_choice_changed,
             ),
             (
+                before.screen_layout != after.screen_layout,
+                Self::screen_layout_changed,
+            ),
+            (
                 before.built_in_panels != after.built_in_panels,
                 Self::built_in_panels_changed,
             ),
@@ -724,6 +730,10 @@ impl ShellController {
             (
                 before.first_boot.edited_values != after.first_boot.edited_values,
                 Self::edited_values_changed,
+            ),
+            (
+                before.first_boot.year_first != after.first_boot.year_first,
+                Self::year_first_changed,
             ),
             (
                 before.settings_open != after.settings_open
@@ -1005,6 +1015,14 @@ impl ShellController {
                 enabled,
                 primary,
             } => return self.displays_requested(serial, &enabled.into(), primary),
+            Effect::ArrangeScreens { instance, screens } => {
+                return self.game_screens_requested(
+                    &QString::from(&instance),
+                    screen_layout(screens.layout),
+                    screens.swapped.into(),
+                    screens.swapped_on_two.into(),
+                );
+            }
             Effect::LoadScreens => return self.library_opened(),
             Effect::LightDisplay(LightChange {
                 display,
@@ -1364,6 +1382,10 @@ impl ShellController {
 
     pub(crate) fn set_narrow(self: Pin<&mut Self>, narrow: bool) {
         self.handle_now(Input::Narrow(narrow));
+    }
+
+    pub(crate) fn set_portrait(self: Pin<&mut Self>, portrait: bool) {
+        self.handle_now(Input::Portrait(portrait));
     }
 
     pub(crate) fn platforms(&self) -> QList<QVariant> {
@@ -2007,6 +2029,7 @@ impl ShellController {
                     "name",
                     QVariant::from(&QString::from(addition.name.as_str())),
                 ),
+                ("kind", QVariant::from(&title_kind(addition.kind).repr)),
                 (
                     "version",
                     QVariant::from(&QString::from(
@@ -2308,6 +2331,10 @@ impl ShellController {
 
     pub(crate) fn screen_choice(&self) -> ffi::DisplayMode {
         self.view.screen_choice
+    }
+
+    pub(crate) fn screen_layout(&self) -> ffi::ScreenLayout {
+        self.view.screen_layout
     }
 
     pub(crate) fn built_in_panels(&self) -> QStringList {
@@ -2739,6 +2766,19 @@ impl ShellController {
     pub(crate) fn found_runs(&self, found: i32) -> bool {
         self.found_game(found)
             .is_none_or(|game| !self.view.import.beyond.contains(&game.system()))
+    }
+
+    pub(crate) fn found_kind(&self, found: i32) -> ffi::TitleKind {
+        title_kind(self.found_game(found).and_then(Candidate::title_kind))
+    }
+
+    pub(crate) fn found_with(&self, found: i32) -> i32 {
+        let contents = self.view.import.found.as_ref().map(|found| &found.contents);
+        let game = self
+            .found_game(found)
+            .zip(contents)
+            .and_then(|(title, contents)| contents.game_of(title));
+        optional_index(game)
     }
 
     pub(crate) fn import_goes_into(&self) -> QList<i32> {
@@ -3220,6 +3260,7 @@ struct View {
     session_seconds: i32,
     played_seconds: i32,
     screen_choice: ffi::DisplayMode,
+    screen_layout: ffi::ScreenLayout,
     display_mode: ffi::DisplayMode,
     built_in_panels: Vec<QString>,
     notices: Vec<NoticeView>,
@@ -4931,6 +4972,7 @@ impl View {
             session_seconds: seconds(shell.session_length()),
             played_seconds: seconds(shell.play_time()),
             screen_choice: display_mode(shell.screen_choice()),
+            screen_layout: screen_layout(shell.screen_layout().unwrap_or_default()),
             display_mode: display_mode(shell.display_mode()),
             built_in_panels: shell.built_in_panels().map(QString::from).collect(),
             notices: shell
@@ -5044,6 +5086,7 @@ impl View {
             self.menu_entries.clone_from(&before.menu_entries);
             self.adjusted_entries.clone_from(&before.adjusted_entries);
             self.menu_focus = before.menu_focus;
+            self.screen_layout = before.screen_layout;
         }
         if self.discs.focus < 0 {
             self.discs = DiscsView {
@@ -5225,6 +5268,8 @@ fn menu_entry(entry: MenuEntry) -> ffi::MenuEntry {
         MenuEntry::Screen => ffi::MenuEntry::ScreenRow,
         MenuEntry::Brightness => ffi::MenuEntry::BrightnessRow,
         MenuEntry::AirplaneMode => ffi::MenuEntry::AirplaneEntry,
+        MenuEntry::Layout => ffi::MenuEntry::LayoutRow,
+        MenuEntry::SwapScreens => ffi::MenuEntry::SwapScreens,
         MenuEntry::Keyboard => ffi::MenuEntry::KeyboardEntry,
         MenuEntry::ChangeDisc => ffi::MenuEntry::ChangeDisc,
         MenuEntry::CloseGame => ffi::MenuEntry::CloseGame,
@@ -5288,6 +5333,16 @@ fn display_mode(mode: Option<Mode>) -> ffi::DisplayMode {
         Some(Mode::External) => ffi::DisplayMode::ExternalScreen,
         Some(Mode::ThisScreen) => ffi::DisplayMode::ThisScreen,
         Some(Mode::Both) => ffi::DisplayMode::BothScreens,
+    }
+}
+
+fn screen_layout(layout: ScreenLayout) -> ffi::ScreenLayout {
+    match layout {
+        ScreenLayout::Automatic => ffi::ScreenLayout::AutomaticLayout,
+        ScreenLayout::SideBySide => ffi::ScreenLayout::SideBySide,
+        ScreenLayout::Stacked => ffi::ScreenLayout::Stacked,
+        ScreenLayout::LargeAndSmall => ffi::ScreenLayout::LargeAndSmall,
+        ScreenLayout::Single => ffi::ScreenLayout::OneScreen,
     }
 }
 
@@ -5705,6 +5760,8 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::Crashed => ffi::NoticeKind::Crashed,
         NoticeKind::DisplayLost => ffi::NoticeKind::DisplayLost,
         NoticeKind::SaveFailed => ffi::NoticeKind::SaveFailed,
+        NoticeKind::SaveUnreadable => ffi::NoticeKind::SaveUnreadable,
+        NoticeKind::NoRoomToStart => ffi::NoticeKind::NoRoomToStart,
         NoticeKind::NotSaved(SaveError::NoSpace) => ffi::NoticeKind::NotSavedStorageFull,
         NoticeKind::NotSaved(SaveError::Failed) => ffi::NoticeKind::NotSaved,
         NoticeKind::ClosedUnsaved => ffi::NoticeKind::ClosedUnsaved,
@@ -5902,6 +5959,14 @@ fn refused_name(refusal: &RecipeRefusal) -> &str {
     }
 }
 
+fn title_kind(kind: Option<TitleKind>) -> ffi::TitleKind {
+    match kind {
+        None => ffi::TitleKind::NoTitle,
+        Some(TitleKind::Update) => ffi::TitleKind::UpdateTitle,
+        Some(TitleKind::AddOn) => ffi::TitleKind::AddOnTitle,
+    }
+}
+
 pub(crate) fn import_failure(reason: Reason) -> ffi::ImportFailure {
     match reason {
         Reason::Damaged => ffi::ImportFailure::DamagedFile,
@@ -5909,6 +5974,8 @@ pub(crate) fn import_failure(reason: Reason) -> ffi::ImportFailure {
         Reason::NotRecognised => ffi::ImportFailure::NotRecognised,
         Reason::Encrypted => ffi::ImportFailure::EncryptedGame,
         Reason::DoesNotGoWith => ffi::ImportFailure::DoesNotGoWith,
+        Reason::GameMissing => ffi::ImportFailure::GameMissing,
+        Reason::Older => ffi::ImportFailure::OlderUpdate,
         Reason::AfterAnother => ffi::ImportFailure::AfterAnother,
         Reason::GameOpen => ffi::ImportFailure::GameOpen,
         Reason::ForWhichGame => ffi::ImportFailure::ForWhichGame,
@@ -6002,7 +6069,7 @@ mod tests {
     use crate::drives::Drive;
     use crate::importer::Report;
     use crate::importer::tests::{Finding, found};
-    use crate::library::tests::{game, library, played};
+    use crate::library::tests::{game, library, library_of_two_platforms, played};
     use crate::profiles::tests::{players, profile};
     use crate::profiles::{Player, Report as ProfileReport};
     use crate::settings::{Settings, UiScale};
@@ -6457,6 +6524,27 @@ mod tests {
         press(&mut shell, Action::Quick);
         let reopened = View::of(&shell).after(&closed);
         assert_eq!((reopened.menu_entries.len(), reopened.menu_focus), (2, 0));
+
+        let mut shell = opened(library_of_two_platforms(1)?, Settings::default());
+        shell.handle(0, Input::Recovered(None));
+        shell.handle(0, Input::Foreground(None));
+        press(&mut shell, Action::Accept);
+        let unit = "bathynomos-game-1.service";
+        shell.handle(
+            0,
+            Input::GameStarted {
+                instance: unit.into(),
+            },
+        );
+        shell.handle(0, Input::GameMapped(unit.into()));
+        shell.handle(0, Input::Foreground(Some(unit.into())));
+        press(&mut shell, Action::Quick);
+        let menu = View::of(&shell);
+        assert!(menu.screen_layout == ffi::ScreenLayout::SideBySide);
+        press(&mut shell, Action::Back);
+        let closed = View::of(&shell).after(&menu);
+        assert!(closed.screen == ffi::Screen::Playing);
+        assert!(closed.screen_layout == ffi::ScreenLayout::SideBySide);
         Ok(())
     }
 

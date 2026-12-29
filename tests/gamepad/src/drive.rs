@@ -279,10 +279,10 @@ const KEEP_EVERYTHING: FirstBootPresses = [
     &[Press::A],
 ];
 
-/// As `KEEP_EVERYTHING`, but chooses French, which comes after English, then the time of
+/// As `KEEP_EVERYTHING`, but chooses French, two after English, then the time of
 /// Paris, whose region and city the lists start on in French, and hours counted to twelve.
 const CHOOSE_FRENCH_AND_PARIS: FirstBootPresses = [
-    &[Press::Down, Press::A],
+    &[Press::Down, Press::Down, Press::A],
     &[Press::A, Press::A],
     &[
         Press::A,
@@ -532,8 +532,8 @@ impl Driver {
     /// From the choice of the language, installs the system in French on the only disk of the
     /// console, with a picture of each screen on the way.
     pub fn install(&mut self) -> Result<()> {
-        // The languages are in the order of their names: French is last.
-        self.press_all(&[Press::Down; LIST_END])?;
+        // French is two after English.
+        self.press_all(&[Press::Down; 2])?;
         self.capture("installer-language")?;
         self.controller.press(Press::A)?;
         self.wait(&[first_boot_step(&[("COMPLETED", "Language")])])?;
@@ -1211,6 +1211,17 @@ impl Driver {
         self.wait(&[INPUT_TO_SHELL])?;
         // From External, past This screen.
         self.press_all(&[Press::Down, Press::Right, Press::Right])?;
+        self.controller.hold(Press::Home)?;
+        self.wait(&[INPUT_TO_GAME])
+    }
+
+    /// From a game of two screens, makes them trade places, with quick access.
+    pub fn swap_screens(&mut self) -> Result<()> {
+        self.controller.hold(Press::Home)?;
+        self.wait(&[INPUT_TO_SHELL])?;
+        // Over Close game, Sleep and Power, the last three entries.
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&[Press::Up, Press::Up, Press::Up, Press::A])?;
         self.controller.hold(Press::Home)?;
         self.wait(&[INPUT_TO_GAME])
     }

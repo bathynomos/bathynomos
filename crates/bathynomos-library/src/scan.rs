@@ -16,13 +16,14 @@ use std::path::{Path, PathBuf};
 use bathynomos_games::{InstallerKind, SystemId};
 use tracing::{debug, warn};
 
+use crate::additions::ChangeableGame;
 use crate::bathynomos_apps::{ListError, Standing};
 use crate::catalogues::{self, CatalogueAddress, SOURCE_EXTENSION};
 use crate::chd::DiscReader;
 use crate::cover::{ArtFormat, Cover, Images};
 use crate::disc::Image;
 use crate::discs;
-use crate::files::{self, ArchiveFolder, At, DriveFolder, Found, GameFile, Names};
+use crate::files::{self, ArchiveFolder, At, DriveFolder, Found, GameFile, Names, Recognised};
 use crate::format::{
     self, FileType, GameFormat, GameTypes, PACKAGE_EXTENSION, System, ZIP_EXTENSION,
 };
@@ -36,6 +37,7 @@ use crate::player_engines::{ENGINE_EXTENSION, FoundEngine};
 use crate::programs::{FoundRecipe, Offer};
 use crate::recipe::{RECIPE_EXTENSION, RecipeFile};
 use crate::title;
+use crate::titles::{Effect, Holds, Kind as TitleKind, Title};
 use crate::updates::Destination;
 use crate::windows;
 
@@ -71,6 +73,7 @@ pub struct Candidate {
     pub(crate) files: Vec<GameFile>,
     pub(crate) cover: Option<Cover>,
     pub(crate) destination: Destination,
+    pub(crate) holds: Holds,
 }
 
 /// Where a game is. That of a set of discs without a list is where its first disc is.
@@ -135,6 +138,18 @@ impl Candidate {
         self.source == other.source
     }
 
+    /// Whether it is an update or an add-on that goes with `game`, found on the same drive.
+    fn is_for(&self, game: &Self) -> bool {
+        let title = self.holds.title();
+        self.system() == game.system()
+            && title.is_some_and(|title| game.holds.game() == Some(title.game))
+    }
+
+    /// Whether it is an update or an add-on, when it says so.
+    pub fn title_kind(&self) -> Option<TitleKind> {
+        self.holds.title().map(|title| title.kind)
+    }
+
     /// Whether it is a game's folder, whose copy over a game shares the files that did not
     /// change.
     pub fn is_folder(&self) -> bool {
@@ -189,6 +204,11 @@ impl Candidate {
         }
     }
 
+    /// The name of the file that a game of one file is on the console.
+    pub(crate) fn file_on_console(&self) -> String {
+        format!("game.{}", self.format.extension)
+    }
+
     pub(crate) fn path(&self) -> &Path {
         match &self.source {
             Source::File { path }
@@ -239,6 +259,10 @@ pub enum Reason {
     DoesNotGoWith,
     /// It goes after another one for the same game, which was not added.
     AfterAnother,
+    /// "Is not on the console": the game that it is for, which it names.
+    GameMissing,
+    /// The game that it is for has a newer version of it.
+    Older,
     /// The game that it is for is open.
     GameOpen,
     /// Its installer leaves no game, and may be for one of those on the console.
@@ -271,7 +295,7 @@ impl From<PackageError> for Reason {
 pub struct NotImported {
     pub file: FileName,
     pub reason: Reason,
-    /// The title of the game on the console that it was for.
+    /// The title of the game that it was for.
     pub game: Option<String>,
 }
 
@@ -309,6 +333,20 @@ impl DriveContents {
     /// The games not yet on the console.
     pub fn new_games(&self) -> impl Iterator<Item = &Candidate> {
         self.games.iter().filter(|game| !game.already_on_console)
+    }
+
+    /// The position of the new game that `title`, an update or an add-on, is for.
+    pub fn game_of(&self, title: &Candidate) -> Option<usize> {
+        self.games.iter().position(|game| title.is_for(game))
+    }
+
+    /// Whether `candidate` is an update or an add-on whose game is neither on the console nor
+    /// on the drive.
+    pub fn lacks_its_game(&self, candidate: &Candidate) -> bool {
+        candidate.title_kind().is_some()
+            && !candidate.already_on_console
+            && candidate.goes_into().is_none()
+            && self.game_of(candidate).is_none()
     }
 }
 
@@ -637,13 +675,24 @@ impl Library {
         // is kept.
         contents.games.sort_by_key(|game| game.cover.is_none());
         let mut seen = HashSet::new();
-        contents.games.retain(|game| seen.insert(game.source_key()));
-        let on_console = self.windows_games()?;
+        contents.games.retain(|game| {
+            let title = game.holds.title();
+            let title = title.map(|it| (it.file.clone(), it.version, it.contents.clone()));
+            seen.insert((game.source_key(), title))
+        });
+        let on_console = self.changeable_games()?;
         for game in &mut contents.games {
-            let (name, size) = game.source_key();
-            game.already_on_console = self.has_source(&name, size, &on_console)?;
+            let into = Self::destination(game, &on_console);
+            game.already_on_console = if let Some(title) = game.holds.title() {
+                on_console
+                    .iter()
+                    .any(|there| Some(there.game.id) == into && has_title(there, title))
+            } else {
+                let (name, size) = game.source_key();
+                self.has_source(&name, size, &on_console)?
+            };
             if !game.already_on_console {
-                game.destination.game = Self::destination(game, &on_console);
+                game.destination.game = into;
             }
         }
         contents
@@ -720,6 +769,18 @@ impl Library {
     }
 }
 
+/// Whether `game` has all of `title`, or a newer version of it.
+fn has_title(game: &ChangeableGame, title: &Title) -> bool {
+    match game.version_of(title) {
+        Ok(Some(there)) => matches!(title.over(&there), Effect::Same | Effect::Older),
+        Ok(None) => false,
+        Err(error) => {
+            warn!(game = %game.game.id, %error, "cannot read what was added to a game");
+            false
+        }
+    }
+}
+
 /// Whether a file of this name is a game file, a package or a ZIP archive.
 fn may_hold_games(name: &str, types: &GameTypes) -> bool {
     types.file_type(name).is_some()
@@ -760,7 +821,7 @@ fn is_console_disc(path: &Path, disc_reader: DiscReader<'_>) -> bool {
     let mut folder = DriveFolder::new(dir.to_owned(), disc_reader);
     is_disc(&kind)
         && files::of_game(&kind, &name, &found, &mut folder)
-            .is_ok_and(|(format, _)| discs::SYSTEMS.contains(&format.system))
+            .is_ok_and(|game| discs::SYSTEMS.contains(&game.format.system))
 }
 
 /// Whether such a file is one disc.
@@ -823,7 +884,7 @@ impl WindowsGame {
         match files {
             Ok(Some(files)) => contents.games.push(Candidate {
                 title: title::clean(&FileName::of(&self.dir).file),
-                size: size_of(0, &files),
+                size: total_of(&files),
                 already_on_console: false,
                 format: windows::FORMAT,
                 source: Source::Folder {
@@ -832,6 +893,7 @@ impl WindowsGame {
                 files,
                 cover: self.cover,
                 destination: Destination::default(),
+                holds: Holds::default(),
             }),
             Ok(None) => return true,
             Err(error) => {
@@ -892,7 +954,7 @@ fn join(
                 continue;
             };
             games.push(Candidate {
-                size: size_of(0, &files),
+                size: total_of(&files),
                 files,
                 format: GameFormat::set(first.format.system),
                 cover: cover(&set.name).or_else(|| first.cover.clone()),
@@ -948,7 +1010,11 @@ fn examine(
             return refuse(contents, Reason::Unreadable);
         };
         let found = Found::on_drive(path.to_owned(), &metadata);
-        let (format, files) = match files::of_game(&kind, &name, &found, folder) {
+        let Recognised {
+            format,
+            files,
+            holds,
+        } = match files::of_game(&kind, &name, &found, folder) {
             Ok(game) => game,
             Err(error) if is_disc(&kind) => {
                 discs.push(Disc {
@@ -963,8 +1029,8 @@ fn examine(
             return true;
         }
         let game = Candidate {
-            title: title::clean(format::stem(&name)),
-            size: size_of(metadata.len(), &files),
+            title: title_of(&holds, &name),
+            size: size_of(&holds, metadata.len(), &files),
             already_on_console: false,
             files,
             format,
@@ -973,6 +1039,7 @@ fn examine(
             },
             cover: beside,
             destination: Destination::default(),
+            holds,
         };
         if is_disc(&kind) && discs::SYSTEMS.contains(&game.format.system) {
             *has_disc = true;
@@ -1010,18 +1077,26 @@ fn examine(
         let kind = &package.game.kind;
         let game = match kind.system {
             // The manifest is the only one to say it, as such a disc is not read there.
-            System::InDisc(Image::Chd) => Ok((kind.format(package.system), Vec::new())),
+            System::InDisc(Image::Chd) => {
+                Ok(Recognised::game(kind.format(package.system), Vec::new()))
+            }
             _ => package::found(&mut archive, package.game.index)
                 .and_then(|found| entry_game(&mut archive, &package.game, &found, &mut names)),
         };
-        let (format, files) = match game {
-            Ok(game) if game.0.system == package.system => game,
+        let Recognised {
+            format,
+            files,
+            holds,
+        } = match game {
+            Ok(game) if game.format.system == package.system && game.holds.title().is_none() => {
+                game
+            }
             Ok(_) => return refuse(contents, Reason::NotRecognised),
             Err(error) => return refuse(contents, error.into()),
         };
         contents.games.push(Candidate {
             title: package.title.clone(),
-            size: size_of(package.game.size, &files),
+            size: size_of(&holds, package.game.size, &files),
             already_on_console: false,
             files,
             cover: package.cover.clone().or(beside),
@@ -1032,6 +1107,7 @@ fn examine(
                 package,
             },
             destination: Destination::default(),
+            holds,
         });
         return true;
     }
@@ -1083,9 +1159,9 @@ fn examine(
         let kind = entry.kind.clone();
         let game = package::found(&mut archive, entry.index)
             .and_then(|found| Ok((entry_game(&mut archive, &entry, &found, &mut names)?, found)));
-        let ((format, files), found) = match game {
-            Ok(((format, _), _)) if !types.include(format.system) => continue,
-            Ok(((_, files), _)) if listed + files.len() > ARCHIVE_FILES_LIMIT => {
+        let (game, found) = match game {
+            Ok((game, _)) if !types.include(game.format.system) => continue,
+            Ok((game, _)) if listed + game.files.len() > ARCHIVE_FILES_LIMIT => {
                 too_many = true;
                 continue;
             }
@@ -1104,11 +1180,16 @@ fn examine(
                 continue;
             }
         };
+        let Recognised {
+            format,
+            files,
+            holds,
+        } = game;
         listed += files.len();
         let name = entry.name.clone();
         let game = Candidate {
-            title: title::clean(format::stem(&name)),
-            size: size_of(entry.size, &files),
+            title: title_of(&holds, &name),
+            size: size_of(&holds, entry.size, &files),
             already_on_console: false,
             files,
             cover: cover_of(images.beside(&name), At::Entry),
@@ -1118,6 +1199,7 @@ fn examine(
                 entry,
             },
             destination: Destination::default(),
+            holds,
         };
         if is_disc(&kind) && discs::SYSTEMS.contains(&game.format.system) {
             *has_disc = true;
@@ -1158,9 +1240,9 @@ fn entry_game(
     game: &Entry,
     found: &Found,
     names: &mut Option<Names<usize>>,
-) -> Result<(GameFormat, Vec<GameFile>), PackageError> {
+) -> Result<Recognised, PackageError> {
     if let System::Of(system) = game.kind.system {
-        return Ok((game.kind.format(system), Vec::new()));
+        return Ok(Recognised::game(game.kind.format(system), Vec::new()));
     }
     let names = match names {
         Some(names) => names,
@@ -1183,11 +1265,23 @@ fn folder_of<'a>(
     (folder, base)
 }
 
+/// The title of the game that a file called `name` is or goes with.
+fn title_of(holds: &Holds, name: &str) -> String {
+    let own = holds.title().and_then(|title| title.name.clone());
+    own.unwrap_or_else(|| title::clean(format::stem(name)))
+}
+
 /// The size of a game: of its one file, or of all its files.
-pub(crate) fn size_of(one: u64, files: &[GameFile]) -> u64 {
-    if files.is_empty() {
-        return one;
+fn size_of(holds: &Holds, one: u64, files: &[GameFile]) -> u64 {
+    match holds {
+        Holds::GameIn(_, part) => part.end - part.start,
+        _ if files.is_empty() => one,
+        _ => total_of(files),
     }
+}
+
+/// The size of all the files of a game.
+pub(crate) fn total_of(files: &[GameFile]) -> u64 {
     files
         .iter()
         .fold(0, |size, file| size.saturating_add(file.found.size))

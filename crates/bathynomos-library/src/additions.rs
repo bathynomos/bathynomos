@@ -1,4 +1,4 @@
-//! What was added to a Windows game since it was imported, and its previous version
+//! What was added to a game since it was imported, and its previous version
 //! ([ADR 0055](../../../docs/adr/0055-updates-and-add-ons-of-imported-games.md#one-state-and-the-previous-one)).
 //!
 //! ```text
@@ -11,6 +11,7 @@
 //! A step makes a whole directory for the game, which changes places with the one there.
 
 use std::collections::{HashMap, HashSet};
+use std::ffi::OsStr;
 use std::fs::{self, File};
 use std::io::{self, Write as _};
 use std::os::unix::fs::MetadataExt as _;
@@ -29,8 +30,9 @@ use crate::library::{
     from_unix_seconds, lock, remove_tree, sync_dir, unix_seconds,
 };
 use crate::overlay;
+use crate::package::PackageError;
 use crate::places::Root;
-use crate::windows;
+use crate::titles::{self, GameNumber, Kind, Title};
 
 const FILE: &str = "additions.toml";
 const FORMAT: u32 = 1;
@@ -54,10 +56,12 @@ pub struct Additions {
     pub previous: Option<PreviousVersion>,
 }
 
-/// A patch, an extension or a newer version added to a game.
+/// What was added to a game: a patch, an extension or a newer version.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Addition {
     pub name: String,
+    /// What it is, when it says so.
+    pub kind: Option<Kind>,
     pub version: Option<String>,
     pub added: SystemTime,
 }
@@ -123,6 +127,15 @@ pub(crate) struct Added {
     pub file: String,
     pub size: u64,
     pub digest: String,
+    /// For a title that goes with a game, what it is, and its file among those of the game.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<AddedTitle>,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub(crate) struct AddedTitle {
+    pub kind: Kind,
+    pub file: String,
 }
 
 impl State {
@@ -183,7 +196,10 @@ impl State {
             id: game.id,
             system: game.system,
             title: &game.title,
-            extension: windows::PROGRAM_EXTENSION,
+            extension: Path::new(&self.program)
+                .extension()
+                .and_then(OsStr::to_str)
+                .unwrap_or_default(),
             entry: Some(&self.program),
             is_setup: game.installed,
             cover,
@@ -195,8 +211,8 @@ impl State {
     }
 }
 
-/// A Windows game of the console, with what its files are.
-pub(crate) struct WindowsGame {
+/// A game of the console that something can be added to, with what its files are.
+pub(crate) struct ChangeableGame {
     pub game: Game,
     pub files: GameFiles,
     /// Of the place where they are.
@@ -205,7 +221,7 @@ pub(crate) struct WindowsGame {
     pub previous: Option<State>,
 }
 
-impl WindowsGame {
+impl ChangeableGame {
     /// Whether the console has what is in the file `name` of this size: in the game, or in
     /// its previous version, which something newer replaced.
     pub(crate) fn has_file(&self, name: &str, size: u64) -> bool {
@@ -217,6 +233,37 @@ impl WindowsGame {
     pub(crate) fn has(&self, digest: &GameId) -> bool {
         self.states()
             .any(|state| state.holds(&self.game.id, digest))
+    }
+
+    /// The number that the titles for it have.
+    pub(crate) fn number(&self) -> Option<GameNumber> {
+        titles::number_of(self.game.system, &self.files.content)
+            .inspect_err(|error| warn!(game = %self.game.id, %error, "cannot tell its number"))
+            .ok()
+            .flatten()
+    }
+
+    /// The version that it has of `title`.
+    pub(crate) fn version_of(&self, title: &Title) -> Result<Option<Title>, PackageError> {
+        let is_there = |added: &Added| {
+            let there = added.title.as_ref();
+            there.is_some_and(|there| there.file == title.file)
+        };
+        match &self.files.content_dir {
+            Some(dir) if self.state.additions.iter().any(is_there) => {
+                titles::read(self.game.system, &dir.join(&title.file)).map(Some)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Makes the directory `into` of its files, which must never be written again.
+    pub(crate) fn link_files(&self, into: &Path) -> io::Result<()> {
+        if let Some(dir) = &self.files.content_dir {
+            return overlay::link(dir, into);
+        }
+        fs::create_dir(into)?;
+        fs::hard_link(&self.files.content, into.join(&self.state.program))
     }
 
     fn dir(&self) -> PathBuf {
@@ -236,6 +283,11 @@ impl WindowsGame {
             .into_iter()
             .flatten()
     }
+}
+
+/// Whether something can be added to the games of `system`.
+pub fn takes_additions(system: SystemId) -> bool {
+    system == SystemId::Pc || titles::has_titles(system)
 }
 
 fn previous_dir(root: &Root, id: &GameId) -> PathBuf {
@@ -290,14 +342,15 @@ fn remember_additions(db: &Connection, game: &GameId, state: &State) -> Result<(
 }
 
 impl Library {
-    /// What was added to an installed game; nothing for one that is not for Windows. Reads
+    /// What was added to an installed game; nothing for one that nothing
+    /// can be added to. Reads
     /// all the files of its previous version: call it off the UI thread.
     pub fn additions(&self, id: &GameId) -> Result<Additions, Unchanged> {
-        let Some(game) = self.windows_game(id)? else {
+        let Some(game) = self.changeable_game(id)? else {
             return Ok(Additions::default());
         };
         let previous_files = game.previous_files();
-        let WindowsGame {
+        let ChangeableGame {
             state, previous, ..
         } = game;
         let previous = previous
@@ -315,6 +368,7 @@ impl Library {
                 .into_iter()
                 .map(|added| Addition {
                     name: added.name,
+                    kind: added.title.map(|title| title.kind),
                     version: added.version,
                     added: from_unix_seconds(added.added),
                 })
@@ -326,7 +380,7 @@ impl Library {
     /// The bytes that the previous version of each game that keeps one takes by itself.
     pub(crate) fn previous_sizes(&self) -> Result<HashMap<GameId, u64>> {
         let mut sizes = HashMap::new();
-        for game in self.windows_games()? {
+        for game in self.changeable_games()? {
             if game.previous.is_none() {
                 continue;
             }
@@ -345,7 +399,7 @@ impl Library {
     /// players saved stays as it is. Links every file: call it off the UI thread.
     pub fn go_back(&self, id: &GameId) -> Result<Game, Unchanged> {
         let _commit = lock(&self.commit_lock);
-        let undone = self.windows_game(id)?.ok_or(Unchanged::NoPrevious)?;
+        let undone = self.changeable_game(id)?.ok_or(Unchanged::NoPrevious)?;
         let state = undone.previous.as_ref().ok_or(Unchanged::NoPrevious)?;
         let staging = Staging::create(&undone.root.incoming_dir(), &format!("{STAGING}-{id}"))?;
         let files = files_dir(&undone.game);
@@ -405,9 +459,9 @@ impl Library {
             .is_none_or(|open| open.contains(id))
     }
 
-    /// The Windows games whose files can be reached, but for those that a newer version of BathynomOS changed
-    /// or whose state cannot be read: nothing is added to them.
-    pub(crate) fn windows_games(&self) -> Result<Vec<WindowsGame>> {
+    /// The games that something can be added to and whose files can be reached, but for those
+    /// that a newer version of BathynomOS changed or whose state cannot be read.
+    pub(crate) fn changeable_games(&self) -> Result<Vec<ChangeableGame>> {
         let mut found = Vec::new();
         for game in self.games()? {
             let id = game.id;
@@ -419,32 +473,30 @@ impl Library {
         Ok(found)
     }
 
-    pub(crate) fn windows_game(&self, id: &GameId) -> Result<Option<WindowsGame>, Unchanged> {
+    pub(crate) fn changeable_game(&self, id: &GameId) -> Result<Option<ChangeableGame>, Unchanged> {
         match self.game(id)? {
             Some(game) => self.with_state(game),
             None => Ok(None),
         }
     }
 
-    fn with_state(&self, game: Game) -> Result<Option<WindowsGame>, Unchanged> {
-        if game.system != SystemId::Pc {
+    fn with_state(&self, game: Game) -> Result<Option<ChangeableGame>, Unchanged> {
+        if !takes_additions(game.system) {
             return Ok(None);
         }
         let (Some(files), Some(root)) = (game.files.clone(), self.root_of(game.place)) else {
             return Ok(None);
         };
-        let Some(content_dir) = &files.content_dir else {
-            return Ok(None);
-        };
+        let content_dir = files.content_dir.as_deref().or(files.content.parent());
         let state = match State::read(&root.game_dir(&game.id))? {
             Some(state) => state,
             None => {
-                let program = files.content.strip_prefix(content_dir);
-                let program = program.ok().and_then(Path::to_str).unwrap_or_default();
+                let program = content_dir.and_then(|dir| files.content.strip_prefix(dir).ok());
+                let program = program.and_then(Path::to_str).unwrap_or_default();
                 State::new(program.to_owned(), game.size)
             }
         };
-        Ok(Some(WindowsGame {
+        Ok(Some(ChangeableGame {
             previous: State::read(&previous_dir(&root, &game.id))?,
             state,
             game,
@@ -459,7 +511,7 @@ impl Library {
     /// `commit_lock`.
     pub(crate) fn step(
         &self,
-        before: &WindowsGame,
+        before: &ChangeableGame,
         state: &State,
         cover: Option<ArtFormat>,
         staging: &Staging,
@@ -472,7 +524,7 @@ impl Library {
         } else {
             let files = files_dir(game);
             fs::create_dir(&previous)?;
-            overlay::link(&before.dir().join(files), &previous.join(files))?;
+            before.link_files(&previous.join(files))?;
             before.state.write(&previous)?;
         }
         let remember = |db: &Connection| remember_additions(db, &game.id, state);
@@ -483,7 +535,7 @@ impl Library {
     /// `note` with its record.
     fn change(
         &self,
-        before: &WindowsGame,
+        before: &ChangeableGame,
         state: &State,
         cover: Option<ArtFormat>,
         staging: &Staging,
@@ -504,10 +556,10 @@ impl Library {
         )
     }
 
-    /// Makes the record of a Windows game that of the files in its directory under `root`: a
+    /// Makes the record of a game that of the files in its directory under `root`: a
     /// change cut short may have put them there.
     pub(crate) fn record_state(&self, game: &Game, root: &Root) -> Result<(), Unchanged> {
-        if game.system != SystemId::Pc {
+        if !takes_additions(game.system) {
             return Ok(());
         }
         let dir = root.game_dir(&game.id);
@@ -559,6 +611,7 @@ impl Added {
             file,
             size,
             digest: digest.to_string(),
+            title: None,
         }
     }
 }

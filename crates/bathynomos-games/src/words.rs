@@ -27,6 +27,27 @@ impl Words {
     pub fn word(&self, value: &str) -> &str {
         self.by_value.get(value).unwrap_or(&self.other)
     }
+
+    /// The program's word for the language with the code `language`.
+    pub fn word_for_language(&self, language: &str) -> &str {
+        in_language(&self.by_value, language).unwrap_or(&self.other)
+    }
+}
+
+/// Which of `texts`, by the codes of their languages, is for `language`: its own, else that of
+/// the language without a country, else that of another country.
+pub fn in_language<'a>(texts: &'a BTreeMap<String, String>, language: &str) -> Option<&'a String> {
+    let without_country = |code: &str| code.split('-').next().map(str::to_owned);
+    let wanted = without_country(language)?;
+    texts
+        .get(language)
+        .or_else(|| texts.get(&wanted))
+        .or_else(|| {
+            let mut texts = texts.iter();
+            texts
+                .find(|(code, _)| without_country(code).as_ref() == Some(&wanted))
+                .map(|(_, text)| text)
+        })
 }
 
 impl TryFrom<BTreeMap<String, String>> for Words {

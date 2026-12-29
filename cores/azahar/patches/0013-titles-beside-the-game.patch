@@ -1,0 +1,131 @@
+Use the titles beside the game
+
+The core finds the update and the add-ons of a game among the titles installed
+in the frontend's save directory, or in a bundle made with the game. The files
+of a game are not a save, and a bundle would hold a second copy of all of them.
+Those that are in the directory of the game, one file for each title (.cia),
+are now used from there, read-only, by the code that serves a bundle. One that
+is encrypted is not used.
+
+diff --git a/src/core/hle/service/am/am.cpp b/src/core/hle/service/am/am.cpp
+index 29f8b50..c46e01e 100644
+--- a/src/core/hle/service/am/am.cpp
++++ b/src/core/hle/service/am/am.cpp
+@@ -1395,4 +1395,33 @@ bool BundleCIAHandler::RegisterBundle(const std::string& filename) {
+     }
+ 
++    RegisterContainers(std::move(containers), filename);
++    return true;
++}
++
++void BundleCIAHandler::RegisterBeside(const std::string& filename) {
++    const std::string directory{FileUtil::GetParentPath(filename)};
++    FileUtil::FSTEntry entries;
++    FileUtil::ScanDirectoryTree(directory, entries);
++    std::vector<FileSys::CIAContainer> containers;
++    for (const auto& entry : entries.children) {
++        if (entry.isDirectory || !entry.virtualName.ends_with(".cia")) {
++            continue;
++        }
++        FileSys::CIAContainer container;
++        if (container.Load(std::make_unique<FileUtil::IOFile>(entry.physicalName, "rb")) !=
++                Loader::ResultStatus::Success ||
++            container.GetTitleMetadata().HasEncryptedContent(container.GetHeader())) {
++            LOG_ERROR(Service_AM, "Cannot use the title {}", entry.physicalName);
++            continue;
++        }
++        containers.push_back(std::move(container));
++    }
++    if (!containers.empty()) {
++        RegisterContainers(std::move(containers), directory);
++    }
++}
++
++void BundleCIAHandler::RegisterContainers(std::vector<FileSys::CIAContainer>&& containers,
++                                          const std::string& filename) {
+     // A title registered by an earlier bundle takes preference.
+     std::string title_ids;
+@@ -1410,5 +1439,4 @@ bool BundleCIAHandler::RegisterBundle(const std::string& filename) {
+     }
+     LOG_INFO(Service_AM, "Registered bundle {} with titles:{}", filename, title_ids);
+-    return true;
+ }
+ 
+diff --git a/src/core/hle/service/am/am.h b/src/core/hle/service/am/am.h
+index bb3e9ae..7ddfeea 100644
+--- a/src/core/hle/service/am/am.h
++++ b/src/core/hle/service/am/am.h
+@@ -442,4 +442,8 @@ public:
+     bool RegisterBundle(const std::string& filename);
+ 
++    /// Registers the CIA files in the directory of the application at `filename`, which stay
++    /// where they are.
++    void RegisterBeside(const std::string& filename);
++
+     std::vector<std::pair<u64, FS::MediaType>> List() const;
+ 
+@@ -459,4 +463,7 @@ public:
+ 
+ private:
++    void RegisterContainers(std::vector<FileSys::CIAContainer>&& containers,
++                            const std::string& filename);
++
+     std::vector<FileSys::CIAContainer> cia_containers;
+ };
+diff --git a/src/core/loader/ncch.cpp b/src/core/loader/ncch.cpp
+index 80cde4b..dc04479 100644
+--- a/src/core/loader/ncch.cpp
++++ b/src/core/loader/ncch.cpp
+@@ -314,13 +314,11 @@ ResultStatus AppLoader_NCCH::OpenUpdateNCCH() {
+         if (result != ResultStatus::Success) {
+             // Try bundle, if this is the main loader AM may not be registered yet.
+-            if (base_ncch.IsFileBundle()) {
+-                if (!bundle_cia_handler) {
+-                    bundle_cia_handler = std::make_unique<Service::AM::BundleCIAHandler>();
+-                    bundle_cia_handler->RegisterBundle(base_ncch.GetFile()->Filename());
+-                }
+-                if (bundle_cia_handler->HasTitle(update_tid, Service::FS::MediaType::SDMC, 0)) {
+-                    result = open_update(bundle_cia_handler->OpenContentFile(
+-                        update_tid, Service::FS::MediaType::SDMC, 0));
+-                }
++            if (!bundle_cia_handler) {
++                bundle_cia_handler = std::make_unique<Service::AM::BundleCIAHandler>();
++                RegisterTitles(*bundle_cia_handler);
++            }
++            if (bundle_cia_handler->HasTitle(update_tid, Service::FS::MediaType::SDMC, 0)) {
++                result = open_update(bundle_cia_handler->OpenContentFile(
++                    update_tid, Service::FS::MediaType::SDMC, 0));
+             }
+         }
+@@ -510,9 +508,14 @@ bool AppLoader_NCCH::IsFileBundle() {
+ }
+ 
+-void AppLoader_NCCH::LoadBundle() {
++void AppLoader_NCCH::RegisterTitles(Service::AM::BundleCIAHandler& handler) {
+     if (base_ncch.IsFileBundle()) {
+-        if (auto am = Service::AM::GetModule(system)) {
+-            am->GetBundleCIAHandler()->RegisterBundle(base_ncch.GetFile()->Filename());
+-        }
++        handler.RegisterBundle(base_ncch.GetFile()->Filename());
++    }
++    handler.RegisterBeside(filepath);
++}
++
++void AppLoader_NCCH::LoadBundle() {
++    if (auto am = Service::AM::GetModule(system)) {
++        RegisterTitles(*am->GetBundleCIAHandler());
+     }
+ }
+diff --git a/src/core/loader/ncch.h b/src/core/loader/ncch.h
+index 50d35e4..50d4580 100644
+--- a/src/core/loader/ncch.h
++++ b/src/core/loader/ncch.h
+@@ -113,4 +113,8 @@ private:
+     ResultStatus OpenUpdateNCCH();
+ 
++    /// Registers the titles that come with the application: those of its bundle, and those
++    /// beside it.
++    void RegisterTitles(Service::AM::BundleCIAHandler& handler);
++
+     FileSys::NCCHContainer base_ncch;
+     FileSys::NCCHContainer update_ncch;

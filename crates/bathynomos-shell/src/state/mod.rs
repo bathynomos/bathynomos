@@ -98,7 +98,10 @@ use crate::moves::NotMoved;
 use crate::player_engines::{ListingId, Report as EngineReport};
 use crate::profiles::{Report as ProfileReport, Request as ProfileRequest};
 use crate::recipes;
-use crate::settings::{GameLayout, HourCycle, LayoutChoice, PhysicalLayout, Preferences, Settings};
+use crate::settings::{
+    GameLayout, GameScreens, HourCycle, LayoutChoice, PhysicalLayout, Preferences, ScreenLayout,
+    Settings,
+};
 use crate::storage::{Command as StorageCommand, Report as StorageReport};
 use crate::updates::{self, Update};
 use add::Add;
@@ -357,6 +360,8 @@ pub enum Input {
     /// Whether the interface has the layout of a narrow screen: the buttons of
     /// quick access are on a line.
     Narrow(bool),
+    /// Whether the primary output is higher than wide.
+    Portrait(bool),
     /// The platforms of games in the order of their names.
     PlatformOrder(Vec<SystemId>),
     /// The number of columns the view gives the pictures of profiles.
@@ -710,6 +715,11 @@ pub enum Effect {
         enabled: Vec<u32>,
         primary: u32,
     },
+    /// `bathynomos_shell_v1.set_game_screens`.
+    ArrangeScreens {
+        instance: String,
+        screens: GameScreens,
+    },
     /// `bathynomos_shell_v1.set_output_level`, on the output of a display.
     LightDisplay(LightChange),
     /// [`Shell::controller_hints`] changed: the game that is open, or starting,
@@ -870,6 +880,11 @@ pub enum MenuEntry {
     Brightness,
     /// A switches it.
     AirplaneMode,
+    /// How the two screens of the game in front share one display: left and
+    /// right change it.
+    Layout,
+    /// The two screens of the game in front trade places.
+    SwapScreens,
     /// Opens the keyboard over the program in front.
     Keyboard,
     /// Lists the discs of the game in front.
@@ -885,7 +900,18 @@ pub enum MenuEntry {
 impl MenuEntry {
     /// Whether left and right change it, and A does nothing on it.
     pub fn is_adjusted(self) -> bool {
-        matches!(self, Self::Volume | Self::Screen | Self::Brightness)
+        matches!(
+            self,
+            Self::Volume | Self::Screen | Self::Brightness | Self::Layout
+        )
+    }
+
+    /// Whether it goes with the open game.
+    fn is_about_the_game(self) -> bool {
+        matches!(
+            self,
+            Self::Layout | Self::SwapScreens | Self::Keyboard | Self::ChangeDisc | Self::CloseGame
+        )
     }
 }
 
@@ -1629,6 +1655,8 @@ pub struct Shell {
     narrow: bool,
     /// What the engines run since they changed, until the library follows.
     systems_due: Option<Systems>,
+    /// See [`Input::Portrait`].
+    portrait: bool,
     home: Home,
     settings_screen: SettingsScreen,
     networks: Networks,
@@ -1692,6 +1720,8 @@ pub struct Shell {
     /// The buttons of the games that the player set apart from the console's.
     game_layouts: BTreeMap<GameId, GameLayout>,
     engine_choices: HashMap<SystemId, String>,
+    /// The screens of the two-screen games that the player arranged.
+    game_screens: BTreeMap<GameId, GameScreens>,
     marks: ButtonMarks,
     machine: Option<Arc<Drawing>>,
     confirms_right: bool,
@@ -1808,6 +1838,7 @@ impl Shell {
             open_buttons: None,
             narrow: false,
             systems_due: None,
+            portrait: false,
             home: Home::default(),
             settings_screen: SettingsScreen::default(),
             networks: Networks::default(),
@@ -1848,6 +1879,7 @@ impl Shell {
             preferences: settings.preferences,
             game_layouts: settings.game_layouts,
             engine_choices: settings.engine_choices,
+            game_screens: settings.game_screens,
             marks: ButtonMarks::Unknown,
             machine: None,
             confirms_right: false,
@@ -2402,6 +2434,7 @@ impl Shell {
             displays: self.displays.memory().clone(),
             game_layouts: self.game_layouts.clone(),
             engine_choices: self.engine_choices.clone(),
+            game_screens: self.game_screens.clone(),
         }
     }
 
@@ -2425,9 +2458,10 @@ impl Shell {
     /// The entries of quick access; none while it is closed. Close game
     /// shows while a game is open or an installer runs, Keyboard over a
     /// program until it is open, Change disc over a game of several discs,
-    /// Screen while there is a choice of screens, Airplane mode on a console
-    /// to carry, with a radio. Downloads shows while something comes. Sleep
-    /// and Power hide while something is written.
+    /// Swap screens over one of two screens, with Layout while they share a
+    /// display, Screen while there is a choice of screens, Airplane mode on a
+    /// console to carry, with a radio. Downloads shows while something comes.
+    /// Sleep and Power hide while something is written.
     pub fn menu_entries(&self) -> Vec<MenuEntry> {
         if !matches!(self.screen, Screen::QuickAccess { .. }) {
             return Vec::new();
@@ -2442,6 +2476,8 @@ impl Shell {
                 MenuEntry::AirplaneMode,
                 self.battery().is_some() && self.has_radio() && self.is_set_up(),
             ),
+            (MenuEntry::Layout, self.screen_layout().is_some()),
+            (MenuEntry::SwapScreens, self.two_screen_game().is_some()),
             (MenuEntry::Keyboard, self.program_keyboard_offered()),
             (MenuEntry::ChangeDisc, self.discs().is_some()),
             (MenuEntry::CloseGame, program_open),
@@ -2489,6 +2525,13 @@ impl Shell {
     /// The discs that quick access lets the player change; none unless it is
     /// open over a game that has several.
     pub fn discs(&self) -> Option<&Discs> {
+        self.game_under_menu()?;
+        let discs = self.discs.as_ref()?;
+        (discs.numbers.len() > 1).then_some(discs)
+    }
+
+    /// The game in front, while quick access is open over it.
+    fn game_under_menu(&self) -> Option<usize> {
         let over_game = matches!(
             self.screen,
             Screen::QuickAccess {
@@ -2496,9 +2539,45 @@ impl Shell {
                 ..
             }
         );
-        self.suspended_game().filter(|_| over_game)?;
-        let discs = self.discs.as_ref()?;
-        (discs.numbers.len() > 1).then_some(discs)
+        self.suspended_game().filter(|_| over_game)
+    }
+
+    /// That game, if it has two screens.
+    fn two_screen_game(&self) -> Option<&Game> {
+        self.library
+            .get(self.game_under_menu()?)
+            .filter(|game| game.system.has_two_screens())
+    }
+
+    /// How the two screens of the game in front share the only display; none
+    /// unless quick access is open over such a game.
+    pub fn screen_layout(&self) -> Option<ScreenLayout> {
+        if self.on_two_displays() {
+            return None;
+        }
+        let game = self.two_screen_game()?;
+        Some(match self.screens_of(game.id).layout {
+            ScreenLayout::Automatic => self.automatic_layout(),
+            layout => layout,
+        })
+    }
+
+    /// What the compositor makes of [`ScreenLayout::Automatic`].
+    fn automatic_layout(&self) -> ScreenLayout {
+        if self.portrait {
+            ScreenLayout::Stacked
+        } else {
+            ScreenLayout::SideBySide
+        }
+    }
+
+    /// Whether each screen of a two-screen game has a display of its own.
+    fn on_two_displays(&self) -> bool {
+        self.displays.enabled().len() > 1
+    }
+
+    fn screens_of(&self, game: GameId) -> GameScreens {
+        self.game_screens.get(&game).copied().unwrap_or_default()
     }
 
     /// The focused disc of their list; none while it is closed.
@@ -3659,6 +3738,10 @@ impl Shell {
                 self.narrow = narrow;
                 Vec::new()
             }
+            Input::Portrait(portrait) => {
+                self.portrait = portrait;
+                Vec::new()
+            }
             Input::PlatformOrder(platforms) => {
                 self.platform_order = platforms;
                 Vec::new()
@@ -3884,7 +3967,12 @@ impl Shell {
             }
             Input::Clock { date, time } => {
                 if let Some(edited) = self.focused_clock_row().and_then(ClockRow::edited) {
-                    self.editor = Some(Editor::new(edited, date, time));
+                    self.editor = Some(Editor::new(
+                        edited,
+                        date,
+                        time,
+                        self.language().year_first(),
+                    ));
                     self.stop_repeat();
                 }
                 Vec::new()
@@ -4653,10 +4741,8 @@ impl Shell {
             Screen::Import { dialog: None } => self.import_accepts(),
             Screen::Profiles { dialog: None } => self.profiles_accepts(),
             Screen::QuickAccess { dialog: None, .. } => match self.menu_entry() {
-                Some(MenuEntry::Volume | MenuEntry::Screen | MenuEntry::Brightness) | None => {
-                    Accepts::Nothing
-                }
-                Some(entry) => Accepts::Entry(entry),
+                Some(entry) if !entry.is_adjusted() => Accepts::Entry(entry),
+                _ => Accepts::Nothing,
             },
             Screen::FirstBoot
                 if self.first_boot.as_ref().is_some_and(FirstBoot::help)
@@ -7148,6 +7234,7 @@ impl Shell {
                     Vec::new()
                 }
                 Some(MenuEntry::AirplaneMode) => self.switch_airplane_mode(),
+                Some(MenuEntry::SwapScreens) => self.swap_screens(),
                 Some(MenuEntry::Downloads) => {
                     let effects = self.go_home();
                     self.open_downloads(None);
@@ -7158,9 +7245,13 @@ impl Shell {
                     self.open_power_menu(false);
                     Vec::new()
                 }
-                Some(MenuEntry::Volume | MenuEntry::Screen | MenuEntry::Brightness) | None => {
-                    Vec::new()
-                }
+                Some(
+                    MenuEntry::Volume
+                    | MenuEntry::Screen
+                    | MenuEntry::Brightness
+                    | MenuEntry::Layout,
+                )
+                | None => Vec::new(),
             },
         }
     }
@@ -7198,7 +7289,7 @@ impl Shell {
     }
 
     /// Left or right on an entry of quick access. The levels stay live while
-    /// a request is pending; the choice of screens does not.
+    /// a request is pending; the others do not.
     fn adjust(
         &mut self,
         entry: Option<MenuEntry>,
@@ -7214,8 +7305,56 @@ impl Shell {
                 self.stop_repeat();
                 Vec::new()
             }
+            Some(MenuEntry::Layout) if !self.request_pending() => {
+                self.stop_repeat();
+                self.step_screen_layout(direction == Direction::Right)
+            }
             _ => self.boundary(Some(direction), repeat),
         }
+    }
+
+    /// The next layout of the game in front, or the one before. The one that
+    /// fits the display is kept as no choice: it then follows the display.
+    fn step_screen_layout(&mut self, forward: bool) -> Vec<Effect> {
+        let Some(mut layout) = self.screen_layout() else {
+            return Vec::new();
+        };
+        settings::cycle(&mut layout, &ScreenLayout::CHOICES, forward);
+        if layout == self.automatic_layout() {
+            layout = ScreenLayout::Automatic;
+        }
+        self.arrange_screens(|screens| screens.layout = layout)
+    }
+
+    fn swap_screens(&mut self) -> Vec<Effect> {
+        let on_two = self.on_two_displays();
+        self.arrange_screens(|screens| {
+            let swapped = if on_two {
+                &mut screens.swapped_on_two
+            } else {
+                &mut screens.swapped
+            };
+            *swapped = !*swapped;
+        })
+    }
+
+    /// Changes the arrangement of the two-screen game in front, and keeps it.
+    fn arrange_screens(&mut self, change: impl FnOnce(&mut GameScreens)) -> Vec<Effect> {
+        let game = self.two_screen_game().map(|game| game.id);
+        let (Some(game), Some(instance)) = (game, self.shown_instance()) else {
+            return Vec::new();
+        };
+        let mut screens = self.screens_of(game);
+        change(&mut screens);
+        if screens == GameScreens::default() {
+            self.game_screens.remove(&game);
+        } else {
+            self.game_screens.insert(game, screens);
+        }
+        vec![
+            Effect::ArrangeScreens { instance, screens },
+            Effect::StoreSettings,
+        ]
     }
 
     /// Left or right on the row of a level.
@@ -7513,14 +7652,11 @@ impl Shell {
             | Screen::QuickAccess { .. }
             | Screen::ShuttingDown => {}
         }
-        self.forget_gone_entry();
-    }
-
-    /// The focused entry may have gone with what it was about: the menu then
-    /// shows as if opened anew.
-    fn forget_gone_entry(&mut self) {
+        // The focused entry may have gone with the game: the menu then shows as if
+        // opened anew.
         let entries = self.menu_entries();
-        self.menu_entry.take_if(|entry| !entries.contains(entry));
+        self.menu_entry
+            .take_if(|entry| entry.is_about_the_game() && !entries.contains(entry));
     }
 
     /// Brings home to the front, unless it is there or on its way. What
@@ -7559,11 +7695,24 @@ impl Shell {
             return Vec::new();
         };
         session.instance = Some(instance.clone());
+        let mut effects = self.arrange_launched_screens();
         if self.mapped.contains(&instance) {
-            self.launched()
-        } else {
-            Vec::new()
+            effects.extend(self.launched());
         }
+        effects
+    }
+
+    /// Tells how the player arranged the screens of the game that starts, before
+    /// it shows its first picture.
+    fn arrange_launched_screens(&self) -> Vec<Effect> {
+        let arranged = self.session.as_ref().and_then(|session| {
+            let game = self.library.get(session.program.game()?)?;
+            Some(Effect::ArrangeScreens {
+                instance: session.instance.clone()?,
+                screens: *self.game_screens.get(&game.id)?,
+            })
+        });
+        arranged.into_iter().collect()
     }
 
     /// The launched game has mapped its first toplevel: it comes to the
@@ -7695,15 +7844,17 @@ impl Shell {
         if self.screen == Screen::ShuttingDown {
             return self.adopt_to_stop(mapped, paused);
         }
+        // The compositor forgets what the previous shell told of a game that had
+        // not connected, even if the game shows since.
+        let mut effects = self.arrange_launched_screens();
         if !mapped {
             self.launch(game);
-            return if paused {
-                vec![Effect::ResumeGame]
-            } else {
-                Vec::new()
-            };
+            if paused {
+                effects.push(Effect::ResumeGame);
+            }
+            return effects;
         }
-        let mut effects = self.adopt_as_shown();
+        effects.extend(self.adopt_as_shown());
         self.arrange_home();
         self.screen = match (in_front, paused) {
             (true, paused) => {
