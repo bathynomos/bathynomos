@@ -4,6 +4,7 @@ mod installation;
 mod native;
 mod network;
 mod player;
+mod retroachievements;
 mod windows;
 
 use std::collections::HashMap;
@@ -379,6 +380,7 @@ pub fn run(player_data: PathBuf, windows: Option<&WindowsPrograms>) -> anyhow::R
         run.cancelled_start().await;
         run.recovery().await;
         run.installations().await;
+        run.retroachievements().await;
         run.player_engines().await;
         run.engines_with_network(windows.is_some()).await;
         run.native_programs(windows.is_some()).await;
