@@ -7574,7 +7574,7 @@ impl State {
             profiles: self.shell.profiles().listed().count(),
             player_known: !self.on_stack(WHO_PLAYS),
             asks_at_start: self.shell.profiles().listed().count() > 1
-                && self.shell.profiles().waiting().is_none()
+                && !self.change_waits()
                 && self.world.unit.is_none(),
             profile_in_game: self.world.unit.is_some()
                 && self
@@ -8778,6 +8778,16 @@ impl State {
         let hidden = |unit: &Unit| unit.is_installer() && unit.toplevel == Toplevel::Gone;
         (self.on_stack("Playing") || self.asleep.iter().any(shown))
             && !self.world.unit.as_ref().is_some_and(hidden)
+    }
+
+    /// Whether a change of profile waits, and no failure that acts on waking
+    /// drops it.
+    fn change_waits(&self) -> bool {
+        self.shell.profiles().waiting().is_some()
+            && !self
+                .asleep
+                .iter()
+                .any(|happening| matches!(happening, Happening::Event(["stop-failed"])))
     }
 
     /// What the end of the game is to the graph, `in_front` being its event
