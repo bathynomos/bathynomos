@@ -1,6 +1,7 @@
 //! bathynomos-shell: the home screen, the overlay and game supervision.
 
 pub mod about;
+pub mod achievements;
 pub mod audio;
 pub mod backlight;
 pub mod battery_alarm;

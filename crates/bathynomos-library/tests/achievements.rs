@@ -613,11 +613,11 @@ fn a_digest_is_computed_once_even_when_there_is_none() -> TestResult {
 }
 
 #[test]
-fn lists_are_fetched_when_missing_then_when_old_the_last_played_first() -> TestResult {
+fn lists_are_fetched_when_missing_then_when_played_and_old_the_last_played_first() -> TestResult {
     let console = Console::new()?;
     let ada = console.player("ada")?;
     let now = 100 * DAY.as_secs();
-    // Later than the import, which is today.
+    // Later than the import, which is today, and than `now`.
     let played = SystemTime::now() + DAY;
     for (game, later) in [("b", 2), ("c", 1)] {
         console.library.record_session(
@@ -643,6 +643,9 @@ fn lists_are_fetched_when_missing_then_when_old_the_last_played_first() -> TestR
             .achievement_lists_to_fetch(&ada, at(now), Duration::MAX)?,
         ["da"]
     );
+    // Never played since.
+    assert!(store("da", now - 2 * DAY.as_secs())?);
+    assert_eq!(console.to_fetch(&ada, now)?, ["db"]);
     // The clock was ahead when the list was fetched.
     assert!(store("da", now + 1)?);
     assert!(store("db", now)?);

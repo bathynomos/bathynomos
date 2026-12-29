@@ -207,8 +207,9 @@ impl Library {
     }
 
     /// The digests of the games of the library whose list a profile has to ask for: those it
-    /// never got, then those it got more than `max_age` before `now`, or after it, which a
-    /// clock set back leaves. The games last played or added come first in both. Empty for a
+    /// never got, then those of the games it played since it got them, more than `max_age`
+    /// before `now`, and those it got after `now`, which a clock set back leaves. The games
+    /// last played or added come first in both. Empty for a
     /// profile without an account.
     pub fn achievement_lists_to_fetch(
         &self,
@@ -231,7 +232,8 @@ impl Library {
                  ON list.profile = :profile AND list.source = known.source
                      AND list.key = known.key
              WHERE known.source = :source AND known.key IS NOT NULL AND {IN_LIBRARY}
-                 AND (fetched IS NULL OR fetched < :before OR fetched > :now)
+                 AND (fetched IS NULL OR fetched > :now
+                     OR (fetched < :before AND last_played >= fetched))
              GROUP BY known.key
              ORDER BY fetched IS NOT NULL, {LAST_USED} DESC, known.key"
         ))?;
