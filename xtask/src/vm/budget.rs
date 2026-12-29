@@ -58,7 +58,15 @@ impl Memory {
                 ..one_screen
             },
             // The memory of a GameCube or a Wii, and the code that Dolphin translates for it.
-            Scenario::SeveralConsoles | Scenario::Endurance => Self {
+            Scenario::SeveralConsoles => Self {
+                game: 768,
+                ..one_screen
+            },
+            // As above, and one shell opens what the others open in separate boots: an app, games
+            // of several systems, the removal of the app. `endurance` judges apart what it holds
+            // at rest, round after round.
+            Scenario::Endurance => Self {
+                shell: one_screen.shell + 64,
                 game: 768,
                 ..one_screen
             },
