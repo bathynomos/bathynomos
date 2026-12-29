@@ -559,6 +559,48 @@ impl Library {
             .collect())
     }
 
+    /// The last achievements that a profile unlocked in the games of the library, the last one
+    /// first, and those of an unknown date at the end: at most `of_each` for each game.
+    pub fn latest_unlocks(
+        &self,
+        profile: &ProfileId,
+        of_each: u32,
+    ) -> Result<Vec<(GameId, Achievement)>> {
+        let db = self.db();
+        // The cross join keeps the order: a game leads to its achievements, then to its unlocks.
+        let mut statement = db.prepare(&format!(
+            "SELECT * FROM (
+                 SELECT known.game, achievements.source, achievements.id, position,
+                     achievements.title, description, picture, 1 AS is_unlocked, at,
+                     NULL AS value, NULL AS target,
+                     ROW_NUMBER() OVER (
+                         PARTITION BY known.game ORDER BY at DESC, position) AS place
+                 FROM achievement_accounts AS account
+                 JOIN achievement_lists AS list
+                     ON list.profile = account.profile AND list.source = account.source
+                 JOIN achievement_games AS known
+                     ON known.source = list.source AND known.key = list.key
+                 JOIN games ON games.id = known.game
+                 JOIN achievements
+                     ON achievements.source = known.source AND achievements.key = known.key
+                 CROSS JOIN achievement_unlocks AS done
+                     ON done.profile = account.profile AND done.source = account.source
+                         AND done.user = account.user AND done.achievement = achievements.id
+                 WHERE account.profile = ?1 AND {IN_LIBRARY})
+             WHERE place <= ?2
+             ORDER BY at DESC, game, place"
+        ))?;
+        let unlocks = rows(
+            &mut statement,
+            params![profile.to_string(), of_each],
+            |row| Ok((row.get::<_, String>("game")?, achievement_of_row(row)?)),
+        )?;
+        Ok(unlocks
+            .into_iter()
+            .filter_map(|(game, achievement)| Some((game.parse().ok()?, achievement)))
+            .collect())
+    }
+
     /// How many achievements a game has, and how many of them a profile unlocked.
     pub fn achievement_count(
         &self,

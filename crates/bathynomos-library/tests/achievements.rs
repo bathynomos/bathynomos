@@ -678,6 +678,30 @@ fn games_with_one_digest_share_their_list_and_count_once() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn the_latest_unlocks_come_first_and_leave_room_for_each_game() -> TestResult {
+    let console = Console::new()?;
+    let ada = console.player("ada")?;
+    console.store(&ada, "ada", "da", &[1, 2, 3], &[])?;
+    console.store(&ada, "ada", "db", &[4, 5], &[])?;
+    console.unlock(
+        &ada,
+        "ada",
+        "da",
+        &[(1, 2_000), (2, 4_000), (3, 5_000), (4, 3_000)],
+    )?;
+    let ids = |of_each| -> Result<Vec<_>, Error> {
+        let latest = console.library.latest_unlocks(&ada, of_each)?;
+        let ids = latest.into_iter().map(|(_, achievement)| achievement.id);
+        Ok(ids.collect())
+    };
+    assert_eq!(ids(2)?, ["3", "2", "4"]);
+    assert_eq!(ids(3)?, ["3", "2", "4", "1"]);
+    assert!(console.library.sign_out_achievements(&ada)?);
+    assert!(ids(3)?.is_empty());
+    Ok(())
+}
+
 /// Another source has its own account, its own key for a game and texts for its ids, one of
 /// which reads as an id of the first source.
 #[test]
@@ -706,6 +730,17 @@ fn the_games_of_every_source_are_read_together() -> TestResult {
     assert_eq!(
         console.library.profile_achievement_count(&ada)?,
         count(2, 4)
+    );
+    let latest = console.library.latest_unlocks(&ada, 1)?;
+    let latest: Vec<_> = (latest.iter())
+        .map(|(game, achievement)| (*game, achievement.id.as_str(), achievement.state))
+        .collect();
+    assert_eq!(
+        latest,
+        [
+            (game, "480/ACH_WIN", unlocked_at(2_000)),
+            (id_of("a"), "1", ELSEWHERE)
+        ]
     );
 
     assert!(console.library.sign_out_achievements(&ada)?);
@@ -973,6 +1008,7 @@ fn a_large_library_stays_fast() -> TestResult {
         console.library.profile_achievement_count(&ada)?,
         count(10_195, 100_150)
     );
+    assert_eq!(console.library.latest_unlocks(&ada, 5)?.len(), 10_000);
     let missing = console
         .library
         .missing_achievement_pictures(&ada, console.dir.path())?;

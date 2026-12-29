@@ -4,7 +4,7 @@
 //! never while a game is in front. It has a thread of its own, on which the calls of the
 //! library may take their time.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -17,7 +17,7 @@ use async_channel::Receiver;
 use async_io::Timer;
 use bathynomos_achievements::talk::{Account, Answer, End, Task};
 use bathynomos_games::{GameId, Games, ProfileId, SystemId};
-use bathynomos_library::{Game, Library};
+use bathynomos_library::{Achievement, AchievementCount, Game, Library};
 use futures_util::future::{self, Either};
 use tracing::{error, info, warn};
 
@@ -26,6 +26,9 @@ const LISTS: usize = 20;
 
 /// Pictures asked for in one conversation at most.
 const PICTURES: usize = 100;
+
+/// Unlocks told of each game at most.
+pub const LATEST: u32 = 5;
 
 /// How old the list of a game that was played since is when it is fetched again.
 const LIST_AGE: Duration = Duration::from_secs(24 * 60 * 60);
@@ -41,11 +44,48 @@ pub enum Command {
     Follow(Situation),
     /// The library holds something else: a game was added, or one was played.
     Look,
+    /// What the interface shows changed: [`Report::Overview`] or [`Report::Game`] tells it, now
+    /// and each time it changes.
+    Show(Option<Shown>),
     /// Signs a profile in, with a password.
     SignIn(ProfileId, Account),
-    /// The player no longer waits for the answer.
-    StopSigningIn,
     SignOut(ProfileId),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Shown {
+    /// What a profile has in all its games.
+    Overview(ProfileId),
+    /// The achievements of a game, as a profile has them.
+    Game(ProfileId, GameId),
+}
+
+impl Shown {
+    fn profile(self) -> ProfileId {
+        match self {
+            Self::Overview(profile) | Self::Game(profile, _) => profile,
+        }
+    }
+}
+
+/// What a profile has in all its games.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Overview {
+    /// None for a profile that is not signed in.
+    pub account: Option<Signed>,
+    pub all: AchievementCount,
+    /// The games that have achievements.
+    pub games: HashMap<GameId, AchievementCount>,
+    /// The last [`LATEST`] unlocks of each game, the last one first.
+    pub latest: Vec<(GameId, Achievement)>,
+}
+
+/// The account of a profile, as the player knows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Signed {
+    pub name: String,
+    /// The service no longer takes it as it signed in.
+    pub is_refused: bool,
 }
 
 /// What decides whether there is something to do.
@@ -60,8 +100,8 @@ pub struct Situation {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Report {
-    /// The account or the achievements of a profile are no longer what they were.
-    Changed(ProfileId),
+    Overview(ProfileId, Box<Overview>),
+    Game(ProfileId, GameId, Vec<Achievement>),
     /// What came of [`Command::SignIn`].
     SignedIn(ProfileId, Result<(), NotSignedIn>),
 }
@@ -173,6 +213,7 @@ struct Keeper<S, R> {
     pictures: PathBuf,
     report: R,
     situation: Situation,
+    shown: Option<Shown>,
     /// What the player waits for.
     signing_in: Option<(ProfileId, Account)>,
     wait: Option<Wait>,
@@ -256,6 +297,7 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
             pictures,
             report,
             situation: Situation::default(),
+            shown: None,
             signing_in: None,
             wait: None,
             unread: HashSet::new(),
@@ -337,17 +379,60 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
                 }
                 self.situation = situation;
             }
-            Command::Look => self.unread.clear(),
+            Command::Look => {
+                self.unread.clear();
+                if let Some(shown) = self.shown {
+                    self.tell(shown.profile());
+                }
+            }
+            Command::Show(shown) => {
+                self.shown = shown;
+                if let Some(shown) = shown {
+                    self.tell(shown.profile());
+                }
+            }
             Command::SignIn(profile, account) => self.signing_in = Some((profile, account)),
-            Command::StopSigningIn => self.signing_in = None,
             Command::SignOut(profile) => {
                 self.signing_in.take_if(|(asked, _)| *asked == profile);
                 match self.library.sign_out_achievements(&profile) {
-                    Ok(_) => (self.report)(Report::Changed(profile)),
+                    Ok(_) => self.tell(profile),
                     Err(error) => error!(%profile, %error, "cannot sign a profile out"),
                 }
             }
         }
+    }
+
+    /// Tells what shows, if it is about `profile`.
+    fn tell(&self, profile: ProfileId) {
+        let Some(shown) = self.shown.filter(|shown| shown.profile() == profile) else {
+            return;
+        };
+        let report = match shown {
+            Shown::Overview(_) => self
+                .overview(&profile)
+                .map(|overview| Report::Overview(profile, Box::new(overview))),
+            Shown::Game(_, game) => self
+                .library
+                .achievements(&profile, &game)
+                .map(|achievements| Report::Game(profile, game, achievements)),
+        };
+        match report {
+            Ok(report) => (self.report)(report),
+            Err(error) => error!(%profile, %error, "cannot read the achievements of a profile"),
+        }
+    }
+
+    fn overview(&self, profile: &ProfileId) -> Result<Overview, bathynomos_library::Error> {
+        let account = self.library.achievement_account(profile)?;
+        Ok(Overview {
+            account: account.map(|account| Signed {
+                name: account.name,
+                is_refused: account.access.is_none(),
+            }),
+            all: self.library.profile_achievement_count(profile)?,
+            games: self.library.achievement_counts(profile)?,
+            latest: self.library.latest_unlocks(profile, LATEST)?,
+        })
     }
 
     /// Whether `work` may go on.
@@ -438,10 +523,11 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
         match done {
             Done::SignIn(profile, task, talked) => {
                 let asked = (profile, task.account);
-                // Otherwise the player gave up, or tries again.
+                // Otherwise the player signed out, or tries again.
                 if self.signing_in.as_ref() == Some(&asked) {
                     self.signing_in = None;
                     let signed_in = self.sign_in(profile, talked);
+                    self.tell(profile);
                     (self.report)(Report::SignedIn(profile, signed_in));
                 }
             }
@@ -544,7 +630,7 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
                 self.leave_alone(FIRST_WAIT);
             }
         }
-        (self.report)(Report::Changed(profile));
+        self.tell(profile);
     }
 
     /// Asks nothing of the service for twice as long as the last time, and for `at_least`.

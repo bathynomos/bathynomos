@@ -268,11 +268,8 @@ fn signing_in_fetches_the_lists_then_the_pictures() -> TestResult {
     let player = console.player;
     assert_eq!(
         console.reports.borrow()[..],
-        [
-            Report::SignedIn(player, Ok(())),
-            Report::Changed(player),
-            Report::Changed(player),
-        ]
+        [Report::SignedIn(player, Ok(()))],
+        "nothing shows"
     );
     assert_eq!(
         console.keeper.library.profile_achievement_count(&player)?,
@@ -422,7 +419,6 @@ fn a_refused_account_asks_nothing_more_and_keeps_its_unlocks() -> TestResult {
     console.server.borrow_mut().ends.push(End::Refused);
     assert_eq!(console.settle(), ["unlock 1"]);
     let player = console.player;
-    assert_eq!(console.reports.borrow()[..], [Report::Changed(player)]);
     let account = console.keeper.library.achievement_account(&player)?;
     assert!(account.is_some_and(|account| account.access.is_none()));
     assert_eq!(console.waiting()?, 1);
@@ -432,7 +428,7 @@ fn a_refused_account_asks_nothing_more_and_keeps_its_unlocks() -> TestResult {
 }
 
 #[test]
-fn a_sign_in_tells_why_it_failed_unless_the_player_gave_up() -> TestResult {
+fn a_sign_in_tells_why_it_failed() -> TestResult {
     let mut console = Console::new(&[])?;
     let player = console.player;
     console.server.borrow_mut().ends.push(End::Unconfirmed);
@@ -440,12 +436,6 @@ fn a_sign_in_tells_why_it_failed_unless_the_player_gave_up() -> TestResult {
     assert_eq!(console.settle(), ["sign in ada"]);
     let refused = Err(NotSignedIn::Service(End::Unconfirmed));
     assert_eq!(console.reports.take(), [Report::SignedIn(player, refused)]);
-
-    console.server.borrow_mut().hangs = true;
-    console.obey(console.sign_in());
-    console.ask.try_send(Command::StopSigningIn)?;
-    assert_eq!(console.settle(), ["sign in ada"]);
-    assert!(console.reports.borrow().is_empty());
     assert_eq!(console.keeper.library.achievement_account(&player)?, None);
     Ok(())
 }
@@ -463,8 +453,57 @@ fn signing_out_calls_off_a_sign_in() -> TestResult {
     console.ask.try_send(Command::SignOut(player))?;
     assert_eq!(console.settle(), ["sign in ada"]);
     assert_eq!(console.keeper.library.achievement_account(&player)?, None);
-    let changed = Report::Changed(player);
-    assert_eq!(console.reports.borrow()[..], [changed.clone(), changed]);
+    assert!(console.reports.borrow().is_empty());
+    Ok(())
+}
+
+impl Console {
+    /// The overviews told since the last call, as the name of the account with whether it is
+    /// refused, and the unlocks and the achievements in all.
+    fn overviews(&self) -> Vec<(Option<(String, bool)>, u32, u32)> {
+        (self.reports.take().into_iter())
+            .filter_map(|report| match report {
+                Report::Overview(profile, overview) if profile == self.player => Some((
+                    (overview.account).map(|account| (account.name, account.is_refused)),
+                    overview.all.unlocked,
+                    overview.all.total,
+                )),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn what_shows_is_told_each_time_it_changes() -> TestResult {
+    let mut console = Console::new(&["a"])?;
+    let player = console.player;
+    let ada = |is_refused| Some(("ada".to_owned(), is_refused));
+    console.obey(Command::Show(Some(Shown::Overview(player))));
+    assert_eq!(console.overviews(), [(None, 0, 0)]);
+    console.obey(console.sign_in());
+    console.settle();
+    assert_eq!(console.overviews().last(), Some(&(ada(false), 0, 2)));
+
+    console.unlock(&[1])?;
+    console.obey(Command::Look);
+    assert_eq!(console.overviews(), [(ada(false), 1, 2)]);
+    console.server.borrow_mut().ends.push(End::Refused);
+    console.settle();
+    assert_eq!(console.overviews(), [(ada(true), 1, 2)]);
+
+    let game = console.keeper.library.games()?[0].id;
+    console.obey(Command::Show(Some(Shown::Game(player, game))));
+    let told = console.reports.take();
+    assert!(
+        matches!(&told[..], [Report::Game(of, about, list)]
+            if (*of, *about, list.len()) == (player, game, 2)),
+        "{told:?}"
+    );
+    console.obey(Command::Show(None));
+    console.obey(Command::SignOut(player));
+    console.obey(Command::Look);
+    assert!(console.reports.borrow().is_empty());
     Ok(())
 }
 
