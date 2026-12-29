@@ -30,8 +30,10 @@ const BLACK: [u8; 3] = [0; 3];
 /// Held by a test that looks at the screen of its computer: all of them have the same.
 static SCREEN: Mutex<()> = Mutex::new(());
 
-/// Longest time that `Pause()` and `Quit()` may take.
-const ANSWER: Duration = Duration::from_secs(10);
+/// Longest time that `Pause()` and `Resume()` may take: that of the shell.
+const ANSWER: Duration = Duration::from_secs(2);
+/// Longest time that `Quit()` may take.
+const QUIT: Duration = Duration::from_secs(10);
 
 const ENDED: i32 = 0;
 const CONTENT: i32 = 2;
@@ -186,11 +188,11 @@ fn shows(frame: &Frame, colour: [u8; 3]) -> bool {
         && is(width / 2, height - 5, BLACK)
 }
 
-/// Checks that `action` does not keep the shell waiting.
-fn soon<T>(action: impl FnOnce() -> Result<T>) -> Result<T> {
+/// Checks that `action` does not keep the shell waiting for longer than `limit`.
+fn within<T>(limit: Duration, action: impl FnOnce() -> Result<T>) -> Result<T> {
     let start = Instant::now();
     let done = action()?;
-    ensure!(start.elapsed() < ANSWER, "took {:?}", start.elapsed());
+    ensure!(start.elapsed() < limit, "took {:?}", start.elapsed());
     Ok(done)
 }
 
@@ -207,18 +209,21 @@ fn a_game_is_left_found_again_and_closed_for_good() -> Result<()> {
     assert_eq!(client.state()?, "running");
     assert_eq!(console.open()?, Some(tower));
 
-    soon(|| client.pause())?;
+    within(ANSWER, || client.pause())?;
     assert_eq!(client.state()?, "paused");
     assert_eq!(console.open()?, Some(tower), "home closed the game");
     console.paint(GREEN)?;
     console.sees(&game, RED).context("the last picture stays")?;
 
-    soon(|| client.resume())?;
+    within(ANSWER, || client.resume())?;
     console.sees(&game, GREEN)?;
     Console::settle();
     assert_eq!(client.state()?, "running");
 
-    assert!(soon(|| client.quit())?, "the game may still be open");
+    assert!(
+        within(QUIT, || client.quit())?,
+        "the game may still be open"
+    );
     assert_eq!(console.open()?, None);
     game.signal(Signal::TERM)?;
     assert_eq!(game.exit_code()?, ENDED);
@@ -307,10 +312,7 @@ fn a_computer_that_comes_back_in_time_shows_the_game_again() -> Result<()> {
     console.computer.signal(Signal::STOP)?;
     client.resume()?;
     thread::sleep(Duration::from_secs(1));
-    let start = Instant::now();
-    client.pause()?;
-    let waited = start.elapsed();
-    ensure!(waited < Duration::from_secs(2), "took {waited:?}");
+    within(ANSWER, || client.pause())?;
     console.computer.signal(Signal::CONT)?;
     console.paint(GREEN)?;
     client.resume()?;

@@ -87,6 +87,7 @@
       returns (docs/adr/0066-games-of-a-computer.md): such a game runs there,
       and outlives the unit. The others return true at once, since their game
       ends with the unit. The engine then waits to be stopped.
+      The shell waits 10 s at most.
     -->
     <method name="Quit">
       <arg name="closed" type="b" direction="out"/>

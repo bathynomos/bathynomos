@@ -114,6 +114,7 @@ Sunshine gives a game its controllers through a driver. ViGEmBus, free, imitates
 - Exit statuses of an engine are added: the computer does not answer, no longer knows the console, or cannot show the game.
 - The image gains the three libraries and `libva`, on both processors.
 - Whether H.264, HEVC and AV1 can be decoded in the image under their patents is asked with "Companion screen" (0047) and settled before either is delivered. Mesa's drivers and PPSSPP already bring H.264 decoders. Sunshine can also send MPEG-2, whose patents have expired, but only once it is turned on in its settings.
+- Sunshine (2026.1225, on Linux) can hang when a stream ends within a fraction of a second of its start, and about once in a hundred times as it takes or gives back the sound of the computer. The console then says that the computer does not answer. This is accepted: a stream that would have to last before HOME ends it would keep the player waiting each time, for a fault that is Sunshine's to repair.
 - The scenario has a second virtual machine, a Linux computer with Sunshine and a test game that shows the buttons it receives.
 - The decoder and the way it is presented serve "Play on another screen" too.
 
