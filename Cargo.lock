@@ -780,6 +780,7 @@ dependencies = [
  "bathynomos-rcheevos",
  "serde",
  "serde_json",
+ "signal-hook",
  "tempfile",
  "tracing",
  "tracing-subscriber",

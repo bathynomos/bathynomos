@@ -551,7 +551,7 @@ pub(crate) struct InstallationPlan<'a> {
     pub network: Network,
     /// Most bytes of each file that it writes.
     pub file_limit: Option<u64>,
-    /// Most seconds of processor time that it takes. SIGXCPU ends it then.
+    /// Seconds of processor time after which it receives SIGXCPU, to end by itself.
     pub work_limit: Option<u64>,
     /// Whether it shows its window, through the unit's security context.
     pub is_shown: bool,
@@ -622,7 +622,7 @@ impl InstallationPlan<'_> {
         }
         if let Some(limit) = self.work_limit {
             // The first sets both limits. SIGKILL comes at the hard one.
-            properties.push(("LimitCPU", Variant::from(limit + 1)));
+            properties.push(("LimitCPU", Variant::from(limit + 5)));
             properties.push(("LimitCPUSoft", Variant::from(limit)));
         }
         properties.extend(confinement(&self.network, self.paths));

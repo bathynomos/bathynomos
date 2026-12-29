@@ -2,8 +2,8 @@
 //! units of their own ([ADR 0090](../../../docs/adr/0090-achievements.md)).
 //!
 //! - `identify <system> <file>` writes the digest by which the service knows a game, or
-//!   nothing when it can have none. It reads files that anyone may have made, and needs no
-//!   network.
+//!   nothing when it can have none, or when finding it takes more processor time than its unit
+//!   allows. It reads files that anyone may have made, and needs no network.
 //! - `talk <directory>` holds one conversation with the service, as
 //!   [`talk`](bathynomos_achievements::talk) describes, and writes pictures in the directory.
 
@@ -16,11 +16,15 @@ use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use anyhow::{Context as _, bail};
 use bathynomos_achievements::talk::Task;
 use bathynomos_rcheevos::service::Service;
 use bathynomos_rcheevos::{Console, digest};
+use signal_hook::consts::SIGXCPU;
+use signal_hook::flag;
 use tracing_subscriber::EnvFilter;
 
 use crate::conversation::Conversation;
@@ -45,6 +49,8 @@ fn main() -> anyhow::Result<()> {
 }
 
 fn identify(system: &OsStr, file: &Path) -> anyhow::Result<()> {
+    // By itself, the signal does nothing to PID 1 of a namespace, which this is in its unit.
+    flag::register_conditional_shutdown(SIGXCPU, 0, Arc::new(AtomicBool::new(true)))?;
     if let Some(console) = system.to_str().and_then(Console::of_system)
         && let Some(digest) = digest(console, file)
     {

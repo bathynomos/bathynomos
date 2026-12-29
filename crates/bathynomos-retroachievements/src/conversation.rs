@@ -161,7 +161,7 @@ impl Conversation<'_> {
         let reply = self.reply(&request, PICTURE_LIMIT)?;
         match reply.status {
             200 if reply.body.starts_with(PNG) => {}
-            200 | 404 | 410 => return Err(Failure::Nothing),
+            200 | 403 | 404 | 410 => return Err(Failure::Nothing),
             _ => return Err(refusal(&reply)),
         }
         let partial = self.directory.join(format!("{name}.partial"));
