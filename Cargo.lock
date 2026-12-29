@@ -347,6 +347,7 @@ dependencies = [
  "bathynomos-games",
  "bathynomos-test-dreamcast",
  "bathynomos-test-gamecube-wii",
+ "bathynomos-test-n3ds",
  "bathynomos-test-pipewire",
  "bathynomos-test-ps1",
  "bathynomos-test-psp",
@@ -481,6 +482,7 @@ version = "0.0.0"
 dependencies = [
  "bathynomos-games",
  "bathynomos-recipe",
+ "bathynomos-test-n3ds",
  "chd",
  "flate2",
  "libc",
@@ -715,6 +717,7 @@ dependencies = [
  "bathynomos-system",
  "bathynomos-test-inputplumber",
  "bathynomos-test-localed",
+ "bathynomos-test-n3ds",
  "bathynomos-test-pipewire",
  "bathynomos-test-sysupdate",
  "bathynomos-test-timedated",
@@ -858,6 +861,10 @@ dependencies = [
  "async-io",
  "zbus",
 ]
+
+[[package]]
+name = "bathynomos-test-n3ds"
+version = "0.0.0"
 
 [[package]]
 name = "bathynomos-test-networkmanager"

@@ -243,7 +243,10 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
     let (save_changes, save_changed) = calloop::channel::channel();
     let saves = SaveDirectory::open(&cli.save_dir, save_changes)
         .context("cannot open the save directory")
-        .status(Exit::SaveFailed.status())?;
+        .map_err(|error| Failure {
+            status: Exit::of_unopened_save(&error).status(),
+            error,
+        })?;
     let save_directory = directory_string(&save::core_directory(&cli.save_dir))
         .context("the save directory")
         .status(STATUS_FAILURE)?;

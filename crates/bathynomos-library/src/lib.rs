@@ -26,7 +26,6 @@ mod database;
 mod disc;
 mod discs;
 mod downloads;
-mod encryption;
 mod fetch;
 mod files;
 mod format;
@@ -39,6 +38,7 @@ mod library;
 mod limits;
 mod matching;
 mod moves;
+mod n3ds;
 mod overlay;
 mod package;
 mod parts;
@@ -53,6 +53,7 @@ mod saves;
 mod scan;
 mod store_notes;
 mod title;
+mod titles;
 mod transfers;
 mod tree;
 mod unpack;
@@ -60,7 +61,7 @@ mod updates;
 mod whole;
 mod windows;
 
-pub use additions::{Addition, Additions, PreviousVersion, Unchanged};
+pub use additions::{Addition, Additions, PreviousVersion, Unchanged, takes_additions};
 pub use bathynomos_apps::{BathynomosApps, ListError, LookError, Standing};
 pub use catalogues::{
     Answer, Catalogue, CatalogueAddress, CatalogueError, Catalogues, SOURCE_EXTENSION,
@@ -88,6 +89,7 @@ pub use programs::{
 pub use recipe::{AnyRecipe, RECIPE_EXTENSION, RecipeFileError, read_recipe};
 pub use saves::{Cause, NewSave, Replacement, Save, SaveState, Usage};
 pub use scan::{Candidate, DriveContents, FileName, NotImported, Reason};
+pub use titles::Kind as TitleKind;
 pub use transfers::{
     Carrier, Hold, Need, Transfer, TransferFailure, TransferId, TransferProgress, TransferRequest,
 };

@@ -47,6 +47,7 @@ pkg-config = "0.3"
 [dev-dependencies]
 bathynomos-test-inputplumber = { path = "../bathynomos-test-inputplumber" }
 bathynomos-test-localed = { path = "../bathynomos-test-localed" }
+bathynomos-test-n3ds = { path = "../bathynomos-test-n3ds" }
 bathynomos-test-pipewire = { path = "../bathynomos-test-pipewire" }
 bathynomos-test-sysupdate = { path = "../bathynomos-test-sysupdate" }
 bathynomos-test-timedated = { path = "../bathynomos-test-timedated" }

@@ -37,6 +37,10 @@ Item {
 
     function icon(entry) {
         switch (entry) {
+        case Shell.LayoutRow:
+            return "columns";
+        case Shell.SwapScreens:
+            return "swap";
         case Shell.KeyboardEntry:
             return "keyboard";
         case Shell.ChangeDisc:
@@ -64,6 +68,12 @@ Item {
 
     function label(entry) {
         switch (entry) {
+        case Shell.LayoutRow:
+            //: How the two screens of a game share one display.
+            return qsTr("Layout");
+        case Shell.SwapScreens:
+            //: Makes the two screens of a game trade places.
+            return qsTr("Swap screens");
         case Shell.KeyboardEntry:
             //: Opens the on-screen keyboard over a program.
             return qsTr("Keyboard");
@@ -130,7 +140,7 @@ Item {
             button: HintBar.Back,
             label: qsTr("Back")
         };
-        if (adjusts || focusedEntry === Shell.ScreenRow)
+        if (adjusts || focusedEntry === Shell.ScreenRow || focusedEntry === Shell.LayoutRow)
             return [back, adjust];
         if (focusedEntry < 0 || isLevel(focusedEntry))
             return [back];

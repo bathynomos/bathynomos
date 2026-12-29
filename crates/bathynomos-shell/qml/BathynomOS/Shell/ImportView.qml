@@ -350,6 +350,7 @@ Item {
                     // Its scan does not change while a game is copied.
                     readonly property int game: root.shell.importCopying
                     readonly property int into: root.shell.importGoesInto[game] ?? -1
+                    readonly property int beside: root.shell.foundWith(game)
 
                     width: parent.width
                     spacing: root.metrics.space4
@@ -359,7 +360,7 @@ Item {
                         height: root.metrics.panelArt
                         metrics: root.metrics
                         name: title.text
-                        cover: subject.into >= 0 ? root.shell.titleCover(subject.into) : root.shell.foundCover(subject.game)
+                        cover: subject.into >= 0 ? root.shell.titleCover(subject.into) : root.shell.foundCover(subject.beside >= 0 ? subject.beside : subject.game)
                         coverSize: width
                         showsTitle: false
                     }

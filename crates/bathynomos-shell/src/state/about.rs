@@ -6,6 +6,7 @@ use bathynomos_components::Component;
 use super::jump::first_of_letter;
 use super::settings::{AboutRow, Place};
 use super::{Accepts, Act, Direction, Effect, Screen, Shell, step_in};
+use crate::library::initial;
 
 /// How far a press scrolls a page of text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -123,8 +124,8 @@ impl Shell {
 
     /// The first component of the letter before or after, and this letter.
     pub(super) fn jump_in_licences(&mut self, from: usize, forward: bool) -> Option<String> {
-        let names = self.components.iter().map(|part| part.name.as_str());
-        let (component, letter) = first_of_letter(names, from, forward)?;
+        let letters = self.components.iter().map(|part| initial(&part.name));
+        let (component, letter) = first_of_letter(letters, from, forward)?;
         self.settings_screen.place = Place::Licences(component);
         Some(letter)
     }

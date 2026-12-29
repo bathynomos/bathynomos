@@ -1,6 +1,5 @@
 //! `cargo xtask test-windows-game`: builds the Windows test game and its
-//! installers from `tests/windows/`, with the `x86_64-w64-mingw32` toolchain
-//! and msitools.
+//! installers from `tests/windows/`, with the MinGW-w64 toolchains and msitools.
 
 use std::fs;
 use std::path::Path;
@@ -20,6 +19,7 @@ pub fn run() -> Result<()> {
         .with_context(|| format!("failed to create {}", output.display()))?;
     let program = output.join("bathynomos-test.exe");
     compile(
+        "x86_64",
         &sources.join("game.c"),
         &program,
         &[
@@ -32,6 +32,15 @@ pub fn run() -> Result<()> {
         ],
     )?;
     println!("Windows test game: {}", program.display());
+
+    let menus = output.join("menus.exe");
+    compile(
+        "i686",
+        &sources.join("menus.c"),
+        &menus,
+        &["-lddraw", "-lgdi32"],
+    )?;
+    println!("Windows test menus: {}", menus.display());
 
     let installer = output.join("BathynomOS Test Setup.msi");
     package(
@@ -51,6 +60,7 @@ pub fn run() -> Result<()> {
 
     let question = output.join("question.dll");
     compile(
+        "x86_64",
         &sources.join("question.c"),
         &question,
         &["-shared", "-lgdi32"],
@@ -65,9 +75,9 @@ pub fn run() -> Result<()> {
     Ok(())
 }
 
-fn compile(source: &Path, program: &Path, options: &[&str]) -> Result<()> {
+fn compile(architecture: &str, source: &Path, program: &Path, options: &[&str]) -> Result<()> {
     run_command(
-        Command::new("x86_64-w64-mingw32-gcc")
+        Command::new(format!("{architecture}-w64-mingw32-gcc"))
             .args([
                 "-municode",
                 "-mwindows",

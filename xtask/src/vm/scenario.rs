@@ -196,9 +196,15 @@ const GAMES_DRIVE_PICTURES: [&str; 4] = [
     "game-to-move",
 ];
 /// The pictures it asks for in the two screens scenario, with a button held: before the
-/// television is unplugged, while it is, and once it is plugged in again.
+/// television is unplugged, while it is, once it is plugged in again, and with the screens swapped.
 pub const PANEL_ALONE_PICTURE: &str = "panel-alone";
-const TWO_SCREENS_PICTURES: [&str; 3] = ["both-outputs", PANEL_ALONE_PICTURE, "both-outputs-again"];
+pub const SWAPPED_PICTURE: &str = "swapped";
+const TWO_SCREENS_PICTURES: [&str; 4] = [
+    "both-outputs",
+    PANEL_ALONE_PICTURE,
+    "both-outputs-again",
+    SWAPPED_PICTURE,
+];
 /// The pictures it asks for in the two discs scenario: the games to choose from, the game with
 /// its first disc, the choice of the disc over it, then the game with the second.
 pub const FIRST_DISC_PICTURE: &str = "first-disc";
@@ -449,7 +455,8 @@ pub enum Scenario {
     /// As `play`, but the game has two screens, and the player first has the console use both
     /// the television and its own panel, from the menu. After ten minutes on both, the
     /// television is unplugged during play, then plugged in again: the same game carries on,
-    /// on the panel alone, then on both.
+    /// on the panel alone, then on both. The player then swaps its screens from the menu, and
+    /// swaps them back.
     TwoScreens,
     /// As `play`, but instead of playing, the player goes from the game to home and back
     /// fifty times, then plays on; the same game process carries on throughout. The first
