@@ -3,11 +3,11 @@
 
 use std::sync::Arc;
 
-use crate::Result;
 use crate::hex::hex;
 use crate::host::Host;
 use crate::library::{Connection, Library, OpenStream};
 use crate::random::random;
+use crate::{Error, Result};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Codec {
@@ -30,6 +30,15 @@ pub struct Settings {
     /// Parts of a picture that are decoded apart, for as many threads of the processor. One
     /// is best for a GPU.
     pub slices: u8,
+}
+
+/// How a game is opened.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Opening {
+    /// The computer starts it, unless it is open there already.
+    Start,
+    /// It has to be open there: one that ended meanwhile is not started again.
+    Return,
 }
 
 /// Why a stream ended by itself.
@@ -138,15 +147,19 @@ pub struct Stream {
 }
 
 impl Stream {
-    /// Opens the game `number`, or goes back to it if it is open already.
+    /// Opens the game `number`, as `opening` says.
     pub fn open(
         library: Arc<Library>,
         host: &Host<'_>,
         number: u32,
+        opening: Opening,
         settings: &Settings,
         receiver: Arc<dyn Receiver>,
     ) -> Result<Self> {
         let info = host.info()?;
+        if info.open.is_none() && opening == Opening::Return {
+            return Err(Error::NothingOpen);
+        }
         let key: [u8; 16] = random()?;
         // Sunshine reads it as a signed number.
         let key_id = u32::from_ne_bytes(random()?) >> 1;

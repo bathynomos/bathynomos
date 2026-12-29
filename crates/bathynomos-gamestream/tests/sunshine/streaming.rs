@@ -13,7 +13,7 @@ use bathynomos_gamestream::computer::Computer as Kept;
 use bathynomos_gamestream::host::Host;
 use bathynomos_gamestream::library::Library;
 use bathynomos_gamestream::stream::{
-    Codec, Controller, ControllerState, End, Family, Receiver, Settings, Stream, button,
+    Codec, Controller, ControllerState, End, Family, Opening, Receiver, Settings, Stream, button,
 };
 
 use crate::Paired;
@@ -62,7 +62,12 @@ impl Receiver for Console {
     }
 }
 
-fn play(library: &Arc<Library>, host: &Host<'_>, game: u32) -> Result<(Stream, Inbox<Event>)> {
+fn play(
+    library: &Arc<Library>,
+    host: &Host<'_>,
+    game: u32,
+    opening: Opening,
+) -> Result<(Stream, Inbox<Event>)> {
     let settings = Settings {
         width: 1280,
         height: 720,
@@ -73,7 +78,7 @@ fn play(library: &Arc<Library>, host: &Host<'_>, game: u32) -> Result<(Stream, I
     };
     let (sender, events) = mpsc::channel();
     let console = Arc::new(Console(sender));
-    let stream = Stream::open(Arc::clone(library), host, game, &settings, console)?;
+    let stream = Stream::open(Arc::clone(library), host, game, opening, &settings, console)?;
     Ok((stream, events))
 }
 
@@ -151,7 +156,11 @@ fn a_game_is_played_left_found_again_and_ends_by_itself() -> Result<()> {
     let host = Host::new(&library, &kept)?;
     let tower = number_of(&host, "Tower & Sons")?;
 
-    let (mut stream, events) = play(&library, &host, tower)?;
+    let absent = play(&library, &host, tower, Opening::Return).err();
+    let absent = absent.context("a game that nothing opened")?.downcast()?;
+    assert!(matches!(absent, Error::NothingOpen));
+
+    let (mut stream, events) = play(&library, &host, tower, Opening::Start)?;
     stream.connect(0, Controller::new(Family::Xbox, true));
     let state = ControllerState {
         buttons: button::SOUTH,
@@ -162,18 +171,18 @@ fn a_game_is_played_left_found_again_and_ends_by_itself() -> Result<()> {
     drop(stream);
     assert_eq!(host.info()?.open, Some(tower), "leaving closed the game");
 
-    let (stream, events) = play(&library, &host, tower)?;
+    let (stream, events) = play(&library, &host, tower, Opening::Return)?;
     watch(&events)?;
     drop(stream);
 
     let short = number_of(&host, "Short")?;
-    let refused = play(&library, &host, short).err();
+    let refused = play(&library, &host, short, Opening::Start).err();
     let refused = refused.context("two games are open")?;
     let refused = refused.downcast::<Error>()?;
     assert!(matches!(refused, Error::OtherGame(open) if open == tower));
     host.close(tower)?;
 
-    let (_stream, events) = play(&library, &host, short)?;
+    let (_stream, events) = play(&library, &host, short, Opening::Start)?;
     watch(&events)?;
     loop {
         match events.recv_timeout(TIMEOUT)? {
