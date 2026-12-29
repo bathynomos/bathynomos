@@ -487,6 +487,22 @@
     </message>
 </context>
 <context>
+    <name>ChooseVersionDialog</name>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Which version do you want?</source>
+        <translation>Quelle version voulez-vous&#x202f;?</translation>
+    </message>
+    <message>
+        <source>Added: %1 · %2</source>
+        <extracomment>What tells a version of a game from another: %1 is the day it was added to its console, and %2 its size.</extracomment>
+        <translation>Ajoutée&#xa0;: %1 · %2</translation>
+    </message>
+</context>
+<context>
     <name>Companion</name>
     <message>
         <source>Now playing: %1</source>
@@ -905,6 +921,94 @@
     <message>
         <source>When you go on from another save, the one you had is kept here.</source>
         <translation>Quand vous repartez d’une autre sauvegarde, celle que vous aviez est gardée ici.</translation>
+    </message>
+</context>
+<context>
+    <name>ElsewherePage</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Never played</source>
+        <translation>Jamais joué</translation>
+    </message>
+</context>
+<context>
+    <name>ElsewhereView</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Options</source>
+        <translation>Options</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <extracomment>A row of games that the player started on another console.</extracomment>
+        <translation>Reprendre</translation>
+    </message>
+    <message>
+        <source>Never played</source>
+        <translation>Jamais joués</translation>
+    </message>
+    <message>
+        <source>Recently added</source>
+        <translation>Ajoutés récemment</translation>
+    </message>
+    <message>
+        <source>Selection</source>
+        <extracomment>The first tab of &quot;All my games&quot;: a few games to start with.</extracomment>
+        <translation>Sélection</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <comment>games</comment>
+        <translation>Tous</translation>
+    </message>
+    <message>
+        <source>Available now</source>
+        <extracomment>The games of the devices that are on now.</extracomment>
+        <translation>Disponibles</translation>
+    </message>
+    <message>
+        <source>See all</source>
+        <extracomment>The last tile of a row of games: opens all of them.</extracomment>
+        <translation>Tout voir</translation>
+    </message>
+    <message>
+        <source>No console is on</source>
+        <extracomment>None of the consoles that share their games is.</extracomment>
+        <translation>Aucune console n’est allumée</translation>
+    </message>
+    <message>
+        <source>No other console yet</source>
+        <translation>Pas encore d’autre console</translation>
+    </message>
+    <message>
+        <source>Nothing to download</source>
+        <translation>Rien à télécharger</translation>
+    </message>
+    <message>
+        <source>The games of your other consoles show here while they are on.</source>
+        <translation>Les jeux de vos autres consoles s’affichent ici quand elles sont allumées.</translation>
+    </message>
+    <message>
+        <source>Add another console of yours to download its games here.</source>
+        <translation>Ajoutez une autre de vos consoles pour télécharger ses jeux ici.</translation>
+    </message>
+    <message>
+        <source>The games that your other devices have and this console doesn&apos;t show here.</source>
+        <translation>Les jeux de vos autres appareils que cette console n’a pas s’affichent ici.</translation>
+    </message>
+    <message>
+        <source>My devices</source>
+        <translation>Mes appareils</translation>
     </message>
 </context>
 <context>
@@ -1363,6 +1467,11 @@
         <source>Updates</source>
         <extracomment>Opens the list of the updates and add-ons that a game got since it was imported.</extracomment>
         <translation>Mises à jour</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <extracomment>Sends the game whose page is open to another console.</extracomment>
+        <translation>Envoyer</translation>
     </message>
 </context>
 <context>
@@ -2105,15 +2214,6 @@
         <source>All</source>
         <comment>games</comment>
         <translation>Tous</translation>
-    </message>
-    <message>
-        <source>No games match these filters.</source>
-        <translation>Aucun jeu ne correspond à ces filtres.</translation>
-    </message>
-    <message>
-        <source>Page %1 of %2</source>
-        <extracomment>The library, in pages: %1 is the one that shows, and %2 how many there are.</extracomment>
-        <translation>Page %1 sur %2</translation>
     </message>
 </context>
 <context>
@@ -3159,6 +3259,17 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
 </context>
 <context>
+    <name>SendGameDialog</name>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message>
+        <source>Send to which console?</source>
+        <translation>Envoyer à quelle console&#xa0;?</translation>
+    </message>
+</context>
+<context>
     <name>SettingsView</name>
     <message>
         <source>Back</source>
@@ -3754,6 +3865,27 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Original platform · %1</source>
         <extracomment>%1 is the platform chosen, such as &quot;Game Boy&quot;, or &quot;All&quot;.</extracomment>
         <translation>Plateforme d’origine · %1</translation>
+    </message>
+    <message>
+        <source>Recently added</source>
+        <extracomment>An order of games: the last added to a console first.</extracomment>
+        <translation>Ajoutés récemment</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <extracomment>Asks for a part of the names of the games to show.</extracomment>
+        <translation>Rechercher</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <comment>devices</comment>
+        <extracomment>The games of every device.</extracomment>
+        <translation>Tous</translation>
+    </message>
+    <message>
+        <source>Device · %1</source>
+        <extracomment>%1 is the name of the device whose games show, or &quot;All&quot;.</extracomment>
+        <translation>Appareil · %1</translation>
     </message>
 </context>
 <context>
@@ -5680,12 +5812,175 @@ The questions that a game asks before it installs wait behind home.</extracommen
         <extracomment>Of an update or an add-on.</extracomment>
         <translation>C’est pour un autre jeu, ou une autre version de ce jeu.</translation>
     </message>
+    <message>
+        <source>No games match these filters.</source>
+        <translation>Aucun jeu ne correspond à ces filtres.</translation>
+    </message>
+    <message>
+        <source>All my games</source>
+        <extracomment>The games of all the consoles of the player, that this one does not have.</extracomment>
+        <translation>Tous mes jeux</translation>
+    </message>
+    <message>
+        <source>Started on %1, less than an hour ago</source>
+        <extracomment>%1 is the name of the console where a game was played last.</extracomment>
+        <translation>Commencé sur %1, il y a moins d’une heure</translation>
+    </message>
+    <message numerus="yes">
+        <source>Started on %1, %Ln hours ago</source>
+        <extracomment>%1 is the name of the console where a game was played last.</extracomment>
+        <translation>
+            <numerusform>Commencé sur %1, il y a %Ln heure</numerusform>
+            <numerusform>Commencé sur %1, il y a %Ln heures</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Started on %1, %Ln days ago</source>
+        <extracomment>%1 is the name of the console where a game was played last.</extracomment>
+        <translation>
+            <numerusform>Commencé sur %1, il y a %Ln jour</numerusform>
+            <numerusform>Commencé sur %1, il y a %Ln jours</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Started on %1, %2</source>
+        <extracomment>%1 is the name of the console where a game was played last, and %2 a day, such as &quot;18 July 2026&quot;.</extracomment>
+        <translation>Commencé sur %1, %2</translation>
+    </message>
+    <message>
+        <source>%1, which is off</source>
+        <comment>server</comment>
+        <extracomment>%1 is the name of a home server.</extracomment>
+        <translation>%1, éteint</translation>
+    </message>
+    <message>
+        <source>%1, which is off</source>
+        <comment>console</comment>
+        <extracomment>%1 is the name of a console.</extracomment>
+        <translation>%1, éteinte</translation>
+    </message>
+    <message>
+        <source>On %1</source>
+        <extracomment>Where a game is: %1 is the name of a console, or &quot;Bedroom, which is off&quot;.</extracomment>
+        <translation>Sur %1</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>Détails</translation>
+    </message>
+    <message>
+        <source>Choose a version</source>
+        <extracomment>What a button does on a game that has several versions: shows them.</extracomment>
+        <translation>Choisir une version</translation>
+    </message>
+    <message>
+        <source>Ask for it</source>
+        <extracomment>What a button does on a game of a console that is off: the game comes once it is on.</extracomment>
+        <translation>Demander</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <extracomment>What a button does, on a game being downloaded: shows how far the download of the focused game is.</extracomment>
+        <translation>Voir</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Télécharger</translation>
+    </message>
+    <message>
+        <source>Waiting for %1</source>
+        <extracomment>%1 is the name of the console that has the game, which is off.</extracomment>
+        <translation>En attente de %1</translation>
+    </message>
+    <message>
+        <source>No console has it any more</source>
+        <translation>Aucune console ne l’a plus</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <extracomment>The title of the page where the player types a part of the name of a game.</extracomment>
+        <translation>Rechercher</translation>
+    </message>
+    <message>
+        <source>%1 is sending you a game</source>
+        <extracomment>Another console offers to copy a game to this one: %1 is its name.</extracomment>
+        <translation>%1 vous envoie un jeu</translation>
+    </message>
+    <message>
+        <source>Accept the game on %1</source>
+        <extracomment>The player sends a game to another console, which asks whether to take it: %1 is its name.</extracomment>
+        <translation>Acceptez le jeu sur %1</translation>
+    </message>
+    <message>
+        <source>The game is being sent to %1</source>
+        <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
+        <translation>Jeu en cours d’envoi vers %1</translation>
+    </message>
+    <message>
+        <source>%1 declined the game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to: someone there said no.</extracomment>
+        <translation>%1 a refusé le jeu</translation>
+    </message>
+    <message>
+        <source>%1 already has this game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>%1 a déjà ce jeu</translation>
+    </message>
+    <message>
+        <source>%1 can&apos;t run this game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>%1 ne peut pas lancer ce jeu</translation>
+    </message>
+    <message>
+        <source>The game couldn&apos;t be sent to %1</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>Le jeu n’a pas pu être envoyé à %1</translation>
+    </message>
+    <message>
+        <source>Turn on %1 to send it this game</source>
+        <extracomment>%1 is the name of a console that is off.</extracomment>
+        <translation>Allumez %1 pour lui envoyer ce jeu</translation>
+    </message>
+    <message>
+        <source>Getting the game ready for %1</source>
+        <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
+        <translation>Préparation du jeu pour %1</translation>
+    </message>
+    <message>
+        <source>This game can&apos;t be sent to another console</source>
+        <translation>Ce jeu ne peut pas être envoyé à une autre console</translation>
+    </message>
+</context>
+<context>
+    <name>TakeGameDialog</name>
+    <message>
+        <source>It will take up %1 on this console.</source>
+        <extracomment>About a game that another console sends: %1 is its size, such as &quot;734 MB&quot;.</extracomment>
+        <translation>Il occupera %1 sur cette console.</translation>
+    </message>
+    <message>
+        <source>Decline</source>
+        <extracomment>What the player answers when another console sends them a game.</extracomment>
+        <translation>Refuser</translation>
+    </message>
+    <message>
+        <source>Accept</source>
+        <translation>Accepter</translation>
+    </message>
 </context>
 <context>
     <name>TextEntryScreen</name>
     <message>
         <source>Back</source>
         <translation>Retour</translation>
+    </message>
+</context>
+<context>
+    <name>TileGrid</name>
+    <message>
+        <source>Page %1 of %2</source>
+        <extracomment>Games, in pages: %1 is the one that shows, and %2 how many there are.</extracomment>
+        <translation>Page %1 sur %2</translation>
     </message>
 </context>
 <context>

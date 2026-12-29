@@ -176,7 +176,6 @@ pub struct LocalRecord {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub set_aside: BTreeSet<String>,
     /// Whether a game that may be cut while it writes has started and not ended cleanly.
-    #[serde(default)]
     pub is_in_use: bool,
     /// The device that sent this state, which then nobody played on here.
     #[serde(default, skip_serializing_if = "Option::is_none")]

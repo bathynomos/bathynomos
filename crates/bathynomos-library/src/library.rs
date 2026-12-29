@@ -151,6 +151,12 @@ impl Game {
         program.is_some_and(|program| program.kind == Kind::App)
     }
 
+    /// Whether another console may have its files. The games of a store come again from it, and
+    /// what a recipe installs from the recipe.
+    pub fn can_leave(&self) -> bool {
+        self.program.is_none() && self.system != SystemId::Native && self.files.is_some()
+    }
+
     /// Whether it is an app that can be used by touch alone.
     pub fn is_touch_app(&self) -> bool {
         self.program.as_ref().is_some_and(|program| program.touch)
@@ -308,7 +314,6 @@ impl Library {
         library.complete_profile_removals()?;
         library.recover_profiles()?;
         library.resume_replacements();
-        library.delete_unowned_history()?;
         library.open_home();
         library.report_unknown_saves()?;
         Ok(library)
@@ -895,11 +900,6 @@ impl Library {
     /// as they are. A change that cannot be written, as on a full storage, is logged and
     /// left to the next opening, and does not hold back the others.
     fn reconcile(&self) -> Result<()> {
-        // A version that knows no drive imported them again: their drive has a leftover.
-        self.db().execute(
-            "DELETE FROM drive_games WHERE game IN (SELECT id FROM games WHERE installed = 1)",
-            [],
-        )?;
         let console = self.console();
         for game in self.games()? {
             if game.place == Place::Console
@@ -1124,8 +1124,7 @@ fn files_of_row(row: &Row<'_>, dir: &Path) -> rusqlite::Result<GameFiles> {
     })
 }
 
-/// Where the game of a row of [`GAME_COLUMNS`] is. The console's own copy counts when a
-/// drive has one too.
+/// Where the game of a row of [`GAME_COLUMNS`] is.
 fn place_of_row(row: &Row<'_>) -> rusqlite::Result<Option<Place>> {
     if row.get("installed")? {
         return Ok(Some(Place::Console));

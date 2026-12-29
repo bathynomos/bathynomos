@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use bathynomos_games::Position;
 use bathynomos_recipe::{
     ArchiveFormat, Build, Content, EngineRecipe, Kind, Layer, LayerPath, Marks, Offered, Place,
-    Recipe, RecipeError, SettingValues, is_of_an_engine, read_toml,
+    Recipe, RecipeError, SettingValues, is_of_an_engine,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -202,31 +202,13 @@ fn an_app_reads_the_drives_and_follows_the_buttons() -> TestResult {
 }
 
 #[test]
-fn tables_too_deep_for_the_stack_are_refused() {
-    let key = ["a"; 79].join(".");
-    let nested = |depth: usize| {
-        let open = format!("{{ {key} = ").repeat(depth);
-        let (arrays, end) = ("[".repeat(78 - depth), "]".repeat(78 - depth));
-        let close = "}".repeat(depth);
-        format!("format = 1\n[{key}]\n{key} = {open}{arrays}1{end}{close}")
-    };
-    for (depth, is_read) in [(0, true), (2, true), (3, false), (78, false)] {
-        assert_eq!(read_toml(&nested(depth)).is_ok(), is_read, "{depth}");
-    }
-    // The parser goes on after a bracket that closes nothing, with the tables still open.
-    for open in [format!("{{ {key} = [ }}, "), format!("{{ [ }} ] {key} = ")] {
-        assert!(read_toml(&format!("a = {}", open.repeat(39))).is_err());
-    }
-}
-
-#[test]
 fn a_newer_format_is_told_from_a_wrong_one() {
     let format = |format: &str| Recipe::parse(&changed(GAME, "format = 1", format));
-    assert_eq!(format("format = 3"), Err(RecipeError::NewerFormat(3)));
+    assert_eq!(format("format = 2"), Err(RecipeError::NewerFormat(2)));
     // Whatever else it holds, which this version cannot know.
     assert_eq!(
-        Recipe::parse("format = 3\nnew = true"),
-        Err(RecipeError::NewerFormat(3))
+        Recipe::parse("format = 2\nnew = true"),
+        Err(RecipeError::NewerFormat(2))
     );
     for wrong in ["format = 0", "format = \"1\"", ""] {
         assert!(
@@ -237,15 +219,12 @@ fn a_newer_format_is_told_from_a_wrong_one() {
 }
 
 #[test]
-fn an_app_is_used_by_touch_from_the_second_format_on() -> TestResult {
-    let touch = |recipe: &str, format: u8| {
-        let head = format!("format = {format}\ntouch = true");
-        Recipe::parse(&changed(recipe, "format = 1", &head))
-    };
-    assert!(touch(APP, 2)?.touch);
-    let refused = |message: &str| Err(RecipeError::Invalid(message.to_owned()));
-    assert_eq!(touch(APP, 1), refused("touch needs format 2"));
-    assert_eq!(touch(GAME, 2), refused("touch is for apps"));
+fn only_an_app_is_used_by_touch() -> TestResult {
+    let touch =
+        |recipe: &str| Recipe::parse(&changed(recipe, "format = 1", "format = 1\ntouch = true"));
+    assert!(touch(APP)?.touch);
+    let refused = Err(RecipeError::Invalid("touch is for apps".to_owned()));
+    assert_eq!(touch(GAME), refused);
     Ok(())
 }
 

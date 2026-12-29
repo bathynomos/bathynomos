@@ -45,14 +45,14 @@ HOME = {"clear", "launch", "none"}
 MENU = {"open", "close", "close-all", "replace", "none"}
 MENU_ELSE = {"open"}
 BUTTONS = {"A", "Y", "option", "L1", "R1", "L2", "R2", "left-right", "up-down"}
-ON_KINDS = {"game", "tile", "slot", "button", "entry", "row", "key"}
-NAMELESS = {"game", "slot"}
+ON_KINDS = {"game", "offer", "tile", "slot", "button", "entry", "row", "key"}
+NAMELESS = {"game", "offer", "slot"}
 ROW_ROLES = {"value", "toggle", "field", "choice"}
 ROW_FAMILIES = {"controller", "controller-button", "disk", "drive", "game", "game-button", "games-drive", "save",
                 "language", "layout", "region", "city", "component", "size", "output", "network", "device-with-display",
                 "keyboard", "gamepad", "audio-device", "transfer", "download", "recipe", "file", "supply",
                 "catalogue", "program", "source", "folder", "engine", "engine-file", "home-device",
-                "friend-console", "found-device", "unknown-player"}
+                "friend-console", "found-device", "unknown-player", "version"}
 LABEL = re.compile(r"^[A-Z]")
 TARGET_KEYWORDS = {"pop", "flow-opener", "pop-layers"}
 FIRST_INCOMPLETE = "first-incomplete-step:"
@@ -95,7 +95,8 @@ STATE_HINTS = {"game": ("game-suspended", {"Play": "Resume"}, True),
                "row:toggle": ("toggled-on", TOGGLE_VERBS, True),
                "row:Developer mode": ("toggled-on", TOGGLE_VERBS, True),
                "row:controller": ("focused-row-confirmed", {"Check": "Next"}, False)}
-ROLE_HINTS = {"tile": {"Open"}, "entry": {"Choose"}, "entry:Move": {"Move to <place>"}, "row": {"Choose"}, "row:field": {"Edit"},
+ROLE_HINTS = {"tile": {"Open"}, "offer": {"Download", "Choose a version", "Show", "Details"},
+              "entry": {"Choose"}, "entry:Move": {"Move to <place>"}, "row": {"Choose"}, "row:field": {"Edit"},
               "row:download": {"Free up space", "Resume", "Continue", "Try again", "Pause", "Do this one first",
                                "Answer", "Open", "Options"}}
 EDITING_HINTS = {"A": "Keep", "up-down": "Adjust"}

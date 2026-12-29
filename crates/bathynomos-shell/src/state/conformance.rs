@@ -3195,6 +3195,8 @@ const LAUNCHING: &str = "Launching";
 const LAUNCHING_SPINNER: &str = "Launching (spinner)";
 const CONFIRM_SWITCH: &str = "Confirm (switch)";
 const CHOOSE_SAVE: &str = "Choose a save";
+const SEND_GAME: &str = "Send a game";
+const TAKE_GAME: &str = "Take a game";
 const WENT_FURTHER: &str = "Went further";
 const CONFIRM_CLOSE: &str = "Confirm (close)";
 const CHANGE_DISC: &str = "Change disc";
@@ -3895,6 +3897,8 @@ fn view(shell: &Shell) -> View {
             Confirm::Switch { .. } => (CONFIRM_SWITCH, "Close and play"),
             Confirm::ChooseSave { .. } => (CHOOSE_SAVE, ""),
             Confirm::WentFurther { .. } => (WENT_FURTHER, ""),
+            Confirm::SendGame { .. } => (SEND_GAME, ""),
+            Confirm::TakeGame { .. } => (TAKE_GAME, "Accept"),
             Confirm::Close => (CONFIRM_CLOSE, "Close game"),
             Confirm::RemoveGame { .. } => (REMOVE_GAME, "Remove"),
             Confirm::DeleteSave { .. } => (DELETE_SAVE, "Delete"),
@@ -3934,9 +3938,18 @@ fn view(shell: &Shell) -> View {
             let name = match button {
                 DialogButton::Confirm => confirm,
                 DialogButton::Everywhere => "Delete everywhere",
-                DialogButton::Save(place) => return Element::listed("save", place, false),
+                DialogButton::Row(place) => {
+                    let of = match dialog.confirm {
+                        Confirm::SendGame { .. } => "home-device",
+                        _ => "save",
+                    };
+                    return Element::listed(of, place, false);
+                }
                 DialogButton::GoOnHere => "Continue here",
                 DialogButton::Cancel if dialog.confirm == Confirm::JoinFailed => "Cancel",
+                DialogButton::Cancel if matches!(dialog.confirm, Confirm::TakeGame { .. }) => {
+                    "Decline"
+                }
                 DialogButton::Cancel => "Cancel",
             };
             Element::named("button", name)
@@ -4227,6 +4240,7 @@ fn options_view(shell: &Shell, options: &Options) -> View {
             GameOption::Buttons => "Buttons",
             GameOption::EarlierSaves => "Earlier saves",
             GameOption::Additions => "Updates",
+            GameOption::Send => "Send",
             GameOption::Move(_) => "Move",
             GameOption::Close => "Close game",
             GameOption::Remove => "Remove game",
@@ -4251,6 +4265,10 @@ fn sorting_element(shell: &Shell, row: SortingRow) -> Element {
             ..Element::named("row", "Never played")
         },
         SortingRow::Reset => Element::named("row", "Reset"),
+        // Those of "All my games", which no walk opens.
+        SortingRow::Search | SortingRow::SortElsewhere(_) | SortingRow::Device(_) => {
+            Element::named("row", "Search")
+        }
     }
 }
 
@@ -4798,7 +4816,11 @@ fn asked_storage(entry: &TransferEntry, action: Option<TransferAction>) -> Optio
 
 /// The options of a transfer, while they are open.
 fn transfer_options_view(shell: &Shell) -> Option<View> {
-    let (entry, focus) = shell.transfer_options()?;
+    // No game comes from another device in the walks.
+    let (Listed::Transfer(id), focus) = shell.transfer_options()? else {
+        return None;
+    };
+    let entry = shell.transfers().get(id)?;
     let option = |action| Element {
         asks_for: asked_storage(entry, Some(action)),
         ..Element::named(
@@ -4834,10 +4856,10 @@ fn add_view(shell: &Shell) -> View {
     }
     if shell.transfers_open() {
         let entry = |listed| match listed {
-            Listed::Import => Element::listed("transfer", 0, false),
+            Listed::Import | Listed::FromHome(_) => Element::listed("transfer", 0, false),
             Listed::Transfer(id) => Element {
                 asks_for: (shell.transfers().get(id))
-                    .and_then(|entry| asked_storage(entry, shell.main_action(id))),
+                    .and_then(|entry| asked_storage(entry, shell.main_action(listed))),
                 ..Element::listed("download", id, false)
             },
             Listed::Finished(id) => {
@@ -4882,6 +4904,7 @@ fn add_view(shell: &Shell) -> View {
             ..Element::named("row", "Downloads")
         },
         AddRow::BathynomosApps => Element::named("row", "BathynomOS apps"),
+        AddRow::AllMyGames => Element::named("row", "All my games"),
         AddRow::Catalogues => Element::named("row", "Catalogues"),
         AddRow::UsbDrive => Element {
             starts: !on_downloads,
@@ -5489,9 +5512,14 @@ impl Expect<'_> {
             "home-devices"
             | "home-devices-listed"
             | "text-for-device-address"
+            | "text-for-search"
             | "went-further"
             | "save-on-its-way"
-            | "earlier-saves" => false,
+            | "games-elsewhere"
+            | "earlier-saves"
+            | "game-can-leave"
+            | "receiver-on"
+            | "several-receivers" => false,
             "first-boot" => self.phase() == FIRST_BOOT_PHASE,
             "installer" => self.phase() == INSTALLER_PHASE,
             "no-internal-drive" => self.disks == 0,
@@ -6174,7 +6202,7 @@ fn check_fresh(rule: &str, view: &View, asked: Option<&str>) -> Result<(), Strin
             }) => Ok(()),
             Some(Element {
                 kind: "button",
-                name: Some("Cancel" | "Keep playing" | "OK"),
+                name: Some("Cancel" | "Decline" | "Keep playing" | "OK"),
                 ..
             }) if !offers_sleep => Ok(()),
             _ => Err(format!("focus on {focus:?}, not on the safe choice")),
@@ -7107,6 +7135,9 @@ impl State {
             // Those of the open dialog: no walk awaits the save of another device.
             home_saves: _,
             earlier_saves: _,
+            sending: _,
+            // Nothing keeps the devices of a home in the walks.
+            elsewhere: _,
             // The same once read.
             components: _,
             text_ends,
@@ -7361,7 +7392,7 @@ impl State {
             ) if self.shell.settings_open() => Some(game),
             _ if self.shell.downloads_shown() => match self.shell.listed_focus() {
                 Some(Listed::Finished(id)) => self.shell.library.position(&id),
-                Some(Listed::Import | Listed::Transfer(_)) | None => None,
+                Some(Listed::Import | Listed::Transfer(_) | Listed::FromHome(_)) | None => None,
             },
             _ => self.shell.focused_game(),
         };
@@ -7540,7 +7571,7 @@ impl State {
 
     fn download_conditions(&self) -> DownloadConditions {
         let entry = self.shell.listed_focus().and_then(|focus| match focus {
-            Listed::Import | Listed::Finished(_) => None,
+            Listed::Import | Listed::FromHome(_) | Listed::Finished(_) => None,
             Listed::Transfer(id) => self.shell.transfers().get(id),
         });
         let transfers = self.shell.transfers();
@@ -10272,6 +10303,8 @@ fn asks_about_drives(shell: &Shell) -> bool {
                 | Confirm::Switch { .. }
                 | Confirm::ChooseSave { .. }
                 | Confirm::WentFurther { .. }
+                | Confirm::SendGame { .. }
+                | Confirm::TakeGame { .. }
                 | Confirm::ForgetDrive { .. }
                 | Confirm::PrepareDrive
         )
@@ -10442,9 +10475,9 @@ fn step(
     // So do the options of one that has none left.
     let options = state.shell.transfer_options();
     if !symbol.is_button()
-        && let Some((entry, _)) = options
-        && let Some(entry) = next.shell.transfers().get(entry.transfer.id)
-        && next.shell.transfer_actions(entry).is_empty()
+        && let Some((listed, _)) = options
+        && !ended(listed)
+        && next.shell.listed_actions(listed).is_empty()
     {
         later.push(Happening::OpenersGone(&[TRANSFER_OPTIONS]));
     }

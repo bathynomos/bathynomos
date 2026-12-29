@@ -28,6 +28,7 @@ mod players;
 mod received;
 mod saves;
 mod sent;
+mod sent_games;
 mod sets;
 mod store;
 
@@ -43,11 +44,12 @@ use tracing::error;
 pub use carried::{MAX_CARRIED, MAX_CARRIED_SAVE};
 pub use choices::{EarlierSave, SaveVersion, Session, WaitingSaves};
 pub use device::{FriendConsole, HomeDevice, RemovedDevice};
-pub use games::{CanRun, ElsewhereGame, ElsewhereVersion};
+pub use games::{CanRun, ElsewhereGame, ElsewherePlay, ElsewhereVersion};
 pub(crate) use incoming::GAMES_DIR;
 pub(crate) use marks::sum;
 pub(crate) use players::forget_profile;
 pub use players::{HomePlayer, PlayerAnswer, PlayerQuestion, ProfileAnswer};
+pub use sent_games::shown_game;
 pub use store::HomeStore;
 
 use crate::library::{Library, Result, lock, remove_tree};
@@ -134,6 +136,8 @@ impl Library {
                 "home_plays",
                 "home_games",
                 "wanted_games",
+                "sent_games",
+                "given_games",
             ] {
                 transaction.execute(&format!("DELETE FROM {table}"), [])?;
             }

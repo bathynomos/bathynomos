@@ -6,15 +6,14 @@ use std::mem;
 
 use bathynomos_games::{GameId, ProfileId};
 
-use super::{Confirm, Dialog, Effect, MenuOver, NoticeKind, Screen, Shell, Sleep, Subject};
+use super::{
+    Confirm, Dialog, Effect, MAX_ROWS, MenuOver, NoticeKind, Screen, Shell, Sleep, Subject,
+};
 use crate::home_devices::{Command, HomeSave, SaveState};
 
 /// How long a start waits to hear of the saves of the other devices. The game then starts with
 /// the one that is here.
 pub const SAVE_ANSWER_WAIT_MS: u64 = 3000;
-
-/// The most saves that a dialog lists; as many can wait for a choice.
-pub const MAX_SAVES: u8 = 64;
 
 /// What the starts and the resumes of games know of saves.
 #[derive(Debug, Clone, Default)]
@@ -177,7 +176,7 @@ impl Shell {
         self.leave_launch();
         let confirm = Confirm::ChooseSave {
             game,
-            count: u8::try_from(saves.len()).map_or(MAX_SAVES, |count| count.min(MAX_SAVES)),
+            count: u8::try_from(saves.len()).map_or(MAX_ROWS, |count| count.min(MAX_ROWS)),
         };
         self.home_saves.to_choose = saves;
         if let Screen::Home { dialog, .. }

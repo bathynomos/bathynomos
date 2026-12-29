@@ -32,7 +32,7 @@ fn two_consoles_pair_and_exchange_a_save_and_a_game() -> TestResult {
         .store
         .add_game(&[("disc.bin", &content), ("disc.cue", b"a sheet")])?;
     one.client()?.changed();
-    other.client()?.fetch(game.clone());
+    other.client()?.fetch(game.clone(), None);
     let end = other.wait_for("the game", |notice| match notice {
         Notice::Event(Event::Transfer { game: of, state }) if *of == game => match state {
             TransferState::Done | TransferState::Failed(_) => Some(state.clone()),

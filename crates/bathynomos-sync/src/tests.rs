@@ -483,9 +483,13 @@ fn commands_events_and_requests_cross_the_link() -> TestResult {
         game: memory::game()?,
         version: Digest::of(b"version"),
     };
-    shell.client.fetch(game.clone());
+    shell.client.fetch(game.clone(), None);
     shell.client.hold_games(true);
-    for command in [Command::Fetch(game.clone()), Command::HoldGames(true)] {
+    let fetch = Command::Fetch {
+        game: game.clone(),
+        sender: None,
+    };
+    for command in [fetch, Command::HoldGames(true)] {
         let frame = Frame::read(&link, End::Program)?;
         assert_eq!(frame.kind, Kind::Command);
         assert_eq!(frame.said::<Command>()?, command);

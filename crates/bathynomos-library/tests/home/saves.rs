@@ -650,7 +650,8 @@ fn hostile_offers_are_refused() -> TestResult {
     };
     // A path that leads out is no save at all.
     for path in ["../out", "/etc/passwd", "a//b", "in/a/file"] {
-        let entry = json!({"file": {"digest": Digest::of(b"x"), "size": 1}});
+        let entry =
+            json!({"file": {"digest": Digest::of(b"x"), "size": 1, "is_executable": false}});
         assert!(changed(&good, |offer| offer["contents"][path] = entry).is_err());
     }
     let file = |bytes: &[u8], size| Entry::File {
@@ -1067,7 +1068,7 @@ fn install_with_local(console: &Console, revision: u32, local: &str) -> TestResu
     let drive = console.dir.path().join("drive");
     fs::write(drive.join("quest"), b"program")?;
     let recipe = format!(
-        "format = 2\nid = \"example-quest\"\nrevision = {revision}\ntitle = \"Example Quest\"\n\
+        "format = 1\nid = \"example-quest\"\nrevision = {revision}\ntitle = \"Example Quest\"\n\
          version = \"1.0\"\nlicence = \"MIT\"\nsources = \"https://example.org/quest\"\n\
          build = \"official\"\nexec = [\"{{program}}/quest\"]\ntype = \"game\"\n\
          saves = {{ local = [{local}] }}\n\
