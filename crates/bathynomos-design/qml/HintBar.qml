@@ -27,6 +27,7 @@ Row {
     // on Nintendo's consoles.
     property bool confirmsRight: false
     property var hints: []
+    property color color: Tokens.textPrimary
     // Whether a finger can tap the hint of back.
     property bool takesTouch: false
 
@@ -95,7 +96,7 @@ Row {
 
                     name: modelData
                     size: root.metrics.glyphSize
-                    color: Tokens.textPrimary
+                    color: root.color
                 }
             }
 
@@ -104,6 +105,7 @@ Row {
                 metrics: root.metrics
                 textStyle: UiText.Label
                 width: Math.min(implicitWidth, root.metrics.hintLabelWidth)
+                color: root.color
                 elide: Text.ElideRight
                 text: hint.modelData.label
             }

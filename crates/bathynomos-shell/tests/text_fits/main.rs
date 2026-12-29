@@ -20,6 +20,7 @@ use std::time::{Duration, SystemTime};
 use bathynomos_components::Component;
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{self, Charset, Kind, Limit, Phase, Request};
+use bathynomos_design::themes::THEMES;
 use bathynomos_games::{Exit, GameId, Position, SaveError, Termination};
 use bathynomos_library::{
     Addition, Additions, Answer, Carrier, Catalogue, CatalogueAddress, DISC_READER, DriveContents,
@@ -409,7 +410,7 @@ fn settings(check: &mut Check, scale: UiScale) -> Result<()> {
         percent: Some(80),
     })));
     let sections = [
-        ("Display", 9),
+        ("Display", 10),
         ("Sound", 2),
         ("Controllers", 6),
         ("Storage", 1),
@@ -450,6 +451,7 @@ fn settings(check: &mut Check, scale: UiScale) -> Result<()> {
     console.presses(&[Action::Down, Action::Accept]);
     check.home(&mut console, "TextPage", "About, text of a licence");
     console.presses(&[Action::Back; 2]);
+    themes(check, scale)?;
     region(check, scale)?;
     storage(check, scale)?;
     games_drives(check, scale)
@@ -1241,6 +1243,19 @@ fn cable() -> Input {
             link: network::WiredLink::Connected,
         }),
     })))
+}
+
+/// The page of the themes, on the first and on the last.
+fn themes(check: &mut Check, scale: UiScale) -> Result<()> {
+    let mut console = Console::new(1, scale)?;
+    console.open_section(0);
+    console.press(Action::Accept);
+    check.home(&mut console, "ChoicePage", "settings, the first theme");
+    console.presses(&[Action::Down; THEMES.len() - 1]);
+    check.home(&mut console, "ChoicePage", "settings, the last theme");
+    console.presses(&[Action::Accept, Action::Back, Action::Up]);
+    check.home(&mut console, "RecentView", "home over a picture");
+    Ok(())
 }
 
 /// The pages of Settings > Language and region.

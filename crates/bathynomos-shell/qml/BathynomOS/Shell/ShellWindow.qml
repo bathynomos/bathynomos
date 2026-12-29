@@ -52,6 +52,12 @@ Rectangle {
         value: root.shell.reducedMotion
     }
 
+    Binding {
+        target: Tokens
+        property: "light"
+        value: root.shell.themeIsLight(root.shell.themeIndex)
+    }
+
     Component {
         id: homeScreen
 

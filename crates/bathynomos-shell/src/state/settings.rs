@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use bathynomos_design::themes::THEMES;
 use bathynomos_games::{ButtonLayout, Picture, Surround};
 use bathynomos_library::GamesDriveId;
 
@@ -174,6 +175,8 @@ impl Section {
 /// A row, in the order of its section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SettingsRow {
+    /// The colours of the interface and what is behind Home, for the current profile.
+    Theme,
     InterfaceSize,
     ReducedMotion,
     ScreenOff,
@@ -299,6 +302,8 @@ pub enum RowKind {
 /// A page opened from a row, in place of the rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Page {
+    /// The themes, one of which is chosen.
+    Theme,
     /// The languages, one of which is chosen.
     Language,
     /// The layouts of a physical keyboard, one of which is chosen.
@@ -313,7 +318,8 @@ pub enum Page {
 impl SettingsRow {
     /// But for the networks, the controllers, the devices, the headphones, the drives and the
     /// disks.
-    const ALL: [Self; 44] = [
+    const ALL: [Self; 45] = [
+        Self::Theme,
         Self::InterfaceSize,
         Self::ReducedMotion,
         Self::ScreenOff,
@@ -362,7 +368,8 @@ impl SettingsRow {
 
     fn section(self) -> Section {
         match self {
-            Self::InterfaceSize
+            Self::Theme
+            | Self::InterfaceSize
             | Self::ReducedMotion
             | Self::ScreenOff
             | Self::SleepAfter
@@ -455,6 +462,7 @@ impl SettingsRow {
             Self::Saves | Self::CarriedSaves | Self::SystemData | Self::FreeSpace => {
                 RowKind::ReadOnly
             }
+            Self::Theme => RowKind::Page(Page::Theme),
             Self::Language => RowKind::Page(Page::Language),
             Self::PhysicalKeyboard => RowKind::Page(Page::PhysicalKeyboard),
             Self::TimeZone => RowKind::TimeZones,
@@ -509,7 +517,8 @@ impl Preferences {
             }
             SettingsRow::ReducedMotion => self.reduced_motion = !self.reduced_motion,
             SettingsRow::LookForUpdates => self.look_for_updates = !self.look_for_updates,
-            SettingsRow::Screen
+            SettingsRow::Theme
+            | SettingsRow::Screen
             | SettingsRow::Volume
             | SettingsRow::PairHeadphones
             | SettingsRow::Headphones(_)
@@ -607,6 +616,8 @@ pub enum Place {
     /// On the page that imports the files of an engine, on one of its rows:
     /// [`super::Shell::file_browser`] tells what they are.
     EngineFiles(usize),
+    /// On the page of the themes, on one of them by its place in [`THEMES`].
+    Theme(usize),
     /// On the page of the languages, on one of them.
     Language(Language),
     /// On the list of the layouts of a physical keyboard.
@@ -742,10 +753,12 @@ impl SettingsScreen {
     pub(super) fn open(
         &mut self,
         page: Page,
+        theme: usize,
         language: Language,
         keyboard: Option<PhysicalLayout>,
     ) {
         self.place = match page {
+            Page::Theme => Place::Theme(theme),
             Page::Language => Place::Language(language),
             Page::PhysicalKeyboard => Place::PhysicalKeyboard(keyboard),
             Page::DateAndTime => Place::DateAndTime(CLOCK_ROWS[0]),
@@ -760,6 +773,10 @@ impl SettingsScreen {
             return false;
         }
         let moved = match self.place {
+            Place::Theme(theme) => {
+                let themes: Vec<_> = (0..THEMES.len()).collect();
+                step_in(&themes, Some(theme), direction).map(Place::Theme)
+            }
             Place::Language(language) => {
                 let languages: Vec<_> = Language::all().collect();
                 step_in(&languages, Some(language), direction).map(Place::Language)
@@ -1011,13 +1028,13 @@ mod tests {
     #[test]
     fn each_section_keeps_its_row() {
         let mut screen = SettingsScreen::default();
-        assert_eq!(screen.row(FEW), Some(SettingsRow::InterfaceSize));
+        assert_eq!(screen.row(FEW), Some(SettingsRow::Theme));
         assert!(!screen.move_row(Direction::Up, FEW));
         assert!(screen.move_row(Direction::Down, FEW));
         assert!(screen.move_section(Direction::Down, FEW));
         assert_eq!(screen.row(FEW), Some(SettingsRow::InterfaceSounds));
         assert!(screen.move_section(Direction::Up, FEW));
-        assert_eq!(screen.row(FEW), Some(SettingsRow::ReducedMotion));
+        assert_eq!(screen.row(FEW), Some(SettingsRow::InterfaceSize));
         assert!(!screen.move_section(Direction::Up, FEW));
     }
 
