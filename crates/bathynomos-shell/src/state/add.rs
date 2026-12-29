@@ -928,6 +928,7 @@ impl Shell {
             self.app_updates.changed();
             effects.push(Effect::ReadFreeSpace);
             effects.extend(self.measure_shown_engine());
+            effects.extend(self.measure_storage());
         }
         effects
     }

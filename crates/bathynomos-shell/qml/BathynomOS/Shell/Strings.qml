@@ -276,6 +276,9 @@ QtObject {
         case Shell.TransferDoesNotGoWith:
             //: The state of an update or an add-on.
             return qsTr("Doesn't go with its game");
+        case Shell.TransferSameGames:
+            //: The state of an engine being added: another one takes the same games.
+            return qsTr("Same games as another engine");
         case Shell.TransferFinished:
             return WallClock.day(new Date(transfer.added), WallClock.today);
         default:
@@ -310,6 +313,9 @@ QtObject {
         case Shell.TransferDoesNotGoWith:
             //: Of an update or an add-on.
             return qsTr("It is for another game, or another version of it.");
+        case Shell.TransferSameGames:
+            //: “Settings” is the page. About an engine being added.
+            return qsTr("Remove the other engine in Settings, then try again.");
         case Shell.TransferOpen:
             //: Of the questions that a game asks before it installs.
             return qsTr("It waits where you left it.");

@@ -412,17 +412,12 @@ impl Shell {
             (Place::AddEngine(row), Act::Move(direction)) => {
                 let rows: Vec<_> = (0..self.engines_offered().count()).collect();
                 match step_in(&rows, Some(row), direction) {
-                    Some(row) => {
-                        self.settings_screen.place = Place::AddEngine(row);
-                        // The player went on to something else.
-                        self.engine_work.opening = None;
-                    }
+                    Some(row) => self.settings_screen.place = Place::AddEngine(row),
                     None => return self.boundary(Some(direction), repeat),
                 }
             }
             (_, Act::Move(direction)) => return self.boundary(Some(direction), repeat),
             (_, Act::Back) => {
-                self.engine_work.opening = None;
                 self.settings_screen.place = match place {
                     Place::AddEngine(_) => Place::Engines(0),
                     Place::Engine(engine, _) => Place::Engines(engine + 1),
@@ -551,6 +546,15 @@ impl Shell {
             listed,
             scan,
         })]
+    }
+
+    /// The recipe on its way is of no use once the player left the row of its engine.
+    pub(super) fn follow_opening_engine(&mut self) {
+        let focused = matches!(self.screen, Screen::Settings { .. })
+            .then(|| self.focused_engine())
+            .flatten();
+        let opening = &mut self.engine_work.opening;
+        opening.take_if(|(_, engine)| focused != Some(FocusedEngine::Listed(engine.clone())));
     }
 
     /// The recipe of the engine that the player chose came, or not. It asks nothing under what

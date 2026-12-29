@@ -909,7 +909,7 @@
     </message>
     <message>
         <source>Replace</source>
-        <extracomment>A button: replaces an engine by the one of a USB drive.</extracomment>
+        <extracomment>A button: replaces an engine by another version of it.</extracomment>
         <translation>Замінити</translation>
     </message>
     <message>
@@ -5039,6 +5039,16 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>The USB drive lacks the file %1</source>
         <extracomment>%1 is the name of a file that must be on the USB drive.</extracomment>
         <translation>На USB-диску бракує файлу %1</translation>
+    </message>
+    <message>
+        <source>Same games as another engine</source>
+        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
+        <translation>Ті самі ігри, що в іншого рушія</translation>
+    </message>
+    <message>
+        <source>Remove the other engine in Settings, then try again.</source>
+        <extracomment>“Settings” is the page. About an engine being added.</extracomment>
+        <translation>Видаліть інший рушій у Налаштуваннях і спробуйте ще раз.</translation>
     </message>
     <message>
         <source>From %1. Not checked by BathynomOS.</source>

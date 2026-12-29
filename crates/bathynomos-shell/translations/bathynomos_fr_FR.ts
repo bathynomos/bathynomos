@@ -907,7 +907,7 @@
     </message>
     <message>
         <source>Replace</source>
-        <extracomment>A button: replaces an engine by the one of a USB drive.</extracomment>
+        <extracomment>A button: replaces an engine by another version of it.</extracomment>
         <translation>Remplacer</translation>
     </message>
     <message>
@@ -4060,6 +4060,16 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Update</source>
         <extracomment>In the list of what was added to a game.</extracomment>
         <translation>Mise à jour</translation>
+    </message>
+    <message>
+        <source>Same games as another engine</source>
+        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
+        <translation>Mêmes jeux qu’un autre moteur</translation>
+    </message>
+    <message>
+        <source>Remove the other engine in Settings, then try again.</source>
+        <extracomment>“Settings” is the page. About an engine being added.</extracomment>
+        <translation>Supprimez l’autre moteur dans les Paramètres, puis réessayez.</translation>
     </message>
     <message>
         <source>Add-on</source>

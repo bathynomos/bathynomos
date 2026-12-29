@@ -739,6 +739,26 @@ fn an_engine_is_downloaded_from_where_it_stopped_with_the_recipe_that_was_asked(
 }
 
 #[test]
+fn an_engine_that_takes_the_games_of_one_that_came_meanwhile_is_not_installed() -> TestResult {
+    let archive = runner(0o700)?;
+    let place = Place::new()?.with_server(Server(archive.clone()));
+    place.write_recipe(&archive, KEYS, &[ENGINE_TOML])?;
+    let transfer = place.ask_to_download(&[])?;
+    let other = place.path("engines/other-runner");
+    fs::create_dir_all(&other)?;
+    let manifest = MANIFEST
+        .replace("example-runner", "other-runner")
+        .replace("Example Runner", "Other Runner");
+    fs::write(other.join("engine.toml"), manifest)?;
+    // The server cuts the first download.
+    place.run(&transfer)?.0.err().ok_or("it was not cut")?;
+    let (installed, _) = place.run(&transfer)?;
+    assert!(matches!(installed, Err(NotInstalled::TakesGamesOf(name)) if name == "Other Runner"));
+    assert_eq!(place.loaded()?, ["other-runner"]);
+    Ok(())
+}
+
+#[test]
 fn a_recipe_of_an_engine_that_breaks_the_format_is_refused_among_the_engines() -> TestResult {
     let place = Place::new()?;
     let replaced = |from, to| MANIFEST.replace(from, to);

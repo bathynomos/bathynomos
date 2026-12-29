@@ -3282,6 +3282,7 @@ impl Shell {
         effects.extend(self.follow_network());
         effects.extend(self.follow_catalogues());
         effects.extend(self.follow_engines());
+        self.follow_opening_engine();
         self.settle_critical_dialog();
         if let Some(rows) = power_rows {
             self.settle_power_menu(&rows);

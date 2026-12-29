@@ -458,10 +458,7 @@ impl<R: Fn(Input)> Recipes<R> {
         }
         let drive_went = scan.is_some_and(|scan| !self.finds.has(scan));
         match end {
-            NotInstalled::NotDownloaded(FetchFailed::Unreachable) => TransferStopped::OriginGone,
-            NotInstalled::NotDownloaded(_) => {
-                TransferStopped::Failed(TransferFailure::NotDownloaded)
-            }
+            NotInstalled::NotDownloaded(failed) => not_downloaded(failed),
             NotInstalled::Outdated => TransferStopped::Failed(TransferFailure::Outdated),
             NotInstalled::Withdrawn => TransferStopped::Failed(TransferFailure::Withdrawn),
             NotInstalled::LacksDownload(_)
@@ -478,9 +475,10 @@ impl<R: Fn(Input)> Recipes<R> {
                 TransferStopped::Needs(Need::Drive)
             }
             NotInstalled::Failed(reason) => TransferStopped::Failed(failure_of(reason)),
-            NotInstalled::Interrupted(_) | NotInstalled::Closed | NotInstalled::Library(_) => {
-                TransferStopped::Failed(TransferFailure::CannotPrepare)
-            }
+            NotInstalled::Interrupted(_)
+            | NotInstalled::Closed
+            | NotInstalled::TakesGamesOf(_)
+            | NotInstalled::Library(_) => TransferStopped::Failed(TransferFailure::CannotPrepare),
         }
     }
 }
@@ -509,6 +507,14 @@ impl<R: Fn(Input) + Send + Sync + 'static> Origin for Recipes<R> {
         };
         let brought = brought.inspect(|game| info!(game = %game.id, "a program is installed"));
         brought.map(Some)
+    }
+}
+
+/// How a transfer whose download `failed` stops.
+pub(crate) fn not_downloaded(failed: FetchFailed) -> TransferStopped {
+    match failed {
+        FetchFailed::Unreachable => TransferStopped::OriginGone,
+        _ => TransferStopped::Failed(TransferFailure::NotDownloaded),
     }
 }
 

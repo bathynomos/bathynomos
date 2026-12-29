@@ -905,7 +905,7 @@
     </message>
     <message>
         <source>Replace</source>
-        <extracomment>A button: replaces an engine by the one of a USB drive.</extracomment>
+        <extracomment>A button: replaces an engine by another version of it.</extracomment>
         <translation>替换</translation>
     </message>
     <message>
@@ -4973,6 +4973,16 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>The USB drive lacks the file %1</source>
         <extracomment>%1 is the name of a file that must be on the USB drive.</extracomment>
         <translation>U盘缺少文件%1</translation>
+    </message>
+    <message>
+        <source>Same games as another engine</source>
+        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
+        <translation>与其他引擎的游戏相同</translation>
+    </message>
+    <message>
+        <source>Remove the other engine in Settings, then try again.</source>
+        <extracomment>“Settings” is the page. About an engine being added.</extracomment>
+        <translation>请在设置中移除另一个引擎，然后重试。</translation>
     </message>
     <message>
         <source>From %1. Not checked by BathynomOS.</source>

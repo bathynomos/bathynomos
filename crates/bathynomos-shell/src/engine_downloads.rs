@@ -4,16 +4,17 @@
 
 use std::sync::Arc;
 
+use bathynomos_games::{Engine, Engines};
 use bathynomos_library::{
-    Carrier, CatalogueAddress, Error, FetchFailed, FoundEngine, Game, Interrupt, Library,
-    NotInstalled, Place, Reason, RecipeOrigin, Transfer, TransferFailure, TransferRequest,
+    Carrier, CatalogueAddress, Error, FoundEngine, Game, Interrupt, Library, NotInstalled, Place,
+    Reason, RecipeOrigin, Transfer, TransferFailure, TransferRequest,
 };
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
 use crate::engines::InUse;
 use crate::player_engines::Failure;
-use crate::recipes::{failure_of, received};
+use crate::recipes::{failure_of, not_downloaded, received};
 use crate::state::{Input, TransferStep, TransferStopped};
 use crate::transfers::Origin;
 
@@ -35,13 +36,18 @@ impl Subject {
 }
 
 /// Asks for the transfer that downloads `found`, an engine of the catalogue at `address`,
-/// whose name is `catalogue`.
+/// whose name is `catalogue`, beside `engines`, those of the image.
 pub fn ask(
     library: &Library,
+    engines: &Engines,
     found: &FoundEngine,
     address: CatalogueAddress,
     catalogue: String,
 ) -> Result<Transfer, Failure> {
+    let id = found.engine.as_ref().map(Engine::id);
+    if id.is_ok_and(|id| engines.has_engine(id)) {
+        return Err(Failure::Refused(Reason::NotRecognised));
+    }
     match request(library, found, address, catalogue) {
         Ok(Some(transfer)) => Ok(transfer),
         Ok(None) => Err(Failure::Refused(Reason::NotEnoughSpace)),
@@ -150,11 +156,9 @@ where
         brought.map(|()| None).map_err(|end| {
             warn!(id = %transfer.id.number(), ?end, "an engine is not installed");
             match end {
-                NotInstalled::NotDownloaded(FetchFailed::Unreachable) => {
-                    TransferStopped::OriginGone
-                }
-                NotInstalled::NotDownloaded(_) => {
-                    TransferStopped::Failed(TransferFailure::NotDownloaded)
+                NotInstalled::NotDownloaded(failed) => not_downloaded(failed),
+                NotInstalled::TakesGamesOf(_) => {
+                    TransferStopped::Failed(TransferFailure::SameGames)
                 }
                 NotInstalled::Failed(reason) => TransferStopped::Failed(failure_of(reason)),
                 _ => TransferStopped::Failed(TransferFailure::CannotPrepare),

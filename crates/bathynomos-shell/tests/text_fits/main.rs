@@ -3112,6 +3112,7 @@ fn questions(check: &mut Check, scale: UiScale) -> Result<()> {
         Hold::Needs(Need::Answer),
         Hold::Failed(TransferFailure::NotInstalled),
         Hold::Failed(TransferFailure::DoesNotGoWith),
+        Hold::Failed(TransferFailure::SameGames),
     ] {
         let mut console = open(hold)?;
         console.presses(&list);

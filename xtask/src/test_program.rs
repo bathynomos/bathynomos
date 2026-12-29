@@ -58,7 +58,8 @@ const LISTED_APP: &str = "listed-app.toml";
 const BATHYNOMOS_APP_ID: &str = "bathynomos-test-program";
 /// Where the harness publishes a release in the network of the guest.
 const RELEASE: &str = "https://github.com/bathynomos/bathynomos/releases/latest/download";
-/// The app and the engine of a catalogue, and where the harness publishes that in the network of the guest.
+/// The app and the engine of a catalogue, and where the harness publishes that in the network
+/// of the guest.
 const CATALOGUE_ID: &str = "test-app";
 const CATALOGUE_ENGINE_ID: &str = "test-engine";
 const CATALOGUE: &str = "github.com";

@@ -4035,6 +4035,7 @@ fn transfer_state(shell: &Shell, entry: &Entry) -> ffi::TransferState {
             TransferFailure::CannotPrepare => ffi::TransferState::TransferNotPrepared,
             TransferFailure::NotInstalled => ffi::TransferState::TransferNotInstalled,
             TransferFailure::DoesNotGoWith => ffi::TransferState::TransferDoesNotGoWith,
+            TransferFailure::SameGames => ffi::TransferState::TransferSameGames,
         },
         (None, Phase::Waiting) => ffi::TransferState::TransferWaiting,
         (None, Phase::WaitingForOrigin) if entry.transfer.carrier == Carrier::Drive => {
@@ -4802,6 +4803,7 @@ impl NoticeView {
             (
                 NoticeKind::EngineReady(name)
                 | NoticeKind::EngineTakesGamesOf(name)
+                | NoticeKind::EngineNotAdded(_, player_engines::Failure::TakesGamesOf(name))
                 | NoticeKind::EngineNotAdded(name, _)
                 | NoticeKind::EngineNotRemoved(name),
                 _,
@@ -5944,7 +5946,10 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::WaitForDrive => ffi::NoticeKind::WaitForDrive,
         NoticeKind::WaitForMove => ffi::NoticeKind::WaitForMove,
         NoticeKind::EngineRefused(_) => ffi::NoticeKind::EngineRefused,
-        NoticeKind::EngineTakesGamesOf(_) => ffi::NoticeKind::EngineTakesGamesOf,
+        NoticeKind::EngineTakesGamesOf(_)
+        | NoticeKind::EngineNotAdded(_, player_engines::Failure::TakesGamesOf(_)) => {
+            ffi::NoticeKind::EngineTakesGamesOf
+        }
         NoticeKind::EngineReady(_) => ffi::NoticeKind::EngineReady,
         NoticeKind::EngineNotAdded(_, player_engines::Failure::Refused(_)) => {
             ffi::NoticeKind::EngineNotAdded

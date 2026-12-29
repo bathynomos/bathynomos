@@ -91,6 +91,8 @@ pub enum Failure {
     Interrupted(Interruption),
     /// No file of the drive is this download of its recipe, by its name.
     LacksDownload(String),
+    /// The engine of this name takes the same games.
+    TakesGamesOf(String),
     Refused(Reason),
 }
 
@@ -104,6 +106,7 @@ impl Failure {
                 let name = download.map_or("", Download::file_name);
                 Self::LacksDownload(name.to_owned())
             }
+            NotInstalled::TakesGamesOf(name) => Self::TakesGamesOf(name),
             NotInstalled::Failed(reason) => Self::Refused(reason),
             failed => {
                 error!(?failed, "the console could not keep an engine");
@@ -168,7 +171,13 @@ pub async fn serve<R, T, A, H, C>(
             } => {
                 let work = work.clone();
                 blocking::unblock(move || {
-                    match engine_downloads::ask(&work.library, &found, address, catalogue) {
+                    match engine_downloads::ask(
+                        &work.library,
+                        &work.engines.get(),
+                        &found,
+                        address,
+                        catalogue,
+                    ) {
                         Ok(transfer) => (work.report)(Input::TransferAdded(transfer)),
                         Err(failure) => {
                             let recipe = found.recipe.map(|found| found.recipe.title);

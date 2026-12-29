@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 use bathynomos_games::{
     ENGINE_MANIFEST, Engine, Engines, ManifestError, PlayerEngine, PlayerEngineDirs,
-    PlayerEngineError, is_storable,
+    PlayerEngineError, PlayerEngines, is_storable,
 };
 use bathynomos_recipe::{Download, EngineRecipe};
 use rustix::fs::{AtFlags, CWD, FileType, Mode, OFlags, ResolveFlags};
@@ -415,9 +415,9 @@ impl Library {
         })
     }
 
-    /// Installs an engine found on a drive, or downloaded for a transfer, in place of an earlier one of the same id, none of
-    /// whose games runs. `progress` gets the bytes copied and their total. Waits for the import
-    /// that runs.
+    /// Installs an engine found on a drive, or downloaded for a transfer, in place of an
+    /// earlier one of the same id, none of whose games runs. `progress` gets the bytes copied
+    /// and their total. Waits for the import that runs.
     pub fn install_engine(
         &self,
         found: &FoundEngine,
@@ -433,6 +433,19 @@ impl Library {
         let _import = self
             .wait_for_import(interrupt)
             .map_err(NotInstalled::Interrupted)?;
+        // Another may have come since the player was asked.
+        let there = PlayerEngines::load(
+            &self.engine_dirs(),
+            shipped,
+            &known_extensions(),
+            HashMap::new(),
+            None,
+        );
+        let there = there?;
+        if let Some(other) = there.conflicting_with(engine) {
+            let name = other.player().map_or(other.id(), PlayerEngine::name);
+            return Err(NotInstalled::TakesGamesOf(name.to_owned()));
+        }
         let installed = match &found.recipe {
             None => self.unpack_engine(&found.path, engine, interrupt, &mut progress),
             Some(recipe) => {

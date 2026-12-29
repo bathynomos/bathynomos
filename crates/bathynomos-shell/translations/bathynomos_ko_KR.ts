@@ -905,7 +905,7 @@
     </message>
     <message>
         <source>Replace</source>
-        <extracomment>A button: replaces an engine by the one of a USB drive.</extracomment>
+        <extracomment>A button: replaces an engine by another version of it.</extracomment>
         <translation>교체</translation>
     </message>
     <message>
@@ -4973,6 +4973,16 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>The USB drive lacks the file %1</source>
         <extracomment>%1 is the name of a file that must be on the USB drive.</extracomment>
         <translation>USB 드라이브에 %1 파일이 없어요</translation>
+    </message>
+    <message>
+        <source>Same games as another engine</source>
+        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
+        <translation>다른 엔진과 같은 게임</translation>
+    </message>
+    <message>
+        <source>Remove the other engine in Settings, then try again.</source>
+        <extracomment>“Settings” is the page. About an engine being added.</extracomment>
+        <translation>설정에서 다른 엔진을 삭제한 뒤 다시 시도하세요.</translation>
     </message>
     <message>
         <source>From %1. Not checked by BathynomOS.</source>

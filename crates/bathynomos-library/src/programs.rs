@@ -233,6 +233,8 @@ pub enum NotInstalled {
     /// The installer that the player answered ended without installing: what held it back
     /// still does.
     Closed,
+    /// The engine of this name, which the console has, takes the same games.
+    TakesGamesOf(String),
     /// No drive has this download, by its place in the recipe.
     LacksDownload(usize),
     /// The player did not supply this file, which the recipe requires.

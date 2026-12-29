@@ -23042,6 +23042,14 @@ fn engine_transfer(count: usize) -> CatalogueResult<bathynomos_library::Transfer
 #[test]
 fn the_engine_of_a_catalogue_shows_only_in_developer_mode() -> ImportResult {
     let mut console = Console::new(3)?;
+    console.open_settings();
+    while console.place().0 != Section::System {
+        console.press(Action::R1);
+    }
+    let rows = console.shell.settings_rows();
+    assert!(!rows.contains(&SettingsRow::Engines));
+
+    let mut console = Console::new(3)?;
     console.open_catalogues(vec![catalogue_with_an_engine()?]);
     console.press(Action::Accept);
     let programs = console.shell.catalogue().map(offered);
@@ -23114,15 +23122,31 @@ fn the_engine_of_a_catalogue_passes_the_checks_of_one_of_a_drive() -> ImportResu
 #[test]
 fn the_recipe_of_an_engine_asks_nothing_once_the_player_went_on() -> ImportResult {
     let engine = engine_of(&*drive_with_an_engine()?)?;
-    for left in [Action::Back, Action::Guide] {
+    for back in [Action::Back, Action::Guide, Action::L1] {
         let mut console = Console::at_engines(&engine, false)?;
         console.at_listed_engine()?;
+        // One of a drive, which takes the first row of the page.
+        console.drives(&[1]);
+        console.scanned(1, Some(&drive_with_an_engine()?));
+        console.press(Action::Down);
         console.settle();
         let effects = console.press(Action::Accept);
         let [Effect::Catalogue(catalogues::Command::OpenEngine { scan, .. })] = &*effects else {
             return Err(format!("no recipe is asked for: {effects:?}").into());
         };
-        console.press(left);
+        console.press(back);
+        console.settle();
+        match back {
+            Action::Back => {
+                console.press(Action::Accept);
+            }
+            Action::Guide => {
+                // Settings has the focus of home, and opens where it was.
+                console.press(Action::Accept);
+                assert_eq!(console.place().1, Place::AddEngine(1));
+            }
+            _ => {}
+        }
         let opened = catalogues::Report::OpenedEngine(*scan, Ok(Box::new(listed_engine()?)));
         assert_eq!(console.catalogues(opened), []);
         assert_eq!(console.shell.settings_dialog(), None);
@@ -23172,7 +23196,35 @@ fn the_download_of_an_engine_goes_with_its_catalogue() -> ImportResult {
     let mut console = Console::at_engines(&engine, false)?;
     let transfer = engine_transfer(1)?;
     console.input(Input::Transfers(vec![transfer.clone()]));
-    let address = address_of("example.org")?;
-    assert_eq!(console.shell.transfers_from(&address), [transfer.id]);
+    console.open_catalogues(vec![catalogue_with_an_engine()?]);
+    console.press(Action::Accept);
+    console.settle();
+    console.press(Action::Down);
+    console.press(Action::Accept);
+    let effects = console.confirm();
+    let remove = Effect::Transfer(Order::Remove(transfer.id));
+    assert!(effects.contains(&remove), "{effects:?}");
+    Ok(())
+}
+
+#[test]
+fn the_recipe_of_an_engine_that_its_catalogue_lost_asks_nothing() -> ImportResult {
+    let engine = engine_of(&*drive_with_an_engine()?)?;
+    let mut console = Console::at_engines(&engine, false)?;
+    console.at_listed_engine()?;
+    console.drives(&[1]);
+    console.scanned(1, Some(&drive_with_an_engine()?));
+    console.press(Action::Down);
+    console.settle();
+    let effects = console.press(Action::Accept);
+    let [Effect::Catalogue(catalogues::Command::OpenEngine { scan, .. })] = &*effects else {
+        return Err(format!("no recipe is asked for: {effects:?}").into());
+    };
+    let without = catalogue("example.org", "Films", &["example-films"])?;
+    console.catalogues(catalogues::Report::All(vec![without]));
+    assert_eq!(console.place().1, Place::AddEngine(0));
+    let opened = catalogues::Report::OpenedEngine(*scan, Ok(Box::new(listed_engine()?)));
+    console.catalogues(opened);
+    assert_eq!(console.shell.settings_dialog(), None);
     Ok(())
 }

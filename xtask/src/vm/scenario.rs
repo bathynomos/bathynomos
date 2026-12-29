@@ -307,15 +307,14 @@ const NATIVE_GAME_PICTURES: [&str; 6] = [
 /// the page of one by a few words and a button only.
 const BATHYNOMOS_APP_PICTURES: [&str; 2] = ["recipe", "home-installed"];
 /// Those of the scenario that adds a catalogue. The catalogues of the drive and the page of one
-/// differ from the page of its app by a few words and a button only, and the paused downloads
-/// by too little of the screen to tell them apart.
-const CATALOGUE_PICTURES: [&str; 6] = [
+/// differ from the page of its app by a few words and a button only, the paused downloads by too
+/// little of the screen to tell them apart, and the questions about developer mode and the engine
+/// are dialogs like the one that adds the catalogue.
+const CATALOGUE_PICTURES: [&str; 4] = [
     "catalogue-address",
     "add-catalogue",
     "recipe",
     "home-installed",
-    "developer-mode",
-    "add-engine",
 ];
 
 /// Those of the app in the touch app scenario, once it has played the video of each source.

@@ -116,8 +116,8 @@ enum RawListedKind {
 
 impl Index {
     /// Reads the text of an `index.toml`, but for the recipes of a type that this BathynomOS does
-    /// not know. One with a number holds BathynomOS's own apps and nothing else, and one without bears
-    /// no name of BathynomOS's
+    /// not know. One with a number holds BathynomOS's own apps and nothing else, and one without
+    /// bears no name of BathynomOS's
     /// ([ADR 0052](../../../docs/adr/0052-bathynomos-own-apps.md)). Whether BathynomOS published it
     /// is for its signature to tell.
     pub fn parse(text: &str) -> Result<Self> {

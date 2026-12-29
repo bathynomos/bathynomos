@@ -112,6 +112,8 @@ pub enum TransferFailure {
     NotInstalled,
     /// What it installed does not go with the game that it is for, or that game is gone.
     DoesNotGoWith,
+    /// It is an engine, and another that the console has takes the same games.
+    SameGames,
 }
 
 /// What holds a transfer back until the player acts.
@@ -123,7 +125,7 @@ pub enum Hold {
 }
 
 impl Hold {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Paused,
         Self::Needs(Need::OtherFiles),
         Self::Needs(Need::Drive),
@@ -139,6 +141,7 @@ impl Hold {
         Self::Failed(TransferFailure::CannotPrepare),
         Self::Failed(TransferFailure::NotInstalled),
         Self::Failed(TransferFailure::DoesNotGoWith),
+        Self::Failed(TransferFailure::SameGames),
     ];
 
     const fn name(self) -> &'static str {
@@ -158,6 +161,7 @@ impl Hold {
             Self::Failed(TransferFailure::CannotPrepare) => "cannot-prepare",
             Self::Failed(TransferFailure::NotInstalled) => "not-installed",
             Self::Failed(TransferFailure::DoesNotGoWith) => "does-not-go-with",
+            Self::Failed(TransferFailure::SameGames) => "same-games",
         }
     }
 }
