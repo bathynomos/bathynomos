@@ -23,6 +23,9 @@ use crate::home_devices::{DeviceId, News, NotTaken, ProposedGame, Report, Versio
 /// The name of the service that takes a [`Word`].
 const SERVICE: &str = "send-game";
 
+/// A word, and the device that says it.
+pub(super) type Heard = (PublicKey, Word);
+
 /// What a console tells another of a game that is sent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -48,7 +51,7 @@ pub(super) enum Why {
 }
 
 /// Hands the words of the other consoles to the keeper.
-pub(super) struct Mailbox(pub(super) Sender<(PublicKey, Word)>);
+pub(super) struct Mailbox(pub(super) Sender<Heard>);
 
 impl Services for Mailbox {
     fn answer(&self, from: &PublicKey, service: &str, body: &str) -> Option<String> {

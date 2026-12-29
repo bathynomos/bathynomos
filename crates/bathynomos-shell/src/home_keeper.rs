@@ -46,7 +46,7 @@ use crate::state::{Input, TransferEvent};
 use crate::{importer, profiles, storage};
 
 use games::Games;
-use sent::{Mailbox, Sent, Word};
+use sent::{Heard, Mailbox, Sent, Word};
 
 mod games;
 mod sent;
@@ -205,7 +205,7 @@ struct Keeper<R> {
     games: Games,
     sent: Sent,
     /// What the other consoles say of the games that go from one to another.
-    words: (Sender<(PublicKey, Word)>, Receiver<(PublicKey, Word)>),
+    words: (Sender<Heard>, Receiver<Heard>),
 }
 
 /// When to try again to forget the home, and how long that was put off.
