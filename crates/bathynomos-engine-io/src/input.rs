@@ -7,8 +7,8 @@
 //! feedback is the one thing written to a controller, and runs on a thread of
 //! its own: see [`rumble`].
 
-mod layout;
-mod pad;
+pub mod layout;
+pub mod pad;
 mod rumble;
 mod slots;
 

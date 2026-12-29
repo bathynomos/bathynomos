@@ -15,8 +15,6 @@ use wayland_client::Proxy;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_egl::WlEglSurface;
 
-use super::hardware::functions;
-
 /// `EGL_PLATFORM_WAYLAND_KHR`, from `EGL_KHR_platform_wayland`.
 const PLATFORM_WAYLAND: egl::Enum = 0x31D8;
 
@@ -155,6 +153,20 @@ impl Drop for Gpu {
         // Errors are irrelevant here: the process is leaving the display.
         let _ = self.egl.destroy_context(self.display, self.context);
         let _ = self.egl.terminate(self.display);
+    }
+}
+
+/// The OpenGL ES functions of the current context.
+///
+/// # Safety
+/// An OpenGL ES 3 context is current, and is again whenever they are called.
+pub unsafe fn functions(egl: &Instance) -> glow::Context {
+    // SAFETY: guaranteed by the caller; the loader returns the context's functions.
+    unsafe {
+        glow::Context::from_loader_function(|name| {
+            egl.get_proc_address(name)
+                .map_or(std::ptr::null(), |f| f as *const c_void)
+        })
     }
 }
 

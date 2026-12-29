@@ -28,16 +28,6 @@ mod layout;
 )]
 mod libretro;
 mod pads;
-// The paths below are relative to this file rather than to a directory `input`.
-#[path = "."]
-mod input {
-    //! The host's controller code, without the evdev devices.
-    #![allow(dead_code, reason = "the tests have no stylus")]
-    #[path = "../../../src/input/layout.rs"]
-    pub mod layout;
-    #[path = "../../../src/input/pad.rs"]
-    pub mod pad;
-}
 #[path = "../../support/mod.rs"]
 #[allow(
     dead_code,

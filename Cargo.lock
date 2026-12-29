@@ -390,6 +390,7 @@ dependencies = [
  "bathynomos-achievements",
  "bathynomos-container",
  "bathynomos-engine",
+ "bathynomos-engine-io",
  "bathynomos-games",
  "bathynomos-rcheevos",
  "bathynomos-test-dreamcast",
@@ -410,20 +411,15 @@ dependencies = [
  "khronos-egl",
  "libc",
  "libloading 0.9.1",
- "pipewire",
  "png",
- "rtrb",
- "rubato",
  "rustix 1.1.6",
  "serde",
  "sha1",
  "tempfile",
- "thiserror 2.0.21",
  "toml",
  "tracing",
  "wayland-backend",
  "wayland-client",
- "wayland-egl",
  "wayland-protocols",
  "wayland-scanner",
  "zbus",
@@ -468,6 +464,31 @@ dependencies = [
  "rustix 1.1.6",
  "tempfile",
  "tracing",
+]
+
+[[package]]
+name = "bathynomos-engine-io"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-engine",
+ "calloop",
+ "clap",
+ "evdev",
+ "glow",
+ "inotify",
+ "khronos-egl",
+ "libc",
+ "pipewire",
+ "rtrb",
+ "rubato",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-egl",
+ "wayland-protocols",
 ]
 
 [[package]]
