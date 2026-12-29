@@ -2858,7 +2858,7 @@
     </message>
     <message>
         <source>Show achievements</source>
-        <translation>Показувати досягнення</translation>
+        <translation>Показ досягнень</translation>
     </message>
     <message>
         <source>All achievements</source>
@@ -5322,7 +5322,7 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>RetroAchievements username</source>
         <extracomment>The title of the screen where the player types the name of their account of RetroAchievements.</extracomment>
-        <translation>Ім’я користувача RetroAchievements</translation>
+        <translation>Ім’я в RetroAchievements</translation>
     </message>
     <message>
         <source>RetroAchievements password</source>

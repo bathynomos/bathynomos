@@ -4360,7 +4360,7 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>RetroAchievements username</source>
         <extracomment>The title of the screen where the player types the name of their account of RetroAchievements.</extracomment>
-        <translation>Nom d’utilisateur RetroAchievements</translation>
+        <translation>Nom RetroAchievements</translation>
     </message>
     <message>
         <source>RetroAchievements password</source>

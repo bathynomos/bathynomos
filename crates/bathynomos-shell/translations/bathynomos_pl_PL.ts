@@ -5322,7 +5322,7 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>RetroAchievements username</source>
         <extracomment>The title of the screen where the player types the name of their account of RetroAchievements.</extracomment>
-        <translation>Nazwa użytkownika RetroAchievements</translation>
+        <translation>Nazwa RetroAchievements</translation>
     </message>
     <message>
         <source>RetroAchievements password</source>

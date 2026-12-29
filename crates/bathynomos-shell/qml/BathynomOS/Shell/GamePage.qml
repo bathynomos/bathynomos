@@ -71,12 +71,12 @@ Item {
             const origin = (root.title.program ? [size, root.origin()] : [Strings.platform(root.title.system, root.title.systemName), size, version]).filter(fact => fact !== "").join(" · ");
             const state = actions.beyond ? [Strings.beyond] : root.title.slow === true ? [Strings.slow] : [];
             const played = Strings.playedLines(actions.app, root.title.playSeconds, root.title.lastPlayed);
-            // What the game holds takes from the height of a narrow page.
-            if (root.metrics.itemBeside || root.holds)
+            if (root.metrics.itemBeside)
                 return [played.join(" · "), origin, ...state].filter(fact => fact !== "");
-            return [origin, ...state, ...played,
-                //: %1 is the day a game or an app was added to the console, such as "Today" or "18 Jul 2026".
-                qsTr("Added: %1").arg(WallClock.day(root.title.added, WallClock.today))].filter(fact => fact !== "");
+            //: %1 is the day a game or an app was added to the console, such as "Today" or "18 Jul 2026".
+            const added = qsTr("Added: %1").arg(WallClock.day(root.title.added, WallClock.today));
+            // What the game holds takes the height of the last two.
+            return [origin, ...state, ...(root.holds ? played.slice(0, 1) : [...played, added])].filter(fact => fact !== "");
         }
         action: root.plays ? actions.label(Shell.PlayOption) : ""
         icon: actions.icon(Shell.PlayOption)

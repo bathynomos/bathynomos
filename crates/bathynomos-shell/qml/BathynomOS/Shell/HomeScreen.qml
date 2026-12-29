@@ -565,7 +565,7 @@ WindowContent {
                         return game < 0 ? [back] : metrics.narrow ? [options, root.playHint(game)] : [options, back, root.playHint(game)];
                     }
                     if (recent.inSystemRow)
-                        return [back, open];
+                        return metrics.narrow ? [open] : [back, open];
                     if (recent.focusedGame >= 0)
                         return [options, root.playHint(recent.focusedGame)];
                     return recent.libraryFocused || recent.focusedComing !== null ? [open] : [];
