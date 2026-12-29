@@ -1,12 +1,12 @@
 //! Every text of the interface fits its frame (`docs/design/design-system.md`,
 //! "Room for text"): the views of the shell, over its real state, at each
-//! interface size and in each language, laid out at the sizes of screens the
-//! design targets, with names as long as they come. `check.qml` measures them; no
-//! picture is drawn.
+//! interface size, laid out at the sizes of screens the design targets, with names as
+//! long as they come. `check.qml` measures them; no picture is drawn.
 //!
 //! This target is not part of `cargo test --workspace`; run it with
-//! `cargo test -p bathynomos-shell --test text_fits`, with `-- 1/3` for
-//! the first third of it.
+//! `cargo test -p bathynomos-shell --test text_fits` for English and French, and
+//! with `-- translations` for the other languages, at the largest size alone. A part
+//! at the end, as `-- 1/3`, checks only the first third.
 
 mod console;
 
@@ -17,6 +17,7 @@ use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use bathynomos_components::Component;
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{self, Charset, Kind, Limit, Phase, Request};
 use bathynomos_games::{Exit, GameId, Position, SaveError, Termination};
@@ -25,7 +26,7 @@ use bathynomos_library::{
     EngineFiles, FromGame, Game, GamesDrive, GamesDriveId, Hold, ImportEnd, ImportReport,
     InstallSizes, Interruption, KnownProgram, Library, MAX_PROFILES, Need, NotCopied, NotImported,
     Place as GamesPlace, PreviousVersion, Prospect, Reason, RecipeOrigin, STORAGE_RESERVE, Save,
-    Transfer, TransferFailure, TransferProgress, TransferRequest,
+    TitleKind, Transfer, TransferFailure, TransferProgress, TransferRequest,
 };
 use bathynomos_shell::catalogues::{self, NoCatalogue};
 use bathynomos_shell::drives::{DriveId, GamesDrives, GamesPartition};
@@ -38,7 +39,7 @@ use bathynomos_shell::library::Systems;
 use bathynomos_shell::moves::{Move, NotMoved};
 use bathynomos_shell::player_engines;
 use bathynomos_shell::recipes::{self, Find};
-use bathynomos_shell::settings::UiScale;
+use bathynomos_shell::settings::{ScreenLayout, UiScale};
 use bathynomos_shell::sheet;
 use bathynomos_shell::state::{
     Action, Battery, Charge, ChargeLimit, Connection, ControllerEvent, Discs, Input, Level,
@@ -59,10 +60,15 @@ use bathynomos_wireless::network::{self, Link, NetworkId, Security, Signal, Wifi
 use console::{
     ABLE_ENGINE, APPS, ARCHIVE, CONTROLLER, Console, DISPLAY, DRIVE, ENGINE, FILE, GAME,
     HEADPHONES, MENU_ENTRIES, NARROW, NETWORK, OTHER_GAME, PLATFORMS, PROFILE, SYSTEM, folders,
-    found, is_narrow, longest_address, network, wifi, windows_game, with_engines, with_recipe,
+    found, is_narrow, longest_address, network, titles_for_games, wifi, windows_game, with_engines,
+    with_recipe,
 };
 
 const CHECK: &str = include_str!("check.qml");
+/// The languages checked at every interface size, which the project itself writes.
+const WRITTEN: [&str; 2] = ["en_GB", "fr_FR"];
+/// The argument that checks the others.
+const OTHERS: &str = "translations";
 /// Which of `UiScale::ALL` a process checks.
 const SCALE: &str = "TEXT_FITS_SCALE";
 /// A larger handheld, 4:3, 16:9, 21:9 and a television.
@@ -89,7 +95,25 @@ const FILES: [(&str, bool); 3] = [
 /// What a text may be cut short in: names that the interface does not choose.
 const NAMES: [&str; 18] = [
     FILES[0].0, FILES[1].0, FILES[2].0, ENGINE, SYSTEM, GAME, OTHER_GAME, CONTROLLER, HEADPHONES,
-    DISPLAY, DRIVE, FILE, ARCHIVE, DISK, NETWORK, PROFILE, ADDRESS, DEVICE,
+    DISPLAY, DRIVE, FILE, ARCHIVE, DISK, NETWORK, PROFILE, ADDRESS, COMPONENT, DEVICE,
+];
+/// The longest name of a part of the console.
+const COMPONENT: &str = "8th Gen Console Vector Gamepad Collection";
+/// As many as one of them has.
+const LICENCES: [&str; 13] = [
+    "GPL-2.0-or-later",
+    "GPL-3.0-or-later",
+    "GPL-3.0-only",
+    "LGPL-2.1-or-later",
+    "Apache-2.0",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Zlib",
+    "Libpng",
+    "BSL-1.0",
+    "OFL-1.1",
+    "LicenseRef-public-domain",
 ];
 /// The most slots before the Library tile.
 const ROW_SLOTS: usize = 12;
@@ -116,7 +140,11 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 fn main() -> Result<()> {
     match std::env::var(SCALE) {
         Ok(scale) => fits_at(UiScale::ALL[scale.parse::<usize>()?]),
-        Err(_) => fits_at_every_scale(Part::named(std::env::args().nth(1).as_deref())?),
+        Err(_) => {
+            let mut arguments = std::env::args().skip(1).peekable();
+            let others = arguments.next_if_eq(OTHERS).is_some();
+            fits_in(others, Part::named(arguments.next().as_deref())?)
+        }
     }
 }
 
@@ -146,9 +174,17 @@ impl Part {
     }
 }
 
-fn fits_at_every_scale(part: Part) -> Result<()> {
+/// Checks the languages the project writes, or the `others`.
+fn fits_in(others: bool, part: Part) -> Result<()> {
+    let largest = UiScale::ALL.len() - 1;
+    let scales = if others {
+        largest..=largest
+    } else {
+        0..=largest
+    };
     let checks = Language::all()
-        .flat_map(|language| (0..UiScale::ALL.len()).map(move |scale| (language, scale)))
+        .filter(|language| others != WRITTEN.contains(&language.locale()))
+        .flat_map(|language| scales.clone().map(move |scale| (language, scale)))
         .flat_map(|(language, scale)| [false, true].map(|narrow| (language, scale, narrow)))
         .skip(part.index)
         .step_by(part.count);
@@ -202,6 +238,7 @@ fn fits_at(scale: UiScale) -> Result<()> {
     quick_access(&mut check, scale)?;
     importing(&mut check, scale)?;
     updates_of_games(&mut check, scale)?;
+    titles_of_games(&mut check, scale)?;
     recipes(&mut check, scale)?;
     catalogues(&mut check, scale)?;
     downloads(&mut check, scale)?;
@@ -404,6 +441,14 @@ fn settings(check: &mut Check, scale: UiScale) -> Result<()> {
     console.presses(&[Action::Back; 2]);
     console.presses(&[Action::Up, Action::Up, Action::Accept]);
     check.home(&mut console, "AboutPage", "settings, About");
+    console.press(Action::Accept);
+    check.home(&mut console, "TextPage", "About, legal notices");
+    console.presses(&[Action::Back, Action::Down, Action::Accept]);
+    console.input(Input::Components(components()));
+    check.home(&mut console, "LicencePages", "About, licences");
+    console.presses(&[Action::Down, Action::Accept]);
+    check.home(&mut console, "TextPage", "About, text of a licence");
+    console.presses(&[Action::Back; 2]);
     region(check, scale)?;
     storage(check, scale)?;
     games_drives(check, scale)
@@ -420,6 +465,21 @@ fn save(player: usize, title: Option<&str>) -> Result<Save> {
         written: SystemTime::UNIX_EPOCH,
         arrived: BTreeSet::new(),
     })
+}
+
+/// Under one licence, under many, and under its own.
+fn components() -> Vec<Component> {
+    let licences = [
+        ("libfdk-aac", ["LicenseRef-Fraunhofer"].as_slice()),
+        (COMPONENT, &LICENCES),
+        ("ncurses", &["X11-distribute-modifications-variant"]),
+    ];
+    let component = |(name, licences): (&str, &[&str])| Component {
+        name: name.to_owned(),
+        licenses: licences.iter().map(|&licence| licence.to_owned()).collect(),
+        texts: Vec::new(),
+    };
+    licences.into_iter().map(component).collect()
 }
 
 /// Settings > Storage, its pages and the dialog about a save.
@@ -1242,6 +1302,14 @@ fn networks(check: &mut Check, scale: UiScale) -> Result<()> {
     }
 
     let mut console = Console::new(1, scale)?;
+    console.open_wifi_without_files();
+    check.home(
+        &mut console,
+        "SettingsView",
+        "settings, Wi-Fi without its files",
+    );
+
+    let mut console = Console::new(1, scale)?;
     console.networks(wifi(vec![]));
     console.open_networks();
     for _ in 0..10 {
@@ -2015,6 +2083,7 @@ fn additions(check: &mut Check, scale: UiScale) -> Result<()> {
         } else {
             "Island".to_owned()
         },
+        kind: [None, Some(TitleKind::Update), Some(TitleKind::AddOn)][index % 3],
         version: index.is_multiple_of(3).then(|| VERSION.to_owned()),
         added: SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000),
     };
@@ -2263,6 +2332,18 @@ fn quick_access(check: &mut Check, scale: UiScale) -> Result<()> {
     console.press(Action::Accept);
     check.menu(&mut console, "DiscMenu", "discs of a game");
 
+    let mut console = Console::with_two_screens(scale)?;
+    console.play();
+    console.press(Action::Quick);
+    // Layout, after Volume.
+    console.press(Action::Down);
+    for layout in ScreenLayout::CHOICES {
+        check.quick_access(&mut console, &format!("Quick access, {layout:?}"));
+        console.press(Action::Right);
+    }
+    console.press(Action::Down);
+    check.quick_access(&mut console, "Quick access on Swap screens");
+
     let mut console = Console::new(1, scale)?;
     for id in 3..=PLAYERS {
         for event in [
@@ -2425,6 +2506,27 @@ fn importing(check: &mut Check, scale: UiScale) -> Result<()> {
     Ok(())
 }
 
+/// The updates and the add-ons on a drive that say which game they are for.
+fn titles_of_games(check: &mut Check, scale: UiScale) -> Result<()> {
+    let (drive, scan) = (DriveId(1), ScanId(2));
+    let found = titles_for_games(scan)?;
+    let mut console = Console::for_windows(3, 1, scale)?;
+    console.presses(&[Action::Down, Action::Accept, Action::Accept]);
+    console.plug(1);
+    console.import(Report::Scanned {
+        drive,
+        scan,
+        found: Some(Arc::clone(&found)),
+    });
+    check.home(&mut console, "ImportChoice", "import with titles");
+    for find in 0..found.contents.games.len() {
+        console.press(Action::Down);
+        let scene = format!("import on title {find}");
+        check.home(&mut console, "ImportChoice", &scene);
+    }
+    Ok(())
+}
+
 /// What a drive holds for games of the console: their rows, the list that corrects which
 /// game each is for, the copy and its end.
 fn updates_of_games(check: &mut Check, scale: UiScale) -> Result<()> {
@@ -2474,6 +2576,8 @@ fn updates_of_games(check: &mut Check, scale: UiScale) -> Result<()> {
     };
     let failures = [
         Reason::DoesNotGoWith,
+        Reason::GameMissing,
+        Reason::Older,
         Reason::AfterAnother,
         Reason::GameOpen,
         Reason::ForWhichGame,
@@ -3294,6 +3398,7 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
         Exit::GpuFailed,
         Exit::DisplayLost,
         Exit::SaveFailed,
+        Exit::SaveUnreadable,
         Exit::Crashed(Termination::Unknown),
     ] {
         let mut console = Console::with_apps(3, 0, 1, scale)?;
@@ -3359,6 +3464,10 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
     }
     for (scene, input) in [
         ("a game that did not start", Input::GameStartFailed(None)),
+        (
+            "a game with no room to start",
+            Input::GameStartFailed(Some(Exit::SaveFailed)),
+        ),
         ("a game that does not respond", Input::GameEffectFailed),
         ("a full storage", Input::SaveError(Some(SaveError::NoSpace))),
         (
@@ -3432,6 +3541,10 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
     console.open_networks();
     console.press(Action::Accept);
     notice(&mut console, "notice of Wi-Fi blocked");
+    let mut console = Console::new(1, scale)?;
+    console.open_wifi_without_files();
+    console.press(Action::Accept);
+    notice(&mut console, "notice of Wi-Fi without its files");
     let in_airplane_mode = |needed: bool| -> Result<Console> {
         let mut console = Console::new(1, scale)?;
         console.bluetooth(vec![]);

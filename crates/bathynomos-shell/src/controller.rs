@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use async_channel::Sender;
+use bathynomos_components::Component;
 use bathynomos_design::avatars::{self, COLLECTIONS};
 use bathynomos_design::bridge::ControllerButton;
 use bathynomos_design::text_entry::{self, Arrangement, HardwareKey, TextEntryView, Typed};
@@ -26,7 +27,7 @@ use bathynomos_games::{
 };
 use bathynomos_library::{
     Addition, Candidate, Carrier, FoundRecipe, Game, Hold, Need, NotImported, Offer, Play, Profile,
-    ProfileName, Reason, RecipeOrigin, TransferFailure,
+    ProfileName, Reason, RecipeOrigin, TitleKind, TransferFailure,
 };
 use bathynomos_recipe::{Build, Kind};
 use bathynomos_sounds::SoundSender;
@@ -61,25 +62,28 @@ use crate::input::{self, DisplayInfo, GameButton, RawAxis, RawButton, ShellActio
 use crate::installer_view::InstallerView;
 use crate::keymap;
 use crate::language::Language;
+use crate::licences;
 use crate::logind::PowerCommand;
 use crate::my_devices_view::{self, MyDevicesView};
 use crate::network_view::NetworkView;
 use crate::player_engines;
 use crate::recipes;
 use crate::saves_view::{EarlierSavesView, SaveView};
-use crate::settings::{ConfirmButton, LayoutChoice, LibrarySort, PhysicalLayout, UiScale};
+use crate::settings::{
+    ConfirmButton, LayoutChoice, LibrarySort, PhysicalLayout, ScreenLayout, UiScale,
+};
 use crate::sheet;
 use crate::state::{
-    self, AddRow, Battery, ButtonsFocus, Charge, ChargeLimit, Configuration, Confirm, Connection,
-    ControllerEvent, ControllerTest, Copying, DestinationPage, DevicesPlace, Dialog, Display,
-    DisplayEvent, DisplayName, Edited, Effect, Element, EngineRow, Entry, EyePhase, GameButtons,
-    GameOption, GamePage, Group, HomeView, Identity, ImportStep, Input, KeyboardEvent, Level,
-    LibraryTab, Light, LightChange, List, Listed, MenuEntry, MenuOver, Milestone, Mode, NetworkRow,
-    Notice, NoticeKind, NoticeTone, OnlineSearch, Origin, Outcome, Phase, Place, PowerRequest,
-    PowerRow, ProfileRow, ProfilesPlace, Progress, Prompt, RecipeRefusal, RecipeRow, ResetButton,
-    Screen, Section, SettingsRow, Shell, Slot, SortingRow, SoundOutput, Speed, Step, Stop, Subject,
-    Supply, SupplyFrom, SystemButton, TestEvent, TextSubject, Touch, TransferAction, TransferOrder,
-    UpdateStep, Warning, physical_keyboards,
+    self, AboutRow, AddRow, Battery, ButtonsFocus, Charge, ChargeLimit, Configuration, Confirm,
+    Connection, ControllerEvent, ControllerTest, Copying, DestinationPage, DevicesPlace, Dialog,
+    Display, DisplayEvent, DisplayName, Edited, Effect, Element, EngineRow, Entry, EyePhase,
+    GameButtons, GameOption, GamePage, Group, HomeView, Identity, ImportStep, Input, KeyboardEvent,
+    Level, LibraryTab, Light, LightChange, List, Listed, MenuEntry, MenuOver, Milestone, Mode,
+    NetworkRow, Notice, NoticeKind, NoticeTone, OnlineSearch, Origin, Outcome, Phase, Place,
+    PowerRequest, PowerRow, ProfileRow, ProfilesPlace, Progress, Prompt, RecipeRefusal, RecipeRow,
+    ResetButton, Screen, ScrollStep, Section, SettingsRow, Shell, Slot, SortingRow, SoundOutput,
+    Speed, Step, Stop, Subject, Supply, SupplyFrom, SystemButton, TestEvent, TextEnds, TextSubject,
+    Touch, TransferAction, TransferOrder, UpdateStep, Warning, physical_keyboards,
 };
 use crate::storage;
 use crate::storage_view::StorageView;
@@ -124,6 +128,18 @@ pub struct Services {
     pub network: Sender<network::Command>,
 }
 
+/// What the shell shows of the files that the image has.
+pub struct Installed {
+    /// The directory of the pictures of profiles.
+    pub avatars: PathBuf,
+    /// The directory of the sheets of the controls of machines.
+    pub controllers: PathBuf,
+    /// The list of what the console is made of.
+    pub components: PathBuf,
+    /// The directory of the texts of its licences.
+    pub licences: PathBuf,
+}
+
 pub struct ShellControllerRust {
     shell: Shell,
     /// Whether the first screen has shown.
@@ -140,10 +156,9 @@ pub struct ShellControllerRust {
     open_games: Option<Vec<GameId>>,
     /// Read once: none of it changes while the shell runs.
     about: About,
-    /// Where the files of the pictures of profiles are.
-    avatars: PathBuf,
-    /// Where the sheets of the controls of machines are.
-    controllers: PathBuf,
+    /// The paragraphs of the licences that show.
+    licence_text: Vec<String>,
+    installed: Installed,
     /// The machines of the sheets asked for, none for one that cannot be read:
     /// each is read once, as players may take turns with their controllers.
     machines: HashMap<String, Option<Arc<Drawing>>>,
@@ -161,7 +176,7 @@ impl ShellControllerRust {
         if let Some(known) = self.machines.get(name) {
             return known.clone();
         }
-        let machine = sheet::read(&self.controllers, name)
+        let machine = sheet::read(&self.installed.controllers, name)
             .inspect_err(|error| warn!(name, %error, "the sheet of a controller is ignored"))
             .ok()
             .map(Arc::new);
@@ -212,14 +227,7 @@ impl cxx_qt::Constructor<(ffi::ShellSetup,)> for ShellController {
 }
 
 impl ShellController {
-    /// `avatars` is the directory of the pictures of profiles, `controllers`
-    /// that of the sheets of the controls of machines.
-    pub fn create(
-        shell: Shell,
-        services: Services,
-        avatars: PathBuf,
-        controllers: PathBuf,
-    ) -> UniquePtr<Self> {
+    pub fn create(shell: Shell, services: Services, installed: Installed) -> UniquePtr<Self> {
         ffi::new_shell_controller(ffi::ShellSetup {
             state: Box::new(ShellControllerRust {
                 started: false,
@@ -230,10 +238,10 @@ impl ShellController {
                 services,
                 open_games: Some(Vec::new()),
                 about: About::read(),
+                licence_text: Vec::new(),
                 text_entry: TextEntryView::create(),
                 program_keyboard: TextEntryView::create(),
-                avatars,
-                controllers,
+                installed,
                 machines: HashMap::new(),
             }),
         })
@@ -256,6 +264,11 @@ impl ShellController {
             && self.services.sounds.send(sound.into()).is_err()
         {
             error!("nothing plays the interface sounds any more");
+        }
+        if self.view.settings_place != ffi::SettingsPlace::AtLicenceText
+            && !self.licence_text.is_empty()
+        {
+            self.as_mut().show_licence(Vec::new());
         }
         self.as_mut().rust_mut().tell_open_games();
         for effect in effects {
@@ -623,6 +636,10 @@ impl ShellController {
                 Self::screen_choice_changed,
             ),
             (
+                before.screen_layout != after.screen_layout,
+                Self::screen_layout_changed,
+            ),
+            (
                 before.built_in_panels != after.built_in_panels,
                 Self::built_in_panels_changed,
             ),
@@ -727,6 +744,10 @@ impl ShellController {
                 Self::edited_values_changed,
             ),
             (
+                before.first_boot.year_first != after.first_boot.year_first,
+                Self::year_first_changed,
+            ),
+            (
                 before.settings_open != after.settings_open
                     || before.makes_room != after.makes_room,
                 Self::settings_open_changed,
@@ -753,6 +774,10 @@ impl ShellController {
                 Self::my_devices_changed,
             ),
             (before.import != after.import, Self::import_changed),
+            (
+                before.components != after.components,
+                Self::components_changed,
+            ),
             (
                 before.settings_place != after.settings_place,
                 Self::settings_place_changed,
@@ -858,6 +883,61 @@ impl ShellController {
         }
     }
 
+    fn read_components(self: Pin<&mut Self>) {
+        match licences::components(&self.installed.components) {
+            Ok(components) => self.handle_now(Input::Components(components)),
+            Err(error) => error!(%error, "cannot read what the console is made of"),
+        }
+    }
+
+    fn read_licence(self: Pin<&mut Self>, component: usize) {
+        let Some(component) = self.shell.components().get(component) else {
+            return;
+        };
+        match licences::text(component, &self.installed.licences) {
+            Ok(paragraphs) => self.show_licence(paragraphs),
+            Err(error) => error!(component.name, %error, "cannot read a licence"),
+        }
+    }
+
+    fn show_licence(mut self: Pin<&mut Self>, paragraphs: Vec<String>) {
+        self.as_mut().rust_mut().licence_text = paragraphs;
+        self.licence_text_changed();
+    }
+
+    pub(crate) fn components(&self) -> QList<QVariant> {
+        licences::list(self.shell.components())
+    }
+
+    fn component(&self, component: i32) -> Option<&Component> {
+        self.shell
+            .components()
+            .get(usize::try_from(component).ok()?)
+    }
+
+    pub(crate) fn component_name(&self, component: i32) -> QString {
+        self.component(component)
+            .map(|component| QString::from(component.name.as_str()))
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn component_licences(&self, component: i32) -> QStringList {
+        let licences = self.component(component).map(|part| part.licenses.iter());
+        string_list(licences.unwrap_or_default().map(String::as_str))
+    }
+
+    pub(crate) fn licence_text(&self) -> QStringList {
+        string_list(self.licence_text.iter().map(String::as_str))
+    }
+
+    pub(crate) fn text_scrolled(self: Pin<&mut Self>, start: bool, end: bool) {
+        let ends = TextEnds { start, end };
+        // Each frame of a scroll tells them.
+        if self.shell.text_ends() != ends {
+            self.handle_now(Input::TextScrolled(ends));
+        }
+    }
+
     fn run(self: Pin<&mut Self>, effect: Effect) {
         let command = match effect {
             Effect::StartGame { game } => {
@@ -942,6 +1022,11 @@ impl ShellController {
                     return;
                 }
             },
+            Effect::ReadComponents => return self.read_components(),
+            Effect::ReadLicence(component) => return self.read_licence(component),
+            Effect::ScrollText { step, forward } => {
+                return self.text_scroll_requested(step == ScrollStep::Page, forward);
+            }
             Effect::ReadClock => {
                 let (date, time) = clock::now(self.shell.time_zone());
                 return self.handle_now(Input::Clock { date, time });
@@ -954,6 +1039,14 @@ impl ShellController {
                 enabled,
                 primary,
             } => return self.displays_requested(serial, &enabled.into(), primary),
+            Effect::ArrangeScreens { instance, screens } => {
+                return self.game_screens_requested(
+                    &QString::from(&instance),
+                    screen_layout(screens.layout),
+                    screens.swapped.into(),
+                    screens.swapped_on_two.into(),
+                );
+            }
             Effect::LoadScreens => return self.library_opened(),
             Effect::LightDisplay(LightChange {
                 display,
@@ -1289,7 +1382,7 @@ impl ShellController {
 
     pub(crate) fn avatar_source(&self, name: &QString) -> QUrl {
         avatars::file(&name.to_string())
-            .map(|file| self.avatars.join(file))
+            .map(|file| self.installed.avatars.join(file))
             .and_then(|path| Some(QUrl::from_local_file(&QString::from(path.to_str()?))))
             .unwrap_or_default()
     }
@@ -1322,6 +1415,10 @@ impl ShellController {
 
     pub(crate) fn set_narrow(self: Pin<&mut Self>, narrow: bool) {
         self.handle_now(Input::Narrow(narrow));
+    }
+
+    pub(crate) fn set_portrait(self: Pin<&mut Self>, portrait: bool) {
+        self.handle_now(Input::Portrait(portrait));
     }
 
     pub(crate) fn platforms(&self) -> QList<QVariant> {
@@ -1965,6 +2062,7 @@ impl ShellController {
                     "name",
                     QVariant::from(&QString::from(addition.name.as_str())),
                 ),
+                ("kind", QVariant::from(&title_kind(addition.kind).repr)),
                 (
                     "version",
                     QVariant::from(&QString::from(
@@ -2246,7 +2344,7 @@ impl ShellController {
             }) => match warning {
                 Warning::None => ffi::Tone::InfoTone,
                 Warning::Low => ffi::Tone::WarningTone,
-                Warning::Critical => ffi::Tone::DangerTone,
+                Warning::Critical | Warning::Action => ffi::Tone::DangerTone,
             },
             _ => ffi::Tone::InfoTone,
         }
@@ -2266,6 +2364,10 @@ impl ShellController {
 
     pub(crate) fn screen_choice(&self) -> ffi::DisplayMode {
         self.view.screen_choice
+    }
+
+    pub(crate) fn screen_layout(&self) -> ffi::ScreenLayout {
+        self.view.screen_layout
     }
 
     pub(crate) fn built_in_panels(&self) -> QStringList {
@@ -2745,6 +2847,19 @@ impl ShellController {
     pub(crate) fn found_runs(&self, found: i32) -> bool {
         self.found_game(found)
             .is_none_or(|game| !self.view.import.beyond.contains(&game.system()))
+    }
+
+    pub(crate) fn found_kind(&self, found: i32) -> ffi::TitleKind {
+        title_kind(self.found_game(found).and_then(Candidate::title_kind))
+    }
+
+    pub(crate) fn found_with(&self, found: i32) -> i32 {
+        let contents = self.view.import.found.as_ref().map(|found| &found.contents);
+        let game = self
+            .found_game(found)
+            .zip(contents)
+            .and_then(|(title, contents)| contents.game_of(title));
+        optional_index(game)
     }
 
     pub(crate) fn import_goes_into(&self) -> QList<i32> {
@@ -3230,6 +3345,7 @@ struct View {
     session_seconds: i32,
     played_seconds: i32,
     screen_choice: ffi::DisplayMode,
+    screen_layout: ffi::ScreenLayout,
     display_mode: ffi::DisplayMode,
     built_in_panels: Vec<QString>,
     notices: Vec<NoticeView>,
@@ -3265,6 +3381,8 @@ struct View {
     profiles: ProfilesView,
     update: UpdateView,
     settings_place: ffi::SettingsPlace,
+    /// How many are known: they do not change once read.
+    components: usize,
     settings_section: ffi::SettingsSection,
     settings_sections: Vec<ffi::SettingsSection>,
     network: NetworkView,
@@ -4965,6 +5083,7 @@ impl View {
             session_seconds: seconds(shell.session_length()),
             played_seconds: seconds(shell.play_time()),
             screen_choice: display_mode(shell.screen_choice()),
+            screen_layout: screen_layout(shell.screen_layout().unwrap_or_default()),
             display_mode: display_mode(shell.display_mode()),
             built_in_panels: shell.built_in_panels().map(QString::from).collect(),
             notices: shell
@@ -5022,6 +5141,7 @@ impl View {
             profiles: ProfilesView::of(shell, home_dialog),
             update: UpdateView::of(shell),
             settings_place: settings_place(settings.place()),
+            components: shell.components().len(),
             settings_section: settings_section(settings.section()),
             settings_focus: optional_index(
                 shell
@@ -5092,6 +5212,7 @@ impl View {
             self.menu_entries.clone_from(&before.menu_entries);
             self.adjusted_entries.clone_from(&before.adjusted_entries);
             self.menu_focus = before.menu_focus;
+            self.screen_layout = before.screen_layout;
         }
         if self.discs.focus < 0 {
             self.discs = DiscsView {
@@ -5279,6 +5400,8 @@ fn menu_entry(entry: MenuEntry) -> ffi::MenuEntry {
         MenuEntry::Screen => ffi::MenuEntry::ScreenRow,
         MenuEntry::Brightness => ffi::MenuEntry::BrightnessRow,
         MenuEntry::AirplaneMode => ffi::MenuEntry::AirplaneEntry,
+        MenuEntry::Layout => ffi::MenuEntry::LayoutRow,
+        MenuEntry::SwapScreens => ffi::MenuEntry::SwapScreens,
         MenuEntry::Keyboard => ffi::MenuEntry::KeyboardEntry,
         MenuEntry::ChangeDisc => ffi::MenuEntry::ChangeDisc,
         MenuEntry::CloseGame => ffi::MenuEntry::CloseGame,
@@ -5346,6 +5469,16 @@ fn display_mode(mode: Option<Mode>) -> ffi::DisplayMode {
     }
 }
 
+fn screen_layout(layout: ScreenLayout) -> ffi::ScreenLayout {
+    match layout {
+        ScreenLayout::Automatic => ffi::ScreenLayout::AutomaticLayout,
+        ScreenLayout::SideBySide => ffi::ScreenLayout::SideBySide,
+        ScreenLayout::Stacked => ffi::ScreenLayout::Stacked,
+        ScreenLayout::LargeAndSmall => ffi::ScreenLayout::LargeAndSmall,
+        ScreenLayout::Single => ffi::ScreenLayout::OneScreen,
+    }
+}
+
 fn system_button(button: Option<SystemButton>) -> ffi::SystemButton {
     match button {
         None => ffi::SystemButton::NoButton,
@@ -5392,7 +5525,10 @@ fn settings_place(place: Place) -> ffi::SettingsPlace {
         Place::PhysicalKeyboard(_) => ffi::SettingsPlace::AtPhysicalKeyboard,
         Place::DateAndTime(_) => ffi::SettingsPlace::AtDateAndTime,
         Place::UpdateStage { .. } => ffi::SettingsPlace::AtUpdateStage,
-        Place::About => ffi::SettingsPlace::AtAbout,
+        Place::About(_) => ffi::SettingsPlace::AtAbout,
+        Place::LegalNotices => ffi::SettingsPlace::AtLegalNotices,
+        Place::Licences(_) => ffi::SettingsPlace::AtLicences,
+        Place::LicenceText(_) => ffi::SettingsPlace::AtLicenceText,
         Place::FactoryReset(_) => ffi::SettingsPlace::AtFactoryReset,
     }
 }
@@ -5421,6 +5557,9 @@ fn settings_page_focus(shell: &Shell) -> i32 {
         Place::Controller(row) => controller_page_row(row).repr,
         Place::Network(NetworkRow::Connection) => 0,
         Place::Network(NetworkRow::Forget) => 1,
+        Place::About(AboutRow::LegalNotices) => 0,
+        Place::About(AboutRow::Licences) => 1,
+        Place::Licences(component) | Place::LicenceText(component) => index(component),
         Place::FactoryReset(ResetButton::Back) => 0,
         Place::FactoryReset(ResetButton::Erase) => 1,
         Place::UpdateStage { step, focus } => {
@@ -5767,6 +5906,8 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::Crashed => ffi::NoticeKind::Crashed,
         NoticeKind::DisplayLost => ffi::NoticeKind::DisplayLost,
         NoticeKind::SaveFailed => ffi::NoticeKind::SaveFailed,
+        NoticeKind::SaveUnreadable => ffi::NoticeKind::SaveUnreadable,
+        NoticeKind::NoRoomToStart => ffi::NoticeKind::NoRoomToStart,
         NoticeKind::NotSaved(SaveError::NoSpace) => ffi::NoticeKind::NotSavedStorageFull,
         NoticeKind::NotSaved(SaveError::Failed) => ffi::NoticeKind::NotSaved,
         NoticeKind::ClosedUnsaved => ffi::NoticeKind::ClosedUnsaved,
@@ -5893,6 +6034,7 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::NetworkSetsClock => ffi::NoticeKind::NetworkSetsClock,
         NoticeKind::NetworkTooOld => ffi::NoticeKind::NetworkTooOld,
         NoticeKind::WifiBlocked => ffi::NoticeKind::WifiBlocked,
+        NoticeKind::WifiLacksFiles => ffi::NoticeKind::WifiLacksFiles,
         NoticeKind::BluetoothOff => ffi::NoticeKind::BluetoothOff,
         NoticeKind::BluetoothNeeded => ffi::NoticeKind::BluetoothNeeded,
         NoticeKind::DeviceConnecting => ffi::NoticeKind::DeviceConnecting,
@@ -5973,6 +6115,14 @@ fn refused_name(refusal: &RecipeRefusal) -> &str {
     }
 }
 
+fn title_kind(kind: Option<TitleKind>) -> ffi::TitleKind {
+    match kind {
+        None => ffi::TitleKind::NoTitle,
+        Some(TitleKind::Update) => ffi::TitleKind::UpdateTitle,
+        Some(TitleKind::AddOn) => ffi::TitleKind::AddOnTitle,
+    }
+}
+
 pub(crate) fn import_failure(reason: Reason) -> ffi::ImportFailure {
     match reason {
         Reason::Damaged => ffi::ImportFailure::DamagedFile,
@@ -5980,6 +6130,8 @@ pub(crate) fn import_failure(reason: Reason) -> ffi::ImportFailure {
         Reason::NotRecognised => ffi::ImportFailure::NotRecognised,
         Reason::Encrypted => ffi::ImportFailure::EncryptedGame,
         Reason::DoesNotGoWith => ffi::ImportFailure::DoesNotGoWith,
+        Reason::GameMissing => ffi::ImportFailure::GameMissing,
+        Reason::Older => ffi::ImportFailure::OlderUpdate,
         Reason::AfterAnother => ffi::ImportFailure::AfterAnother,
         Reason::GameOpen => ffi::ImportFailure::GameOpen,
         Reason::ForWhichGame => ffi::ImportFailure::ForWhichGame,
@@ -6076,7 +6228,7 @@ mod tests {
     use crate::drives::Drive;
     use crate::importer::Report;
     use crate::importer::tests::{Finding, found};
-    use crate::library::tests::{game, library, played};
+    use crate::library::tests::{game, library, library_of_two_platforms, played};
     use crate::profiles::tests::{players, profile};
     use crate::profiles::{Player, Report as ProfileReport};
     use crate::settings::{Settings, UiScale};
@@ -6531,6 +6683,27 @@ mod tests {
         press(&mut shell, Action::Quick);
         let reopened = View::of(&shell).after(&closed);
         assert_eq!((reopened.menu_entries.len(), reopened.menu_focus), (2, 0));
+
+        let mut shell = opened(library_of_two_platforms(1)?, Settings::default());
+        shell.handle(0, Input::Recovered(None));
+        shell.handle(0, Input::Foreground(None));
+        press(&mut shell, Action::Accept);
+        let unit = "bathynomos-game-1.service";
+        shell.handle(
+            0,
+            Input::GameStarted {
+                instance: unit.into(),
+            },
+        );
+        shell.handle(0, Input::GameMapped(unit.into()));
+        shell.handle(0, Input::Foreground(Some(unit.into())));
+        press(&mut shell, Action::Quick);
+        let menu = View::of(&shell);
+        assert!(menu.screen_layout == ffi::ScreenLayout::SideBySide);
+        press(&mut shell, Action::Back);
+        let closed = View::of(&shell).after(&menu);
+        assert!(closed.screen == ffi::Screen::Playing);
+        assert!(closed.screen_layout == ffi::ScreenLayout::SideBySide);
         Ok(())
     }
 

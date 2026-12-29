@@ -11,7 +11,7 @@
 //! <data>/library/games/<game id>/content/setup/  what a program prepared of the player's
 //!                                                 files
 //! <data>/library/games/<game id>/setup/  what the installer of a game wrote, instead
-//! <data>/library/games/<game id>/additions.toml, previous/  what was added to a Windows
+//! <data>/library/games/<game id>/additions.toml, previous/  what was added to a
 //!                                 game, as `crate::additions` describes
 //! <data>/library/games/<game id>/cover.<png|jpg>
 //! <data>/library/games/<game id>/sha1  SHA-1 of a game file the catalog did not know
@@ -25,7 +25,7 @@
 //! not installed, then moves the synced directory into `games/`, then marks the row
 //! installed; a removal moves the directory out to `incoming/` and deletes it before
 //! marking the row removed. [`Library::open`] completes either after a crash. A game
-//! completed by a set of discs, a program that a recipe updates, or a Windows game that
+//! completed by a set of discs, a program that a recipe updates, or a game that
 //! something is added to, swaps its directory in one step, with its row in the same
 //! transaction. Rows are never deleted: a removed game keeps its title, which names its
 //! saves, and its favourites and play times, which come back if it is imported again, as
@@ -47,7 +47,7 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use sha1::{Digest, Sha1};
 use tracing::{info, warn};
 
-use crate::additions::WindowsGame;
+use crate::additions::ChangeableGame;
 use crate::bathynomos_apps::{BathynomosApps, LookError};
 use crate::catalog::{self, Catalog};
 use crate::chd::DiscReader;
@@ -594,15 +594,18 @@ impl Library {
     }
 
     /// Whether a file of this name and size was imported before as a game whose files are
-    /// there, or is in one of `windows_games`. One that something newer replaced for good is
+    /// there, or is in one of `changeable_games`. One that something newer replaced for good is
     /// not.
     pub(crate) fn has_source(
         &self,
         name: &str,
         size: u64,
-        windows_games: &[WindowsGame],
+        changeable_games: &[ChangeableGame],
     ) -> Result<bool> {
-        if windows_games.iter().any(|game| game.has_file(name, size)) {
+        if changeable_games
+            .iter()
+            .any(|game| game.has_file(name, size))
+        {
             return Ok(true);
         }
         let game = self
@@ -616,7 +619,7 @@ impl Library {
             .flatten();
         match game.and_then(|id| id.parse().ok()) {
             Some(id) => {
-                let changed = windows_games.iter().find(|game| game.game.id == id);
+                let changed = changeable_games.iter().find(|game| game.game.id == id);
                 Ok(self.has_files(&id)? && changed.is_none_or(|game| game.has(&id)))
             }
             None => Ok(false),
@@ -1254,7 +1257,7 @@ impl Unrecorded {
             },
         );
         let format = match files::of_game(&kind, &name, &found, &mut folder) {
-            Ok((format, _)) => format,
+            Ok(game) => game.format,
             Err(error) => {
                 warn!(path = %dir.display(), %error, "cannot tell the system of a game");
                 return Ok(None);

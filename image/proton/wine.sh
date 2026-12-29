@@ -1,10 +1,12 @@
 #!/bin/bash
-# Builds two modules of Proton's Wine with the patches of BathynomOS: ntoskrnl.exe,
-# which hosts drivers, and winewayland.so, which shows windows on Wayland:
-# wine.sh <commit of Proton> <commit of its Wine> <directory>. Called by install.sh.
+# Builds modules of Proton's Wine with the patches of BathynomOS, in the tree they have
+# in Proton's lib/wine: ntoskrnl.exe, which hosts drivers, win32u.so, which manages
+# windows, winewayland.so, which shows them on Wayland, and ddraw.dll, the graphics of
+# the first games for Windows: wine.sh <commit of Proton> <commit of its Wine>
+# <directory>. Called by install.sh.
 #
 # The rest of Wine stays as CachyOS built it. The modules and what they need take
-# about a minute to build, where all of Wine takes much longer.
+# about two minutes to build, where all of Wine takes much longer.
 #
 # Patches, each dropped once the version of Proton includes its fix:
 # - 0001: the driver of the controllers can start before what holds its devices.
@@ -12,6 +14,10 @@
 #   again.
 # - 0002: a window over which the pointer appears while it draws its first pictures
 #   can block for ever, with no key and no pointer.
+# - 0003: at the start of an environment, a window of the clipboard can be faster than
+#   the desktop it needs. No program of that start can then open a window.
+# - 0004, 0005 and 0006: the menus that an old game shows in windows over its
+#   full-screen picture are white, still, or out of place.
 set -euo pipefail
 
 proton=$1
@@ -47,13 +53,18 @@ tools/make_specfiles
 # Without the libraries that only other modules use.
 mkdir "$work/build"
 cd "$work/build"
-"$work/wine/configure" --quiet --enable-win64 --enable-archs=x86_64 --with-mingw=gcc \
-    --disable-tests --with-wayland --with-opengl --without-x --without-freetype \
-    --without-gstreamer --without-unwind
-driver_host=dlls/ntoskrnl.exe/x86_64-windows/ntoskrnl.exe
-display=dlls/winewayland.drv/winewayland.so
-make --quiet --jobs "$(nproc)" "$driver_host" "$display"
+"$work/wine/configure" --quiet --enable-win64 --enable-archs=i386,x86_64 \
+    --with-mingw=gcc --disable-tests --with-wayland --with-opengl --with-vulkan \
+    --with-freetype --with-fontconfig --without-x --without-gstreamer --without-unwind
+libraries=(dlls/win32u/win32u.so dlls/winewayland.drv/winewayland.so)
+programs=(dlls/ntoskrnl.exe/x86_64-windows/ntoskrnl.exe
+    dlls/ddraw/{i386,x86_64}-windows/ddraw.dll)
+make --quiet --jobs "$(nproc)" "${libraries[@]}" "${programs[@]}"
 
-mkdir -p "$directory"
-x86_64-w64-mingw32-strip --strip-debug -o "$directory/ntoskrnl.exe" "$driver_host"
-strip --strip-unneeded -o "$directory/winewayland.so" "$display"
+mkdir -p "$directory"/{x86_64-unix,i386-windows,x86_64-windows}
+strip --strip-unneeded "${libraries[@]}"
+x86_64-w64-mingw32-strip --strip-debug "${programs[@]}"
+cp "${libraries[@]}" "$directory/x86_64-unix"
+for program in "${programs[@]}"; do
+    cp "$program" "$directory/$(basename "$(dirname "$program")")"
+done

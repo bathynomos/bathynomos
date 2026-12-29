@@ -146,6 +146,30 @@ impl Machine {
         Self::load_with(played.into(), file_name, rom, pads, Choices::default())
     }
 
+    /// The same without a controller, with `files` in the directory of the game.
+    pub fn load_beside<'a>(
+        played: impl Into<Played<'a>>,
+        file_name: &str,
+        rom: Vec<u8>,
+        files: &[(&str, Vec<u8>)],
+    ) -> anyhow::Result<Machine> {
+        let directory = tempfile::tempdir()?;
+        let content = directory.path().join(file_name);
+        std::fs::write(&content, &rom)?;
+        for (name, file) in files {
+            std::fs::write(directory.path().join(name), file)?;
+        }
+        Self::start(
+            played.into(),
+            directory,
+            &content,
+            Some(rom),
+            None,
+            Vec::new(),
+            Choices::default(),
+        )
+    }
+
     /// The same without a controller, for a player who speaks the language of this code.
     pub fn load_in_language<'a>(
         played: impl Into<Played<'a>>,

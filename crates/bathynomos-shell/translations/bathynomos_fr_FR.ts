@@ -29,6 +29,10 @@
         <extracomment>The console&apos;s memory: %1 is a number of gigabytes.</extracomment>
         <translation>%1&#xa0;Go</translation>
     </message>
+    <message>
+        <source>Legal information</source>
+        <translation>Informations légales</translation>
+    </message>
 </context>
 <context>
     <name>AddCatalogueDialog</name>
@@ -1476,7 +1480,7 @@
     </message>
     <message>
         <source>Added: %1</source>
-        <extracomment>%1 is the day a game or an app was added to the console, such as &quot;Today&quot; or &quot;18 July 2026&quot;.</extracomment>
+        <extracomment>%1 is the day a game or an app was added to the console, such as &quot;Today&quot; or &quot;18 Jul 2026&quot;.</extracomment>
         <translation>Ajout&#xa0;: %1</translation>
     </message>
     <message>
@@ -1573,6 +1577,16 @@
     <message>
         <source>Not enough space</source>
         <translation>Pas assez d’espace</translation>
+    </message>
+    <message>
+        <source>Update for %1</source>
+        <extracomment>Of an update on a USB drive: %1 is the title of its game.</extracomment>
+        <translation>Mise à jour pour %1</translation>
+    </message>
+    <message>
+        <source>Add-on for %1</source>
+        <extracomment>Of an add-on on a USB drive: %1 is the title of its game.</extracomment>
+        <translation>Extension pour %1</translation>
     </message>
     <message>
         <source>Being added</source>
@@ -2100,6 +2114,45 @@
         <source>Page %1 of %2</source>
         <extracomment>The library, in pages: %1 is the one that shows, and %2 how many there are.</extracomment>
         <translation>Page %1 sur %2</translation>
+    </message>
+</context>
+<context>
+    <name>LicencePages</name>
+    <message>
+        <source>Copyright © %1 The BathynomOS Authors</source>
+        <extracomment>%1 is a year, such as &quot;2026&quot;.</extracomment>
+        <translation>Copyright © %1 The BathynomOS Authors</translation>
+    </message>
+    <message>
+        <source>BathynomOS is free software. You can share it and change it under the terms of the GNU General Public License, version 3 or any later version, as published by the Free Software Foundation.</source>
+        <translation>BathynomOS est un logiciel libre. Vous pouvez le partager et le modifier selon les termes de la licence publique générale GNU (GNU General Public License), version&#xa0;3 ou toute version ultérieure, publiée par la Free Software Foundation.</translation>
+    </message>
+    <message>
+        <source>BathynomOS comes without any warranty, to the extent permitted by law. That licence gives the full terms.</source>
+        <translation>BathynomOS est fourni sans aucune garantie, dans les limites permises par la loi. Cette licence donne les conditions complètes.</translation>
+    </message>
+    <message>
+        <source>BathynomOS also contains software, typefaces, pictures and sounds made by others, each under its own licence. You can read them all in “%1”.</source>
+        <extracomment>%1 is the name of the page that lists them.</extracomment>
+        <translation>BathynomOS contient aussi des logiciels, des polices, des images et des sons créés par d’autres, chacun sous sa propre licence. Vous pouvez toutes les lire dans «&#xa0;%1&#xa0;».</translation>
+    </message>
+    <message>
+        <source>The source code of BathynomOS, and that of the free software it contains, can be downloaded for free. How to get it is explained at %1.</source>
+        <extracomment>%1 is the address of a page.</extracomment>
+        <translation>Le code source de BathynomOS, et celui des logiciels libres qu’il contient, se télécharge gratuitement. La marche à suivre est expliquée sur %1.</translation>
+    </message>
+    <message>
+        <source>The names and trademarks of consoles, games and other products belong to their respective owners. BathynomOS is an independent project: these owners do not make, sponsor or approve it.</source>
+        <translation>Les noms et les marques des consoles, des jeux et des autres produits appartiennent à leurs propriétaires respectifs. BathynomOS est un projet indépendant&#xa0;: ces propriétaires ne l’ont ni créé, ni parrainé, ni approuvé.</translation>
+    </message>
+    <message>
+        <source>BathynomOS comes without any game. Only use games that you have the right to use.</source>
+        <translation>BathynomOS est fourni sans aucun jeu. N’utilisez que des jeux que vous avez le droit d’utiliser.</translation>
+    </message>
+    <message>
+        <source>This text can&apos;t be read.</source>
+        <extracomment>In place of the text of a licence.</extracomment>
+        <translation>Ce texte est illisible.</translation>
     </message>
 </context>
 <context>
@@ -2734,6 +2787,16 @@
         <translation>Retour</translation>
     </message>
     <message>
+        <source>Layout</source>
+        <extracomment>How the two screens of a game share one display.</extracomment>
+        <translation>Disposition</translation>
+    </message>
+    <message>
+        <source>Swap screens</source>
+        <extracomment>Makes the two screens of a game trade places.</extracomment>
+        <translation>Échanger les écrans</translation>
+    </message>
+    <message>
         <source>Installing</source>
         <translation>Installation</translation>
     </message>
@@ -2817,10 +2880,6 @@
         <source>Licence: %1</source>
         <extracomment>%1 is the name of a licence, such as &quot;GPL-3.0-or-later&quot;.</extracomment>
         <translation>Licence&#xa0;: %1</translation>
-    </message>
-    <message>
-        <source>Several licences</source>
-        <translation>Plusieurs licences</translation>
     </message>
     <message>
         <source>Built by %1, not by the project that makes it.</source>
@@ -3106,6 +3165,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Retour</translation>
     </message>
     <message>
+        <source>Page</source>
+        <extracomment>What L2 and R2 do on a page of text: they scroll it by a page.</extracomment>
+        <translation>Page</translation>
+    </message>
+    <message>
         <source>Choose</source>
         <translation>Choisir</translation>
     </message>
@@ -3173,6 +3237,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The consoles that share games and saves with this one.</source>
         <translation>Les consoles qui partagent leurs jeux et leurs sauvegardes.</translation>
+    </message>
+    <message>
+        <source>Wi-Fi isn&apos;t available. It needs files that only ChromeOS has. Put ChromeOS back with Google&apos;s recovery tool, then install BathynomOS again. A wired connection works right now.</source>
+        <extracomment>What the player does when the Wi-Fi of the machine lacks its files. Google&apos;s tool puts ChromeOS back on it.</extracomment>
+        <translation>Le Wi-Fi n’est pas disponible. Il manque des fichiers que seul ChromeOS possède. Remettez ChromeOS avec l’outil de récupération de Google, puis installez BathynomOS de nouveau. Une connexion filaire fonctionne dès maintenant.</translation>
     </message>
     <message>
         <source>Makes text and controls larger on all screens.</source>
@@ -3298,6 +3367,10 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Connu</translation>
     </message>
     <message>
+        <source>The licence text of each open-source component of the console.</source>
+        <translation>Le texte de la licence de chaque composant libre de la console.</translation>
+    </message>
+    <message>
         <source>Out of range</source>
         <translation>Hors de portée</translation>
     </message>
@@ -3353,6 +3426,11 @@ Leaves out a file that a program can do without.</extracomment>
             <numerusform>%Ln appareil</numerusform>
             <numerusform>%Ln appareils</numerusform>
         </translation>
+    </message>
+    <message>
+        <source>Not available</source>
+        <extracomment>The value of Wi-Fi in Settings.</extracomment>
+        <translation>Non disponible</translation>
     </message>
     <message>
         <source>Networks</source>
@@ -3758,6 +3836,25 @@ Leaves out a file that a program can do without.</extracomment>
         <extracomment>The page of all the games and apps.</extracomment>
         <translation>Bibliothèque</translation>
     </message>
+    <message>
+        <source>Legal notices</source>
+        <extracomment>The page of the console&apos;s copyright, warranty and trademarks, in About.</extracomment>
+        <translation>Mentions légales</translation>
+    </message>
+    <message>
+        <source>Open-source licences</source>
+        <extracomment>The list, in About, of the software that the console is made of, with their licences.</extracomment>
+        <translation>Licences libres</translation>
+    </message>
+    <message>
+        <source>Several licences</source>
+        <translation>Plusieurs licences</translation>
+    </message>
+    <message>
+        <source>Its own licence</source>
+        <extracomment>In place of the name of a licence that no other software uses.</extracomment>
+        <translation>Sa propre licence</translation>
+    </message>
     <message numerus="yes">
         <source>%Ln games shown</source>
         <translation>
@@ -3798,7 +3895,7 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>Last opened: %1</source>
-        <extracomment>%1 is a day, such as &quot;Today&quot; or &quot;18 July 2026&quot;.</extracomment>
+        <extracomment>%1 is a day, such as &quot;Today&quot; or &quot;18 Jul 2026&quot;.</extracomment>
         <translation>Dernière ouverture&#xa0;: %1</translation>
     </message>
     <message>
@@ -3808,7 +3905,7 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>Last played: %1</source>
-        <extracomment>%1 is a day, such as &quot;Today&quot; or &quot;18 July 2026&quot;.</extracomment>
+        <extracomment>%1 is a day, such as &quot;Today&quot; or &quot;18 Jul 2026&quot;.</extracomment>
         <translation>Dernière partie&#xa0;: %1</translation>
     </message>
     <message numerus="yes">
@@ -3974,6 +4071,26 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Ajouté par %1</translation>
     </message>
     <message>
+        <source>Update</source>
+        <extracomment>In the list of what was added to a game.</extracomment>
+        <translation>Mise à jour</translation>
+    </message>
+    <message>
+        <source>Add-on</source>
+        <extracomment>In the list of what was added to a game.</extracomment>
+        <translation>Extension</translation>
+    </message>
+    <message>
+        <source>%1 isn&apos;t on the console</source>
+        <extracomment>Why an update or an add-on was not added: %1 is the title of its game.</extracomment>
+        <translation>%1 n’est pas sur la console</translation>
+    </message>
+    <message>
+        <source>The console has a newer one</source>
+        <extracomment>Why an update or an add-on was not added: its game has a later version of it.</extracomment>
+        <translation>La console en a une plus récente</translation>
+    </message>
+    <message>
         <source>Address of the catalogue</source>
         <extracomment>The title of the screen where the player types where a list of games and apps is, such as &quot;example.org/games&quot;.</extracomment>
         <translation>Adresse du catalogue</translation>
@@ -4089,6 +4206,21 @@ Leaves out a file that a program can do without.</extracomment>
         <source>%1 was closed because its progress couldn&apos;t be saved, perhaps because storage is full</source>
         <extracomment>%1 is the title of a game.</extracomment>
         <translation>%1 a été fermé car sa progression n’a pas pu être sauvegardée, peut-être parce que le stockage est plein</translation>
+    </message>
+    <message>
+        <source>%1 couldn&apos;t start because its data can&apos;t be read</source>
+        <extracomment>%1 is the title of an app.</extracomment>
+        <translation>%1 n’a pas pu démarrer, car ses données sont illisibles</translation>
+    </message>
+    <message>
+        <source>%1 couldn&apos;t start because its save can&apos;t be read</source>
+        <extracomment>%1 is the title of a game.</extracomment>
+        <translation>%1 n’a pas pu démarrer, car sa sauvegarde est illisible</translation>
+    </message>
+    <message>
+        <source>%1 couldn&apos;t start, perhaps because storage is full</source>
+        <extracomment>%1 is the title of a game or an app.</extracomment>
+        <translation>%1 n’a pas pu démarrer, peut-être parce que le stockage est plein</translation>
     </message>
     <message>
         <source>Couldn&apos;t save the data of %1: storage is full, so keep the app open and free some space</source>
@@ -4854,6 +4986,10 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>%1 est en cours de fermeture</translation>
     </message>
     <message>
+        <source>Wi-Fi isn&apos;t available</source>
+        <translation>Le Wi-Fi n’est pas disponible</translation>
+    </message>
+    <message>
         <source>The controller&apos;s buttons can&apos;t be tested right now</source>
         <translation>Impossible de tester les boutons de la manette pour l’instant</translation>
     </message>
@@ -5423,6 +5559,26 @@ The questions that a game asks before it installs wait behind home.</extracommen
         <translation>Mettez BathynomOS à jour pour utiliser la sauvegarde de %1 d&apos;une autre console</translation>
     </message>
     <message>
+        <source>Side by side</source>
+        <extracomment>The two screens of a game: one beside the other, at the same size.</extracomment>
+        <translation>Côte à côte</translation>
+    </message>
+    <message>
+        <source>Stacked</source>
+        <extracomment>The two screens of a game: one above the other, at the same size.</extracomment>
+        <translation>Haut et bas</translation>
+    </message>
+    <message>
+        <source>One larger</source>
+        <extracomment>The two screens of a game: one large, the other small beside or under it.</extracomment>
+        <translation>Grand et petit</translation>
+    </message>
+    <message>
+        <source>One screen</source>
+        <extracomment>The two screens of a game: one of them alone.</extracomment>
+        <translation>Un seul écran</translation>
+    </message>
+    <message>
         <source>Stop installing</source>
         <extracomment>Closes the questions that a game asks before it installs, which gives up installing it.</extracomment>
         <translation>Arrêter l’installation</translation>
@@ -5472,6 +5628,7 @@ The questions that a game asks before it installs wait behind home.</extracommen
     </message>
     <message>
         <source>Its game isn&apos;t on the console</source>
+        <extracomment>Of an update or an add-on whose game the player does not have.</extracomment>
         <translation>Son jeu n’est pas sur la console</translation>
     </message>
     <message>

@@ -103,11 +103,12 @@ BathynomOS never writes to that drive.
 | GameCube, Wii | `.iso`, `.gcm`, `.ciso`, `.wbfs`, `.gcz`, `.wia`, `.rvz` |
 | PlayStation Portable | `.iso`, `.cso`, `.chd` |
 | Nintendo DS | `.nds` |
-| Nintendo 3DS | `.3ds`, `.cci`, `.cxi`, `.3dsx`, decrypted |
+| Nintendo 3DS | `.3ds`, `.cci`, `.cxi`, `.3dsx`, `.cia`, decrypted |
 | Windows | the whole folder of the game, or its installer |
 
 - **ZIP archives** work too, except for Windows games and `.chd` files, which have to be unpacked first.
 - **A PlayStation, Dreamcast or GameCube game on several discs:** put the discs in the same folder, as the same type of file, with the same name but for "(Disc 1)", "(Disc 2)". They become one game.
+- **An update or an add-on of a Nintendo 3DS game:** a decrypted `.cia` file goes into its game, which keeps its saves. The game has to be on the console, or in the same import.
 - **A cover:** put a PNG or JPEG picture with the name of the game beside it.
 - **Windows games** have to be free of copy protection and of a store's program. An installer that asks questions does not work yet.
 
@@ -166,7 +167,6 @@ BathynomOS has no button to go back from a version that starts. You can install 
 - **The most recent Intel graphics** may leave the screen dark.
 - **Steam Deck OLED:** no sound from the speakers or the headphone jack, and no microphone ([#221](https://github.com/bathynomos/bathynomos/issues/221)).
 - **Laptops with some Realtek Wi-Fi adapters** can lose the connection often ([#232](https://github.com/bathynomos/bathynomos/issues/232)).
-- **A console left asleep without its charger** empties its battery ([#214](https://github.com/bathynomos/bathynomos/issues/214)). Power it off if you leave it for days.
 - **The firmware of the computer** cannot be updated from BathynomOS ([#226](https://github.com/bathynomos/bathynomos/issues/226)). Update it before you install.
 
 ## 10. Report a problem

@@ -114,6 +114,8 @@ const VOLUME: u32 = 50;
 const VOLUME_STEP: u32 = 5;
 /// The key's code in the kernel's `input-event-codes.h`.
 const KEY_VOLUMEDOWN: u32 = 114;
+/// The place of English in the list of the languages.
+const ENGLISH_ROW: usize = 2;
 /// The first city of its region, and the place of that region in the list.
 const TIME_ZONE: &str = "Europe/Amsterdam";
 const ZONE_REGION: usize = 6;
@@ -775,8 +777,12 @@ impl Session<'_> {
             "the Language and region section",
         )?;
         press(plumber, "ui_accept")?;
-        let shows_list = |frame: &Frame| layout.shows_settings_list(frame, 0);
-        capture("settings-language", STILL, &shows_list, "the languages")?;
+        capture(
+            "settings-language",
+            STILL,
+            &|frame| layout.shows_settings_list(frame, ENGLISH_ROW),
+            "the languages",
+        )?;
         press(plumber, "ui_back")?;
         press(plumber, "ui_down")?;
         capture(
@@ -806,7 +812,12 @@ impl Session<'_> {
         }
         press(plumber, "ui_down")?;
         press(plumber, "ui_accept")?;
-        capture("settings-clock", STILL, &shows_list, "the date and time")?;
+        capture(
+            "settings-clock",
+            STILL,
+            &|frame| layout.shows_settings_list(frame, 0),
+            "the date and time",
+        )?;
         press(plumber, "ui_accept")?;
         capture(
             "settings-clock-edited",
@@ -835,10 +846,28 @@ impl Session<'_> {
         let about = capture(
             "settings-about",
             STILL,
-            &|frame| layout.shows_about(frame),
+            &|frame| layout.shows_about(frame, false),
             "About",
         )?;
         failures.extend(layout.check_section(&about, SETTINGS_SECTIONS - 1));
+        press(plumber, "ui_down")?;
+        press(plumber, "ui_accept")?;
+        capture(
+            "settings-licences",
+            STILL,
+            &|frame| layout.shows_about(frame, true),
+            "the list of the licences",
+        )?;
+        press(plumber, "ui_accept")?;
+        capture(
+            "settings-licence",
+            STILL,
+            &|frame| layout.shows_about(frame, false),
+            "the text of a licence",
+        )?;
+        for _ in ["the list", "About"] {
+            press(plumber, "ui_back")?;
+        }
         press(plumber, "ui_back")?;
         for _ in ["Developer mode", "Factory reset"] {
             press(plumber, "ui_down")?;
@@ -1581,6 +1610,8 @@ impl Session<'_> {
         engines: &Path,
         log: &Path,
     ) -> Result<Guard> {
+        let components = self.runtime.join("components.json");
+        fixture::components(&components)?;
         let mut shell = self.client("bathynomos-shell", log)?;
         shell
             .arg("--data-dir")
@@ -1591,6 +1622,10 @@ impl Session<'_> {
             .arg(repo_root().join("crates/bathynomos-design/assets/avatars"))
             .arg("--controllers")
             .arg(repo_root().join("image/mkosi.extra/usr/share/bathynomos/controllers"))
+            .arg("--components")
+            .arg(components)
+            .arg("--licences")
+            .arg(repo_root().join("LICENSES"))
             .arg("--engines")
             .arg(engines)
             .arg("--updates")
@@ -1598,7 +1633,9 @@ impl Session<'_> {
             .arg("--kernel-command-line")
             .arg(self.kernel_command_line())
             .arg("--installation")
-            .arg(self.installation());
+            .arg(self.installation())
+            .arg("--wifi")
+            .arg(self.runtime.join("wifi"));
         Ok(Guard(
             shell.spawn().context("cannot start bathynomos-shell")?,
         ))

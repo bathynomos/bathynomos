@@ -31,6 +31,7 @@ zune-core = "0.5"
 zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
 
 [dev-dependencies]
+bathynomos-test-n3ds = { path = "../bathynomos-test-n3ds" }
 libc = "0.2"
 seccompiler = "0.5"
 tempfile.workspace = true

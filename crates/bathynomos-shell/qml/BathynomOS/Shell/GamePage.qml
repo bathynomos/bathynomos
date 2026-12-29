@@ -71,7 +71,7 @@ Item {
             if (root.metrics.itemBeside)
                 return [played.join(" · "), origin, ...state].filter(fact => fact !== "");
             return [origin, ...state, ...played,
-                //: %1 is the day a game or an app was added to the console, such as "Today" or "18 July 2026".
+                //: %1 is the day a game or an app was added to the console, such as "Today" or "18 Jul 2026".
                 qsTr("Added: %1").arg(WallClock.day(root.title.added, WallClock.today))].filter(fact => fact !== "");
         }
         action: root.plays ? actions.label(Shell.PlayOption) : ""

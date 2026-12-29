@@ -167,7 +167,7 @@ impl Arg {
                 let language = values.program.language;
                 words
                     .as_ref()
-                    .map_or(language, |words| words.word(language))
+                    .map_or(language, |words| words.word_for_language(language))
                     .to_owned()
             }
             Self::InterfaceSize => values.program.interface_size.to_owned(),

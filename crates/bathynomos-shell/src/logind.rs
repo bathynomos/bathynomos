@@ -8,6 +8,9 @@
 //! the system goes on. It takes a new one on `PrepareForSleep(false)`, or if
 //! the shutdown is cancelled. A write to the storage holds a second one, which
 //! blocks sleep.
+//!
+//! While the console sleeps, an alarm wakes it from time to time to look at its
+//! battery (`docs/design/lifecycle.md`, "Battery during sleep").
 
 use std::fs;
 use std::path::Path;
@@ -19,7 +22,9 @@ use tracing::{debug, error, info, warn};
 use zbus::fdo::PropertiesProxy;
 use zbus::{Connection, OwnedFd};
 
+use crate::battery_alarm::{BatteryAlarm, check_after};
 use crate::state::{DisplayEvent, Input, PowerRequest};
+use crate::upower;
 use bathynomos_system::bus::{CALL_TIMEOUT, RECONNECT_AFTER, system, system_waiting, within};
 use bathynomos_system::logind::{DESTINATION, MANAGER, PATH, can_sleep, manager};
 use bathynomos_system::system_units;
@@ -33,6 +38,15 @@ const OPERATION_IN_PROGRESS: &str = "org.freedesktop.login1.OperationInProgress"
 /// The longest wait for the answer to a request, connection included: past it,
 /// the request is not sent any more.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// The longest wait for the battery, during which a sleep or a wake waits: shorter
+/// than logind waits for the shell.
+const BATTERY_TIMEOUT: Duration = Duration::from_secs(2);
+/// How long UPower has to read the battery anew once the console wakes. It does so by
+/// itself, and tells nothing when the battery has not changed.
+const BATTERY_READ_WITHIN: Duration = Duration::from_secs(1);
+/// How long the console sleeps before it looks again at a battery that it could not
+/// read.
+const CHECK_UNREAD_AFTER: Duration = Duration::from_mins(30);
 /// What the kernel has counted of its suspensions since it started.
 const SUSPENSIONS: &str = "/sys/power/suspend_stats";
 
@@ -217,10 +231,18 @@ pub async fn set_backlight(name: &str, raw: u32) -> zbus::Result<()> {
 /// logind announces, for as long as the process lives.
 pub async fn watch_power(report: impl Fn(Input)) {
     let mut announced = Announced::default();
+    let alarm = BatteryAlarm::new()
+        .inspect_err(|error| warn!(%error, "the battery is not looked at during sleep"))
+        .ok();
     let mut lost = false;
     loop {
         let result = match system().await {
-            Ok(bus) => watch(&bus, &mut announced, &report, || lost = false).await,
+            Ok(bus) => {
+                watch(&bus, &mut announced, alarm.as_ref(), &report, || {
+                    lost = false
+                })
+                .await
+            }
             Err(error) => Err(error),
         };
         if !std::mem::replace(&mut lost, true) {
@@ -323,6 +345,7 @@ impl Suspensions {
 async fn watch(
     bus: &Connection,
     announced: &mut Announced,
+    alarm: Option<&BatteryAlarm>,
     report: &impl Fn(Input),
     following: impl FnOnce(),
 ) -> zbus::Result<()> {
@@ -348,6 +371,10 @@ async fn watch(
         match signal.body().deserialize() {
             Ok(under_way) => {
                 if let Some(input) = announced.update(phase, under_way, Suspensions::read()) {
+                    let input = match alarm {
+                        Some(alarm) => follow_alarm(bus, alarm, input, report).await,
+                        None => input,
+                    };
                     report(input);
                 }
             }
@@ -355,6 +382,47 @@ async fn watch(
         }
     }
     Ok(())
+}
+
+/// Sets the alarm before a sleep and stops it after. If it is what woke the console,
+/// reports [`Input::WokeForBattery`] and the battery, sets the alarm anew, since the
+/// sleep may go on, and returns [`Input::LookedAtBattery`]; otherwise returns `input`.
+async fn follow_alarm(
+    bus: &Connection,
+    alarm: &BatteryAlarm,
+    input: Input,
+    report: &impl Fn(Input),
+) -> Input {
+    let rang = matches!(input, Input::Woke) && alarm.rang();
+    if rang {
+        info!("woken to look at the battery");
+        report(Input::WokeForBattery);
+        Timer::after(BATTERY_READ_WITHIN).await;
+    }
+    let mut after = None;
+    if rang || matches!(input, Input::GoingToSleep) {
+        after = match within(BATTERY_TIMEOUT, upower::read(bus)).await {
+            Ok(battery) => {
+                if rang {
+                    report(Input::Battery(battery));
+                }
+                battery.map(|battery| check_after(battery.percent))
+            }
+            Err(error) => {
+                warn!(%error, "cannot read the battery");
+                Some(CHECK_UNREAD_AFTER)
+            }
+        };
+    }
+    match alarm.set(after) {
+        Ok(()) => {
+            if let Some(after) = after {
+                info!(seconds = after.as_secs(), "alarm set for the battery");
+            }
+        }
+        Err(error) => warn!(%error, "cannot set the alarm for the battery"),
+    }
+    if rang { Input::LookedAtBattery } else { input }
 }
 
 /// Reads what logind may have told before it was followed, or before it
@@ -492,17 +560,20 @@ pub(crate) mod stand_in {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
     use std::fs::File;
     use std::io::{self, Seek, Write};
     use std::sync::mpsc::{self, Receiver};
     use std::thread;
 
     use async_io::block_on;
-    use bathynomos_test_inputplumber::SystemBus;
+    use bathynomos_test_inputplumber::{DisplayDevice, FakeUPower, SystemBus};
+    use rustix::time::TimerfdClockId;
     use zbus::connection::Builder;
     use zbus::object_server::SignalEmitter;
 
     use super::*;
+    use crate::state::{Battery, Charge, Warning};
 
     const TIMEOUT: Duration = Duration::from_secs(10);
 
@@ -605,7 +676,7 @@ mod tests {
                 let report = |input| {
                     let _ = sender.send(input);
                 };
-                watch(&bus, &mut Announced::default(), &report, || ()).await
+                watch(&bus, &mut Announced::default(), None, &report, || ()).await
             })
         });
         reports
@@ -671,6 +742,60 @@ mod tests {
             reports.recv_timeout(TIMEOUT)?,
             Input::SleepAvailable(true)
         ));
+        Ok(())
+    }
+
+    #[test]
+    fn the_alarm_wakes_a_sleeping_console_to_look_at_its_battery() -> TestResult {
+        let dir = tempfile::tempdir()?;
+        let bus = SystemBus::start(dir.path())?;
+        let battery = DisplayDevice {
+            present: true,
+            percentage: 40.0,
+            state: 2,
+            warning_level: 1,
+        };
+        let upower = FakeUPower::start(&bus, battery)?;
+        let console = block_on(Builder::address(bus.address()).build())?;
+        let alarm = BatteryAlarm::on(TimerfdClockId::Boottime)?;
+        let reports = RefCell::new(Vec::new());
+        let follow = |input| {
+            let report = |input| reports.borrow_mut().push(input);
+            let input = block_on(follow_alarm(&console, &alarm, input, &report));
+            (input, reports.take())
+        };
+        let ring = || -> TestResult {
+            alarm.set(Some(Duration::from_millis(1)))?;
+            thread::sleep(Duration::from_millis(20));
+            Ok(())
+        };
+        assert_eq!(follow(Input::GoingToSleep), (Input::GoingToSleep, vec![]));
+        assert_eq!(alarm.remaining_minutes()?, 119);
+        ring()?;
+        let read = Input::Battery(Some(Battery {
+            percent: 40,
+            charge: Charge::Discharging,
+            warning: Warning::None,
+        }));
+        assert_eq!(
+            follow(Input::Woke),
+            (Input::LookedAtBattery, vec![Input::WokeForBattery, read])
+        );
+        assert_eq!(alarm.remaining_minutes()?, 119, "for the rest of the sleep");
+
+        assert_eq!(follow(Input::Woke), (Input::Woke, vec![]), "by the player");
+        assert_eq!(alarm.remaining_minutes()?, 0);
+
+        ring()?;
+        assert_eq!(
+            follow(Input::StayedAwake),
+            (Input::StayedAwake, vec![]),
+            "nothing to look at"
+        );
+
+        drop(upower);
+        follow(Input::GoingToSleep);
+        assert_eq!(alarm.remaining_minutes()?, 29, "without UPower");
         Ok(())
     }
 

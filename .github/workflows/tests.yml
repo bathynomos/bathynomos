@@ -39,13 +39,14 @@ jobs:
           - crates: texts of the shell, 3 of 3
             test: '--package bathynomos-shell --test text_fits -- 3/3'
           - crates: all others
+            packages: fonts-noto-cjk
             save-cache: ${{ inputs.save-cache }}
             test: '--workspace --exclude bathynomos-emu -- --skip state::conformance::'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/workspace
         with:
-          packages: fontconfig mtools
+          packages: fontconfig mtools ${{ matrix.packages }}
       - uses: ./.github/actions/rust-cache
         with:
           name: tests

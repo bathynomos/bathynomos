@@ -53,12 +53,30 @@ Item {
                 value: scan > 0 ? standing(program) : ""
             };
         }
-        const into = scan > 0 ? shell.importGoesInto[index] ?? -1 : -1;
         return {
             text: scan > 0 ? shell.foundTitle(index) : "",
-            //: Of an update or an add-on on a USB drive: %1 is the title of the game that it goes into.
-            value: scan <= 0 ? "" : into >= 0 && !shell.foundOnConsole(index) ? qsTr("For %1").arg(shell.titleName(into)) : shell.foundOnConsole(index) ? qsTr("Already on the console") : !shell.foundRuns(index) ? qsTr("Can't run on this console") : Strings.size(shell.foundBytes(index))
+            value: scan > 0 ? findStanding(index) : ""
         };
+    }
+
+    function findStanding(index: int): string {
+        if (shell.foundOnConsole(index))
+            return qsTr("Already on the console");
+        const into = shell.importGoesInto[index] ?? -1;
+        const beside = shell.foundWith(index);
+        const game = into >= 0 ? shell.titleName(into) : beside >= 0 ? shell.foundTitle(beside) : "";
+        switch (shell.foundKind(index)) {
+        case Shell.UpdateTitle:
+            //: Of an update on a USB drive: %1 is the title of its game.
+            return game !== "" ? qsTr("Update for %1").arg(game) : Strings.gameMissing;
+        case Shell.AddOnTitle:
+            //: Of an add-on on a USB drive: %1 is the title of its game.
+            return game !== "" ? qsTr("Add-on for %1").arg(game) : Strings.gameMissing;
+        }
+        if (into >= 0)
+            //: Of an update or an add-on on a USB drive: %1 is the title of the game that it goes into.
+            return qsTr("For %1").arg(game);
+        return shell.foundRuns(index) ? Strings.size(shell.foundBytes(index)) : qsTr("Can't run on this console");
     }
 
     function standing(program: int): string {
@@ -96,7 +114,8 @@ Item {
         }
     }
 
-    Flickable {
+    // A Flickable would take its scroll back as its size changes, and not follow its focus.
+    Item {
         id: list
 
         // Where the scroll settles.
@@ -127,112 +146,8 @@ Item {
         width: parent.width
         height: Math.min(parent.height, root.contentLength)
         clip: true
-        interactive: false
-        contentHeight: root.contentLength
-        contentY: scroll
         onHeightChanged: followFocus()
         Component.onCompleted: followFocus()
-
-        Item {
-            id: header
-
-            width: list.width
-            visible: root.games > 0
-            height: visible ? button.height + (reason.visible ? reason.height : 0) + (manage.visible ? root.metrics.space2 + manage.height : 0) + root.metrics.space4 + section.height + root.metrics.space2 : 0
-
-            PillButton {
-                id: button
-
-                x: root.metrics.stageControlInset
-                minWidth: root.metrics.buttonStackWidth
-                width: Math.min(implicitWidth, parent.width - 2 * x)
-                metrics: root.metrics
-                held: root.refusal !== ""
-                focused: root.showsFocus && root.shell.importFocus < 0 && !root.shell.importStorageFocused
-                //: %1 is the size of the games, such as "1.3 GB".
-                text: root.shell.importSelected > 0 ? qsTr("Import %Ln games · %1", "", root.shell.importSelected).arg(Strings.size(root.shell.importSelectedBytes)) : qsTr("Import games")
-            }
-
-            UiText {
-                id: reason
-
-                anchors.top: button.bottom
-                x: root.metrics.rowPadding
-                visible: root.refusal !== ""
-                metrics: root.metrics
-                textStyle: UiText.Label
-                color: Tokens.textSecondary
-                text: root.refusal
-            }
-
-            MenuRow {
-                id: manage
-
-                anchors.top: reason.bottom
-                anchors.topMargin: root.metrics.space2
-                width: parent.width
-                visible: root.shell.importManagesStorage
-                metrics: root.metrics
-                text: Strings.manageStorage
-                opensPage: true
-                focused: root.showsFocus && root.shell.importStorageFocused
-            }
-
-            UiText {
-                id: section
-
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: root.metrics.space2
-                x: root.metrics.rowPadding
-                metrics: root.metrics
-                textStyle: UiText.Caption
-                color: Tokens.textTertiary
-                text: qsTr("On the drive")
-            }
-        }
-
-        Item {
-            id: programsHeader
-
-            y: root.headerHeight + root.games * list.rowHeight
-            width: list.width
-            height: (root.games > 0 ? root.metrics.space4 : 0) + programsSection.height + root.metrics.space2
-            visible: root.headsPrograms
-
-            UiText {
-                id: programsSection
-
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: root.metrics.space2
-                x: root.metrics.rowPadding
-                metrics: root.metrics
-                textStyle: UiText.Caption
-                color: Tokens.textTertiary
-                //: Over the games and apps that a USB drive brings and that are installed one by one.
-                text: qsTr("Games and apps to install")
-            }
-        }
-
-        Item {
-            id: cataloguesHeader
-
-            y: root.rowTop(root.games + root.programs) - height
-            width: list.width
-            height: (root.games + root.programs > 0 ? root.metrics.space4 : 0) + cataloguesSection.height + root.metrics.space2
-            visible: root.catalogues > 0
-
-            UiText {
-                id: cataloguesSection
-
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: root.metrics.space2
-                x: root.metrics.rowPadding
-                metrics: root.metrics
-                textStyle: UiText.Caption
-                color: Tokens.textTertiary
-                text: qsTr("Catalogues")
-            }
-        }
 
         Behavior on scroll {
             enabled: !Motion.reduced
@@ -243,78 +158,176 @@ Item {
             }
         }
 
-        Repeater {
-            model: list.rows
+        Item {
+            y: -list.scroll
+            width: list.width
+            height: root.contentLength
 
-            delegate: MenuRow {
-                id: row
+            Item {
+                id: header
 
-                required property int index
-                // Each row keeps what it shows while that does: a game, or a
-                // program after them, or a catalogue after those.
-                readonly property int place: list.firstRow + ((index - list.firstRow) % list.rows + list.rows) % list.rows
-                // Read again when another scan replaces this one.
-                readonly property int scan: root.shell.importScan
-                readonly property int program: place - root.games
-                readonly property bool isCatalogue: program >= root.programs
-                readonly property var entry: root.entry(scan, place)
-
-                y: root.rowTop(place)
                 width: list.width
-                height: list.rowHeight
-                metrics: root.metrics
-                leadingWidth: root.metrics.rowArt
-                icon: isCatalogue ? "books" : ""
-                text: entry.text
-                value: entry.value
-                valueLines: 2
-                toggles: program < 0
-                on: root.shell.importIncluded[place] ?? false
-                opensPage: program >= 0
-                focused: root.showsFocus && place === root.shell.importFocus
+                visible: root.games > 0
+                height: visible ? button.height + (reason.visible ? reason.height : 0) + (manage.visible ? root.metrics.space2 + manage.height : 0) + root.metrics.space4 + section.height + root.metrics.space2 : 0
 
-                GameTile {
-                    visible: !row.isCatalogue
-                    x: root.metrics.rowPadding
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: root.metrics.rowArt
-                    height: root.metrics.rowArt
-                    radius: root.metrics.radiusSmall
+                PillButton {
+                    id: button
+
+                    x: root.metrics.stageControlInset
+                    minWidth: root.metrics.buttonStackWidth
+                    width: Math.min(implicitWidth, parent.width - 2 * x)
                     metrics: root.metrics
-                    name: row.text
-                    cover: {
-                        if (row.scan <= 0 || row.isCatalogue)
-                            return "";
-                        if (row.program >= 0)
-                            return root.shell.programCover(row.program);
-                        const into = root.shell.importGoesInto[row.place] ?? -1;
-                        if (into >= 0)
-                            return root.shell.titleCover(into);
-                        return root.shell.foundCover(row.place);
+                    held: root.refusal !== ""
+                    focused: root.showsFocus && root.shell.importFocus < 0 && !root.shell.importStorageFocused
+                    //: %1 is the size of the games, such as "1.3 GB".
+                    text: root.shell.importSelected > 0 ? qsTr("Import %Ln games · %1", "", root.shell.importSelected).arg(Strings.size(root.shell.importSelectedBytes)) : qsTr("Import games")
+                }
+
+                UiText {
+                    id: reason
+
+                    anchors.top: button.bottom
+                    x: root.metrics.rowPadding
+                    visible: root.refusal !== ""
+                    metrics: root.metrics
+                    textStyle: UiText.Label
+                    color: Tokens.textSecondary
+                    text: root.refusal
+                }
+
+                MenuRow {
+                    id: manage
+
+                    anchors.top: reason.bottom
+                    anchors.topMargin: root.metrics.space2
+                    width: parent.width
+                    visible: root.shell.importManagesStorage
+                    metrics: root.metrics
+                    text: Strings.manageStorage
+                    opensPage: true
+                    focused: root.showsFocus && root.shell.importStorageFocused
+                }
+
+                UiText {
+                    id: section
+
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: root.metrics.space2
+                    x: root.metrics.rowPadding
+                    metrics: root.metrics
+                    textStyle: UiText.Caption
+                    color: Tokens.textTertiary
+                    text: qsTr("On the drive")
+                }
+            }
+
+            Item {
+                id: programsHeader
+
+                y: root.headerHeight + root.games * list.rowHeight
+                width: list.width
+                height: (root.games > 0 ? root.metrics.space4 : 0) + programsSection.height + root.metrics.space2
+                visible: root.headsPrograms
+
+                UiText {
+                    id: programsSection
+
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: root.metrics.space2
+                    x: root.metrics.rowPadding
+                    metrics: root.metrics
+                    textStyle: UiText.Caption
+                    color: Tokens.textTertiary
+                    //: Over the games and apps that a USB drive brings and that are installed one by one.
+                    text: qsTr("Games and apps to install")
+                }
+            }
+
+            Item {
+                id: cataloguesHeader
+
+                y: root.rowTop(root.games + root.programs) - height
+                width: list.width
+                height: (root.games + root.programs > 0 ? root.metrics.space4 : 0) + cataloguesSection.height + root.metrics.space2
+                visible: root.catalogues > 0
+
+                UiText {
+                    id: cataloguesSection
+
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: root.metrics.space2
+                    x: root.metrics.rowPadding
+                    metrics: root.metrics
+                    textStyle: UiText.Caption
+                    color: Tokens.textTertiary
+                    text: qsTr("Catalogues")
+                }
+            }
+
+            Repeater {
+                model: list.rows
+
+                delegate: MenuRow {
+                    id: row
+
+                    required property int index
+                    // Each row keeps what it shows while that does: a game, or a
+                    // program after them, or a catalogue after those.
+                    readonly property int place: list.firstRow + ((index - list.firstRow) % list.rows + list.rows) % list.rows
+                    // Read again when another scan replaces this one.
+                    readonly property int scan: root.shell.importScan
+                    readonly property int program: place - root.games
+                    readonly property bool isCatalogue: program >= root.programs
+                    readonly property var entry: root.entry(scan, place)
+
+                    y: root.rowTop(place)
+                    width: list.width
+                    height: list.rowHeight
+                    metrics: root.metrics
+                    leadingWidth: root.metrics.rowArt
+                    icon: isCatalogue ? "books" : ""
+                    text: entry.text
+                    value: entry.value
+                    valueLines: 2
+                    toggles: program < 0
+                    on: root.shell.importIncluded[place] ?? false
+                    opensPage: program >= 0
+                    focused: root.showsFocus && place === root.shell.importFocus
+
+                    GameTile {
+                        visible: !row.isCatalogue
+                        x: root.metrics.rowPadding
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: root.metrics.rowArt
+                        height: root.metrics.rowArt
+                        radius: root.metrics.radiusSmall
+                        metrics: root.metrics
+                        name: row.text
+                        cover: {
+                            if (row.scan <= 0 || row.isCatalogue)
+                                return "";
+                            if (row.program >= 0)
+                                return root.shell.programCover(row.program);
+                            const into = root.shell.importGoesInto[row.place] ?? -1;
+                            if (into >= 0)
+                                return root.shell.titleCover(into);
+                            const beside = root.shell.foundWith(row.place);
+                            return root.shell.foundCover(beside >= 0 ? beside : row.place);
+                        }
+                        // A cover on a drive is read to fill this size, not to fit in it.
+                        coverSize: width
+                        showsTitle: false
                     }
-                    // A cover on a drive is read to fill this size, not to fit in it.
-                    coverSize: width
-                    showsTitle: false
                 }
             }
         }
     }
 
-    Rectangle {
+    ScrollFade {
         anchors.bottom: list.bottom
         width: parent.width
-        height: root.metrics.hintFade
-        visible: list.scroll + list.height < root.contentLength - 1
-        gradient: Gradient {
-            GradientStop {
-                position: 0
-                color: Qt.alpha(Tokens.bgBase, 0)
-            }
-            GradientStop {
-                position: 1
-                color: Tokens.bgBase
-            }
-        }
+        metrics: root.metrics
+        hidden: root.contentLength - list.scroll - list.height
     }
 
     ScrollIndicator {

@@ -48,4 +48,4 @@ pub use player_engine::{
 pub use security_context::SecurityContextError;
 pub use system::{DeclaredSystem, SystemId, UnknownSystem};
 pub use unit::{DRIVES_DIR, Exit, Termination, UnitName};
-pub use words::{Words, WordsError};
+pub use words::{Words, WordsError, in_language};

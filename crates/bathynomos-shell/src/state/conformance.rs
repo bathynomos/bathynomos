@@ -60,7 +60,7 @@ use super::catalogues::{CatalogueRow, ShelfRow, offered};
 use super::destination::DestinationPage;
 use super::options::PreviousRow;
 use super::settings::{CLOCK_ROWS, physical_keyboards};
-use super::tests::{KEYBOARD, opening_for};
+use super::tests::{KEYBOARD, components, opening_for};
 use super::transfers::{Entry as TransferEntry, Order, Phase};
 use super::*;
 use crate::catalogues::{self, NoCatalogue, NoRecipe};
@@ -90,7 +90,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 118] = [
+const IMPLEMENTED: [&str; 121] = [
     DEVELOPER_MODE,
     ENGINES,
     ADD_ENGINES,
@@ -113,6 +113,9 @@ const IMPLEMENTED: [&str; 118] = [
     JOINING,
     JOIN_FAILED,
     ABOUT,
+    LEGAL_NOTICES,
+    LICENCES,
+    LICENCE_TEXT,
     ADD,
     BATHYNOMOS_APPS,
     CATALOGUES,
@@ -213,26 +216,14 @@ const IMPLEMENTED: [&str; 118] = [
 /// Elements of the implemented nodes that the shell does not show yet: a
 /// node and the `on` value of its actions. One that shows fails the walk
 /// until it leaves this list.
-const GAPS: [(&str, &str); 7] = [
-    ("Quick access", "row:Layout"),
+const GAPS: [(&str, &str); 4] = [
     (SETTINGS, "row:Button layout"),
     (SETTINGS, "row:Screen arrangement"),
     (SETTINGS, "row:How to prepare a USB drive"),
     (SETTINGS, "row:Import games"),
-    (ABOUT, "row:Legal notices"),
-    (ABOUT, "row:Open-source licences"),
 ];
 /// Buttons of the implemented nodes that the shell does not take yet.
-const BUTTON_GAPS: [(&str, &str); 8] = [
-    (LANGUAGE, "L2"),
-    (LANGUAGE, "R2"),
-    (IMPORT_DONE, "L2"),
-    (IMPORT_DONE, "R2"),
-    (FIRST_BOOT_LANGUAGE, "L2"),
-    (FIRST_BOOT_LANGUAGE, "R2"),
-    (INSTALLER_LANGUAGE, "L2"),
-    (INSTALLER_LANGUAGE, "R2"),
-];
+const BUTTON_GAPS: [(&str, &str); 2] = [(IMPORT_DONE, "L2"), (IMPORT_DONE, "R2")];
 
 /// Where a walk starts: the inputs that lead there from home, the node they
 /// end on and whether a game is open then.
@@ -291,7 +282,8 @@ struct Plan {
     /// back.
     players: bool,
     /// Whether the console has a port for a cable, which has an update to offer
-    /// if the drives do, or else a Wi-Fi adapter too, with networks in range.
+    /// if the drives do and whose Wi-Fi lacks its files, or else a Wi-Fi adapter too, with
+    /// networks in range.
     networks: bool,
     /// Whether a cable connects the console, and the network's time comes and
     /// goes.
@@ -301,6 +293,8 @@ struct Plan {
     bluetooth: bool,
     /// Whether the games are of several discs.
     discs: bool,
+    /// Whether they are of two screens.
+    two_screens: bool,
     /// Whether the console lacks what its games need.
     beyond: bool,
     /// Whether there are saves: of the first game, and of one that is not on
@@ -356,6 +350,7 @@ const INSTALLER: Plan = Plan {
     network_time: false,
     bluetooth: false,
     discs: false,
+    two_screens: false,
     beyond: false,
     saves: false,
     games_drive: false,
@@ -376,7 +371,7 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 58] = [
+const PLANS: [Plan; 59] = [
     // Over developer mode and the engine of a drive, added and not.
     Plan {
         games: 1,
@@ -422,6 +417,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         saves: false,
         beyond: false,
         downloads: false,
@@ -644,6 +640,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -697,6 +694,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -740,6 +738,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -784,6 +783,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -828,6 +828,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -875,6 +876,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -915,6 +917,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -964,6 +967,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1008,6 +1012,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1055,6 +1060,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1099,6 +1105,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1161,6 +1168,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1214,6 +1222,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1268,6 +1277,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1330,6 +1340,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1367,6 +1378,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1403,6 +1415,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1440,6 +1453,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1487,6 +1501,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1527,6 +1542,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1568,6 +1584,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1609,6 +1626,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1647,6 +1665,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1683,6 +1702,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1728,6 +1748,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1771,6 +1792,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1811,6 +1833,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1851,6 +1874,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1891,6 +1915,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1928,6 +1953,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -1975,6 +2001,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -2017,6 +2044,49 @@ const PLANS: [Plan; 58] = [
         games_drive: false,
         bluetooth: false,
         discs: true,
+        two_screens: false,
+        beyond: false,
+        saves: false,
+        downloads: false,
+        recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
+        programs: false,
+        sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
+    },
+    // The two screens of the game in front, on one display and on two.
+    Plan {
+        games: 1,
+        first_boot: None,
+        installer: None,
+        starts: &[Start {
+            path: &PLAYED,
+            node: "Playing",
+            game_open: true,
+        }],
+        depth: 6,
+        displays: true,
+        can_sleep: false,
+        power_key_held: false,
+        system_row: false,
+        drives: false,
+        profiles: 1,
+        profile_button: false,
+        options: false,
+        battery: false,
+        updates: false,
+        timers: ATTENDED,
+        controllers: false,
+        players: false,
+        networks: false,
+        network_time: false,
+        games_drive: false,
+        bluetooth: false,
+        discs: false,
+        two_screens: true,
         beyond: false,
         saves: false,
         downloads: false,
@@ -2056,6 +2126,7 @@ const PLANS: [Plan; 58] = [
         networks: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         programs: true,
         sorting: false,
         bathynomos_apps: false,
@@ -2105,6 +2176,7 @@ const PLANS: [Plan; 58] = [
         saves: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         network_time: false,
         downloads: false,
@@ -2148,6 +2220,7 @@ const PLANS: [Plan; 58] = [
         networks: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: true,
         network_time: false,
         saves: false,
@@ -2190,6 +2263,7 @@ const PLANS: [Plan; 58] = [
         networks: true,
         network_time: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -2239,6 +2313,7 @@ const PLANS: [Plan; 58] = [
         networks: false,
         network_time: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -2287,6 +2362,7 @@ const PLANS: [Plan; 58] = [
         networks: false,
         network_time: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -2329,6 +2405,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         games_drive: false,
         beyond: false,
         saves: false,
@@ -2370,6 +2447,7 @@ const PLANS: [Plan; 58] = [
         network_time: true,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         games_drive: false,
         beyond: false,
         saves: false,
@@ -2410,6 +2488,7 @@ const PLANS: [Plan; 58] = [
         network_time: true,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         games_drive: false,
         beyond: false,
         saves: false,
@@ -2451,6 +2530,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: true,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -2499,6 +2579,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         saves: true,
         beyond: false,
         games_drive: false,
@@ -2549,6 +2630,7 @@ const PLANS: [Plan; 58] = [
         beyond: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         saves: false,
         games_drive: true,
         downloads: false,
@@ -2592,6 +2674,7 @@ const PLANS: [Plan; 58] = [
         beyond: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         saves: false,
         games_drive: true,
         downloads: false,
@@ -2643,6 +2726,7 @@ const PLANS: [Plan; 58] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
@@ -3144,6 +3228,11 @@ const GAME_BUTTONS: &str = "Game buttons";
 const CHOOSE_BUTTON: &str = "Choose a button";
 const IDLE: &str = "Idle";
 const ABOUT: &str = "About";
+const LEGAL_NOTICES: &str = "Legal notices";
+const LICENCES: &str = "Licences";
+const LICENCE_TEXT: &str = "Licence text";
+/// What the console is made of; two of a letter.
+const COMPONENTS: [&str; 3] = ["curl", "Qt", "qtbase"];
 const RESET: &str = "Factory reset (explain)";
 const CONFIRM_RESET: &str = "Factory reset (confirm)";
 const LANGUAGE: &str = "Language page";
@@ -4008,6 +4097,8 @@ fn view(shell: &Shell) -> View {
                     class: Some("toggle"),
                     ..Element::named("row", "Airplane mode")
                 },
+                MenuEntry::Layout => Element::named("row", "Layout"),
+                MenuEntry::SwapScreens => Element::named("entry", "Swap screens"),
                 MenuEntry::Keyboard => Element::named("entry", "Keyboard"),
                 MenuEntry::ChangeDisc => Element::named("entry", "Change disc"),
                 MenuEntry::CloseGame => Element::named("entry", "Close game"),
@@ -4235,9 +4326,35 @@ fn settings_view(shell: &Shell) -> View {
                 focus: Some(Element::edited(focused)),
             };
         }
-        Place::About => {
+        Place::About(focused) => {
+            let row = |row| {
+                let name = match row {
+                    AboutRow::LegalNotices => "Legal notices",
+                    AboutRow::Licences => "Open-source licences",
+                };
+                Element::named("row", name)
+            };
             return View {
                 node: ABOUT,
+                elements: AboutRow::ALL.into_iter().map(row).collect(),
+                focus: Some(row(focused)),
+            };
+        }
+        Place::Licences(focused) => {
+            let row = |component| Element::listed("component", component, false);
+            return View {
+                node: LICENCES,
+                elements: (0..COMPONENTS.len()).map(row).collect(),
+                focus: Some(row(focused)),
+            };
+        }
+        place @ (Place::LegalNotices | Place::LicenceText(_)) => {
+            return View {
+                node: if place == Place::LegalNotices {
+                    LEGAL_NOTICES
+                } else {
+                    LICENCE_TEXT
+                },
                 elements: Vec::new(),
                 focus: None,
             };
@@ -5119,6 +5236,9 @@ struct Expect<'a> {
     section_after: bool,
     /// Whether the open game has several discs.
     discs: bool,
+    /// Whether it has two screens, and whether they share one display.
+    two_screens: bool,
+    screens_together: bool,
     /// Whether it is an app that asks for the keyboard.
     programs: bool,
     /// Whether it is a Windows game.
@@ -5389,7 +5509,6 @@ impl Expect<'_> {
             "profile-in-game" => self.profile_in_game,
             "profile-waiting" => self.profile_waiting,
             "drive-with-games" => self.drive_with_games,
-            // The languages fit on a screen.
             "long-list" => false,
             "no-controller" => self.alone,
             "critical-battery-open" => self.on_stack(BATTERY_CRITICAL),
@@ -5489,6 +5608,8 @@ impl Expect<'_> {
             "tab-sorted" => self.tab_sorted,
             "screen-choice" => self.external,
             "several-discs" => self.discs,
+            "two-screens" => self.two_screens,
+            "two-screens-one-output" => self.two_screens && self.screens_together,
             "takes-keyboard" => self.programs || self.for_windows || self.installer_open(),
             "asks-for-keyboard" => self.programs,
             "program-keyboard-open" => self.program_keyboard,
@@ -6164,6 +6285,9 @@ enum Question {
     Clock,
     /// The time zone set, which timedated reports.
     TimeZone(String),
+    Components,
+    /// The page of text scrolled to one of its ends.
+    TextScrolled(TextEnds),
 }
 
 /// What the outside world knows of the game unit, as far as the walk
@@ -6181,6 +6305,8 @@ struct World {
     requested: Option<Option<String>>,
     /// Whether the games are of several discs.
     discs: bool,
+    /// Whether they are of two screens.
+    two_screens: bool,
     /// Whether they are apps that ask for the keyboard.
     programs: bool,
     /// Whether the walk marks favourites and arranges the library.
@@ -6477,6 +6603,13 @@ impl World {
                 }
                 Effect::ReadTimeZones => self.question = Some(Question::TimeZones),
                 Effect::ReadClock => self.question = Some(Question::Clock),
+                Effect::ReadComponents => self.question = Some(Question::Components),
+                Effect::ScrollText { forward, .. } => {
+                    self.question = Some(Question::TextScrolled(TextEnds {
+                        start: !forward,
+                        end: *forward,
+                    }));
+                }
                 Effect::SetClock(ClockCommand::SetTimeZone(id)) => {
                     self.question = Some(Question::TimeZone(id.clone()));
                 }
@@ -6874,6 +7007,9 @@ impl State {
             // They tell where buttons are, not where anything leads.
             game_layouts: _,
             engine_choices,
+            // They tell where the screens of a game are.
+            game_screens: _,
+            portrait: _,
             marks: _,
             machine: _,
             confirms_right: _,
@@ -6895,6 +7031,7 @@ impl State {
             scene_awaited: _,
             // At rest once `handle` of a sleep or a wake returns.
             sleep_eye: _,
+            battery_check,
             // The same all along a walk.
             sleep_available: _,
             volume: _,
@@ -6970,11 +7107,17 @@ impl State {
             // Those of the open dialog: no walk awaits the save of another device.
             home_saves: _,
             earlier_saves: _,
+            // The same once read.
+            components: _,
+            text_ends,
         } = &self.shell;
         let mut hasher = DefaultHasher::new();
         radios.hash(&mut hasher);
         network_time.hash(&mut hasher);
         engine_choices.get(&SystemId::Gba).hash(&mut hasher);
+        if self.shell.text_in_front() {
+            text_ends.hash(&mut hasher);
+        }
         // The order of the games' last plays, not their times.
         library.rows().hash(&mut hasher);
         let mut played: Vec<_> = library
@@ -7127,6 +7270,7 @@ impl State {
         (foreground, recovering, recovered, awaited).hash(&mut hasher);
         (menu_until, menu_mapped, controllers, held).hash(&mut hasher);
         (spinner_shown.map(|shown| shown.game), sleep, resume_due).hash(&mut hasher);
+        battery_check.hash(&mut hasher);
         (idle.light, idle.sleep_requested).hash(&mut hasher);
         (no_controller.is_open(), no_controller.is_listening()).hash(&mut hasher);
         (no_controller.in_grace(), no_controller.prompt()).hash(&mut hasher);
@@ -7269,6 +7413,8 @@ impl State {
             section_before: self.section_beside(Direction::Left),
             section_after: self.section_beside(Direction::Right),
             discs: self.world.discs,
+            two_screens: self.world.two_screens,
+            screens_together: self.shell.displays.enabled().len() < 2,
             programs: self.world.programs,
             for_windows: self.world.added.is_some(),
             program_keyboard: self.shell.program_keyboard().is_some(),
@@ -7505,7 +7651,9 @@ impl State {
         NetworkConditions {
             listed: self.shell.networks().next().is_some(),
             blocked: match self.shell.settings_row() {
-                Some(SettingsRow::Wifi) => self.shell.wifi_blocked(),
+                Some(SettingsRow::Wifi) => {
+                    self.shell.wifi_blocked() || self.shell.wifi_lacks_files()
+                }
                 Some(SettingsRow::Bluetooth) => {
                     self.shell.bluetooth_wanted() && self.shell.needs_bluetooth()
                 }
@@ -7708,6 +7856,8 @@ impl State {
                     command: ClockCommand::SetTimeZone(id),
                     taken: true,
                 },
+                Question::Components => Input::Components(components(&COMPONENTS)),
+                Question::TextScrolled(ends) => Input::TextScrolled(ends),
             });
         }
     }
@@ -8018,6 +8168,28 @@ impl State {
         row.is_some_and(|row| row + 1 >= LIST_ROWS)
     }
 
+    /// Whether the focus would go past English and the language under it, the two that
+    /// the walk speaks.
+    fn leaves_walked_languages(&self, direction: Direction) -> bool {
+        let focused = match (
+            self.shell.settings_screen().place(),
+            self.shell.first_boot(),
+            self.shell.installer().and_then(Installer::focus),
+        ) {
+            (Place::Language(focused), ..) => focused,
+            (_, Some(first_boot), _) if first_boot.step() == Step::Language => {
+                first_boot.language()
+            }
+            (.., Some(installer::Element::Language(focused))) => focused,
+            _ => return false,
+        };
+        match direction {
+            Direction::Up => focused == Language::default(),
+            Direction::Down => focused != Language::default(),
+            Direction::Left | Direction::Right => false,
+        }
+    }
+
     /// Whether R2 stays among the few cities of [`SMALL_REGION`].
     fn jumps_in_small_region(&self) -> bool {
         self.shell
@@ -8088,6 +8260,7 @@ impl State {
                         version: None,
                         added: vec![Addition {
                             name: "Update".into(),
+                            kind: None,
                             version: None,
                             added: SystemTime::UNIX_EPOCH,
                         }],
@@ -8606,6 +8779,7 @@ impl State {
                 });
             }
             Symbol::Move(Direction::Down) if self.at_last_row() => return None,
+            Symbol::Move(direction) if self.leaves_walked_languages(direction) => return None,
             // Too many states for the walk over the networks: two others switch it.
             Symbol::A
                 if self.world.network.is_some()
@@ -9699,7 +9873,7 @@ fn walk(
         library_for_windows(plan.games).map_err(|error| error.to_string())?
     } else if plan.options {
         library_with_buttons(plan.games).map_err(|error| error.to_string())?
-    } else if plan.sorting {
+    } else if plan.sorting || plan.two_screens {
         library_of_two_platforms(plan.games).map_err(|error| error.to_string())?
     } else if plan.programs {
         library_of_apps(plan.games).map_err(|error| error.to_string())?
@@ -9850,6 +10024,9 @@ fn walk(
             Input::Network(wireless::Event::State(Some(state.clone()))),
         );
     }
+    if plan.networks && plan.updates {
+        shell.handle(0, Input::WifiLacksFiles(true));
+    }
     if plan.network_time {
         let wired = wireless::State {
             wifi: None,
@@ -9902,6 +10079,7 @@ fn walk(
                 .then(|| shell.library.get(0).map(|game| (game.id, true)))
                 .map(|updated| updated.into_iter().collect()),
             discs: plan.discs,
+            two_screens: plan.two_screens,
             programs: plan.programs,
             sorting: plan.sorting,
             external: plan.displays.then_some(false),

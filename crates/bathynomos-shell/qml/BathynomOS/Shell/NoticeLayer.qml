@@ -231,6 +231,7 @@ Item {
                 case Shell.NetworkNeedsAccount:
                 case Shell.NetworkTooOld:
                 case Shell.WifiBlocked:
+                case Shell.WifiLacksFiles:
                     return "wifi-high";
                 case Shell.NotSavedStorageFull:
                 case Shell.StorageAlmostFull:

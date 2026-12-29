@@ -12,7 +12,7 @@ use std::time::SystemTime;
 use bathynomos_games::{GameId, InstallerKind};
 use tracing::{debug, info, warn};
 
-use crate::additions::WindowsGame;
+use crate::additions::ChangeableGame;
 use crate::catalog::Catalog;
 use crate::cover::Cover;
 use crate::files::{self, At, Found, GameFile};
@@ -24,9 +24,10 @@ use crate::package::{self, PackageError};
 use crate::pe::{self, Product};
 use crate::places::{Place, Root};
 use crate::programs::NotInstalled;
-use crate::scan::{Candidate, Reason, Source, size_of};
+use crate::scan::{Candidate, Reason, Source, total_of};
 use crate::store_notes::{self, StoreNote};
 use crate::title;
+use crate::titles::Holds;
 use crate::transfers::{Hold, Need, TransferFailure};
 use crate::updates::{Destination, Steps};
 use crate::windows::{self, Program};
@@ -171,12 +172,13 @@ pub(crate) fn examine(
     };
     Ok(Some(Candidate {
         title: title::of_installer(stem),
-        size: size_of(0, &files),
+        size: total_of(&files),
         already_on_console: false,
         format: windows::FORMAT,
         files,
         cover,
         destination: Destination::default(),
+        holds: Holds::default(),
         source: Source::Installer {
             path,
             kind,
@@ -268,7 +270,7 @@ impl Library {
     pub(crate) fn stage_installer(
         &self,
         candidate: &Candidate,
-        over: Option<&WindowsGame>,
+        over: Option<&ChangeableGame>,
         runner: &dyn InstallerRunner,
         root: &Root,
         create_staging: impl FnOnce() -> io::Result<Staging>,

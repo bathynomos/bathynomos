@@ -833,7 +833,6 @@ impl Shell {
                 },
                 _ => Screen::HOME,
             };
-            self.forget_gone_entry();
         }
         effects
     }

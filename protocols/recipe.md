@@ -55,7 +55,7 @@ fr = "french"
 A key that is not below is an error, so a key added later raises `format`.
 
 - A **text** is a string, or a table by language code (`fr`, `pt-BR`) with at
-  least `en`; each has 1 to 200 characters, without control characters or
+  least `en`, which a language without a text of its own or of another country gets; each has 1 to 200 characters, without control characters or
   others that do not show.
 - A **path** is relative, of plain names with `/` between them.
 - An **address** starts with `https://`.
@@ -171,7 +171,7 @@ In any argument or variable, any number of times. A brace has no other use.
 | `{program}`, `{home}` | `/run/bathynomos/program`, `/run/bathynomos/home` |
 | `{file:<id>}` | A file without a `place`: `/run/bathynomos/files/<id>`, with the extension of what the player chose. An argument or a variable that names one the player went without is left out. |
 | `{drives}` | `/run/bathynomos/drives`, for an app with `drives` |
-| `{language}` | A code such as `fr` |
+| `{language}` | A code such as `fr`, or `zh-CN` and `zh-TW`, for simplified and traditional Chinese |
 | `{interface_size}` | `standard`, `large` or `larger`: 1, 1.15 and 1.3 times |
 | `{reduced_motion}`, `{fill_screen}`, `{vibration}` | `true` or `false` |
 | `{picture}`, `{surround}` | As in the [engine manifest](engine-manifest.md) |

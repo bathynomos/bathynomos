@@ -62,7 +62,7 @@ The compositor's `built_in` flag of the output a game is on, given to the game h
 
 ### Screen layout request
 
-A request through which the shell arranges a two-screen game ([multi-screen.md](multi-screen.md#one-output)). State: `set_game_screens` of [`bathynomos-shell-v1`](../../protocols/wayland/bathynomos-shell-v1.xml), implemented in the compositor; the shell does not send it yet.
+A request through which the shell arranges a two-screen game ([multi-screen.md](multi-screen.md#one-output)). State: `set_game_screens` of [`bathynomos-shell-v1`](../../protocols/wayland/bathynomos-shell-v1.xml), implemented in the compositor and sent by the shell.
 
 ### Idle signal during play
 
@@ -130,7 +130,7 @@ WirePlumber keeps one level per output device, and PipeWire's default sink chang
 
 ### Battery thresholds
 
-UPower's `WarningLevel` thresholds are set in `/usr/lib/bathynomos/UPower.conf`, which a drop-in of its service names: low 15 %, critical 5 %, action 2 % with `CriticalPowerAction=PowerOff`; the shell never compares percentages itself ([feedback.md](feedback.md#battery)). State: in the image; the shell follows the display device, tested against a stand-in UPower; unverified with a real battery, since the VM twins have none.
+UPower's `WarningLevel` thresholds are set in `/usr/lib/bathynomos/UPower.conf`, which a drop-in of its service names: low 15 %, critical 5 %, action 2 % with `CriticalPowerAction=PowerOff`; the shell never compares percentages itself ([feedback.md](feedback.md#battery)). State: in the image; the shell follows the display device, tested against a stand-in UPower; the VM scenario `empty-battery` proves the critical and action levels with the kernel's simulated battery. Unverified with a real battery.
 
 ### Charge limit
 
@@ -148,7 +148,7 @@ While the console is connected, systemd-timesyncd keeps the clock ([content.md](
 
 ### Interface language
 
-The interface language is the system locale: the shell sets it through localed (`SetLocale`) and keeps no copy in its own settings; `bathynomos-recovery` reads it the same way ([content.md](content.md#language-and-region), [lifecycle.md](lifecycle.md#first-boot)). State: decided by [ADR 0015](../adr/0015-text-is-a-client-surface.md) and [ADR 0030](../adr/0030-interface-translations.md). The shell reads the locale from localed and changes language as soon as it changes, in English and French; the image has the locales of both and the localed polkit rule, and the level 3 services scenario changes the language from the session. The first boot and Settings set it, and `bathynomos-recovery` reads it once, as it starts. Until one is chosen, the firmware's language stands for it; unverified on real firmware.
+The interface language is the system locale: the shell sets it through localed (`SetLocale`) and keeps no copy in its own settings; `bathynomos-recovery` reads it the same way ([content.md](content.md#language-and-region), [lifecycle.md](lifecycle.md#first-boot)). State: decided by [ADR 0015](../adr/0015-text-is-a-client-surface.md) and [ADR 0030](../adr/0030-interface-translations.md). The shell reads the locale from localed and changes language as soon as it changes; the image has the locale of each language and the localed polkit rule, and the level 3 services scenario changes the language from the session. The first boot and Settings set it, and `bathynomos-recovery` reads it once, as it starts. Until one is chosen, the firmware's language stands for it; unverified on real firmware.
 
 ### Bluetooth
 

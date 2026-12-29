@@ -15,7 +15,7 @@ Shared rules:
 
 [T11 Item](templates.md#t11-item) with a large cover, opened with ≡ on a game tile in the recent row or the library grid; not on the Library tile. A on the tile still plays the game. Milestone: One game (Resume, Play, Close game); Library and import (the rest).
 
-**Facts**, two lines in label type, `textSecondary`: how long and when the current profile played ("Played 31 h 05 min · Last played: 28 November", or "Never played"), then the platform and the size of the game on the console, its [previous version](#updates-and-add-ons-of-a-game) included ("Super Nintendo · 2.1 MB"), and for a Windows game its version when it is known ("PC · 1.2 GB · Version 1.4"). For a program that a recipe installed, the size comes first, then who offers it in place of the platform ("734 MB · BathynomOS"): "BathynomOS", "USB drive" or the name of the [catalogue](#catalogues), its address until its server has answered or once it was removed. This page and the filter of the library are the only places of the interface where the name of a platform appears ([experience.md](experience.md#principles)). A third line shows only when the game has something to say: "Runs slower than it should on this console", for a game that the console did not keep up with the last times it was played ([ADR 0048](../adr/0048-what-a-machine-can-run.md)). Where the cover is [not large](templates.md#large-cover), each fact has its line, with the day the game was added last.
+**Facts**, two lines in label type, `textSecondary`: how long and when the current profile played ("Played 31 h 05 min · Last played: 28 November", or "Never played"), then the platform and the size of the game on the console, its [previous version](#updates-and-add-ons-of-a-game) included ("Super Nintendo · 2.1 MB"), and for a Windows or a Nintendo 3DS game its version when it is known ("PC · 1.2 GB · Version 1.4"). For a program that a recipe installed, the size comes first, then who offers it in place of the platform ("734 MB · BathynomOS"): "BathynomOS", "USB drive" or the name of the [catalogue](#catalogues), its address until its server has answered or once it was removed. This page and the filter of the library are the only places of the interface where the name of a platform appears ([experience.md](experience.md#principles)). A third line shows only when the game has something to say: "Runs slower than it should on this console", for a game that the console did not keep up with the last times it was played ([ADR 0048](../adr/0048-what-a-machine-can-run.md)). Where the cover is [not large](templates.md#large-cover), each fact has its line, with the day the game was added last.
 
 **Actions**, in this order, with the icons of the [icon table](design-system.md#icons):
 
@@ -69,7 +69,7 @@ Hints: B Back, A Choose. Back: B closes the panel. HOME closes it and goes home;
 T4 Stage, title "Updates and add-ons", body the title of the game, opened from the [page of the game](#game-page). Milestone: Developer mode and polish. An update or an add-on goes into its game, which keeps its tile, its saves and its play time ([ADR 0055](../adr/0055-updates-and-add-ons-of-imported-games.md)); [Import](#which-game-it-is-for) adds it.
 
 - **Rows**, without icons, under "Previous version", focus on the first: "Go back to it", its value that version, when known, and "Delete it", its value the size this frees. All three are [hidden](navigation.md#within-a-screen) without a previous version, and while the game is open, [closing](navigation.md#end-of-a-game), changing, or [moving](#a-game-that-moves) now or next. The page then has nothing focusable.
-- **List**, under "Added to the game": one line for each update or add-on, the oldest first, with its name, and its version and the day it was added as value. No line is focusable. Past the rows, up and down scroll it by line, with a [ScrollIndicator](design-system.md#components).
+- **List**, under "Added to the game": one line for each update or add-on, the oldest first, with its name, or "Update" or "Add-on" for a Nintendo 3DS game, and its version and the day it was added as value. No line is focusable. Past the rows, up and down scroll it by line, with a [ScrollIndicator](design-system.md#components).
 - **Go back** asks first, in a T6 dialog: the art, "Go back to the previous version?", subtitle the title and the version, body "What was added last is taken out. Your save is kept, but one made since then may need it to open." With two profiles or more, the second sentence is "Every player's save is kept, but one made since then may need it to open." Buttons Cancel (focused), Go back. The dialog and the page close, and the page of the game shows. What was taken out can be imported again. No notice on success; on failure: notice "<title> couldn't go back to its previous version", 6 s.
 - **Delete** asks first too: the art, "Delete the previous version?", subtitle the title, body "The game stays as it is, but you can't go back any more. This frees <size>." Buttons Cancel (focused), Delete. The dialog closes, and the page with it when it has nothing left to show. On failure: notice "The previous version of <title> couldn't be deleted", 6 s.
 - **While a game changes**, it cannot be opened, as while a program is installed over the one it replaces.
@@ -363,7 +363,7 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 - **Already on the console**: before copying, a candidate whose name and size match a game imported earlier is marked "Already on the console" (unverified heuristic, [ADR 0018](../adr/0018-game-library.md)); during the copy the game id (SHA-256) decides. A game found identical after copying is discarded and counted in "Already on the console", not as a failure. Two identical files on one drive are listed once.
 - **Copy**: one game at a time, written to a temporary file, verified, then moved into the library; the game appears in the library and on home as soon as it is moved, with its art. A game never appears half-copied.
 - **Installers**: the installer of a Windows game is a game like any other in the list, by the name of its file without the words that say it installs, and its size is that of its files. It is run, unattended and without a window, where another game would be copied, with the same progress bar, and the game takes the name its installer gives it ([ADR 0054](../adr/0054-installers-of-windows-games.md)). One that stays blocked, or that fails, joins the [downloads](#downloads), where the player [answers its questions](#a-game-that-asks-questions), and the import goes on.
-- **Updates and add-ons** of a Windows game on the console go into it: their rows say so, and the player can correct them ([Which game it is for](#which-game-it-is-for)). They are imported after the new games, in the order of their names.
+- **Updates and add-ons** of a Windows game on the console go into it: their rows say so, and the player can correct them ([Which game it is for](#which-game-it-is-for)). They are imported after the new games, in the order of their names. Those of a Nintendo 3DS game say which game they are for: updates come before add-ons, the oldest first.
 - **Reasons** for "Not imported", the only place where a file name is shown (exception to [review-checklist](review-checklist.md) item 27: the player must find the file on the drive):
 
 | Cause | Reason text |
@@ -377,6 +377,8 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 | Storage filled during the copy | "Not enough space" |
 | The console's storage cannot be written | "Couldn't be copied" |
 | Update or add-on that does not go with its game | "Doesn't go with <title>", or "Its game isn't on the console" when it was removed meanwhile |
+| Update or add-on of a Nintendo 3DS game that is not on the console | "<title> isn't on the console", the name of the missing game |
+| Update or add-on of a Nintendo 3DS game that has a newer version of it | "The console has a newer one" |
 | Update that follows one of the same import that failed | "Goes after one that wasn't added" |
 | Update of a game that is open | "Close <title> first" |
 | Installer that leaves no game, and whose name says it adds to one | "Choose which game it's for" |
@@ -392,9 +394,9 @@ The states "No drive", "Unreadable drive" and "Nothing found" are empty states: 
 
 ### Which game it is for
 
-An update, an add-on or a newer version of a Windows game goes into the game of the console that its name points to ([ADR 0055](../adr/0055-updates-and-add-ons-of-imported-games.md#which-game-it-is-for)). It is a guess, which the player can correct.
+An update, an add-on or a newer version of a Windows game goes into the game of the console that its name points to ([ADR 0055](../adr/0055-updates-and-add-ons-of-imported-games.md#which-game-it-is-for)). It is a guess, which the player can correct. One of a Nintendo 3DS game says which game it is for, and ≡ offers nothing on it.
 
-- **In Choose**, its row has the cover of that game, its name, and "For <title>" in place of its size, a long title elided.
+- **In Choose**, its row has the cover of that game, its name, and "For <title>" in place of its size, a long title elided. That of a Nintendo 3DS game reads "Update for <title>" or "Add-on for <title>", also when the game is a new one of the same drive. When it is on neither, the row has its toggle off and the value "Its game isn't on the console", and can still be included: the result then names what is missing.
 - **≡** on a game found that may go into one of the console, hint "Choose its game", opens the list of those it may go into. An installer may go into any game that an installer left, a folder into any that came as a folder. T4 Stage without the step indicator: title "Which game is it for?", body "Choose the game that “<name>” updates or adds to.", then a single choice: "A new game" first, then the games by title. Focus starts on the present choice; A chooses and returns to the row.
 - **In Copy**, the cover is that of the game it goes into.
 - **In Done**, the title counts what went into a game among the games imported. When nothing else was, it is "<n> games updated", and the body "You can unplug the USB drive." The notices of a copy that ends off the screen follow: "<n> games updated", with "· <k> not imported" when some failed.
@@ -518,14 +520,14 @@ See [Controller pages](#controller-pages) for the controller page, the controlle
 
 ### Network section
 
-Milestone: Network and wireless. Owner of every value: NetworkManager ([technical-needs.md](technical-needs.md#network)). Shown only while the console has a Wi-Fi adapter, a Bluetooth adapter or a network port (`wifi-adapter`, `bluetooth-adapter`, `network-port`), so a console with none has no Network section. Pages, strings and failures are in [Network](#network). Airplane mode comes first because it changes the rows under it, and the networks last so that nothing sits under a list that grows.
+Milestone: Network and wireless. Owner of every value: NetworkManager ([technical-needs.md](technical-needs.md#network)). Shown only while the console has a Wi-Fi adapter, a Bluetooth adapter or a network port (`wifi-adapter`, `bluetooth-adapter`, `network-port`), so a console with none has no Network section; a Wi-Fi without its files counts as an adapter here. Pages, strings and failures are in [Network](#network). Airplane mode comes first because it changes the rows under it, and the networks last so that nothing sits under a list that grows.
 
 | Row | Control and values | Default | Description |
 |---|---|---|---|
 | Airplane mode † | Toggle, see [Airplane mode](#airplane-mode) | Off | "Turns off Wi-Fi, and Bluetooth unless your controller needs it." While it leaves Bluetooth on: "Bluetooth stays on for your controller." (hidden without a radio) |
 | Bluetooth † | Toggle | — | "Wireless controllers and headphones use Bluetooth." (shown in airplane mode, with a Bluetooth adapter; outside of it, Bluetooth is always on) |
 | Wired connection † | Toggle | On | "Connects when a network cable is plugged in." While connected: "Connected by cable." (hidden without a network port) |
-| Wi-Fi † | Toggle | Off | "The console works without a network." (hidden without a Wi-Fi adapter) |
+| Wi-Fi † | Toggle; [greyed](navigation.md#within-a-screen) where it [lacks its files](#wi-fi-without-its-files) | Off | "The console works without a network." (hidden without a Wi-Fi adapter, unless it is there and lacks its files) |
 | [My devices](#my-devices) `caret-right` | "<n> devices", or "Waiting for your answer" while a player or a device does | — | "The consoles that share games and saves with this one." (shown once the console keeps a list of them) |
 | *Networks* (section) † | One row per network, see [The network list](#the-network-list) | — | shown while Wi-Fi is on |
 | Other network † | A opens the [text entry](#text-typed-to-join) for the name of a network that does not show its name | — | "Joins a network that doesn't show its name." (shown while Wi-Fi is on; the last row) |
@@ -554,7 +556,7 @@ See [Storage](#storage). Milestone: Library and import.
 
 **Time from the network** (Network and wireless). While the console is connected and its clock follows the network's time (`network-time`), the rows "Date" and "Time" of the Date and time page, and of the first boot, keep their values and are [greyed](navigation.md#within-a-screen), with the description "The network sets the clock", which A shows as a notice. When the connection ends they can be edited again, at once. A field being edited when the network's time arrives closes and keeps nothing. There is no setting for it: Settings > Network decides whether the console has a network, and the time zone stays the player's choice. The clock changes without a notice.
 
-Each page in this section returns to its row with B. A list page (language, physical keyboard, time zone regions and cities) opens with focus on the current value; choosing a language, a layout or a city applies it and returns to its row in this section. L2 and R2 jump by letter in the city lists, and in the language list when it is longer than one screen ([button grammar](navigation.md#button-grammar)). The interface changes language at once, without a restart.
+Each page in this section returns to its row with B. A list page (language, physical keyboard, time zone regions and cities) opens with focus on the current value; choosing a language, a layout or a city applies it and returns to its row in this section. The languages are in the order of their names, those in Latin letters first. L2 and R2 jump by letter in the city lists, by the letters that the language sorts under (by sound in simplified Chinese, by strokes in traditional); the languages, nearly one per letter, have no such jump ([button grammar](navigation.md#button-grammar)). The interface changes language at once, without a restart.
 
 ### System
 
@@ -642,6 +644,10 @@ One switch turns off every radio of the console, for a plane or a hospital. It i
 - **Each radio can come back alone**, as planes allow: the Wi-Fi and Bluetooth rows work in airplane mode, which stays on. While the controller in use needs Bluetooth, its row is greyed, with the reason line and the notice "The controller you're using needs Bluetooth".
 - **Off.** Bluetooth turns on, and so does Wi-Fi if airplane mode turned it off.
 - **It lasts** across sleep and restarts, until the player turns it off. Status: an `airplane` icon in the [status area](experience.md#home).
+
+### Wi-Fi without its files
+
+On some machines the Wi-Fi needs files that only ChromeOS has, and the installer did not find them ([ADR 0068](../adr/0068-the-wifi-firmware-of-a-chromebook.md)). The Wi-Fi row then shows, greyed, with the reason line "Not available" and the description "Wi-Fi isn't available. It needs files that only ChromeOS has. Put ChromeOS back with Google's recovery tool, then install BathynomOS again. A wired connection works right now." A shows the notice "Wi-Fi isn't available". With another Wi-Fi adapter, the row is that adapter's. Nothing else tells of it, the first boot included: it has no step about a network.
 
 ### The network list
 
@@ -844,10 +850,10 @@ Settings > System > About. T3.
 
 Section "Legal information":
 
-- **Legal notices** `caret-right`: a text page with BathynomOS's copyright, warranty disclaimer and the statement that product names belong to their owners and that BathynomOS is not affiliated with them. Text to be written by the project owner (unverified).
-- **Open-source licences** `caret-right` (description "The licence text of each open-source component of the console."): a list of every component of the image, name left, licence identifier right ("Qt · LGPL-3.0-only"), alphabetical; L2 and R2 jump by letter ([button grammar](navigation.md#button-grammar)). A opens the component's licence text.
+- **Legal notices** `caret-right`: a text page with BathynomOS's copyright, warranty disclaimer and the statement that product names belong to their owners and that BathynomOS is not affiliated with them. It says where the [sources](../sources.md) are.
+- **Open-source licences** `caret-right` (description "The licence text of each open-source component of the console."): a list of every component of the image, which the build makes ([ADR 0039](../adr/0039-licence-notices-from-the-build.md)), name left, licence identifier right ("Qt · LGPL-3.0-only"), alphabetical. "Several licences" stands for more than one or for a choice, and "Its own licence" for one that SPDX does not list; the preview names them all, and in the narrow layout the explanation alone says them. L2 and R2 jump by letter ([button grammar](navigation.md#button-grammar)). A opens the component's licence text, under its name and its licences: the lines that were cut for a terminal are whole again, and a text that the component has twice shows once.
 
-Paragraphs (descriptions, body text, text pages such as legal notices and a licence) are in body type and at most `readingWidth` wide, from the start of the rows; rows are not limited. Up and down scroll by one line with the [navigation repeat](interaction.md#navigation-repeat), L2 and R2 by a page ([button grammar](navigation.md#button-grammar)); the scroll uses the spring tokens. Hints: B Back, the L2 and R2 glyphs "Page" (together one hint).
+Paragraphs (descriptions, body text, text pages such as legal notices and a licence) are in body type and at most `readingWidth` wide, from the start of the rows; rows are not limited. Up and down scroll by one line with the [navigation repeat](interaction.md#navigation-repeat), L2 and R2 by a page ([button grammar](navigation.md#button-grammar)); the scroll uses the spring tokens, and stops at the last line. These pages have no preview and take its room. Hints: B Back, the L2 and R2 glyphs "Page" (together one hint).
 
 The licence list names components, emulator cores included, by their project names. This is a legal obligation and one of the deliberate exceptions to checklist item 26 ([experience.md](experience.md#principles)); it is reachable only from About.
 

@@ -90,6 +90,16 @@ follow = { releases = "v{}" }
 test = "The scenarios `controller` and `input-plumber-killed`"
 
 [[part]]
+name = "Linux for PCs, by the recipe of Arch Linux"
+source = "https://gitlab.archlinux.org/archlinux/packaging/packages/linux"
+version = { files = ["image/linux/build.sh"], text = "# v{} commit=" }
+commit = { files = ["image/linux/build.sh"], text = "commit={}" }
+patches = "image/linux/patches"
+images = ["x86-64"]
+follow = { nothing = "it is the version of the image's snapshot: its build fails with another" }
+test = "Every scenario runs on it, and none of them on a real adapter: a console"
+
+[[part]]
 name = "Proton"
 source = "https://github.com/CachyOS/proton-cachyos"
 version = { files = ["image/proton/install.sh"], text = "tag=cachyos-{}-native" }
@@ -107,7 +117,7 @@ commit = { files = ["image/proton/install.sh"], text = "wine_commit={}" }
 patches = "image/proton/patches"
 images = ["x86-64"]
 follow = { nothing = "the commit that Proton records; the build fails when it is another, or when a patch no longer applies" }
-test = "The scenario `windows-game`"
+test = "The scenarios `windows-game` and `games`"
 
 [[part]]
 name = "Licence texts of Wine Mono"

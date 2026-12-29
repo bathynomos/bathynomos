@@ -137,6 +137,10 @@ const NATIVE_ENGINE_IDENTIFIER: &str = "bathynomos-native";
 /// What an engine of the player says bears the name of the first program of its unit. The test
 /// engine says the same as BathynomOS's own.
 const PLAYER_ENGINE_IDENTIFIER: &str = "catatonit";
+/// The shell's `MESSAGE` when its alarm woke the console to look at its battery.
+const WOKEN_FOR_BATTERY: &str = "woken to look at the battery";
+/// The compositor's `MESSAGE` when the shell lights an output or turns it off, to its `F_LEVEL`.
+const OUTPUT_LEVEL_REQUESTED: &str = "output level requested";
 const GAME_LAUNCHED: &str = "game launched";
 const GAME_RESUMED: &str = "game resumed";
 const ENGINE_STARTING: &str = "starting";
@@ -149,6 +153,11 @@ pub const GAME_UNIT_PREFIX: &str = "bathynomos-game-";
 
 /// `MESSAGE_ID` of logind's entry about the power key held past its long press.
 const POWER_KEY_LONG_PRESS_MESSAGE_ID: &str = "3e0117101eb243c1b9a50db3494ab10b";
+
+/// `MESSAGE_ID` of logind's entry as it accepts a request, whose `ACTION` is [`POWER_OFF`] or
+/// another, such as a sleep.
+const REQUEST_MESSAGE_ID: &str = "9e7066279dc8403da79ce4b1a69064b2";
+const POWER_OFF: &str = "poweroff";
 
 const LOGIND_UNIT: &str = "systemd-logind.service";
 
@@ -187,9 +196,15 @@ const GAMES_DRIVE_PICTURES: [&str; 4] = [
     "game-to-move",
 ];
 /// The pictures it asks for in the two screens scenario, with a button held: before the
-/// television is unplugged, while it is, and once it is plugged in again.
+/// television is unplugged, while it is, once it is plugged in again, and with the screens swapped.
 pub const PANEL_ALONE_PICTURE: &str = "panel-alone";
-const TWO_SCREENS_PICTURES: [&str; 3] = ["both-outputs", PANEL_ALONE_PICTURE, "both-outputs-again"];
+pub const SWAPPED_PICTURE: &str = "swapped";
+const TWO_SCREENS_PICTURES: [&str; 4] = [
+    "both-outputs",
+    PANEL_ALONE_PICTURE,
+    "both-outputs-again",
+    SWAPPED_PICTURE,
+];
 /// The pictures it asks for in the two discs scenario: the games to choose from, the game with
 /// its first disc, the choice of the disc over it, then the game with the second.
 pub const FIRST_DISC_PICTURE: &str = "first-disc";
@@ -447,7 +462,8 @@ pub enum Scenario {
     /// As `play`, but the game has two screens, and the player first has the console use both
     /// the television and its own panel, from the menu. After ten minutes on both, the
     /// television is unplugged during play, then plugged in again: the same game carries on,
-    /// on the panel alone, then on both.
+    /// on the panel alone, then on both. The player then swaps its screens from the menu, and
+    /// swaps them back.
     TwoScreens,
     /// As `play`, but instead of playing, the player goes from the game to home and back
     /// fifty times, then plays on; the same game process carries on throughout. The first
@@ -532,6 +548,10 @@ pub enum Scenario {
     /// comes back with the gamepad, and the player plays on. The game then waits each time the
     /// gamepad is unplugged, and goes on once it is back; last, a trip to home and back.
     InputPlumberKilled,
+    /// As `play`, on a console that runs on its battery, whose charge falls to the level at which
+    /// the console warns, and sleeps by itself when nobody answers. Asleep, it loses what is
+    /// left: it wakes by itself with its screens off, powers off, and the game writes its save.
+    EmptyBattery,
 }
 
 impl fmt::Display for Scenario {
@@ -562,7 +582,14 @@ impl Scenario {
                 | Self::Catalogue
                 | Self::PlayerEngine
                 | Self::InputPlumberKilled
+                | Self::EmptyBattery
         )
+    }
+
+    /// Whether the console sleeps on its battery until that is empty, and then powers off by
+    /// itself.
+    pub fn empties_battery(self) -> bool {
+        self == Self::EmptyBattery
     }
 
     /// Whether the player starts a game, or an app.
@@ -872,12 +899,16 @@ pub struct Play {
     pub games_resumed: u32,
     /// Game host processes that started, in order.
     pub engines: Vec<u32>,
-    /// Game host processes that wrote their save and exited before the power key was
-    /// held, then after it.
+    /// Game host processes that wrote their save and exited before the power off began, then
+    /// after it.
     pub exits_in_play: Vec<u32>,
     pub exits_at_power_off: Vec<u32>,
-    /// logind saw the power key held past its long press.
+    /// logind saw the power key held past its long press, or a program asked it to power off.
     pub power_off: bool,
+    /// The console woke from sleep to look at its battery.
+    pub woken_for_battery: bool,
+    /// It lit a picture after that.
+    pub lit_for_battery: bool,
     /// A game unit failed.
     pub game_unit_failed: bool,
 }
@@ -893,6 +924,7 @@ impl Play {
             match message {
                 Some(GAME_LAUNCHED) => self.games_launched += 1,
                 Some(GAME_RESUMED) => self.games_resumed += 1,
+                Some(WOKEN_FOR_BATTERY) => self.woken_for_battery = true,
                 _ => return false,
             }
         } else if is_game(unit)
@@ -913,7 +945,14 @@ impl Play {
                 Some(message) if message == exiting => self.exits_in_play.extend(pid),
                 _ => return false,
             }
-        } else if message_id == Some(POWER_KEY_LONG_PRESS_MESSAGE_ID) {
+        } else if self.woken_for_battery
+            && identifier == Some(COMPOSITOR_IDENTIFIER)
+            && message == Some(OUTPUT_LEVEL_REQUESTED)
+        {
+            self.lit_for_battery |= entry.text("F_LEVEL") != Some("0.0");
+        } else if message_id == Some(POWER_KEY_LONG_PRESS_MESSAGE_ID)
+            || message_id == Some(REQUEST_MESSAGE_ID) && entry.text("ACTION") == Some(POWER_OFF)
+        {
             self.power_off = true;
         } else if is_game(entry.text("USER_UNIT")) && message_id == Some(UNIT_FAILED_MESSAGE_ID) {
             self.game_unit_failed = true;
@@ -924,10 +963,14 @@ impl Play {
     }
 
     /// Fails on what must not happen during play, in which the game is started `starts` times:
-    /// a failed game unit, a last game host that exited, or more game hosts than starts.
+    /// a failed game unit, a last game host that exited, more game hosts than starts, or a picture
+    /// while the console looks at its battery.
     fn failure(&self, starts: usize) -> Option<String> {
         if self.game_unit_failed {
             return Some("a game unit failed".to_owned());
+        }
+        if self.lit_for_battery {
+            return Some("a screen lit as the console looked at its battery".to_owned());
         }
         if let Some(pid) = self.exits_in_play.get(starts - 1) {
             return Some(format!("game host {pid} exited during play"));
@@ -941,13 +984,13 @@ impl Play {
     }
 
     /// Checks, once the guest powered off, that each of `starts` game hosts wrote its save and
-    /// exited, the last one after the power key was held.
+    /// exited, the last one after the power off began.
     pub fn check_power_off(&self, starts: usize) -> Option<String> {
         if let Some(failure) = self.failure(starts) {
             return Some(failure);
         }
         if !self.power_off {
-            return Some("logind did not report the power key's long press".to_owned());
+            return Some("logind did not report that the console powers off".to_owned());
         }
         match (self.engines.as_slice(), self.exits_at_power_off.as_slice()) {
             ([closed @ .., engine], [exited])
@@ -1373,6 +1416,7 @@ fn boot_and_unit(
 ///   drive is done and the game was resumed as often as the scenario goes home; the shell
 ///   starts twice in shell killed, and the television is the primary output again in two
 ///   screens. They fail if the drive or a game unit fails, or the game host exits during play.
+///   Empty battery passes the same way, once the console woke to look at its battery.
 ///   Profiles and several consoles pass the same way, with more starts of a game and an exit
 ///   after each but the last.
 /// - Import, machine fit, Windows game and player engine pass once the gamepad's drive closed
@@ -1577,7 +1621,8 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
         | Scenario::BathynomosApp
         | Scenario::Catalogue
         | Scenario::PlayerEngine
-        | Scenario::InputPlumberKilled => {
+        | Scenario::InputPlumberKilled
+        | Scenario::EmptyBattery => {
             if observations.gamepad.failed {
                 return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
             }
@@ -1623,6 +1668,7 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                         && play.games_launched == starts
                         && play.engines.len() == starts
                         && play.games_resumed >= resumed
+                        && play.woken_for_battery == scenario.empties_battery()
                     {
                         Verdict::Passed
                     } else {
@@ -3948,6 +3994,31 @@ mod tests {
                 verdict(Scenario::Play, &played(vec![extra])),
                 Verdict::Failed(failure) if failure.contains(reason)
             ));
+        }
+    }
+
+    #[test]
+    fn an_empty_battery_passes_once_the_console_woke_to_look_at_it() {
+        let woken = logged(SHELL_UNIT, SHELL_IDENTIFIER, "700", WOKEN_FOR_BATTERY);
+        let requested = |action| entry(&[("MESSAGE_ID", REQUEST_MESSAGE_ID), ("ACTION", action)]);
+        let mut entries = played(vec![gamepad_done(), requested("suspend")]);
+        assert_eq!(verdict(Scenario::EmptyBattery, &entries), Verdict::Pending);
+        entries.push(woken);
+        assert_eq!(verdict(Scenario::EmptyBattery, &entries), Verdict::Passed);
+
+        assert!(observe(&entries).play.check_power_off(1).is_some());
+        entries.extend([requested(POWER_OFF), engine(ENGINE_EXITING)]);
+        assert_eq!(verdict(Scenario::EmptyBattery, &entries), Verdict::Passed);
+        assert_eq!(observe(&entries).play.check_power_off(1), None);
+
+        for (level, lit) in [("0.0", false), ("1.0", true)] {
+            entries.push(entry(&[
+                ("SYSLOG_IDENTIFIER", COMPOSITOR_IDENTIFIER),
+                ("MESSAGE", OUTPUT_LEVEL_REQUESTED),
+                ("F_LEVEL", level),
+            ]));
+            let failure = observe(&entries).play.check_power_off(1);
+            assert_eq!(failure.is_some(), lit, "at the level {level}");
         }
     }
 

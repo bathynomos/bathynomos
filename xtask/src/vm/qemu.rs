@@ -230,6 +230,50 @@ pub struct Config<'a> {
     pub films: bool,
     /// Whether the guest may restart; otherwise a restart ends QEMU.
     pub restarts: bool,
+    /// Whether the guest sleeps.
+    pub sleeps: bool,
+}
+
+/// A directory of the host that the guest mounts.
+struct Share<'a> {
+    id: &'static str,
+    path: &'a Path,
+    mount_tag: &'static str,
+    readonly: bool,
+    /// The slot of the machine that the port in front of it stands for.
+    chassis: u8,
+}
+
+impl Share<'_> {
+    /// Linux resets the devices of a virtual machine when it sleeps, and its 9p driver does not
+    /// follow. It leaves alone a device that says it keeps its state, which only one behind a PCI
+    /// Express port can.
+    fn options(&self, sleeps: bool) -> Vec<(&'static str, String)> {
+        let Self {
+            id,
+            mount_tag,
+            chassis,
+            ..
+        } = self;
+        let mut directory = format!(
+            "local,id={id},path={},security_model=none",
+            escape(&self.path.display().to_string())
+        );
+        if self.readonly {
+            directory += ",readonly=on";
+        }
+        let mut device = format!("virtio-9p-pci,fsdev={id},mount_tag={mount_tag}");
+        let mut options = vec![("-fsdev", directory)];
+        if sleeps {
+            options.push((
+                "-device",
+                format!("pcie-root-port,id={id}-port,chassis={chassis}"),
+            ));
+            device += &format!(",bus={id}-port,x-pcie-pm-no-soft-reset=on");
+        }
+        options.push(("-device", device));
+        options
+    }
 }
 
 /// Arguments for [`program`], without its name.
@@ -274,13 +318,16 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
         args.push(value);
     };
     if config.arch == Arch::X86_64 {
-        // Only the firmware may write its variables, which hold the keys it trusts. OVMF
-        // needs the machine's sleep to RAM off for that.
+        // Only the firmware may write its variables, which hold the keys it trusts.
         push(
             "-global",
             "driver=cfi.pflash01,property=secure,value=on".to_owned(),
         );
-        push("-global", "ICH9-LPC.disable_s3=1".to_owned());
+        // OVMF asks for the machine's sleep to RAM to be off for that, though it starts and wakes
+        // with it.
+        if !config.sleeps {
+            push("-global", "ICH9-LPC.disable_s3=1".to_owned());
+        }
     }
     push("-m", config.memory_mib.to_string());
     push("-smp", config.cpus.to_string());
@@ -422,22 +469,24 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
             ),
         );
     }
-    push(
-        "-virtfs",
-        format!(
-            "local,path={},mount_tag={RESULTS_MOUNT_TAG},security_model=none,id=results",
-            escape(&results.guest().display().to_string())
-        ),
-    );
-    if let Some(payload) = config.payload {
-        push(
-            "-virtfs",
-            format!(
-                "local,path={},mount_tag={PAYLOAD_MOUNT_TAG},security_model=none,readonly=on,\
-                 id=payload",
-                escape(&payload.display().to_string())
-            ),
-        );
+    let results_share = Share {
+        id: "results",
+        path: &results.guest(),
+        mount_tag: RESULTS_MOUNT_TAG,
+        readonly: false,
+        chassis: 1,
+    };
+    let payload_share = config.payload.map(|path| Share {
+        id: "payload",
+        path,
+        mount_tag: PAYLOAD_MOUNT_TAG,
+        readonly: true,
+        chassis: 2,
+    });
+    for share in [Some(results_share), payload_share].into_iter().flatten() {
+        for (option, value) in share.options(config.sleeps) {
+            push(option, value);
+        }
     }
     if let Some(drive) = config.usb_drive {
         push(
@@ -588,6 +637,7 @@ mod tests {
             television: Some(1),
             films: true,
             restarts: false,
+            sleeps: false,
         });
 
         assert_eq!(
@@ -621,6 +671,8 @@ mod tests {
                 "qemu-xhci,id=usb",
                 "usb-audio,bus=usb.0,audiodev=audio0",
                 "vhost-vsock-pci,guest-cid=1234",
+                "virtio-9p-pci,fsdev=results,mount_tag=bathynomos-results",
+                "virtio-9p-pci,fsdev=payload,mount_tag=bathynomos-payload",
             ]
         );
         assert_eq!(option_values(&args, "-vga"), ["none"]);
@@ -647,12 +699,10 @@ mod tests {
             ["unix:/out/vm/boot/television.sock,display=gpu0,head=1"]
         );
         assert_eq!(
-            option_values(&args, "-virtfs"),
+            option_values(&args, "-fsdev"),
             [
-                "local,path=/out/vm/boot/guest,mount_tag=bathynomos-results,\
-                 security_model=none,id=results",
-                "local,path=/out/payload,mount_tag=bathynomos-payload,\
-                 security_model=none,readonly=on,id=payload",
+                "local,id=results,path=/out/vm/boot/guest,security_model=none",
+                "local,id=payload,path=/out/payload,security_model=none,readonly=on",
             ]
         );
         assert_eq!(
@@ -696,12 +746,17 @@ mod tests {
             television: None,
             films: false,
             restarts: true,
+            sleeps: true,
         });
         assert_eq!(
             args[..6],
             ["-machine", "q35,smm=on", "-accel", "tcg", "-cpu", "max"]
         );
         assert!(!args.iter().any(|arg| arg == "-no-reboot"));
+        assert_eq!(
+            option_values(&args, "-global"),
+            ["driver=cfi.pflash01,property=secure,value=on"]
+        );
         assert_eq!(option_values(&args, "-d"), ["cpu_reset"]);
         assert_eq!(
             option_values(&args, "-netdev"),
@@ -720,6 +775,9 @@ mod tests {
                 "usb-audio,bus=usb.0,audiodev=audio0",
                 "vhost-vsock-pci,guest-cid=3",
                 "usb-serial,bus=usb.0,chardev=bluetooth",
+                "pcie-root-port,id=results-port,chassis=1",
+                "virtio-9p-pci,fsdev=results,mount_tag=bathynomos-results,bus=results-port,\
+                 x-pcie-pm-no-soft-reset=on",
             ]
         );
         assert_eq!(
@@ -729,7 +787,6 @@ mod tests {
                 "socket,id=bluetooth,path=/r/bluetooth.sock",
             ]
         );
-        assert_eq!(option_values(&args, "-virtfs").len(), 1);
         assert!(
             option_values(&args, "-smbios")
                 .iter()
@@ -765,6 +822,7 @@ mod tests {
             television: None,
             films: false,
             restarts: false,
+            sleeps: false,
         });
         assert_eq!(
             args[..6],
@@ -780,6 +838,7 @@ mod tests {
                 "usb-audio,bus=usb.0,audiodev=audio0",
                 "virtio-keyboard-pci",
                 "vhost-vsock-pci,guest-cid=3",
+                "virtio-9p-pci,fsdev=results,mount_tag=bathynomos-results",
             ]
         );
     }

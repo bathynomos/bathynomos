@@ -76,6 +76,6 @@ How small a leak shows depends on how much a figure moves by itself. In the firs
 
 - 72 hours without a restart: memory, the kernel's counters and what a program keeps start again every five hours. The slopes cover a leak that is steady, not a failure that comes suddenly after a day. Only a machine that is ours for three days would show it. Freezing the whole VM between two jobs would too, but QEMU cannot move the shared folders and the sound device of the harness, nor promise that the next runner has the same processor;
 - one game played for hours: each is played for half a minute, and what it or the compositor frees when it closes is not seen. The scenario `play` measures ten minutes of one;
-- the sleep of a real machine: the kernel stops at the stage where every program is frozen, since the virtual devices do not come back from a real one;
+- the sleep of a real machine: the kernel stops at the stage where every program is frozen, since the virtual graphics card loses its pictures in a real one. The scenario `empty-battery` sleeps for real, once and with its screens off ([0103](0103-a-sleeping-console-looks-at-its-battery.md));
 - a download from the network: the installation reads a drive;
 - drivers, temperature and battery, which belong to level 4.

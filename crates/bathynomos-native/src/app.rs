@@ -64,7 +64,10 @@ pub fn run(run: &Run) -> Result<Exit, Failure> {
     namespace::enter().status(Exit::FAILURE)?;
     tracing::info!(id = recipe.id, revision = recipe.revision, "starting");
     let compositor = Compositor::connect().status(Exit::WaylandLost.status())?;
-    let saves = Saves::open(&run.save_dir, PLAYER_LAYERS).status(Exit::SaveFailed.status())?;
+    let saves = Saves::open(&run.save_dir, PLAYER_LAYERS).map_err(|error| Failure {
+        status: Exit::of_unopened_save(&error).status(),
+        error,
+    })?;
     let installed = Installed::open(&run.content_dir, &[SETUP, "files"]).status(Exit::CONTENT)?;
 
     let (requests, receiver) = calloop::channel::channel();

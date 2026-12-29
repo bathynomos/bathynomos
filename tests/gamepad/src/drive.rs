@@ -142,6 +142,10 @@ const INPUT_PLUMBER_GONE: Event =
 const GAMEPAD_GONE: Event = compositor("controller disconnected", &[]);
 const GAMEPAD_REGISTERED: Event = compositor("controller registered", &[GAMEPAD_NAME]);
 
+/// The charge of the battery that the kernel simulates, in percent.
+const BATTERY_CHARGE: &str = "/sys/module/test_power/parameters/battery_capacity";
+const BATTERY_ALARM_SET: Event = shell("alarm set for the battery");
+
 const DISPLAY_CONNECTED: Event = compositor("display connected", &[]);
 const DISPLAY_DISCONNECTED: Event = compositor("display disconnected", &[]);
 
@@ -287,10 +291,10 @@ const KEEP_EVERYTHING: FirstBootPresses = [
     &[Press::A],
 ];
 
-/// As `KEEP_EVERYTHING`, but chooses French, which comes after English, then the time of
+/// As `KEEP_EVERYTHING`, but chooses French, two after English, then the time of
 /// Paris, whose region and city the lists start on in French, and hours counted to twelve.
 const CHOOSE_FRENCH_AND_PARIS: FirstBootPresses = [
-    &[Press::Down, Press::A],
+    &[Press::Down, Press::Down, Press::A],
     &[Press::A, Press::A],
     &[
         Press::A,
@@ -329,6 +333,8 @@ const TRANSFERS: &str = "/var/lib/bathynomos/library/transfers";
 const BOOT_TIMEOUT: Duration = Duration::from_secs(180);
 /// Waits for a step the shell or the game host takes on a press.
 const STEP_TIMEOUT: Duration = Duration::from_secs(60);
+/// The console counts a minute before it sleeps on a battery almost empty.
+const LOW_BATTERY_TIMEOUT: Duration = Duration::from_secs(120);
 /// Waits until the games of a drive are imported, the installer of one run to its end.
 const IMPORT_TIMEOUT: Duration = Duration::from_secs(300);
 /// Waits until the first Windows game of a console is in front.
@@ -543,8 +549,8 @@ impl Driver {
     /// From the choice of the language, installs the system in French on the only disk of the
     /// console, with a picture of each screen on the way.
     pub fn install(&mut self) -> Result<()> {
-        // The languages are in the order of their names: French is last.
-        self.press_all(&[Press::Down; LIST_END])?;
+        // French is two after English.
+        self.press_all(&[Press::Down; 2])?;
         self.capture("installer-language")?;
         self.controller.press(Press::A)?;
         self.wait(&[first_boot_step(&[("COMPLETED", "Language")])])?;
@@ -1236,6 +1242,17 @@ impl Driver {
         self.wait(&[INPUT_TO_GAME])
     }
 
+    /// From a game of two screens, makes them trade places, with quick access.
+    pub fn swap_screens(&mut self) -> Result<()> {
+        self.controller.hold(Press::Home)?;
+        self.wait(&[INPUT_TO_SHELL])?;
+        // Over Close game, Sleep and Power, the last three entries.
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&[Press::Up, Press::Up, Press::Up, Press::A])?;
+        self.controller.hold(Press::Home)?;
+        self.wait(&[INPUT_TO_GAME])
+    }
+
     /// From the game of two discs on its first one, puts the second in the drive, from
     /// Change disc of quick access, which is under the volume.
     pub fn change_to_second_disc(&mut self) -> Result<()> {
@@ -1654,6 +1671,21 @@ impl Driver {
         self.wait_with(&[GAMEPAD_GONE], self.engine.paused())?;
         self.controller.plug_in()?;
         self.wait_with(&[GAMEPAD_REGISTERED, INPUT_TO_GAME], self.engine.resumed())
+    }
+
+    /// During play, drains the battery to the level at which the console pauses the game and
+    /// warns, and lets its count end, which puts the console to sleep. The gamepad goes first, as
+    /// Linux refuses to sleep with one on its virtual host controller.
+    pub fn drain_battery(&mut self) -> Result<()> {
+        fs::write(BATTERY_CHARGE, "3").with_context(|| format!("writing {BATTERY_CHARGE}"))?;
+        self.wait_with(&[], self.engine.paused())?;
+        self.controller.unplug()?;
+        self.wait(&[GAMEPAD_GONE])?;
+        println!("waiting for: {}", BATTERY_ALARM_SET.message);
+        self.journal.wait(
+            &[BATTERY_ALARM_SET],
+            self.machine.wait_time(LOW_BATTERY_TIMEOUT),
+        )
     }
 }
 

@@ -90,7 +90,8 @@ enum Mode {
     },
     /// Starts the first game, which has two screens, has the console use both the television
     /// and its own panel, and plays. Then the television is unplugged and plugged in again, with
-    /// the recording replayed once each time. A picture is taken after each part.
+    /// the recording replayed once each time, and at last its screens trade places, and back. A
+    /// picture is taken after each part.
     TwoScreens {
         recording: PathBuf,
         /// How long to play before the television is unplugged.
@@ -198,6 +199,9 @@ enum Mode {
     /// Starts the first game, kills InputPlumber during play, plays on once it is
     /// back, unplugs the gamepad and plugs it in several times, and goes to home and back.
     KillInputPlumber { recording: PathBuf },
+    /// Starts the first game, plays it, then drains the simulated battery until the console warns
+    /// and, without an answer, goes to sleep.
+    DrainBattery { recording: PathBuf },
 }
 
 fn main() -> Result<()> {
@@ -247,6 +251,9 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             driver.plug_television_in()?;
             driver.replay(&recording)?;
             driver.capture_play("both-outputs-again")?;
+            driver.swap_screens()?;
+            driver.capture_play("swapped")?;
+            driver.swap_screens()?;
             driver
         }
         Mode::RoundTrips { recording, count } => {
@@ -527,6 +534,14 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
                 driver.unplug_during_play()?;
             }
             driver.round_trip()?;
+            driver
+        }
+        Mode::DrainBattery { recording } => {
+            let recording = read(&recording)?;
+            let mut driver = Driver::start(machine)?;
+            driver.launch_first_game()?;
+            driver.replay(&recording)?;
+            driver.drain_battery()?;
             driver
         }
     };

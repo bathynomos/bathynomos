@@ -261,6 +261,9 @@ pub mod ffi {
         AtDateAndTime,
         AtUpdateStage,
         AtAbout,
+        AtLegalNotices,
+        AtLicences,
+        AtLicenceText,
         AtFactoryReset,
     }
 
@@ -552,6 +555,8 @@ pub mod ffi {
         ScreenRow,
         BrightnessRow,
         AirplaneEntry,
+        LayoutRow,
+        SwapScreens,
         KeyboardEntry,
         ChangeDisc,
         CloseGame,
@@ -676,6 +681,18 @@ pub mod ffi {
         ExternalScreen,
         ThisScreen,
         BothScreens,
+    }
+
+    /// How the two screens of a game share one display, with the values of
+    /// `bathynomos_shell_v1.screen_layout`.
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum ScreenLayout {
+        AutomaticLayout,
+        SideBySide,
+        Stacked,
+        LargeAndSmall,
+        OneScreen,
     }
 
     /// A confirm dialog, over the home window, the page of a game or quick
@@ -903,6 +920,16 @@ pub mod ffi {
         FromGame,
     }
 
+    /// What a title that goes with a game says that it is.
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum TitleKind {
+        /// A game, or an addition that does not say.
+        NoTitle,
+        UpdateTitle,
+        AddOnTitle,
+    }
+
     /// Why a file was not imported.
     #[qenum]
     #[namespace = "bathynomos::Shell"]
@@ -912,6 +939,8 @@ pub mod ffi {
         NotRecognised,
         EncryptedGame,
         DoesNotGoWith,
+        GameMissing,
+        OlderUpdate,
         AfterAnother,
         GameOpen,
         ForWhichGame,
@@ -982,6 +1011,8 @@ pub mod ffi {
         Crashed,
         DisplayLost,
         SaveFailed,
+        SaveUnreadable,
+        NoRoomToStart,
         /// The game could not save, for lack of room.
         NotSavedStorageFull,
         /// It could not save, for any other cause.
@@ -1130,6 +1161,7 @@ pub mod ffi {
         NetworkTooOld,
         NetworkSetsClock,
         WifiBlocked,
+        WifiLacksFiles,
         BluetoothOff,
         BluetoothNeeded,
         DeviceConnecting,
@@ -1394,6 +1426,7 @@ pub mod ffi {
         #[qproperty(i32, session_seconds, READ = session_seconds, NOTIFY = session_seconds_changed)]
         #[qproperty(i32, played_seconds, READ = played_seconds, NOTIFY = played_seconds_changed)]
         #[qproperty(DisplayMode, screen_choice, READ = screen_choice, NOTIFY = screen_choice_changed)]
+        #[qproperty(ScreenLayout, screen_layout, READ = screen_layout, NOTIFY = screen_layout_changed)]
         #[qproperty(QStringList, built_in_panels, READ = built_in_panels, NOTIFY = built_in_panels_changed)]
         #[qproperty(DisplayMode, display_mode, READ = display_mode, NOTIFY = display_mode_changed)]
         #[qproperty(QList_QVariant, notices, READ = notices, NOTIFY = notices_changed)]
@@ -1440,6 +1473,7 @@ pub mod ffi {
         #[qproperty(i32, zone_current_city, READ = zone_current_city, NOTIFY = zone_current_city_changed)]
         #[qproperty(ClockField, edited_field, READ = edited_field, NOTIFY = edited_field_changed)]
         #[qproperty(QList_i32, edited_values, READ = edited_values, NOTIFY = edited_values_changed)]
+        #[qproperty(bool, year_first, READ = year_first, NOTIFY = year_first_changed)]
         #[qproperty(bool, settings_open, READ = settings_open, NOTIFY = settings_open_changed)]
         #[qproperty(bool, makes_room, READ = makes_room, NOTIFY = settings_open_changed)]
         #[qproperty(SettingsPlace, settings_place, READ = settings_place, NOTIFY = settings_place_changed)]
@@ -1582,6 +1616,7 @@ pub mod ffi {
         #[qproperty(bool, wired_connected, READ = wired_connected, NOTIFY = network_changed)]
         #[qproperty(bool, wifi_on, READ = wifi_on, NOTIFY = network_changed)]
         #[qproperty(bool, wifi_blocked, READ = wifi_blocked, NOTIFY = network_changed)]
+        #[qproperty(bool, wifi_lacks_files, READ = wifi_lacks_files, NOTIFY = network_changed)]
         #[qproperty(bool, wifi_connected, READ = wifi_connected, NOTIFY = network_changed)]
         #[qproperty(QList_QVariant, networks, READ = networks, NOTIFY = network_changed)]
         #[qproperty(NetworkSearch, network_search, READ = network_search, NOTIFY = network_changed)]
@@ -1645,6 +1680,8 @@ pub mod ffi {
         #[qproperty(QString, game_extensions, READ = game_extensions, NOTIFY = library_opened)]
         #[qproperty(QString, processor, READ = processor, CONSTANT)]
         #[qproperty(i32, memory_gb, READ = memory_gb, CONSTANT)]
+        #[qproperty(QList_QVariant, components, READ = components, NOTIFY = components_changed)]
+        #[qproperty(QStringList, licence_text, READ = licence_text, NOTIFY = licence_text_changed)]
         #[qproperty(*mut TextEntryView, text_entry, READ = text_entry, CONSTANT)]
         #[qproperty(*mut TextEntryView, program_keyboard, READ = program_keyboard, CONSTANT)]
         #[qproperty(bool, program_keyboard_at_top, READ = program_keyboard_at_top, NOTIFY = program_keyboard_at_top_changed)]
@@ -1861,6 +1898,9 @@ pub mod ffi {
         fn played_seconds(self: &ShellController) -> i32;
         /// The mode the Screen rows show, before it applies.
         fn screen_choice(self: &ShellController) -> DisplayMode;
+        /// How the two screens of the game in front share the only display, as
+        /// quick access shows it; automatic when it has no Layout row.
+        fn screen_layout(self: &ShellController) -> ScreenLayout;
         /// The connectors of the panels of the machine, by which Qt names their
         /// screens.
         fn built_in_panels(self: &ShellController) -> QStringList;
@@ -1972,6 +2012,8 @@ pub mod ffi {
         fn edited_field(self: &ShellController) -> ClockField;
         /// The day, month, year, hour and minute being edited.
         fn edited_values(self: &ShellController) -> QList_i32;
+        /// Whether the date being edited has its year first, before the month and the day.
+        fn year_first(self: &ShellController) -> bool;
         /// The city of a time zone, `{ name: string, offset: int }`, the offset
         /// that of a Julian day, in minutes from UTC.
         #[qinvokable]
@@ -2279,6 +2321,8 @@ pub mod ffi {
         fn wifi_on(self: &ShellController) -> bool;
         /// Whether a switch of the device keeps Wi-Fi off.
         fn wifi_blocked(self: &ShellController) -> bool;
+        /// Whether there is no Wi-Fi for want of the files that only ChromeOS has.
+        fn wifi_lacks_files(self: &ShellController) -> bool;
         /// Whether the console is connected by Wi-Fi.
         fn wifi_connected(self: &ShellController) -> bool;
         /// The networks of the rows, in their order, as maps: `name`,
@@ -2420,6 +2464,11 @@ pub mod ffi {
         fn test_axes(self: &ShellController) -> QList_i32;
         /// The version of the system; empty when unknown.
         fn console_version(self: &ShellController) -> QString;
+        /// What the console is made of, `{ name: string, licences: list<string> }` each,
+        /// once its list was opened.
+        fn components(self: &ShellController) -> QList_QVariant;
+        /// The paragraphs of the licences that show; an empty one is between two texts.
+        fn licence_text(self: &ShellController) -> QStringList;
         /// The processor's name; empty when unknown.
         fn processor(self: &ShellController) -> QString;
         /// The memory as sold; 0 when unknown.
@@ -2474,6 +2523,13 @@ pub mod ffi {
         fn platforms_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn sorting_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn components_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn licence_text_changed(self: Pin<&mut ShellController>);
+        /// `Effect::ScrollText`: by a page, or else by a line.
+        #[qsignal]
+        fn text_scroll_requested(self: Pin<&mut ShellController>, page: bool, forward: bool);
         /// `Effect::ShowLetter`.
         #[qsignal]
         fn letter_reached(self: Pin<&mut ShellController>, letter: &QString);
@@ -2572,6 +2628,8 @@ pub mod ffi {
         #[qsignal]
         fn screen_choice_changed(self: Pin<&mut ShellController>);
         #[qsignal]
+        fn screen_layout_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
         fn built_in_panels_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn display_mode_changed(self: Pin<&mut ShellController>);
@@ -2647,6 +2705,8 @@ pub mod ffi {
         fn edited_field_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn edited_values_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn year_first_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn settings_open_changed(self: Pin<&mut ShellController>);
         #[qsignal]
@@ -2778,6 +2838,16 @@ pub mod ffi {
             enabled: &QList_u32,
             primary: u32,
         );
+        /// `Effect::ArrangeScreens`: how the screens of a game share one
+        /// display, the first one there, and the first one of two displays.
+        #[qsignal]
+        fn game_screens_requested(
+            self: Pin<&mut ShellController>,
+            instance: &QString,
+            layout: ScreenLayout,
+            first_together: u32,
+            first_apart: u32,
+        );
         /// `Effect::LightDisplay`.
         #[qsignal]
         fn light_requested(
@@ -2850,9 +2920,22 @@ pub mod ffi {
         /// focus moves otherwise.
         #[qinvokable]
         fn set_narrow(self: Pin<&mut ShellController>, narrow: bool);
+        /// `Input::Portrait`.
+        #[qinvokable]
+        fn set_portrait(self: Pin<&mut ShellController>, portrait: bool);
         /// The places in `platforms` of those that have a name, in the order of their names.
         #[qinvokable]
         fn set_platform_order(self: Pin<&mut ShellController>, platforms: &QList_i32);
+        /// The name of the component of this index.
+        #[qinvokable]
+        fn component_name(self: &ShellController, component: i32) -> QString;
+        /// The licences of the component of this index.
+        #[qinvokable]
+        fn component_licences(self: &ShellController, component: i32) -> QStringList;
+        /// Whether each end of the page of text open shows, once the view laid it out or
+        /// scrolled it.
+        #[qinvokable]
+        fn text_scrolled(self: Pin<&mut ShellController>, start: bool, end: bool);
         /// The number of columns the view lays out in the grid of pictures.
         #[qinvokable]
         fn set_avatar_columns(self: Pin<&mut ShellController>, columns: i32);
@@ -2863,6 +2946,12 @@ pub mod ffi {
         /// The title of a game found on the drive.
         #[qinvokable]
         fn found_title(self: &ShellController, found: i32) -> QString;
+        #[qinvokable]
+        fn found_kind(self: &ShellController, found: i32) -> TitleKind;
+        /// The place of the game found on the drive that an update or an add-on found there
+        /// is for; -1 for none.
+        #[qinvokable]
+        fn found_with(self: &ShellController, found: i32) -> i32;
         /// The bytes of a game found on the drive.
         #[qinvokable]
         fn found_bytes(self: &ShellController, found: i32) -> f64;

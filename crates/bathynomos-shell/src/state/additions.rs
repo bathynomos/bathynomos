@@ -1,8 +1,8 @@
 //! The version of a game, what was added to it since it was imported, and the way back to its
 //! previous version (`docs/design/content.md`, "Updates and add-ons of a game").
 
-use bathynomos_games::{GameId, SystemId};
-use bathynomos_library::{Additions, Game, PreviousVersion};
+use bathynomos_games::GameId;
+use bathynomos_library::{Additions, Game, PreviousVersion, takes_additions};
 
 use super::add::vertical;
 use super::options::{AdditionsPage, PreviousRow};
@@ -47,7 +47,7 @@ impl Shell {
 
     pub(super) fn read_additions(&self, game: usize) -> Vec<Effect> {
         let game = self.library.get(game);
-        game.filter(|game| game.system == SystemId::Pc)
+        game.filter(|game| takes_additions(game.system))
             .map(|game| Effect::Version(VersionCommand::Read(game.id)))
             .into_iter()
             .collect()

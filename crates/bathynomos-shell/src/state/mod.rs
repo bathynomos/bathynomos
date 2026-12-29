@@ -19,6 +19,7 @@
 //! front.
 //! The notice layer is mapped while notices or the level indicator show.
 
+mod about;
 mod add;
 mod additions;
 mod airplane;
@@ -73,6 +74,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use bathynomos_components::Component;
 pub use bathynomos_design::navigation::Direction;
 use bathynomos_design::navigation::Repeat;
 use bathynomos_design::sounds::Sound;
@@ -99,7 +101,10 @@ use crate::moves::NotMoved;
 use crate::player_engines::{ListingId, Report as EngineReport};
 use crate::profiles::{Report as ProfileReport, Request as ProfileRequest};
 use crate::recipes;
-use crate::settings::{GameLayout, HourCycle, LayoutChoice, PhysicalLayout, Preferences, Settings};
+use crate::settings::{
+    GameLayout, GameScreens, HourCycle, LayoutChoice, PhysicalLayout, Preferences, ScreenLayout,
+    Settings,
+};
 use crate::storage::{Command as StorageCommand, Report as StorageReport};
 use crate::updates::{self, Update};
 use add::Add;
@@ -132,6 +137,7 @@ use storage::Storage;
 use touch::Touched;
 use transfers::{Event, Order, Run, RunId, Transfers};
 
+pub use about::{ScrollStep, TextEnds};
 pub use add::{AddRow, Group, Listed, TransferAction};
 pub use battery::{Battery, Charge, ChargeLimit, CriticalButton, CriticalDialog, Warning};
 pub use catalogues::{Adding, CatalogueRow, NotAdded, ShelfRow, name_of, offered};
@@ -169,8 +175,8 @@ pub use options::{
 pub use profiles::{ProfileRow, Profiles, ProfilesPlace};
 pub use recipe::{RecipePage, RecipeRefusal, RecipeRow, Supply, SupplyFrom};
 pub use settings::{
-    ControllerRow, EngineRow, NetworkRow, Place, ResetButton, RowKind, Section, SettingsRow,
-    SettingsScreen, physical_keyboards,
+    AboutRow, ControllerRow, EngineRow, NetworkRow, Place, ResetButton, RowKind, Section,
+    SettingsRow, SettingsScreen, physical_keyboards,
 };
 pub use sleep_eye::EyePhase;
 pub use sorting::{Filter, SortingRow};
@@ -364,6 +370,8 @@ pub enum Input {
     /// Whether the interface has the layout of a narrow screen: the buttons of
     /// quick access are on a line.
     Narrow(bool),
+    /// Whether the primary output is higher than wide.
+    Portrait(bool),
     /// The platforms of games in the order of their names.
     PlatformOrder(Vec<SystemId>),
     /// The number of columns the view gives the pictures of profiles.
@@ -456,6 +464,10 @@ pub enum Input {
     GoingToSleep,
     /// logind's `PrepareForSleep(false)`: the system woke up.
     Woke,
+    /// The same, but the console woke by itself to look at its battery.
+    WokeForBattery,
+    /// What that look found has been reported.
+    LookedAtBattery,
     /// The same, but the kernel refused to suspend.
     StayedAwake,
     /// Whether logind can put the console to sleep; no until it says so.
@@ -514,6 +526,10 @@ pub enum Input {
     },
     /// Answers [`Effect::ReadTimeZones`].
     TimeZones(TimeZones),
+    /// Answers [`Effect::ReadComponents`], sorted by name.
+    Components(Vec<Component>),
+    /// The view scrolled the page of text open, or laid it out.
+    TextScrolled(TextEnds),
     /// Answers [`Effect::ReadClock`].
     Clock {
         date: Date,
@@ -532,6 +548,8 @@ pub enum Input {
     /// BlueZ reported a change of the Bluetooth devices, or of a pairing.
     Bluetooth(bluetooth::Event),
     Network(wireless::Event),
+    /// Whether the Wi-Fi of the machine lacks the files that only ChromeOS has.
+    WifiLacksFiles(bool),
     /// The compositor reported a change of the displays, or logind one of
     /// the lid.
     Display(DisplayEvent),
@@ -587,6 +605,16 @@ pub enum Input {
 }
 
 impl Input {
+    fn is_press(&self) -> bool {
+        matches!(
+            self,
+            Self::Pressed(_)
+                | Self::PressedOn { .. }
+                | Self::PowerKey { pressed: true }
+                | Self::LevelKey { pressed: true, .. }
+        )
+    }
+
     /// Whether the input tells what became of the open game, of the
     /// foreground or of the profiles: such a report may have to wait.
     fn is_report(&self) -> bool {
@@ -699,6 +727,11 @@ pub enum Effect {
         enabled: Vec<u32>,
         primary: u32,
     },
+    /// `bathynomos_shell_v1.set_game_screens`.
+    ArrangeScreens {
+        instance: String,
+        screens: GameScreens,
+    },
     /// `bathynomos_shell_v1.set_output_level`, on the output of a display.
     LightDisplay(LightChange),
     /// [`Shell::controller_hints`] changed: the game that is open, or starting,
@@ -721,6 +754,15 @@ pub enum Effect {
     ReadTimeZones,
     /// Asks for the date and time to edit.
     ReadClock,
+    /// Asks for what the console is made of; answered by [`Input::Components`].
+    ReadComponents,
+    /// Reads the licences of the component at this place.
+    ReadLicence(usize),
+    /// Scrolls the page of text open; answered by [`Input::TextScrolled`].
+    ScrollText {
+        step: ScrollStep,
+        forward: bool,
+    },
     /// Records that the first boot is done up to this step.
     RecordFirstBoot(Step),
     /// Erases the disk and installs the system on it; `Input::Installation`
@@ -852,6 +894,11 @@ pub enum MenuEntry {
     Brightness,
     /// A switches it.
     AirplaneMode,
+    /// How the two screens of the game in front share one display: left and
+    /// right change it.
+    Layout,
+    /// The two screens of the game in front trade places.
+    SwapScreens,
     /// Opens the keyboard over the program in front.
     Keyboard,
     /// Lists the discs of the game in front.
@@ -867,7 +914,18 @@ pub enum MenuEntry {
 impl MenuEntry {
     /// Whether left and right change it, and A does nothing on it.
     pub fn is_adjusted(self) -> bool {
-        matches!(self, Self::Volume | Self::Screen | Self::Brightness)
+        matches!(
+            self,
+            Self::Volume | Self::Screen | Self::Brightness | Self::Layout
+        )
+    }
+
+    /// Whether it goes with the open game.
+    fn is_about_the_game(self) -> bool {
+        matches!(
+            self,
+            Self::Layout | Self::SwapScreens | Self::Keyboard | Self::ChangeDisc | Self::CloseGame
+        )
     }
 }
 
@@ -1511,6 +1569,17 @@ enum Sleep {
     },
 }
 
+/// What the console does once it has woken by itself, its screens off, to look at
+/// its battery (`docs/design/lifecycle.md`, "Battery during sleep").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum BatteryCheck {
+    /// UPower reads the battery.
+    Looks,
+    SleepsAgain,
+    /// UPower powers it off.
+    PowersOff,
+}
+
 /// What A does on the focused element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Accepts {
@@ -1579,6 +1648,9 @@ enum Accepts {
     TransferAction(TransferId, TransferAction),
     Import(ImportAccept),
     Profiles(ProfilesAccept),
+    About(AboutRow),
+    /// Shows the licences of a component.
+    Licence(usize),
     Reset(ResetButton),
     Update(UpdateStep, UpdateButton),
     Entry(MenuEntry),
@@ -1656,6 +1728,8 @@ pub struct Shell {
     narrow: bool,
     /// What the engines run since they changed, until the library follows.
     systems_due: Option<Systems>,
+    /// See [`Input::Portrait`].
+    portrait: bool,
     home: Home,
     settings_screen: SettingsScreen,
     networks: Networks,
@@ -1671,6 +1745,9 @@ pub struct Shell {
     first_boot: Option<FirstBoot>,
     /// The lists of the time zones, while they are open.
     zone_lists: Option<ZoneLists>,
+    /// What the console is made of, once its list was opened.
+    components: Vec<Component>,
+    text_ends: TextEnds,
     /// The date or the time being edited, over the row that shows it.
     editor: Option<Editor>,
     /// The system's.
@@ -1719,6 +1796,8 @@ pub struct Shell {
     /// The buttons of the games that the player set apart from the console's.
     game_layouts: BTreeMap<GameId, GameLayout>,
     engine_choices: HashMap<SystemId, String>,
+    /// The screens of the two-screen games that the player arranged.
+    game_screens: BTreeMap<GameId, GameScreens>,
     marks: ButtonMarks,
     machine: Option<Arc<Drawing>>,
     confirms_right: bool,
@@ -1750,6 +1829,8 @@ pub struct Shell {
     /// primary output yet. logind bounds the wait, as when no output is on.
     scene_awaited: bool,
     sleep_eye: SleepEye,
+    /// None but while the console is awake for its battery alone.
+    battery_check: Option<BatteryCheck>,
     first_screen: FirstScreen,
     sleep_available: bool,
     volume: Option<Volume>,
@@ -1833,6 +1914,7 @@ impl Shell {
             open_buttons: None,
             narrow: false,
             systems_due: None,
+            portrait: false,
             home: Home::default(),
             settings_screen: SettingsScreen::default(),
             networks: Networks::default(),
@@ -1842,6 +1924,8 @@ impl Shell {
             radios: Radios::default(),
             first_boot: None,
             zone_lists: None,
+            components: Vec::new(),
+            text_ends: TextEnds::OPENED,
             editor: None,
             time_zone: String::new(),
             network_time: false,
@@ -1874,6 +1958,7 @@ impl Shell {
             preferences: settings.preferences,
             game_layouts: settings.game_layouts,
             engine_choices: settings.engine_choices,
+            game_screens: settings.game_screens,
             marks: ButtonMarks::Unknown,
             machine: None,
             confirms_right: false,
@@ -1890,6 +1975,7 @@ impl Shell {
             release_due: false,
             scene_awaited: false,
             sleep_eye: SleepEye::default(),
+            battery_check: None,
             first_screen: FirstScreen::Loading,
             sleep_available: false,
             volume: None,
@@ -2361,6 +2447,7 @@ impl Shell {
             screen_filled: self.preferences.picture.fill_screen,
             wired: self.networks.has_wired(),
             wifi: self.networks.wifi().is_some(),
+            wifi_lacks_files: self.wifi_lacks_files(),
             networks: self.networks.listed(),
             radio: self.has_radio(),
             bluetooth: self.has_bluetooth(),
@@ -2429,6 +2516,7 @@ impl Shell {
             displays: self.displays.memory().clone(),
             game_layouts: self.game_layouts.clone(),
             engine_choices: self.engine_choices.clone(),
+            game_screens: self.game_screens.clone(),
         }
     }
 
@@ -2452,9 +2540,10 @@ impl Shell {
     /// The entries of quick access; none while it is closed. Close game
     /// shows while a game is open or an installer runs, Keyboard over a
     /// program until it is open, Change disc over a game of several discs,
-    /// Screen while there is a choice of screens, Airplane mode on a console
-    /// to carry, with a radio. Downloads shows while something comes. Sleep
-    /// and Power hide while something is written.
+    /// Swap screens over one of two screens, with Layout while they share a
+    /// display, Screen while there is a choice of screens, Airplane mode on a
+    /// console to carry, with a radio. Downloads shows while something comes.
+    /// Sleep and Power hide while something is written.
     pub fn menu_entries(&self) -> Vec<MenuEntry> {
         if !matches!(self.screen, Screen::QuickAccess { .. }) {
             return Vec::new();
@@ -2469,6 +2558,8 @@ impl Shell {
                 MenuEntry::AirplaneMode,
                 self.battery().is_some() && self.has_radio() && self.is_set_up(),
             ),
+            (MenuEntry::Layout, self.screen_layout().is_some()),
+            (MenuEntry::SwapScreens, self.two_screen_game().is_some()),
             (MenuEntry::Keyboard, self.program_keyboard_offered()),
             (MenuEntry::ChangeDisc, self.discs().is_some()),
             (MenuEntry::CloseGame, program_open),
@@ -2516,6 +2607,13 @@ impl Shell {
     /// The discs that quick access lets the player change; none unless it is
     /// open over a game that has several.
     pub fn discs(&self) -> Option<&Discs> {
+        self.game_under_menu()?;
+        let discs = self.discs.as_ref()?;
+        (discs.numbers.len() > 1).then_some(discs)
+    }
+
+    /// The game in front, while quick access is open over it.
+    fn game_under_menu(&self) -> Option<usize> {
         let over_game = matches!(
             self.screen,
             Screen::QuickAccess {
@@ -2523,9 +2621,45 @@ impl Shell {
                 ..
             }
         );
-        self.suspended_game().filter(|_| over_game)?;
-        let discs = self.discs.as_ref()?;
-        (discs.numbers.len() > 1).then_some(discs)
+        self.suspended_game().filter(|_| over_game)
+    }
+
+    /// That game, if it has two screens.
+    fn two_screen_game(&self) -> Option<&Game> {
+        self.library
+            .get(self.game_under_menu()?)
+            .filter(|game| game.system.has_two_screens())
+    }
+
+    /// How the two screens of the game in front share the only display; none
+    /// unless quick access is open over such a game.
+    pub fn screen_layout(&self) -> Option<ScreenLayout> {
+        if self.on_two_displays() {
+            return None;
+        }
+        let game = self.two_screen_game()?;
+        Some(match self.screens_of(game.id).layout {
+            ScreenLayout::Automatic => self.automatic_layout(),
+            layout => layout,
+        })
+    }
+
+    /// What the compositor makes of [`ScreenLayout::Automatic`].
+    fn automatic_layout(&self) -> ScreenLayout {
+        if self.portrait {
+            ScreenLayout::Stacked
+        } else {
+            ScreenLayout::SideBySide
+        }
+    }
+
+    /// Whether each screen of a two-screen game has a display of its own.
+    fn on_two_displays(&self) -> bool {
+        self.displays.enabled().len() > 1
+    }
+
+    fn screens_of(&self, game: GameId) -> GameScreens {
+        self.game_screens.get(&game).copied().unwrap_or_default()
     }
 
     /// The focused disc of their list; none while it is closed.
@@ -3114,6 +3248,7 @@ impl Shell {
                     | Input::TransferOriginBack(_)
                     | Input::Bluetooth(_)
                     | Input::Network(_)
+                    | Input::WifiLacksFiles(_)
                     | Input::NetworkTime(_)
                     | Input::Update(_)
                     | Input::Disks(_)
@@ -3326,7 +3461,7 @@ impl Shell {
         }
         if self.can_idle() {
             self.idle.run(self.now_ms);
-        } else if self.sleep != Sleep::Asleep {
+        } else if self.sleep != Sleep::Asleep && self.battery_check.is_none() {
             self.idle.stop();
         }
         let lights = self.idle.light_displays(self.displays.enabled());
@@ -3590,7 +3725,24 @@ impl Shell {
         self.screen == Screen::Playing && !self.system_layer_open()
     }
 
+    /// Whether someone is at the console: a press, or the lid that opens, which is
+    /// also reported when it has not moved. A controller may connect by itself.
+    fn tells_of_a_player(&self, input: &Input) -> bool {
+        match input {
+            Input::Display(DisplayEvent::LidClosed(false)) => self.displays.is_lid_closed(),
+            input => input.is_press(),
+        }
+    }
+
     fn dispatch(&mut self, input: Input) -> Vec<Effect> {
+        if self.sleep == Sleep::Asleep
+            && self.battery_check.is_some()
+            && self.tells_of_a_player(&input)
+        {
+            let mut effects = self.woke();
+            effects.extend(self.dispatch(input));
+            return effects;
+        }
         if input.is_report() && self.reports_wait() {
             // A game found meanwhile is adopted as the compositor has it.
             if let Input::GameMapped(instance) = &input {
@@ -3671,6 +3823,10 @@ impl Shell {
             }
             Input::Narrow(narrow) => {
                 self.narrow = narrow;
+                Vec::new()
+            }
+            Input::Portrait(portrait) => {
+                self.portrait = portrait;
                 Vec::new()
             }
             Input::PlatformOrder(platforms) => {
@@ -3770,6 +3926,8 @@ impl Shell {
             Input::InstallerEnded => self.installer_ended(),
             Input::GoingToSleep => self.going_to_sleep(),
             Input::Woke => self.woke(),
+            Input::WokeForBattery => self.woke_for_battery(),
+            Input::LookedAtBattery => self.looked_at_battery(),
             Input::StayedAwake => {
                 self.request_failed(Asked::Power(PowerRequest::Sleep));
                 self.woke()
@@ -3781,7 +3939,11 @@ impl Shell {
             Input::RequestRefused(request) => {
                 self.answered(Asked::Power(request));
                 self.request_failed(Asked::Power(request));
-                Vec::new()
+                if self.battery_check.is_some() {
+                    self.woke()
+                } else {
+                    Vec::new()
+                }
             }
             Input::RequestDropped(request) => {
                 self.answered(Asked::Power(request));
@@ -3881,9 +4043,23 @@ impl Shell {
                 }
                 Vec::new()
             }
+            Input::Components(components) => {
+                self.components = components;
+                self.open_licences();
+                Vec::new()
+            }
+            Input::TextScrolled(ends) => {
+                self.text_ends = ends;
+                Vec::new()
+            }
             Input::Clock { date, time } => {
                 if let Some(edited) = self.focused_clock_row().and_then(ClockRow::edited) {
-                    self.editor = Some(Editor::new(edited, date, time));
+                    self.editor = Some(Editor::new(
+                        edited,
+                        date,
+                        time,
+                        self.language().year_first(),
+                    ));
                     self.stop_repeat();
                 }
                 Vec::new()
@@ -3902,7 +4078,14 @@ impl Shell {
             }
             Input::Battery(battery) => {
                 self.battery_changed(battery);
-                Vec::new()
+                if self.battery_check == Some(BatteryCheck::PowersOff)
+                    && self.sleep == Sleep::Asleep
+                    && !self.battery.is_empty()
+                {
+                    self.sleep_again()
+                } else {
+                    Vec::new()
+                }
             }
             Input::ChargeLimit(limit) => {
                 self.charge_limit = limit;
@@ -3941,6 +4124,10 @@ impl Shell {
             Input::Bluetooth(event) => self.bluetooth_event(event),
             Input::Network(event) => {
                 self.network_event(event);
+                Vec::new()
+            }
+            Input::WifiLacksFiles(lacks) => {
+                self.networks.lacks_files = lacks;
                 Vec::new()
             }
             Input::Display(event) => self.display_changed(event),
@@ -4395,7 +4582,10 @@ impl Shell {
         }
         if action.direction().is_some()
             || matches!(action, Action::L2 | Action::R2)
-                && (self.library_in_front() || self.cities_in_front())
+                && (self.library_in_front()
+                    || self.cities_in_front()
+                    || self.licence_in_front().is_some()
+                    || self.text_in_front())
         {
             self.held = Some(Held::new(action, self.now_ms));
         }
@@ -4607,7 +4797,11 @@ impl Shell {
                     .map_or(Accepts::Nothing, Accepts::Row),
                 Place::UpdateStage { step, focus } => self.update_accepts(step, focus),
                 Place::DateAndTime(edited) => self.clock_accepts(edited),
-                Place::Language(_) | Place::PhysicalKeyboard(_) | Place::About => Accepts::Nothing,
+                Place::Language(_) | Place::PhysicalKeyboard(_) => Accepts::Nothing,
+                place @ (Place::About(_)
+                | Place::LegalNotices
+                | Place::Licences(_)
+                | Place::LicenceText(_)) => Self::about_accepts(place),
                 Place::StorageGames(game) => Accepts::StorageGame {
                     game,
                     removable: self.is_removable(game),
@@ -4645,10 +4839,8 @@ impl Shell {
             Screen::Import { dialog: None } => self.import_accepts(),
             Screen::Profiles { dialog: None } => self.profiles_accepts(),
             Screen::QuickAccess { dialog: None, .. } => match self.menu_entry() {
-                Some(MenuEntry::Volume | MenuEntry::Screen | MenuEntry::Brightness) | None => {
-                    Accepts::Nothing
-                }
-                Some(entry) => Accepts::Entry(entry),
+                Some(entry) if !entry.is_adjusted() => Accepts::Entry(entry),
+                _ => Accepts::Nothing,
             },
             Screen::FirstBoot
                 if self.first_boot.as_ref().is_some_and(FirstBoot::help)
@@ -5034,6 +5226,11 @@ impl Shell {
     /// pauses, until the wake; a launch is cancelled. Every layer closes. The
     /// shell then lets the system sleep.
     fn going_to_sleep(&mut self) -> Vec<Effect> {
+        if self.sleep == Sleep::Asleep {
+            self.battery_check = None;
+            self.release_due = true;
+            return Vec::new();
+        }
         let mut effects = match self.screen {
             Screen::Playing
             | Screen::QuickAccess {
@@ -5183,7 +5380,8 @@ impl Shell {
     /// being launched is cancelled; an open one writes its save and is
     /// stopped once home hides it. The shell then lets the system go on.
     fn shutting_down(&mut self) -> Vec<Effect> {
-        let mut effects = self.woke();
+        let in_the_dark = self.battery_check == Some(BatteryCheck::PowersOff);
+        let mut effects = if in_the_dark { Vec::new() } else { self.woke() };
         effects.extend(match self.screen {
             Screen::Playing
             | Screen::QuickAccess {
@@ -5203,7 +5401,7 @@ impl Shell {
         self.sleep_eye.take_away();
         self.notices.withdraw(self.now_ms);
         self.screen = Screen::ShuttingDown;
-        self.scene_awaited = true;
+        self.scene_awaited = !in_the_dark;
         let heading = match &self.awaited {
             Some(awaited) => Some(&awaited.foreground),
             None => self.foreground.as_ref(),
@@ -5229,7 +5427,11 @@ impl Shell {
         self.release_due = false;
         self.scene_awaited = false;
         self.release_all();
-        let mut effects = vec![Effect::TakeInhibitor];
+        let mut effects = if self.battery_check.is_some() {
+            self.leave_the_dark()
+        } else {
+            vec![Effect::TakeInhibitor]
+        };
         match self.first_screen {
             FirstScreen::Loading => self.screen = Screen::Starting,
             FirstScreen::Ready => effects.extend(self.show_first_screen()),
@@ -5264,6 +5466,15 @@ impl Shell {
         };
         self.release_due = false;
         self.sleep_eye.wake(self.now_ms);
+        let mut effects = self.leave_the_dark();
+        effects.extend(self.adopt());
+        effects.extend(self.act_on_reports());
+        effects
+    }
+
+    /// The screens light, and what may have changed during the sleep is read again.
+    fn leave_the_dark(&mut self) -> Vec<Effect> {
+        self.battery_check = None;
         self.idle.activity(self.now_ms);
         self.no_controller.woke(self.now_ms);
         self.sound_output.woke(self.now_ms);
@@ -5271,9 +5482,35 @@ impl Shell {
         self.app_updates.look_again();
         let mut effects = vec![Effect::TakeInhibitor, Effect::ReadConsole];
         effects.extend(self.display_changed(DisplayEvent::Woke));
-        effects.extend(self.adopt());
-        effects.extend(self.act_on_reports());
         effects
+    }
+
+    /// The console woke by itself to look at its battery: its screens stay off and
+    /// the game paused, until it sleeps again, UPower powers it off or the player
+    /// comes.
+    fn woke_for_battery(&mut self) -> Vec<Effect> {
+        if self.sleep != Sleep::Asleep {
+            return Vec::new();
+        }
+        self.battery_check = Some(BatteryCheck::Looks);
+        vec![Effect::TakeInhibitor]
+    }
+
+    fn looked_at_battery(&mut self) -> Vec<Effect> {
+        if self.battery_check != Some(BatteryCheck::Looks) {
+            return Vec::new();
+        }
+        if self.battery.is_empty() {
+            self.battery_check = Some(BatteryCheck::PowersOff);
+            Vec::new()
+        } else {
+            self.sleep_again()
+        }
+    }
+
+    fn sleep_again(&mut self) -> Vec<Effect> {
+        self.battery_check = Some(BatteryCheck::SleepsAgain);
+        vec![Effect::Request(PowerRequest::Sleep)]
     }
 
     fn tick(&mut self) -> Vec<Effect> {
@@ -6188,6 +6425,13 @@ impl Shell {
                 _,
             ) => self.act_engine_page(action, repeat),
             (
+                place @ (Place::About(_)
+                | Place::LegalNotices
+                | Place::Licences(_)
+                | Place::LicenceText(_)),
+                _,
+            ) => self.act_about(place, action, repeat),
+            (
                 Place::Network(_)
                 | Place::Controller(_)
                 | Place::ControllerTest
@@ -6199,7 +6443,6 @@ impl Shell {
                 | Place::Language(_)
                 | Place::PhysicalKeyboard(_)
                 | Place::DateAndTime(_)
-                | Place::About
                 | Place::FactoryReset(_),
                 _,
             ) => self.act_settings_page(action, repeat),
@@ -6461,7 +6704,10 @@ impl Shell {
                 | Place::EngineFiles(_)
                 | Place::Language(_)
                 | Place::PhysicalKeyboard(_)
-                | Place::About
+                | Place::About(_)
+                | Place::LegalNotices
+                | Place::Licences(_)
+                | Place::LicenceText(_)
                 | Place::FactoryReset(_)
                 | Place::UpdateStage { .. } => None,
             };
@@ -7129,6 +7375,7 @@ impl Shell {
                     Vec::new()
                 }
                 Some(MenuEntry::AirplaneMode) => self.switch_airplane_mode(),
+                Some(MenuEntry::SwapScreens) => self.swap_screens(),
                 Some(MenuEntry::Downloads) => {
                     let effects = self.go_home();
                     self.open_downloads(None);
@@ -7139,9 +7386,13 @@ impl Shell {
                     self.open_power_menu(false);
                     Vec::new()
                 }
-                Some(MenuEntry::Volume | MenuEntry::Screen | MenuEntry::Brightness) | None => {
-                    Vec::new()
-                }
+                Some(
+                    MenuEntry::Volume
+                    | MenuEntry::Screen
+                    | MenuEntry::Brightness
+                    | MenuEntry::Layout,
+                )
+                | None => Vec::new(),
             },
         }
     }
@@ -7179,7 +7430,7 @@ impl Shell {
     }
 
     /// Left or right on an entry of quick access. The levels stay live while
-    /// a request is pending; the choice of screens does not.
+    /// a request is pending; the others do not.
     fn adjust(
         &mut self,
         entry: Option<MenuEntry>,
@@ -7195,8 +7446,56 @@ impl Shell {
                 self.stop_repeat();
                 Vec::new()
             }
+            Some(MenuEntry::Layout) if !self.request_pending() => {
+                self.stop_repeat();
+                self.step_screen_layout(direction == Direction::Right)
+            }
             _ => self.boundary(Some(direction), repeat),
         }
+    }
+
+    /// The next layout of the game in front, or the one before. The one that
+    /// fits the display is kept as no choice: it then follows the display.
+    fn step_screen_layout(&mut self, forward: bool) -> Vec<Effect> {
+        let Some(mut layout) = self.screen_layout() else {
+            return Vec::new();
+        };
+        settings::cycle(&mut layout, &ScreenLayout::CHOICES, forward);
+        if layout == self.automatic_layout() {
+            layout = ScreenLayout::Automatic;
+        }
+        self.arrange_screens(|screens| screens.layout = layout)
+    }
+
+    fn swap_screens(&mut self) -> Vec<Effect> {
+        let on_two = self.on_two_displays();
+        self.arrange_screens(|screens| {
+            let swapped = if on_two {
+                &mut screens.swapped_on_two
+            } else {
+                &mut screens.swapped
+            };
+            *swapped = !*swapped;
+        })
+    }
+
+    /// Changes the arrangement of the two-screen game in front, and keeps it.
+    fn arrange_screens(&mut self, change: impl FnOnce(&mut GameScreens)) -> Vec<Effect> {
+        let game = self.two_screen_game().map(|game| game.id);
+        let (Some(game), Some(instance)) = (game, self.shown_instance()) else {
+            return Vec::new();
+        };
+        let mut screens = self.screens_of(game);
+        change(&mut screens);
+        if screens == GameScreens::default() {
+            self.game_screens.remove(&game);
+        } else {
+            self.game_screens.insert(game, screens);
+        }
+        vec![
+            Effect::ArrangeScreens { instance, screens },
+            Effect::StoreSettings,
+        ]
     }
 
     /// Left or right on the row of a level.
@@ -7497,14 +7796,11 @@ impl Shell {
             | Screen::QuickAccess { .. }
             | Screen::ShuttingDown => {}
         }
-        self.forget_gone_entry();
-    }
-
-    /// The focused entry may have gone with what it was about: the menu then
-    /// shows as if opened anew.
-    fn forget_gone_entry(&mut self) {
+        // The focused entry may have gone with the game: the menu then shows as if
+        // opened anew.
         let entries = self.menu_entries();
-        self.menu_entry.take_if(|entry| !entries.contains(entry));
+        self.menu_entry
+            .take_if(|entry| entry.is_about_the_game() && !entries.contains(entry));
     }
 
     /// Brings home to the front, unless it is there or on its way. What
@@ -7543,11 +7839,24 @@ impl Shell {
             return Vec::new();
         };
         session.instance = Some(instance.clone());
+        let mut effects = self.arrange_launched_screens();
         if self.mapped.contains(&instance) {
-            self.launched()
-        } else {
-            Vec::new()
+            effects.extend(self.launched());
         }
+        effects
+    }
+
+    /// Tells how the player arranged the screens of the game that starts, before
+    /// it shows its first picture.
+    fn arrange_launched_screens(&self) -> Vec<Effect> {
+        let arranged = self.session.as_ref().and_then(|session| {
+            let game = self.library.get(session.program.game()?)?;
+            Some(Effect::ArrangeScreens {
+                instance: session.instance.clone()?,
+                screens: *self.game_screens.get(&game.id)?,
+            })
+        });
+        arranged.into_iter().collect()
     }
 
     /// The launched game has mapped its first toplevel: it comes to the
@@ -7679,15 +7988,17 @@ impl Shell {
         if self.screen == Screen::ShuttingDown {
             return self.adopt_to_stop(mapped, paused);
         }
+        // The compositor forgets what the previous shell told of a game that had
+        // not connected, even if the game shows since.
+        let mut effects = self.arrange_launched_screens();
         if !mapped {
             self.launch(game);
-            return if paused {
-                vec![Effect::ResumeGame]
-            } else {
-                Vec::new()
-            };
+            if paused {
+                effects.push(Effect::ResumeGame);
+            }
+            return effects;
         }
-        let mut effects = self.adopt_as_shown();
+        effects.extend(self.adopt_as_shown());
         self.arrange_home();
         self.screen = match (in_front, paused) {
             (true, paused) => {

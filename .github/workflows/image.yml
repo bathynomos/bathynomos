@@ -23,6 +23,10 @@ on:
         description: The version to build, whose files the artifact release-x86-64 holds
         type: string
         required: true
+      new-kernel:
+        description: Build the kernel here, rather than take the one that another run built
+        type: boolean
+        required: true
   # Only the runs of main save the caches that the others use.
   schedule:
     - cron: "17 3,15 * * *"
@@ -60,11 +64,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
       shell: ${{ steps.shell.outputs.related }}
       image: ${{ steps.image.outputs.related }}
+      kernel: ${{ steps.kernel.outputs.related }}
+      kernel-name: ${{ steps.built-kernel.outputs.name }}
+      kernel-run: ${{ steps.built-kernel.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: shell
@@ -91,6 +99,31 @@ jobs:
             ^xtask/src/(cores|licenses|vm)/
             ^xtask/src/[^/]+\.rs$
           unrelated: \.md$|^image/(arm64|mkosi\.conf\.d/arm64)/
+      - id: kernel
+        uses: ./.github/actions/changes
+        with:
+          related: ^image/(linux/|mkosi\.conf$)
+      # It takes two hours to build, half of what the queue waits for: every run takes the one
+      # that another run of this repository built from the same files, but for a release.
+      # The container only bootstraps the tools, which come from the snapshot.
+      - name: Look for the kernel
+        id: built-kernel
+        env:
+          FILES: ${{ hashFiles('image/linux/**') }}
+          GH_TOKEN: ${{ github.token }}
+          NEW: ${{ inputs.new-kernel }}
+        run: |
+          snapshot=$(sed -n 's/^Snapshot=//p' image/mkosi.conf | tr / -)
+          name=kernel-$snapshot-$FILES
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          if [ "$NEW" != true ]; then
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name" --jq '
+              [.artifacts[]
+                | select(.expired | not)
+                | .workflow_run
+                | select(.head_repository_id == .repository_id)][0].id // empty')
+            echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+          fi
 
   shell-screens:
     name: Shell captures (${{ matrix.size }})
@@ -109,7 +142,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/workspace
         with:
-          packages: libwayland-egl1 dbus-user-session fontconfig
+          packages: libwayland-egl1 dbus-user-session fontconfig fonts-noto-cjk
       - uses: ./.github/actions/rust-cache
         with:
           name: captures
@@ -177,21 +210,61 @@ jobs:
           path: target/shell-screens
           if-no-files-found: error
 
-  build:
-    name: Build the image
+  # On a pull request too, so that the queue finds it built. Not skipped when it is, or GitHub
+  # would skip the jobs that need those that need it.
+  kernel:
+    name: Build the kernel
     needs: scope
-    if: ${{ inputs.version || (needs.scope.outputs.image == 'true' && github.event_name != 'pull_request') }}
+    if: ${{ inputs.version || (needs.scope.outputs.image == 'true' && (github.event_name != 'pull_request' || needs.scope.outputs.kernel == 'true')) }}
     runs-on: ubuntu-24.04
-    # The image takes up to an hour and a half of it when every core and InputPlumber is compiled.
-    timeout-minutes: 120
-    outputs:
-      vm-inputs: ${{ steps.vm-inputs.outputs.artifact-id }}
+    timeout-minutes: 200
     container: &arch
       # Bootstraps pacman only; every tool then comes from the image's snapshot.
       image: archlinux:base-20261213.0.638843@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c
       # mkosi needs to create namespaces and mounts, QEMU needs /dev/kvm and
       # /dev/vhost-vsock. The job runs in a disposable runner VM.
       options: --privileged
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read what it is built with
+        id: tools
+        run: echo "packages=$(tr '\n' ' ' < image/linux/packages)" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/arch-snapshot
+        if: ${{ !needs.scope.outputs.kernel-run }}
+        with:
+          packages: ${{ steps.tools.outputs.packages }}
+
+      - name: Build the kernel
+        if: ${{ !needs.scope.outputs.kernel-run }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/linux" out/linux
+          image/linux/build.sh "$RUNNER_TEMP/linux" "$PWD/out/linux"
+
+      - name: Upload the kernel
+        if: ${{ !needs.scope.outputs.kernel-run }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.kernel-name }}
+          path: out/linux
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+
+  build:
+    name: Build the image
+    needs: [scope, kernel]
+    if: ${{ inputs.version || (needs.scope.outputs.image == 'true' && github.event_name != 'pull_request') }}
+    runs-on: ubuntu-24.04
+    # The image takes up to an hour and a half of it when every core and InputPlumber is compiled.
+    timeout-minutes: 120
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      vm-inputs: ${{ steps.vm-inputs.outputs.artifact-id }}
+    container: *arch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -213,6 +286,14 @@ jobs:
             out/mkosi/databases
           key: image-packages-${{ env.snapshot }}-${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/**', 'image/mkosi.initrd.conf/**', 'image/mkosi.profiles/**') }}
           restore-keys: image-packages-${{ env.snapshot }}-
+
+      - name: Get the kernel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.scope.outputs.kernel-name }}
+          path: out/linux
+          run-id: ${{ needs.scope.outputs.kernel-run || github.run_id }}
+          github-token: ${{ github.token }}
 
       # Most of the time of a build from nothing, in little space.
       - name: Restore the built third-party software
@@ -316,6 +397,7 @@ jobs:
           install -D --mode=0755 "$executable" out/payload/bathynomos-games-systemd
           cargo --locked xtask test-windows-game
           install -D --mode=0644 out/windows/bathynomos-test.exe "out/payload/windows/BathynomOS Test/bathynomos-test.exe"
+          install -D --mode=0644 --target-directory=out/payload/windows out/windows/menus.exe
           install -D --mode=0644 --target-directory=out/payload/windows-installer "out/windows/BathynomOS Test Setup.msi" "out/windows/BathynomOS Test Patch.msi" "out/windows/BathynomOS Asking Setup.msi"
           cargo --locked xtask test-program
           install -D --mode=0644 --target-directory=out/payload/native-game out/program/drive/*
@@ -409,7 +491,7 @@ jobs:
     name: ${{ github.event.pull_request.draft && 'Not run on a draft' || 'Ready to merge' }}
     # A cancelled run leaves the check out, which holds the merge just as well.
     if: ${{ !cancelled() }}
-    needs: [scope, shell-screens, build, player, installation, faults, update-faults, play]
+    needs: [scope, shell-screens, kernel, build, player, installation, faults, update-faults, play]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -701,6 +783,10 @@ jobs:
             twin: old-processor
             cpus: 4
             timeout: 2100
+          # It sleeps for nine minutes before it looks at its battery.
+          - scenario: empty-battery
+            twin: tv-1080p
+            timeout: 1200
     container: *arch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -749,7 +835,7 @@ jobs:
     name: Report the state of main
     # A push plays no scenario: it can only fail.
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.version && (github.event_name != 'push' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
-    needs: [scope, shell-screens, build, player, installation, faults, update-faults, play, publish]
+    needs: [scope, shell-screens, kernel, build, player, installation, faults, update-faults, play, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
