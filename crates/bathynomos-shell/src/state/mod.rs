@@ -35,6 +35,7 @@ mod destination;
 mod devices;
 mod displays;
 mod earlier_saves;
+mod elsewhere;
 mod engine_files;
 mod engine_pages;
 mod engines;
@@ -115,6 +116,7 @@ use catalogues::Catalogues;
 use devices::Pairing;
 use displays::{DisplayEffect, Displays};
 use earlier_saves::EarlierSaves;
+use elsewhere::Elsewhere;
 use engine_pages::EngineWork;
 use games_drives::Drives;
 pub use games_drives::{DriveAction, DriveFocus};
@@ -148,6 +150,9 @@ pub use destination::DestinationPage;
 pub use devices::{Pairable, PairingHint};
 pub use displays::{
     Configuration, Display, DisplayEvent, DisplayName, Identity, Key, Memory, Mode,
+};
+pub use elsewhere::{
+    ElsewhereAccept, ElsewhereFilter, ElsewhereRow, ElsewhereSort, ElsewhereStanding, ElsewhereTab,
 };
 pub use engine_files::{FileBrowser, Listing};
 pub use engine_pages::OfferedEngine;
@@ -1228,6 +1233,8 @@ pub enum TextSubject {
     DeviceName,
     /// Where a device to add is on the network.
     DeviceAddress,
+    /// A part of the title of a game.
+    GameSearch,
 }
 
 impl TextSubject {
@@ -1254,6 +1261,8 @@ enum Asker {
     Settings,
     Profiles,
     Catalogues,
+    /// "All my games".
+    Elsewhere,
     FirstBoot,
 }
 
@@ -1647,9 +1656,10 @@ enum Accepts {
     AddRow(AddRow),
     Shelf(ShelfRow),
     Catalogue(CatalogueRow),
+    Elsewhere(ElsewhereAccept),
     /// Shows the import, or what can be done with the focused transfer.
     Listed(Listed),
-    TransferAction(TransferId, TransferAction),
+    TransferAction(Listed, TransferAction),
     Import(ImportAccept),
     Profiles(ProfilesAccept),
     About(AboutRow),
@@ -1785,6 +1795,7 @@ pub struct Shell {
     catalogues: Catalogues,
     home_saves: HomeSaves,
     earlier_saves: EarlierSaves,
+    elsewhere: Elsewhere,
     app_updates: AppUpdates,
     my_devices: MyDevices,
     engine_work: EngineWork,
@@ -1951,6 +1962,7 @@ impl Shell {
             catalogues: Catalogues::default(),
             home_saves: HomeSaves::default(),
             earlier_saves: EarlierSaves::default(),
+            elsewhere: Elsewhere::default(),
             app_updates: AppUpdates::default(),
             my_devices: MyDevices::default(),
             engine_work: EngineWork::default(),
@@ -2147,7 +2159,13 @@ impl Shell {
             | Screen::QuickAccess {
                 over: MenuOver::Add { .. },
                 ..
-            } => self.catalogues_open().then_some(Asker::Catalogues),
+            } => {
+                if self.elsewhere_is_shown() {
+                    Some(Asker::Elsewhere)
+                } else {
+                    self.catalogues_open().then_some(Asker::Catalogues)
+                }
+            }
             Screen::FirstBoot
             | Screen::QuickAccess {
                 over: MenuOver::FirstBoot,
@@ -3398,6 +3416,7 @@ impl Shell {
                 self.add = None;
                 self.import.close();
                 self.close_catalogues();
+                self.close_elsewhere();
             }
         }
         if self.file_browser().is_none() {
@@ -3603,7 +3622,7 @@ impl Shell {
     /// quick access, a dialog over it, the options of a transfer, the power
     /// menu, the no-controller layer, the dialog about lost controllers, and
     /// that of a critical battery.
-    fn layers(&self) -> [bool; 14] {
+    fn layers(&self) -> [bool; 15] {
         let options = self.options();
         let (over_home, menu, over_menu) = match self.screen {
             Screen::Home { dialog, .. }
@@ -3638,6 +3657,7 @@ impl Shell {
             menu,
             over_menu,
             self.transfer_options().is_some(),
+            self.elsewhere_layer_open(),
             self.disc_menu.is_some(),
             self.power_menu.is_some(),
             self.no_controller.is_open(),
@@ -4589,6 +4609,7 @@ impl Shell {
         if action.direction().is_some()
             || matches!(action, Action::L2 | Action::R2)
                 && (self.library_in_front()
+                    || self.elsewhere_grid_in_front()
                     || self.cities_in_front()
                     || self.licence_in_front().is_some()
                     || self.text_in_front())
@@ -4922,6 +4943,9 @@ impl Shell {
     fn change_tab(&mut self, direction: Direction) -> Vec<Effect> {
         if self.section_tabs_in_front() {
             return self.change_section(direction);
+        }
+        if self.elsewhere_takes_tabs() {
+            return self.change_elsewhere_tab(direction);
         }
         if !self.library_in_front() {
             return self.change_avatar_tab(direction);
@@ -5290,6 +5314,7 @@ impl Shell {
             } => {
                 self.screen = Screen::Add { dialog: None };
                 self.close_transfer_options();
+                self.close_elsewhere_layers();
                 Vec::new()
             }
             Screen::Import { .. }
@@ -5970,6 +5995,10 @@ impl Shell {
 
     /// ≡ opens the page of the focused game, and closes it.
     fn toggle_options(&mut self) -> Vec<Effect> {
+        if self.add_is_in_front() && self.elsewhere_is_shown() {
+            self.toggle_elsewhere_details();
+            return Vec::new();
+        }
         if let Screen::Home {
             options,
             dialog: None,

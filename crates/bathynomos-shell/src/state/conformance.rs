@@ -4290,6 +4290,10 @@ fn sorting_element(shell: &Shell, row: SortingRow) -> Element {
             ..Element::named("row", "Never played")
         },
         SortingRow::Reset => Element::named("row", "Reset"),
+        // Those of "All my games", which no walk opens.
+        SortingRow::Search | SortingRow::SortElsewhere(_) | SortingRow::Device(_) => {
+            Element::named("row", "Search")
+        }
     }
 }
 
@@ -4844,7 +4848,11 @@ fn asked_storage(entry: &TransferEntry, action: Option<TransferAction>) -> Optio
 
 /// The options of a transfer, while they are open.
 fn transfer_options_view(shell: &Shell) -> Option<View> {
-    let (entry, focus) = shell.transfer_options()?;
+    // No game comes from another device in the walks.
+    let (Listed::Transfer(id), focus) = shell.transfer_options()? else {
+        return None;
+    };
+    let entry = shell.transfers().get(id)?;
     let option = |action| Element {
         asks_for: asked_storage(entry, Some(action)),
         ..Element::named(
@@ -4880,10 +4888,10 @@ fn add_view(shell: &Shell) -> View {
     }
     if shell.transfers_open() {
         let entry = |listed| match listed {
-            Listed::Import => Element::listed("transfer", 0, false),
+            Listed::Import | Listed::FromHome(_) => Element::listed("transfer", 0, false),
             Listed::Transfer(id) => Element {
                 asks_for: (shell.transfers().get(id))
-                    .and_then(|entry| asked_storage(entry, shell.main_action(id))),
+                    .and_then(|entry| asked_storage(entry, shell.main_action(listed))),
                 ..Element::listed("download", id, false)
             },
             Listed::Finished(id) => {
@@ -4928,6 +4936,7 @@ fn add_view(shell: &Shell) -> View {
             ..Element::named("row", "Downloads")
         },
         AddRow::BathynomosApps => Element::named("row", "BathynomOS apps"),
+        AddRow::AllMyGames => Element::named("row", "All my games"),
         AddRow::Catalogues => Element::named("row", "Catalogues"),
         AddRow::UsbDrive => Element {
             starts: !on_downloads,
@@ -5536,8 +5545,10 @@ impl Expect<'_> {
             "home-devices"
             | "home-devices-listed"
             | "text-for-device-address"
+            | "text-for-search"
             | "went-further"
             | "save-on-its-way"
+            | "games-elsewhere"
             | "earlier-saves" => false,
             "first-boot" => self.phase() == FIRST_BOOT_PHASE,
             "installer" => self.phase() == INSTALLER_PHASE,
@@ -7158,6 +7169,8 @@ impl State {
             // Those of the open dialog: no walk awaits the save of another device.
             home_saves: _,
             earlier_saves: _,
+            // Nothing keeps the devices of a home in the walks.
+            elsewhere: _,
             // The same once read.
             components: _,
             text_ends,
@@ -7412,7 +7425,7 @@ impl State {
             ) if self.shell.settings_open() => Some(game),
             _ if self.shell.downloads_shown() => match self.shell.listed_focus() {
                 Some(Listed::Finished(id)) => self.shell.library.position(&id),
-                Some(Listed::Import | Listed::Transfer(_)) | None => None,
+                Some(Listed::Import | Listed::Transfer(_) | Listed::FromHome(_)) | None => None,
             },
             _ => self.shell.focused_game(),
         };
@@ -7591,7 +7604,7 @@ impl State {
 
     fn download_conditions(&self) -> DownloadConditions {
         let entry = self.shell.listed_focus().and_then(|focus| match focus {
-            Listed::Import | Listed::Finished(_) => None,
+            Listed::Import | Listed::FromHome(_) | Listed::Finished(_) => None,
             Listed::Transfer(id) => self.shell.transfers().get(id),
         });
         let transfers = self.shell.transfers();
@@ -10548,9 +10561,9 @@ fn step(
     // So do the options of one that has none left.
     let options = state.shell.transfer_options();
     if !symbol.is_button()
-        && let Some((entry, _)) = options
-        && let Some(entry) = next.shell.transfers().get(entry.transfer.id)
-        && next.shell.transfer_actions(entry).is_empty()
+        && let Some((listed, _)) = options
+        && !ended(listed)
+        && next.shell.listed_actions(listed).is_empty()
     {
         later.push(Happening::OpenersGone(&[TRANSFER_OPTIONS]));
     }

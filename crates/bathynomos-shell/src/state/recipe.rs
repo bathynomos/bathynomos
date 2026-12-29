@@ -526,6 +526,7 @@ impl Shell {
             orders.extend(transfers.set_network_taken(taken));
             orders
         });
+        effects.extend(self.hold_home_transfers(taken));
         if has_come && self.import.shows_bathynomos_apps() {
             effects.push(self.look_for_bathynomos_apps());
         }

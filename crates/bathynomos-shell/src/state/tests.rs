@@ -61,6 +61,7 @@ use crate::storage::{self, DriveReport};
 use crate::updates::{self, Failure, Update};
 
 mod earlier_saves;
+mod elsewhere;
 mod home_saves;
 pub(super) mod my_devices;
 
@@ -7362,7 +7363,10 @@ fn a_program_refused_for_its_files_takes_the_place_of_its_first_transfer() -> Im
     console.press(Action::Up);
     assert_eq!(console.shell.add_focus(), Some(AddRow::Transfers));
     console.press(Action::Accept);
-    assert_eq!(console.shell.main_action(id), Some(TransferAction::GoOn));
+    assert_eq!(
+        console.shell.main_action(Listed::Transfer(id)),
+        Some(TransferAction::GoOn)
+    );
     let look = look_in(&console.press(Action::Accept), GamesPlace::Console);
     assert_eq!(console.step(), Some(ImportStep::Recipe));
     assert_eq!(console.shell.recipe_said(), Some("Not this copy"));

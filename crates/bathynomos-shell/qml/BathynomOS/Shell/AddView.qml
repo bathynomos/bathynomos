@@ -35,6 +35,8 @@ Item {
             return "download-simple";
         case Shell.BathynomosAppsRow:
             return "squares-four";
+        case Shell.AllMyGamesRow:
+            return "devices";
         case Shell.CataloguesRow:
             return "books";
         default:
@@ -48,6 +50,8 @@ Item {
             return Strings.downloads;
         case Shell.BathynomosAppsRow:
             return Strings.bathynomosApps;
+        case Shell.AllMyGamesRow:
+            return Strings.allMyGames;
         case Shell.CataloguesRow:
             //: A row of the page "Add": opens the lists of games and apps that other people publish.
             return qsTr("Catalogues");
@@ -59,6 +63,8 @@ Item {
     function value(row: int): string {
         if (row === Shell.TransfersRow)
             return shell.downloadShare >= 0 ? Strings.percent(shell.downloadShare) : "";
+        if (row === Shell.AllMyGamesRow)
+            return shell.elsewhereGames.length > 0 ? Strings.gameCount(shell.elsewhereGames.length) : "";
         if (row !== Shell.UsbDriveRow)
             return "";
         if (shell.addNewGames < 0)
