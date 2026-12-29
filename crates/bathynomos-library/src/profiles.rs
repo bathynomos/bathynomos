@@ -127,8 +127,8 @@ impl Library {
         Ok(changed == 1)
     }
 
-    /// Removes a profile with its saves, history and achievements, which the caller makes sure no open
-    /// game belongs to. If it was current, the oldest of the others becomes current. False
+    /// Removes a profile with its saves, history and achievements, which the caller makes sure no
+    /// open game belongs to. If it was current, the oldest of the others becomes current. False
     /// when the console has no such profile; [`Error::LastProfile`] when it has no other.
     ///
     /// The profile is gone once its row is marked: a failure after that is logged, and the

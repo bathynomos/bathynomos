@@ -9,7 +9,7 @@ mod disc;
 /// A colour of the picture, in red, green and blue.
 pub type Rgb = [u8; 3];
 
-/// What the game writes at the start of its save.
+/// What the game writes at the start of its save, and of the second memory of a Wii.
 pub const SIGNATURE: [u8; 4] = *b"HRTH";
 
 /// The size of the picture that the game draws. A console draws up to 528 lines.

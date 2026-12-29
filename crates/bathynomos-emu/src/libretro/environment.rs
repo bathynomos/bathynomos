@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::{CStr, CString, c_char, c_uint, c_void};
 use std::str::FromStr;
 
-use bathynomos_rcheevos::Block;
+use bathynomos_rcheevos::{Block, MemoryMap};
 
 use super::controllers::Ports;
 use super::core::{c_str, current_framebuffer, proc_address, set_rumble_state};
@@ -275,7 +275,7 @@ impl Environment {
             }
             ffi::ENVIRONMENT_SET_MEMORY_MAPS => {
                 // SAFETY: the command takes a `const struct retro_memory_map *`.
-                self.memory_blocks = unsafe { memory_blocks(data.cast::<ffi::MemoryMap>()) };
+                self.memory_blocks = unsafe { memory_blocks(data.cast::<MemoryMap>()) };
                 self.memory_blocks_changed = true;
                 true
             }
@@ -446,14 +446,13 @@ impl Environment {
 /// The blocks of the map a core declares.
 ///
 /// # Safety
-/// `map` is null or a `retro_memory_map` with an array of `num_descriptors`.
-unsafe fn memory_blocks(map: *const ffi::MemoryMap) -> Vec<Block> {
+/// `map` is null or a `retro_memory_map` with an array of `count` blocks.
+unsafe fn memory_blocks(map: *const MemoryMap) -> Vec<Block> {
     // SAFETY: guaranteed by the caller.
-    let map = unsafe { map.as_ref() }.filter(|map| !map.descriptors.is_null());
+    let map = unsafe { map.as_ref() }.filter(|map| !map.blocks.is_null());
     map.map_or_else(Vec::new, |map| {
         // SAFETY: guaranteed by the caller.
-        unsafe { std::slice::from_raw_parts(map.descriptors, map.num_descriptors as usize) }
-            .to_vec()
+        unsafe { std::slice::from_raw_parts(map.blocks, map.count as usize) }.to_vec()
     })
 }
 

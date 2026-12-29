@@ -27,21 +27,26 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 - **Progress** ("37 of 100") is written at each pause, which every return to Home is.
 
 ### Off until the player turns it on
-- **Turning it on is signing in**, on the page of a profile, the one place that mentions achievements while they are off. A profile without an account has no achievements, since the service gives its lists to nobody else.
-- **While it is off for the current profile**, no page, notice or button mentions them, no game is evaluated, and nothing is downloaded or sent.
+- **One switch for each profile, off at first**, for every source together, on the page of the profile: the one place that mentions achievements while they are off.
+- **While it is off for the current profile**, no page, notice or button mentions them, no game is evaluated, and nothing is downloaded or sent. Turning it off deletes nothing.
+- **Accounts come after the switch**, on the same page, one for each source. RetroAchievements gives its lists only to a player who is signed in.
 - **Signing out** keeps the unlocks and deletes the token, and the conditions when no other profile is signed in. Unlocks that were not sent wait for the same account.
 - **Hardcore mode is not offered**, nor mentioned. Leaderboards, which exist only in it, and the live message about what a player does are left out: BathynomOS tells the service only what was unlocked.
+
+### Seeing them
+- **A page for all the games of the profile**, whatever their source: how far the player is in all, the latest unlocks, then each game, the last played first, which opens its own list.
+- **It opens from Home**, by a button that is there only while the switch is on, and from the page of the profile. A game's list also opens from the page of the game.
 
 ### Playing
 - **The engine evaluates, and knows nothing of a service.** `bathynomos-emu` starts with a [file](../../protocols/achievements.md) of ids and conditions, those the player has not unlocked yet. It evaluates them after each frame with the runtime of `rcheevos`, and reports unlocks and progress through [`org.bathynomos.Game1`](../../protocols/dbus/org.bathynomos.Game1.xml). It has no account, no title and no network.
 - **The shell records an unlock and shows a notice**, with its picture, its title and nothing to press. Notices are silent over a game, as all are.
 - **A shell that restarts misses nothing**: the engine reports every unlock since the game started, and one that is recorded already changes nothing. An unlock is lost only when the game ends in the seconds that the shell takes to restart.
 - **The lists of a game can change only between two starts of it**: what arrives while it is open is for the next one.
-- **The systems** are those that the service has and whose core shows it the console's memory where it expects it. The others have none, and nothing says so. A test for each core compares what is read with what the program wrote.
+- **The systems** are those that the service has and whose core shows it the console's memory where it expects it. The others have none, and nothing says so. A test for each core compares what is read with what a program wrote, or with the program itself where the console loads it. A condition that `rcheevos` finds to name memory which the core does not show is not evaluated: zeros in its place could unlock it. Its search [has limits](../../protocols/achievements.md).
 
 | System | Core | Evaluated |
 |---|---|---|
-| Game Boy Advance, Game Boy, Game Boy Color, NES, Super NES, Nintendo DS, PlayStation, PSP, Master System, Game Gear, Dreamcast | those of [0022](0022-libretro-cores.md), SwanStation with a patch that shows the scratchpad | Yes |
+| Game Boy Advance, Game Boy, Game Boy Color, NES, Super NES, Nintendo DS, PlayStation, PSP, Master System, Game Gear, Dreamcast, GameCube, Wii | those of [0022](0022-libretro-cores.md), with patches that show the scratchpad of a PlayStation, every bank of a Game Boy cartridge, and the RAM of the SA-1 and of the Super FX | Yes |
 | Mega Drive | BlastEm | Yes. The service lists the core as [unsupported](https://docs.retroachievements.org/developer-docs/unsupported-emulators-and-cores) for its work RAM, which the test finds where the service has it |
 | Nintendo 3DS, Windows and native games | | No: the service has no list |
 
@@ -76,11 +81,13 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 
 ## Consequences
 - **The conditions are kept on the console for offline play**, which the help for players of the service does not foresee, though its server takes what results from it. They are kept for the account that asked for them and never leave the console. The project owner asks for the service's agreement when registering the client, before the first release that offers achievements.
-- `rcheevos` is in the repository, unchanged, in `crates/bathynomos-rcheevos/rcheevos/`, at a release. It is C that reads files and answers from outside, so the two tasks that do it are apart from everything else. The engine only gives it conditions.
+- `rcheevos` is in the repository, unchanged, in `crates/bathynomos-rcheevos/rcheevos/`, at a release. Only what the evaluation needs is there; the rest comes with the two tasks. It is C that reads files and answers from outside, so these tasks are apart from everything else. The engine only gives it conditions.
 - The tests use lists written for them, never those of the service, and a server of their own that checks requests as the real one does. No test talks to the service.
 - Rewinding, save states or cheats, if they ever come, are allowed in casual mode.
 
 ## To do
+- Everything but the evaluation, which is built and which nothing starts yet: the record, the program that talks to the service, the switch and the pages.
+- A digest for the forms of discs that `rcheevos` does not read by itself.
 - An account and a registered `User-Agent`, which the project owner makes, then a first conversation with the real service. Until then every exchange is unverified.
 - What a frame costs with the largest lists on the weakest machines.
 

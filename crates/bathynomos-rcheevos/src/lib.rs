@@ -4,5 +4,5 @@
 mod memory;
 mod runtime;
 
-pub use memory::{Block, Console, Memory};
+pub use memory::{Block, Console, Memory, MemoryMap};
 pub use runtime::{Measured, NotUnderstood, Runtime};

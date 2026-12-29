@@ -22,7 +22,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::sync::Mutex;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, ensure};
 use inotify::{EventMask, Inotify, WatchMask};
@@ -281,6 +281,45 @@ fn pause_stops_the_game_and_its_sound() -> anyhow::Result<()> {
         rms(&after)
     );
     ensure!(is_the_tone(&after), "the tone is not 1 kHz after resuming");
+    Ok(())
+}
+
+#[test]
+fn achievements_are_unlocked_in_play_and_counted_at_a_pause() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let session = Session::start()?;
+    let file = tempfile::NamedTempFile::new()?;
+    // The core shows the number of the frame at 0, and nothing at 0x9000.
+    std::fs::write(
+        &file,
+        "format = 1\n\
+         [[achievement]]\nid = 1\ncondition = \"0xX0000>=60\"\n\
+         [[achievement]]\nid = 2\ncondition = \"M:0xX0000>=1000000\"\n\
+         [[achievement]]\nid = 3\ncondition = \"0xX0000>=60_0xH9000=0\"\n",
+    )?;
+    let path = file.path().to_str().context("a path that is not UTF-8")?;
+    let started = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+    let game = session.launch_with_options(&["--achievements", path])?;
+    let client = game.connect()?;
+    session.capture_until(|f| frame_count(f) > 60)?;
+    client.pause()?;
+
+    let unlocked = client.unlocked()?;
+    let ended = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+    ensure!(
+        matches!(unlocked[..], [(1, at)] if (started..=ended).contains(&at)),
+        "unlocked {unlocked:?}"
+    );
+    let progress = client.progress()?;
+    ensure!(
+        matches!(progress[..], [(2, count, 1_000_000)] if count >= 60),
+        "progress {progress:?}"
+    );
+    ensure!(
+        game.log().contains("the core does not show the memory"),
+        "log:\n{}",
+        game.log()
+    );
     Ok(())
 }
 

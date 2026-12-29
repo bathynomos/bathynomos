@@ -42,7 +42,7 @@ struct ListedComponent {
 /// A component that is neither a package nor a crate.
 pub struct Other {
     name: String,
-    directory: PathBuf,
+    pub directory: PathBuf,
     licenses: Vec<String>,
 }
 

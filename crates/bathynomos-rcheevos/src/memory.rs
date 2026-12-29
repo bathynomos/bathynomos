@@ -45,9 +45,9 @@ pub struct Block {
 
 /// `retro_memory_map`
 #[repr(C)]
-struct Map {
-    blocks: *const Block,
-    count: c_uint,
+pub struct MemoryMap {
+    pub blocks: *const Block,
+    pub count: c_uint,
 }
 
 /// `rc_libretro_core_memory_info_t`
@@ -71,10 +71,11 @@ struct Regions {
 unsafe extern "C" {
     fn rc_libretro_memory_init(
         regions: *mut Regions,
-        map: *const Map,
+        map: *const MemoryMap,
         get_core_memory: GetCoreMemory,
         console: u32,
     ) -> c_int;
+    fn rc_libretro_memory_find(regions: *const Regions, address: u32) -> *mut u8;
     fn rc_libretro_memory_read(
         regions: *const Regions,
         address: u32,
@@ -102,13 +103,15 @@ impl Memory {
     ///
     /// # Safety
     /// Each block, and each memory that `core_memory` gives, must be readable over its whole
-    /// length for as long as the result lives, and be written by this thread only.
+    /// length for as long as the result lives. What another thread writes there while it is
+    /// read is found as it was or as it becomes: the bytes are copied by `rcheevos`, and no
+    /// reference to them is ever made.
     pub unsafe fn new(
         console: Console,
         blocks: &[Block],
         core_memory: &dyn Fn(u32) -> (*mut u8, usize),
     ) -> Option<Self> {
-        let map = Map {
+        let map = MemoryMap {
             blocks: blocks.as_ptr(),
             count: c_uint::try_from(blocks.len()).ok()?,
         };
@@ -134,12 +137,19 @@ impl Memory {
         (found != 0).then_some(Self(regions))
     }
 
-    /// The byte at an address, 0 where the core shows nothing.
-    pub fn read(&self, address: u32) -> u8 {
-        let mut byte = 0;
-        // SAFETY: the regions are readable by the contract of `new`, and one byte is written.
-        unsafe { rc_libretro_memory_read(&raw const self.0, address, &mut byte, 1) };
-        byte
+    /// Whether the core shows something at an address.
+    pub fn has(&self, address: u32) -> bool {
+        // SAFETY: the call only looks in the regions.
+        !unsafe { rc_libretro_memory_find(&raw const self.0, address) }.is_null()
+    }
+
+    /// Copies the bytes from an address on. Those that the core does not show stay as they
+    /// are in `bytes`.
+    pub fn read(&self, address: u32, bytes: &mut [u8]) {
+        let count = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
+        // SAFETY: the regions are readable by the contract of `new`, and `count` bytes at
+        // most are written.
+        unsafe { rc_libretro_memory_read(&raw const self.0, address, bytes.as_mut_ptr(), count) };
     }
 }
 
@@ -171,6 +181,13 @@ mod tests {
         }
     }
 
+    fn byte(memory: &Option<Memory>, address: u32) -> Option<u8> {
+        let mut byte = [0];
+        let memory = memory.as_ref()?;
+        memory.read(address, &mut byte);
+        memory.has(address).then_some(byte[0])
+    }
+
     fn nothing(_: u32) -> (*mut u8, usize) {
         (std::ptr::null_mut(), 0)
     }
@@ -183,9 +200,12 @@ mod tests {
         let blocks = [block(&mut internal, 0x0300_0000)];
         // SAFETY: the block outlives the memory.
         let memory = unsafe { Memory::new(Console::GameBoyAdvance, &blocks, &nothing) };
-        assert_eq!(memory.as_ref().map(|memory| memory.read(0x10)), Some(7));
-        let external = memory.as_ref().map(|memory| memory.read(0x8010));
-        assert_eq!(external, Some(0));
+        assert_eq!(byte(&memory, 0x10), Some(7));
+        assert_eq!(
+            byte(&memory, 0x8010),
+            None,
+            "nothing shows the external memory"
+        );
     }
 
     #[test]
@@ -202,8 +222,8 @@ mod tests {
         };
         // SAFETY: the memory of the core outlives the result.
         let memory = unsafe { Memory::new(Console::SuperNintendo, &[], &core) };
-        assert_eq!(memory.as_ref().map(|memory| memory.read(0x1_0002)), Some(9));
-        assert_eq!(memory.as_ref().map(|memory| memory.read(u32::MAX)), Some(0));
+        assert_eq!(byte(&memory, 0x1_0002), Some(9));
+        assert_eq!(byte(&memory, u32::MAX), None);
     }
 
     #[test]
