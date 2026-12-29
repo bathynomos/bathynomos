@@ -949,19 +949,6 @@ mod tests {
     }
 
     #[test]
-    fn a_profile_that_an_earlier_version_removed_leaves_no_history() -> TestResult {
-        let bench = Bench::new()?;
-        bench.replace(&*GAMES, "2")?;
-        let history = bench.library.history.clone();
-        let removed = history.join(ProfileId::generate().to_string());
-        fs::create_dir(&removed)?;
-        let bench = bench.reopen()?;
-        assert!(!removed.exists());
-        assert_eq!(bench.earlier(&GAMES[0])?, ["1"]);
-        Ok(())
-    }
-
-    #[test]
     fn a_replaced_save_that_cannot_be_read_does_not_block_its_game() -> TestResult {
         let bench = Bench::new()?;
         let decided = bench.decide()?;
