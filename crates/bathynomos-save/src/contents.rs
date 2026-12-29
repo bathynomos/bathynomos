@@ -53,13 +53,11 @@ impl Digest {
 pub enum Entry {
     Directory {
         /// Whether it hides the directory of the game at the same path.
-        #[serde(default)]
         is_opaque: bool,
     },
     File {
         digest: Digest,
         size: u64,
-        #[serde(default)]
         is_executable: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         meaning: Option<Meaning>,
