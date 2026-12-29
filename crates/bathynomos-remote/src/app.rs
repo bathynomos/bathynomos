@@ -1,5 +1,6 @@
 //! The main loop: the window, the sound, the gamepads and `org.bathynomos.Game1`.
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -33,7 +34,7 @@ use crate::link::{Answer, Command, Links};
 use crate::plan::{self, Plan};
 use crate::reception::{Decoding, News, Reception, lock};
 use crate::screen::Screen;
-use crate::source::{CONTROLLERS, Opening};
+use crate::source::{CONTROLLERS, Interruption, Opening};
 
 /// How long the service manager waits for a sign of life before it kills the engine, once it
 /// is ready.
@@ -43,8 +44,9 @@ const TICK: Duration = Duration::from_secs(1);
 /// Sound held between the network and the device. Chosen, not measured: packets of 5 ms that
 /// a home network brings late now and then.
 const SOUND_LATENCY: Duration = Duration::from_millis(50);
-/// Time that the computer has to close the game. The shell waits a second more.
-const QUIT_PATIENCE: Duration = Duration::from_secs(4);
+/// Time that the computer has to close the game: Sunshine gives the game five seconds to end by
+/// itself. The shell waits two seconds more.
+const QUIT_PATIENCE: Duration = Duration::from_secs(8);
 /// Time that a link has to end with the engine.
 const END_PATIENCE: Duration = Duration::from_secs(3);
 /// Engine id when the process does not run in a game unit.
@@ -115,10 +117,12 @@ struct App {
     settings: PictureSettings,
     hints: ControllerHints,
     console_busy: bool,
-    /// Answered when the link has ended.
-    pausing: Vec<Request>,
+    /// Each is answered when the link that it left has ended.
+    pausing: VecDeque<Request>,
     /// Answered when the computer has closed the game, or did not in time.
     quitting: Vec<Request>,
+    /// The timer of [`QUIT_PATIENCE`].
+    quit_timer: Option<RegistrationToken>,
     exit: Option<Exit>,
 }
 
@@ -220,8 +224,9 @@ pub fn run(cli: &Cli) -> Result<Exit, Failure> {
         settings: PictureSettings::default(),
         hints: ControllerHints::default(),
         console_busy: false,
-        pausing: Vec::new(),
+        pausing: VecDeque::new(),
         quitting: Vec::new(),
+        quit_timer: None,
         exit: None,
     };
     let (requests, orders) = channel::channel();
@@ -366,7 +371,7 @@ impl App {
         match request.command() {
             Order::Pause => {
                 self.pause();
-                self.pausing.push(request);
+                self.pausing.push_back(request);
                 return;
             }
             Order::Quit => {
@@ -438,15 +443,22 @@ impl App {
         self.links.tell(Command::Quit);
         let patience = Timer::from_duration(QUIT_PATIENCE);
         let armed = self.handle.insert_source(patience, |_, _, app| {
+            app.quit_timer = None;
             app.has_quit(false);
             TimeoutAction::Drop
         });
-        if let Err(error) = armed {
-            tracing::error!(%error, "the computer has all the time to close the game");
+        match armed {
+            Ok(timer) => self.quit_timer = Some(timer),
+            Err(error) => {
+                tracing::error!(%error, "the computer has all the time to close the game");
+            }
         }
     }
 
     fn has_quit(&mut self, closed: bool) {
+        if let Some(timer) = self.quit_timer.take() {
+            self.handle.remove(timer);
+        }
         let status = self.status();
         for request in self.quitting.drain(..) {
             if closed {
@@ -529,6 +541,7 @@ impl App {
             opening,
             settings,
             receiver: Arc::clone(&reception) as _,
+            interruption: Interruption::default(),
         });
         self.current = Some(Current {
             number,
@@ -555,7 +568,7 @@ impl App {
         match event {
             Event::Answer(Answer::Closed) => {
                 let status = self.status();
-                for request in self.pausing.drain(..) {
+                if let Some(request) = self.pausing.pop_front() {
                     request.reply(status);
                 }
             }
@@ -600,7 +613,7 @@ impl App {
                 tracing::info!(good, "the network");
                 self.bit_rate.quality(good);
             }
-            News::NotOnGpu => self.leave_gpu(),
+            News::NotDecoded => self.change_decoder(),
             News::Ended(end) => {
                 tracing::info!(?end, "the link ended");
                 self.drop_link();
@@ -610,12 +623,15 @@ impl App {
         }
     }
 
-    /// Decodes on the processor from now on. The game is open by then.
-    fn leave_gpu(&mut self) {
-        if self.decoders.gpu.take().is_some() {
+    /// Decodes on the processor from now on, which is the last resort. The game is open by then.
+    fn change_decoder(&mut self) {
+        let step = if self.decoders.gpu.take().is_some() {
             tracing::warn!("the GPU does not decode the picture: the processor does");
-            self.act(Step::Open(Opening::Return));
-        }
+            self.connection.replace(Instant::now())
+        } else {
+            Step::Exit(Exit::Failure)
+        };
+        self.act(step);
     }
 
     fn vibrate(&mut self, player: u8, low: u16, high: u16) {
@@ -641,7 +657,7 @@ impl App {
         let Some(picture) = newest else { return };
         if let Err(error) = self.screen.show(picture) {
             tracing::error!("cannot take a picture: {error:#}");
-            self.leave_gpu();
+            self.change_decoder();
             return;
         }
         self.present();

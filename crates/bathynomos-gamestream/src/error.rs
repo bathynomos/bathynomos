@@ -34,6 +34,8 @@ pub enum Error {
     OtherGame(u32),
     #[error("the computer has no game open")]
     NothingOpen,
+    #[error("the console gave up")]
+    Interrupted,
     /// The step of the library's that failed, and its code.
     #[error("the stream did not start: {stage} failed with {code}")]
     Stream { stage: String, code: i32 },

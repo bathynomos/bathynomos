@@ -97,7 +97,7 @@ jobs:
             ^\.github/actions/(changes|keep|packages|workspace)/
             ^\.github/workflows/tests\.yml$
             ^Cargo\.(lock|toml)$
-            ^crates/bathynomos-(decoder|engine|engine-io|gamestream|remote|test-engine|test-pipewire|test-sunshine)/
+            ^crates/bathynomos-(compositor|decoder|engine|engine-io|gamestream|remote|test-engine|test-pipewire|test-sunshine)/
             ^libraries/
             ^rust-toolchain\.toml$
             ^xtask/src/(cores|licenses)/

@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+pub use bathynomos_gamestream::interruption::Interruption;
 pub use bathynomos_gamestream::stream::{
     CONTROLLERS, Codec, Controller, ControllerState, End, Family, Opening, Receiver, Settings,
     button,
@@ -10,12 +11,14 @@ pub use bathynomos_gamestream::stream::{
 
 /// A game of a computer. It has a thread of its own, on which its answers may take their time.
 pub trait Source: Send {
-    /// Opens the game, whose picture and sound go to `receiver` from then on.
+    /// Opens the game, whose picture and sound go to `receiver` from then on. It gives up soon
+    /// after `interruption` is asked for.
     fn open(
         &mut self,
         opening: Opening,
         settings: &Settings,
         receiver: Arc<dyn Receiver>,
+        interruption: &Interruption,
     ) -> Result<Box<dyn Link>, Failure>;
 
     /// Closes the game on the computer, and nothing else. No link to it is open.

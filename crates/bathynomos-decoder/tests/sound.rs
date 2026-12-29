@@ -46,7 +46,9 @@ fn tone(count: usize) -> Result<Vec<Vec<u8>>> {
         );
         ensure!(!encoder.is_null(), "no encoder");
         samples
-            .chunks_exact(FRAMES * CHANNELS)
+            .as_chunks::<{ FRAMES * CHANNELS }>()
+            .0
+            .iter()
             .map(|samples| {
                 let mut packet = vec![0; 1500];
                 let length = encode(

@@ -33,6 +33,10 @@ pub enum Step {
 
 pub struct Connection {
     purpose: Purpose,
+    /// Until the game is shown for the first time: when that has to be.
+    starting: Option<Instant>,
+    /// How the link is asked for.
+    opening: Opening,
     /// The link shows the game.
     shown: bool,
     retry: Option<Instant>,
@@ -46,6 +50,8 @@ impl Connection {
     pub fn start(now: Instant) -> Self {
         Self {
             purpose: Purpose::Start,
+            starting: Some(now + START_PATIENCE),
+            opening: Opening::Start,
             shown: false,
             retry: None,
             deadline: Some(now + START_PATIENCE),
@@ -61,7 +67,25 @@ impl Connection {
     }
 
     pub fn resume(&mut self, now: Instant) -> Step {
-        self.reopen(Purpose::Return, Exit::Unreachable, now)
+        self.reopen(Purpose::Return, Exit::Unreachable, now);
+        if let Some(deadline) = self.starting {
+            // It was left before the computer had started it for sure.
+            self.opening = Opening::Start;
+            self.deadline = Some(deadline);
+            self.give_up = Exit::NotShown;
+        }
+        Step::Open(self.opening)
+    }
+
+    /// The link has to be opened again for a picture that the console decodes. The game is open.
+    pub fn replace(&mut self, now: Instant) -> Step {
+        if self.shown {
+            return self.reopen(Purpose::Repair, Exit::Lost, now);
+        }
+        // It is still opened for what the one before was, by the same deadline.
+        self.retry = None;
+        self.opening = Opening::Return;
+        Step::Open(self.opening)
     }
 
     fn reopen(&mut self, purpose: Purpose, give_up: Exit, now: Instant) -> Step {
@@ -70,12 +94,14 @@ impl Connection {
         self.retry = None;
         self.deadline = Some(now + PATIENCE);
         self.give_up = give_up;
-        Step::Open(Opening::Return)
+        self.opening = Opening::Return;
+        Step::Open(self.opening)
     }
 
     /// The link shows a picture. Returns whether it is the first since one broke.
     pub fn shown(&mut self) -> bool {
         self.deadline = None;
+        self.starting = None;
         !std::mem::replace(&mut self.shown, true) && self.purpose == Purpose::Repair
     }
 
@@ -90,6 +116,10 @@ impl Connection {
             // It ended while the link was broken.
             (Reason::NothingOpen, Purpose::Repair) => Step::Exit(Exit::Ended),
             (Reason::Unreachable, Purpose::Return) => self.try_again(Exit::Unreachable, now),
+            // Asking again would run what the computer runs before the game once more.
+            (Reason::NotShown, Purpose::Return) if self.starting.is_some() => {
+                Step::Exit(Exit::NotShown)
+            }
             (Reason::NotShown, Purpose::Return) => self.try_again(Exit::NotShown, now),
             (Reason::Unreachable | Reason::NotShown, Purpose::Repair) => {
                 self.try_again(Exit::Lost, now)
@@ -106,7 +136,7 @@ impl Connection {
     /// The link ended by itself.
     pub fn ended(&mut self, end: End, now: Instant) -> Step {
         match (end, self.purpose) {
-            (_, Purpose::Start) if !self.shown => Step::Exit(Exit::NotShown),
+            _ if self.starting.is_some() => Step::Exit(Exit::NotShown),
             (End::Closed, _) => Step::Exit(Exit::Ended),
             _ if self.shown => self.reopen(Purpose::Repair, Exit::Lost, now),
             _ => self.failed(Reason::NotShown, now),
@@ -125,7 +155,7 @@ impl Connection {
         match self.retry {
             Some(retry) if retry <= now => {
                 self.retry = None;
-                Step::Open(Opening::Return)
+                Step::Open(self.opening)
             }
             _ => Step::Wait,
         }
@@ -222,6 +252,38 @@ mod tests {
         assert_eq!(connection.wake(), Some(start + RETRY));
         let step = connection.woken(start + PATIENCE);
         assert_eq!(step, Step::Exit(Exit::Lost));
+    }
+
+    #[test]
+    fn a_link_that_is_replaced_keeps_what_it_is_for() {
+        let start = Instant::now();
+        let mut connection = Connection::start(start);
+        assert_eq!(connection.replace(start), AGAIN);
+        assert_eq!(connection.wake(), Some(start + START_PATIENCE));
+        assert!(!connection.shown(), "nothing broke");
+
+        assert_eq!(connection.replace(start), AGAIN);
+        assert_eq!(connection.wake(), Some(start + PATIENCE));
+        assert_eq!(connection.failed(Reason::Unreachable, start), Step::Wait);
+        let step = connection.woken(start + PATIENCE);
+        assert_eq!(step, Step::Exit(Exit::Lost));
+    }
+
+    #[test]
+    fn a_game_that_was_left_before_it_showed_is_started_again() {
+        let start = Instant::now();
+        let mut connection = Connection::start(start);
+        connection.pause();
+        let back = start + PATIENCE;
+        assert_eq!(connection.resume(back), Step::Open(Opening::Start));
+        // The computer may still be busy with the first request.
+        assert_eq!(connection.failed(Reason::Unreachable, back), Step::Wait);
+        let step = connection.woken(back + RETRY);
+        assert_eq!(step, Step::Open(Opening::Start));
+        // The unit has no more time than it had.
+        assert_eq!(connection.wake(), Some(start + START_PATIENCE));
+        let step = connection.failed(Reason::NotShown, back);
+        assert_eq!(step, Step::Exit(Exit::NotShown));
     }
 
     #[test]

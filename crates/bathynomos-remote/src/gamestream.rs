@@ -11,7 +11,8 @@ use bathynomos_gamestream::stream::Stream;
 
 use crate::content::Content;
 use crate::source::{
-    Controller, ControllerState, Failure, Link, Opening, Reason, Receiver, Settings, Source,
+    Controller, ControllerState, Failure, Interruption, Link, Opening, Reason, Receiver, Settings,
+    Source,
 };
 
 pub struct GameStream {
@@ -41,8 +42,9 @@ impl GameStream {
         opening: Opening,
         settings: &Settings,
         receiver: Arc<dyn Receiver>,
+        interruption: &Interruption,
     ) -> bathynomos_gamestream::Result<Stream> {
-        let host = Host::new(&self.library, &self.computer)?;
+        let host = Host::new(&self.library, &self.computer)?.until(interruption.clone());
         if opening == Opening::Start {
             self.number = find(&host.games()?, self.number, &self.title)
                 .ok_or_else(|| Error::Invalid("it does not offer the game".to_owned()))?;
@@ -69,8 +71,14 @@ impl Source for GameStream {
         opening: Opening,
         settings: &Settings,
         receiver: Arc<dyn Receiver>,
+        interruption: &Interruption,
     ) -> Result<Box<dyn Link>, Failure> {
-        Ok(Box::new(self.play(opening, settings, receiver)?))
+        Ok(Box::new(self.play(
+            opening,
+            settings,
+            receiver,
+            interruption,
+        )?))
     }
 
     fn quit(&mut self) -> Result<(), Failure> {

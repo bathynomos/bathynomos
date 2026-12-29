@@ -147,7 +147,8 @@ pub struct Stream {
 }
 
 impl Stream {
-    /// Opens the game `number`, as `opening` says.
+    /// Opens the game `number`, as `opening` says, unless the interruption of `host` is asked
+    /// for meanwhile.
     pub fn open(
         library: Arc<Library>,
         host: &Host<'_>,
@@ -182,6 +183,7 @@ impl Stream {
                 settings,
                 key,
                 key_id,
+                interruption: host.interruption(),
             },
             receiver,
         )?;

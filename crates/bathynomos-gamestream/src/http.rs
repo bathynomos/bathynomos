@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use curl::easy::Easy;
 
+use crate::interruption::Interruption;
 use crate::{Error, Result};
 
 /// Longest time for a connection on the home network.
@@ -36,9 +37,15 @@ pub struct Request<'a> {
     pub timeout: Duration,
     /// Most bytes that the answer may have.
     pub limit: usize,
+    /// What can end it early.
+    pub interruption: Option<&'a Interruption>,
 }
 
 impl Request<'_> {
+    fn is_interrupted(&self) -> bool {
+        self.interruption.is_some_and(Interruption::is_asked)
+    }
+
     fn url(&self) -> String {
         let scheme = if self.credentials.is_some() {
             "https"
@@ -57,12 +64,16 @@ impl Request<'_> {
     /// The body of the answer. The protocol has a status of its own in most of them, beside
     /// the one of HTTP that is checked here.
     pub fn send(&self) -> Result<Vec<u8>> {
+        if self.is_interrupted() {
+            return Err(Error::Interrupted);
+        }
         let mut easy = Easy::new();
         easy.url(&self.url())?;
         // A computer of the home network is never behind a proxy.
         easy.noproxy("*")?;
         easy.connect_timeout(CONNECT_TIMEOUT)?;
         easy.timeout(self.timeout)?;
+        easy.progress(true)?;
         if let Some(credentials) = self.credentials {
             // The certificate of the computer is its own work, so that no authority vouches
             // for it: its key alone tells who it is. curl checks it whatever these two say.
@@ -86,6 +97,8 @@ impl Request<'_> {
                 body.extend_from_slice(data);
                 Ok(data.len())
             })?;
+            // Called once a second at least, also when nothing comes.
+            transfer.progress_function(|_, _, _, _| !self.is_interrupted())?;
             transfer.perform()
         };
         if too_long {
@@ -96,6 +109,7 @@ impl Request<'_> {
                 200 => Ok(body),
                 status => Err(Error::refused(status, String::new())),
             },
+            Err(error) if error.is_aborted_by_callback() => Err(Error::Interrupted),
             Err(error) if error.code() == OTHER_KEY => Err(Error::OtherComputer),
             Err(error) if is_of_network(&error) => Err(Error::Unreachable(error)),
             Err(error) => Err(error.into()),
@@ -112,4 +126,39 @@ fn is_of_network(error: &curl::Error) -> bool {
         || error.is_recv_error()
         || error.is_got_nothing()
         || error.is_partial_file()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::TcpListener;
+    use std::thread;
+    use std::time::Instant;
+
+    use super::*;
+
+    #[test]
+    fn a_request_without_an_answer_is_given_up() -> anyhow::Result<()> {
+        let silent = TcpListener::bind("127.0.0.1:0")?;
+        let interruption = Interruption::default();
+        let request = Request {
+            address: silent.local_addr()?,
+            path: "/",
+            query: "",
+            credentials: None,
+            timeout: Duration::from_secs(30),
+            limit: 1,
+            interruption: Some(&interruption),
+        };
+        let start = Instant::now();
+        let answer = thread::scope(|scope| {
+            let sent = scope.spawn(|| request.send());
+            // It is waiting for its answer by then.
+            let connected = silent.accept();
+            interruption.ask();
+            (connected, sent.join())
+        });
+        assert!(matches!(answer, (Ok(_), Ok(Err(Error::Interrupted)))));
+        assert!(start.elapsed() < Duration::from_secs(5));
+        Ok(())
+    }
 }

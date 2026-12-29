@@ -7,8 +7,8 @@
 use std::fs;
 use std::path::PathBuf;
 use std::process::Command;
-use std::sync::Arc;
 use std::sync::mpsc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -27,8 +27,11 @@ const RED: [u8; 3] = [0xc0, 0x30, 0x20];
 const GREEN: [u8; 3] = [0x20, 0xa0, 0x40];
 const BLACK: [u8; 3] = [0; 3];
 
+/// Held by a test that looks at the screen of its computer: all of them have the same.
+static SCREEN: Mutex<()> = Mutex::new(());
+
 /// Longest time that `Pause()` and `Quit()` may take.
-const ANSWER: Duration = Duration::from_secs(5);
+const ANSWER: Duration = Duration::from_secs(10);
 
 const ENDED: i32 = 0;
 const CONTENT: i32 = 2;
@@ -55,8 +58,11 @@ struct Console {
 
 impl Console {
     fn paired_with(name: &'static str, port: u16) -> Result<Self> {
+        Self::paired(Computer::start(name, port)?)
+    }
+
+    fn paired(computer: Computer) -> Result<Self> {
         let session = Session::start()?;
-        let computer = Computer::start(name, port)?;
         let library = Arc::new(Library::load(&libraries()?.join(FILE))?);
         let kept = tempfile::tempdir()?;
         let address = computer.address().parse()?;
@@ -131,11 +137,16 @@ impl Console {
     }
 
     /// Waits until the console shows what the computer does.
-    fn sees(&self, colour: [u8; 3]) -> Result<()> {
+    fn sees(&self, game: &Game, colour: [u8; 3]) -> Result<()> {
         self.session
             .capture_until(|frame| shows(frame, colour))
             .map(drop)
-            .with_context(|| format!("{colour:?} was never seen"))
+            .with_context(|| format!("{colour:?} was never seen; log:\n{}", game.log()))
+    }
+
+    /// Lets the stream get under way: Sunshine hangs when one ends as it begins.
+    fn settle() {
+        thread::sleep(Duration::from_secs(2));
     }
 
     /// Checks that the console plays a tone.
@@ -185,13 +196,14 @@ fn soon<T>(action: impl FnOnce() -> Result<T>) -> Result<T> {
 
 #[test]
 fn a_game_is_left_found_again_and_closed_for_good() -> Result<()> {
+    let _screen = SCREEN.lock().unwrap_or_else(PoisonError::into_inner);
     let console = Console::paired_with("Played", 30_000)?;
     let tower = console.number("Tower & Sons")?;
     console.paint(RED)?;
     let mut game = console.play("Tower & Sons")?;
     let client = game.connect()?;
-    console.sees(RED)?;
-    console.hears(TONE)?;
+    console.sees(&game, RED)?;
+    Console::settle();
     assert_eq!(client.state()?, "running");
     assert_eq!(console.open()?, Some(tower));
 
@@ -199,11 +211,11 @@ fn a_game_is_left_found_again_and_closed_for_good() -> Result<()> {
     assert_eq!(client.state()?, "paused");
     assert_eq!(console.open()?, Some(tower), "home closed the game");
     console.paint(GREEN)?;
-    console.sees(RED).context("the last picture stays")?;
+    console.sees(&game, RED).context("the last picture stays")?;
 
     soon(|| client.resume())?;
-    console.sees(GREEN)?;
-    console.hears(TONE)?;
+    console.sees(&game, GREEN)?;
+    Console::settle();
     assert_eq!(client.state()?, "running");
 
     assert!(soon(|| client.quit())?, "the game may still be open");
@@ -214,11 +226,23 @@ fn a_game_is_left_found_again_and_closed_for_good() -> Result<()> {
 }
 
 #[test]
+fn a_game_is_heard_and_heard_again_after_home() -> Result<()> {
+    let console = Console::paired(Computer::start_with_sound("Heard", 30_500)?)?;
+    let game = console.play("Tower & Sons")?;
+    let client = game.connect()?;
+    console.hears(TONE)?;
+    client.pause()?;
+    client.resume()?;
+    console.hears(TONE)
+}
+
+#[test]
 fn a_game_whose_unit_stops_stays_open_and_is_found_by_its_title() -> Result<()> {
     let console = Console::paired_with("Stopped", 31_000)?;
     let tower = console.number("Tower & Sons")?;
     let mut game = console.play("Tower & Sons")?;
     game.connect()?;
+    Console::settle();
     game.signal(Signal::TERM)?;
     assert_eq!(game.exit_code()?, ENDED);
     assert_eq!(console.open()?, Some(tower));
@@ -232,6 +256,7 @@ fn a_game_whose_unit_stops_stays_open_and_is_found_by_its_title() -> Result<()> 
     let client = game.connect()?;
     assert_eq!(console.open()?, Some(tower));
 
+    Console::settle();
     // Someone closes it at the computer while the player is home.
     client.pause()?;
     console.close(tower)?;
@@ -252,7 +277,7 @@ fn a_game_that_ends_by_itself_ends_the_engine() -> Result<()> {
 
 #[test]
 fn a_computer_that_is_lost_is_waited_for_ten_seconds() -> Result<()> {
-    let mut console = Console::paired_with("Lost", 33_000)?;
+    let mut console = Console::paired_with("Lost", 29_000)?;
     let mut game = console.play("Tower & Sons")?;
     let client = game.connect()?;
     console.computer.stop()?;
@@ -267,19 +292,34 @@ fn a_computer_that_is_lost_is_waited_for_ten_seconds() -> Result<()> {
 
 #[test]
 fn a_computer_that_comes_back_in_time_shows_the_game_again() -> Result<()> {
-    let console = Console::paired_with("Silent", 35_000)?;
+    let _screen = SCREEN.lock().unwrap_or_else(PoisonError::into_inner);
+    let console = Console::paired_with("Silent", 27_000)?;
     let game = console.play("Tower & Sons")?;
-    let _client = game.connect()?;
+    let client = game.connect()?;
     console.computer.signal(Signal::STOP)?;
     game.wait_log("the link ended")?;
     console.computer.signal(Signal::CONT)?;
     game.wait_log("the link is back")?;
-    Ok(())
+    Console::settle();
+
+    // Home does not wait for a computer that says nothing while the game is opened again.
+    client.pause()?;
+    console.computer.signal(Signal::STOP)?;
+    client.resume()?;
+    thread::sleep(Duration::from_secs(1));
+    let start = Instant::now();
+    client.pause()?;
+    let waited = start.elapsed();
+    ensure!(waited < Duration::from_secs(2), "took {waited:?}");
+    console.computer.signal(Signal::CONT)?;
+    console.paint(GREEN)?;
+    client.resume()?;
+    console.sees(&game, GREEN)
 }
 
 #[test]
 fn a_game_that_cannot_start_says_why() -> Result<()> {
-    let console = Console::paired_with("Refusing", 34_000)?;
+    let console = Console::paired_with("Refusing", 28_000)?;
     let mut game = console.play_content("computer = \"a1\"\nnumber = 1\ntitle = \"Gone\"\n")?;
     assert_eq!(game.wait_own_exit()?.code(), Some(NOT_SHOWN));
     let mut game = console.play_content("title = \"Nothing\"\n")?;

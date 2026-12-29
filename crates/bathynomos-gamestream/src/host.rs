@@ -11,6 +11,7 @@ use serde::Serialize;
 use crate::computer::Computer;
 use crate::hex::bytes_of_hex;
 use crate::http::{Credentials, Request};
+use crate::interruption::Interruption;
 use crate::library::{KeyPair, Library};
 use crate::{Error, Result, discovery};
 
@@ -122,6 +123,7 @@ pub fn ask(address: SocketAddr) -> Result<Info> {
         credentials: None,
         timeout: TIMEOUT,
         limit: TEXT_LIMIT,
+        interruption: None,
     }
     .send()?;
     info(&body)
@@ -132,6 +134,7 @@ pub struct Host<'a> {
     address: SocketAddr,
     client: &'a KeyPair,
     host_key: String,
+    interruption: Interruption,
 }
 
 impl<'a> Host<'a> {
@@ -140,7 +143,16 @@ impl<'a> Host<'a> {
             address: computer.address,
             client: &computer.client,
             host_key: library.public_key(&computer.host_certificate)?,
+            interruption: Interruption::default(),
         })
+    }
+
+    /// The same computer, whose requests and stream `interruption` ends.
+    pub fn until(self, interruption: Interruption) -> Self {
+        Self {
+            interruption,
+            ..self
+        }
     }
 
     /// The same computer, at another address.
@@ -149,6 +161,7 @@ impl<'a> Host<'a> {
             address,
             client: self.client,
             host_key: self.host_key.clone(),
+            interruption: self.interruption.clone(),
         }
     }
 
@@ -184,6 +197,10 @@ impl<'a> Host<'a> {
         self.address
     }
 
+    pub(crate) fn interruption(&self) -> &Interruption {
+        &self.interruption
+    }
+
     /// Opens the game `number`, or goes back to it if it is `open`, for a stream that `query`
     /// describes. The answer is where the stream is asked for.
     pub(crate) fn play(&self, number: u32, open: Option<u32>, query: &str) -> Result<String> {
@@ -209,6 +226,7 @@ impl<'a> Host<'a> {
             }),
             timeout,
             limit,
+            interruption: Some(&self.interruption),
         }
         .send()
     }

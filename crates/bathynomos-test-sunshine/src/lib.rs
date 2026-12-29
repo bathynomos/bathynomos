@@ -31,8 +31,27 @@ pub struct Computer {
 
 impl Computer {
     /// Starts it, with its desktop, "Tower & Sons", which plays a tone of [`TONE`], and
-    /// "Short", which soon ends by itself.
+    /// "Short", which soon ends by itself. It sends no sound: Sunshine hangs or ends once in a
+    /// hundred times as it takes the sound of the computer or gives it back.
     pub fn start(name: &'static str, port: u16) -> Result<Self> {
+        Self::start_with(name, port, "stream_audio = disabled\n")
+    }
+
+    /// The same, for the tests that listen.
+    pub fn start_with_sound(name: &'static str, port: u16) -> Result<Self> {
+        Self::start_with(name, port, "")
+    }
+
+    /// Answers at 127.0.0.1 alone, which leaves its ports free at the other addresses.
+    pub fn start_at_one_address(name: &'static str, port: u16) -> Result<Self> {
+        Self::start_with(
+            name,
+            port,
+            "stream_audio = disabled\nbind_address = 127.0.0.1\n",
+        )
+    }
+
+    fn start_with(name: &'static str, port: u16, options: &str) -> Result<Self> {
         let home = tempfile::tempdir()?;
         let configuration = home.path().join("sunshine.conf");
         let programs = home.path().join("apps.json");
@@ -55,7 +74,7 @@ impl Computer {
             &configuration,
             format!(
                 "sunshine_name = {name}\nport = {port}\nfile_apps = {}\n\
-                 capture = x11\nencoder = software\nsystem_tray = disabled\n",
+                 capture = x11\nencoder = software\nsystem_tray = disabled\n{options}",
                 programs.display()
             ),
         )?;

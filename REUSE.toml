@@ -499,6 +499,13 @@ precedence = "override"
 SPDX-FileCopyrightText = "2018 Fedor Uporov"
 SPDX-License-Identifier = "MIT"
 
+# Changes to moonlight-common-c, whose licence they take.
+[[annotations]]
+path = "libraries/moonlight-common-c/patches/**"
+precedence = "override"
+SPDX-FileCopyrightText = ["The Moonlight developers", "2026 The BathynomOS Authors"]
+SPDX-License-Identifier = "GPL-3.0-only"
+
 # Changes to FFmpeg, whose licence they take.
 [[annotations]]
 path = "libraries/libavcodec/patches/**"
