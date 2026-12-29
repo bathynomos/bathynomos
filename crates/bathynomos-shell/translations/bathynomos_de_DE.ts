@@ -117,7 +117,7 @@
     </message>
     <message>
         <source>The device couldn&apos;t be added</source>
-        <translation>Gerät konnte nicht hinzugefügt werden</translation>
+        <translation>Gerät nicht hinzugefügt</translation>
     </message>
     <message>
         <source>Nothing was added. Check that you chose the right console, then try again.</source>
@@ -959,7 +959,7 @@
     </message>
     <message>
         <source>Recently added</source>
-        <translation>Neu hinzugefügt</translation>
+        <translation>Neueste</translation>
     </message>
     <message>
         <source>Selection</source>
@@ -1168,7 +1168,7 @@
     </message>
     <message>
         <source>Importing files</source>
-        <translation>Dateien werden importiert</translation>
+        <translation>Import läuft</translation>
     </message>
     <message numerus="yes">
         <source>Import %Ln files</source>
@@ -2189,7 +2189,7 @@
     </message>
     <message>
         <source>Recently added</source>
-        <translation>Neu hinzugefügt</translation>
+        <translation>Neueste</translation>
     </message>
     <message>
         <source>Two screens</source>
