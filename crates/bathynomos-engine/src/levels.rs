@@ -25,7 +25,7 @@ pub enum Stretch {
     /// In time, and the GPU would draw the next level in time too.
     Spare,
     Steady,
-    /// Late because of the GPU.
+    /// Late because of the GPU, or of what else the level weighs on.
     GpuLate,
     /// Late because of something else, which no level makes up for.
     Late,

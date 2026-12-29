@@ -13,7 +13,7 @@ use std::ptr::{self, NonNull};
 use std::sync::Arc;
 
 pub use gpu::Gpu;
-pub use library::{Library, PATH};
+pub use library::{FILE, Library};
 pub use picture::{GpuLayer, GpuPlane, MemoryPlane, Picture, Planes};
 
 use library::{AGAIN, Context, NOT_IMPLEMENTED, Packet};

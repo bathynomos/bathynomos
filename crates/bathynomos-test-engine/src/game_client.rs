@@ -20,6 +20,7 @@ use zbus::proxy::CacheProperties;
 trait Game1 {
     fn pause(&self) -> zbus::Result<()>;
     fn resume(&self) -> zbus::Result<()>;
+    fn quit(&self) -> zbus::Result<bool>;
     #[zbus(property)]
     fn state(&self) -> zbus::Result<String>;
     #[zbus(property)]
@@ -86,6 +87,11 @@ impl GameClient {
     /// Calls `Resume()`; returns when the engine has replied.
     pub fn resume(&self) -> anyhow::Result<()> {
         zbus::block_on(self.proxy.resume()).context("Resume() failed")
+    }
+
+    /// Calls `Quit()`; returns whether the game is closed for good.
+    pub fn quit(&self) -> anyhow::Result<bool> {
+        zbus::block_on(self.proxy.quit()).context("Quit() failed")
     }
 
     /// Reads the `State` property: `"running"` or `"paused"`.

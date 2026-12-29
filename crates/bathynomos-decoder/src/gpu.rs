@@ -18,6 +18,12 @@ pub struct Gpu {
     device: NonNull<Buffer>,
 }
 
+// SAFETY: the count of the references to the device is atomic, and what is asked of its display
+// takes the lock of the library, which the decoders on other threads take too.
+unsafe impl Send for Gpu {}
+// SAFETY: as above.
+unsafe impl Sync for Gpu {}
+
 impl Gpu {
     /// Opens the GPU of a render node, such as `/dev/dri/renderD128`.
     pub fn open(library: &Arc<Library>, node: &Path) -> Result<Self> {

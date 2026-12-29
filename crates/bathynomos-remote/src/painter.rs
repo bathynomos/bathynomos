@@ -6,6 +6,7 @@
 
 use std::ffi::c_void;
 use std::os::fd::AsRawFd as _;
+use std::rc::Rc;
 
 use anyhow::{Context as _, bail, ensure};
 use bathynomos_decoder::{GpuLayer, MemoryPlane, Picture, Planes};
@@ -73,7 +74,7 @@ type ImageToTexture = unsafe extern "system" fn(u32, *mut c_void);
 
 /// Draws one picture at a time, with an OpenGL ES context that nothing else draws with.
 pub struct Painter {
-    gl: glow::Context,
+    gl: Rc<glow::Context>,
     egl: Egl,
     display: egl::Display,
     /// Where the driver draws from buffers.
@@ -100,7 +101,7 @@ impl Painter {
     /// An OpenGL ES 3 context of `display`, whose functions are `gl`, is current now and
     /// whenever the value is used or dropped. Its state is what a new one has, but for what
     /// the painter changes.
-    pub unsafe fn new(gl: glow::Context, display: egl::Display) -> anyhow::Result<Self> {
+    pub unsafe fn new(gl: Rc<glow::Context>, display: egl::Display) -> anyhow::Result<Self> {
         let egl = egl::Instance::new(egl::Static);
         let extensions = egl
             .query_string(Some(display), egl::EXTENSIONS)

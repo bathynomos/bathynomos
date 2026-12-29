@@ -9,8 +9,8 @@ use std::path::Path;
 
 use crate::{Error, Result};
 
-/// Where the image has it.
-pub const PATH: &str = "/usr/lib/bathynomos/libavcodec.so";
+/// The name of its file.
+pub const FILE: &str = "libavcodec.so";
 
 const LIBVA: &str = "libva.so.2";
 
