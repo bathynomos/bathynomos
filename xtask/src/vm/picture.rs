@@ -319,11 +319,14 @@ impl Picture {
             })
     }
 
-    /// Whether the picture was taken while the graphics card received `after` in place of
-    /// black, which a new mode starts from.
-    pub fn is_torn_over_black(&self, after: &Self) -> bool {
-        self.uncopied(after)
-            .is_some_and(|rest| rest.iter().all(|&pixel| !differ(pixel, BLACK)))
+    /// What the output showed before the graphics card received `after`, if the picture starts
+    /// with lines of it: these are judged as the ground of the others.
+    pub fn shown_under(&self, after: &Self) -> Option<Shown> {
+        let rest = self.uncopied(after)?;
+        let mut pixels = vec![rest[0]; self.pixels.len() - rest.len()];
+        pixels.extend_from_slice(rest);
+        let under = Self { pixels, ..*self };
+        Some(under.shown())
     }
 
     /// What follows the first lines of `after` in the picture, if it starts with them, without
@@ -807,20 +810,20 @@ mod tests {
     fn tells_a_picture_taken_during_a_copy() {
         let before = upright(PANEL, &[]);
         let after = upright(HOME, &[]);
-        for (rest, over_before, over_black) in [
-            (PANEL, true, false),
-            (BLACK, false, true),
-            (BAND, false, false),
+        for (rest, over_before, under) in [
+            (PANEL, true, Shown::Other),
+            (BLACK, false, Shown::Nothing),
+            ([0x07, 0x07, 0x08], false, Shown::Dimmed),
         ] {
             let torn = |areas: &[[usize; 4]]| {
                 let areas: Vec<_> = areas.iter().map(|&area| (area, rest)).collect();
                 let picture = upright(HOME, &areas);
                 (
                     picture.is_torn_between(&before, &after),
-                    picture.is_torn_over_black(&after),
+                    picture.shown_under(&after),
                 )
             };
-            let expected = (over_before, over_black);
+            let expected = (over_before, Some(under));
             assert_eq!(torn(&[[0, 40, 160, 100]]), expected);
             let mixed = [
                 [90, 40, 160, 41],
@@ -830,7 +833,8 @@ mod tests {
             ];
             assert_eq!(torn(&mixed), expected);
             for whole in [[0, 40, 160, 60], [0, 0, 160, 100], [0, 93, 160, 100]] {
-                assert_eq!(torn(&[whole]), (false, false), "{whole:?}");
+                let (over_before, under) = torn(&[whole]);
+                assert!(!over_before && under != Some(Shown::Nothing), "{whole:?}");
             }
         }
         let torn = upright(HOME, &[([0, 40, 160, 100], PANEL)]);

@@ -51,10 +51,11 @@ impl Reel {
             if self.before.as_ref().is_some_and(is_torn) {
                 self.frames.pop();
             } else {
-                if last.is_torn_over_black(&picture)
+                // Of a fade, the card can receive a step that no picture shows.
+                if let Some(under @ (Shown::Nothing | Shown::Dimmed)) = last.shown_under(&picture)
                     && let Some(frame) = self.frames.last_mut()
                 {
-                    frame.shown = Shown::Nothing;
+                    frame.shown = under;
                 }
                 self.before = Some(last);
             }
@@ -339,7 +340,7 @@ mod tests {
 
     #[test]
     fn a_picture_taken_during_a_copy_tells_what_was_before() -> Result<()> {
-        use Shown::{Background, Nothing, Other, Screen};
+        use Shown::{Background, Dimmed, Nothing, Other, Screen};
         const GROUND: [u8; 3] = [0x10, 0x11, 0x13];
         const BLACK: [u8; 3] = [0; 3];
         const TEXT: [u8; 3] = [0xff; 3];
@@ -349,6 +350,11 @@ mod tests {
         let other = [GROUND, TEXT, TEXT, GROUND];
         let over_black = [GROUND, BLACK, BLACK, BLACK];
         let over_screen = [GROUND, TEXT, GROUND, TEXT];
+        // Two steps of the fade from the power menu to the boot scene.
+        let [veil, menu] = [[0x07, 0x07, 0x08], [0x22, 0x24, 0x28]];
+        let dimmed = [veil, veil, veil, menu];
+        let [veil, menu] = [[0x0a, 0x0a, 0x0b], [0x1b, 0x1d, 0x20]];
+        let over_unseen = [GROUND, veil, veil, menu];
         for (pictures, shown) in [
             (
                 &[console, over_black, background][..],
@@ -359,6 +365,10 @@ mod tests {
                 &[Screen, Nothing, Background],
             ),
             (&[screen, over_screen, other], &[Screen, Screen]),
+            (
+                &[dimmed, over_unseen, background],
+                &[Dimmed, Dimmed, Background],
+            ),
             (&[screen, background, other], &[Screen, Background, Screen]),
             (&[screen, [BLACK; 4], other], &[Screen, Nothing, Screen]),
         ] {
