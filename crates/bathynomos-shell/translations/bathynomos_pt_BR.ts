@@ -4607,6 +4607,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Este console</translation>
     </message>
     <message>
+        <source>Engine conflict</source>
+        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
+        <translation>Conflito de motores</translation>
+    </message>
+    <message>
         <source>Move to this console</source>
         <extracomment>Has a game that is on a drive kept on the console.</extracomment>
         <translation>Mover para este console</translation>
@@ -5006,11 +5011,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>The USB drive lacks the file %1</source>
         <extracomment>%1 is the name of a file that must be on the USB drive.</extracomment>
         <translation>Falta o arquivo %1 na unidade USB</translation>
-    </message>
-    <message>
-        <source>Same games as another engine</source>
-        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
-        <translation>Mesmos jogos de outro motor</translation>
     </message>
     <message>
         <source>Remove the other engine in Settings, then try again.</source>

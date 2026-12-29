@@ -4632,6 +4632,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Tato konzole</translation>
     </message>
     <message>
+        <source>Engine conflict</source>
+        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
+        <translation>Konflikt enginů</translation>
+    </message>
+    <message>
         <source>Move to this console</source>
         <extracomment>Has a game that is on a drive kept on the console.</extracomment>
         <translation>Přesunout do konzole</translation>
@@ -5039,11 +5044,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>The USB drive lacks the file %1</source>
         <extracomment>%1 is the name of a file that must be on the USB drive.</extracomment>
         <translation>Na USB disku chybí soubor %1</translation>
-    </message>
-    <message>
-        <source>Same games as another engine</source>
-        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
-        <translation>Stejné hry jako jiný engine</translation>
     </message>
     <message>
         <source>Remove the other engine in Settings, then try again.</source>

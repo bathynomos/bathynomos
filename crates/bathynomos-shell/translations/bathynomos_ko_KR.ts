@@ -4582,6 +4582,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>이 본체</translation>
     </message>
     <message>
+        <source>Engine conflict</source>
+        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
+        <translation>엔진 충돌</translation>
+    </message>
+    <message>
         <source>Move to this console</source>
         <extracomment>Has a game that is on a drive kept on the console.</extracomment>
         <translation>이 본체로 이동</translation>
@@ -4973,11 +4978,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>The USB drive lacks the file %1</source>
         <extracomment>%1 is the name of a file that must be on the USB drive.</extracomment>
         <translation>USB 드라이브에 %1 파일이 없어요</translation>
-    </message>
-    <message>
-        <source>Same games as another engine</source>
-        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
-        <translation>다른 엔진과 같은 게임</translation>
     </message>
     <message>
         <source>Remove the other engine in Settings, then try again.</source>

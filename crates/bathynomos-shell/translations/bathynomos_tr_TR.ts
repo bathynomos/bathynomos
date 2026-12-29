@@ -4582,6 +4582,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Bu konsol</translation>
     </message>
     <message>
+        <source>Engine conflict</source>
+        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
+        <translation>Motor çakışması</translation>
+    </message>
+    <message>
         <source>Move to this console</source>
         <extracomment>Has a game that is on a drive kept on the console.</extracomment>
         <translation>Bu konsola taşı</translation>
@@ -4973,11 +4978,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>The USB drive lacks the file %1</source>
         <extracomment>%1 is the name of a file that must be on the USB drive.</extracomment>
         <translation>USB sürücüde şu dosya eksik: %1</translation>
-    </message>
-    <message>
-        <source>Same games as another engine</source>
-        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
-        <translation>Başka bir motorla aynı oyunlar</translation>
     </message>
     <message>
         <source>Remove the other engine in Settings, then try again.</source>

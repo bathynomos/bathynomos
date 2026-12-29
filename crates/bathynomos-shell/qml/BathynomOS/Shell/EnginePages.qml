@@ -64,7 +64,7 @@ Item {
         if (focusedFound?.lacks)
             return Strings.lacksDownload.arg(focusedFound.lacks);
         if (focusedFound?.address)
-            return Strings.fromCatalogue.arg(focusedFound.address);
+            return Strings.fromCatalogue.arg(onOneLine(focusedFound.address));
         if (focusedFound)
             return Strings.systems(focusedFound.systems);
         return inList ? qsTr("From a USB drive or your catalogues. On a drive, the name of its file ends in .bathynomos-engine or .bathynomos-recipe.") : "";
@@ -79,6 +79,14 @@ Item {
         default:
             return qsTr("No engine on the USB drive.");
         }
+    }
+
+    // As much of an address as leaves the rows their room on a narrow screen. The page of
+    // the catalogue shows it whole.
+    function onOneLine(address) {
+        // A call does not make a binding follow the font.
+        void body.font;
+        return body.elidedText(address, Text.ElideRight, width - 2 * metrics.rowPadding);
     }
 
     // What an installed engine runs, or why it can't be used.
@@ -217,6 +225,12 @@ Item {
         return reason.arg(shell.titleName(shell.blocker));
     }
 
+    FontMetrics {
+        id: body
+
+        font: none.font
+    }
+
     RowList {
         id: list
 
@@ -292,6 +306,8 @@ Item {
     }
 
     UiText {
+        id: none
+
         x: root.metrics.rowPadding
         y: root.metrics.headingLine + root.metrics.space4
         width: parent.width - 2 * x

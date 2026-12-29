@@ -278,7 +278,7 @@ QtObject {
             return qsTr("Doesn't go with its game");
         case Shell.TransferSameGames:
             //: The state of an engine being added: another one takes the same games.
-            return qsTr("Same games as another engine");
+            return qsTr("Engine conflict");
         case Shell.TransferFinished:
             return WallClock.day(new Date(transfer.added), WallClock.today);
         default:

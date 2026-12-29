@@ -3908,6 +3908,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Disque de jeux requis</translation>
     </message>
     <message>
+        <source>Engine conflict</source>
+        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
+        <translation>Conflit de moteurs</translation>
+    </message>
+    <message>
         <source>External</source>
         <extracomment>The screens in use: the external display alone.</extracomment>
         <translation>Externe</translation>
@@ -4060,11 +4065,6 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Update</source>
         <extracomment>In the list of what was added to a game.</extracomment>
         <translation>Mise à jour</translation>
-    </message>
-    <message>
-        <source>Same games as another engine</source>
-        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
-        <translation>Mêmes jeux qu’un autre moteur</translation>
     </message>
     <message>
         <source>Remove the other engine in Settings, then try again.</source>
