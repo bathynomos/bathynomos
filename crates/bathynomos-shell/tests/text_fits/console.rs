@@ -9,6 +9,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use bathynomos_components::{LIST, TEXTS_DIR};
 use bathynomos_design::avatars;
 use bathynomos_games::{
     ButtonMarks, ENGINE_MANIFEST, Engine, Engines, GameId, PlayerEngineDirs, PlayerEngines,
@@ -23,7 +24,7 @@ use bathynomos_recipe::{Kind, Recipe};
 use bathynomos_shell::audio;
 use bathynomos_shell::bridge::controller::ffi::QAbstractListModel;
 use bathynomos_shell::clock::{self, Date, Time};
-use bathynomos_shell::controller::{Services, ShellController};
+use bathynomos_shell::controller::{Installed, Services, ShellController};
 use bathynomos_shell::drives::{Drive, DriveId};
 use bathynomos_shell::first_boot::Step;
 use bathynomos_shell::home_devices;
@@ -38,6 +39,7 @@ use bathynomos_shell::state::{
     Identity, Input, ScanId, Shell, Volume,
 };
 use bathynomos_shell::storage;
+use bathynomos_test_n3ds as n3ds;
 use bathynomos_wireless::bluetooth::{self, Device};
 use bathynomos_wireless::network::{
     Event, InvalidSsid, Network, NetworkId, Security, Signal, Ssid, State, Wifi, Wired, WiredLink,
@@ -109,14 +111,16 @@ pub fn wifi(networks: Vec<Network>) -> Wifi {
     }
 }
 
-/// Every engine manifest of `cores/`, and the one of native programs.
+/// Every engine manifest of `cores/`, and those of native programs and Windows games.
 fn engines() -> Result<Engines, Box<dyn Error>> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let dir = tempfile::tempdir()?;
-    fs::copy(
-        root.join("image/native/engine.toml"),
-        dir.path().join("native.toml"),
-    )?;
+    for engine in ["native", "proton"] {
+        fs::copy(
+            root.join("image").join(engine).join("engine.toml"),
+            dir.path().join(engine).with_extension("toml"),
+        )?;
+    }
     for entry in fs::read_dir(root.join("cores"))? {
         let core = entry?;
         let manifest = core.path().join("engine.toml");
@@ -273,6 +277,14 @@ fn app(index: usize) -> Result<Game, Box<dyn Error>> {
     })
 }
 
+/// The same as [`game`], a folder of a Windows game.
+pub fn windows_game(index: usize) -> Result<Game, Box<dyn Error>> {
+    Ok(Game {
+        system: SystemId::Pc,
+        ..game(index)?
+    })
+}
+
 /// What the console holds: apps, then games.
 fn titles(games: usize, apps: usize) -> Result<Vec<Game>, Box<dyn Error>> {
     let apps_first = (0..apps).map(app).chain((apps..apps + games).map(game));
@@ -331,6 +343,95 @@ pub fn found(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
         place: Place::Drive(DriveId(1)),
         scan,
         contents: read()?,
+    }))
+}
+
+/// What the scan of a drive finds that holds the folders of Windows games with long
+/// names, those after the first for the first game of the console.
+pub fn folders(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let library = bathynomos_library::Library::open(
+        &dir.path().join("library"),
+        &dir.path().join("catalog"),
+        Path::new(bathynomos_library::DISC_READER),
+    )?;
+    // The least of a program with windows.
+    let mut program = vec![0; 0x100];
+    program[..2].copy_from_slice(b"MZ");
+    program[0x3c] = 0x40;
+    program[0x40..0x46].copy_from_slice(b"PE\0\0\x64\x86");
+    program[0x40 + 92] = 2;
+    let drive = dir.path().join("drive");
+    for name in [OTHER_GAME, GAME] {
+        let folder = drive.join(name);
+        fs::create_dir_all(&folder)?;
+        fs::write(folder.join("game.exe"), &program)?;
+        fs::write(folder.join("data"), name)?;
+    }
+    let contents = library.scan(
+        &[drive],
+        &GameTypes::known(&[SystemId::Pc]),
+        &Interrupt::new(),
+        |_| {},
+    )?;
+    let mut contents = contents.ok_or("the scan was interrupted")?;
+    for find in contents.games.iter_mut().skip(1) {
+        find.send_to(Some(windows_game(0)?.id));
+    }
+    Ok(Arc::new(Found {
+        place: Place::Drive(DriveId(1)),
+        scan,
+        contents,
+    }))
+}
+
+/// What the scan of a drive finds that holds a Nintendo 3DS game with its update and its
+/// add-on, those of a game of the console, and an update alone.
+pub fn titles_for_games(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
+    const TITLES: [(&str, u32, u32); 6] = [
+        ("a.cia", n3ds::GAME, 1),
+        ("b.cia", n3ds::UPDATE, 1),
+        ("c.cia", n3ds::ADD_ON, 1),
+        ("d.cia", n3ds::UPDATE, 2),
+        ("e.cia", n3ds::ADD_ON, 2),
+        ("f.cia", n3ds::UPDATE, 3),
+    ];
+    let dir = tempfile::tempdir()?;
+    let library = bathynomos_library::Library::open(
+        &dir.path().join("library"),
+        &dir.path().join("catalog"),
+        Path::new(bathynomos_library::DISC_READER),
+    )?;
+    let drive = dir.path().join("drive");
+    fs::create_dir(&drive)?;
+    for (file, kind, game) in TITLES {
+        let title = n3ds::Title {
+            kind,
+            game,
+            version: 0,
+            contents: &[(0, &n3ds::program(game))],
+            absent: &[],
+            name: Some(GAME),
+            encrypted: false,
+        };
+        fs::write(drive.join(file), title.build())?;
+    }
+    let contents = library.scan(
+        &[drive],
+        &GameTypes::known(&[SystemId::N3ds]),
+        &Interrupt::new(),
+        |_| {},
+    )?;
+    let mut contents = contents.ok_or("the scan was interrupted")?;
+    let game = windows_game(0)?.id;
+    // Those of the console, in the order of their files.
+    for find in &mut contents.games[3..5] {
+        find.send_to(Some(game));
+    }
+    Ok(Arc::new(Found {
+        place: Place::Drive(DriveId(1)),
+        scan,
+        contents,
     }))
 }
 
@@ -481,6 +582,13 @@ impl Console {
         Self::started(titles(games, apps)?, profiles, scale, None, |_| {})
     }
 
+    /// A console with a game of two screens.
+    pub fn with_two_screens(scale: UiScale) -> Result<Self, Box<dyn Error>> {
+        let mut titles = titles(1, 0)?;
+        titles[0].system = SystemId::Nds;
+        Self::started(titles, 1, scale, None, |_| {})
+    }
+
     /// The same as [`Console::new`], with a game of each of [`PLATFORMS`] first,
     /// and every game a favourite.
     pub fn with_platforms(games: usize, scale: UiScale) -> Result<Self, Box<dyn Error>> {
@@ -513,6 +621,16 @@ impl Console {
             play: play(0),
         });
         Ok(())
+    }
+
+    /// The same as [`Console::with_profiles`], its games for Windows.
+    pub fn for_windows(
+        games: usize,
+        profiles: usize,
+        scale: UiScale,
+    ) -> Result<Self, Box<dyn Error>> {
+        let games = (0..games).map(windows_game).collect::<Result<_, _>>()?;
+        Self::started(games, profiles, scale, None, |_| {})
     }
 
     /// The same as [`Console::new`], its state `prepare`d.
@@ -616,13 +734,14 @@ impl Console {
             bluetooth: async_channel::unbounded().0,
             network: async_channel::unbounded().0,
         };
+        let installed = Installed {
+            avatars: AVATARS.into(),
+            controllers: CONTROLLERS.into(),
+            components: LIST.into(),
+            licences: TEXTS_DIR.into(),
+        };
         let mut console = Self {
-            controller: ShellController::create(
-                shell,
-                services,
-                AVATARS.into(),
-                CONTROLLERS.into(),
-            ),
+            controller: ShellController::create(shell, services, installed),
             now: 10_000,
             _asked_of_home: asked_of_home,
             listings: 0,
@@ -744,15 +863,22 @@ impl Console {
         self.presses(&vec![Action::Right; options]);
     }
 
+    /// Goes to Power, the last entry of quick access.
+    pub fn focus_power(&mut self) {
+        self.presses(&[Action::Down; MENU_ENTRIES]);
+        if is_narrow() {
+            self.presses(&[Action::Right; MENU_ENTRIES]);
+        }
+    }
+
     /// Goes to the entry of quick access that closes the game, above Sleep and Power.
     pub fn focus_close(&mut self) {
-        let (on, back) = if is_narrow() {
-            (Action::Right, Action::Left)
+        self.focus_power();
+        let back = if is_narrow() {
+            Action::Left
         } else {
-            (Action::Down, Action::Up)
+            Action::Up
         };
-        self.presses(&[Action::Down; MENU_ENTRIES]);
-        self.presses(&[on; MENU_ENTRIES]);
         self.presses(&[back; 2]);
     }
 
@@ -761,6 +887,7 @@ impl Console {
         self.open_section(3);
         self.input(Input::Storage(storage::Report::Measured(Some(Usage {
             saves,
+            previous: HashMap::new(),
             free,
             total: 512_000_000_000,
         }))));
@@ -769,6 +896,15 @@ impl Console {
     /// Gives it a network port and an adapter for these networks.
     pub fn networks(&mut self, wifi: Wifi) {
         self.cable(Some(wifi));
+    }
+
+    /// Opens Settings > Network on the Wi-Fi of a machine that lacks its files.
+    pub fn open_wifi_without_files(&mut self) {
+        self.cable(None);
+        self.input(Input::WifiLacksFiles(true));
+        self.open_section(3);
+        // Past Wired connection.
+        self.press(Action::Down);
     }
 
     /// Connects it by cable to a network whose time its clock follows.

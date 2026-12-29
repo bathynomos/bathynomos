@@ -51,6 +51,10 @@ pub enum NoticeKind {
     DisplayLost,
     /// The game ended because its save could not be written.
     SaveFailed,
+    /// The game did not start because its save cannot be read.
+    SaveUnreadable,
+    /// The game did not start because the storage is full.
+    NoRoomToStart,
     /// The game's save could not be written; the game goes on.
     NotSaved(SaveError),
     /// The game the player closed could not write its save.
@@ -73,6 +77,10 @@ pub enum NoticeKind {
     CloseFailed,
     /// The game could not be deleted from the console.
     NotRemoved,
+    /// The game could not go back to its previous version: it is as it was.
+    NotWentBack,
+    /// The previous version of the game could not be deleted.
+    PreviousNotDeleted,
     /// A save could not be deleted.
     SaveNotDeleted,
     /// The game was closed because its drive was removed.
@@ -138,6 +146,11 @@ pub enum NoticeKind {
     },
     ImportFinished {
         imported: usize,
+        not_imported: usize,
+    },
+    /// An import ended that only added to games of the console.
+    GamesUpdated {
+        updated: usize,
         not_imported: usize,
     },
     /// The games chosen do not fit on the console.
@@ -230,6 +243,8 @@ pub enum NoticeKind {
     NetworkTooOld,
     /// A switch of the device keeps Wi-Fi off.
     WifiBlocked,
+    /// The Wi-Fi of the machine lacks its files.
+    WifiLacksFiles,
     /// Airplane mode keeps Bluetooth off: no controller can be paired.
     BluetoothOff,
     /// Bluetooth cannot go off: the player acts through it.
@@ -273,7 +288,9 @@ impl NoticeKind {
     fn is_import_result(&self) -> bool {
         matches!(
             self,
-            Self::ImportFinished { .. } | Self::RemovedDuringImport { .. }
+            Self::ImportFinished { .. }
+                | Self::GamesUpdated { .. }
+                | Self::RemovedDuringImport { .. }
         )
     }
 
@@ -289,6 +306,7 @@ impl NoticeKind {
             | Self::DriveRemoved
             | Self::RemovedDuringImport { .. }
             | Self::ImportFinished { .. }
+            | Self::GamesUpdated { .. }
             | Self::TransferAdded(_)
             | Self::GameMoved(_)
             | Self::NotEnoughSpace
@@ -327,6 +345,7 @@ impl NoticeKind {
             | Self::NetworkNeedsAccount
             | Self::NetworkTooOld
             | Self::WifiBlocked
+            | Self::WifiLacksFiles
             | Self::GameBeyondConsole
             | Self::BluetoothOff
             | Self::BluetoothNeeded
@@ -356,6 +375,8 @@ impl NoticeKind {
             Self::Crashed
             | Self::DisplayLost
             | Self::SaveFailed
+            | Self::SaveUnreadable
+            | Self::NoRoomToStart
             | Self::NotSaved(_)
             | Self::ClosedUnsaved
             | Self::CrashedUnsaved
@@ -366,6 +387,8 @@ impl NoticeKind {
             | Self::Unresponsive
             | Self::CloseFailed
             | Self::NotRemoved
+            | Self::NotWentBack
+            | Self::PreviousNotDeleted
             | Self::SaveNotDeleted
             | Self::DriveRemovedInGame
             | Self::DriveNotPrepared
@@ -451,6 +474,7 @@ impl NoticeKind {
             Exit::Normal => None,
             Exit::DisplayLost => Some(Self::DisplayLost),
             Exit::SaveFailed => Some(Self::SaveFailed),
+            Exit::SaveUnreadable => Some(Self::SaveUnreadable),
             Exit::ContentUnreadable => Some(Self::ContentUnreadable),
             Exit::GpuFailed => Some(Self::DisplayFailed),
             Exit::Crashed(_) => Some(Self::Crashed),
@@ -459,7 +483,11 @@ impl NoticeKind {
 
     /// The notice for a game that ended before showing its first frame.
     pub fn of_start(exit: Option<Exit>) -> Self {
-        exit.and_then(Self::of).unwrap_or(Self::StartFailed)
+        match exit {
+            // A game that never showed had no progress to lose.
+            Some(Exit::SaveFailed) => Self::NoRoomToStart,
+            exit => exit.and_then(Self::of).unwrap_or(Self::StartFailed),
+        }
     }
 }
 
@@ -967,6 +995,14 @@ mod tests {
         assert_eq!(
             NoticeKind::of_start(Some(Exit::GpuFailed)),
             NoticeKind::DisplayFailed
+        );
+        assert_eq!(
+            NoticeKind::of_start(Some(Exit::SaveUnreadable)),
+            NoticeKind::SaveUnreadable
+        );
+        assert_eq!(
+            NoticeKind::of_start(Some(Exit::SaveFailed)),
+            NoticeKind::NoRoomToStart
         );
     }
 }

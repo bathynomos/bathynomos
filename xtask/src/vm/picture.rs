@@ -16,7 +16,8 @@ use crate::{cover, video};
 use super::output::{Output, PanelOrientation, expected_primary, lit_by_shell};
 use super::scenario::{
     CONSOLES, DRIVE_VIDEO_PICTURE, FIRST_DISC_PICTURE, GAME_PICTURE, HOME_IMPORTED_PICTURE,
-    PANEL_ALONE_PICTURE, PICTURE_LINES, SECOND_DISC_PICTURE, SERVER_VIDEO_PICTURE, Scenario,
+    PANEL_ALONE_PICTURE, PICTURE_LINES, SECOND_DISC_PICTURE, SERVER_VIDEO_PICTURE, SWAPPED_PICTURE,
+    Scenario,
 };
 
 /// Percentage of the pixels from which one colour makes a picture flat. The commonest
@@ -153,15 +154,16 @@ impl Content {
         } else if scenario == Scenario::NoSession {
             Self::Sentence
         } else if scenario == Scenario::TwoScreens {
-            match (output.built_in, name == Some(PANEL_ALONE_PICTURE)) {
-                (false, false) => Self::Game,
-                (false, true) => Self::Off,
-                (true, false) => Self::LowerScreen {
+            match (output.built_in, name) {
+                (false, Some(PANEL_ALONE_PICTURE)) => Self::Off,
+                (true, Some(PANEL_ALONE_PICTURE)) => Self::BothScreens,
+                (false, Some(SWAPPED_PICTURE)) => Self::LowerScreen { held: true },
+                (true, Some(SWAPPED_PICTURE)) | (false, _) => Self::Game,
+                (true, name) => Self::LowerScreen {
                     held: name.is_some(),
                 },
-                (true, true) => Self::BothScreens,
             }
-        } else if !lit_by_shell(outputs, output) {
+        } else if !lit_by_shell(outputs, output) || (scenario.empties_battery() && name.is_none()) {
             Self::Off
         } else if scenario == Scenario::TwoDiscs && name == Some(FIRST_DISC_PICTURE) {
             Self::Filled(two_discs::COLOURS[0], PICTURE_LINES)
@@ -979,6 +981,14 @@ mod tests {
         assert_eq!(
             contents(Scenario::TwoScreens, &docked, Some(PANEL_ALONE_PICTURE)),
             [Content::BothScreens, Content::Off]
+        );
+        assert_eq!(
+            contents(Scenario::TwoScreens, &docked, Some(SWAPPED_PICTURE)),
+            [Content::Game, Content::LowerScreen { held: true }]
+        );
+        assert_eq!(
+            contents(Scenario::EmptyBattery, &docked, None),
+            [Content::Off, Content::Off]
         );
         let [first, second] = two_discs::COLOURS.map(filled);
         for (name, content) in [

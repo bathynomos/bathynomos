@@ -66,6 +66,9 @@ pub struct Save {
 pub struct Usage {
     /// The saves of every profile.
     pub saves: Vec<Save>,
+    /// What the previous version of each game that keeps one takes, on the console and on the
+    /// connected drives.
+    pub previous: HashMap<GameId, u64>,
     /// Bytes free on the console, as [`Library::free_space`] counts them.
     pub free: u64,
     /// Bytes that the console can fill, those used included.
@@ -196,6 +199,7 @@ impl Library {
     pub fn usage(&self) -> Result<Usage> {
         Ok(Usage {
             saves: self.saves()?,
+            previous: self.previous_sizes()?,
             free: u64::try_from(self.free_at(&self.console())?).unwrap_or(0),
             total: space(self.root())?.total,
         })

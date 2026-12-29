@@ -93,7 +93,7 @@ pub(crate) fn of_installer(name: &str) -> String {
     if title.is_empty() { cleaned } else { title }
 }
 
-fn is_of_installer(part: &str) -> bool {
+pub(crate) fn is_of_installer(part: &str) -> bool {
     let lower = part.to_lowercase();
     let version = lower.strip_prefix('v').unwrap_or(&lower);
     let is_version = version.contains('.')

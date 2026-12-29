@@ -235,7 +235,10 @@ impl Shell {
                     || effects.iter().any(|effect| {
                         matches!(
                             effect,
-                            Effect::SetVolume(_) | Effect::SetBrightness(_) | Effect::StoreSettings
+                            Effect::SetVolume(_)
+                                | Effect::SetBrightness(_)
+                                | Effect::StoreSettings
+                                | Effect::ScrollText { .. }
                         )
                     });
                 changed.then(|| self.move_sound(repeat)).flatten()

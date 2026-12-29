@@ -1,23 +1,26 @@
 //! Installers of Windows games: finding them, running them, and what they leave.
 
-use std::fs;
+use std::fs::{self, File};
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::Path;
+use std::slice;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use bathynomos_games::{GameId, InstallerKind, SystemId};
 use bathynomos_library::{
-    DISC_READER, DriveContents, Game, GameTypes, ImportEnd, ImportEvent, ImportReport,
-    InstallerFailed, InstallerRun, InstallerRunner, Interrupt, Interruption, Library, Place,
-    Reason,
+    Candidate, DISC_READER, DriveContents, Game, GameTypes, GamesDriveId, Hold, ImportEnd,
+    ImportEvent, ImportReport, InstallerFailed, InstallerRun, InstallerRunner, Interrupt,
+    Interruption, Library, Need, NotInstalled, Place, Reason, TransferFailure,
 };
 use rustix::fs::{CWD, FileType, Mode};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
+mod installer;
 mod program;
 
+use installer::{inno_setup, nsis, shortcut, shortcut_at, write_in};
 use program::program;
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -26,48 +29,6 @@ const SYSTEMS: &[SystemId] = &[SystemId::Gba, SystemId::Pc];
 
 /// The first bytes of a package of Windows Installer.
 const PACKAGE: &[u8] = &[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0];
-
-/// A program whose manifest names `tool`, which made it, as small as Windows allows.
-fn made_with(tool: &str) -> Vec<u8> {
-    const OPTIONAL: usize = 0x58;
-    const SECTION: usize = OPTIONAL + 0xe0;
-    const RESOURCES: usize = 0x200;
-    const ADDRESS: u32 = 0x1000;
-    const MANIFEST: usize = 0x58;
-    let manifest = format!(r#"<assembly><assemblyIdentity name="{tool}"/></assembly>"#);
-    let size = u32::try_from(MANIFEST + manifest.len()).unwrap_or(0);
-    let mut bytes = program(RESOURCES);
-    let mut put = |at: usize, values: &[u32]| {
-        for (index, value) in values.iter().enumerate() {
-            let at = at + 4 * index;
-            bytes.resize(bytes.len().max(at + 4), 0);
-            bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
-        }
-    };
-    let resources = u32::try_from(RESOURCES).unwrap_or(0);
-    put(0x44, &[0x0001_014c]);
-    put(0x54, &[0xe0]);
-    put(OPTIONAL, &[0x10b]);
-    put(OPTIONAL + 112, &[ADDRESS, size]);
-    put(SECTION + 8, &[size, ADDRESS, size, resources]);
-    // Each directory has one entry, of an id: the manifests, their names, their languages.
-    let directory = 1 << 31;
-    put(RESOURCES + 0x0c, &[1 << 16, 24, directory | 0x18]);
-    put(RESOURCES + 0x18 + 0x0c, &[1 << 16, 1, directory | 0x30]);
-    put(RESOURCES + 0x30 + 0x0c, &[1 << 16, 1033, 0x48]);
-    let length = u32::try_from(manifest.len()).unwrap_or(0);
-    put(RESOURCES + 0x48, &[ADDRESS + 0x58, length, 0, 0]);
-    bytes.extend_from_slice(manifest.as_bytes());
-    bytes
-}
-
-fn inno_setup() -> Vec<u8> {
-    made_with("JR.Inno.Setup")
-}
-
-fn nsis() -> Vec<u8> {
-    made_with("Nullsoft.NSIS.exehead")
-}
 
 type Run = dyn Fn(&InstallerRun<'_>, &dyn Fn() -> bool) -> TestResult<bool> + Send + Sync;
 
@@ -84,8 +45,62 @@ impl InstallerRunner for Runner {
         progress(500);
         match (self.0)(&run, is_stopped) {
             Ok(true) => Ok(()),
-            _ => Err(InstallerFailed),
+            _ => Err(InstallerFailed::Failed),
         }
+    }
+}
+
+/// Ends without installing, for this reason.
+struct Fails(InstallerFailed);
+
+impl InstallerRunner for Fails {
+    fn run(
+        &self,
+        _: InstallerRun<'_>,
+        _: &mut dyn FnMut(u32),
+        _: &dyn Fn() -> bool,
+    ) -> Result<(), InstallerFailed> {
+        Err(self.0)
+    }
+}
+
+/// Installs while the same installer is imported.
+struct InstallsWhileImporting<'a>(&'a Console);
+
+impl InstallerRunner for InstallsWhileImporting<'_> {
+    fn run(
+        &self,
+        run: InstallerRun<'_>,
+        _: &mut dyn FnMut(u32),
+        _: &dyn Fn() -> bool,
+    ) -> Result<(), InstallerFailed> {
+        let imported = self.0.import(&Interrupt::new());
+        assert!(imported.is_ok_and(|report| report.end == ImportEnd::Completed));
+        assert!(matches!(lay_down(&run), Ok(true)));
+        Ok(())
+    }
+}
+
+/// Installs, then has the player answer the installer `other` before the library keeps the game.
+struct InstallsBeforeAnother<'a> {
+    console: &'a Console,
+    other: &'a Candidate,
+}
+
+impl InstallerRunner for InstallsBeforeAnother<'_> {
+    fn run(
+        &self,
+        run: InstallerRun<'_>,
+        _: &mut dyn FnMut(u32),
+        _: &dyn Fn() -> bool,
+    ) -> Result<(), InstallerFailed> {
+        assert!(matches!(lay_down(&run), Ok(true)));
+        let library = &self.console.library;
+        let fails = Fails(InstallerFailed::Failed);
+        let answered =
+            library.install_answered(self.other, Place::Console, &fails, &Interrupt::new());
+        assert!(matches!(answered, Err(NotInstalled::Closed)));
+        Ok(())
     }
 }
 
@@ -99,6 +114,10 @@ impl Console {
     fn new(
         run: impl Fn(&InstallerRun<'_>, &dyn Fn() -> bool) -> TestResult<bool> + Send + Sync + 'static,
     ) -> TestResult<Self> {
+        Self::with_runner(Runner(Box::new(run)))
+    }
+
+    fn with_runner(runner: impl InstallerRunner + 'static) -> TestResult<Self> {
         let dir = tempfile::tempdir()?;
         for name in ["drive", "bathynomos", "catalog"] {
             fs::create_dir(dir.path().join(name))?;
@@ -108,7 +127,7 @@ impl Console {
             &dir.path().join("catalog"),
             Path::new(DISC_READER),
         )?
-        .with_installers(Runner(Box::new(run)));
+        .with_installers(runner);
         Ok(Self { dir, library })
     }
 
@@ -149,23 +168,6 @@ impl Console {
         let incoming = self.dir.path().join("bathynomos/library/incoming");
         Ok(fs::read_dir(incoming)?.count())
     }
-}
-
-fn write_in(dir: &Path, files: &[(&str, &[u8])]) -> TestResult {
-    for (path, bytes) in files {
-        let path = dir.join(path);
-        fs::create_dir_all(path.parent().ok_or("no parent")?)?;
-        fs::write(path, bytes)?;
-    }
-    Ok(())
-}
-
-/// A shortcut to `program` in `folder`, as Proton notes it.
-fn shortcut(name: &str, folder: &str, program: &str) -> String {
-    format!(
-        "[Desktop Entry]\nName={name}\nType=Application\n\
-         Path=/tmp/bathynomos-pc/pfx/drive_c/{folder}\nStartupWMClass={program}\n"
-    )
 }
 
 const QUEST: &str = "drive_c/Program Files/Star Quest";
@@ -259,6 +261,102 @@ fn an_installed_game_starts_with_the_program_of_its_shortcut() -> TestResult {
     Ok(())
 }
 
+/// Where a console finds what starts the game that an installer leaves with these programs and
+/// these shortcuts, each at its place on `C:`, with its name and its program; and its title.
+fn started(
+    programs: &'static [(&str, usize)],
+    shortcuts: &[(&'static str, &'static str, &'static str)],
+) -> TestResult<(String, String)> {
+    let shortcuts = shortcuts.to_vec();
+    let console = Console::new(move |run, _| {
+        let setup = run.staging_dir.join("setup");
+        for (path, size) in programs {
+            write_in(&setup, &[(&format!("drive_c/{path}"), &program(*size))])?;
+        }
+        for (link, name, target) in &shortcuts {
+            let (folder, file) = target.rsplit_once('/').ok_or("no folder")?;
+            // An installer may write the path of a shortcut in another case.
+            let noted = shortcut_at(&link.to_uppercase(), name, folder, file);
+            let note = format!("drive_c/proton_shortcuts/{name}.desktop");
+            write_in(
+                &setup,
+                &[
+                    (&format!("drive_c/{link}"), b"a shortcut"),
+                    (&note, noted.as_bytes()),
+                ],
+            )?;
+        }
+        Ok(true)
+    })?;
+    console.put(&[("setup_quest.exe", &inno_setup())])?;
+    let game = console.install()?;
+    let files = game.reachable_files()?;
+    let dir = files.content_dir.as_ref().ok_or("one file")?;
+    assert!(files.content.is_file());
+    let entry = files.content.strip_prefix(dir)?;
+    Ok((entry.to_string_lossy().into_owned(), game.title))
+}
+
+#[test]
+fn an_installed_game_starts_by_its_shortcut_which_knows_the_arguments() -> TestResult {
+    let programs = &[("Games/Quest/Quest.exe", 300)];
+    let of_game = (
+        "users/Public/Desktop/Star $Quest.lnk",
+        "Star $Quest",
+        "Games/Quest/quest.exe",
+    );
+    let safe = (
+        "users/Public/Desktop/Quest.lnk",
+        "Quest Setup",
+        "Games/Quest/quest.exe",
+    );
+    let (entry, title) = started(programs, &[of_game, safe])?;
+    assert_eq!(entry, format!("drive_c/{}", of_game.0));
+    assert_eq!(title, "Star $Quest");
+    Ok(())
+}
+
+#[test]
+fn the_shortcut_on_the_desktop_says_which_program_is_the_game() -> TestResult {
+    let programs = &[("Games/Quest/play.exe", 300), ("Games/Tools/big.exe", 900)];
+    let tools = ("Menu/Tools.lnk", "Tools", "Games/Tools/big.exe");
+    let on_desktop = ("Desktop/Quest.lnk", "Quest", "Games/Quest/play.exe");
+    // Proton notes the last of a name.
+    let of_game = ("Menu/Quest.lnk", "Quest", "Games/Quest/play.exe");
+    for shortcuts in [vec![tools, on_desktop], vec![tools, on_desktop, of_game]] {
+        let (entry, _) = started(programs, &shortcuts)?;
+        let last = shortcuts.last().ok_or("no shortcut")?;
+        assert_eq!(entry, format!("drive_c/{}", last.0));
+    }
+    Ok(())
+}
+
+#[test]
+fn a_game_played_by_an_emulator_of_its_installer_starts_by_its_shortcut() -> TestResult {
+    let programs = &[
+        ("Games/Quest/DOSBOX/DOSBox.exe", 900),
+        ("Games/Quest/DOSBOX/Quest.exe", 300),
+    ];
+    let beside = (
+        "ProgramData/Start Menu/Graphics.lnk",
+        "Graphics",
+        "Games/Quest/DOSBOX/quest.exe",
+    );
+    let of_game = (
+        "users/Public/Desktop/Star Quest.lnk",
+        "Star Quest",
+        "Games/Quest/DOSBOX/dosbox.exe",
+    );
+    let (entry, title) = started(programs, &[beside, of_game])?;
+    assert_eq!(entry, format!("drive_c/{}", of_game.0));
+    assert_eq!(title, "Star Quest");
+
+    let (entry, title) = started(programs, &[])?;
+    assert_eq!(entry, "drive_c/Games/Quest/DOSBOX/Quest.exe");
+    assert_eq!(title, "quest");
+    Ok(())
+}
+
 #[test]
 fn an_installed_game_is_there_after_a_restart_and_goes_whole() -> TestResult {
     let console = Console::new(|run, _| lay_down(run))?;
@@ -310,7 +408,7 @@ fn without_a_shortcut_the_folder_nearest_to_the_root_has_the_game() -> TestResul
 }
 
 #[test]
-fn an_installer_that_leaves_no_game_or_fails_is_refused_and_leaves_nothing() -> TestResult {
+fn an_installer_that_leaves_no_game_or_fails_leaves_nothing() -> TestResult {
     for installs in [true, false] {
         let console = Console::new(move |run, _| {
             let setup = run.staging_dir.join("setup");
@@ -328,11 +426,189 @@ fn an_installer_that_leaves_no_game_or_fails_is_refused_and_leaves_nothing() -> 
         console.put(&[("setup.exe", &nsis())])?;
         let report = console.import(&Interrupt::new())?;
         assert_eq!(report.end, ImportEnd::Completed);
-        assert_eq!(report.not_imported.len(), 1);
-        assert_eq!(report.not_imported[0].reason, Reason::NotInstalled);
+        let reasons: Vec<_> = report.not_imported.iter().map(|file| file.reason).collect();
+        let refused: &[Reason] = if installs {
+            &[Reason::NotInstalled]
+        } else {
+            &[]
+        };
+        assert_eq!(reasons, refused);
         assert_eq!(console.incoming()?, 0);
         assert_eq!(console.library.games()?, []);
     }
+    Ok(())
+}
+
+#[test]
+fn an_installer_that_needs_the_player_is_held() -> TestResult {
+    for (failed, expected) in [
+        (InstallerFailed::Asks, Some(Hold::Needs(Need::Answer))),
+        (
+            InstallerFailed::Failed,
+            Some(Hold::Failed(TransferFailure::NotInstalled)),
+        ),
+        (InstallerFailed::Ended, None),
+    ] {
+        let console = Console::with_runner(Fails(failed))?;
+        console.put(&[("Old Quest-setup.exe", &nsis())])?;
+        let mut held = None;
+        let games = console.scan()?.games;
+        let report = console
+            .library
+            .import(&games, Place::Console, &Interrupt::new(), |event| {
+                if let ImportEvent::Held { candidate, hold } = event {
+                    held = Some((candidate.title().to_owned(), hold));
+                }
+            });
+        let refused = usize::from(expected.is_none());
+        assert_eq!(held, expected.map(|hold| ("Old Quest".to_owned(), hold)));
+        assert_eq!(report.not_imported.len(), refused);
+        assert_eq!(report.end, ImportEnd::Completed);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_game_whose_installer_the_player_answers_is_installed() -> TestResult {
+    let console = Console::with_runner(Fails(InstallerFailed::Asks))?;
+    console.put(&[("setup.exe", &nsis())])?;
+    let found = console.scan()?.games;
+    let candidate = found.first().ok_or("no game")?;
+    let answered = InstallsWhileImporting(&console);
+    let answer = |runner: &dyn InstallerRunner, interrupt: &Interrupt| {
+        console
+            .library
+            .install_answered(candidate, Place::Console, runner, interrupt)
+            .map_err(|end| format!("{end:?}"))
+    };
+    let closed = Interrupt::new();
+    closed.stop();
+    assert_eq!(
+        answer(&Fails(InstallerFailed::Ended), &closed),
+        Err("Interrupted(Stopped)".to_owned())
+    );
+    assert_eq!(
+        answer(&Fails(InstallerFailed::Failed), &Interrupt::new()),
+        Err("Closed".to_owned()),
+        "the player closed it from its own window"
+    );
+    let game = answer(&answered, &Interrupt::new())?.ok_or("on the console")?;
+    assert_eq!(game.title, "Star Quest");
+    assert_eq!(console.library.games()?, [game]);
+    assert_eq!(answer(&answered, &Interrupt::new())?, None);
+    assert_eq!(console.incoming()?, 0);
+    Ok(())
+}
+
+#[test]
+fn a_game_that_the_player_answers_goes_to_a_drive_that_is_there() -> TestResult {
+    let console = Console::with_runner(Fails(InstallerFailed::Asks))?;
+    console.put(&[("setup.exe", &nsis())])?;
+    let found = console.scan()?.games;
+    let candidate = found.first().ok_or("no game")?;
+    let drive = tempfile::tempdir()?;
+    let id: GamesDriveId = "00112233-4455-6677-8899-aabbccddeeff".parse()?;
+    let answer = || {
+        console
+            .library
+            .install_answered(
+                candidate,
+                Place::Drive(id),
+                &InstallsWhileImporting(&console),
+                &Interrupt::new(),
+            )
+            .map_err(|end| format!("{end:?}"))
+    };
+    assert_eq!(answer(), Err("Interrupted(DriveRemoved)".to_owned()));
+    let root = || fs::File::open(drive.path());
+    assert!(
+        console
+            .library
+            .add_drive(&id, &root()?, "Fast 1 TB", 1_000)?
+    );
+    assert!(console.library.connect_drive(&id, drive.path(), root()?)?);
+    let game = answer()?.ok_or("on the console")?;
+    assert_eq!(game.place, Place::Drive(id));
+    let kept = drive.path().join("games").join(game.id.to_string());
+    assert!(kept.is_dir());
+    assert_eq!(fs::read_dir(drive.path().join("incoming"))?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn an_installer_answered_while_the_game_of_another_is_kept_leaves_it_whole() -> TestResult {
+    let console = Console::with_runner(Fails(InstallerFailed::Asks))?;
+    console.put(&[("one.exe", &nsis()), ("two.exe", &nsis())])?;
+    let found = console.scan()?.games;
+    let [one, two] = found.as_slice() else {
+        return Err("not two games".into());
+    };
+    let runner = InstallsBeforeAnother {
+        console: &console,
+        other: two,
+    };
+    let game = console
+        .library
+        .install_answered(one, Place::Console, &runner, &Interrupt::new())
+        .map_err(|end| format!("{end:?}"))?
+        .ok_or("on the console")?;
+    assert_eq!(game.title, "Star Quest");
+    assert_eq!(console.incoming()?, 0);
+    Ok(())
+}
+
+#[test]
+fn an_installer_answered_without_room_leaves_the_import_that_runs_whole() -> TestResult {
+    let console = Console::with_runner(Fails(InstallerFailed::Asks))?;
+    let data = vec![7; 2 << 20];
+    console.put(&[
+        ("huge.exe", &nsis()),
+        ("Star Quest/data/first", &data),
+        ("Star Quest/quest.exe", &program(300)),
+        ("Star Quest/data/last", &data),
+    ])?;
+    // Larger than any storage, and takes none.
+    let huge = File::options()
+        .write(true)
+        .open(console.dir.path().join("drive/huge.exe"))?;
+    huge.set_len(8 << 40)?;
+    let found = console.scan()?.games;
+    let [installer, folder] = found.as_slice() else {
+        return Err(format!("not two games: {found:?}").into());
+    };
+    let runner = Fails(InstallerFailed::Failed);
+    let mut refused = 0;
+    let report = console.library.import(
+        slice::from_ref(folder),
+        Place::Console,
+        &Interrupt::new(),
+        |event| {
+            if matches!(event, ImportEvent::Progress { .. }) {
+                let answered = console.library.install_answered(
+                    installer,
+                    Place::Console,
+                    &runner,
+                    &Interrupt::new(),
+                );
+                assert!(matches!(
+                    answered,
+                    Err(NotInstalled::Failed(Reason::NotEnoughSpace))
+                ));
+                refused += 1;
+            }
+        },
+    );
+    assert!(refused > 0, "asked while files were copied");
+    let [id] = report.imported[..] else {
+        return Err(format!("{report:?}").into());
+    };
+    let game = console.library.game(&id)?.ok_or("no game")?;
+    let content = game
+        .files
+        .and_then(|files| files.content_dir)
+        .ok_or("no files")?;
+    assert_eq!(fs::read(content.join("data/first"))?, data);
+    assert_eq!(fs::read(content.join("data/last"))?, data);
     Ok(())
 }
 

@@ -722,6 +722,12 @@ on = "game"
 target = "Game page"
 hint = "Options"
 [[node.action]]
+button = "event:installer-shown"
+target = "Playing"
+effect = "the next window of an installer whose last one was in front, unless the player pressed a button since"
+hint = ""
+clears_stack = true
+[[node.action]]
 button = "A"
 on = "button:Profile"
 target = "Profiles"
@@ -917,6 +923,12 @@ target = "Earlier saves"
 hint = "Choose"
 [[node.action]]
 button = "A"
+on = "entry:Updates"
+when = "additions-listed"
+target = "Updates and add-ons"
+hint = "Choose"
+[[node.action]]
+button = "A"
 on = "entry:Move"
 when = "not game-suspended, not game-closing, not game-drive-away, game-can-move"
 target = "pop"
@@ -1040,6 +1052,84 @@ button = "event:opener-gone"
 target = "pop"
 effect = "the page closes with the layers it opened; stable focus under it"
 hint = ""
+[[node.action]]
+button = "A"
+on = "button:Cancel"
+target = "pop"
+hint = "Cancel"
+
+[[node]]
+id = "Updates and add-ons"
+kind = "screen"
+template = "T4"
+spec = "content.md#updates-and-add-ons-of-a-game"
+entry.fresh = "first"
+entry.return = "opener"
+back = "pop"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "row:Go back to it"
+when = "previous-version"
+target = "Go back to the previous version"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:Delete it"
+when = "previous-version"
+target = "Delete the previous version"
+hint = "Choose"
+[[node.action]]
+button = "up-down"
+effect = "past the rows, scroll the list of what was added by line"
+hint = ""
+[[node.action]]
+button = "event:opener-gone"
+target = "pop"
+effect = "the page closes with the layers it opened; stable focus under it"
+hint = ""
+
+[[node]]
+id = "Go back to the previous version"
+kind = "layer"
+template = "T6"
+spec = "content.md#updates-and-add-ons-of-a-game"
+entry.fresh = "safe-choice"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Cancel"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Go back"
+target = "pop-to:Game page"
+effect = "the game goes back; its saves stay"
+hint = "Go back"
+[[node.action]]
+button = "A"
+on = "button:Cancel"
+target = "pop"
+hint = "Cancel"
+
+[[node]]
+id = "Delete the previous version"
+kind = "layer"
+template = "T6"
+spec = "content.md#updates-and-add-ons-of-a-game"
+entry.fresh = "safe-choice"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Cancel"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Delete"
+target = "pop"
+effect = "delete the previous version"
+hint = "Delete"
 [[node.action]]
 button = "A"
 on = "button:Cancel"
@@ -1373,7 +1463,13 @@ clears_stack = true
 [[node.action]]
 button = "event:game-failed"
 target = "Home Recent"
-effect = "the game cannot go on, though its unit may still run: a pause or resume failed, its picture is gone, the supervisor lost it, or home came to the front unasked. The shell makes sure that the unit ends; notice"
+effect = "the game cannot go on, though its unit may still run: a pause or resume failed, its picture is gone, the supervisor lost it, the drive it installs from is gone, or home came to the front unasked. The shell makes sure that the unit ends; notice"
+hint = ""
+clears_stack = true
+[[node.action]]
+button = "event:installer-hidden"
+target = "Home Recent"
+effect = "the installer goes on without a window"
 hint = ""
 clears_stack = true
 
@@ -1410,7 +1506,13 @@ clears_stack = true
 [[node.action]]
 button = "event:game-failed"
 target = "Home Recent"
-effect = "the game cannot go on, though its unit may still run: a pause or resume failed, its picture is gone, the supervisor lost it, or home came to the front unasked. The shell makes sure that the unit ends; notice"
+effect = "the game cannot go on, though its unit may still run: a pause or resume failed, its picture is gone, the supervisor lost it, the drive it installs from is gone, or home came to the front unasked. The shell makes sure that the unit ends; notice"
+hint = ""
+clears_stack = true
+[[node.action]]
+button = "event:installer-hidden"
+target = "Home Recent"
+effect = "the installer goes on without a window"
 hint = ""
 clears_stack = true
 
@@ -1431,6 +1533,12 @@ on = "entry:Sleep"
 when = "sleep-available, not write-in-progress, not request-pending"
 effect = "request sleep from logind"
 request = "sleep"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "entry:Swap screens"
+when = "game-in-front, two-screens, not request-pending"
+effect = "the two screens trade places; the menu stays"
 hint = "Choose"
 [[node.action]]
 button = "A"
@@ -1484,6 +1592,12 @@ effect = "cycle External, This screen, Both, with no repeat while held; applied 
 hint = "Adjust"
 [[node.action]]
 button = "left-right"
+on = "row:Layout"
+when = "game-in-front, two-screens-one-output, not request-pending"
+effect = "cycle the layouts of the two-screen game, with no repeat while held; applied at once"
+hint = "Adjust"
+[[node.action]]
+button = "left-right"
 on = "row:Volume"
 effect = "change the volume in 5 % steps"
 hint = "Adjust"
@@ -1492,12 +1606,6 @@ button = "left-right"
 on = "row:Brightness"
 when = "backlight"
 effect = "change the brightness in 5 % steps"
-hint = "Adjust"
-[[node.action]]
-button = "left-right"
-on = "row:Layout"
-when = "two-screens-one-output"
-effect = "cycle the layouts of the two-screen game, including which screen shows"
 hint = "Adjust"
 [[node.action]]
 button = "event:request-refused"
@@ -2144,13 +2252,13 @@ hint = "Turn off"
 button = "A"
 on = "row:toggle"
 when = "switch-blocked, not toggled-on"
-effect = "greyed: notice Turned off by a switch on this device, or The controller you're using needs Bluetooth"
+effect = "greyed: notice Turned off by a switch on this device, Wi-Fi isn't available, or The controller you're using needs Bluetooth"
 hint = "Turn on"
 [[node.action]]
 button = "A"
 on = "row:toggle"
 when = "switch-blocked, toggled-on"
-effect = "greyed: notice Turned off by a switch on this device, or The controller you're using needs Bluetooth"
+effect = "greyed: notice Turned off by a switch on this device, Wi-Fi isn't available, or The controller you're using needs Bluetooth"
 hint = "Turn off"
 
 [[node]]
@@ -3677,16 +3785,6 @@ target = "pop"
 effect = "apply the language"
 hint = "Choose"
 [[node.action]]
-button = "L2"
-when = "long-list"
-effect = "previous letter"
-hint = ""
-[[node.action]]
-button = "R2"
-when = "long-list"
-effect = "next letter"
-hint = ""
-[[node.action]]
 button = "L1"
 when = "section-before"
 target = "pop-to:Settings"
@@ -4523,51 +4621,81 @@ clears_stack = true
 [[node.action]]
 button = "A"
 on = "row:download"
-when = "download-paused, not download-lacks-room"
+when = "download-asks, not download-lacks-room"
+target = "Open installer"
+hint = "Answer"
+[[node.action]]
+button = "A"
+on = "row:download"
+when = "download-not-installed, not download-lacks-room, not download-asks"
+target = "Open installer"
+hint = "Open"
+[[node.action]]
+button = "A"
+on = "row:download"
+when = "download-open, not download-lacks-room, not download-asks, not download-not-installed"
+target = "Playing"
+hint = "Resume"
+clears_stack = true
+[[node.action]]
+button = "A"
+on = "row:download"
+when = "download-paused, not download-open, not download-lacks-room, not download-asks, not download-not-installed"
 effect = "the download goes on once it has its turn"
 hint = "Resume"
 [[node.action]]
 button = "A"
 on = "row:download"
-when = "download-needs-player, not recipe-connected, not download-lacks-room, not download-paused"
+when = "download-needs-player, not recipe-connected, not download-lacks-room, not download-asks, not download-not-installed, not download-open, not download-paused"
 effect = "the download goes on once it has its turn"
 hint = "Continue"
 [[node.action]]
 button = "A"
 on = "row:download"
-when = "download-needs-player, recipe-connected, not download-lacks-room, not download-paused"
+when = "download-needs-player, recipe-connected, not download-lacks-room, not download-asks, not download-not-installed, not download-open, not download-paused"
 target = "Recipe"
 hint = "Continue"
 [[node.action]]
 button = "A"
 on = "row:download"
-when = "download-failed, not download-lacks-room, not download-paused, not download-needs-player"
+when = "download-failed, not download-lacks-room, not download-asks, not download-not-installed, not download-open, not download-paused, not download-needs-player"
 effect = "the download goes on once it has its turn"
 hint = "Try again"
 [[node.action]]
 button = "A"
 on = "row:download"
-when = "download-pausable, not download-lacks-room, not download-paused, not download-needs-player, not download-failed"
+when = "download-pausable, not download-lacks-room, not download-asks, not download-not-installed, not download-open, not download-paused, not download-needs-player, not download-failed"
 effect = "pause the download"
 hint = "Pause"
 [[node.action]]
 button = "A"
 on = "row:download"
-when = "download-can-go-first, not download-lacks-room, not download-paused, not download-needs-player, not download-failed, not download-pausable"
+when = "download-can-go-first, not download-lacks-room, not download-asks, not download-not-installed, not download-open, not download-paused, not download-needs-player, not download-failed, not download-pausable"
 effect = "it takes the turn of the others, and the focus follows it"
 hint = "Do this one first"
 [[node.action]]
 button = "A"
 on = "row:download"
-when = "downloads-listed, not download-lacks-room, not download-paused, not download-needs-player, not download-failed, not download-pausable, not download-can-go-first"
+when = "downloads-listed, not download-installing, not download-lacks-room, not download-asks, not download-not-installed, not download-open, not download-paused, not download-needs-player, not download-failed, not download-pausable, not download-can-go-first"
 target = "Transfer options"
 hint = "Options"
 [[node.action]]
+button = "A"
+on = "row:download"
+when = "download-installing, not download-lacks-room, not download-asks, not download-not-installed, not download-open, not download-paused, not download-needs-player, not download-failed, not download-pausable, not download-can-go-first"
+effect = "nothing: it has no options"
+hint = ""
+[[node.action]]
 button = "option"
 on = "row:download"
-when = "downloads-listed"
+when = "downloads-listed, not download-installing"
 target = "Transfer options"
 hint = "Options"
+[[node.action]]
+button = "event:installer-shown"
+target = "Playing"
+hint = ""
+clears_stack = true
 [[node.action]]
 button = "A"
 on = "game"
@@ -4636,8 +4764,27 @@ hint = "Choose"
 clears_stack = true
 [[node.action]]
 button = "A"
+on = "entry:Answer"
+when = "download-asks"
+target = "Open installer"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "entry:Open"
+when = "download-not-installed"
+target = "Open installer"
+hint = "Choose"
+[[node.action]]
+button = "A"
 on = "entry:Resume"
-when = "download-paused"
+when = "download-open"
+target = "Playing"
+hint = "Choose"
+clears_stack = true
+[[node.action]]
+button = "A"
+on = "entry:Resume"
+when = "download-paused, not download-open"
 target = "pop"
 effect = "the download goes on once it has its turn"
 hint = "Choose"
@@ -4699,7 +4846,7 @@ hint = "Choose"
 [[node.action]]
 button = "A"
 on = "entry:Remove"
-when = "not download-received"
+when = "not download-received, not download-open"
 target = "pop"
 effect = "remove the download"
 hint = "Choose"
@@ -4730,6 +4877,40 @@ on = "button:Remove"
 target = "pop-to:Downloads"
 effect = "remove the download and what it received"
 hint = "Remove"
+[[node.action]]
+button = "event:opener-gone"
+target = "pop"
+effect = "the page closes with the layers it opened; stable focus under it"
+hint = ""
+[[node.action]]
+button = "A"
+on = "button:Cancel"
+target = "pop"
+hint = "Cancel"
+
+[[node]]
+id = "Open installer"
+kind = "layer"
+template = "T6"
+spec = "content.md#a-game-that-asks-questions"
+entry.fresh = "safe-choice"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Cancel"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Install"
+target = "pop-to:Downloads"
+effect = "close the open game, then start the installer, which comes to the front with its window"
+hint = "Install"
+[[node.action]]
+button = "event:drive-removed"
+when = "read-drive"
+target = "pop"
+effect = "the installer cannot start without its drive"
+hint = ""
 [[node.action]]
 button = "event:opener-gone"
 target = "pop"
@@ -4947,6 +5128,12 @@ when = "games-found, toggled-on"
 effect = "include or exclude the game"
 hint = "Exclude"
 [[node.action]]
+button = "option"
+on = "row:toggle"
+when = "destinations-offered"
+target = "Game of a find"
+hint = "Choose its game"
+[[node.action]]
 button = "A"
 on = "row:recipe"
 when = "recipes-found"
@@ -4968,6 +5155,28 @@ hint = ""
 button = "event:drive-removed"
 when = "read-drive, catalogues-on-stack"
 effect = "the drive it reads is gone: it leaves the stack under the catalogues that it opened, which stay; notice USB drive removed"
+hint = ""
+
+[[node]]
+id = "Game of a find"
+kind = "screen"
+template = "T4"
+spec = "content.md#which-game-it-is-for"
+entry.fresh = "current-value"
+entry.return = "opener"
+back = "pop"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "row:game"
+target = "pop"
+effect = "the find goes into this game, or is a new one"
+hint = "Choose"
+[[node.action]]
+button = "event:opener-gone"
+target = "pop"
+effect = "the page closes with the layers it opened; stable focus under it"
 hint = ""
 
 [[node]]
@@ -5262,16 +5471,6 @@ button = "A"
 on = "row:language"
 target = "First boot: Controller"
 hint = "Choose"
-[[node.action]]
-button = "L2"
-when = "long-list"
-effect = "previous letter"
-hint = ""
-[[node.action]]
-button = "R2"
-when = "long-list"
-effect = "next letter"
-hint = ""
 
 [[node]]
 id = "First boot: Controller"
@@ -5457,16 +5656,6 @@ on = "row:language"
 when = "no-internal-drive"
 target = "Installer: No drive"
 hint = "Choose"
-[[node.action]]
-button = "L2"
-when = "long-list"
-effect = "previous letter"
-hint = ""
-[[node.action]]
-button = "R2"
-when = "long-list"
-effect = "next letter"
-hint = ""
 
 [[node]]
 id = "Installer: Choose"

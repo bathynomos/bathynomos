@@ -75,7 +75,8 @@ fn firmware_language(variable: &Path) -> Option<String> {
 }
 
 /// The place in `offered`, locales without their encoding, of the one for the
-/// system locale `system`, or else for its language in another country.
+/// system locale `system`, or else for its language in another country, one that
+/// writes it in the same script if there is one.
 pub fn preferred<'a>(
     system: &[String],
     offered: impl Iterator<Item = &'a str> + Clone,
@@ -86,10 +87,27 @@ pub fn preferred<'a>(
         .clone()
         .position(|locale| locale == system)
         .or_else(|| {
+            offered.clone().position(|locale| {
+                language(locale) == language(system)
+                    && in_traditional_chinese(locale) == in_traditional_chinese(system)
+            })
+        })
+        .or_else(|| {
             offered
                 .clone()
                 .position(|locale| language(locale) == language(system))
         })
+}
+
+/// Whether a locale, or a language of the firmware, is of Chinese written in
+/// traditional characters.
+fn in_traditional_chinese(locale: &str) -> bool {
+    let parts: Vec<_> = locale.split('_').collect();
+    match parts[..] {
+        ["zh", "Hant", ..] => true,
+        ["zh", country] => matches!(country, "TW" | "HK" | "MO"),
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -140,9 +158,14 @@ mod tests {
             (&["LC_TIME=en_GB.UTF-8", "LANG=fr"], Some("fr_FR")),
             (&["LANG=fro_FR.UTF-8"], None),
             (&["LC_TIME=fr_FR.UTF-8"], None),
+            (&["LANG=zh_SG.UTF-8"], Some("zh_CN")),
+            (&["LANG=zh_HK.UTF-8"], Some("zh_TW")),
+            (&["LANG=zh_Hant"], Some("zh_TW")),
+            (&["LANG=zh_Hans_HK"], Some("zh_CN")),
+            (&["LANG=zh"], Some("zh_CN")),
         ] {
             let system: Vec<String> = system.iter().map(|&part| part.to_owned()).collect();
-            let offered = ["en_GB", "fr_FR"];
+            let offered = ["en_GB", "fr_FR", "zh_CN", "zh_TW"];
             assert_eq!(
                 preferred(&system, offered.into_iter()).map(|place| offered[place]),
                 chosen,

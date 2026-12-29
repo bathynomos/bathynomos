@@ -338,9 +338,20 @@ struct Run {
     blocked: usize,
 }
 
-/// `windows_game` runs on the engine of BathynomOS's image, which offers the programs of recipes
+/// The programs of `tests/windows/`, to run on the engine of the image too.
+#[derive(clap::Args)]
+pub struct WindowsPrograms {
+    /// The test game.
+    #[arg(long = "windows-game", required = false, requires = "menus")]
+    game: PathBuf,
+    /// The menu of an old game.
+    #[arg(long = "windows-menus", required = false, requires = "game")]
+    menus: PathBuf,
+}
+
+/// `windows` runs on the engine of BathynomOS's image, which offers the programs of recipes
 /// what they may count on.
-pub fn run(player_data: PathBuf, windows_game: Option<&Path>) -> anyhow::Result<bool> {
+pub fn run(player_data: PathBuf, windows: Option<&WindowsPrograms>) -> anyhow::Result<bool> {
     zbus::block_on(async {
         let root = tempfile::Builder::new()
             .prefix("bathynomos-games-")
@@ -362,10 +373,10 @@ pub fn run(player_data: PathBuf, windows_game: Option<&Path>) -> anyhow::Result<
         run.recovery().await;
         run.installations().await;
         run.player_engines().await;
-        run.engines_with_network(windows_game.is_some()).await;
-        run.native_programs(windows_game.is_some()).await;
-        if let Some(program) = windows_game {
-            run.windows_games(program).await;
+        run.engines_with_network(windows.is_some()).await;
+        run.native_programs(windows.is_some()).await;
+        if let Some(programs) = windows {
+            run.windows_games(programs).await;
         }
         println!(
             "done passed={} failed={} blocked={}",
@@ -564,16 +575,15 @@ impl Run {
         Ok(PathBuf::from(format!("/sys/fs/cgroup{cgroup}")))
     }
 
-    async fn frozen(&self, game: &Game) -> Result<bool, String> {
-        let events =
-            fs::read_to_string(self.control_group(game.unit()).await?.join("cgroup.events"))
-                .map_err(fail)?;
+    async fn frozen(&self, unit: &UnitName) -> Result<bool, String> {
+        let events = fs::read_to_string(self.control_group(unit).await?.join("cgroup.events"))
+            .map_err(fail)?;
         Ok(events.lines().any(|line| line == "frozen 1"))
     }
 
     async fn expect_state(&self, game: &Game, expected: GameState) -> Outcome {
         let state = game.state().await.map_err(fail)?;
-        let frozen = self.frozen(game).await?;
+        let frozen = self.frozen(game.unit()).await?;
         if state != expected {
             return Err(format!("state {state:?}, expected {expected:?}"));
         }

@@ -23,6 +23,9 @@ mod ffi {
         id: String,
         /// In the language of the interface: "Londres".
         name: String,
+        /// What it is under in a list by letter, as its language sorts: "L". Empty for one that
+        /// starts with no letter, or is in no list.
+        letter: String,
         /// The current offset from UTC, summer time included.
         offset_minutes: i32,
     }

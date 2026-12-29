@@ -233,21 +233,11 @@ Item {
             }
         }
 
-        Rectangle {
+        ScrollFade {
             anchors.bottom: viewport.bottom
             width: parent.width
-            height: root.metrics.hintFade
-            visible: column.height - viewport.scroll > viewport.height
-            gradient: Gradient {
-                GradientStop {
-                    position: 0
-                    color: Qt.alpha(Tokens.bgBase, 0)
-                }
-                GradientStop {
-                    position: 1
-                    color: Tokens.bgBase
-                }
-            }
+            metrics: root.metrics
+            hidden: column.height - viewport.scroll - viewport.height
         }
     }
 

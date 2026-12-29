@@ -5,6 +5,7 @@
 #include <QtCore/QLoggingCategory>
 #include <QtCore/QTimeZone>
 
+#include <unicode/alphaindex.h>
 #include <unicode/basictz.h>
 #include <unicode/coll.h>
 #include <unicode/locid.h>
@@ -77,11 +78,13 @@ icu::UnicodeString cityName(const icu::TimeZoneNames &names, const icu::UnicodeS
     return name;
 }
 
-City cityOf(const icu::UnicodeString &id, const icu::UnicodeString &name, std::int64_t moment)
+City cityOf(const icu::UnicodeString &id, const icu::UnicodeString &name,
+            const icu::UnicodeString &letter, std::int64_t moment)
 {
     return City {
         .id = toUtf8(id),
         .name = toUtf8(name),
+        .letter = toUtf8(letter),
         .offset_minutes = civil(*timeZone(id), moment).offsetFromUtc() / 60,
     };
 }
@@ -158,7 +161,7 @@ std::int64_t moment(rust::Str zone, CivilTime civil)
 City city(rust::Str locale, rust::Str zone, std::int64_t moment)
 {
     const icu::UnicodeString id = fromRust(zone);
-    return cityOf(id, cityName(*namesIn(localeOf(locale)), id), moment);
+    return cityOf(id, cityName(*namesIn(localeOf(locale)), id), {}, moment);
 }
 
 rust::Vec<City> cities(rust::Str locale, rust::Slice<const rust::String> zones,
@@ -184,10 +187,21 @@ rust::Vec<City> cities(rust::Str locale, rust::Slice<const rust::String> zones,
     });
     check(status, "no order of names");
 
+    icu::AlphabeticIndex alphabet(in, status);
+    const std::unique_ptr<icu::AlphabeticIndex::ImmutableIndex> letters(
+        alphabet.buildImmutableIndex(status));
+    check(status, "no letters");
+    const auto letterOf = [&](const icu::UnicodeString &name) {
+        const auto *bucket = letters->getBucket(letters->getBucketIndex(name, status));
+        check(status, "no letter of a name");
+        return bucket->getLabelType() == U_ALPHAINDEX_NORMAL ? bucket->getLabel()
+                                                             : icu::UnicodeString();
+    };
+
     rust::Vec<City> sorted;
     sorted.reserve(named.size());
     for (const auto &[name, id] : named) {
-        sorted.push_back(cityOf(id, name, moment));
+        sorted.push_back(cityOf(id, name, letterOf(name), moment));
     }
     return sorted;
 }

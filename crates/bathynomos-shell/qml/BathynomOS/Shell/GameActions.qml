@@ -24,6 +24,8 @@ QtObject {
             return "clock-counter-clockwise";
         case Shell.MoveOption:
             return "hard-drive";
+        case Shell.AdditionsOption:
+            return "plus";
         case Shell.CloseOption:
             return "x";
         case Shell.RemoveOption:
@@ -48,6 +50,9 @@ QtObject {
         case Shell.MoveOption:
             //: Moves the game or the app whose page is open to another drive.
             return qsTr("Move");
+        case Shell.AdditionsOption:
+            //: Opens the list of the updates and add-ons that a game got since it was imported.
+            return qsTr("Updates");
         case Shell.CloseOption:
             //: Closes the game or the app whose page is open.
             return qsTr("Close");

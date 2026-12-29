@@ -1,8 +1,8 @@
 //! `cargo xtask test-windows-game`: builds the Windows test game and its
-//! installer from `tests/windows/`, with the `x86_64-w64-mingw32` toolchain
-//! and msitools.
+//! installers from `tests/windows/`, with the MinGW-w64 toolchains and msitools.
 
 use std::fs;
+use std::path::Path;
 use std::process::Command;
 
 use anyhow::{Context, Result};
@@ -18,8 +18,66 @@ pub fn run() -> Result<()> {
     fs::create_dir_all(&output)
         .with_context(|| format!("failed to create {}", output.display()))?;
     let program = output.join("bathynomos-test.exe");
+    compile(
+        "x86_64",
+        &sources.join("game.c"),
+        &program,
+        &[
+            "-ld3d11",
+            "-ld3dcompiler",
+            "-ldxguid",
+            "-lws2_32",
+            "-lwinmm",
+            "-lxinput1_4",
+        ],
+    )?;
+    println!("Windows test game: {}", program.display());
+
+    let menus = output.join("menus.exe");
+    compile(
+        "i686",
+        &sources.join("menus.c"),
+        &menus,
+        &["-lddraw", "-lgdi32"],
+    )?;
+    println!("Windows test menus: {}", menus.display());
+
+    let installer = output.join("BathynomOS Test Setup.msi");
+    package(
+        &sources.join("game.wxs"),
+        &installer,
+        &[("program", &program), ("data", &sources.join("README.md"))],
+    )?;
+    println!("Its installer: {}", installer.display());
+
+    let patch = output.join("BathynomOS Test Patch.msi");
+    package(
+        &sources.join("patch.wxs"),
+        &patch,
+        &[("data", &sources.join("README.md"))],
+    )?;
+    println!("Its patch: {}", patch.display());
+
+    let question = output.join("question.dll");
+    compile(
+        "x86_64",
+        &sources.join("question.c"),
+        &question,
+        &["-shared", "-lgdi32"],
+    )?;
+    let asking = output.join("BathynomOS Asking Setup.msi");
+    package(
+        &sources.join("asking.wxs"),
+        &asking,
+        &[("program", &program), ("question", &question)],
+    )?;
+    println!("Its installer that asks a question: {}", asking.display());
+    Ok(())
+}
+
+fn compile(architecture: &str, source: &Path, program: &Path, options: &[&str]) -> Result<()> {
     run_command(
-        Command::new("x86_64-w64-mingw32-gcc")
+        Command::new(format!("{architecture}-w64-mingw32-gcc"))
             .args([
                 "-municode",
                 "-mwindows",
@@ -29,31 +87,17 @@ pub fn run() -> Result<()> {
                 "-Werror",
                 "-o",
             ])
-            .arg(&program)
-            .arg(sources.join("game.c"))
-            .args([
-                "-ld3d11",
-                "-ld3dcompiler",
-                "-ldxguid",
-                "-lws2_32",
-                "-lwinmm",
-                "-lxinput1_4",
-            ]),
-    )?;
-    println!("Windows test game: {}", program.display());
+            .arg(program)
+            .arg(source)
+            .args(options),
+    )
+}
 
-    let installer = output.join("BathynomOS Test Setup.msi");
-    run_command(
-        Command::new("wixl")
-            .args(["--arch", "x64"])
-            .arg("-D")
-            .arg(format!("program={}", program.display()))
-            .arg("-D")
-            .arg(format!("data={}", sources.join("README.md").display()))
-            .arg("--output")
-            .arg(&installer)
-            .arg(sources.join("game.wxs")),
-    )?;
-    println!("Its installer: {}", installer.display());
-    Ok(())
+fn package(source: &Path, installer: &Path, files: &[(&str, &Path)]) -> Result<()> {
+    let mut wixl = Command::new("wixl");
+    wixl.args(["--arch", "x64"]);
+    for (variable, file) in files {
+        wixl.arg("-D").arg(format!("{variable}={}", file.display()));
+    }
+    run_command(wixl.arg("--output").arg(installer).arg(source))
 }

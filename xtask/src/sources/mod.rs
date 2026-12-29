@@ -128,6 +128,9 @@ struct Proton {
     unused: Vec<String>,
     /// The starts of the addresses of the files that the image does without.
     left_out: Vec<String>,
+    /// The directories whose licence does not let BathynomOS give them out. The image does without
+    /// what is built from them.
+    withheld: Vec<String>,
     built: Vec<Built>,
 }
 

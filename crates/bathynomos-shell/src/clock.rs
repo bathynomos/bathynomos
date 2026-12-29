@@ -770,6 +770,7 @@ mod tests {
             City {
                 id: "Etc/GMT+5".into(),
                 name: "GMT+5".into(),
+                letter: String::new(),
                 offset_minutes: -300,
             }
         );

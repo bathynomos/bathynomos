@@ -26,6 +26,7 @@ pub mod ffi {
         type QHash_i32_QByteArray = cxx_qt_lib::QHash<cxx_qt_lib::QHashPair_i32_QByteArray>;
         include!("cxx-qt-lib/qlist.h");
         type QList_i32 = cxx_qt_lib::QList<i32>;
+        type QList_f64 = cxx_qt_lib::QList<f64>;
         type QList_bool = cxx_qt_lib::QList<bool>;
         type QList_u32 = cxx_qt_lib::QList<u32>;
         type QList_QVariant = cxx_qt_lib::QList<cxx_qt_lib::QVariant>;
@@ -135,6 +136,10 @@ pub mod ffi {
         TransferInstalling,
         /// For the device that it comes from.
         TransferWaitingForDevice,
+        /// What installs the game starts, to show its questions.
+        TransferOpening,
+        /// It waits behind home.
+        TransferOpen,
         TransferNeedsFiles,
         TransferNeedsDrive,
         TransferNeedsGamesDrive,
@@ -148,6 +153,11 @@ pub mod ffi {
         TransferNotPrepared,
         /// No device has it any more.
         TransferGone,
+        TransferNeedsAnswer,
+        TransferNotInstalled,
+        TransferDoesNotGoWith,
+        /// The drive that has its installer is away.
+        TransferNeedsInstaller,
         /// It is on the console.
         TransferFinished,
     }
@@ -169,6 +179,8 @@ pub mod ffi {
         ResumeTransfer,
         ContinueTransfer,
         RetryTransfer,
+        AnswerTransfer,
+        OpenTransfer,
         PauseTransfer,
         PutTransferFirst,
         PauseAllTransfers,
@@ -254,6 +266,9 @@ pub mod ffi {
         AtDateAndTime,
         AtUpdateStage,
         AtAbout,
+        AtLegalNotices,
+        AtLicences,
+        AtLicenceText,
         AtFactoryReset,
     }
 
@@ -350,6 +365,8 @@ pub mod ffi {
         NetworkOutOfRange,
         ConnectingNetwork,
         ConnectedNetwork,
+        /// The console is on it, but nothing the network sends comes through.
+        SilentNetwork,
         /// It needs a user account, which the console cannot give.
         AccountNetwork,
         /// Its protection is too old for the console to join it.
@@ -546,6 +563,8 @@ pub mod ffi {
         ScreenRow,
         BrightnessRow,
         AirplaneEntry,
+        LayoutRow,
+        SwapScreens,
         KeyboardEntry,
         ChangeDisc,
         CloseGame,
@@ -563,6 +582,7 @@ pub mod ffi {
         ButtonsOption,
         EarlierSavesOption,
         MoveOption,
+        AdditionsOption,
         CloseOption,
         RemoveOption,
     }
@@ -671,6 +691,18 @@ pub mod ffi {
         BothScreens,
     }
 
+    /// How the two screens of a game share one display, with the values of
+    /// `bathynomos_shell_v1.screen_layout`.
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum ScreenLayout {
+        AutomaticLayout,
+        SideBySide,
+        Stacked,
+        LargeAndSmall,
+        OneScreen,
+    }
+
     /// A confirm dialog, over the home window, the page of a game or quick
     /// access.
     #[qenum]
@@ -680,6 +712,8 @@ pub mod ffi {
         SwitchDialog,
         CloseDialog,
         RemoveGameDialog,
+        GoBackDialog,
+        DeletePreviousDialog,
         DeleteSaveDialog,
         ForgetDriveDialog,
         PrepareDriveDialog,
@@ -696,6 +730,7 @@ pub mod ffi {
         ChooseSaveDialog,
         WentFurtherDialog,
         ReturnToSaveDialog,
+        OpenInstallerDialog,
         SwitchProfileDialog,
         RemoveProfileDialog,
         EraseDialog,
@@ -730,6 +765,8 @@ pub mod ffi {
         ImportRecipe,
         /// What can be supplied for one of its files.
         ImportRecipeFile,
+        /// The games of the console that a game found may go into.
+        ImportDestination,
     }
 
     /// What the console has of the program of a recipe.
@@ -923,6 +960,16 @@ pub mod ffi {
         FromGame,
     }
 
+    /// What a title that goes with a game says that it is.
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum TitleKind {
+        /// A game, or an addition that does not say.
+        NoTitle,
+        UpdateTitle,
+        AddOnTitle,
+    }
+
     /// Why a file was not imported.
     #[qenum]
     #[namespace = "bathynomos::Shell"]
@@ -931,6 +978,12 @@ pub mod ffi {
         NeedsNewerBathynomos,
         NotRecognised,
         EncryptedGame,
+        DoesNotGoWith,
+        GameMissing,
+        OlderUpdate,
+        AfterAnother,
+        GameOpen,
+        ForWhichGame,
         NotInstalled,
         UnreadableFile,
         NoSpace,
@@ -998,6 +1051,8 @@ pub mod ffi {
         Crashed,
         DisplayLost,
         SaveFailed,
+        SaveUnreadable,
+        NoRoomToStart,
         /// The game could not save, for lack of room.
         NotSavedStorageFull,
         /// It could not save, for any other cause.
@@ -1011,6 +1066,8 @@ pub mod ffi {
         Unresponsive,
         CloseFailed,
         NotRemoved,
+        NotWentBack,
+        PreviousNotDeleted,
         SaveNotDeleted,
         DriveRemovedInGame,
         /// The game is on the drive named, which is not connected.
@@ -1065,6 +1122,7 @@ pub mod ffi {
         DriveRemoved,
         RemovedDuringImport,
         ImportFinished,
+        GamesUpdated,
         TransferAdded,
         TransferNeedsPlayer,
         TransferFailed,
@@ -1143,6 +1201,7 @@ pub mod ffi {
         NetworkTooOld,
         NetworkSetsClock,
         WifiBlocked,
+        WifiLacksFiles,
         BluetoothOff,
         BluetoothNeeded,
         DeviceConnecting,
@@ -1343,6 +1402,7 @@ pub mod ffi {
         #[qproperty(i32, library_game, READ = library_game, NOTIFY = library_game_changed)]
         #[qproperty(i32, suspended_game, READ = suspended_game, NOTIFY = suspended_game_changed)]
         #[qproperty(i32, session_game, READ = session_game, NOTIFY = session_game_changed)]
+        #[qproperty(QMap_QString_QVariant, session_installer, READ = session_installer, NOTIFY = session_installer_changed)]
         #[qproperty(SaveError, save_error, READ = save_error, NOTIFY = save_error_changed)]
         #[qproperty(i32, launched_game, READ = launched_game, NOTIFY = launched_game_changed)]
         #[qproperty(i32, spinner_game, READ = spinner_game, NOTIFY = spinner_game_changed)]
@@ -1359,6 +1419,14 @@ pub mod ffi {
         #[qproperty(QList_i32, option_places, READ = option_places, NOTIFY = option_entries_changed)]
         #[qproperty(i32, option_focus, READ = option_focus, NOTIFY = option_focus_changed)]
         #[qproperty(QMap_QString_QVariant, option_title, READ = option_title, NOTIFY = option_title_changed)]
+        #[qproperty(bool, additions_open, READ = additions_open, NOTIFY = additions_changed)]
+        #[qproperty(QString, game_version, READ = game_version, NOTIFY = additions_changed)]
+        #[qproperty(QList_QVariant, additions, READ = additions, NOTIFY = additions_changed)]
+        #[qproperty(i32, additions_first_line, READ = additions_first_line, NOTIFY = additions_changed)]
+        #[qproperty(bool, has_previous, READ = has_previous, NOTIFY = additions_changed)]
+        #[qproperty(QString, previous_version, READ = previous_version, NOTIFY = additions_changed)]
+        #[qproperty(f64, previous_bytes, READ = previous_bytes, NOTIFY = additions_changed)]
+        #[qproperty(i32, previous_focus, READ = previous_focus, NOTIFY = additions_changed)]
         #[qproperty(bool, buttons_open, READ = buttons_open, NOTIFY = buttons_page_changed)]
         #[qproperty(GameLayout, game_layout, READ = game_layout, NOTIFY = buttons_page_changed)]
         #[qproperty(bool, resets_buttons, READ = resets_buttons, NOTIFY = buttons_page_changed)]
@@ -1400,6 +1468,7 @@ pub mod ffi {
         #[qproperty(i32, session_seconds, READ = session_seconds, NOTIFY = session_seconds_changed)]
         #[qproperty(i32, played_seconds, READ = played_seconds, NOTIFY = played_seconds_changed)]
         #[qproperty(DisplayMode, screen_choice, READ = screen_choice, NOTIFY = screen_choice_changed)]
+        #[qproperty(ScreenLayout, screen_layout, READ = screen_layout, NOTIFY = screen_layout_changed)]
         #[qproperty(QStringList, built_in_panels, READ = built_in_panels, NOTIFY = built_in_panels_changed)]
         #[qproperty(DisplayMode, display_mode, READ = display_mode, NOTIFY = display_mode_changed)]
         #[qproperty(QList_QVariant, notices, READ = notices, NOTIFY = notices_changed)]
@@ -1446,6 +1515,7 @@ pub mod ffi {
         #[qproperty(i32, zone_current_city, READ = zone_current_city, NOTIFY = zone_current_city_changed)]
         #[qproperty(ClockField, edited_field, READ = edited_field, NOTIFY = edited_field_changed)]
         #[qproperty(QList_i32, edited_values, READ = edited_values, NOTIFY = edited_values_changed)]
+        #[qproperty(bool, year_first, READ = year_first, NOTIFY = year_first_changed)]
         #[qproperty(bool, settings_open, READ = settings_open, NOTIFY = settings_open_changed)]
         #[qproperty(bool, makes_room, READ = makes_room, NOTIFY = settings_open_changed)]
         #[qproperty(SettingsPlace, settings_place, READ = settings_place, NOTIFY = settings_place_changed)]
@@ -1530,6 +1600,7 @@ pub mod ffi {
         #[qproperty(i32, import_focus, READ = import_focus, NOTIFY = import_changed)]
         #[qproperty(i32, import_selected, READ = import_selected, NOTIFY = import_changed)]
         #[qproperty(f64, import_selected_bytes, READ = import_selected_bytes, NOTIFY = import_changed)]
+        #[qproperty(f64, import_needed_bytes, READ = import_needed_bytes, NOTIFY = import_changed)]
         #[qproperty(f64, import_free_bytes, READ = import_free_bytes, NOTIFY = import_changed)]
         #[qproperty(bool, import_fits, READ = import_fits, NOTIFY = import_changed)]
         #[qproperty(bool, import_manages_storage, READ = import_manages_storage, NOTIFY = import_changed)]
@@ -1543,11 +1614,18 @@ pub mod ffi {
         #[qproperty(bool, imports_to_drive, READ = imports_to_drive, NOTIFY = import_changed)]
         #[qproperty(bool, import_lost_drive, READ = import_lost_drive, NOTIFY = import_changed)]
         #[qproperty(i32, import_imported, READ = import_imported, NOTIFY = import_changed)]
+        #[qproperty(i32, import_updated, READ = import_updated, NOTIFY = import_changed)]
         #[qproperty(i32, import_already, READ = import_already, NOTIFY = import_changed)]
+        #[qproperty(i32, import_held, READ = import_held, NOTIFY = import_changed)]
         #[qproperty(i32, import_failures, READ = import_failures, NOTIFY = import_changed)]
         #[qproperty(i32, import_first_line, READ = import_first_line, NOTIFY = import_changed)]
         #[qproperty(QList_i32, import_programs, READ = import_programs, NOTIFY = import_changed)]
         #[qproperty(QList_QVariant, import_catalogues, READ = import_catalogues, NOTIFY = import_changed)]
+        #[qproperty(QList_i32, import_goes_into, READ = import_goes_into, NOTIFY = import_changed)]
+        #[qproperty(bool, found_may_go_into_a_game, READ = found_may_go_into_a_game, NOTIFY = import_changed)]
+        #[qproperty(i32, destination_find, READ = destination_find, NOTIFY = import_changed)]
+        #[qproperty(QList_i32, destinations, READ = destinations, NOTIFY = import_changed)]
+        #[qproperty(i32, destination_focus, READ = destination_focus, NOTIFY = import_changed)]
         #[qproperty(QMap_QString_QVariant, recipe, READ = recipe, NOTIFY = import_changed)]
         #[qproperty(QList_QVariant, recipe_files, READ = recipe_files, NOTIFY = import_changed)]
         #[qproperty(QList_QVariant, recipe_supplies, READ = recipe_supplies, NOTIFY = import_changed)]
@@ -1596,13 +1674,14 @@ pub mod ffi {
         #[qproperty(bool, wired_connected, READ = wired_connected, NOTIFY = network_changed)]
         #[qproperty(bool, wifi_on, READ = wifi_on, NOTIFY = network_changed)]
         #[qproperty(bool, wifi_blocked, READ = wifi_blocked, NOTIFY = network_changed)]
+        #[qproperty(bool, wifi_lacks_files, READ = wifi_lacks_files, NOTIFY = network_changed)]
         #[qproperty(bool, wifi_connected, READ = wifi_connected, NOTIFY = network_changed)]
         #[qproperty(QList_QVariant, networks, READ = networks, NOTIFY = network_changed)]
         #[qproperty(NetworkSearch, network_search, READ = network_search, NOTIFY = network_changed)]
         #[qproperty(QString, joined_network, READ = joined_network, NOTIFY = network_changed)]
         #[qproperty(bool, looks_for_name, READ = looks_for_name, NOTIFY = network_changed)]
         #[qproperty(JoinError, join_error, READ = join_error, NOTIFY = network_changed)]
-        #[qproperty(f64, storage_games_size, READ = storage_games_size, NOTIFY = storage_changed)]
+        #[qproperty(QList_f64, storage_games_sizes, READ = storage_games_sizes, NOTIFY = storage_changed)]
         #[qproperty(QList_i32, storage_games, READ = storage_games, NOTIFY = storage_changed)]
         #[qproperty(QList_i32, unrun_games, READ = unrun_games, NOTIFY = storage_changed)]
         #[qproperty(f64, storage_saves, READ = storage_saves, NOTIFY = storage_changed)]
@@ -1659,6 +1738,8 @@ pub mod ffi {
         #[qproperty(QString, game_extensions, READ = game_extensions, NOTIFY = library_opened)]
         #[qproperty(QString, processor, READ = processor, CONSTANT)]
         #[qproperty(i32, memory_gb, READ = memory_gb, CONSTANT)]
+        #[qproperty(QList_QVariant, components, READ = components, NOTIFY = components_changed)]
+        #[qproperty(QStringList, licence_text, READ = licence_text, NOTIFY = licence_text_changed)]
         #[qproperty(*mut TextEntryView, text_entry, READ = text_entry, CONSTANT)]
         #[qproperty(*mut TextEntryView, program_keyboard, READ = program_keyboard, CONSTANT)]
         #[qproperty(bool, program_keyboard_at_top, READ = program_keyboard_at_top, NOTIFY = program_keyboard_at_top_changed)]
@@ -1713,6 +1794,9 @@ pub mod ffi {
         fn suspended_game(self: &ShellController) -> i32;
         /// The game whose unit is alive, whatever it does; -1 for none.
         fn session_game(self: &ShellController) -> i32;
+        /// The transfer whose questions the player answers, as in `transfers`; empty
+        /// for none.
+        fn session_installer(self: &ShellController) -> QMap_QString_QVariant;
         fn save_error(self: &ShellController) -> SaveError;
         /// The game that home has given way to: launching, in front, or under
         /// quick access; -1 for none.
@@ -1754,6 +1838,25 @@ pub mod ffi {
         /// a recipe installed, which `ofBathynomos` and `catalogue` describe as in
         /// `recipe`; the others have none of the three.
         fn option_title(self: &ShellController) -> QMap_QString_QVariant;
+        /// Whether the page of what was added to the game is open over its own.
+        fn additions_open(self: &ShellController) -> bool;
+        /// The version of the game; empty when it is not known.
+        fn game_version(self: &ShellController) -> QString;
+        /// What was added to the game, the oldest first: `{ name: string, version:
+        /// string, added: int }` each, the version empty when it is not known, and the
+        /// moment in milliseconds since the Unix epoch.
+        fn additions(self: &ShellController) -> QList_QVariant;
+        /// The first of them that shows.
+        fn additions_first_line(self: &ShellController) -> i32;
+        /// Whether the game can go back to a previous version. Once it cannot, the rest
+        /// tells of the last one.
+        fn has_previous(self: &ShellController) -> bool;
+        /// Its version; empty when it is not known.
+        fn previous_version(self: &ShellController) -> QString;
+        /// The bytes that deleting it frees.
+        fn previous_bytes(self: &ShellController) -> f64;
+        /// 0 for the row that goes back to it, and 1 for the one that deletes it.
+        fn previous_focus(self: &ShellController) -> i32;
         /// Whether the page of the buttons of that game is open over its own;
         /// once it has closed, the rest tells what it showed last.
         fn buttons_open(self: &ShellController) -> bool;
@@ -1853,6 +1956,9 @@ pub mod ffi {
         fn played_seconds(self: &ShellController) -> i32;
         /// The mode the Screen rows show, before it applies.
         fn screen_choice(self: &ShellController) -> DisplayMode;
+        /// How the two screens of the game in front share the only display, as
+        /// quick access shows it; automatic when it has no Layout row.
+        fn screen_layout(self: &ShellController) -> ScreenLayout;
         /// The connectors of the panels of the machine, by which Qt names their
         /// screens.
         fn built_in_panels(self: &ShellController) -> QStringList;
@@ -1964,6 +2070,8 @@ pub mod ffi {
         fn edited_field(self: &ShellController) -> ClockField;
         /// The day, month, year, hour and minute being edited.
         fn edited_values(self: &ShellController) -> QList_i32;
+        /// Whether the date being edited has its year first, before the month and the day.
+        fn year_first(self: &ShellController) -> bool;
         /// The city of a time zone, `{ name: string, offset: int }`, the offset
         /// that of a Julian day, in minutes from UTC.
         #[qinvokable]
@@ -2129,6 +2237,7 @@ pub mod ffi {
         fn import_focus(self: &ShellController) -> i32;
         fn import_selected(self: &ShellController) -> i32;
         fn import_selected_bytes(self: &ShellController) -> f64;
+        fn import_needed_bytes(self: &ShellController) -> f64;
         fn import_free_bytes(self: &ShellController) -> f64;
         fn import_fits(self: &ShellController) -> bool;
         fn import_games(self: &ShellController) -> i32;
@@ -2143,7 +2252,11 @@ pub mod ffi {
         fn imports_to_drive(self: &ShellController) -> bool;
         fn import_lost_drive(self: &ShellController) -> bool;
         fn import_imported(self: &ShellController) -> i32;
+        /// The games of the console that changed, when nothing else was imported.
+        fn import_updated(self: &ShellController) -> i32;
         fn import_already(self: &ShellController) -> i32;
+        /// The games that joined the transfers to wait for the player.
+        fn import_held(self: &ShellController) -> i32;
         fn import_failures(self: &ShellController) -> i32;
         fn import_first_line(self: &ShellController) -> i32;
         /// What the console has of the program of each recipe listed, as
@@ -2152,6 +2265,15 @@ pub mod ffi {
         /// The catalogues that the drive gives the address of, each `{ address: string, added:
         /// bool }`.
         fn import_catalogues(self: &ShellController) -> QList_QVariant;
+        /// The game of the library that each game found goes into; -1 for a new game.
+        fn import_goes_into(self: &ShellController) -> QList_i32;
+        /// Whether the player may say which game the focused game found is for.
+        fn found_may_go_into_a_game(self: &ShellController) -> bool;
+        /// The game found that `destinations` is about.
+        fn destination_find(self: &ShellController) -> i32;
+        /// The games that it may go into, and -1 for a new one.
+        fn destinations(self: &ShellController) -> QList_i32;
+        fn destination_focus(self: &ShellController) -> i32;
         /// The recipe whose page is open, or was last: `{ title: string, app: bool,
         /// ofBathynomos: bool, catalogue: string, version: string, licence: string, build: ProgramBuild,
         /// builder: string, publishers: string, network: bool, drives: bool,
@@ -2296,6 +2418,8 @@ pub mod ffi {
         fn wifi_on(self: &ShellController) -> bool;
         /// Whether a switch of the device keeps Wi-Fi off.
         fn wifi_blocked(self: &ShellController) -> bool;
+        /// Whether there is no Wi-Fi for want of the files that only ChromeOS has.
+        fn wifi_lacks_files(self: &ShellController) -> bool;
         /// Whether the console is connected by Wi-Fi.
         fn wifi_connected(self: &ShellController) -> bool;
         /// The networks of the rows, in their order, as maps: `name`,
@@ -2309,12 +2433,12 @@ pub mod ffi {
         fn looks_for_name(self: &ShellController) -> bool;
         /// Why the join failed.
         fn join_error(self: &ShellController) -> JoinError;
-        /// What the games on the console take, in bytes.
-        fn storage_games_size(self: &ShellController) -> f64;
         /// The games on the console, the largest first.
         fn storage_games(self: &ShellController) -> QList_i32;
         /// The games, of the console or of a drive, that nothing on the console runs.
         fn unrun_games(self: &ShellController) -> QList_i32;
+        /// What each of them takes, in bytes.
+        fn storage_games_sizes(self: &ShellController) -> QList_f64;
         /// What the saves take, what the rest does, what is free, and the size of
         /// the storage, in bytes; -1 until it is measured.
         fn storage_saves(self: &ShellController) -> f64;
@@ -2437,6 +2561,11 @@ pub mod ffi {
         fn test_axes(self: &ShellController) -> QList_i32;
         /// The version of the system; empty when unknown.
         fn console_version(self: &ShellController) -> QString;
+        /// What the console is made of, `{ name: string, licences: list<string> }` each,
+        /// once its list was opened.
+        fn components(self: &ShellController) -> QList_QVariant;
+        /// The paragraphs of the licences that show; an empty one is between two texts.
+        fn licence_text(self: &ShellController) -> QStringList;
         /// The processor's name; empty when unknown.
         fn processor(self: &ShellController) -> QString;
         /// The memory as sold; 0 when unknown.
@@ -2491,6 +2620,13 @@ pub mod ffi {
         fn platforms_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn sorting_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn components_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn licence_text_changed(self: Pin<&mut ShellController>);
+        /// `Effect::ScrollText`: by a page, or else by a line.
+        #[qsignal]
+        fn text_scroll_requested(self: Pin<&mut ShellController>, page: bool, forward: bool);
         /// `Effect::ShowLetter`.
         #[qsignal]
         fn letter_reached(self: Pin<&mut ShellController>, letter: &QString);
@@ -2500,6 +2636,8 @@ pub mod ffi {
         fn suspended_game_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn session_game_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn session_installer_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn save_error_changed(self: Pin<&mut ShellController>);
         #[qsignal]
@@ -2530,6 +2668,8 @@ pub mod ffi {
         fn option_focus_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn option_title_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn additions_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn buttons_page_changed(self: Pin<&mut ShellController>);
         #[qsignal]
@@ -2584,6 +2724,8 @@ pub mod ffi {
         fn played_seconds_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn screen_choice_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn screen_layout_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn built_in_panels_changed(self: Pin<&mut ShellController>);
         #[qsignal]
@@ -2660,6 +2802,8 @@ pub mod ffi {
         fn edited_field_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn edited_values_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn year_first_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn settings_open_changed(self: Pin<&mut ShellController>);
         #[qsignal]
@@ -2799,6 +2943,16 @@ pub mod ffi {
             enabled: &QList_u32,
             primary: u32,
         );
+        /// `Effect::ArrangeScreens`: how the screens of a game share one
+        /// display, the first one there, and the first one of two displays.
+        #[qsignal]
+        fn game_screens_requested(
+            self: Pin<&mut ShellController>,
+            instance: &QString,
+            layout: ScreenLayout,
+            first_together: u32,
+            first_apart: u32,
+        );
         /// `Effect::LightDisplay`.
         #[qsignal]
         fn light_requested(
@@ -2871,9 +3025,22 @@ pub mod ffi {
         /// focus moves otherwise.
         #[qinvokable]
         fn set_narrow(self: Pin<&mut ShellController>, narrow: bool);
+        /// `Input::Portrait`.
+        #[qinvokable]
+        fn set_portrait(self: Pin<&mut ShellController>, portrait: bool);
         /// The places in `platforms` of those that have a name, in the order of their names.
         #[qinvokable]
         fn set_platform_order(self: Pin<&mut ShellController>, platforms: &QList_i32);
+        /// The name of the component of this index.
+        #[qinvokable]
+        fn component_name(self: &ShellController, component: i32) -> QString;
+        /// The licences of the component of this index.
+        #[qinvokable]
+        fn component_licences(self: &ShellController, component: i32) -> QStringList;
+        /// Whether each end of the page of text open shows, once the view laid it out or
+        /// scrolled it.
+        #[qinvokable]
+        fn text_scrolled(self: Pin<&mut ShellController>, start: bool, end: bool);
         /// The number of columns the view lays out in the grid of pictures.
         #[qinvokable]
         fn set_avatar_columns(self: Pin<&mut ShellController>, columns: i32);
@@ -2884,6 +3051,12 @@ pub mod ffi {
         /// The title of a game found on the drive.
         #[qinvokable]
         fn found_title(self: &ShellController, found: i32) -> QString;
+        #[qinvokable]
+        fn found_kind(self: &ShellController, found: i32) -> TitleKind;
+        /// The place of the game found on the drive that an update or an add-on found there
+        /// is for; -1 for none.
+        #[qinvokable]
+        fn found_with(self: &ShellController, found: i32) -> i32;
         /// The bytes of a game found on the drive.
         #[qinvokable]
         fn found_bytes(self: &ShellController, found: i32) -> f64;
@@ -2914,6 +3087,12 @@ pub mod ffi {
         fn failure_entry(self: &ShellController, failure: i32) -> QString;
         #[qinvokable]
         fn failure_reason(self: &ShellController, failure: i32) -> ImportFailure;
+        /// The title of the game that it was for; empty for a game of its own.
+        #[qinvokable]
+        fn failure_game(self: &ShellController, failure: i32) -> QString;
+        /// The number of lines the view shows at once of what was added to a game.
+        #[qinvokable]
+        fn set_addition_lines(self: Pin<&mut ShellController>, lines: i32);
         /// The number of lines the view shows at once of the files that were
         /// not imported.
         #[qinvokable]

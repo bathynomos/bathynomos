@@ -90,6 +90,16 @@ follow = { releases = "v{}" }
 test = "The scenarios `controller` and `input-plumber-killed`"
 
 [[part]]
+name = "Linux for PCs, by the recipe of Arch Linux"
+source = "https://gitlab.archlinux.org/archlinux/packaging/packages/linux"
+version = { files = ["image/linux/build.sh"], text = "# v{} commit=" }
+commit = { files = ["image/linux/build.sh"], text = "commit={}" }
+patches = "image/linux/patches"
+images = ["x86-64"]
+follow = { nothing = "it is the version of the image's snapshot: its build fails with another" }
+test = "Every scenario runs on it, and none of them on a real adapter: a console"
+
+[[part]]
 name = "Proton"
 source = "https://github.com/CachyOS/proton-cachyos"
 version = { files = ["image/proton/install.sh"], text = "tag=cachyos-{}-native" }
@@ -107,7 +117,34 @@ commit = { files = ["image/proton/install.sh"], text = "wine_commit={}" }
 patches = "image/proton/patches"
 images = ["x86-64"]
 follow = { nothing = "the commit that Proton records; the build fails when it is another, or when a patch no longer applies" }
-test = "The scenario `windows-game`"
+test = "The scenarios `windows-game` and `games`"
+
+[[part]]
+name = "Licence texts of Wine Mono"
+source = "https://github.com/wine-mono/wine-mono"
+version = { files = ["image/proton/licenses.sh"], text = "mono_commit={}" }
+commit = { files = ["image/proton/licenses.sh"], text = "mono_commit={}" }
+images = ["x86-64"]
+follow = { nothing = "the version of Wine Mono in Proton; the build fails when it is another" }
+test = "`image/proton/licenses.sh`, which fails when a text is missing"
+
+[[part]]
+name = "Licence texts of Wine Gecko"
+source = "https://gitlab.winehq.org/wine/wine-gecko"
+version = { files = ["image/proton/licenses.sh"], text = "gecko_commit={}" }
+commit = { files = ["image/proton/licenses.sh"], text = "gecko_commit={}" }
+images = ["x86-64"]
+follow = { nothing = "the version of Wine Gecko in Proton; the build fails when it is another" }
+test = "`image/proton/licenses.sh`, which fails when a text is missing"
+
+[[part]]
+name = "Licence texts of Roslyn"
+source = "https://github.com/dotnet/roslyn"
+version = { files = ["image/proton/licenses.sh"], text = "roslyn_commit={}" }
+commit = { files = ["image/proton/licenses.sh"], text = "roslyn_commit={}" }
+images = ["x86-64"]
+follow = { nothing = "the compiler that Wine Mono holds" }
+test = "`image/proton/licenses.sh`, which fails when a text is missing"
 
 [[part]]
 name = "Recipe of Proton"

@@ -56,7 +56,7 @@ On `focusFill` only `textOnFocus` is used.
 
 ## Type
 
-Manrope for Latin, Greek, Cyrillic and Vietnamese, a geometric sans serif chosen by the project owner from three pairings set in the real screens. Noto Sans, Noto Sans CJK and Noto Sans Arabic cover the other scripts through fontconfig fallback. One weight everywhere, 500: hierarchy comes from size and colour, never from bold, which made the interface look heavy beside the Switch and the PS5. Game titles are laid out with their own direction (a right-to-left title right-aligns in its box); the whole interface mirrors when the interface language is right to left (`LayoutMirroring`).
+Manrope for Latin, Greek, Cyrillic and Vietnamese, a geometric sans serif chosen by the project owner from three pairings set in the real screens. Noto Sans, Noto Sans CJK and Noto Sans Arabic cover the other scripts through fontconfig fallback. In Chinese, Japanese and Korean, the shapes of the characters are those of the interface's language ([ADR 0030](../adr/0030-interface-translations.md)). One weight everywhere, 500: hierarchy comes from size and colour, never from bold, which made the interface look heavy beside the Switch and the PS5. Game titles are laid out with their own direction (a right-to-left title right-aligns in its box); the whole interface mirrors when the interface language is right to left (`LayoutMirroring`).
 
 | Style | Size / line (units) | Use |
 |---|---|---|
@@ -199,7 +199,7 @@ Text never leaves the frame that holds it. A frame (row, button, field, dialog, 
 
 - **Lists.** A list places each row under the real height of the one before, and its scroll stops follow. In a list of like things to choose from or to read (languages, controllers, time zones, the games of a drive, the files not imported), every row is as high as the tallest, so that the list keeps one rhythm. In a list of different entries (settings, quick access), each row has its own height, so that a value that grows moves only what follows it.
 - **Shortened text.** The interface's own words are never cut: they wrap, or go on a line of their own. Only names it does not choose (a game, a drive, a controller, a file) are elided.
-- **Check.** The test `text_fits` of `bathynomos-shell` lays every screen out with long names, in each language, at each interface size and at the sizes of screens the design targets, and fails for a text that overflows its frame, runs over another, or is cut without being such a name. A new screen or state is added to it.
+- **Check.** The test `text_fits` of `bathynomos-shell` lays every screen out with long names, at the sizes of screens the design targets, in English and in French at each interface size and in the other languages at the largest, and fails for a text that overflows its frame, runs over another, or is cut without being such a name. A new screen or state is added to it.
 
 ## Components
 
@@ -256,7 +256,7 @@ The default name fits on one line in the narrowest of them: "Profile 8" is 117 w
 
 ## Icons
 
-Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colour of the text beside them. The glyphs that are only lines have no useful fill and use the bold style: `arrow-clockwise`, `bluetooth`, `caret-left`, `caret-right`, `check`, `circle-notch`, `dots-three`, `download-simple`, `globe`, `plus`, `power`, `wifi-high`, `wifi-low`, `wifi-medium`, `wifi-none` and `x`. Three are used in both: `arrow-fat-up-bold` names the outline of `arrow-fat-up`, and `caret-left-fill` and `caret-right-fill` the solid carets, which the keyboard has because its symbols include < and >. Icons mark navigation entries (leading icon of a [Row](#components) at `iconRow`), device rows, network rows, the system row, Home's bottom left (controllers and display mode), the quick access bottom row (display mode), the status bar, status in notices and the subject of an empty or failed screen. [Art and icons, or text alone](#art-and-icons-or-text-alone) says when a new element takes one. The shell refers to an icon by its Phosphor name:
+Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colour of the text beside them. The glyphs that are only lines have no useful fill and use the bold style: `arrow-clockwise`, `bluetooth`, `caret-left`, `caret-right`, `check`, `circle-notch`, `dots-three`, `download-simple`, `globe`, `plus`, `power`, `wifi-high`, `wifi-low`, `wifi-medium`, `wifi-none` and `x`. So does `columns`, which reads as a pause when filled. Three are used in both: `arrow-fat-up-bold` names the outline of `arrow-fat-up`, and `caret-left-fill` and `caret-right-fill` the solid carets, which the keyboard has because its symbols include < and >. Icons mark navigation entries (leading icon of a [Row](#components) at `iconRow`), device rows, network rows, the system row, Home's bottom left (controllers and display mode), the quick access bottom row (display mode), the status bar, status in notices and the subject of an empty or failed screen. [Art and icons, or text alone](#art-and-icons-or-text-alone) says when a new element takes one. The shell refers to an icon by its Phosphor name:
 
 | Use | Name |
 |---|---|
@@ -278,7 +278,7 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | The main action of an item: Play, Resume | `play` |
 | Quick access: Screen | `monitor` |
 | Quick access: Layout | `columns` |
-| Quick access: Swap screens, to build | `swap` |
+| Quick access: Swap screens | `swap` |
 | Quick access: Change disc | `disc` |
 | Quick access: Close game | `x` |
 | Quick access: Sleep | `moon` |
@@ -287,7 +287,7 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Power menu: Sleep, Restart, Power off, Home | `moon`, `arrow-clockwise`, `power`, `house` |
 | Options of a download: Pause, Resume and Continue, Try again, Do this one first, Free up space, Remove | `pause`, `play`, `arrow-clockwise`, `arrow-fat-line-up`, `hard-drive`, `trash` |
 | "Sort and filter" on a small screen, where it has no words | `arrows-down-up` |
-| The page of a game: Close, Favourite, Buttons, Earlier saves, Move, Remove | `x`, `star`, `game-controller`, `clock-counter-clockwise`, `hard-drive`, `trash` |
+| The page of a game: Close, Favourite, Buttons, Earlier saves, Updates, Move, Remove | `x`, `star`, `game-controller`, `clock-counter-clockwise`, `plus`, `hard-drive`, `trash` |
 | Avatar of a profile without a known picture | `user` |
 | Add a profile, a catalogue; "My list", among an item's actions | `plus` |
 | Remove a catalogue | `trash` |

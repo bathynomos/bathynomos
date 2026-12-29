@@ -124,7 +124,7 @@ SPDX-License-Identifier = "GPL-3.0-or-later"
 [[annotations]]
 path = ["image/proton/patches/**"]
 precedence = "override"
-SPDX-FileCopyrightText = ["2016 Sebastian Lackner", "2016 Aric Stewart for CodeWeavers", "2019 Zebediah Figura", "2026 The BathynomOS Authors"]
+SPDX-FileCopyrightText = ["2016 Sebastian Lackner", "2016 Aric Stewart for CodeWeavers", "2019 Zebediah Figura", "2020 Alexandros Frantzis for Collabora Ltd", "2026 Etaash Mathamsetty", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "LGPL-2.1-or-later"
 
 # Changes to U-Boot, which take the licence of the file they change.
@@ -158,6 +158,20 @@ path = ["image/arm64/chromebook/patches/0004-*", "image/arm64/u-boot/patches/*"]
 precedence = "override"
 SPDX-FileCopyrightText = ["2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Changes to Linux for PCs, from the authors that each one names, with its page. They take
+# the licence of the files they change, given with each.
+[[annotations]]
+path = ["image/linux/patches/0001-*", "image/linux/patches/0002-*", "image/linux/patches/0003-*"]
+precedence = "override"
+SPDX-FileCopyrightText = ["The authors named in each patch"]
+SPDX-License-Identifier = "GPL-2.0-only OR BSD-3-Clause"
+
+[[annotations]]
+path = ["image/linux/patches/0004-*", "image/linux/patches/0005-*"]
+precedence = "override"
+SPDX-FileCopyrightText = ["The authors named in each patch"]
+SPDX-License-Identifier = "BSD-3-Clause-Clear"
 
 # Changes to Linux, from the authors that each one names, by way of ROCKNIX
 # (https://github.com/ROCKNIX/distribution, 39580f6) but for 1001 to 1005,
@@ -349,7 +363,7 @@ SPDX-License-Identifier = "GPL-2.0-or-later"
 path = "docs/images/*.png"
 precedence = "override"
 SPDX-FileCopyrightText = ["2026 The BathynomOS Authors", "The authors of the games shown, listed in docs/images/README.md"]
-SPDX-License-Identifier = "GPL-3.0-or-later AND GPL-3.0-only AND MPL-2.0 AND CC-BY-4.0 AND MIT AND Zlib AND CC0-1.0"
+SPDX-License-Identifier = "GPL-3.0-or-later AND GPL-2.0-or-later AND MPL-2.0 AND CC-BY-4.0 AND MIT AND CC0-1.0"
 
 # Licence texts of crates published without one.
 [[annotations]]

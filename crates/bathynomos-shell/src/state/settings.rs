@@ -34,6 +34,8 @@ pub(super) struct Conditions {
     pub(super) wired: bool,
     /// Whether there is a Wi-Fi adapter.
     pub(super) wifi: bool,
+    /// Whether that of the machine is missing for want of its files.
+    pub(super) wifi_lacks_files: bool,
     /// How many networks are listed; none while Wi-Fi is off.
     pub(super) networks: Option<usize>,
     /// Whether there is a radio that airplane mode turns off.
@@ -103,7 +105,12 @@ impl Section {
     pub(super) fn shown(conditions: Conditions) -> Vec<Self> {
         Self::ALL
             .into_iter()
-            .filter(|&section| section != Self::Network || conditions.wired || conditions.radio)
+            .filter(|&section| {
+                section != Self::Network
+                    || conditions.wired
+                    || conditions.radio
+                    || conditions.wifi_lacks_files
+            })
             .collect()
     }
 
@@ -137,7 +144,7 @@ impl Section {
                 SettingsRow::AirplaneMode => conditions.radio,
                 SettingsRow::Bluetooth => conditions.bluetooth && conditions.airplane_mode,
                 SettingsRow::WiredConnection => conditions.wired,
-                SettingsRow::Wifi => conditions.wifi,
+                SettingsRow::Wifi => conditions.wifi || conditions.wifi_lacks_files,
                 SettingsRow::MyDevices => conditions.home_devices,
                 SettingsRow::OtherNetwork => conditions.networks.is_some(),
                 SettingsRow::LookForUpdates => conditions.wired || conditions.wifi,
@@ -206,7 +213,7 @@ pub enum SettingsRow {
     Bluetooth,
     /// Shows with a port for a network cable.
     WiredConnection,
-    /// Shows with a Wi-Fi adapter.
+    /// Shows with a Wi-Fi adapter, or one that lacks its files.
     Wifi,
     /// Opens the page of the devices of the home; shows once something keeps them.
     MyDevices,
@@ -611,8 +618,14 @@ pub enum Place {
         step: UpdateStep,
         focus: UpdateButton,
     },
-    /// On the page, which takes no focus.
-    About,
+    /// On the page, on one of the rows that open another one.
+    About(AboutRow),
+    /// On the text of the legal notices.
+    LegalNotices,
+    /// On the list of what the console is made of, on one component.
+    Licences(usize),
+    /// On the text of its licences.
+    LicenceText(usize),
     /// On the stage, in place of the whole screen, which explains the reset.
     FactoryReset(ResetButton),
 }
@@ -640,6 +653,17 @@ pub enum EngineRow {
     ImportFiles,
     /// Asks to confirm.
     Remove,
+}
+
+/// The rows of About that open a page, in their order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AboutRow {
+    LegalNotices,
+    Licences,
+}
+
+impl AboutRow {
+    pub const ALL: [Self; 2] = [Self::LegalNotices, Self::Licences];
 }
 
 /// The rows of a network's page, in their order.
@@ -725,7 +749,7 @@ impl SettingsScreen {
             Page::Language => Place::Language(language),
             Page::PhysicalKeyboard => Place::PhysicalKeyboard(keyboard),
             Page::DateAndTime => Place::DateAndTime(CLOCK_ROWS[0]),
-            Page::About => Place::About,
+            Page::About => Place::About(AboutRow::ALL[0]),
             Page::FactoryReset => Place::FactoryReset(ResetButton::Back),
         };
     }
@@ -767,7 +791,10 @@ impl SettingsScreen {
             | Place::Engine(..)
             | Place::EngineFiles(_)
             | Place::UpdateStage { .. }
-            | Place::About => None,
+            | Place::About(_)
+            | Place::LegalNotices
+            | Place::Licences(_)
+            | Place::LicenceText(_) => None,
         };
         moved.inspect(|&place| self.place = place).is_some()
     }
@@ -914,6 +941,7 @@ mod tests {
         screen_filled: false,
         wired: true,
         wifi: true,
+        wifi_lacks_files: false,
         networks: Some(0),
         radio: true,
         bluetooth: true,
@@ -942,6 +970,7 @@ mod tests {
         screen_filled: false,
         wired: false,
         wifi: false,
+        wifi_lacks_files: false,
         networks: None,
         radio: false,
         bluetooth: false,

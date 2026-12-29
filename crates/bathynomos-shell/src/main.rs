@@ -17,7 +17,7 @@ use bathynomos_games::{Engines, Games, ProfileId, SystemId};
 use bathynomos_library::{BathynomosApps, Catalogues, Profile};
 use bathynomos_shell::bridge::host::Host;
 use bathynomos_shell::catalogues;
-use bathynomos_shell::controller::{Services, ShellController};
+use bathynomos_shell::controller::{Installed, Services, ShellController};
 use bathynomos_shell::covers::Covers;
 use bathynomos_shell::engines::{InUse, Wanted};
 use bathynomos_shell::first_boot::Step;
@@ -40,7 +40,7 @@ use bathynomos_shell::supervisor::{Command, Supervisor};
 use bathynomos_shell::transfers::Transfers;
 use bathynomos_shell::{
     audio, backlight, clock, drives, first_boot, home_devices, installation, logind, machine,
-    player_engines, storage, updates, upower,
+    player_engines, storage, updates, upower, wifi_files,
 };
 use bathynomos_system::{journal, service};
 use bathynomos_wireless::{bluetooth, network};
@@ -69,6 +69,14 @@ struct Cli {
     #[arg(long, value_name = "DIR", default_value = CONTROLLERS_DIR)]
     controllers: PathBuf,
 
+    /// The list of what the console is made of.
+    #[arg(long, value_name = "FILE", default_value = bathynomos_components::LIST)]
+    components: PathBuf,
+
+    /// The texts of its licences.
+    #[arg(long, value_name = "DIR", default_value = bathynomos_components::TEXTS_DIR)]
+    licences: PathBuf,
+
     /// The program that reads discs.
     #[arg(long, value_name = "FILE", default_value = bathynomos_library::DISC_READER)]
     disc_reader: PathBuf,
@@ -93,6 +101,10 @@ struct Cli {
     /// What the installer shares with the unit that installs the system.
     #[arg(long, value_name = "DIR", default_value = installation::DIRECTORY)]
     installation: PathBuf,
+
+    /// Where the system tells that the Wi-Fi of the machine lacks its files.
+    #[arg(long, value_name = "DIR", default_value = wifi_files::DIRECTORY)]
+    wifi: PathBuf,
 }
 
 fn main() -> ExitCode {
@@ -406,9 +418,12 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                         bluetooth::serve(bluetooth_commands, move |event| {
                             bluetooth_report(Input::Bluetooth(event));
                         }),
-                        network::serve(network_commands, move |event| {
-                            network_report(Input::Network(event));
-                        }),
+                        future::join(
+                            network::serve(network_commands, move |event| {
+                                network_report(Input::Network(event));
+                            }),
+                            wifi_files::watch(&cli.wifi, report.clone()),
+                        ),
                     ),
                 );
                 let mut supervisor =
@@ -460,7 +475,13 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         bluetooth,
         network,
     };
-    let controller = ShellController::create(shell, services, avatars, cli.controllers);
+    let installed = Installed {
+        avatars,
+        controllers: cli.controllers,
+        components: cli.components,
+        licences: cli.licences,
+    };
+    let controller = ShellController::create(shell, services, installed);
     let mut host = Host::bind(controller, covers)?;
     let qt_thread = host
         .qt_thread()

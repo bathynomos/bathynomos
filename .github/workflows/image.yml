@@ -23,6 +23,10 @@ on:
         description: The version to build, whose files the artifact release-x86-64 holds
         type: string
         required: true
+      new-kernel:
+        description: Build the kernel here, rather than take the one that another run built
+        type: boolean
+        required: true
   # Only the runs of main save the caches that the others use.
   schedule:
     - cron: "17 3,15 * * *"
@@ -60,11 +64,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     outputs:
       shell: ${{ steps.shell.outputs.related }}
       image: ${{ steps.image.outputs.related }}
+      kernel: ${{ steps.kernel.outputs.related }}
+      kernel-name: ${{ steps.built-kernel.outputs.name }}
+      kernel-run: ${{ steps.built-kernel.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: shell
@@ -83,7 +91,7 @@ jobs:
             ^crates/bathynomos-compositor/src/backend/drm/
             ^crates/bathynomos-games/tests/systemd/
             ^crates/bathynomos-shell/src/(drives|installation|updates|state/(installer|settings|update))\.rs$
-            ^crates/bathynomos-(machine|recovery|report|self-test|shell-client|system)/(cpp|src)/
+            ^crates/bathynomos-(components|machine|recovery|report|self-test|shell-client|system)/(cpp|src)/
             ^crates/bathynomos-test-(dreamcast|gamecube-wii|ps1|psp|sega-8-bit)/
             ^image/
             ^rust-toolchain\.toml$
@@ -91,6 +99,31 @@ jobs:
             ^xtask/src/(cores|licenses|vm)/
             ^xtask/src/[^/]+\.rs$
           unrelated: \.md$|^image/(arm64|mkosi\.conf\.d/arm64)/
+      - id: kernel
+        uses: ./.github/actions/changes
+        with:
+          related: ^image/(linux/|mkosi\.conf$)
+      # It takes two hours to build, half of what the queue waits for: every run takes the one
+      # that another run of this repository built from the same files, but for a release.
+      # The container only bootstraps the tools, which come from the snapshot.
+      - name: Look for the kernel
+        id: built-kernel
+        env:
+          FILES: ${{ hashFiles('image/linux/**') }}
+          GH_TOKEN: ${{ github.token }}
+          NEW: ${{ inputs.new-kernel }}
+        run: |
+          snapshot=$(sed -n 's/^Snapshot=//p' image/mkosi.conf | tr / -)
+          name=kernel-$snapshot-$FILES
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          if [ "$NEW" != true ]; then
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name" --jq '
+              [.artifacts[]
+                | select(.expired | not)
+                | .workflow_run
+                | select(.head_repository_id == .repository_id)][0].id // empty')
+            echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+          fi
 
   shell-screens:
     name: Shell captures (${{ matrix.size }})
@@ -109,7 +142,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/workspace
         with:
-          packages: libwayland-egl1 dbus-user-session fontconfig
+          packages: libwayland-egl1 dbus-user-session fontconfig fonts-noto-cjk
       - uses: ./.github/actions/rust-cache
         with:
           name: captures
@@ -177,21 +210,61 @@ jobs:
           path: target/shell-screens
           if-no-files-found: error
 
-  build:
-    name: Build the image
+  # On a pull request too, so that the queue finds it built. Not skipped when it is, or GitHub
+  # would skip the jobs that need those that need it.
+  kernel:
+    name: Build the kernel
     needs: scope
-    if: ${{ inputs.version || (needs.scope.outputs.image == 'true' && github.event_name != 'pull_request') }}
+    if: ${{ inputs.version || (needs.scope.outputs.image == 'true' && (github.event_name != 'pull_request' || needs.scope.outputs.kernel == 'true')) }}
     runs-on: ubuntu-24.04
-    # The image takes up to an hour and a half of it when every core and InputPlumber is compiled.
-    timeout-minutes: 120
-    outputs:
-      vm-inputs: ${{ steps.vm-inputs.outputs.artifact-id }}
+    timeout-minutes: 200
     container: &arch
       # Bootstraps pacman only; every tool then comes from the image's snapshot.
       image: archlinux:base-20261213.0.638843@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c
       # mkosi needs to create namespaces and mounts, QEMU needs /dev/kvm and
       # /dev/vhost-vsock. The job runs in a disposable runner VM.
       options: --privileged
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Read what it is built with
+        id: tools
+        run: echo "packages=$(tr '\n' ' ' < image/linux/packages)" >> "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/arch-snapshot
+        if: ${{ !needs.scope.outputs.kernel-run }}
+        with:
+          packages: ${{ steps.tools.outputs.packages }}
+
+      - name: Build the kernel
+        if: ${{ !needs.scope.outputs.kernel-run }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/linux" out/linux
+          image/linux/build.sh "$RUNNER_TEMP/linux" "$PWD/out/linux"
+
+      - name: Upload the kernel
+        if: ${{ !needs.scope.outputs.kernel-run }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.scope.outputs.kernel-name }}
+          path: out/linux
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+
+  build:
+    name: Build the image
+    needs: [scope, kernel]
+    if: ${{ inputs.version || (needs.scope.outputs.image == 'true' && github.event_name != 'pull_request') }}
+    runs-on: ubuntu-24.04
+    # The image takes up to an hour and a half of it when every core and InputPlumber is compiled.
+    timeout-minutes: 120
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      vm-inputs: ${{ steps.vm-inputs.outputs.artifact-id }}
+    container: *arch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -214,6 +287,14 @@ jobs:
           key: image-packages-${{ env.snapshot }}-${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/**', 'image/mkosi.initrd.conf/**', 'image/mkosi.profiles/**') }}
           restore-keys: image-packages-${{ env.snapshot }}-
 
+      - name: Get the kernel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.scope.outputs.kernel-name }}
+          path: out/linux
+          run-id: ${{ needs.scope.outputs.kernel-run || github.run_id }}
+          github-token: ${{ github.token }}
+
       # Most of the time of a build from nothing, in little space.
       - name: Restore the built third-party software
         id: third-party
@@ -222,7 +303,7 @@ jobs:
           path: &third-party |
             out/mkosi/build/cores/built
             out/mkosi/build/inputplumber
-          key: image-third-party-${{ env.snapshot }}-${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/**', 'image/third-party.sh', 'image/inputplumber/**', 'rust-toolchain.toml', 'cores/*/recipe.toml', 'cores/*/patches/*', 'xtask/src/cores/*.rs', 'xtask/src/licenses/*.rs') }}
+          key: image-third-party-${{ env.snapshot }}-${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/**', 'image/third-party.sh', 'image/inputplumber/**', 'rust-toolchain.toml', 'cores/*/recipe.toml', 'cores/*/patches/*', 'xtask/src/cores/*.rs', 'xtask/src/licenses/*.rs', 'crates/bathynomos-components/**') }}
           restore-keys: image-third-party-${{ env.snapshot }}-
 
       # Its publisher promises neither how long it keeps a version nor its address.
@@ -316,7 +397,8 @@ jobs:
           install -D --mode=0755 "$executable" out/payload/bathynomos-games-systemd
           cargo --locked xtask test-windows-game
           install -D --mode=0644 out/windows/bathynomos-test.exe "out/payload/windows/BathynomOS Test/bathynomos-test.exe"
-          install -D --mode=0644 "out/windows/BathynomOS Test Setup.msi" "out/payload/windows-installer/BathynomOS Test Setup.msi"
+          install -D --mode=0644 --target-directory=out/payload/windows out/windows/menus.exe
+          install -D --mode=0644 --target-directory=out/payload/windows-installer "out/windows/BathynomOS Test Setup.msi" "out/windows/BathynomOS Test Patch.msi" "out/windows/BathynomOS Asking Setup.msi"
           cargo --locked xtask test-program
           install -D --mode=0644 --target-directory=out/payload/native-game out/program/drive/*
           install -D --mode=0644 --target-directory=out/payload/touch-app out/program/app-drive/*
@@ -361,8 +443,8 @@ jobs:
           install -D --mode=0755 --target-directory="$radios" target/release/bathynomos-test-radios \
             /usr/bin/hostapd /usr/bin/iw /usr/bin/busybox /usr/bin/btattach
           install -D --mode=0644 --target-directory="$radios" \
-            tests/radios/bluetooth.py tests/radios/hostapd.conf tests/radios/udhcpd.conf \
-            tests/radios/dnsd.conf
+            tests/radios/bluetooth.py tests/radios/hostapd.conf tests/radios/hostapd-5ghz.conf \
+            tests/radios/udhcpd.conf tests/radios/dnsd.conf
           curl --fail --silent --show-error --location --proto '=https' --retry 8 --output "$radios/bumble.whl" \
             https://files.pythonhosted.org/packages/5f/e1/0aa861a4e035bdc7d786d20c3b78a559e9f0c857fce06b02ec6a4d969a1e/bumble-0.0.236-py3-none-any.whl
           echo "e31b0f9fc49112538638040f38bfb19feefd7a5038340fc33f1607372f342052  $radios/bumble.whl" \
@@ -409,7 +491,7 @@ jobs:
     name: ${{ github.event.pull_request.draft && 'Not run on a draft' || 'Ready to merge' }}
     # A cancelled run leaves the check out, which holds the merge just as well.
     if: ${{ !cancelled() }}
-    needs: [scope, shell-screens, build, player, faults, update-faults, play]
+    needs: [scope, shell-screens, kernel, build, player, installation, faults, update-faults, play]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -462,10 +544,6 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario profiles --label profiles --payload out/payload --timeout 600
 
-      - name: Three consoles on one network, silent until then, are added to one home with a gamepad each, and a game goes on from one to the next
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: target/debug/xtask vm --twin steam-deck-lcd --scenario my-devices --label my-devices --payload out/payload --timeout 900
-
       - name: A native game is installed from the recipe of a USB drive, and each of two players finds a save of their own
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario native-game --label native-game --payload out/payload --timeout 600
@@ -482,10 +560,6 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario catalogue --label catalogue --payload out/payload --timeout 600
 
-      - name: With a gamepad alone, an engine that the player brings is added and supplied, and its game finds its save after a restart
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: target/debug/xtask vm --twin steam-deck-lcd --scenario player-engine --label player-engine --payload out/payload --timeout 600
-
       - name: The shell is killed during play and the game carries on
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario shell-killed --label shell-killed --payload out/payload --timeout 600
@@ -498,6 +572,34 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario round-trips --label round-trips --payload out/payload --timeout 900
 
+      - name: Upload VM results
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vm-results-player
+          path: &results |
+            out/vm/*/summary.json
+            out/vm/*/*.png
+            out/vm/*/film/
+            out/vm/*/*.wav
+            out/vm/*/*.log
+            out/vm/*/journal.*
+            out/vm/*/guest/
+          retention-days: 14
+
+  installation:
+    name: "VM: installation, updates, engines of the player, several consoles and the self-test drive"
+    if: ${{ !cancelled() && needs.build.outputs.vm-inputs }}
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    container: *arch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - id: setup
+        uses: ./.github/actions/vm-setup
+
       - name: Installation from a USB drive to the internal disk
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario install --label install --payload out/payload --timeout 600
@@ -505,6 +607,14 @@ jobs:
       - name: The self-test drive goes through its tests, reports on the machine and leaves its disk alone
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario self-test --label self-test --timeout 400
+
+      - name: With a gamepad alone, an engine that the player brings is added and supplied, and its game finds its save after a restart
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario player-engine --label player-engine --payload out/payload --timeout 600
+
+      - name: Three consoles on one network, silent until then, are added to one home with a gamepad each, and a game goes on from one to the next
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario my-devices --label my-devices --payload out/payload --timeout 900
 
       - name: Update from a USB drive
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
@@ -522,15 +632,8 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: vm-results-player
-          path: &results |
-            out/vm/*/summary.json
-            out/vm/*/*.png
-            out/vm/*/film/
-            out/vm/*/*.wav
-            out/vm/*/*.log
-            out/vm/*/journal.*
-            out/vm/*/guest/
+          name: vm-results-installation
+          path: *results
           retention-days: 14
 
   faults:
@@ -583,9 +686,9 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario controller --label controller --payload out/payload
 
-      - name: A Bluetooth gamepad is paired, a cable connects and Wi-Fi networks are joined
+      - name: A Bluetooth gamepad is paired, a cable connects, Wi-Fi networks are joined, and a connection that carries nothing is repaired
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: target/debug/xtask vm --twin tv-1080p --scenario wireless --label wireless --payload out/payload --timeout 360
+        run: target/debug/xtask vm --twin tv-1080p --scenario wireless --label wireless --payload out/payload --timeout 480
 
       - name: The failure screen erases a console whose shell cannot start
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
@@ -680,6 +783,10 @@ jobs:
             twin: old-processor
             cpus: 4
             timeout: 2100
+          # It sleeps for nine minutes before it looks at its battery.
+          - scenario: empty-battery
+            twin: tv-1080p
+            timeout: 1200
     container: *arch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -701,7 +808,7 @@ jobs:
   publish:
     name: Publish the tested image
     if: ${{ github.ref == 'refs/heads/main' && !inputs.version }}
-    needs: [shell-screens, build, player, faults, update-faults, play]
+    needs: [shell-screens, build, player, installation, faults, update-faults, play]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -728,7 +835,7 @@ jobs:
     name: Report the state of main
     # A push plays no scenario: it can only fail.
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && !inputs.version && (github.event_name != 'push' || contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
-    needs: [scope, shell-screens, build, player, faults, update-faults, play, publish]
+    needs: [scope, shell-screens, kernel, build, player, installation, faults, update-faults, play, publish]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

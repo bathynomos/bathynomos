@@ -26,10 +26,11 @@ use crate::cover::{ArtFormat, COVER_LIMIT};
 use crate::discs;
 use crate::files::{self, DriveFolder, Folder as _};
 use crate::format;
-use crate::import::{STORAGE_RESERVE, Staging};
+use crate::import::{COPY_STAGING, STORAGE_RESERVE, Staging};
 use crate::interrupt::Interrupt;
 use crate::library::{CONTENT_DIR, Installed, Library, Result, SETUP_DIR, lock};
 use crate::title;
+use crate::titles::Holds;
 use crate::tree;
 use crate::whole::{read_whole, write_new};
 use crate::windows;
@@ -131,7 +132,7 @@ impl Library {
             return Ok(false);
         };
         let root = self.console();
-        let staging = Staging::create(&incoming.directory)?;
+        let staging = Staging::create(&incoming.directory, COPY_STAGING)?;
         lay_out_game(incoming, &offer.contents, staging.path())?;
         let identified = self.identify(staging.path(), key, system, &record, &offer.contents)?;
         let Some(identified) = identified else {
@@ -262,7 +263,10 @@ impl Library {
             .and_then(|found| found.ok_or(crate::package::PackageError::Damaged))
             .and_then(|found| files::of_game(&kind, entry, &found, &mut folder));
         Ok(match found {
-            Ok((format, files)) if format.system == system => Some((format.extension, files)),
+            // What an import keeps is the game alone.
+            Ok(found) if found.format.system == system && matches!(found.holds, Holds::Game(_)) => {
+                Some((found.format.extension, found.files))
+            }
             Ok(_) => None,
             Err(error) => {
                 warn!(%error, "a game that arrived cannot be imported");

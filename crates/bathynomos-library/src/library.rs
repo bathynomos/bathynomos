@@ -11,6 +11,8 @@
 //! <data>/library/games/<game id>/content/setup/  what a program prepared of the player's
 //!                                                 files
 //! <data>/library/games/<game id>/setup/  what the installer of a game wrote, instead
+//! <data>/library/games/<game id>/additions.toml, previous/  what was added to a
+//!                                 game, as `crate::additions` describes
 //! <data>/library/games/<game id>/cover.<png|jpg>
 //! <data>/library/games/<game id>/sha1  SHA-1 of a game file the catalog did not know
 //! <data>/library/covers/<game id>.<png|jpg>  of a game on a drive
@@ -23,17 +25,18 @@
 //! not installed, then moves the synced directory into `games/`, then marks the row
 //! installed; a removal moves the directory out to `incoming/` and deletes it before
 //! marking the row removed. [`Library::open`] completes either after a crash. A game
-//! completed by a set of discs, or a program that a recipe updates, swaps its directory in
-//! one step, with its row in the same transaction. Rows are never deleted: a removed game
-//! keeps its title, which names its saves, and its favourites and play times, which come
-//! back if it is imported again, as its saves do.
+//! completed by a set of discs, a program that a recipe updates, or a game that
+//! something is added to, swaps its directory in one step, with its row in the same
+//! transaction. Rows are never deleted: a removed game keeps its title, which names its
+//! saves, and its favourites and play times, which come back if it is imported again, as
+//! its saves do.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, Read};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -44,6 +47,7 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use sha1::{Digest, Sha1};
 use tracing::{info, warn};
 
+use crate::additions::ChangeableGame;
 use crate::bathynomos_apps::{BathynomosApps, LookError};
 use crate::catalog::{self, Catalog};
 use crate::chd::DiscReader;
@@ -227,6 +231,12 @@ pub struct Library {
     db: Mutex<Connection>,
     /// Where each drive for games is mounted, of those that are connected.
     pub(crate) drives: Mutex<HashMap<GamesDriveId, Mounted>>,
+    /// How many installers the player answered since the library was opened.
+    pub(crate) answered: AtomicU64,
+    /// The games that they go into, while they run: one for each.
+    pub(crate) answered_over: Mutex<Vec<GameId>>,
+    /// The games whose files must stay, when they are known.
+    pub(crate) open_games: Mutex<Option<HashSet<GameId>>>,
     /// Held for the whole of an import, so that imports never run concurrently.
     pub(crate) import_lock: Mutex<()>,
     /// An import runs.
@@ -279,10 +289,13 @@ impl Library {
             look: Mutex::new(None),
             db: Mutex::new(db),
             drives: Mutex::default(),
+            open_games: Mutex::new(Some(HashSet::new())),
             import_lock: Mutex::new(()),
             importing: AtomicBool::new(false),
             import_left: Mutex::default(),
             commit_lock: Mutex::new(()),
+            answered: AtomicU64::new(0),
+            answered_over: Mutex::default(),
             saves_lock: Mutex::new(()),
         };
         library.reconcile()?;
@@ -581,8 +594,20 @@ impl Library {
     }
 
     /// Whether a file of this name and size was imported before as a game whose files are
-    /// there.
-    pub(crate) fn has_source(&self, name: &str, size: u64) -> Result<bool> {
+    /// there, or is in one of `changeable_games`. One that something newer replaced for good is
+    /// not.
+    pub(crate) fn has_source(
+        &self,
+        name: &str,
+        size: u64,
+        changeable_games: &[ChangeableGame],
+    ) -> Result<bool> {
+        if changeable_games
+            .iter()
+            .any(|game| game.has_file(name, size))
+        {
+            return Ok(true);
+        }
         let game = self
             .db()
             .query_row(
@@ -593,7 +618,10 @@ impl Library {
             .optional()?
             .flatten();
         match game.and_then(|id| id.parse().ok()) {
-            Some(id) => self.has_files(&id),
+            Some(id) => {
+                let changed = changeable_games.iter().find(|game| game.game.id == id);
+                Ok(self.has_files(&id)? && changed.is_none_or(|game| game.has(&id)))
+            }
             None => Ok(false),
         }
     }
@@ -687,9 +715,9 @@ impl Library {
         Ok(())
     }
 
-    /// Whether the files of a game are under `root`, by the one that its engine opens.
-    pub(crate) fn is_whole(&self, id: &GameId, root: &Root) -> Result<bool> {
-        let Some(files) = self
+    /// Where the files of a game are recorded to be, if they are under `root`.
+    pub(crate) fn files_under(&self, id: &GameId, root: &Root) -> Result<Option<GameFiles>> {
+        Ok(self
             .db()
             .query_row(
                 &format!("SELECT {GAME_COLUMNS} FROM {GAMES} WHERE id = ?1"),
@@ -697,8 +725,12 @@ impl Library {
                 |row| decoded(files_of_row(row, &root.game_dir(id))),
             )
             .optional()?
-            .flatten()
-        else {
+            .flatten())
+    }
+
+    /// Whether the files of a game are under `root`, by the one that its engine opens.
+    pub(crate) fn is_whole(&self, id: &GameId, root: &Root) -> Result<bool> {
+        let Some(files) = self.files_under(id, root)? else {
             return Ok(false);
         };
         match fs::metadata(files.content) {
@@ -799,22 +831,20 @@ impl Library {
         Ok(())
     }
 
-    /// Records the new content of an installed game and the file it came from, once
-    /// `exchange` has put it in the place of the old. When either fails, `exchange` runs
-    /// again to bring the old content back, and the record stays.
+    /// Records the new content of an installed game, and with `note` where it comes from,
+    /// once `exchange` has put it in the place of the old. When either fails, `exchange`
+    /// runs again to bring the old content back, and the record stays.
     pub(crate) fn replace(
         &self,
         game: &Installed<'_>,
-        source: Option<(&str, u64)>,
+        note: impl FnOnce(&Connection) -> Result<()>,
         root: &Root,
         exchange: impl Fn() -> io::Result<()>,
     ) -> Result<Game> {
         let mut db = self.db();
         let transaction = db.transaction()?;
         write_game(&transaction, game)?;
-        if let Some(source) = source {
-            write_source(&transaction, &game.id, source)?;
-        }
+        note(&transaction)?;
         exchange()?;
         if let Err(error) = sync_dir(&root.games_dir())
             .map_err(Error::from)
@@ -862,6 +892,13 @@ impl Library {
             [],
         )?;
         let console = self.console();
+        for game in self.games()? {
+            if game.place == Place::Console
+                && let Err(error) = self.record_state(&game, &console)
+            {
+                warn!(game = %game.id, %error, "cannot complete an interrupted change");
+            }
+        }
         let mut recorded: HashSet<String> = HashSet::new();
         let mut interrupted = Vec::new();
         let mut programs = Vec::new();
@@ -1157,7 +1194,7 @@ fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
 }
 
 /// Writes the name and size of a file that a game was imported from.
-fn write_source(db: &Connection, id: &GameId, (name, size): (&str, u64)) -> Result<()> {
+pub(crate) fn write_source(db: &Connection, id: &GameId, (name, size): (&str, u64)) -> Result<()> {
     db.execute(
         "INSERT OR REPLACE INTO sources (name, size, game) VALUES (?1, ?2, ?3)",
         params![name, sql_size(size), id.to_string()],
@@ -1220,7 +1257,7 @@ impl Unrecorded {
             },
         );
         let format = match files::of_game(&kind, &name, &found, &mut folder) {
-            Ok((format, _)) => format,
+            Ok(game) => game.format,
             Err(error) => {
                 warn!(path = %dir.display(), %error, "cannot tell the system of a game");
                 return Ok(None);

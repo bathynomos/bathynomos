@@ -525,12 +525,14 @@ pub(crate) struct InstallationPlan<'a> {
     pub network: Network,
     /// Most bytes of each file that it writes.
     pub file_limit: Option<u64>,
+    /// Whether it shows its window, through the unit's security context.
+    pub is_shown: bool,
     pub paths: &'a RuntimePaths,
 }
 
 impl InstallationPlan<'_> {
-    /// Properties for `StartTransientUnit`: the sandbox of a game, without the display, the
-    /// sound, the controllers and the GPU.
+    /// Properties for `StartTransientUnit`: the sandbox of a game, without the sound, the
+    /// controllers and the GPU, nor the display unless it shows its window.
     pub(crate) fn properties(&self) -> Vec<(&'static str, Variant<'static>)> {
         let resolver = matches!(self.network, Network::Console).then(|| bind_optional(RESOLVER));
         let files: Vec<Bind> = self
@@ -571,6 +573,21 @@ impl InstallationPlan<'_> {
             ));
             written.push(bind(&self.paths.engine_cache_dir(engine)));
         }
+        if self.is_shown {
+            let socket = self.paths.wayland_socket(self.unit);
+            properties.push(("After", Variant::from(vec![COMPOSITOR_UNIT.to_owned()])));
+            properties.push((
+                "Environment",
+                Variant::from(vec![format!("WAYLAND_DISPLAY={socket}")]),
+            ));
+            written.push(bind(&socket));
+        } else {
+            // Every unit of the session has it, and an engine shows its installer with it.
+            properties.push((
+                "UnsetEnvironment",
+                Variant::from(vec!["WAYLAND_DISPLAY".to_owned()]),
+            ));
+        }
         properties.push(("BindPaths", Variant::from(written)));
         if let Some(limit) = self.file_limit {
             properties.push(("LimitFSIZE", Variant::from(limit)));
@@ -591,8 +608,11 @@ pub enum Exit {
     GpuFailed,
     /// Status 6: Wayland connection lost, save written.
     DisplayLost,
-    /// Status 7: the game ended with its save unwritten.
+    /// Status 7: the game ended with its save unwritten, or did not start because
+    /// the storage is full.
     SaveFailed,
+    /// Status 8: the game did not start because its save cannot be read or kept safe.
+    SaveUnreadable,
     /// Any other status, or a signal.
     Crashed(Termination),
 }
@@ -648,6 +668,7 @@ impl From<Termination> for Exit {
             Termination::Status(4) => Self::GpuFailed,
             Termination::Status(6) => Self::DisplayLost,
             Termination::Status(7) => Self::SaveFailed,
+            Termination::Status(8) => Self::SaveUnreadable,
             other => Self::Crashed(other),
         }
     }
@@ -705,11 +726,12 @@ mod tests {
         assert_eq!(of_main_process(CLD_EXITED, 4), Exit::GpuFailed);
         assert_eq!(of_main_process(CLD_EXITED, 6), Exit::DisplayLost);
         assert_eq!(of_main_process(CLD_EXITED, 7), Exit::SaveFailed);
+        assert_eq!(of_main_process(CLD_EXITED, 8), Exit::SaveUnreadable);
     }
 
     #[test]
     fn other_statuses_are_crashes() {
-        for status in [1, 3, 5, 8, 127, 255] {
+        for status in [1, 3, 5, 9, 127, 255] {
             assert_eq!(
                 of_main_process(CLD_EXITED, status),
                 Exit::Crashed(Termination::Status(status))
@@ -936,6 +958,7 @@ mod tests {
             staging_dir: "/games/staging",
             network: network(),
             file_limit: None,
+            is_shown: false,
             paths: &fixture.paths,
         }
         .properties();
@@ -1327,6 +1350,7 @@ mod tests {
                 staging_dir: "/var/lib/bathynomos/incoming",
                 network,
                 file_limit,
+                is_shown: false,
                 paths: &paths,
             }
             .properties();

@@ -40,7 +40,7 @@ impl Library {
     /// Whether `profile` has a save of `game` here, or had one: what arrives for it is then
     /// never an extra. The caller holds `saves_lock`.
     pub(super) fn is_played_here(&self, profile: &ProfileId, game: &GameId) -> Result<bool> {
-        if self.is_open(profile, game)
+        if self.is_save_open(profile, game)
             || !entries(&self.waiting_dir_of(profile, game))?.is_empty()
             || !entries(&self.history_dir(profile, game))?.is_empty()
         {

@@ -10,7 +10,7 @@ pub const AHEAD: Duration = Duration::from_secs(60 * 60);
 /// Between the first days of NTP, in 1900, and of Unix.
 const NTP_TO_UNIX: Duration = Duration::from_secs(2_208_988_800);
 /// The size of a message, and where its fields are (RFC 5905, section 7.3).
-const SIZE: usize = 48;
+pub const SIZE: usize = 48;
 const STRATUM: usize = 1;
 const REFERENCE: usize = 16;
 const ORIGIN: usize = 24;

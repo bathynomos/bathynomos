@@ -19,7 +19,7 @@ const PROTOCOLS: [&str; 4] = [
 ];
 
 /// The `BathynomOS.Shell` QML module.
-const QML_FILES: [&str; 153] = [
+const QML_FILES: [&str; 162] = [
     "qml/BathynomOS/Shell/ShellWindow.qml",
     "qml/BathynomOS/Shell/WindowContent.qml",
     "qml/BathynomOS/Shell/HomeScreen.qml",
@@ -27,6 +27,9 @@ const QML_FILES: [&str; 153] = [
     "qml/BathynomOS/Shell/InstallDialog.qml",
     "qml/BathynomOS/Shell/FirstFinger.qml",
     "qml/BathynomOS/Shell/QuickAccess.qml",
+    "qml/BathynomOS/Shell/GameAdditions.qml",
+    "qml/BathynomOS/Shell/GoBackDialog.qml",
+    "qml/BathynomOS/Shell/DeletePreviousDialog.qml",
     "qml/BathynomOS/Shell/PanelGameHeader.qml",
     "qml/BathynomOS/Shell/NoticeLayer.qml",
     "qml/BathynomOS/Shell/SleepEye.qml",
@@ -52,6 +55,9 @@ const QML_FILES: [&str; 153] = [
     "qml/BathynomOS/Shell/PicturePreview.qml",
     "qml/BathynomOS/Shell/KeyboardPreview.qml",
     "qml/BathynomOS/Shell/AboutPage.qml",
+    "qml/BathynomOS/Shell/TextPage.qml",
+    "qml/BathynomOS/Shell/ScrollFade.qml",
+    "qml/BathynomOS/Shell/LicencePages.qml",
     "qml/BathynomOS/Shell/FactoryResetStage.qml",
     "qml/BathynomOS/Shell/FirstBootView.qml",
     "qml/BathynomOS/Shell/TimeZonePages.qml",
@@ -84,6 +90,7 @@ const QML_FILES: [&str; 153] = [
     "qml/BathynomOS/Shell/ImportView.qml",
     "qml/BathynomOS/Shell/ImportChoice.qml",
     "qml/BathynomOS/Shell/ImportHelp.qml",
+    "qml/BathynomOS/Shell/DestinationPage.qml",
     "qml/BathynomOS/Shell/RecipePage.qml",
     "qml/BathynomOS/Shell/ReplaceProgramDialog.qml",
     "qml/BathynomOS/Shell/StopImportDialog.qml",
@@ -91,6 +98,8 @@ const QML_FILES: [&str; 153] = [
     "qml/BathynomOS/Shell/SidePanel.qml",
     "qml/BathynomOS/Shell/SortingPanel.qml",
     "qml/BathynomOS/Shell/PanelHeader.qml",
+    "qml/BathynomOS/Shell/OpenInstallerDialog.qml",
+    "qml/BathynomOS/Shell/PanelTransferHeader.qml",
     "qml/BathynomOS/Shell/RemoveTransferDialog.qml",
     "qml/BathynomOS/Shell/TransferOptions.qml",
     "qml/BathynomOS/Shell/UpdateStage.qml",

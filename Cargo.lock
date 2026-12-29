@@ -286,6 +286,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-components"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "bathynomos-compositor"
 version = "0.0.0"
 dependencies = [
@@ -373,6 +383,7 @@ dependencies = [
  "bathynomos-games",
  "bathynomos-test-dreamcast",
  "bathynomos-test-gamecube-wii",
+ "bathynomos-test-n3ds",
  "bathynomos-test-pipewire",
  "bathynomos-test-ps1",
  "bathynomos-test-psp",
@@ -522,6 +533,7 @@ dependencies = [
  "bathynomos-peer",
  "bathynomos-recipe",
  "bathynomos-save",
+ "bathynomos-test-n3ds",
  "chd",
  "flate2",
  "libc",
@@ -611,7 +623,9 @@ dependencies = [
  "clap",
  "inotify",
  "rustix 1.1.6",
+ "serde",
  "tempfile",
+ "toml",
  "tracing",
  "wayland-backend",
  "wayland-client",
@@ -780,6 +794,7 @@ dependencies = [
  "anyhow",
  "async-channel",
  "async-io",
+ "bathynomos-components",
  "bathynomos-design",
  "bathynomos-games",
  "bathynomos-library",
@@ -793,6 +808,7 @@ dependencies = [
  "bathynomos-system",
  "bathynomos-test-inputplumber",
  "bathynomos-test-localed",
+ "bathynomos-test-n3ds",
  "bathynomos-test-pipewire",
  "bathynomos-test-sysupdate",
  "bathynomos-test-timedated",
@@ -961,6 +977,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-test-n3ds"
+version = "0.0.0"
+
+[[package]]
 name = "bathynomos-test-networkmanager"
 version = "0.0.0"
 dependencies = [
@@ -1067,6 +1087,7 @@ dependencies = [
  "bathynomos-test-inputplumber",
  "bathynomos-test-networkmanager",
  "futures-util",
+ "rustix 1.1.6",
  "serde",
  "tempfile",
  "thiserror 2.0.21",
@@ -4701,6 +4722,7 @@ dependencies = [
  "anyhow",
  "async-io",
  "base64",
+ "bathynomos-components",
  "bathynomos-games",
  "bathynomos-library",
  "bathynomos-linguist",

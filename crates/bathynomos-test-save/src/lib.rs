@@ -8,9 +8,9 @@ pub mod kept;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The file that `tests/windows/game.c` writes beside its program.
-pub fn windows_picture(save_dir: &Path) -> PathBuf {
-    save_dir.join("game/picture")
+/// The file `name` that a program of `tests/windows/` writes beside itself.
+pub fn windows_beside(save_dir: &Path, name: &str) -> PathBuf {
+    save_dir.join("game").join(name)
 }
 
 /// The same, once `tests/windows/game.wxs` installed the program.

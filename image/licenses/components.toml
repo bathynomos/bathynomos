@@ -1,0 +1,305 @@
+# The components of the image that are not packages of the distribution, nor crates: what
+# About shows them as (ADR 0039). `cargo xtask licenses list` adds the packages and the
+# crates, and fails when a file of /usr/share/licenses belongs to nothing.
+#
+# `directory` is in /usr/share/licenses. A file belongs to the longest one that holds it.
+# A core has no `license` here: its recipe says it. A directory that only another image
+# has, such as that of another processor, is passed over.
+
+[[component]]
+name = "BathynomOS"
+directory = "bathynomos"
+license = "GPL-3.0-or-later"
+
+# The cores.
+
+[[component]]
+name = "Azahar"
+directory = "azahar"
+
+[[component]]
+name = "BlastEm"
+directory = "blastem"
+
+[[component]]
+name = "Dolphin"
+directory = "dolphin"
+
+[[component]]
+name = "Flycast"
+directory = "flycast"
+
+[[component]]
+name = "Gearsystem"
+directory = "gearsystem"
+
+[[component]]
+name = "melonDS DS"
+directory = "melonds-ds"
+
+[[component]]
+name = "Mesen"
+directory = "mesen"
+
+[[component]]
+name = "Mesen-S"
+directory = "mesen-s"
+
+[[component]]
+name = "mGBA"
+directory = "mgba"
+
+[[component]]
+name = "PPSSPP"
+directory = "ppsspp"
+
+[[component]]
+name = "SameBoy"
+directory = "sameboy"
+
+[[component]]
+name = "SwanStation"
+directory = "swanstation"
+
+# Other programs, libraries and data.
+
+[[component]]
+name = "InputPlumber"
+directory = "inputplumber"
+license = "GPL-3.0-or-later"
+
+[[component]]
+name = "libretro-database"
+directory = "libretro-database"
+license = "CC-BY-SA-4.0"
+
+[[component]]
+name = "Rust standard library"
+directory = "rust"
+license = "MIT OR Apache-2.0"
+
+# Proton and what it is made of.
+
+[[component]]
+name = "Proton"
+directory = "proton"
+license = "BSD-3-Clause"
+
+[[component]]
+name = "dav1d"
+directory = "proton/components/dav1d"
+license = "BSD-2-Clause"
+
+[[component]]
+name = "DXVK"
+directory = "proton/components/dxvk"
+license = "Zlib"
+
+[[component]]
+name = "DXVK-NVAPI"
+directory = "proton/components/dxvk-nvapi"
+license = "MIT"
+
+[[component]]
+name = "DXVK-Sarek"
+directory = "proton/components/extras/dxvk-sarek"
+license = "Zlib"
+
+[[component]]
+name = "FFmpeg (Proton)"
+directory = "proton/components/ffmpeg"
+license = "LGPL-2.1-or-later"
+
+[[component]]
+name = "Graphene"
+directory = "proton/components/graphene"
+license = "MIT"
+
+[[component]]
+name = "GStreamer"
+directory = "proton/components/gstreamer"
+license = "LGPL-2.1-or-later"
+
+[[component]]
+name = "GStreamer plugins in Rust"
+directory = "proton/components/gst-plugins-rs"
+license = "MPL-2.0 AND LGPL-2.1-or-later AND (MIT OR Apache-2.0)"
+
+[[component]]
+name = "ICU (Proton)"
+directory = "proton/components/icu"
+license = "Unicode-3.0"
+
+[[component]]
+name = "Intel graphics extensions for DXVK"
+directory = "proton/components/dxvk-igdext"
+license = "MIT"
+
+[[component]]
+name = "Liberation Fonts"
+directory = "proton/components/fonts/liberation-fonts"
+license = "OFL-1.1"
+
+[[component]]
+name = "libsoup"
+directory = "proton/components/libsoup"
+license = "LGPL-2.0-or-later"
+
+[[component]]
+name = "Noto Sans (Proton)"
+directory = "proton/components/fonts/noto"
+license = "OFL-1.1"
+
+[[component]]
+name = "OpenVR"
+directory = "proton/components/openvr"
+license = "BSD-3-Clause"
+
+[[component]]
+name = "OpenXR SDK"
+directory = "proton/components/OpenXR-SDK"
+license = "Apache-2.0"
+
+[[component]]
+name = "Orc"
+directory = "proton/components/gst-orc"
+license = "BSD-2-Clause AND BSD-3-Clause"
+
+[[component]]
+name = "protonfixes"
+directory = "proton/components/protonfixes"
+license = "BSD-2-Clause"
+
+[[component]]
+name = "Source Han Sans"
+directory = "proton/components/fonts/source-han-sans"
+license = "OFL-1.1"
+
+[[component]]
+name = "Ume fonts"
+directory = "proton/components/fonts/ume"
+license = "LicenseRef-Ume"
+
+[[component]]
+name = "vkd3d"
+directory = "proton/components/vkd3d"
+license = "LGPL-2.1-or-later"
+
+[[component]]
+name = "vkd3d-proton"
+directory = "proton/components/vkd3d-proton"
+license = "LGPL-2.1-or-later"
+
+[[component]]
+name = "Wine"
+directory = "proton/components/wine"
+license = "LGPL-2.1-or-later"
+
+[[component]]
+name = "Wine Gecko"
+directory = "proton/components/wine-gecko"
+license = "MPL-2.0 AND LGPL-2.1-or-later"
+
+[[component]]
+name = "Wine Mono"
+directory = "proton/components/wine-mono"
+license = "MIT AND LGPL-2.1-or-later AND (GPL-2.0-or-later WITH Classpath-exception-2.0) AND Apache-2.0 AND BSD-3-Clause AND ISC AND MS-PL AND OpenSSL AND Zlib"
+
+# What starts the ARM machines.
+
+[[component]]
+name = "Firmware of the Raspberry Pi"
+directory = "raspberrypi-firmware"
+license = "LicenseRef-Broadcom"
+
+[[component]]
+name = "Programs of Rockchip that start the memory"
+directory = "rockchip-rkbin"
+license = "LicenseRef-Rockchip"
+
+[[component]]
+name = "qrtr"
+directory = "qrtr"
+license = "BSD-3-Clause"
+
+[[component]]
+name = "rmtfs"
+directory = "rmtfs"
+license = "BSD-3-Clause"
+
+[[component]]
+name = "Trusted Firmware-A"
+directory = "trusted-firmware-a"
+license = "BSD-3-Clause AND (Apache-2.0 WITH LLVM-exception)"
+
+[[component]]
+name = "U-Boot"
+directory = "u-boot"
+license = "GPL-2.0-only"
+
+# The typeface, the pictures and the sounds of the interface.
+
+[[component]]
+name = "8th Gen Console Vector Gamepad Collection"
+directory = "vector-gamepads"
+license = "CC0-1.0"
+
+[[component]]
+name = "Animal Pack Redux"
+directory = "bathynomos-avatars/round-animals"
+license = "CC0-1.0"
+
+[[component]]
+name = "Cat Avatar Generator"
+directory = "bathynomos-avatars/birds-and-cats"
+license = "CC-BY-4.0"
+
+[[component]]
+name = "Click & Chime"
+directory = "click-and-chime"
+license = "CC0-1.0"
+
+[[component]]
+name = "Cube Pets"
+directory = "bathynomos-avatars/cubes"
+license = "CC0-1.0"
+
+[[component]]
+name = "DiceBear, animals"
+directory = "bathynomos-avatars/cuddly"
+license = "CC0-1.0"
+
+[[component]]
+name = "DiceBear, people"
+directory = "bathynomos-avatars/people"
+license = "CC0-1.0"
+
+[[component]]
+name = "Fluent Emoji"
+directory = "bathynomos-avatars/emoji"
+license = "MIT"
+
+[[component]]
+name = "Kenney Input Prompts"
+directory = "kenney-input-prompts"
+license = "CC0-1.0"
+
+[[component]]
+name = "Manrope"
+directory = "manrope"
+license = "OFL-1.1"
+
+[[component]]
+name = "Material sound resources"
+directory = "material-sounds"
+license = "CC-BY-4.0"
+
+[[component]]
+name = "Phosphor Icons"
+directory = "phosphor"
+license = "MIT"
+
+[[component]]
+name = "Prints by Ohara Koson"
+directory = "bathynomos-avatars/prints"
+license = "CC-PDM-1.0"

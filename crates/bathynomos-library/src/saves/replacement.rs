@@ -264,7 +264,7 @@ impl Library {
         prepared: Prepared,
     ) -> Result<Replacement> {
         for save in saves {
-            if self.is_open(profile, &save.game) {
+            if self.is_save_open(profile, &save.game) {
                 return Err(Error::GameOpen);
             }
             self.settle_save(profile, &save.game)?;

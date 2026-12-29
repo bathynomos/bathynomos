@@ -35,6 +35,10 @@ Item {
     readonly property bool inController: shell.settingsPlace === Shell.AtController
     readonly property bool inControllerTest: shell.settingsPlace === Shell.AtControllerTest
     readonly property bool inMyDevices: myDevices.isOpen
+    readonly property bool inAbout: shell.settingsPlace === Shell.AtAbout
+    readonly property bool inLicences: shell.settingsPlace === Shell.AtLicences
+    // A page of text takes the whole width.
+    readonly property bool inText: [Shell.AtLegalNotices, Shell.AtLicenceText].includes(shell.settingsPlace)
     readonly property int firstController: shell.settingsRows.indexOf(Shell.ControllerRow)
     // The place of the first row of the list of networks, with "Other
     // network" at its end.
@@ -60,7 +64,7 @@ Item {
     readonly property bool titleShows: !tabsShow || !metrics.narrow && metrics.marginX + titleWidth + metrics.space5 + tabs.widest <= width - metrics.marginX
     readonly property real contentX: metrics.marginX - metrics.rowPadding
     // Whether what has the focus shows beside the rows.
-    readonly property bool previewShows: !inControllerTest && !metrics.narrow
+    readonly property bool previewShows: !inControllerTest && !inText && !metrics.narrow
     readonly property real rowsWidth: previewShows ? Math.round(width * metrics.listShare) - contentX : width - 2 * contentX
     readonly property real rowsTop: metrics.narrow ? metrics.contentTop : metrics.settingsTop
     readonly property real rowsBottom: explanation.visible ? explanation.y - metrics.space4 : contentBottom
@@ -95,6 +99,10 @@ Item {
             return shell.titleName(storedGameFocus);
         if (inDrive)
             return storedGameFocus >= 0 ? shell.titleName(storedGameFocus) : Strings.driveName(pageDrive);
+        if (inAbout)
+            return shell.settingsPageFocus === 1 ? Strings.licences : Strings.legalNotices;
+        if (inLicences)
+            return shell.componentName(shell.settingsPageFocus);
         if (inKeptSaves)
             return keptSave(shell.keptSaves[shell.settingsPageFocus]).text;
         if (inEngines)
@@ -111,6 +119,10 @@ Item {
             return shell.networkSetsClock ? Strings.networkSetsClock : "";
         if (inNetwork)
             return networkPage.focusText;
+        if (inAbout && shell.settingsPageFocus === 1)
+            return qsTr("The licence text of each open-source component of the console.");
+        if (inLicences)
+            return Strings.allLicences(shell.componentLicences(shell.settingsPageFocus));
         if (inStorageGames)
             return qsTr("Games, largest first. Choose one to remove it.");
         if (inDrive) {
@@ -135,7 +147,7 @@ Item {
             return focusIcon === "game-controller" ? controllerPicture : iconPicture;
         if (inNetwork || inDrive || focusedRow === Shell.MyDevicesRow || inMyDevices && myDevices.focusIcon !== "")
             return iconPicture;
-        if (shell.settingsPlace === Shell.AtAbout)
+        if (inAbout)
             return wordmarkPicture;
         switch (focusedRow) {
         case Shell.PictureRow:
@@ -203,6 +215,14 @@ Item {
                     label: myDevices.choice
                 }
             ];
+        if (inText)
+            return [back,
+                {
+                    button: HintBar.Jump,
+                    //: What L2 and R2 do on a page of text: they scroll it by a page.
+                    label: qsTr("Page")
+                }
+            ];
         const adjust = {
             button: HintBar.LeftRight,
             //: What left and right do on a setting: they go through its choices.
@@ -210,7 +230,7 @@ Item {
         };
         if (inEngines && enginePages.onChoice)
             return [back, adjust];
-        if (inZones || inLanguages || inPhysicalKeyboards || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || inEngines || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
+        if (inZones || inAbout || inLicences || inLanguages || inPhysicalKeyboards || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || inEngines || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
             return [back,
                 {
                     button: HintBar.Accept,
@@ -279,6 +299,9 @@ Item {
             return Strings.connecting;
         case Shell.ConnectedNetwork:
             return qsTr("Connected");
+        case Shell.SilentNetwork:
+            //: A Wi-Fi network that the console is on, but from which it receives nothing.
+            return qsTr("Not responding");
         case Shell.AccountNetwork:
             //: Why the console cannot join a Wi-Fi network.
             return qsTr("Needs a user account");
@@ -293,7 +316,7 @@ Item {
     // Whether what A does on the row is not possible.
     function isGreyed(row, network) {
         if (row === Shell.WifiRow)
-            return shell.wifiBlocked;
+            return shell.wifiBlocked || shell.wifiLacksFiles;
         if (row === Shell.PairControllerRow || row === Shell.PairHeadphonesRow)
             return !shell.bluetoothOn;
         if (row === Shell.BluetoothRow)
@@ -473,6 +496,10 @@ Item {
         case Shell.WiredRow:
             return shell.wiredConnected ? qsTr("Connected by cable.") : qsTr("Connects when a network cable is plugged in.");
         case Shell.WifiRow:
+            if (shell.wifiLacksFiles)
+                //: What the player does when the Wi-Fi of the machine lacks its
+                //: files. Google's tool puts ChromeOS back on it.
+                return qsTr("Wi-Fi isn't available. It needs files that only ChromeOS has. Put ChromeOS back with Google's recovery tool, then install BathynomOS again. A wired connection works right now.");
             return qsTr("The console works without a network.");
         case Shell.OtherNetworkRow:
             return qsTr("Joins a network that doesn't show its name.");
@@ -536,14 +563,14 @@ Item {
     }
 
     // The row of a game in the list of those that fill the storage.
-    function storedGame(game) {
+    function storedGame(game, size) {
         const blocked = game === shell.blocker;
         const reason = shell.blockerCloses ? Strings.gameClosing : Strings.closeFirst;
         const unrun = shell.unrunGames.includes(game) ? Strings.unusable : "";
         return {
             text: shell.titleName(game),
             detail: blocked ? reason.arg(shell.titleName(game)) : unrun,
-            value: Strings.size(shell.titleSize(game)),
+            value: Strings.size(size),
             held: blocked
         };
     }
@@ -595,6 +622,9 @@ Item {
         case Shell.BluetoothRow:
             return shell.bluetoothNeeded ? Strings.bluetoothNeeded : "";
         case Shell.WifiRow:
+            if (shell.wifiLacksFiles)
+                //: The value of Wi-Fi in Settings.
+                return qsTr("Not available");
             return shell.wifiBlocked ? Strings.wifiBlocked : "";
         case Shell.NetworkRow:
             return network ? standing(network) : "";
@@ -606,7 +636,7 @@ Item {
             if (shell.storageGames.length === 0)
                 return Strings.gameCount(0);
             //: %1 is the size of the games, such as "42 GB".
-            return qsTr("%1 · %Ln games", "", shell.storageGames.length).arg(Strings.size(shell.storageGamesSize));
+            return qsTr("%1 · %Ln games", "", shell.storageGames.length).arg(Strings.size(shell.storageGamesSizes.reduce((sum, size) => sum + size, 0)));
         case Shell.KeptSavesRow:
             //: %1 is the size of the saves, such as "36 MB".
             return qsTr("%Ln saves · %1", "", shell.keptSaves.length).arg(Strings.size(shell.keptSaves.reduce((sum, save) => sum + save.size, 0)));
@@ -687,7 +717,7 @@ Item {
     }
 
     function driveRows(drive) {
-        const games = drive.games.map(game => storedGame(game));
+        const games = drive.games.map((game, index) => storedGame(game, drive.gamesSizes[index]));
         if (drive.action === Shell.ForgetDrive)
             games.forEach(game => game.held = true);
         return [...driveActions(drive), ...games];
@@ -806,6 +836,8 @@ Item {
         Clock {
             metrics: root.metrics
             font.pixelSize: root.metrics.companionClockSize
+            minimumPixelSize: root.metrics.clockSize
+            fontSizeMode: Text.HorizontalFit
         }
     }
 
@@ -1007,22 +1039,12 @@ Item {
                     }
                 }
 
-                Rectangle {
+                ScrollFade {
                     visible: root.metrics.narrow
                     y: rows.y + rows.height - height
                     width: parent.width
-                    height: root.metrics.hintFade
-                    opacity: Math.max(0, Math.min(1, (rows.contentHeight - rows.scroll - rows.height) / height))
-                    gradient: Gradient {
-                        GradientStop {
-                            position: 0
-                            color: Qt.alpha(Tokens.bgBase, 0)
-                        }
-                        GradientStop {
-                            position: 1
-                            color: Tokens.bgBase
-                        }
-                    }
+                    metrics: root.metrics
+                    hidden: rows.contentHeight - rows.scroll - rows.height
                 }
 
                 StorageUsage {
@@ -1141,7 +1163,7 @@ Item {
                 height: root.rowsBottom - y
                 metrics: root.metrics
                 title: qsTr("Games on the console")
-                rows: root.inStorageGames ? root.shell.storageGames.map(game => root.storedGame(game)) : []
+                rows: root.inStorageGames ? root.shell.storageGames.map((game, index) => root.storedGame(game, root.shell.storageGamesSizes[index])) : []
                 focusIndex: root.inStorageGames ? root.shell.settingsPageFocus : -1
                 showsFocus: root.showsFocus
                 visible: root.inStorageGames
@@ -1220,7 +1242,19 @@ Item {
                 width: parent.width
                 shell: root.shell
                 metrics: root.metrics
-                visible: root.shell.settingsPlace === Shell.AtAbout
+                height: root.rowsBottom - y
+                focusIndex: root.inAbout ? root.shell.settingsPageFocus : -1
+                showsFocus: root.showsFocus
+                visible: root.inAbout
+            }
+
+            LicencePages {
+                y: root.rowsTop
+                width: parent.width
+                height: root.rowsBottom - y
+                shell: root.shell
+                metrics: root.metrics
+                showsFocus: root.showsFocus
             }
 
             UiText {

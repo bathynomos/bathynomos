@@ -18,7 +18,7 @@ use crate::home_devices::{
     Command, Device, DeviceId, ElsewhereGame, ElsewherePlay, ElsewhereVersion, HomeTransfer,
     HomeTransferFailure, HomeTransferState, Runs, Seen, VersionId,
 };
-use crate::library::{folded, order_of};
+use crate::library::{folded, initial, order_of};
 use crate::settings::LibrarySort;
 
 /// The most games in a row of "Selection", before the tile that leads to all of them.
@@ -965,8 +965,8 @@ impl Shell {
         };
         let (place, letter) = if page.sort == ElsewhereSort::DEFAULT {
             let games = page.grid.iter();
-            let titles = games.map(|&game| self.elsewhere.games[game].title.as_str());
-            first_of_letter(titles, focus, forward).unzip()
+            let letters = games.map(|&game| initial(&self.elsewhere.games[game].title));
+            first_of_letter(letters, focus, forward).unzip()
         } else {
             (self.home.page_from(focus, forward, page.grid.len()), None)
         };

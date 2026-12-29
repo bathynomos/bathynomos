@@ -39,10 +39,8 @@ enum Mode {
     Run {
         /// As for `level2`.
         player_data: PathBuf,
-        /// Also runs this Windows program, the test game of `tests/windows/`, on the engine
-        /// of the image.
-        #[arg(long)]
-        windows_game: Option<PathBuf>,
+        #[command(flatten)]
+        windows: Option<runner::WindowsPrograms>,
     },
     /// Starts one probe game and exits without stopping it, as a crashing shell would.
     StartAndLeave {
@@ -67,8 +65,8 @@ fn main() -> ExitCode {
         Mode::Level2 { player_data } => level2(&player_data),
         Mode::Run {
             player_data,
-            windows_game,
-        } => runner::run(player_data, windows_game.as_deref()),
+            windows,
+        } => runner::run(player_data, windows.as_ref()),
         Mode::StartAndLeave {
             player_data,
             root,
@@ -112,16 +110,23 @@ fn level2(player_data: &std::path::Path) -> anyhow::Result<bool> {
     let malformed: Vec<_> = contexts
         .iter()
         .filter(|context| {
+            let instance = context.instance_id.as_deref().unwrap_or_default();
+            // An installer that the player answers has a pointer.
+            let sandbox_engine = if instance.starts_with("bathynomos-install-") {
+                "org.bathynomos.pointer"
+            } else {
+                "org.bathynomos"
+            };
             !context.committed
                 || !context.closed
-                || context.sandbox_engine.as_deref() != Some("org.bathynomos")
+                || context.sandbox_engine.as_deref() != Some(sandbox_engine)
                 || !context
                     .app_id
                     .as_deref()
                     .is_some_and(|id| runner::ENGINE_IDS.contains(&id))
-                || !context.instance_id.as_deref().is_some_and(|id| {
-                    id.starts_with("bathynomos-game-") && id.ends_with(".service")
-                })
+                || !(instance.starts_with("bathynomos-game-")
+                    || instance.starts_with("bathynomos-install-"))
+                || !instance.ends_with(".service")
         })
         .collect();
     let contexts_valid = !contexts.is_empty() && malformed.is_empty();

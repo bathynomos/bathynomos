@@ -5,17 +5,19 @@ use bathynomos_library::Save;
 use cxx_qt_lib::{QList, QString, QVariant};
 
 use crate::bridge::controller::ffi;
-use crate::controller::{ProfileView, QVariantMap, ShellController, bytes, index, list, map, maps};
+use crate::controller::{
+    ProfileView, QVariantMap, ShellController, byte_list, bytes, index, list, map, maps,
+};
 use crate::state::{Room, Shell};
 
 #[derive(Clone, PartialEq)]
 pub struct StorageView {
-    /// What the games take, in bytes, as for the other sizes.
-    games_size: u64,
     /// The largest first.
     games: Vec<i32>,
     /// The games, of the console or of a drive, that nothing on the console runs.
     unrun: Vec<i32>,
+    /// What each takes, in bytes, as for the other sizes.
+    games_sizes: Vec<u64>,
     /// None until the storage is measured.
     usage: Option<UsageView>,
     /// What the saves carried for the other devices take.
@@ -49,13 +51,8 @@ struct SaveView {
 impl StorageView {
     pub fn of(shell: &Shell) -> Self {
         let games = shell.storage_games();
-        let games_size = games
-            .iter()
-            .filter_map(|&game| shell.library().get(game))
-            .map(|game| game.size)
-            .sum();
         Self {
-            games_size,
+            games_sizes: games.iter().map(|&game| shell.size_taken(game)).collect(),
             games: games.into_iter().map(index).collect(),
             unrun: shell
                 .library()
@@ -128,8 +125,8 @@ impl SaveView {
 }
 
 impl ShellController {
-    pub(crate) fn storage_games_size(&self) -> f64 {
-        bytes(self.storage_view().games_size)
+    pub(crate) fn storage_games_sizes(&self) -> QList<f64> {
+        byte_list(&self.storage_view().games_sizes)
     }
 
     pub(crate) fn storage_games(&self) -> QList<i32> {

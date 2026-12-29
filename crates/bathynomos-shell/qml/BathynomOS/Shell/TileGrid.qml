@@ -170,21 +170,12 @@ Item {
         }
     }
 
-    Rectangle {
+    ScrollFade {
         anchors.bottom: grid.bottom
         width: parent.width
-        height: root.metrics.hintFade
-        visible: !root.metrics.narrow && grid.shownScroll < root.lastScroll - 1
-        gradient: Gradient {
-            GradientStop {
-                position: 0
-                color: Qt.alpha(Tokens.bgBase, 0)
-            }
-            GradientStop {
-                position: 1
-                color: Tokens.bgBase
-            }
-        }
+        visible: !root.metrics.narrow
+        metrics: root.metrics
+        hidden: root.lastScroll - grid.shownScroll
     }
 
     JumpLetter {

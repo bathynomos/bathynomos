@@ -14,12 +14,17 @@
 //! - **A network left stays left.** NetworkManager would come back to it after a restart or a
 //!   sleep, so leaving it turns off the `autoconnect` of its profile, and using it again turns
 //!   it back on, once, as the connection comes up: turned off later, it is being left.
+//! - **A connection that carries nothing is repaired.** [`silence`] tells when the kernel drops
+//!   what comes over a Wi-Fi connection that is up. The console then connects again, which gives
+//!   it new keys, and soon after that at 2.4 GHz only if it can. After that it says so with
+//!   [`Link::Silent`] and leaves the connection alone.
 //! - **One wired profile**, whose presence is the "wired connection" setting.
 
 mod bus;
 mod client;
 mod model;
 mod profile;
+mod silence;
 mod state;
 #[cfg(test)]
 mod tests;

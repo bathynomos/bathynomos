@@ -30,11 +30,17 @@ Item {
     readonly property int game: shell.suspendedGame
     // The width that the panel takes from what opens over it.
     readonly property real besidePanel: metrics.narrow ? 0 : metrics.overlayPanelWidth
+    // The transfer of the open installer, or empty.
+    readonly property var installer: shell.sessionInstaller
 
     signal dismissed
 
     function icon(entry) {
         switch (entry) {
+        case Shell.LayoutRow:
+            return "columns";
+        case Shell.SwapScreens:
+            return "swap";
         case Shell.KeyboardEntry:
             return "keyboard";
         case Shell.ChangeDisc:
@@ -62,6 +68,12 @@ Item {
 
     function label(entry) {
         switch (entry) {
+        case Shell.LayoutRow:
+            //: How the two screens of a game share one display.
+            return qsTr("Layout");
+        case Shell.SwapScreens:
+            //: Makes the two screens of a game trade places.
+            return qsTr("Swap screens");
         case Shell.KeyboardEntry:
             //: Opens the on-screen keyboard over a program.
             return qsTr("Keyboard");
@@ -69,6 +81,8 @@ Item {
             //: Opens the list of the discs of a game that comes on several.
             return qsTr("Change disc");
         case Shell.CloseGame:
+            if (installer.title !== undefined)
+                return Strings.stopInstalling;
             return shell.titleIsApp(game) ? qsTr("Close app") : qsTr("Close game");
         case Shell.ScreenRow:
             //: Which screens are on.
@@ -126,7 +140,7 @@ Item {
             button: HintBar.Back,
             label: qsTr("Back")
         };
-        if (adjusts || focusedEntry === Shell.ScreenRow)
+        if (adjusts || focusedEntry === Shell.ScreenRow || focusedEntry === Shell.LayoutRow)
             return [back, adjust];
         if (focusedEntry < 0 || isLevel(focusedEntry))
             return [back];
@@ -289,6 +303,14 @@ Item {
                     shell: root.shell
                     metrics: metrics
                 }
+            }
+
+            PanelTransferHeader {
+                visible: root.installer.title !== undefined
+                width: parent.width
+                metrics: metrics
+                transfer: root.installer
+                captions: [qsTr("Installing")]
             }
 
             PanelGameHeader {

@@ -231,6 +231,7 @@ Item {
                 case Shell.NetworkNeedsAccount:
                 case Shell.NetworkTooOld:
                 case Shell.WifiBlocked:
+                case Shell.WifiLacksFiles:
                     return "wifi-high";
                 case Shell.NotSavedStorageFull:
                 case Shell.StorageAlmostFull:
@@ -275,6 +276,7 @@ Item {
                 case Shell.DriveRemoved:
                 case Shell.RemovedDuringImport:
                 case Shell.ImportFinished:
+                case Shell.GamesUpdated:
                 case Shell.TransferAdded:
                 case Shell.NotEnoughSpace:
                 case Shell.EngineRefused:
