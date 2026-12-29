@@ -5,14 +5,15 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use bathynomos_id::{InstallerKind, SystemId, UnknownSystem};
 use bathynomos_machine_report::Machine;
+use bathynomos_toml::read_toml;
 use serde::{Deserialize, Serialize};
 
-use crate::bounded::{read_manifest_file, read_toml};
+use crate::bounded::read_manifest_file;
 use crate::buttons::{ButtonsError, ConsoleButtons, ControllerHints};
 use crate::player_engine::{PlayerEngine, PlayerEngineError, PlayerEngines};
 use crate::requirements::Requirements;
-use crate::system::{SystemId, UnknownSystem};
 use crate::words::Words;
 
 /// Directory of the engine manifests shipped by the image.
@@ -99,26 +100,6 @@ impl PrepareArg {
 
 fn is_placeholder(arg: &str) -> bool {
     arg.starts_with('{') && arg.ends_with('}')
-}
-
-/// The tool an installer was made with, which says how to have it install unattended.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum InstallerKind {
-    Nsis,
-    InnoSetup,
-    /// A package of Windows Installer.
-    Msi,
-}
-
-impl InstallerKind {
-    /// The value of the `{installer_kind}` placeholder.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Nsis => "nsis",
-            Self::InnoSetup => "inno",
-            Self::Msi => "msi",
-        }
-    }
 }
 
 impl Arg {

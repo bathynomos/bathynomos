@@ -17,33 +17,20 @@
 mod additions;
 mod bathynomos_apps;
 mod caches;
-mod catalog;
 mod catalogues;
-mod chd;
-mod cover;
-mod cue;
 mod database;
-mod disc;
-mod discs;
 mod downloads;
 mod fetch;
-mod files;
-mod format;
-mod gdi;
 mod home;
 mod import;
 mod installers;
-mod interrupt;
 mod kept;
 mod library;
 mod limits;
 mod matching;
 mod moves;
-mod n3ds;
 mod overlay;
-mod package;
 mod parts;
-mod pe;
 mod places;
 mod player_engines;
 mod preparation;
@@ -53,23 +40,26 @@ mod recipe;
 mod saves;
 mod scan;
 mod store_notes;
-mod title;
-mod titles;
 mod transfers;
 mod tree;
 mod unpack;
 mod updates;
 mod whole;
-mod windows;
+
+use bathynomos_game_files::{
+    catalog, chd, cover, discs, files, format, interrupt, package, title, titles, windows,
+};
 
 pub use additions::{Addition, Additions, PreviousVersion, Unchanged, takes_additions};
 pub use bathynomos_apps::{BathynomosApps, ListError, LookError, Standing};
+pub use bathynomos_game_files::{DISC_READER, read_disc};
 pub use catalogues::{
     Answer, Catalogue, CatalogueAddress, CatalogueError, Catalogues, SOURCE_EXTENSION,
 };
-pub use chd::{DISC_READER, read_disc};
 pub use fetch::{FetchFailed, Fetcher};
-pub use format::{GameTypes, PACKAGE_EXTENSION, known_extensions};
+pub use format::{
+    ENGINE_EXTENSION, GameTypes, PACKAGE_EXTENSION, RECIPE_EXTENSION, known_extensions,
+};
 pub use home::{
     CanRun, EarlierSave, ElsewhereGame, ElsewherePlay, ElsewhereVersion, FriendConsole, HomeDevice,
     HomePlayer, HomeStore, MAX_CARRIED, MAX_CARRIED_SAVE, PlayerAnswer, PlayerQuestion,
@@ -83,8 +73,8 @@ pub use moves::{MoveEnd, MoveSize};
 pub use parts::Parts;
 pub use places::{GamesDrive, GamesDriveId, InvalidDriveId, Place};
 pub use player_engines::{
-    DriveEntry, DriveFolder, ENGINE_EXTENSION, EngineFiles, FoundEngine, FoundEngineRecipe,
-    NotCopied, list_folder,
+    DriveEntry, DriveFolder, EngineFiles, FoundEngine, FoundEngineRecipe, NotCopied, game_types,
+    list_folder,
 };
 pub use preparation::{PreparationFailed, Preparer};
 pub use profiles::{MAX_PROFILE_NAME, MAX_PROFILES, Profile, ProfileName};
@@ -92,7 +82,7 @@ pub use programs::{
     FoundRecipe, FromGame, InstallProgress, InstallSizes, KnownProgram, NotInstalled, Offer,
     Prospect, RecipeOrigin, UnknownOrigin,
 };
-pub use recipe::{AnyRecipe, RECIPE_EXTENSION, RecipeFileError, read_recipe};
+pub use recipe::{AnyRecipe, RecipeFileError, read_recipe};
 pub use saves::{Cause, NewSave, Replacement, Save, SaveState, Usage};
 pub use scan::{Candidate, DriveContents, FileName, NotImported, Reason};
 pub use titles::Kind as TitleKind;

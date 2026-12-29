@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 bathynomos-games = { path = "../bathynomos-games" }
+bathynomos-toml = { path = "../bathynomos-toml" }
 serde.workspace = true
 thiserror.workspace = true
 toml = { version = "1", default-features = false, features = ["parse", "serde"] }
