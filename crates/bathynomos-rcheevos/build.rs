@@ -2,19 +2,16 @@
 
 use std::{fs, io};
 
-const DIRECTORIES: [&str; 3] = [
+const DIRECTORIES: [&str; 4] = [
     "rcheevos/src",
+    "rcheevos/src/rapi",
     "rcheevos/src/rcheevos",
     "rcheevos/src/rhash",
 ];
 
-/// The digests of games that are left out.
-const LEFT_OUT: [&str; 4] = [
-    "RC_HASH_NO_DISC",
-    "RC_HASH_NO_ENCRYPTED",
-    "RC_HASH_NO_ROM",
-    "RC_HASH_NO_ZIP",
-];
+/// The digests of games that are left out: those of the Nintendo 3DS, for which the service
+/// has no list, and of MS-DOS.
+const LEFT_OUT: [&str; 2] = ["RC_HASH_NO_ENCRYPTED", "RC_HASH_NO_ZIP"];
 
 fn main() -> io::Result<()> {
     println!("cargo:rerun-if-changed=rcheevos");

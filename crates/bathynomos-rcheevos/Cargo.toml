@@ -1,6 +1,6 @@
 [package]
 name = "bathynomos-rcheevos"
-description = "Safe bindings to rcheevos, the library that evaluates achievements."
+description = "Safe bindings to rcheevos, the library of the service RetroAchievements."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
