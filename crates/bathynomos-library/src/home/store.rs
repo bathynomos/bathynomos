@@ -14,6 +14,7 @@ use tracing::warn;
 use super::choices::is_lack_of_room;
 use super::digest_of;
 use super::incoming::Checked;
+use super::sources::Sources;
 use crate::library::{Error, Library, Result};
 use crate::places::Place;
 
@@ -25,6 +26,14 @@ impl HomeStore {
     pub fn new(library: Arc<Library>) -> Self {
         Self(library)
     }
+
+    /// Where the files of `item` are.
+    fn sources(&self, item: &Item) -> StoreResult<Arc<Sources>> {
+        present(match item {
+            Item::Save(key) => (self.0.save_sources(key)).map(|sources| sources.map(Arc::new)),
+            Item::Game(key) => self.0.game_sources(key),
+        })
+    }
 }
 
 fn answer<T>(result: Result<T>) -> StoreResult<T> {
@@ -34,6 +43,14 @@ fn answer<T>(result: Result<T>) -> StoreResult<T> {
         Error::Io(error) => StoreError::Io(error),
         error => StoreError::Other(error.to_string()),
     })
+}
+
+fn whole(checked: Result<Checked>) -> StoreResult<()> {
+    match answer(checked)? {
+        Checked::Whole => Ok(()),
+        Checked::Damaged => Err(StoreError::Damaged),
+        Checked::Unknown => Err(StoreError::Gone),
+    }
 }
 
 fn present<T>(result: Result<Option<T>>) -> StoreResult<T> {
@@ -150,10 +167,13 @@ impl Store for HomeStore {
     }
 
     fn source(&self, item: &Item, digest: &Digest) -> StoreResult<File> {
-        present(match item {
-            Item::Save(key) => self.0.save_source(key, digest),
-            Item::Game(key) => self.0.game_source(key, digest),
-        })
+        let sources = self.sources(item)?;
+        present(sources.open(digest).map_err(Error::Io))
+    }
+
+    fn small_files(&self, item: &Item, digests: &[Digest]) -> StoreResult<Vec<u8>> {
+        let sources = self.sources(item)?;
+        present(sources.read_small(digests).map_err(Error::Io))
     }
 
     fn receive(&self, from: &PublicKey, offer: Offer) -> StoreResult<Reception> {
@@ -172,11 +192,16 @@ impl Store for HomeStore {
     }
 
     fn received(&self, item: &Item, digest: &Digest) -> StoreResult<()> {
-        match answer(self.0.check_part(item, digest))? {
-            Checked::Whole => Ok(()),
-            Checked::Damaged => Err(StoreError::Damaged),
-            Checked::Unknown => Err(StoreError::Gone),
-        }
+        whole(self.0.check_part(item, digest))
+    }
+
+    fn learn_small_files(
+        &self,
+        item: &Item,
+        digests: &[Digest],
+        bytes: Vec<u8>,
+    ) -> StoreResult<()> {
+        whole(self.0.learn_small_files(item, digests, &bytes))
     }
 
     fn commit(&self, item: &Item) -> StoreResult<()> {

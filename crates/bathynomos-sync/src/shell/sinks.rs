@@ -140,6 +140,21 @@ impl Sinks {
         Ok(())
     }
 
+    /// Has `learn` keep files that the program gives by their bytes.
+    pub(super) fn learn(
+        &self,
+        item: &Item,
+        digests: &[Digest],
+        learn: impl FnOnce() -> StoreResult<()>,
+    ) -> StoreResult<()> {
+        let _turn = self.turn(item);
+        learn()?;
+        let mut state = lock(&self.state);
+        let whole = state.whole.entry(item.clone()).or_default();
+        whole.extend(digests);
+        Ok(())
+    }
+
     /// Has `commit` put an item in place, or drop it.
     pub(super) fn finish(
         &self,
@@ -271,6 +286,20 @@ mod tests {
         sinks.check(&item, &digest, || Ok(()))?;
         sinks.offer(&item, || Ok(missing(digest)))?;
         sinks.give(&item, &digest, open)?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_file_given_by_its_bytes_is_not_written_afterwards() -> TestResult {
+        let (sinks, item, digest) = (Sinks::default(), item()?, Digest::of(b"file"));
+        assert!(
+            sinks
+                .learn(&item, &[digest], || Err(StoreError::Damaged))
+                .is_err()
+        );
+        drop(sinks.give(&item, &digest, open)?);
+        sinks.learn(&item, &[digest], || Ok(()))?;
+        assert!(sinks.give(&item, &digest, open).is_err());
         Ok(())
     }
 

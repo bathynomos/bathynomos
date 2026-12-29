@@ -263,8 +263,9 @@ In developer mode the player adds engines of their own
 ([ADR 0020](../docs/adr/0020-offline-first-and-player-engines.md#player-engines),
 [ADR 0073](../docs/adr/0073-what-a-player-engine-may-declare.md)). Each has its
 files and its manifest, `engine.toml`, in `/var/lib/bathynomos/engines/<id>/`. They
-come from a USB drive, all in one `.bathynomos-engine` archive, or put together from
-a [recipe](recipe.md#engines) and its downloads, by the same manifest:
+come from a USB drive, all in one `.bathynomos-engine` archive, or from a drive or a
+[catalogue](recipe-index.md), put together from a [recipe](recipe.md#engines) and its
+downloads, by the same manifest:
 
 ```toml
 format = 1

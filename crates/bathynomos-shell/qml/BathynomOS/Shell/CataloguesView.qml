@@ -56,8 +56,7 @@ Item {
             //: %1 is the address of a catalogue, such as "example.org/games".
             return qsTr("%1 passes itself off as BathynomOS's: what it offers isn't shown.").arg(catalogue.address);
         default:
-            //: %1 is the address of a catalogue, such as "example.org/games".
-            return qsTr("From %1. Not checked by BathynomOS.").arg(catalogue.address);
+            return Strings.fromCatalogue.arg(catalogue.address);
         }
     }
 
@@ -108,7 +107,7 @@ Item {
     function standing(offer: var): string {
         switch (offer.standing) {
         case Shell.OfferUnderWay:
-            return qsTr("Being added");
+            return Strings.beingAdded;
         case Shell.OfferUpdate:
             //: The console has an older version of a game or an app that a catalogue offers.
             return qsTr("Update");

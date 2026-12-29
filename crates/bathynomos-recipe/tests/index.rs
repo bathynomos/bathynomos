@@ -59,6 +59,26 @@ fn a_catalogue_is_read_whole() -> TestResult {
 }
 
 #[test]
+fn an_engine_is_listed_apart_from_the_programs() -> TestResult {
+    let engine = |id: &str| {
+        let engine = changed(CATALOGUE, "\"game\"", "\"engine\"");
+        Index::parse(&changed(&engine, "\"example-quest\"", &format!("\"{id}\"")))
+    };
+    let index = engine("example-engine")?;
+    assert!(index.recipes.is_empty());
+    let [listed] = index.engines.as_slice() else {
+        return Err("one engine".into());
+    };
+    assert_eq!((listed.id.as_str(), listed.revision), ("example-engine", 3));
+    // Its id is that of a directory and of a program that runs.
+    assert!(matches!(
+        engine(&"e".repeat(33)),
+        Err(RecipeError::Invalid(_))
+    ));
+    Ok(())
+}
+
+#[test]
 fn the_list_of_bathynomos_apps_has_a_number() -> TestResult {
     let index = Index::parse(OWN)?;
     assert_eq!(index.number, Some(7));
@@ -71,26 +91,22 @@ fn the_list_of_bathynomos_apps_has_a_number() -> TestResult {
 
 #[test]
 fn a_recipe_of_an_unknown_type_is_left_out() -> TestResult {
-    // The recipe of an engine comes from a drive only.
-    for (other, (index, id, kind)) in ["store", "engine"].into_iter().flat_map(|other| {
-        [
-            (CATALOGUE, "example-quest", "game"),
-            (OWN, "bathynomos-films", "app"),
-        ]
-        .map(|listed| (other, listed))
-    }) {
+    for (index, id, kind) in [
+        (CATALOGUE, "example-quest", "game"),
+        (OWN, "bathynomos-films", "app"),
+    ] {
         let recipe = index.split_once("[[recipe]]").map(|(_, recipe)| recipe);
         let unknown = changed(
             recipe.ok_or("a recipe")?,
             &format!("\"{kind}\""),
-            &format!("\"{other}\""),
+            "\"store\"",
         );
-        let unknown = changed(&unknown, &format!("\"{id}\""), &format!("\"{id}-{other}\""));
+        let unknown = changed(&unknown, &format!("\"{id}\""), &format!("\"{id}-store\""));
         let read = Index::parse(&format!("{index}\n[[recipe]]{unknown}"))?;
         let ids: Vec<_> = read.recipes.iter().map(|recipe| &recipe.id).collect();
         assert_eq!(ids, [id]);
 
-        let twice = unknown.replace(&format!("{id}-{other}"), id);
+        let twice = unknown.replace(&format!("{id}-store"), id);
         let twice = Index::parse(&format!("{index}\n[[recipe]]{twice}"));
         assert!(matches!(twice, Err(RecipeError::Invalid(_))));
     }
@@ -130,8 +146,10 @@ fn only_bathynomos_list_bears_its_name() {
             "{to:?}"
         );
     }
-    let game = changed(OWN, "type = \"app\"", "type = \"game\"");
-    assert!(matches!(Index::parse(&game), Err(RecipeError::Invalid(_))));
+    for other in ["game", "engine"] {
+        let index = changed(OWN, "type = \"app\"", &format!("type = \"{other}\""));
+        assert!(matches!(Index::parse(&index), Err(RecipeError::Invalid(_))));
+    }
 }
 
 #[test]

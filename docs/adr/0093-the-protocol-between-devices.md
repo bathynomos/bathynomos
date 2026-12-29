@@ -28,6 +28,7 @@ Status: accepted (2026-12-28). Carries out [0070](0070-one-home-of-paired-device
 - **Then each asks for an overview of the other, and fetches the parts that differ.** A device that learns something tells the ones that it is connected to; one that learns nothing new tells nobody, so this ends, and a save crosses a third console on the way.
 - **A device pulls what it lacks and is never sent anything.** What enters is so always checked by the one that keeps it, in the order and at the pace that it chooses.
 - **Messages are JSON, each on a stream of its own after its size.** Unknown fields are ignored and an unknown request is answered as such, so that consoles of two versions of BathynomOS go on together. Files follow as they are, and a cut transfer goes on where it stopped, with whichever device has the same item.
+- **Files of 1 MiB at most come many in one request**, up to 256 of them and 4 MiB, and reach the disk together. A game for computers can have tens of thousands, and asking for each, then waiting for the disk, took ten times as long: 325 s for 50,000 files of 16 KiB with 3 ms between the consoles, against 32 s.
 - **Everything has a limit**: the size of each message, the requests at once, the time to answer, the slowest pace, the connections of one address. They are constants beside the code that they protect.
 
 ### Two programs

@@ -73,11 +73,10 @@ pub(crate) const CONTENT_DIR: &str = "content";
 /// The directory of what the installer of a game wrote, in the game's own.
 pub(crate) const SETUP_DIR: &str = "setup";
 
-const GAME_COLUMNS: &str = "id, system, title, extension, entry, cover, size, added,
-    EXISTS (SELECT 1 FROM setups WHERE game = id) AS is_setup,
+const GAME_COLUMNS: &str = "id, system, title, extension, entry, cover, size, added, is_setup,
     EXISTS (SELECT 1 FROM slow_games WHERE game = id) AS is_slow,
     installed, (SELECT drive FROM drive_games WHERE game = id) AS drive, kind, origin, revision,
-    EXISTS (SELECT 1 FROM touch_apps WHERE game = id) AS touch";
+    touch";
 
 /// The games, with what each is if a recipe installed it.
 const GAMES: &str = "games LEFT JOIN programs ON programs.game = id";
@@ -680,9 +679,7 @@ impl Library {
         Ok(self
             .db()
             .query_row(
-                "SELECT kind, origin, revision,
-                     EXISTS (SELECT 1 FROM touch_apps WHERE game = ?1) AS touch
-                 FROM programs WHERE game = ?1",
+                "SELECT kind, origin, revision, touch FROM programs WHERE game = ?1",
                 [id.to_string()],
                 |row| decoded(record(row)),
             )
@@ -1157,10 +1154,10 @@ fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
     let id = game.id.to_string();
     db.execute(
         "INSERT INTO games
-             (id, system, title, extension, cover, size, added, entry, installed)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0)
+             (id, system, title, extension, cover, size, added, entry, is_setup, installed)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0)
          ON CONFLICT (id) DO UPDATE SET system = ?2, title = ?3, extension = ?4,
-             cover = ?5, size = ?6, added = ?7, entry = ?8",
+             cover = ?5, size = ?6, added = ?7, entry = ?8, is_setup = ?9",
         params![
             id,
             game.system.as_str(),
@@ -1170,28 +1167,23 @@ fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
             sql_size(game.size),
             unix_seconds(game.added),
             game.entry,
+            game.is_setup,
         ],
     )?;
-    db.execute("DELETE FROM setups WHERE game = ?1", [&id])?;
-    if game.is_setup {
-        db.execute("INSERT INTO setups (game) VALUES (?1)", [&id])?;
-    }
     db.execute("DELETE FROM achievement_games WHERE game = ?1", [&id])?;
     db.execute("DELETE FROM programs WHERE game = ?1", [&id])?;
-    db.execute("DELETE FROM touch_apps WHERE game = ?1", [&id])?;
     if let Some(program) = &game.program {
         db.execute(
-            "INSERT INTO programs (game, kind, origin, revision) VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO programs (game, kind, origin, revision, touch)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
                 id,
                 program.kind.as_str(),
                 String::from(program.origin.clone()),
-                program.revision.cast_signed()
+                program.revision.cast_signed(),
+                program.touch,
             ],
         )?;
-        if program.touch {
-            db.execute("INSERT INTO touch_apps (game) VALUES (?1)", [&id])?;
-        }
     }
     db.execute("DELETE FROM disc_files WHERE game = ?1", [&id])?;
     if !game.disc_files.is_empty() {

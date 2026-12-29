@@ -999,7 +999,7 @@ fn an_app_is_used_by_touch_as_its_recipe_says() -> TestResult {
     let Place { dir, library } = place;
     drop(library);
     rusqlite::Connection::open(dir.path().join("library/library.sqlite"))?
-        .execute_batch("DELETE FROM touch_apps")?;
+        .execute_batch("UPDATE programs SET touch = 0")?;
     let repaired = open(dir.path(), Tar)?.game(&id)?.ok_or("no app")?;
     assert!(repaired.is_touch_app());
     Ok(())

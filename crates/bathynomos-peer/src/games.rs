@@ -20,7 +20,7 @@ use crate::store::Item;
 use crate::transfer::{self, Failure, Step};
 
 /// Games received at once: a device that is slow does not hold up the game of another.
-const AT_ONCE: usize = 2;
+pub(crate) const AT_ONCE: usize = 2;
 
 /// Between two events about the progress of a game.
 const PROGRESS_EVERY: Duration = Duration::from_millis(100);

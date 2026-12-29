@@ -307,8 +307,9 @@ const NATIVE_GAME_PICTURES: [&str; 6] = [
 /// the page of one by a few words and a button only.
 const BATHYNOMOS_APP_PICTURES: [&str; 2] = ["recipe", "home-installed"];
 /// Those of the scenario that adds a catalogue. The catalogues of the drive and the page of one
-/// differ from the page of its app by a few words and a button only, and the paused downloads
-/// by too little of the screen to tell them apart.
+/// differ from the page of its app by a few words and a button only, the paused downloads by too
+/// little of the screen to tell them apart, and the questions about developer mode and the engine
+/// are dialogs like the one that adds the catalogue.
 const CATALOGUE_PICTURES: [&str; 4] = [
     "catalogue-address",
     "add-catalogue",
@@ -532,7 +533,8 @@ pub enum Scenario {
     /// cable leads to. The player looks for it by its address typed with the controller, adds it
     /// from the drive and installs the app that it offers. Its download, which the server gives a
     /// part at a time, is paused and resumed, then cut by a restart, after which it ends by
-    /// itself, and the player plays.
+    /// itself. The player then turns on developer mode, and installs the engine of the catalogue
+    /// before they play.
     Catalogue,
     /// As `import`, with a game of a system that BathynomOS does not know: in Settings, the player
     /// first turns on developer mode, adds the engine of the USB drive that runs it, and imports a

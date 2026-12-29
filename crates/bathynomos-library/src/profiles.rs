@@ -79,8 +79,9 @@ impl Library {
         Ok(profile)
     }
 
-    /// Gives a row to each profile that has saves, a history or achievements without one, which a lost or
-    /// damaged database leaves. One whose row cannot be written waits for the next opening.
+    /// Gives a row to each profile that has saves, a history or achievements without one,
+    /// which a lost or damaged database leaves. One whose row cannot be written waits for the
+    /// next opening.
     pub(crate) fn recover_profiles(&self) -> Result<()> {
         let mut known = self.profile_ids("SELECT id FROM profiles")?;
         let mut found = self.profiles_with_saves()?;

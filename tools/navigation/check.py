@@ -51,7 +51,7 @@ ROW_ROLES = {"value", "toggle", "field", "choice"}
 ROW_FAMILIES = {"controller", "controller-button", "disk", "drive", "game", "game-button", "games-drive", "save",
                 "language", "layout", "region", "city", "component", "size", "output", "network", "device-with-display",
                 "keyboard", "gamepad", "audio-device", "transfer", "download", "recipe", "file", "supply",
-                "catalogue", "program", "source", "folder", "engine", "engine-file", "home-device",
+                "catalogue", "program", "source", "folder", "engine", "engine-file", "listed-engine", "home-device",
                 "friend-console", "found-device", "unknown-player", "version"}
 LABEL = re.compile(r"^[A-Z]")
 TARGET_KEYWORDS = {"pop", "flow-opener", "pop-layers"}
