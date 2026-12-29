@@ -533,8 +533,8 @@ pub enum Scenario {
     /// cable leads to. The player looks for it by its address typed with the controller, adds it
     /// from the drive and installs the app that it offers. Its download, which the server gives a
     /// part at a time, is paused and resumed, then cut by a restart, after which it ends by
-    /// itself. The player then turns on developer mode, and only then finds the engine of the
-    /// catalogue, which they install before they play.
+    /// itself. The player then turns on developer mode, and installs the engine of the catalogue
+    /// before they play.
     Catalogue,
     /// As `import`, with a game of a system that BathynomOS does not know: in Settings, the player
     /// first turns on developer mode, adds the engine of the USB drive that runs it, and imports a

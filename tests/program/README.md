@@ -47,8 +47,8 @@ In `out/program/catalogue` are, for the `catalogue` scenario, the files of the s
 recipe, and the USB drive with the address of that catalogue. Its server gives the
 download a part at a time: the scenario pauses and resumes it, restarts the console
 while it goes, and only a download that goes on from where it stopped ends. The
-catalogue also offers the engine below, by the recipe `engine-recipe.toml`: no page
-shows it until the scenario turns on developer mode and installs it.
+catalogue also offers the engine below, by the recipe `engine-recipe.toml`, which the
+scenario installs once it has turned on developer mode.
 
 ## As an engine that the player brings
 

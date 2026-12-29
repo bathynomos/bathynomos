@@ -21779,6 +21779,10 @@ impl Console {
 
     fn open_engines(&mut self) {
         self.open_settings();
+        self.open_engines_of_settings();
+    }
+
+    fn open_engines_of_settings(&mut self) {
         while self.place().0 != Section::System {
             self.press(Action::R1);
         }
@@ -23141,9 +23145,13 @@ fn the_recipe_of_an_engine_asks_nothing_once_the_player_went_on() -> ImportResul
                 console.press(Action::Accept);
             }
             Action::Guide => {
-                // Settings has the focus of home, and opens where it was.
+                // The row of the system kept the focus on Settings.
+                console.press(Action::Down);
                 console.press(Action::Accept);
-                assert_eq!(console.place().1, Place::AddEngine(1));
+                console.open_engines_of_settings();
+                console.press(Action::Accept);
+                assert_eq!(*console.screen(), Screen::SETTINGS);
+                assert_eq!(console.place().1, Place::AddEngine(0));
             }
             _ => {}
         }
