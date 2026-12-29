@@ -11,16 +11,15 @@
 //! name of the directory is the digest of the item. Saves are in `<data>/home/incoming/`,
 //! and games in `<library>/incoming/home/`, on the storage where they go.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use bathynomos_peer::{Item, MissingFile, Offer, PublicKey, Reception};
 use bathynomos_save::{Contents, Digest};
-use rustix::fs::OFlags;
 use tracing::warn;
 
 use super::choices::create_durably;
@@ -63,11 +62,11 @@ pub(super) type Coming = HashMap<Item, Arc<Incoming>>;
 /// The descriptions that are held at once.
 const MAX_HELD: usize = 8;
 
-/// What came of a file that was received.
+/// What came of files that were received.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Checked {
     Whole,
-    /// Its bytes are not the ones announced, and are deleted.
+    /// Bytes are not the ones announced, and are deleted.
     Damaged,
     /// Nothing of it was asked for.
     Unknown,
@@ -123,28 +122,44 @@ impl Incoming {
         Ok(true)
     }
 
-    /// The files that are still to come. A file that `held` finds on this console is copied,
-    /// if it is still what it was.
-    fn missing(&self, held: impl Fn(&Digest) -> Option<PathBuf>) -> io::Result<Vec<MissingFile>> {
+    /// Copies the files that `held` finds on this console, if they are still what they were, and
+    /// makes the empty ones.
+    fn copy(&self, held: impl Fn(&Digest) -> Option<PathBuf>) -> io::Result<()> {
+        let files = File::open(self.directory.join(FILES_DIR))?;
+        let mut copied = Vec::new();
+        for (digest, size) in self.contents().files() {
+            if self.file(&digest).try_exists()? {
+                continue;
+            }
+            if size == 0 {
+                // After a power cut, it is made again if it is lost.
+                File::create(self.file(&digest))?;
+                continue;
+            }
+            let Some(there) = held(&digest) else {
+                continue;
+            };
+            let part = self.part(&digest);
+            delete(&part)?;
+            match fs::copy(there, &part) {
+                Ok(_) if is_file(&part, &digest, size)? => copied.push(digest),
+                Ok(_) => fs::remove_file(&part)?,
+                // Its save was moved or deleted meanwhile.
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+        self.keep(&files, &copied)
+    }
+
+    /// The files that are still to come.
+    fn missing(&self) -> io::Result<Vec<MissingFile>> {
         let mut missing = Vec::new();
         for (digest, size) in self.contents().files() {
             if self.file(&digest).try_exists()? {
                 continue;
             }
             let part = self.part(&digest);
-            if size == 0 {
-                File::create(self.file(&digest))?.sync_all()?;
-                continue;
-            }
-            if let Some(there) = held(&digest) {
-                match fs::copy(there, &part) {
-                    Ok(_) if self.check(&digest, size)? => continue,
-                    Ok(_) => {}
-                    // Its save was moved or deleted meanwhile.
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                    Err(error) => return Err(error),
-                }
-            }
             let mut held = match fs::metadata(&part) {
                 Ok(part) => part.len(),
                 Err(error) if error.kind() == io::ErrorKind::NotFound => 0,
@@ -159,6 +174,55 @@ impl Incoming {
         Ok(missing)
     }
 
+    /// Makes the parts of these files, which were checked, the files: all in one write to the
+    /// disk, which takes about as long for one as for a thousand. `files` is their directory,
+    /// opened before they were written: it tells of an error of the disk since.
+    fn keep(&self, files: &File, checked: &[Digest]) -> io::Result<()> {
+        if checked.is_empty() {
+            return Ok(());
+        }
+        rustix::fs::syncfs(files)?;
+        for digest in checked {
+            fs::rename(self.part(digest), self.file(digest))?;
+        }
+        files.sync_all()
+    }
+
+    /// Keeps small files whose bytes are one after the other, but for those that are damaged.
+    fn learn(&self, digests: &[Digest], mut bytes: &[u8]) -> io::Result<Checked> {
+        let mut each = BTreeMap::new();
+        for digest in digests {
+            let Some(size) = self.size_of(digest) else {
+                return Ok(Checked::Unknown);
+            };
+            let size = usize::try_from(size).unwrap_or(usize::MAX);
+            let Some((file, others)) = bytes.split_at_checked(size) else {
+                return Ok(Checked::Damaged);
+            };
+            each.insert(digest, file);
+            bytes = others;
+        }
+        let files = File::open(self.directory.join(FILES_DIR))?;
+        let mut whole = Vec::new();
+        let mut is_damaged = !bytes.is_empty();
+        for (digest, bytes) in each {
+            if Digest::of(bytes) != *digest {
+                is_damaged = true;
+            } else if !self.file(digest).try_exists()? {
+                let part = self.part(digest);
+                delete(&part)?;
+                File::create_new(part)?.write_all(bytes)?;
+                whole.push(*digest);
+            }
+        }
+        self.keep(&files, &whole)?;
+        Ok(if is_damaged {
+            Checked::Damaged
+        } else {
+            Checked::Whole
+        })
+    }
+
     /// Makes the part of a file the file, if it is whole. Otherwise deletes it.
     fn check(&self, digest: &Digest, size: u64) -> io::Result<bool> {
         let part = self.part(digest);
@@ -170,6 +234,15 @@ impl Incoming {
         fs::rename(part, self.file(digest))?;
         sync_dir(&self.directory.join(FILES_DIR))?;
         Ok(true)
+    }
+}
+
+/// Deletes the part of a file that was begun, if there is one. It may still be open: what is
+/// written next must be another file.
+fn delete(part: &Path) -> io::Result<()> {
+    match fs::remove_file(part) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
     }
 }
 
@@ -209,7 +282,8 @@ impl Library {
         write_json(&directory, OFFER_FILE, &offer)?;
         let incoming = Incoming::new(directory, offer);
         incoming.delete_others()?;
-        let missing = incoming.missing(held)?;
+        incoming.copy(held)?;
+        let missing = incoming.missing()?;
         self.hold_incoming(item, incoming);
         Ok(Some(Reception::Missing(missing)))
     }
@@ -338,6 +412,22 @@ impl Library {
         })
     }
 
+    /// Keeps small files of `item`, whose bytes are one after the other.
+    pub(super) fn learn_small_files(
+        &self,
+        item: &Item,
+        digests: &[Digest],
+        bytes: &[u8],
+    ) -> Result<Checked> {
+        let Some(incoming) = self.incoming(item)? else {
+            return Ok(Checked::Unknown);
+        };
+        if !self.has_free((bytes.len() as u64).saturating_add(STORAGE_RESERVE))? {
+            return Err(Error::NoRoom);
+        }
+        Ok(incoming.learn(digests, bytes)?)
+    }
+
     pub(super) fn drop_incoming(&self, item: &Item) -> Result<()> {
         lock(&self.home.coming).remove(item);
         Ok(delete_dir(&self.incoming_dir_of(item)?)?)
@@ -389,7 +479,7 @@ impl Incoming {
 
     /// Bytes that are still to come.
     pub fn left(&self) -> io::Result<u64> {
-        let missing = self.missing(|_| None)?;
+        let missing = self.missing()?;
         Ok(missing
             .iter()
             .map(|file| file.size.saturating_sub(file.held))
@@ -409,26 +499,5 @@ fn read(directory: PathBuf) -> Result<Option<Incoming>> {
             warn!(path = %directory.display(), %error, "what was being received is damaged");
             Ok(None)
         }
-    }
-}
-
-/// Opens the file at `path` below `root` to read it, through no link.
-pub(super) fn open_below(root: &Path, path: &str) -> io::Result<Option<File>> {
-    let (parent, name) = path.rsplit_once('/').unwrap_or(("", path));
-    let Some(parent) = crate::tree::find(root, parent) else {
-        return Ok(None);
-    };
-    let opened = rustix::fs::open(
-        parent.join(name),
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK,
-        rustix::fs::Mode::empty(),
-    );
-    match opened {
-        Ok(file) => {
-            let file = File::from(file);
-            Ok(file.metadata()?.is_file().then_some(file))
-        }
-        Err(rustix::io::Errno::NOENT | rustix::io::Errno::LOOP) => Ok(None),
-        Err(error) => Err(error.into()),
     }
 }
