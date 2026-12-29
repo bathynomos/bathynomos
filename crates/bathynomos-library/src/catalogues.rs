@@ -26,11 +26,12 @@ use bathynomos_recipe::{INDEX, INDEX_LIMIT, Index, Listed, ListedEngine, RecipeE
 use tracing::warn;
 
 use crate::fetch::{self, FetchFailed, Fetcher};
+use crate::format::RECIPE_EXTENSION;
 use crate::kept::remove_dir;
 use crate::library::sync_dir;
 use crate::player_engines::FoundEngine;
 use crate::programs::{FoundRecipe, RecipeOrigin};
-use crate::recipe::{FILE_LIMIT, RECIPE_EXTENSION, RecipeFileError};
+use crate::recipe::{FILE_LIMIT, RecipeFileError};
 use crate::whole::{digest, hexadecimal, is_recipe, read_whole, write_new};
 
 /// The extension of a file that holds the address of a catalogue, to add it from a drive.

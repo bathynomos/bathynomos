@@ -120,6 +120,7 @@ A **fresh entry** is the first time a screen shows after it was opened from anot
 | Quick access | Fixed every time: Volume, on which A does nothing, so that a stray A neither leaves the game nor sleeps the console | As it was: the entry that opened the layer over it, or the one focused when a system event opened over it (a controller connecting, the charger). When the end of a game removes the focused entry: the fresh-entry focus | PS5 control center and Switch quick settings open fixed: unverified |
 | The page of a game, sort and filter (temporary) | Fixed: the first entry | The page of a game: the action that opened the layer over it | PS5 options menu opens on its first item: unverified |
 | Confirmation dialog | The safe choice (Cancel, Keep) when the action destroys something, powers off, or pairs or forgets a device or a network (the pairing confirmation focuses Cancel, [feedback.md](feedback.md#bluetooth-pairing)), and in a dialog that waits for a result ([Joining a network](content.md#joining-a-network)); otherwise the action the player asked for | The element that had focus | General practice; the consoles do not document it: unverified |
+| Send a game | The first console that is on (`first-on`) | — | A console that is off is not left out: A says to turn it on |
 | Change disc | The disc in the drive (`current-value`) | The element that had focus (`stable-id`) | |
 | Power menu | First entry: Sleep, or Restart where Sleep is absent | The element that had focus (`stable-id`) | The Switch lists Sleep, Restart, Turn off in that order: unverified |
 | Step flows (first boot, import, update, installer) | The step's current value, its primary action or its first row, as each step states | A single-choice step: its current value. Any other: the element that opened the node above it or led on (`opener`; the first boot's Date and time: the Time zone row, or Next; its Your profile: Name, Picture or Next) | — |
@@ -468,6 +469,9 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `disk-to-prepare` | A drive that keeps no game of this console can be erased to keep some |
 | `buttons-placed` | The game's buttons can be moved ([Buttons of a game](content.md#buttons-of-a-game)) |
 | `earlier-saves` | The current player has earlier saves of the game |
+| `game-can-leave` | Another console can be sent the game ([Send a game](content.md#send-a-game)) |
+| `several-receivers` | There are two of them or more |
+| `receiver-on` | The console of the row is on |
 | `tab-sorted` | The library shows a tab that the player can sort and filter ([Library](experience.md#library)) |
 | `more-than-row` | The console holds more games than the recent row shows ([Home](experience.md#home)) |
 | `several-profiles` | The console has two profiles or more |
@@ -533,6 +537,7 @@ Focus rules. Values of `entry.fresh`:
 | `first` | The first focusable element, or the first tile of the container the screen starts in |
 | `fixed:<element>` | Always that element, whatever the history; the element is written as an `on` value of [`[[node.action]]`](#schema). On a launch, `fixed:game` is the launched game's tile |
 | `current-value` | The row or option that holds the current value (in "Who's playing?", the profile chosen while a change of profile waits, otherwise the current one); in a flow state, the single-choice marker: `entry.return` is `current-value` exactly then |
+| `first-on` | The first console of the list that is on, or the first one when all are off |
 | `safe-choice` | The choice that destroys nothing, does not power off and pairs or forgets no device ([Focus on entry](#focus-on-entry)): Cancel, Keep; Sleep in the critical battery dialog, or Cancel or Keep playing where Power off replaces Sleep |
 | `primary-action` | The step's primary button |
 | `first-listed` | The first of what the page lists, after the row that acts on it; that row while the list is empty |

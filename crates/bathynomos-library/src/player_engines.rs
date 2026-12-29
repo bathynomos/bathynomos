@@ -22,7 +22,7 @@ use rustix::fs::{AtFlags, CWD, FileType, Mode, OFlags, ResolveFlags};
 use rustix::io::Errno;
 use tracing::{error, info, warn};
 
-use crate::format::known_extensions;
+use crate::format::{GameTypes, known_extensions};
 use crate::import::{COPY_STAGING, CopyFailure, Failure, ImportEnd, Space, Staging, copy, space};
 use crate::interrupt::{DriveReads, Interrupt, Interruption};
 use crate::library::{Library, lock, remove_tree, sync_dir};
@@ -34,9 +34,6 @@ use crate::programs::{InstallProgress, InstallSizes, NotInstalled};
 use crate::recipe::{self, RecipeFile, RecipeFileError};
 use crate::scan::Reason;
 use crate::tree::{self, Unreadable};
-
-/// Extension of the files that hold an engine of the player.
-pub const ENGINE_EXTENSION: &str = "bathynomos-engine";
 
 /// Largest total of what such a file holds, in bytes.
 const CONTENT_LIMIT: u64 = 4 << 30;
@@ -106,6 +103,21 @@ impl FoundEngine {
         let found = self.recipe.as_ref()?;
         found.parts.lacking(&found.recipe.downloads)
     }
+}
+
+/// The games that `engines` run.
+pub fn game_types(engines: &Engines) -> GameTypes {
+    let declared = engines
+        .player_engines()
+        .engines()
+        .iter()
+        .filter_map(|engine| engine.player())
+        .flat_map(PlayerEngine::systems)
+        .flat_map(|console| {
+            let extensions = console.extensions.iter().cloned();
+            extensions.map(|extension| (extension, console.system))
+        });
+    GameTypes::new(engines.systems().collect(), declared)
 }
 
 /// Why an engine with such a manifest is not taken.

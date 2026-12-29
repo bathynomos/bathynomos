@@ -20,6 +20,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{MutexGuard, TryLockError};
 use std::time::{Duration, SystemTime};
 
+use bathynomos_game_files::scan::Source;
 use bathynomos_games::{GameId, SystemId};
 use rusqlite::Connection;
 use rustix::fs::{CWD, RenameFlags, renameat_with, statvfs};
@@ -36,7 +37,7 @@ use crate::library::{
 };
 use crate::package::{self, Archive, Package, PackageError};
 use crate::places::{Place, Root};
-use crate::scan::{Candidate, NotImported, Reason, Source};
+use crate::scan::{Candidate, NotImported, Reason};
 use crate::titles::Holds;
 use crate::transfers::Hold;
 use crate::updates::Steps;
@@ -285,7 +286,11 @@ impl Library {
             let not_imported = |reason| {
                 warn!(?reason, "a game was not imported");
                 let game = into.and_then(|id| self.game(&id).ok().flatten());
-                let named = || candidate.title_kind().map(|_| candidate.title.clone());
+                let named = || {
+                    candidate
+                        .title_kind()
+                        .map(|_| candidate.found.title.clone())
+                };
                 NotImported {
                     game: game.map(|game| game.title).or_else(named),
                     ..NotImported::new(candidate.file_name(), reason)
@@ -433,8 +438,8 @@ impl Library {
         interrupt: &Interrupt,
         progress: &mut dyn FnMut(u64, u64),
     ) -> Result<Option<(Game, MutexGuard<'_, ()>)>, Failure> {
-        let is_installer = matches!(candidate.source, Source::Installer { .. });
-        let several = !is_installer && !candidate.files.is_empty();
+        let is_installer = matches!(candidate.found.source, Source::Installer { .. });
+        let several = !is_installer && !candidate.found.files.is_empty();
         if into.is_none() && candidate.title_kind().is_some() {
             return Err(Failure::Skip(Reason::GameMissing));
         }
@@ -449,7 +454,7 @@ impl Library {
         if is_open() {
             return Err(Failure::Skip(Reason::GameOpen));
         }
-        let staged = match candidate.source {
+        let staged = match candidate.found.source {
             Source::Installer { .. } => {
                 let runner = self.installers.as_deref();
                 self.make_room(
@@ -543,21 +548,22 @@ impl Library {
             root,
             candidate.size().saturating_add(self.promised(root.place)?),
         )?;
-        let source = candidate.path();
+        let source = candidate.found.path();
         let fail = |failure: CopyFailure| failure.at(source);
         let mut archive = candidate
+            .found
             .open_archive()
             .map_err(|error| fail(error.into()))?;
         let staging = Staging::create(&root.incoming_dir(), COPY_STAGING)?;
         let cover = install_cover(candidate, archive.as_mut(), &staging.path).map_err(fail)?;
-        let game_file = staging.path.join(candidate.file_on_console());
+        let game_file = staging.path.join(candidate.found.file_on_console());
         let mut destination = File::create_new(game_file)?;
-        let part = match &candidate.holds {
+        let part = match &candidate.found.holds {
             Holds::GameIn(_, part) => Some(part),
             Holds::Game(_) | Holds::Title(_) => None,
         };
         let size = candidate.size();
-        let copied = match (&candidate.source, &mut archive) {
+        let copied = match (&candidate.found.source, &mut archive) {
             (
                 Source::ZipEntry { entry: game, .. }
                 | Source::Package {
@@ -626,13 +632,13 @@ impl Library {
             staging,
             setup,
         } = staged;
-        let format = &candidate.format;
-        let own_title = match &candidate.source {
+        let format = &candidate.found.format;
+        let own_title = match &candidate.found.source {
             Source::Package { package, .. } => Some(package.title.as_str()),
             Source::Installer { .. } => setup.as_ref().and_then(|setup| setup.title.as_deref()),
             Source::File { .. } | Source::Folder { .. } | Source::ZipEntry { .. } => None,
         };
-        let (source_name, source_size) = candidate.source_key();
+        let (source_name, source_size) = candidate.found.source_key();
         let known = if format.is_set() {
             self.completed_by(format.system, &data)?
         } else {
@@ -670,7 +676,7 @@ impl Library {
             extension: &format.extension,
             entry: match &setup {
                 Some(setup) => Some(&setup.entry),
-                None => candidate.files.first().map(|file| file.path.as_str()),
+                None => candidate.found.files.first().map(|file| file.path.as_str()),
             },
             is_setup: setup.is_some(),
             cover,
@@ -1013,15 +1019,15 @@ pub(crate) fn install_cover(
     archive: Option<&mut Archive>,
     staging: &Path,
 ) -> Result<Option<ArtFormat>, CopyFailure> {
-    let Some(cover) = &candidate.cover else {
+    let Some(cover) = &candidate.found.cover else {
         return Ok(None);
     };
-    let bytes = match cover.read(candidate.path(), archive) {
+    let bytes = match cover.read(candidate.found.path(), archive) {
         Ok(bytes) => bytes,
         Err(error) if cover.declared => return Err(error.into()),
         Err(error) => {
             warn!(
-                path = %candidate.path().display(),
+                path = %candidate.found.path().display(),
                 %error,
                 "importing a game without the image beside it"
             );

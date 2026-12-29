@@ -857,6 +857,12 @@ QtObject {
     //: The player has to say if a device stays, or who a player is.
     readonly property string waitsForAnswer: qsTr("Waiting for your answer")
 
+    // Of another console, by its name.
+    function sendsGame(console) {
+        //: Another console offers to copy a game to this one: %1 is its name.
+        return qsTr("%1 is sending you a game").arg(console);
+    }
+
     // For a device as the shell's `homeDevice` has it.
     function homeDeviceIcon(device) {
         return device.server ? "hard-drive" : "device-tablet";
@@ -871,14 +877,17 @@ QtObject {
         return device.seen < 0 ? qsTr("Not seen yet") : moment(device.seen);
     }
 
-    // What such a device is, when it was seen and what added it.
-    function homeDeviceFacts(device) {
-        const facts = [device.friend ? qsTr("A friend's console") : device.server ? qsTr("Home server") : qsTr("Console")];
+    // The same, where nothing else says what it is about.
+    function lastSeen(device) {
         if (device.seen > 0)
             //: %1 is a day and a time, such as "Today, 20:15".
-            facts.push(qsTr("Last seen: %1").arg(moment(device.seen)));
-        else
-            facts.push(device.seen === 0 ? qsTr("On now") : seen(device));
+            return qsTr("Last seen: %1").arg(moment(device.seen));
+        return device.seen === 0 ? qsTr("On now") : seen(device);
+    }
+
+    // What such a device is, when it was seen and what added it.
+    function homeDeviceFacts(device) {
+        const facts = [device.friend ? qsTr("A friend's console") : device.server ? qsTr("Home server") : qsTr("Console"), lastSeen(device)];
         if (device.addedBy !== "")
             //: %1 is the name of the console that added this one.
             facts.push(qsTr("Added by %1").arg(device.addedBy));
@@ -1240,6 +1249,34 @@ QtObject {
         case Shell.SaveOnItsWay:
             //: While a game starts: %1 is the name of the console that its newest save comes from.
             return qsTr("Your save is coming from %1").arg(name);
+        case Shell.GameComes:
+            return sendsGame(name);
+        case Shell.GameProposed:
+            //: The player sends a game to another console, which asks whether to take it: %1 is its name.
+            return qsTr("Accept the game on %1").arg(name);
+        case Shell.GameMadeReady:
+            //: %1 is the name of the console that the player sends a game to.
+            return qsTr("Getting the game ready for %1").arg(name);
+        case Shell.GameSent:
+            //: %1 is the name of the console that the player sends a game to.
+            return qsTr("The game is being sent to %1").arg(name);
+        case Shell.GameDeclined:
+            //: %1 is the name of the console that the player sent a game to: someone there said no.
+            return qsTr("%1 declined the game").arg(name);
+        case Shell.GameAlreadyThere:
+            //: %1 is the name of the console that the player sent a game to.
+            return qsTr("%1 already has this game").arg(name);
+        case Shell.GameBeyondReceiver:
+            //: %1 is the name of the console that the player sent a game to.
+            return qsTr("%1 can't run this game").arg(name);
+        case Shell.GameStays:
+            return qsTr("This game can't be sent to another console");
+        case Shell.GameNotSent:
+            //: %1 is the name of the console that the player sent a game to.
+            return qsTr("The game couldn't be sent to %1").arg(name);
+        case Shell.ReceiverIsOff:
+            //: %1 is the name of a console that is off.
+            return qsTr("Turn on %1 to send it this game").arg(name);
         case Shell.NoRoomForSave:
             //: %1 is the title of a game.
             return qsTr("There is no room for the newest save of %1. Free up space to go on from it.").arg(name);

@@ -1,4 +1,4 @@
-//! Game ids: the SHA-256 of a game's data.
+//! Game ids: the SHA-256 of a game's data, and the discs that a game may have.
 
 use std::fmt;
 use std::fs::File;
@@ -8,6 +8,9 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+
+/// Most discs of a game, as a set of the library has them.
+pub const DISC_LIMIT: u32 = 99;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(into = "String", try_from = "String")]

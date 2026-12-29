@@ -728,6 +728,11 @@ effect = "the next window of an installer whose last one was in front, unless th
 hint = ""
 clears_stack = true
 [[node.action]]
+button = "event:game-sent"
+target = "Take a game"
+effect = "another console sends a game, or sent one while something else showed"
+hint = ""
+[[node.action]]
 button = "A"
 on = "button:Profile"
 target = "Profiles"
@@ -929,6 +934,18 @@ target = "Updates and add-ons"
 hint = "Choose"
 [[node.action]]
 button = "A"
+on = "entry:Send"
+when = "game-can-leave, several-receivers"
+target = "Send a game"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "entry:Send"
+when = "game-can-leave, not several-receivers"
+effect = "ask the other console to take the game, or notice Turn on <name> to send it this game"
+hint = "Choose"
+[[node.action]]
+button = "A"
 on = "entry:Move"
 when = "not game-suspended, not game-closing, not game-drive-away, game-can-move"
 target = "pop"
@@ -1057,6 +1074,65 @@ button = "A"
 on = "button:Cancel"
 target = "pop"
 hint = "Cancel"
+
+[[node]]
+id = "Send a game"
+kind = "layer"
+template = "T6"
+spec = "content.md#send-a-game"
+entry.fresh = "first-on"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Cancel"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "row:home-device"
+when = "receiver-on"
+target = "pop"
+effect = "ask that console to take the game"
+hint = "Choose"
+[[node.action]]
+button = "A"
+on = "row:home-device"
+when = "not receiver-on"
+effect = "notice Turn on <name> to send it this game"
+hint = "Choose"
+[[node.action]]
+button = "event:opener-gone"
+target = "pop"
+effect = "one of the consoles left, or the drive of the game"
+hint = ""
+
+[[node]]
+id = "Take a game"
+kind = "layer"
+template = "T6"
+spec = "content.md#a-game-that-another-console-sends"
+entry.fresh = "safe-choice"
+entry.return = "stable-id"
+back = "pop"
+back_hint = "Decline"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "button:Accept"
+target = "pop"
+effect = "the game joins the transfers"
+hint = "Accept"
+[[node.action]]
+button = "A"
+on = "button:Decline"
+target = "pop"
+effect = "the console that sends the game is told"
+hint = "Decline"
+[[node.action]]
+button = "event:opener-gone"
+target = "pop"
+effect = "the console that sends the game left, or sends another one, or the game came another way"
+hint = ""
 
 [[node]]
 id = "Updates and add-ons"

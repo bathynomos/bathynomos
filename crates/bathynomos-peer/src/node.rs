@@ -1,6 +1,7 @@
 //! A device of the home on the network: it finds the others, pairs with new ones, and keeps
 //! what they share up to date, by what its [`Store`] holds and takes in.
 
+use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
@@ -10,7 +11,7 @@ use tokio::sync::mpsc;
 
 use crate::devices::DeviceKind;
 use crate::discovery::Discovery;
-use crate::hub::{Hub, Role};
+use crate::hub::Hub;
 use crate::key::{PublicKey, SecretKey};
 use crate::message::{ASK_LIMIT, Answer, Request, SERVICE_LIMIT};
 use crate::pairing::{Digits, Introduction};
@@ -31,12 +32,14 @@ pub struct NodeSettings {
 }
 
 /// A device paired outside the home: a friend's console. It may ask ([`Request::Ask`]), offer
-/// a game ([`Request::TakeGame`]) and get the files of a game it was offered; nothing else.
+/// a game ([`Request::TakeGame`]) and get the files of those sent to it; nothing else.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Friend {
     pub key: PublicKey,
     pub transport: PublicKey,
     pub name: String,
+    /// The games that were sent to it.
+    pub games: BTreeSet<GameKey>,
 }
 
 /// Answers what other devices ask of the programs of this console. Blocks.
@@ -255,7 +258,7 @@ impl Node {
         });
     }
 
-    /// Replaces the friends' consoles that may connect.
+    /// Replaces the friends' consoles that may connect, and the games that they may get.
     pub fn set_friends(&self, friends: Vec<Friend>) {
         self.0.hub.set_friends(friends);
     }
@@ -302,9 +305,10 @@ impl Node {
     }
 
     /// Brings a game from whichever device has this version, now or when one appears. The node
-    /// forgets it when it stops: its user asks again at the next start.
-    pub fn fetch(&self, game: GameKey) {
-        self.0.hub.jobs.fetch(&self.0.hub, game, None);
+    /// forgets it when it stops: its user asks again at the next start. The console that sent
+    /// it may give it too, whether it is of the home or that of a friend.
+    pub fn fetch(&self, game: GameKey, sender: Option<PublicKey>) {
+        self.0.hub.jobs.fetch(&self.0.hub, game, sender);
     }
 
     /// Stops bringing it. What was received stays, unless `forget`.
@@ -327,8 +331,7 @@ impl Node {
 
     /// One request to a device that is connected. A cover goes to the store, and the answer
     /// only says its size. A device that is not to know the whole list of devices gets its part
-    /// of it, whatever `request` holds. A friend may get the files of a game once it is sent to
-    /// it.
+    /// of it, whatever `request` holds.
     pub async fn request(
         &self,
         device: &PublicKey,
@@ -354,9 +357,6 @@ impl Node {
                         if service.len() > SERVICE_LIMIT || body.len() > ASK_LIMIT =>
                     {
                         return Err(RequestError::TooLarge);
-                    }
-                    Request::TakeGame(game) if role == Role::Friend => {
-                        hub.offer_to_friend(*device, game.clone());
                     }
                     _ => {}
                 }

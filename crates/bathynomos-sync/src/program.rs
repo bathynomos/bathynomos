@@ -167,7 +167,7 @@ fn obey(node: &Node, command: Command) {
             digits,
             are_the_same,
         } => node.answer_pairing(digits, are_the_same),
-        Command::Fetch(game) => node.fetch(game),
+        Command::Fetch { game, sender } => node.fetch(game, sender),
         Command::StopFetching { game, forget } => node.stop_fetching(&game, forget),
         Command::HoldGames(held) => node.hold_games(held),
     }

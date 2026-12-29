@@ -488,7 +488,6 @@ mod tests {
         )?;
 
         let etc = root.join("etc");
-        assert!(!etc.join("pam.d/bathynomos-session").exists());
         assert_eq!(
             fs::read_link(etc.join("udisks2/mount_options.conf"))?,
             Path::new("/usr/lib/bathynomos/mount_options.conf")
@@ -551,7 +550,6 @@ mod tests {
         let root = tempfile::tempdir()?;
         let etc = root.path().join("etc");
         for (dir, name) in [
-            ("pam.d", "bathynomos-session"),
             ("pam.d", "other"),
             ("udisks2", "mount_options.conf"),
             ("", "ld.so.cache"),

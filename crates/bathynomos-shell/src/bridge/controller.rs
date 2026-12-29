@@ -582,6 +582,7 @@ pub mod ffi {
         FavouriteOption,
         ButtonsOption,
         EarlierSavesOption,
+        SendOption,
         MoveOption,
         AdditionsOption,
         CloseOption,
@@ -730,6 +731,8 @@ pub mod ffi {
         RemoveCatalogueDialog,
         ChooseSaveDialog,
         WentFurtherDialog,
+        SendGameDialog,
+        TakeGameDialog,
         ReturnToSaveDialog,
         OpenInstallerDialog,
         SwitchProfileDialog,
@@ -1166,6 +1169,20 @@ pub mod ffi {
         /// A newer save has no room beside the one that it replaces.
         NoRoomForSave,
         SaveOnItsWay,
+        /// Another console sends a game, which home asks about.
+        GameComes,
+        /// The other console asks its player whether to take the game.
+        GameProposed,
+        /// Its files are read before it leaves.
+        GameMadeReady,
+        GameSent,
+        GameDeclined,
+        GameAlreadyThere,
+        /// The other console cannot run it.
+        GameBeyondReceiver,
+        GameNotSent,
+        GameStays,
+        ReceiverIsOff,
         NothingToSupply,
         BeingInstalled,
         BeingMoved,
@@ -1585,6 +1602,8 @@ pub mod ffi {
         /// The console where the player went further with the open game; empty without one.
         #[qproperty(QString, further_console, READ = further_console, NOTIFY = further_console_changed)]
         #[qproperty(QList_QVariant, saves_to_choose, READ = saves_to_choose, NOTIFY = saves_to_choose_changed)]
+        #[qproperty(QList_QVariant, receivers, READ = receivers, NOTIFY = sending_changed)]
+        #[qproperty(QMap_QString_QVariant, proposed_game, READ = proposed_game, NOTIFY = sending_changed)]
         #[qproperty(bool, earlier_saves_open, READ = earlier_saves_open, NOTIFY = earlier_saves_changed)]
         #[qproperty(i32, earlier_saves_focus, READ = earlier_saves_focus, NOTIFY = earlier_saves_changed)]
         #[qproperty(QList_QVariant, earlier_saves, READ = earlier_saves, NOTIFY = earlier_saves_changed)]
@@ -2216,6 +2235,12 @@ pub mod ffi {
         /// written: int, played: int }`: `holder` is empty for this console, `written` in
         /// milliseconds since the Unix epoch and `played` in seconds.
         fn saves_to_choose(self: &ShellController) -> QList_QVariant;
+        /// The consoles that a dialog offers to send the game to, each `{ name: string, seen: int
+        /// }`, with `seen` as in `homeDevice`.
+        fn receivers(self: &ShellController) -> QList_QVariant;
+        /// The game that another console sends and that a dialog asks about, as `{ console:
+        /// string, title: string, cover: string, size: double }`.
+        fn proposed_game(self: &ShellController) -> QMap_QString_QVariant;
         /// Whether the page of the earlier saves of a game is open over its own.
         fn earlier_saves_open(self: &ShellController) -> bool;
         /// A position in `earlierSaves`; -1 while their page is closed.
@@ -2819,6 +2844,8 @@ pub mod ffi {
         fn saves_to_choose_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn earlier_saves_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn sending_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn elsewhere_changed(self: Pin<&mut ShellController>);
         #[qsignal]

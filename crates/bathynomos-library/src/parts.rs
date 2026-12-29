@@ -8,6 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::slice;
 
+use bathynomos_game_files::scan::MAX_DEPTH;
 use bathynomos_recipe::{Content, Download, EngineRecipe, Layer, Offered, PlayerFile, Recipe};
 use tracing::warn;
 
@@ -21,7 +22,7 @@ use crate::package::{self, Archive};
 use crate::places::{Place, Root};
 use crate::programs::{InstallProgress, NotInstalled};
 use crate::recipe::{self, RecipeFile};
-use crate::scan::{MAX_DEPTH, Reason};
+use crate::scan::Reason;
 use crate::tree;
 use crate::unpack;
 

@@ -47,6 +47,7 @@ pub mod player_engines;
 pub mod profiles;
 pub mod recipes;
 mod saves_view;
+mod sending_view;
 pub mod settings;
 pub mod sheet;
 pub mod state;

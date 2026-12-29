@@ -47,7 +47,8 @@ impl Shell {
         dialog.take_if(|Dialog { confirm, .. }| match *confirm {
             Confirm::Switch { to: game }
             | Confirm::RemoveGame { game }
-            | Confirm::ChooseSave { game, .. } => unlisted(game),
+            | Confirm::ChooseSave { game, .. }
+            | Confirm::SendGame { game, .. } => unlisted(game),
             _ => false,
         });
     }
