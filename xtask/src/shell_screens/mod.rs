@@ -864,6 +864,15 @@ impl Session<'_> {
             },
             "the System section",
         )?;
+        let profiles = if games == 0 {
+            1
+        } else {
+            fixture::PROFILES.len()
+        };
+        if profiles > 1 {
+            // "Profile at start" is over System update.
+            press(plumber, "ui_down")?;
+        }
         press(plumber, "ui_down")?;
         press(plumber, "ui_accept")?;
         let about = capture(
@@ -922,11 +931,6 @@ impl Session<'_> {
             "home after Settings",
         )?;
 
-        let profiles = if games == 0 {
-            1
-        } else {
-            fixture::PROFILES.len()
-        };
         press(plumber, "ui_up")?;
         capture(
             "home-profile",
@@ -1558,6 +1562,8 @@ impl Session<'_> {
             for _ in 1..SETTINGS_SECTIONS {
                 press(plumber, "ui_r1")?;
             }
+            // "Profile at start" is over System update.
+            press(plumber, "ui_down")?;
             press(plumber, "ui_accept")?;
             let step = |frame: &Frame| layout.shows_stage(frame);
             capture("update", STILL, &step, "System update without a drive")?;

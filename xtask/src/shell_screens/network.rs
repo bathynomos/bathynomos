@@ -122,7 +122,8 @@ pub fn capture_all(
     for _ in 0..SETTINGS_SECTIONS {
         press(plumber, "ui_r1")?;
     }
-    press(plumber, "ui_accept")?;
+    // "Profile at start" is over System update.
+    presses(&["ui_down", "ui_accept"])?;
     take("update-online", STILL, &|layout, frame| {
         layout.check_stage(frame, 0).is_empty()
     })?;
