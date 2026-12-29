@@ -9,7 +9,7 @@
 
 **Turn a PC into a game console.**
 
-[Website](https://bathynomos.github.io) · [Trailer](https://www.youtube.com/watch?v=su8ppSibioo) · [Player's guide](docs/guide.md) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md)
+[Website](https://bathynomos.github.io) · [Trailer](https://www.youtube.com/watch?v=su8ppSibioo) · [Player's guide](docs/guide.md) · [Roadmap](https://github.com/bathynomos/bathynomos/issues/540) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md)
 
 <p><img src="docs/images/home.png" width="860" alt="The home screen of BathynomOS: a row of game covers, with buttons to add games, open the settings and power off below it"></p>
 
@@ -53,7 +53,7 @@ Classic console games and Windows games sit side by side. They start from the ho
 
 **Consoles:** NES, Super NES, Nintendo DS, Nintendo 3DS, GameCube, Wii, Game Boy, Game Boy Color, Game Boy Advance, Master System, Mega Drive, Game Gear, Dreamcast, PlayStation and PSP. BathynomOS comes without games: you bring your own.
 
-**Computers:** desktops, laptops and handhelds with a 64-bit Intel or AMD processor, AMD or Intel graphics, and UEFI.
+**Computers:** desktops, laptops and handhelds with a 64-bit Intel or AMD processor, AMD, Intel or NVIDIA graphics (GeForce GTX 16, RTX 20 or later, not tried on a real card yet), and UEFI.
 
 ## Where it stands
 
@@ -61,9 +61,9 @@ Classic console games and Windows games sit side by side. They start from the ho
 |---|---|
 | **Ready** | Installation, updates, first start, library, USB import, the consoles above, Windows games, profiles, saves, Wi-Fi, Bluetooth, two screens |
 | **Being finished for the beta** | Windows installers that ask questions, apps and native games, a developer mode |
-| **Later** | PC game stores, NVIDIA graphics, more consoles |
+| **Later** | PC game stores, achievements, more consoles |
 
-"Ready" means that it passes automated tests, in which virtual machines start the whole system and play it with a virtual controller. The [guide](docs/guide.md#9-known-issues) lists the known issues, and the [roadmap](ARCHITECTURE.md#milestones) what each step must prove.
+"Ready" means that it passes automated tests, in which virtual machines start the whole system and play it with a virtual controller. The [guide](docs/guide.md#9-known-issues) lists the known issues, and the [roadmap](https://github.com/bathynomos/bathynomos/issues/540) what comes next.
 
 ## Under the hood
 
