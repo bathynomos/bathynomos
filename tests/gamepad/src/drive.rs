@@ -1589,8 +1589,11 @@ impl Driver {
 
     /// From home: Settings, its first section, the first row of it.
     fn open_first_settings(&mut self) -> Result<()> {
-        // Settings is under the recent row, right of Add.
-        self.press_all(&[Press::Down, Press::Right, Press::A])
+        // Settings is under the recent row, right of Add, the first of a row that remembers its
+        // focus.
+        self.controller.press(Press::Down)?;
+        self.press_all(&[Press::Left; LIST_END])?;
+        self.press_all(&[Press::Right, Press::A])
     }
 
     /// From home: the last row of Settings, Factory reset, the button that erases, then the
