@@ -97,7 +97,7 @@ jobs:
             ^\.github/actions/(changes|keep|packages|workspace)/
             ^\.github/workflows/tests\.yml$
             ^Cargo\.(lock|toml)$
-            ^crates/bathynomos-(decoder|gamestream)/
+            ^crates/bathynomos-(compositor|decoder|engine|engine-io|gamestream|remote|test-engine|test-pipewire|test-sunshine)/
             ^libraries/
             ^rust-toolchain\.toml$
             ^xtask/src/(cores|licenses)/
@@ -109,7 +109,7 @@ jobs:
             g++ make cmake git python3 bsdextrautils libfreetype-dev
             ${{ steps.remote-play.outputs.related == 'true' && '
             libexpat1-dev libdrm-dev libva-dev nasm
-            avahi-daemon xvfb xauth x11-xserver-utils
+            avahi-daemon pulseaudio pulseaudio-utils xvfb xauth x11-xserver-utils
             libavahi-client3 libevdev2 libminiupnpc17 libnuma1 libopus0 libpulse0 libqt6svg6 libqt6widgets6
             libvulkan1 libxtst6 miniupnpc qt6-qpa-plugins
             ' || '' }}
@@ -180,6 +180,9 @@ jobs:
           name: libraries
           path: target/libraries-build/built
           key: ${{ steps.kept-libraries.outputs.cache-primary-key }}
+      - name: Decode sound
+        if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
+        run: BATHYNOMOS_LIBRARIES_DIR=$PWD/target/libraries/usr/lib/bathynomos cargo test -p bathynomos-decoder --test sound --locked
       # Its packages are in its image, for both architectures.
       - name: Install Sunshine
         if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
@@ -194,4 +197,4 @@ jobs:
           sudo dpkg --install "$RUNNER_TEMP"/sunshine/*.deb
       - name: Play with Sunshine
         if: ${{ !cancelled() && steps.sunshine.outcome == 'success' }}
-        run: BATHYNOMOS_LIBRARIES_DIR=$PWD/target/libraries/usr/lib/bathynomos xvfb-run -s "-screen 0 1280x720x24 -noreset" cargo test -p bathynomos-gamestream --test sunshine --locked
+        run: BATHYNOMOS_LIBRARIES_DIR=$PWD/target/libraries/usr/lib/bathynomos xvfb-run -s "-screen 0 1280x720x24 -noreset" cargo test -p bathynomos-gamestream -p bathynomos-remote --test sunshine --locked

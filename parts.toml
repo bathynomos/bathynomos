@@ -70,12 +70,17 @@ follow = { branch = "main" }
 [[library]]
 name = "libavcodec"
 follow = { releases = "n{}" }
-test = "The test `sunshine` of `bathynomos-gamestream`, for H.264 without a graphics card"
+test = "The tests `sunshine` of `bathynomos-gamestream` and of `bathynomos-remote`, for H.264 without a graphics card"
+
+[[library]]
+name = "libopus"
+follow = { releases = "v{}" }
+test = "The test `sound` of `bathynomos-decoder`"
 
 [[library]]
 name = "moonlight-common-c"
 follow = { branch = "master" }
-test = "The test `sunshine` of `bathynomos-gamestream`"
+test = "The tests `sunshine` of `bathynomos-gamestream` and of `bathynomos-remote`"
 
 # The other parts.
 
@@ -518,4 +523,4 @@ source = "https://github.com/LizardByte/Sunshine"
 version = { files = [".github/workflows/tests.yml"], text = "# {} IMAGE: lizardbyte/sunshine@" }
 digests = { ".github/workflows/tests.yml" = ["lizardbyte/sunshine@sha256:{}"] }
 follow = { releases = "v{}" }
-test = "The test `sunshine` of `bathynomos-gamestream`"
+test = "The tests `sunshine` of `bathynomos-gamestream` and of `bathynomos-remote`"

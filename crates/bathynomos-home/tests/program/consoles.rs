@@ -1,0 +1,479 @@
+//! A home whose consoles are never on together: all that one knows of the other goes through
+//! the service. Each console has its real library, on a node of its own.
+
+use std::fs;
+use std::io::{BufRead, BufReader, Write as _};
+use std::net::SocketAddr;
+use std::path::Path;
+use std::process::{Child, ChildStdin, ChildStdout, Stdio};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+use bathynomos_container::{Medium, Snapshot, Store};
+use bathynomos_game_files::format::GameTypes;
+use bathynomos_game_files::interrupt::Interrupt;
+use bathynomos_id::{GameId, ProfileId, SystemId};
+use bathynomos_library::{DISC_READER, HomeStore, Library, Place, ProfileAnswer};
+use bathynomos_peer::{
+    Answer, Device, DeviceKind, Event, GameList, Introduction, Node, NodeSettings, Part, PublicKey,
+    Request, Services, TransferState,
+};
+use tempfile::TempDir;
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::time::{sleep, timeout};
+
+use super::running::{Outcome, Running, program, text};
+
+/// How long anything may take. Nothing waits for it to pass unless a test fails.
+const LIMIT: Duration = Duration::from_secs(20);
+
+struct NoServices;
+
+impl Services for NoServices {
+    fn answer(&self, _: &PublicKey, _: &str, _: &str) -> Option<String> {
+        None
+    }
+}
+
+struct Console {
+    library: Arc<Library>,
+    player: ProfileId,
+    on: Option<(Node, UnboundedReceiver<Event>)>,
+    dir: TempDir,
+}
+
+impl Console {
+    fn new(name: &str) -> Outcome<Self> {
+        let dir = tempfile::tempdir()?;
+        for made in ["data", "drive"] {
+            fs::create_dir(dir.path().join(made))?;
+        }
+        let library = Library::open(
+            &dir.path().join("data"),
+            &dir.path().join("catalog"),
+            Path::new(DISC_READER),
+        )?;
+        assert!(library.set_device_name(name)?);
+        let player = library.create_profile("cat")?.id;
+        Ok(Self {
+            library: Arc::new(library),
+            player,
+            on: None,
+            dir,
+        })
+    }
+
+    async fn turn_on(&mut self) -> Outcome {
+        let settings = NodeSettings {
+            transport: self.library.home_transport()?,
+            introduction: self.library.introduction()?,
+            address: SocketAddr::from(([127, 0, 0, 1], 0)),
+            is_announced: false,
+            allowed: Vec::new(),
+        };
+        let store = Arc::new(HomeStore::new(Arc::clone(&self.library)));
+        self.on = Some(Node::start(settings, store, Arc::new(NoServices)).await?);
+        Ok(())
+    }
+
+    /// Turns the console on and connects it to the service at `service`.
+    async fn join(&mut self, service: SocketAddr) -> Outcome {
+        self.turn_on().await?;
+        self.node()?.pair_at(service);
+        self.hears(|event| matches!(event, Event::Online { .. }))
+            .await?;
+        Ok(())
+    }
+
+    async fn turn_off(&mut self) {
+        if let Some((node, _)) = self.on.take() {
+            node.stop().await;
+        }
+    }
+
+    fn node(&self) -> Outcome<&Node> {
+        let (node, _) = self.on.as_ref().ok_or("the console is off")?;
+        Ok(node)
+    }
+
+    /// The next event that `is_it` holds for.
+    async fn hears(&mut self, is_it: impl Fn(&Event) -> bool) -> Outcome<Event> {
+        let (_, events) = self.on.as_mut().ok_or("the console is off")?;
+        let heard = async {
+            loop {
+                let event = events.recv().await.ok_or("the node ended")?;
+                if is_it(&event) {
+                    return Ok(event);
+                }
+            }
+        };
+        timeout(LIMIT, heard).await?
+    }
+
+    /// Waits until the service has the list of the games of this console, with one game.
+    async fn told_its_game(&self) -> Outcome {
+        let own = self.device()?.key;
+        let known = self.library.device_list()?;
+        let service = known
+            .devices()
+            .find(|it| it.kind == DeviceKind::HomeService);
+        let service = service.ok_or("no service")?.key;
+        let is_told = async {
+            loop {
+                let answer = self.node()?.request(&service, Request::Games(own)).await?;
+                if let Answer::Games(Some(list)) = answer
+                    && GameList::said_by(&own, &list).is_some_and(|list| list.games.len() == 1)
+                {
+                    return Ok(());
+                }
+                sleep(Duration::from_millis(20)).await;
+            }
+        };
+        timeout(LIMIT, is_told).await?
+    }
+
+    fn device(&self) -> Outcome<Device> {
+        let introduction = self.library.introduction()?;
+        device(introduction, self.library.home_transport()?.public())
+    }
+
+    fn adds(&self, device: &Device) -> Outcome {
+        self.library
+            .change_devices(|list, key| list.add(key, device).map(drop))??;
+        Ok(())
+    }
+
+    fn import(&self, content: &[u8]) -> Outcome<GameId> {
+        let drive = self.dir.path().join("drive");
+        fs::write(drive.join("Quest.gba"), content)?;
+        let interrupt = Interrupt::new();
+        let types = GameTypes::known(&[SystemId::Gba]);
+        let found = self.library.scan(&[drive], &types, &interrupt, |_| {})?;
+        let games = found.ok_or("interrupted")?.games;
+        let report = self
+            .library
+            .import(&games, Place::Console, &interrupt, |_| {});
+        self.library.list_games(&|| false)?;
+        report.imported.first().copied().ok_or("no game".into())
+    }
+
+    /// Plays `game` for an hour, in which `progress` is saved.
+    fn play(&self, game: &GameId, progress: &[u8]) -> Outcome {
+        let hour = Duration::from_secs(3600);
+        let session = self.library.begin_session(&self.player, game)?;
+        let mut save = Store::open(&session.ok_or("no such player")?.save_dir)?;
+        let mut media = Snapshot::default();
+        media.update(Medium::SaveRam, progress, 0);
+        save.commit(&media)?;
+        drop(save);
+        self.library
+            .record_session(&self.player, game, SystemTime::now(), hour)?;
+        self.library.end_session(&self.player, game, true)?;
+        Ok(())
+    }
+
+    /// Whether the game, once it is here, goes on from `progress`.
+    fn goes_on_from(&self, game: &GameId, progress: &[u8]) -> Outcome<bool> {
+        self.library.waiting_saves(&self.player, game)?;
+        let saves = self.dir.path().join("data/saves");
+        let directory = saves.join(self.player.to_string()).join(game.to_string());
+        let newest = bathynomos_container::newest(&directory)?;
+        Ok(newest.is_some_and(|(_, media)| media.get(Medium::SaveRam) == Some(progress)))
+    }
+}
+
+fn device(introduction: Introduction, transport: PublicKey) -> Outcome<Device> {
+    Ok(Device {
+        key: introduction.key,
+        transport,
+        proof: introduction.proof,
+        kind: introduction.kind,
+        name: introduction.name,
+        version: 1,
+    })
+}
+
+/// Waits until `is_so`.
+async fn until(what: &str, mut is_so: impl FnMut() -> Outcome<bool>) -> Outcome {
+    let reached = async {
+        while !is_so()? {
+            sleep(Duration::from_millis(20)).await;
+        }
+        Ok::<_, Box<dyn std::error::Error>>(())
+    };
+    timeout(LIMIT, reached)
+        .await
+        .map_err(|_| format!("not in time: {what}"))?
+}
+
+/// A command that a person answers.
+struct Asking {
+    process: Child,
+    said: BufReader<ChildStdout>,
+    answers: ChildStdin,
+}
+
+impl Asking {
+    fn start(data: &Path, command: &str) -> Outcome<Self> {
+        let mut process = program(data, command)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
+        Ok(Self {
+            said: BufReader::new(process.stdout.take().ok_or("no output")?),
+            answers: process.stdin.take().ok_or("no input")?,
+            process,
+        })
+    }
+
+    /// The next line that `is_it` holds for.
+    fn line(&mut self, is_it: impl Fn(&str) -> bool) -> Outcome<String> {
+        let mut line = String::new();
+        while self.said.read_line(&mut line)? > 0 {
+            if is_it(line.trim()) {
+                return Ok(line.trim().to_owned());
+            }
+            line.clear();
+        }
+        Err("the command ended".into())
+    }
+}
+
+/// A service that runs, with its directory.
+struct Service {
+    root: TempDir,
+    running: Running,
+}
+
+impl Service {
+    fn start(root: TempDir) -> Outcome<Self> {
+        let running = Running::start(
+            program(root.path(), "serve")
+                .args(["--name", "Attic"])
+                .env("RUST_LOG", "bathynomos_home=debug,info")
+                .env("NO_COLOR", "1"),
+        )?;
+        Ok(Self { root, running })
+    }
+
+    /// Where it listens, once it is on the network.
+    async fn address(&self) -> Outcome<SocketAddr> {
+        self.logs("on the network", 0).await?;
+        let status = self.says(&["status"])?;
+        let port = status.lines().find_map(|line| line.strip_prefix("Port:"));
+        let port = port.and_then(|port| port.trim().split(' ').next());
+        let port = port.ok_or("no port")?.parse()?;
+        Ok(SocketAddr::from(([127, 0, 0, 1], port)))
+    }
+
+    /// Waits until the log says `what` after its first `from` bytes.
+    async fn logs(&self, what: &str, from: usize) -> Outcome {
+        until(what, || {
+            let log = self.running.log();
+            Ok(log.get(from..).is_some_and(|new| new.contains(what)))
+        })
+        .await
+    }
+
+    /// Waits until the consoles taught it something of `part`.
+    async fn learns(&self, part: Part, from: usize) -> Outcome {
+        self.logs(&format!("new part={part:?}"), from).await
+    }
+
+    fn says(&self, command: &[&str]) -> Outcome<String> {
+        let (name, rest) = command.split_first().ok_or("no command")?;
+        let output = program(self.root.path(), name).args(rest).output()?;
+        Ok(text(&output.stdout) + &text(&output.stderr))
+    }
+
+    /// Pairs `console`, whose player compares the digits and adds what it was paired with.
+    async fn pair(&self, console: &mut Console) -> Outcome<PublicKey> {
+        let mut command = Asking::start(self.root.path(), "pair")?;
+        command.line(|line| line.starts_with("On the console"))?;
+        console.node()?.open_pairing();
+        console.node()?.pair_at(self.address().await?);
+        let compare = console
+            .hears(|event| matches!(event, Event::Compare { .. }))
+            .await?;
+        let Event::Compare { digits, with } = compare else {
+            return Err("no digits".into());
+        };
+        assert_eq!((with.kind, &*with.name), (DeviceKind::HomeService, "Attic"));
+        let shown = command.line(|line| line.len() == 7 && line.replace(' ', "").len() == 6)?;
+        assert_eq!(shown.replace(' ', ""), digits.to_string());
+        command.answers.write_all(b"y\n")?;
+        console.node()?.answer_pairing(digits, true);
+        let paired = console
+            .hears(|event| matches!(event, Event::Paired { .. }))
+            .await?;
+        let Event::Paired {
+            with, transport, ..
+        } = paired
+        else {
+            return Err("not paired".into());
+        };
+        let key = with.key;
+        console.adds(&device(*with, transport)?)?;
+        console.node()?.devices_changed();
+        command.line(|line| line.starts_with("Paired with"))?;
+        assert!(command.process.wait()?.success());
+        Ok(key)
+    }
+}
+
+/// Two consoles of a home whose players are the same person, and that know the service. The
+/// second one is off, and has met neither.
+async fn home(service: &Service) -> Outcome<(Console, Console)> {
+    let (mut salon, bedroom) = (Console::new("Salon")?, Console::new("Bedroom")?);
+    salon.turn_on().await?;
+    let attic = service.pair(&mut salon).await?;
+    salon
+        .hears(|event| matches!(event, Event::Online { device, .. } if *device == attic))
+        .await?;
+    salon.adds(&bedroom.device()?)?;
+    salon.node()?.devices_changed();
+    bedroom.adds(&salon.device()?)?;
+    let known = salon.library.device_list()?.statements();
+    bedroom.library.learn_devices(&known)?;
+    until("the service knows both", || {
+        Ok(service.says(&["devices"])?.contains("Bedroom"))
+    })
+    .await?;
+    Ok((salon, bedroom))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_consoles_never_on_together_share_all_through_the_service() -> Outcome {
+    let service = Service::start(tempfile::tempdir()?)?;
+    let (mut salon, mut bedroom) = home(&service).await?;
+    let quest = salon.import(&[1; 4096])?;
+    salon.play(&quest, b"one")?;
+    salon
+        .library
+        .answer_for_profile(&salon.player, ProfileAnswer::Add)?;
+    let told = service.running.log().len();
+    salon.node()?.changed();
+    for part in [Part::Players, Part::Saves] {
+        service.learns(part, told).await?;
+    }
+    salon.told_its_game().await?;
+    salon.turn_off().await;
+
+    bedroom.join(service.address().await?).await?;
+    until("the players are known", || {
+        Ok(!bedroom.library.home_players()?.is_empty())
+    })
+    .await?;
+    let answer = ProfileAnswer::SameAs(salon.player);
+    assert!(
+        bedroom
+            .library
+            .answer_for_profile(&bedroom.player, answer)?
+    );
+    bedroom.node()?.changed();
+    bedroom
+        .hears(|event| matches!(event, Event::Learnt(Part::Saves)))
+        .await?;
+
+    // The game is on a console that is off: the service brings it once that one is back.
+    let elsewhere = || bedroom.library.games_elsewhere(&|_| true);
+    until("the game is listed", || Ok(!elsewhere()?.is_empty())).await?;
+    let key = elsewhere()?[0].versions[0].key.clone();
+    let told = service.running.log().len();
+    assert!(bedroom.library.want_game(&key)?);
+    bedroom.node()?.changed();
+    service.learns(Part::Wanted, told).await?;
+    bedroom.turn_off().await;
+
+    salon.join(service.address().await?).await?;
+    service.logs("a game came", 0).await?;
+    salon.turn_off().await;
+
+    bedroom.join(service.address().await?).await?;
+    bedroom.node()?.fetch(key.clone(), None);
+    bedroom
+        .hears(|event| {
+            matches!(event, Event::Transfer { game, state: TransferState::Done } if *game == key)
+        })
+        .await?;
+    assert!(bedroom.goes_on_from(&quest, b"one")?);
+    bedroom.play(&quest, b"two")?;
+    let told = service.running.log().len();
+    bedroom.node()?.changed();
+    service.learns(Part::Saves, told).await?;
+    bedroom.turn_off().await;
+
+    salon.join(service.address().await?).await?;
+    until("the save came back", || salon.goes_on_from(&quest, b"two")).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_game_that_a_console_no_longer_asks_for_leaves_the_service() -> Outcome {
+    let service = Service::start(tempfile::tempdir()?)?;
+    let (mut salon, mut bedroom) = home(&service).await?;
+    salon.import(&[1; 4096])?;
+    salon.node()?.changed();
+    salon.told_its_game().await?;
+    salon.turn_off().await;
+
+    bedroom.join(service.address().await?).await?;
+    let elsewhere = || bedroom.library.games_elsewhere(&|_| true);
+    until("the game is listed", || Ok(!elsewhere()?.is_empty())).await?;
+    let key = elsewhere()?[0].versions[0].key.clone();
+    let told = service.running.log().len();
+    bedroom.library.want_game(&key)?;
+    bedroom.node()?.changed();
+    service.learns(Part::Wanted, told).await?;
+    bedroom.turn_off().await;
+
+    salon.join(service.address().await?).await?;
+    service.logs("a game came", 0).await?;
+    salon.turn_off().await;
+
+    bedroom.library.unwant_game(&key)?;
+    bedroom.join(service.address().await?).await?;
+    service.logs("a game that passed through leaves", 0).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_is_taken_out_and_the_service_changes_home() -> Outcome {
+    let service = Service::start(tempfile::tempdir()?)?;
+    let (salon, mut bedroom) = home(&service).await?;
+    let again = service.says(&["pair"])?;
+    assert!(again.contains("already in a home, with"), "{again}");
+
+    let removed = service.says(&["remove", "Bedroom"])?;
+    assert!(
+        removed.contains("\"Bedroom\" is out of the home"),
+        "{removed}"
+    );
+    let devices = service.says(&["devices"])?;
+    assert!(!devices.contains("Bedroom"), "{devices}");
+    bedroom.turn_on().await?;
+    bedroom.node()?.pair_at(service.address().await?);
+    bedroom
+        .hears(|event| matches!(event, Event::RemovedFromHome { .. }))
+        .await?;
+
+    let list = salon.library.device_list()?;
+    let attic = list
+        .devices()
+        .find(|device| device.kind == DeviceKind::HomeService)
+        .ok_or("no service")?
+        .key;
+    let told = service.running.log().len();
+    salon
+        .library
+        .change_devices(|list, key| list.remove(key, &attic))??;
+    salon.node()?.devices_changed();
+    service.logs("on the network", told).await?;
+    let mut other = Console::new("Kitchen")?;
+    other.turn_on().await?;
+    assert_ne!(service.pair(&mut other).await?, attic);
+    let devices = service.says(&["devices"])?;
+    assert!(
+        devices.contains("Kitchen") && !devices.contains("Salon"),
+        "{devices}"
+    );
+    Ok(())
+}

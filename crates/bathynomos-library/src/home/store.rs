@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use bathynomos_peer::{
     CoverSize, GameKey, Item, Layout, Marks, Offer, Overview, Player, PublicKey, Reception,
-    SaveHead, SaveKey, SaveOffer, Statement, Statements, Store, StoreError, StoreResult, Wanted,
+    SaveHead, SaveKey, SaveOffer, Statement, Statements, Store, StoreError, StoreResult,
 };
 use bathynomos_save::Digest;
 use tracing::warn;
@@ -65,7 +65,7 @@ impl Library {
             marks: digest_of(&self.marks()?)?,
             layouts: digest_of(&self.shared_layouts()?)?,
             saves: digest_of(&self.save_heads()?)?,
-            wanted: digest_of(&self.own_wanted()?)?,
+            wanted: digest_of(&self.wanted_games()?)?,
             games: self.game_revisions()?,
         })
     }
@@ -150,12 +150,12 @@ impl Store for HomeStore {
         Ok(())
     }
 
-    fn wanted(&self) -> StoreResult<Vec<Wanted>> {
-        answer(self.0.own_wanted())
+    fn wanted(&self) -> StoreResult<Vec<GameKey>> {
+        answer(self.0.wanted_games())
     }
 
     /// A console fetches games for itself alone: what the others want is for the home service.
-    fn learn_wanted(&self, _: Vec<Wanted>) -> StoreResult<()> {
+    fn learn_wanted(&self, _: &PublicKey, _: Vec<GameKey>) -> StoreResult<()> {
         Ok(())
     }
 

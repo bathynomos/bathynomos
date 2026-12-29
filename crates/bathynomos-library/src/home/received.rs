@@ -5,6 +5,8 @@
 //! The id of a game is worked out again from its files. That of a game which an installer
 //! wrote cannot be: it is the digest of the installer, which is not here. Nor can that of one
 //! whose files a newer version took the place of. They are taken as the player asked for them.
+//!
+//! The home service also gives games as a drive has them: this console imports those.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -26,11 +28,12 @@ use crate::chd::DiscReader;
 use crate::cover::{ArtFormat, COVER_LIMIT};
 use crate::discs;
 use crate::files::{self, DriveFolder, Folder as _};
-use crate::format;
+use crate::format::{self, GameTypes};
 use crate::import::{COPY_STAGING, STORAGE_RESERVE, Staging};
 use crate::installers;
 use crate::interrupt::Interrupt;
 use crate::library::{CONTENT_DIR, Installed, Library, Result, SETUP_DIR, lock};
+use crate::places::Place;
 use crate::title;
 use crate::titles::{self, Holds};
 use crate::tree;
@@ -75,17 +78,23 @@ impl Library {
         }
         let may_give = self.may_give(from, &key)?;
         let system = offer.listed.system.parse::<SystemId>().ok();
-        let is_good = may_give
-            && offer.contents.digest() == key.version
-            && offer.listed.save_format.is_none()
-            && record_of(&offer)
-                .zip(system)
-                .is_some_and(|(record, system)| is_acceptable(system, &offer.contents, &record));
+        let is_sound = if offer.is_to_import() {
+            system.is_some() && is_importable(&offer.contents)
+        } else {
+            offer.contents.digest() == key.version
+                && record_of(&offer)
+                    .zip(system)
+                    .is_some_and(|(record, system)| is_acceptable(system, &offer.contents, &record))
+        };
+        let is_good = may_give && offer.listed.save_format.is_none() && is_sound;
         if !is_good {
             warn!(%from, game = %key.game, "refusing a game");
             return Ok(Reception::Refused);
         }
-        if !self.has_room_for_game(&key, offer.contents.size())? {
+        // An import writes the game beside the files that it reads.
+        let imported = offer.is_to_import().then_some(offer.listed.size);
+        let size = offer.contents.size();
+        if !self.has_room_for_game(&key, size.saturating_add(imported.unwrap_or(0)))? {
             return Ok(Reception::NoRoom);
         }
         let reception = self.begin_receiving(from, Offer::Game(offer), 0, |_| None)?;
@@ -122,7 +131,12 @@ impl Library {
         let key = &offer.listed.key;
         let item = incoming.offer.item();
         let is_put = self.is_in_library(&key.game)?
-            || self.wanted_games()?.contains(key) && self.put_game(incoming, offer)?;
+            || self.wanted_games()?.contains(key)
+                && if offer.is_to_import() {
+                    self.import_game(incoming, offer)?
+                } else {
+                    self.put_game(incoming, offer)?
+                };
         self.drop_incoming(&item)?;
         if is_put {
             self.forget_answered_wishes()?;
@@ -130,6 +144,30 @@ impl Library {
             warn!(game = %key.game, "a game that arrived is not what it was said to be");
         }
         Ok(is_put)
+    }
+
+    /// Imports a game whose files came as a drive has them. False when they are not that game.
+    fn import_game(&self, incoming: &Incoming, offer: &GameOffer) -> Result<bool> {
+        let key = &offer.listed.key;
+        let Ok(system) = offer.listed.system.parse::<SystemId>() else {
+            return Ok(false);
+        };
+        let staging = Staging::create(&incoming.directory, COPY_STAGING)?;
+        lay_out_game(incoming, &offer.contents, staging.path())?;
+        let (types, interrupt) = (GameTypes::known(&[system]), Interrupt::new());
+        let drive = [staging.path().to_owned()];
+        let found = self.scan(&drive, &types, &interrupt, |_| {})?;
+        // An archive can hold several games.
+        for mut candidate in found.into_iter().flat_map(|found| found.games) {
+            candidate.awaited = Some(key.game);
+            let report = self.import(&[candidate], Place::Console, &interrupt, |_| {});
+            if !report.imported.is_empty() || report.already_on_console > 0 {
+                // A set of discs can have completed a game, which kept its own id.
+                self.unwant_game(key)?;
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     fn put_game(&self, incoming: &Incoming, offer: &GameOffer) -> Result<bool> {
@@ -401,6 +439,27 @@ fn directory_of(record: &GameRecord) -> &'static str {
     } else {
         CONTENT_DIR
     }
+}
+
+/// Whether the files of a game that a drive has can be laid out here to be imported.
+fn is_importable(contents: &Contents) -> bool {
+    let is_plain = |entry: &Entry| {
+        matches!(
+            entry,
+            Entry::File { .. } | Entry::Directory { is_opaque: false }
+        )
+    };
+    let files = contents
+        .entries()
+        .filter(|(_, entry)| matches!(entry, Entry::File { .. }))
+        .map(|(path, _)| path);
+    contents.entries().take(MAX_ENTRIES + 1).count() <= MAX_ENTRIES
+        && digests_of(contents).len() <= MAX_FILES
+        && contents
+            .entries()
+            .all(|(path, entry)| is_plain(entry) && path.matches('/').count() <= MAX_DEPTH)
+        && files::go_together(files)
+        && are_whole(contents)
 }
 
 /// Whether a game can go from one device to another, by what is said of it: a file, or a

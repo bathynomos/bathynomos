@@ -233,6 +233,18 @@ impl Own {
         Ok(self.stored.games)
     }
 
+    /// Makes the next revision newer than `known`, which another device has of the list of this
+    /// console: its disk was replaced by an older one.
+    pub fn pass_games_revision(&mut self, known: u64) -> Result<()> {
+        if known <= self.stored.games {
+            return Ok(());
+        }
+        self.change(|stored| {
+            stored.listed = None;
+            stored.games = known;
+        })
+    }
+
     pub fn sign_games(&self, list: &GameList) -> Result<Statement> {
         Ok(list.sign(&self.identity).map_err(io::Error::other)?)
     }

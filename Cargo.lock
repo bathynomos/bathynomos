@@ -366,6 +366,7 @@ dependencies = [
 name = "bathynomos-decoder"
 version = "0.0.0"
 dependencies = [
+ "anyhow",
  "libloading 0.9.1",
  "thiserror 2.0.21",
 ]
@@ -548,6 +549,7 @@ dependencies = [
  "anyhow",
  "base64",
  "bathynomos-decoder",
+ "bathynomos-test-sunshine",
  "clap",
  "curl",
  "if-addrs 0.15.0",
@@ -561,6 +563,30 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml",
+]
+
+[[package]]
+name = "bathynomos-home"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-container",
+ "bathynomos-game-files",
+ "bathynomos-id",
+ "bathynomos-library",
+ "bathynomos-peer",
+ "bathynomos-save",
+ "clap",
+ "rusqlite",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -813,9 +839,22 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "bathynomos-decoder",
+ "bathynomos-engine",
+ "bathynomos-engine-io",
+ "bathynomos-gamestream",
+ "bathynomos-test-engine",
+ "bathynomos-test-pipewire",
+ "bathynomos-test-sunshine",
+ "calloop",
+ "clap",
  "glow",
  "khronos-egl",
+ "rustix 1.1.6",
+ "serde",
  "tempfile",
+ "toml",
+ "tracing",
+ "wayland-client",
 ]
 
 [[package]]
@@ -1163,6 +1202,16 @@ version = "0.0.0"
 [[package]]
 name = "bathynomos-test-sega-8-bit"
 version = "0.0.0"
+
+[[package]]
+name = "bathynomos-test-sunshine"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "rustix 1.1.6",
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "bathynomos-test-sysupdate"

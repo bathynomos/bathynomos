@@ -18,6 +18,13 @@ pub struct Gpu {
     device: NonNull<Buffer>,
 }
 
+// SAFETY: the count of the references to the device is atomic, and VA-API asks of itself and of
+// its drivers that any threads may call it at once (`va.h`, "Multithreading Guide"). What is
+// asked of the display here shares no object with the decoders.
+unsafe impl Send for Gpu {}
+// SAFETY: as above.
+unsafe impl Sync for Gpu {}
+
 impl Gpu {
     /// Opens the GPU of a render node, such as `/dev/dri/renderD128`.
     pub fn open(library: &Arc<Library>, node: &Path) -> Result<Self> {

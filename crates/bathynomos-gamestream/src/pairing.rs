@@ -115,6 +115,7 @@ impl Route<'_> {
             }),
             timeout: request.timeout.unwrap_or(TYPING_TIMEOUT),
             limit: ANSWER_LIMIT,
+            interruption: None,
         }
         .send();
         match sent {

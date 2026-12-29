@@ -105,7 +105,7 @@ impl Server {
             }
             Call::LearnCover { game, size } => store.learn_cover(&game, size, bytes).map(done)?,
             Call::Wanted => Reply::Wanted(store.wanted()?),
-            Call::LearnWanted(wanted) => store.learn_wanted(wanted).map(done)?,
+            Call::LearnWanted { from, games } => store.learn_wanted(&from, games).map(done)?,
             Call::Offer(item) => Reply::Offer(store.offer(&item)?),
             Call::Source { item, digest } => {
                 full.file = Some(read_only(store.source(&item, &digest)?)?.into());

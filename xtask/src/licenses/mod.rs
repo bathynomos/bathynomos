@@ -1,5 +1,6 @@
 //! `cargo xtask licenses`: the notices of the crates linked into the image's
-//! programs, and of the boot loaders ([ADR 0039](../../../docs/adr/0039-licence-notices-from-the-build.md)).
+//! programs, the home service and the boot loaders
+//! ([ADR 0039](../../../docs/adr/0039-licence-notices-from-the-build.md)).
 
 mod crates;
 pub mod files;
@@ -57,6 +58,9 @@ const PACKAGES: [&str; 14] = [
     "bathynomos-sync",
 ];
 
+/// The home service, which is published apart from the image.
+const HOME: &str = "bathynomos-home";
+
 /// Where the image installs licence texts and notices.
 const LICENSES_DIR: &str = "usr/share/licenses";
 
@@ -69,11 +73,17 @@ pub struct Args {
 #[derive(Subcommand)]
 enum Command {
     /// The crates of BathynomOS's programs, the code from other projects in its own
-    /// sources, and Rust's standard library.
+    /// sources, and Rust's standard library. Checks those of the home service too.
     Bathynomos {
         /// The image's tree, with the programs already in `usr/bin` [default: only check].
         #[arg(long, value_name = "DIR")]
         destdir: Option<PathBuf>,
+    },
+    /// The same for the static builds of the home service, with the C library.
+    Home {
+        /// The tree of the container.
+        #[arg(long, value_name = "DIR")]
+        destdir: PathBuf,
     },
     /// The crates of InputPlumber.
     Inputplumber {
@@ -122,9 +132,11 @@ enum Command {
 pub fn run(args: &Args) -> Result<()> {
     match &args.command {
         Command::Bathynomos { destdir } => bathynomos(destdir.as_deref()),
+        Command::Home { destdir } => home(&destdir.join(LICENSES_DIR)),
         Command::Inputplumber { source, destdir } => {
             let texts = repo_root().join("image/inputplumber/licenses");
             let graph = Graph::load(source, &["inputplumber"], &texts)?;
+            check_used(&graph.unused)?;
             println!("{} crates checked", graph.crates.len());
             if let Some(destdir) = destdir {
                 graph.install(&destdir.join(LICENSES_DIR), "inputplumber")?;
@@ -195,22 +207,12 @@ fn write_notices(source: &Path, sources: &[PathBuf], path: &Path) -> Result<()> 
 }
 
 fn bathynomos(destdir: Option<&Path>) -> Result<()> {
-    let root = repo_root();
-    let graph = Graph::load(&root, &PACKAGES, &root.join("image/licenses"))?;
-    println!("{} crates checked", graph.crates.len());
-    let others = list::others(&root)?;
+    let image = Notices::collect(&PACKAGES)?;
+    let home = Notices::collect(&[HOME])?;
+    check_used(&(&image.graph.unused & &home.graph.unused))?;
+    let others = list::others(&repo_root())?;
     println!("{} other components checked", others.len());
-    let sources = tagged_sources(&root, &graph.own)?;
-    let notices = notice::collect(&root, &sources)?;
-    for source in &sources {
-        ensure!(
-            notices.lines().any(|line| Path::new(line) == source),
-            "no notice was found in {}",
-            source.display()
-        );
-    }
-    let projects = whole_projects(&graph.own)?;
-    for (name, _) in &projects {
+    for (name, _) in &image.projects {
         ensure!(
             others.iter().any(|other| other.directory == *name),
             "{} is missing from image/licenses/components.toml",
@@ -221,31 +223,84 @@ fn bathynomos(destdir: Option<&Path>) -> Result<()> {
         return Ok(());
     };
     check_programs(&destdir.join("usr/bin"))?;
-    let licenses = destdir.join(LICENSES_DIR);
-    graph.install(&licenses, "bathynomos")?;
+    image.install(&destdir.join(LICENSES_DIR))
+}
 
-    for (name, source) in &projects {
-        let output = licenses.join(name);
-        copy(&source.join("LICENSE"), &output.join("LICENSE"), 0o644)?;
-        write_notices(source, &files_under(source)?, &output.join("NOTICES"))?;
-    }
-
-    let bathynomos = licenses.join("bathynomos");
-    for file in files_under(&root.join("LICENSES"))? {
-        copy(
-            &root.join("LICENSES").join(&file),
-            &bathynomos.join(&file),
-            0o644,
-        )?;
-    }
-    let path = bathynomos.join("NOTICES");
-    fs::write(&path, notices).with_context(|| format!("failed to write {}", path.display()))?;
-
+fn home(licenses: &Path) -> Result<()> {
+    Notices::collect(&[HOME])?.install(licenses)?;
     copy(
-        &crates::sysroot()?.join("share/doc/rust/COPYRIGHT-library.html"),
-        &licenses.join("rust/COPYRIGHT-library.html"),
+        &repo_root().join("crates/bathynomos-home/dist/licenses/musl.txt"),
+        &licenses.join("musl/COPYRIGHT"),
         0o644,
     )
+}
+
+/// Fails if a text is kept for a crate that nothing is built from.
+fn check_used(unused: &BTreeSet<String>) -> Result<()> {
+    ensure!(
+        unused.is_empty(),
+        "crates.toml names crates that are not used: {unused:?}"
+    );
+    Ok(())
+}
+
+/// What comes with programs of BathynomOS.
+struct Notices {
+    graph: Graph,
+    /// The notices of the code from other projects in BathynomOS's own sources.
+    sources: String,
+    /// The projects that its crates hold whole, as [`whole_projects`] gives them.
+    projects: Vec<(PathBuf, PathBuf)>,
+}
+
+impl Notices {
+    /// Checks and collects those of the programs that `packages` build.
+    fn collect(packages: &[&str]) -> Result<Self> {
+        let root = repo_root();
+        let graph = Graph::load(&root, packages, &root.join("image/licenses"))?;
+        println!("{} crates checked", graph.crates.len());
+        let tagged = tagged_sources(&root, &graph.own)?;
+        let sources = notice::collect(&root, &tagged)?;
+        for source in &tagged {
+            ensure!(
+                sources.lines().any(|line| Path::new(line) == source),
+                "no notice was found in {}",
+                source.display()
+            );
+        }
+        let projects = whole_projects(&graph.own)?;
+        Ok(Self {
+            graph,
+            sources,
+            projects,
+        })
+    }
+
+    fn install(&self, licenses: &Path) -> Result<()> {
+        let root = repo_root();
+        self.graph.install(licenses, "bathynomos")?;
+        for (name, source) in &self.projects {
+            let output = licenses.join(name);
+            copy(&source.join("LICENSE"), &output.join("LICENSE"), 0o644)?;
+            write_notices(source, &files_under(source)?, &output.join("NOTICES"))?;
+        }
+        let bathynomos = licenses.join("bathynomos");
+        for file in files_under(&root.join("LICENSES"))? {
+            copy(
+                &root.join("LICENSES").join(&file),
+                &bathynomos.join(&file),
+                0o644,
+            )?;
+        }
+        let path = bathynomos.join("NOTICES");
+        fs::write(&path, &self.sources)
+            .with_context(|| format!("failed to write {}", path.display()))?;
+        copy(
+            &crates::sysroot()?.join("share/doc/rust/COPYRIGHT-library.html"),
+            &licenses.join("rust/COPYRIGHT-library.html"),
+            0o644,
+        )
+    }
 }
 
 /// Fails unless [`PROGRAMS`] are the programs of BathynomOS in `bin`.
