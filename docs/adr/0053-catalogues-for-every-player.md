@@ -1,6 +1,6 @@
 # 0053: Catalogues are open to every player, player engines stay in developer mode
 
-Status: accepted (2026-12-24). Amends [0041](0041-recipes.md), which kept every recipe in developer mode, [0020](0020-offline-first-and-player-engines.md), under which unreviewed code runs only there, and [0047](0047-a-phone-as-second-screen.md), whose page acts on the game in front only. Extends [0051](0051-one-place-to-add-games-and-apps.md), whose page holds the catalogues. Catalogues are built, by address and from a drive; the phone is not, and player engines wait for developer mode. Part of "Developer mode and polish".
+Status: accepted (2026-12-24), amended (2026-12-29: the name of the [short address](#easy-to-add)). Amends [0041](0041-recipes.md), which kept every recipe in developer mode, [0020](0020-offline-first-and-player-engines.md), under which unreviewed code runs only there, and [0047](0047-a-phone-as-second-screen.md), whose page acts on the game in front only. Extends [0051](0051-one-place-to-add-games-and-apps.md), whose page holds the catalogues. Catalogues are built, by address and from a drive; the phone is not, and player engines wait for developer mode. Part of "Developer mode and polish".
 
 ## Context
 0041 calls a source what the player reads as a catalogue: a list of recipes that someone publishes and the player adds. It put all of them in developer mode and left opening them to every player as a decision of its own.
@@ -25,7 +25,7 @@ Developer mode was never a protection: 0020 calls it a rule of the shell, on a c
 ### Easy to add
 All of these end at the same dialog, and nothing is added before it.
 
-- **A short address.** The player types `example.org`, without `https://`. An address without a path is looked for at `/.well-known/bathynomos/`, one with a path where it says. Redirections are followed, over `https` only; when they lead to another host, the dialog shows both addresses. The one kept, and recorded as the origin of 0041, is the one the player gave. A wrong address says that no catalogue was found there, and keeps what was typed.
+- **A short address.** The player types `example.org`, without `https://`. An address without a path is looked for at `/.well-known/bathynomos-recipes/`, one with a path where it says. Redirections are followed, over `https` only; when they lead to another host, the dialog shows both addresses. The one kept, and recorded as the origin of 0041, is the one the player gave. A wrong address says that no catalogue was found there, and keeps what was typed.
 - **A USB drive.** A `.bathynomos-source` file is offered when the drive is plugged in: its notice reads "USB drive connected · 1 catalogue to add", and the drive's page has a row for it. Without a network the catalogue is added by its address, and its name and content show at the first connection: until then the dialog and the page have the address alone. A name that [0052](0052-bathynomos-own-apps.md) refuses then keeps the content hidden, and the page says why.
 - **A phone**, once "Companion screen" brings its link: the page "Add a catalogue" shows a QR code, and a phone the player added can send an address to the field. The player reads it on the console and confirms with a controller, because the page of [0047](0047-a-phone-as-second-screen.md) could be changed by someone who controls the network. It is the one thing that page sends outside a game, only while this one is open.
 
@@ -43,10 +43,11 @@ An app of the project can be published in a catalogue instead of [BathynomOS's l
 - **A warning at each installation from a catalogue**: read once, then pressed away. The name of the publisher stays instead.
 - **Engines too**: refused by the project owner, for the reasons above.
 - **A list of known catalogues, or a short code for each**: BathynomOS would name them.
+- **Another place for a short address.** The top of the server belongs to its site, where no program may choose a path ([RFC 8820](https://www.rfc-editor.org/rfc/rfc8820)). `/.well-known/appspecific/` asks for no registration but holds single files, and a catalogue is a directory: it would take a file that leads to the catalogue, and one more request each time. `bathynomos` alone would not say what is there, and would leave no name for another use.
 
 ## Consequences
 - The scenario of "Developer mode and polish" adds a catalogue of the tests by its short address and from a drive with developer mode off, installs an app from it, and finds its engine only once the mode is on.
-- `/.well-known/bathynomos/` is not a registered name (RFC 8615): it is registered, or replaced, before the first release.
+- `bathynomos-recipes` is asked of the registry of well-known names ([RFC 8615](https://www.rfc-editor.org/rfc/rfc8615)) [before the first release](../releasing.md#once-register-the-address-of-catalogues), and does not change after it: catalogues that others publish would no longer be found.
 - `bathynomos-native`, the tab "Apps" and the pages of recipes no longer depend on the mode.
 
 ## What would change it
