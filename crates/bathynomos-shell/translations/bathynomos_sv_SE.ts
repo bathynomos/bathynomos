@@ -487,6 +487,22 @@
     </message>
 </context>
 <context>
+    <name>ChooseVersionDialog</name>
+    <message>
+        <source>Choose</source>
+        <translation>Välj</translation>
+    </message>
+    <message>
+        <source>Which version do you want?</source>
+        <translation>Vilken version vill du ha?</translation>
+    </message>
+    <message>
+        <source>Added: %1 · %2</source>
+        <extracomment>What tells a version of a game from another: %1 is the day it was added to its console, and %2 its size.</extracomment>
+        <translation>Tillagd: %1 · %2</translation>
+    </message>
+</context>
+<context>
     <name>Companion</name>
     <message>
         <source>Installing: %1</source>
@@ -905,6 +921,94 @@
     <message>
         <source>When you go on from another save, the one you had is kept here.</source>
         <translation>Fortsätter du från en annan sparfil sparas den du hade här.</translation>
+    </message>
+</context>
+<context>
+    <name>ElsewherePage</name>
+    <message>
+        <source>Back</source>
+        <translation>Tillbaka</translation>
+    </message>
+    <message>
+        <source>Never played</source>
+        <translation>Aldrig spelat</translation>
+    </message>
+</context>
+<context>
+    <name>ElsewhereView</name>
+    <message>
+        <source>Back</source>
+        <translation>Tillbaka</translation>
+    </message>
+    <message>
+        <source>Options</source>
+        <translation>Alternativ</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Öppna</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <extracomment>A row of games that the player started on another console.</extracomment>
+        <translation>Fortsätt</translation>
+    </message>
+    <message>
+        <source>Never played</source>
+        <translation>Aldrig spelat</translation>
+    </message>
+    <message>
+        <source>Recently added</source>
+        <translation>Nyligen tillagda</translation>
+    </message>
+    <message>
+        <source>Selection</source>
+        <extracomment>The first tab of &quot;All my games&quot;: a few games to start with.</extracomment>
+        <translation>Urval</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <comment>games</comment>
+        <translation>Alla</translation>
+    </message>
+    <message>
+        <source>Available now</source>
+        <extracomment>The games of the devices that are on now.</extracomment>
+        <translation>Tillgängliga</translation>
+    </message>
+    <message>
+        <source>See all</source>
+        <extracomment>The last tile of a row of games: opens all of them.</extracomment>
+        <translation>Visa alla</translation>
+    </message>
+    <message>
+        <source>No console is on</source>
+        <extracomment>None of the consoles that share their games is.</extracomment>
+        <translation>Ingen konsol är på</translation>
+    </message>
+    <message>
+        <source>No other console yet</source>
+        <translation>Ingen annan konsol än</translation>
+    </message>
+    <message>
+        <source>Nothing to download</source>
+        <translation>Inget att ladda ned</translation>
+    </message>
+    <message>
+        <source>The games of your other consoles show here while they are on.</source>
+        <translation>Spelen på dina andra konsoler visas här när de är på.</translation>
+    </message>
+    <message>
+        <source>Add another console of yours to download its games here.</source>
+        <translation>Lägg till en till egen konsol för att ladda ned dess spel hit.</translation>
+    </message>
+    <message>
+        <source>The games that your other devices have and this console doesn&apos;t show here.</source>
+        <translation>Här visas spelen på dina andra enheter som den här konsolen inte har.</translation>
+    </message>
+    <message>
+        <source>My devices</source>
+        <translation>Mina enheter</translation>
     </message>
 </context>
 <context>
@@ -1363,6 +1467,11 @@
         <source>Earlier saves</source>
         <extracomment>The button that opens the page &quot;Earlier saves&quot; of a game.</extracomment>
         <translation>Sparfiler</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <extracomment>Sends the game whose page is open to another console.</extracomment>
+        <translation>Skicka</translation>
     </message>
 </context>
 <context>
@@ -2105,15 +2214,6 @@
         <source>All</source>
         <comment>games</comment>
         <translation>Alla</translation>
-    </message>
-    <message>
-        <source>No games match these filters.</source>
-        <translation>Inga spel matchar filtren.</translation>
-    </message>
-    <message>
-        <source>Page %1 of %2</source>
-        <extracomment>The library, in pages: %1 is the one that shows, and %2 how many there are.</extracomment>
-        <translation>Sida %1 av %2</translation>
     </message>
 </context>
 <context>
@@ -3159,6 +3259,17 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
 </context>
 <context>
+    <name>SendGameDialog</name>
+    <message>
+        <source>Choose</source>
+        <translation>Välj</translation>
+    </message>
+    <message>
+        <source>Send to which console?</source>
+        <translation>Vilken konsol ska få spelet?</translation>
+    </message>
+</context>
+<context>
     <name>SettingsView</name>
     <message>
         <source>Date and time</source>
@@ -3754,6 +3865,27 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Original platform · %1</source>
         <extracomment>%1 is the platform chosen, such as &quot;Game Boy&quot;, or &quot;All&quot;.</extracomment>
         <translation>Originalplattform · %1</translation>
+    </message>
+    <message>
+        <source>Recently added</source>
+        <extracomment>An order of games: the last added to a console first.</extracomment>
+        <translation>Nyligen tillagda</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <extracomment>Asks for a part of the names of the games to show.</extracomment>
+        <translation>Sök</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <comment>devices</comment>
+        <extracomment>The games of every device.</extracomment>
+        <translation>Alla</translation>
+    </message>
+    <message>
+        <source>Device · %1</source>
+        <extracomment>%1 is the name of the device whose games show, or &quot;All&quot;.</extracomment>
+        <translation>Enhet · %1</translation>
     </message>
 </context>
 <context>
@@ -5680,12 +5812,175 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Your devices couldn&apos;t be changed</source>
         <translation>Det gick inte att ändra dina enheter</translation>
     </message>
+    <message>
+        <source>No games match these filters.</source>
+        <translation>Inga spel matchar filtren.</translation>
+    </message>
+    <message>
+        <source>All my games</source>
+        <extracomment>The games of all the consoles of the player, that this one does not have.</extracomment>
+        <translation>Alla mina spel</translation>
+    </message>
+    <message>
+        <source>Started on %1, less than an hour ago</source>
+        <extracomment>%1 is the name of the console where a game was played last.</extracomment>
+        <translation>Påbörjat på %1 för mindre än en timme sedan</translation>
+    </message>
+    <message numerus="yes">
+        <source>Started on %1, %Ln hours ago</source>
+        <extracomment>%1 is the name of the console where a game was played last.</extracomment>
+        <translation>
+            <numerusform>Påbörjat på %1 för %Ln timme sedan</numerusform>
+            <numerusform>Påbörjat på %1 för %Ln timmar sedan</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Started on %1, %Ln days ago</source>
+        <extracomment>%1 is the name of the console where a game was played last.</extracomment>
+        <translation>
+            <numerusform>Påbörjat på %1 för %Ln dag sedan</numerusform>
+            <numerusform>Påbörjat på %1 för %Ln dagar sedan</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Started on %1, %2</source>
+        <extracomment>%1 is the name of the console where a game was played last, and %2 a day, such as &quot;18 July 2026&quot;.</extracomment>
+        <translation>Påbörjat på %1, %2</translation>
+    </message>
+    <message>
+        <source>%1, which is off</source>
+        <comment>server</comment>
+        <extracomment>%1 is the name of a home server.</extracomment>
+        <translation>%1, avstängd</translation>
+    </message>
+    <message>
+        <source>%1, which is off</source>
+        <comment>console</comment>
+        <extracomment>%1 is the name of a console.</extracomment>
+        <translation>%1, avstängd</translation>
+    </message>
+    <message>
+        <source>On %1</source>
+        <extracomment>Where a game is: %1 is the name of a console, or &quot;Bedroom, which is off&quot;.</extracomment>
+        <translation>På %1</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>Detaljer</translation>
+    </message>
+    <message>
+        <source>Choose a version</source>
+        <extracomment>What a button does on a game that has several versions: shows them.</extracomment>
+        <translation>Välj version</translation>
+    </message>
+    <message>
+        <source>Ask for it</source>
+        <extracomment>What a button does on a game of a console that is off: the game comes once it is on.</extracomment>
+        <translation>Begär</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <extracomment>What a button does, on a game being downloaded: shows how far the download of the focused game is.</extracomment>
+        <translation>Visa</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>Ladda ned</translation>
+    </message>
+    <message>
+        <source>Waiting for %1</source>
+        <extracomment>%1 is the name of the console that has the game, which is off.</extracomment>
+        <translation>Väntar på %1</translation>
+    </message>
+    <message>
+        <source>No console has it any more</source>
+        <translation>Finns inte på någon konsol</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <extracomment>The title of the page where the player types a part of the name of a game.</extracomment>
+        <translation>Sök</translation>
+    </message>
+    <message>
+        <source>%1 is sending you a game</source>
+        <extracomment>Another console offers to copy a game to this one: %1 is its name.</extracomment>
+        <translation>%1 skickar ett spel till dig</translation>
+    </message>
+    <message>
+        <source>Accept the game on %1</source>
+        <extracomment>The player sends a game to another console, which asks whether to take it: %1 is its name.</extracomment>
+        <translation>Godkänn spelet på %1</translation>
+    </message>
+    <message>
+        <source>The game is being sent to %1</source>
+        <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
+        <translation>Spelet skickas till %1</translation>
+    </message>
+    <message>
+        <source>%1 declined the game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to: someone there said no.</extracomment>
+        <translation>%1 tackade nej till spelet</translation>
+    </message>
+    <message>
+        <source>%1 already has this game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>%1 har redan spelet</translation>
+    </message>
+    <message>
+        <source>%1 can&apos;t run this game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>%1 kan inte köra spelet</translation>
+    </message>
+    <message>
+        <source>The game couldn&apos;t be sent to %1</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>Det gick inte att skicka spelet till %1</translation>
+    </message>
+    <message>
+        <source>Turn on %1 to send it this game</source>
+        <extracomment>%1 is the name of a console that is off.</extracomment>
+        <translation>Slå på %1 för att skicka spelet</translation>
+    </message>
+    <message>
+        <source>Getting the game ready for %1</source>
+        <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
+        <translation>Spelet förbereds för %1</translation>
+    </message>
+    <message>
+        <source>This game can&apos;t be sent to another console</source>
+        <translation>Spelet kan inte skickas till en annan konsol</translation>
+    </message>
+</context>
+<context>
+    <name>TakeGameDialog</name>
+    <message>
+        <source>It will take up %1 on this console.</source>
+        <extracomment>About a game that another console sends: %1 is its size, such as &quot;734 MB&quot;.</extracomment>
+        <translation>Det tar upp %1 på den här konsolen.</translation>
+    </message>
+    <message>
+        <source>Decline</source>
+        <extracomment>What the player answers when another console sends them a game.</extracomment>
+        <translation>Tacka nej</translation>
+    </message>
+    <message>
+        <source>Accept</source>
+        <translation>Ta emot</translation>
+    </message>
 </context>
 <context>
     <name>TextEntryScreen</name>
     <message>
         <source>Back</source>
         <translation>Tillbaka</translation>
+    </message>
+</context>
+<context>
+    <name>TileGrid</name>
+    <message>
+        <source>Page %1 of %2</source>
+        <extracomment>Games, in pages: %1 is the one that shows, and %2 how many there are.</extracomment>
+        <translation>Sida %1 av %2</translation>
     </message>
 </context>
 <context>

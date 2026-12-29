@@ -15,6 +15,7 @@ use rusqlite::{Connection, params};
 use serde_json::Value;
 use tracing::warn;
 
+use super::games::ElsewherePlay;
 use super::players::{Players, read_json, to_json};
 use crate::library::{Library, Play, Result, decoded, from_unix_seconds};
 
@@ -144,6 +145,49 @@ impl Library {
         }
         transaction.commit()?;
         Ok(())
+    }
+
+    /// What the profiles of this console did with each game, on this console and on the others.
+    pub(super) fn plays_everywhere(&self) -> Result<BTreeMap<GameId, Vec<ElsewherePlay>>> {
+        let players = self.players_known()?;
+        let (key, is_own) = self.own_keys()?;
+        let profiles = self.profiles()?;
+        let db = self.db();
+        let mut told = plays(&db, |player| players.profile_of(player))?;
+        for profile in profiles {
+            for (game, seconds, last_played) in own_plays(&db, &profile.id)? {
+                let consoles = told.entry((profile.id, game)).or_default();
+                // What it told of itself is counted in `plays`.
+                consoles.retain(|console, _| !is_own(console));
+                consoles.insert(
+                    key,
+                    PlayTime {
+                        seconds,
+                        last_played,
+                    },
+                );
+            }
+        }
+        let mut everywhere: BTreeMap<GameId, Vec<ElsewherePlay>> = BTreeMap::new();
+        for ((profile, game), consoles) in told {
+            let seconds = consoles
+                .values()
+                .fold(0u64, |sum, time| sum.saturating_add(time.seconds));
+            let last = (consoles.iter())
+                .filter_map(|(console, time)| {
+                    Some((from_unix_seconds(time.last_played?), *console))
+                })
+                .max();
+            if let Some((last, console)) = last {
+                everywhere.entry(game).or_default().push(ElsewherePlay {
+                    profile,
+                    time: Duration::from_secs(seconds),
+                    last,
+                    console,
+                });
+            }
+        }
+        Ok(everywhere)
     }
 
     /// `play`, which `profile` has of `game` on this console, with what the player did with

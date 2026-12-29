@@ -73,9 +73,18 @@ pub(crate) enum Command {
     ClosePairing,
     Pair(CandidateId),
     PairAt(SocketAddr),
-    AnswerPairing { digits: Digits, are_the_same: bool },
-    Fetch(GameKey),
-    StopFetching { game: GameKey, forget: bool },
+    AnswerPairing {
+        digits: Digits,
+        are_the_same: bool,
+    },
+    Fetch {
+        game: GameKey,
+        sender: Option<PublicKey>,
+    },
+    StopFetching {
+        game: GameKey,
+        forget: bool,
+    },
     HoldGames(bool),
 }
 

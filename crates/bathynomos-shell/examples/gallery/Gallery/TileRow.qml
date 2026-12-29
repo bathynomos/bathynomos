@@ -57,6 +57,7 @@ Column {
                 TileMark {
                     visible: tile.modelData.mark !== undefined
                     metrics: tile.metrics
+                    atRight: true
                     icon: tile.modelData.mark ?? ""
                 }
 

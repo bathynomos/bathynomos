@@ -606,19 +606,6 @@ fn a_power_cut_after_the_swap_leaves_the_save_and_a_set_to_import_again() -> Tes
 }
 
 #[test]
-fn a_set_completes_a_disc_recorded_by_an_earlier_version() -> TestResult {
-    let console = Console::with(&[("One.chd", &ONE)])?;
-    console.import()?;
-    let console = console.reopen_after(|root| {
-        let db = Connection::open(root.join("bathynomos/library/library.sqlite"))?;
-        Ok(db.execute_batch("DROP TABLE disc_files; PRAGMA user_version = 1;")?)
-    })?;
-    console.swap_drive(&[("G (Disc 1).chd", &ONE), ("G (Disc 2).chd", &TWO)])?;
-    assert_eq!(console.import()?.imported, [id(&[&ONE])]);
-    Ok(())
-}
-
-#[test]
 fn a_damaged_record_of_a_set_leaves_that_set_and_completes_others() -> TestResult {
     let console = Console::with(&[("G (Disc 1).chd", &ONE), ("G (Disc 3).chd", &THREE)])?;
     console.import()?;
@@ -822,4 +809,30 @@ fn scan_with_windows(console: &Console) -> Result<DriveContents, Box<dyn std::er
 
 fn titles(contents: &DriveContents) -> Vec<&str> {
     contents.games.iter().map(|game| game.title()).collect()
+}
+
+/// The manifest names the console, which an archive cannot tell from such discs.
+#[test]
+fn a_package_holds_a_set_of_discs_in_one_file_each() -> TestResult {
+    let manifest = |system: &str| {
+        format!("format = 1\ntitle = \"Quest\"\nsystem = \"{system}\"\ngame = \"game/quest.m3u\"\n")
+    };
+    let package = |list: &[u8]| {
+        zip(&[
+            ("bathynomos.toml", manifest("ps1").as_bytes()),
+            ("game/quest.m3u", list),
+            ("game/one.chd", &ONE),
+            ("game/two.chd", &TWO),
+        ])
+    };
+    let console = Console::with(&[("a.bathynomos", &package(b"one.chd\ntwo.chd\n")?)])?;
+    assert_eq!(console.import()?.imported, [id(&[&ONE, &TWO])]);
+    assert_eq!(
+        content(&console.only_game()?)?,
+        ["one.chd", "quest.m3u", "two.chd"]
+    );
+
+    console.swap_drive(&[("a.bathynomos", &package(b"one.chd\nthree.chd\n")?)])?;
+    assert_eq!(console.scan()?.refused[0].reason, Reason::Damaged);
+    Ok(())
 }

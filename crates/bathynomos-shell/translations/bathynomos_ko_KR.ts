@@ -485,6 +485,22 @@
     </message>
 </context>
 <context>
+    <name>ChooseVersionDialog</name>
+    <message>
+        <source>Choose</source>
+        <translation>선택</translation>
+    </message>
+    <message>
+        <source>Which version do you want?</source>
+        <translation>어느 버전으로 할까요?</translation>
+    </message>
+    <message>
+        <source>Added: %1 · %2</source>
+        <extracomment>What tells a version of a game from another: %1 is the day it was added to its console, and %2 its size.</extracomment>
+        <translation>추가: %1 · %2</translation>
+    </message>
+</context>
+<context>
     <name>Companion</name>
     <message>
         <source>Installing: %1</source>
@@ -903,6 +919,94 @@
     <message>
         <source>When you go on from another save, the one you had is kept here.</source>
         <translation>다른 저장 데이터로 이어서 하면 기존 데이터는 여기에 남아요.</translation>
+    </message>
+</context>
+<context>
+    <name>ElsewherePage</name>
+    <message>
+        <source>Back</source>
+        <translation>뒤로</translation>
+    </message>
+    <message>
+        <source>Never played</source>
+        <translation>플레이한 적 없음</translation>
+    </message>
+</context>
+<context>
+    <name>ElsewhereView</name>
+    <message>
+        <source>Back</source>
+        <translation>뒤로</translation>
+    </message>
+    <message>
+        <source>Options</source>
+        <translation>옵션</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>열기</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <extracomment>A row of games that the player started on another console.</extracomment>
+        <translation>계속하기</translation>
+    </message>
+    <message>
+        <source>Never played</source>
+        <translation>플레이한 적 없음</translation>
+    </message>
+    <message>
+        <source>Recently added</source>
+        <translation>최근 추가</translation>
+    </message>
+    <message>
+        <source>Selection</source>
+        <extracomment>The first tab of &quot;All my games&quot;: a few games to start with.</extracomment>
+        <translation>추천</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <comment>games</comment>
+        <translation>전체</translation>
+    </message>
+    <message>
+        <source>Available now</source>
+        <extracomment>The games of the devices that are on now.</extracomment>
+        <translation>이용 가능</translation>
+    </message>
+    <message>
+        <source>See all</source>
+        <extracomment>The last tile of a row of games: opens all of them.</extracomment>
+        <translation>모두 보기</translation>
+    </message>
+    <message>
+        <source>No console is on</source>
+        <extracomment>None of the consoles that share their games is.</extracomment>
+        <translation>켜진 본체 없음</translation>
+    </message>
+    <message>
+        <source>No other console yet</source>
+        <translation>아직 다른 본체 없음</translation>
+    </message>
+    <message>
+        <source>Nothing to download</source>
+        <translation>다운로드할 항목 없음</translation>
+    </message>
+    <message>
+        <source>The games of your other consoles show here while they are on.</source>
+        <translation>다른 본체가 켜져 있으면 그 게임이 여기에 표시돼요.</translation>
+    </message>
+    <message>
+        <source>Add another console of yours to download its games here.</source>
+        <translation>내 본체를 더 추가하면 그 게임을 여기에 다운로드할 수 있어요.</translation>
+    </message>
+    <message>
+        <source>The games that your other devices have and this console doesn&apos;t show here.</source>
+        <translation>다른 기기에는 있고 이 본체에는 없는 게임이 여기에 표시돼요.</translation>
+    </message>
+    <message>
+        <source>My devices</source>
+        <translation>내 기기</translation>
     </message>
 </context>
 <context>
@@ -1359,6 +1463,11 @@
         <source>Earlier saves</source>
         <extracomment>The button that opens the page &quot;Earlier saves&quot; of a game.</extracomment>
         <translation>저장 데이터</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <extracomment>Sends the game whose page is open to another console.</extracomment>
+        <translation>보내기</translation>
     </message>
 </context>
 <context>
@@ -2093,15 +2202,6 @@
         <source>All</source>
         <comment>games</comment>
         <translation>전체</translation>
-    </message>
-    <message>
-        <source>No games match these filters.</source>
-        <translation>필터에 맞는 게임이 없어요.</translation>
-    </message>
-    <message>
-        <source>Page %1 of %2</source>
-        <extracomment>The library, in pages: %1 is the one that shows, and %2 how many there are.</extracomment>
-        <translation>%1/%2페이지</translation>
     </message>
 </context>
 <context>
@@ -3144,6 +3244,17 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
 </context>
 <context>
+    <name>SendGameDialog</name>
+    <message>
+        <source>Choose</source>
+        <translation>선택</translation>
+    </message>
+    <message>
+        <source>Send to which console?</source>
+        <translation>어느 본체로 보낼까요?</translation>
+    </message>
+</context>
+<context>
     <name>SettingsView</name>
     <message>
         <source>Date and time</source>
@@ -3736,6 +3847,27 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Original platform · %1</source>
         <extracomment>%1 is the platform chosen, such as &quot;Game Boy&quot;, or &quot;All&quot;.</extracomment>
         <translation>원본 기종 · %1</translation>
+    </message>
+    <message>
+        <source>Recently added</source>
+        <extracomment>An order of games: the last added to a console first.</extracomment>
+        <translation>최근 추가</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <extracomment>Asks for a part of the names of the games to show.</extracomment>
+        <translation>검색</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <comment>devices</comment>
+        <extracomment>The games of every device.</extracomment>
+        <translation>전체</translation>
+    </message>
+    <message>
+        <source>Device · %1</source>
+        <extracomment>%1 is the name of the device whose games show, or &quot;All&quot;.</extracomment>
+        <translation>기기 · %1</translation>
     </message>
 </context>
 <context>
@@ -5642,12 +5774,173 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Your devices couldn&apos;t be changed</source>
         <translation>내 기기를 변경하지 못했어요</translation>
     </message>
+    <message>
+        <source>No games match these filters.</source>
+        <translation>필터에 맞는 게임이 없어요.</translation>
+    </message>
+    <message>
+        <source>All my games</source>
+        <extracomment>The games of all the consoles of the player, that this one does not have.</extracomment>
+        <translation>내 모든 게임</translation>
+    </message>
+    <message>
+        <source>Started on %1, less than an hour ago</source>
+        <extracomment>%1 is the name of the console where a game was played last.</extracomment>
+        <translation>%1에서 시작, 1시간 이내</translation>
+    </message>
+    <message numerus="yes">
+        <source>Started on %1, %Ln hours ago</source>
+        <extracomment>%1 is the name of the console where a game was played last.</extracomment>
+        <translation>
+            <numerusform>%1에서 시작, %Ln시간 전</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Started on %1, %Ln days ago</source>
+        <extracomment>%1 is the name of the console where a game was played last.</extracomment>
+        <translation>
+            <numerusform>%1에서 시작, %Ln일 전</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Started on %1, %2</source>
+        <extracomment>%1 is the name of the console where a game was played last, and %2 a day, such as &quot;18 July 2026&quot;.</extracomment>
+        <translation>%1에서 시작, %2</translation>
+    </message>
+    <message>
+        <source>%1, which is off</source>
+        <comment>server</comment>
+        <extracomment>%1 is the name of a home server.</extracomment>
+        <translation>%1(꺼짐)</translation>
+    </message>
+    <message>
+        <source>%1, which is off</source>
+        <comment>console</comment>
+        <extracomment>%1 is the name of a console.</extracomment>
+        <translation>%1(꺼짐)</translation>
+    </message>
+    <message>
+        <source>On %1</source>
+        <extracomment>Where a game is: %1 is the name of a console, or &quot;Bedroom, which is off&quot;.</extracomment>
+        <translation>위치: %1</translation>
+    </message>
+    <message>
+        <source>Details</source>
+        <translation>정보</translation>
+    </message>
+    <message>
+        <source>Choose a version</source>
+        <extracomment>What a button does on a game that has several versions: shows them.</extracomment>
+        <translation>버전 선택</translation>
+    </message>
+    <message>
+        <source>Ask for it</source>
+        <extracomment>What a button does on a game of a console that is off: the game comes once it is on.</extracomment>
+        <translation>요청</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <extracomment>What a button does, on a game being downloaded: shows how far the download of the focused game is.</extracomment>
+        <translation>보기</translation>
+    </message>
+    <message>
+        <source>Download</source>
+        <translation>다운로드</translation>
+    </message>
+    <message>
+        <source>Waiting for %1</source>
+        <extracomment>%1 is the name of the console that has the game, which is off.</extracomment>
+        <translation>%1 대기 중</translation>
+    </message>
+    <message>
+        <source>No console has it any more</source>
+        <translation>어느 본체에도 없음</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <extracomment>The title of the page where the player types a part of the name of a game.</extracomment>
+        <translation>검색</translation>
+    </message>
+    <message>
+        <source>%1 is sending you a game</source>
+        <extracomment>Another console offers to copy a game to this one: %1 is its name.</extracomment>
+        <translation>%1에서 게임을 보내려고 해요</translation>
+    </message>
+    <message>
+        <source>Accept the game on %1</source>
+        <extracomment>The player sends a game to another console, which asks whether to take it: %1 is its name.</extracomment>
+        <translation>%1에서 게임을 수락하세요</translation>
+    </message>
+    <message>
+        <source>The game is being sent to %1</source>
+        <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
+        <translation>%1(으)로 게임 보내는 중</translation>
+    </message>
+    <message>
+        <source>%1 declined the game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to: someone there said no.</extracomment>
+        <translation>%1에서 게임을 거절했어요</translation>
+    </message>
+    <message>
+        <source>%1 already has this game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>%1에 이미 이 게임이 있어요</translation>
+    </message>
+    <message>
+        <source>%1 can&apos;t run this game</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>%1에서는 이 게임을 실행할 수 없어요</translation>
+    </message>
+    <message>
+        <source>The game couldn&apos;t be sent to %1</source>
+        <extracomment>%1 is the name of the console that the player sent a game to.</extracomment>
+        <translation>%1(으)로 게임을 보내지 못했어요</translation>
+    </message>
+    <message>
+        <source>Turn on %1 to send it this game</source>
+        <extracomment>%1 is the name of a console that is off.</extracomment>
+        <translation>이 게임을 보내려면 %1을(를) 켜세요</translation>
+    </message>
+    <message>
+        <source>Getting the game ready for %1</source>
+        <extracomment>%1 is the name of the console that the player sends a game to.</extracomment>
+        <translation>%1에 보낼 게임 준비 중</translation>
+    </message>
+    <message>
+        <source>This game can&apos;t be sent to another console</source>
+        <translation>이 게임은 다른 본체로 보낼 수 없어요</translation>
+    </message>
+</context>
+<context>
+    <name>TakeGameDialog</name>
+    <message>
+        <source>It will take up %1 on this console.</source>
+        <extracomment>About a game that another console sends: %1 is its size, such as &quot;734 MB&quot;.</extracomment>
+        <translation>이 본체에서 %1를 차지해요.</translation>
+    </message>
+    <message>
+        <source>Decline</source>
+        <extracomment>What the player answers when another console sends them a game.</extracomment>
+        <translation>거절</translation>
+    </message>
+    <message>
+        <source>Accept</source>
+        <translation>수락</translation>
+    </message>
 </context>
 <context>
     <name>TextEntryScreen</name>
     <message>
         <source>Back</source>
         <translation>뒤로</translation>
+    </message>
+</context>
+<context>
+    <name>TileGrid</name>
+    <message>
+        <source>Page %1 of %2</source>
+        <extracomment>Games, in pages: %1 is the one that shows, and %2 how many there are.</extracomment>
+        <translation>%1/%2페이지</translation>
     </message>
 </context>
 <context>

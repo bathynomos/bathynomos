@@ -12,7 +12,8 @@ use crate::settings::LibrarySort;
 impl Shell {
     /// L2 and R2 in the library: the first game of the letter before or after,
     /// by name, and otherwise a page of the grid. In the cities of a time zone and
-    /// in the list of the licences, the first of that letter. In a text, a page.
+    /// in the list of the licences, the first of that letter. In a text, a page. "All my
+    /// games" does as the library.
     pub(super) fn jump(&mut self, forward: bool, repeat: bool) -> Vec<Effect> {
         if self.text_in_front() {
             let scroll = self.scroll_text(ScrollStep::Page, forward);
@@ -25,6 +26,8 @@ impl Shell {
                 .as_mut()
                 .and_then(|lists| lists.jump(forward));
             (letter.is_some(), letter)
+        } else if self.elsewhere_grid_in_front() {
+            self.jump_elsewhere(forward)
         } else if let Some(from) = self.licence_in_front() {
             let letter = self.jump_in_licences(from, forward);
             (letter.is_some(), letter)
