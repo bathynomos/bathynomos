@@ -7573,7 +7573,9 @@ impl State {
             selection: (import.selection().0, self.shell.selection_fits()),
             profiles: self.shell.profiles().listed().count(),
             player_known: !self.on_stack(WHO_PLAYS),
-            asks_at_start: self.shell.profiles().listed().count() > 1 && self.world.unit.is_none(),
+            asks_at_start: self.shell.profiles().listed().count() > 1
+                && self.shell.profiles().waiting().is_none()
+                && self.world.unit.is_none(),
             profile_in_game: self.world.unit.is_some()
                 && self
                     .shell

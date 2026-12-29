@@ -8,7 +8,7 @@ The console started on the home of the last player and asked who plays before ea
 ## Decision
 - **With two profiles or more, the console asks who plays before it shows a home**: as it starts, and as it wakes with no game open. The last player is focused, so one press of A goes on as before.
 - **It no longer asks before each game or app.** "Who's playing?" and "Who's watching?", the dialogs that did, are gone, for a finger too. The answer holds until the next start or wake; [Profiles](../design/content.md#profiles) changes it meanwhile.
-- **A game that is open comes back as it was**, without a question: it belongs to the current profile, and a wake is most often its player's.
+- **A game that is open comes back as it was**, without a question: it belongs to the current profile, and a wake is most often its player's. Neither does it ask while a change of profile waits, such as for the end of a game: the player has just answered.
 - **The screen takes the theme of the focused profile**, so that a player recognises theirs before choosing. It is the one screen beside Home that shows the picture of a theme, which is there for as long as the question.
 - **No setting turns it off.** It is how a console with several players starts; with one profile it never asks.
 - **The question is a place of the Profiles screen**, not a screen of its own: the same row of tiles, the same change of profile and the same failures.

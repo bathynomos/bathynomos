@@ -477,7 +477,7 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `tab-sorted` | The library shows a tab that the player can sort and filter ([Library](experience.md#library)) |
 | `more-than-row` | The console holds more games than the recent row shows ([Home](experience.md#home)) |
 | `several-profiles` | The console has two profiles or more |
-| `asks-at-start` | The console has two profiles or more and no game's unit is left ([Who's playing?](experience.md#whos-playing)) |
+| `asks-at-start` | The console has two profiles or more, no game's unit is left and no change of profile waits ([Who's playing?](experience.md#whos-playing)) |
 | `player-known` | `Who's playing` is not on the stack |
 | `profiles-full` | The console has eight profiles or more, so none can be added |
 | `profile-current` | The profile of the focused tile is the current one |

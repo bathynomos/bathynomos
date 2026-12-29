@@ -1392,8 +1392,9 @@ impl Home {
         (self.px(FOCUS_GAP + FOCUS_RING_WIDTH) + tile * (TILE_FOCUS_SCALE - 1.0) / 2.0).ceil()
     }
 
-    /// A row of `tiles` columns `tile` wide from `(left, top)`: each its disc, with a name under it, the disc `focused`
-    /// alone with the focus ring, and nothing drawn beside them.
+    /// A row of `tiles` columns `tile` wide from `(left, top)`: each its disc,
+    /// with a name under it, the disc `focused` alone with the focus ring, and
+    /// nothing drawn beside them.
     fn check_profile_row(
         &self,
         frame: &Frame,

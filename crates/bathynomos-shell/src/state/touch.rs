@@ -108,8 +108,9 @@ impl Shell {
     }
 
     /// Whether a finger can do without a controller: on home, but for the
-    /// options of a game and "Sort and filter", as the console asks who plays from now on, during a
-    /// launch, and in an app used by touch. Over quick access there, only under the power menu, which answers it.
+    /// options of a game and "Sort and filter", as the console asks who plays
+    /// from now on, during a launch, and in an app used by touch. Over quick
+    /// access there, only under the power menu, which answers it.
     pub(super) fn touch_is_enough(&self) -> bool {
         self.touch.screen
             && match self.screen {

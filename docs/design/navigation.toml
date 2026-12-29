@@ -155,7 +155,7 @@ effect = "a suspended game that the player closed is still open, its stop having
 [[global_event]]
 event = "profile-changed"
 phases = ["shell"]
-effect = "the profile chosen becomes the current one, once no game's unit is left: outside a launch, the place stays and Home takes its fresh focus, except under Game page and what opens from them, where the focus stays on their game"
+effect = "the profile chosen becomes the current one, once no game's unit is left: outside a launch, the place stays and Home takes its fresh focus, except under Game page and what opens from it, where the focus stays on its game"
 
 [[global_event]]
 event = "battery-critical"

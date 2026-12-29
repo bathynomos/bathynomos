@@ -204,7 +204,7 @@ EVENTS = [
     GlobalEvent("profile-changed", [SHELL],
                 effect="the profile chosen becomes the current one, once no game's unit is left: outside a launch, the "
                        "place stays and Home takes its fresh focus, except under Game page and what opens "
-                       "from them, where the focus stays on their game"),
+                       "from it, where the focus stays on its game"),
     GlobalEvent("battery-critical", SETUP, target="Battery critical"),
     GlobalEvent("request-refused", SETUP, effect="the matching notice; no node that asked is on the stack"),
     GlobalEvent("drive-removed", [SHELL],

@@ -268,12 +268,6 @@ impl Profiles {
         self.chosen.map(|choice| choice.profile)
     }
 
-    /// Who plays the next game: the profile that waits to become the current
-    /// one, if any.
-    fn next(&self) -> Option<ProfileId> {
-        self.waiting().or_else(|| self.current())
-    }
-
     /// Chooses who plays from now on, in place of an earlier choice that
     /// waits.
     fn choose(&mut self, profile: ProfileId, now_ms: u64) {
@@ -456,7 +450,8 @@ impl Shell {
     }
 
     /// Asks who plays from now on in place of home, as the console starts or
-    /// wakes; not with one profile, nor over an open game.
+    /// wakes; not with one profile, nor over an open game, nor while the
+    /// player's last answer waits.
     pub(super) fn ask_at_start(&mut self) -> Vec<Effect> {
         let at_home = matches!(
             self.screen,
@@ -468,6 +463,7 @@ impl Shell {
         );
         if !at_home
             || !self.profiles.several()
+            || self.profiles.waiting().is_some()
             || self.session.is_some()
             || self.recovered.is_some()
         {
@@ -476,7 +472,7 @@ impl Shell {
         let effects = self.answer_text(None);
         self.enter_home();
         self.profiles.place = ProfilesPlace::Start;
-        self.profiles.tile = self.profiles.next().map_or(Tile::Add, Tile::Profile);
+        self.profiles.tile = self.profiles.current().map_or(Tile::Add, Tile::Profile);
         self.screen = Screen::Profiles { dialog: None };
         effects
     }

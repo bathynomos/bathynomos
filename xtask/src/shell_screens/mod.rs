@@ -1731,14 +1731,14 @@ impl Session<'_> {
     }
 }
 
-/// The user manager's: game units reach the compositor's sockets and the
-/// manager's own there.
 fn spawn_shell(mut shell: Command) -> Result<Guard> {
     Ok(Guard(
         shell.spawn().context("cannot start bathynomos-shell")?,
     ))
 }
 
+/// The user manager's: game units reach the compositor's sockets and the
+/// manager's own there.
 fn user_runtime() -> Result<OsString> {
     std::env::var_os("XDG_RUNTIME_DIR").context("XDG_RUNTIME_DIR is not set")
 }

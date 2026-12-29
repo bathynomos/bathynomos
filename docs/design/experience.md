@@ -106,8 +106,8 @@ Target: under 1 s from A to the game's first frame on a supported device, so the
 
 Milestone: Themes. Home, its order and its [theme](content.md#display) are those of the current profile, so a console with two profiles or more asks who plays before it shows them ([ADR 0105](../adr/0105-who-plays-as-the-console-starts.md)).
 
-- **When.** The console starts, instead of Home; it wakes with no game open, whatever was on screen; a shutdown is given up. It does not ask when the shell alone starts again, when the kernel refused the sleep, or with one profile. With a game open, in front or suspended, a wake leads back to where the player was.
-- **Screen.** T2 Grid of one row, status bar title "Who's playing?" with Home's right group. The [ProfileTile](design-system.md#components)s of every profile in the order of [Profiles](content.md#profiles), larger, the current one focused, or the one chosen while a change of profile waits; none is marked, and there is no "Add a profile". Left and right move, stopping at the ends. Hint: A Choose.
+- **When.** The console starts, instead of Home; it wakes with no game open, whatever was on screen; a shutdown is given up. It does not ask while a [change of profile](content.md#profiles) that the player has just made waits, when the shell alone starts again, when the kernel refused the sleep, or with one profile. With a game open, in front or suspended, a wake leads back to where the player was.
+- **Screen.** T2 Grid of one row, status bar title "Who's playing?" with Home's right group. The [ProfileTile](design-system.md#components)s of every profile in the order of [Profiles](content.md#profiles), larger, the current one focused; none is marked, and there is no "Add a profile". Left and right move, stopping at the ends. Hint: A Choose.
 - **Theme.** The screen takes the colours of the focused profile's theme, and the picture behind it: moving to another profile cross-fades to theirs in `durationBase`.
 - **A** makes the focused profile the current one and shows Home, its first slot focused. When the library cannot store the change, the question stays, with the notice of [Profiles](content.md#profiles).
 - **B and HOME** have nowhere to lead: B plays the boundary feedback, HOME does nothing. A hold of HOME, or `quick`, opens quick access as everywhere.
@@ -255,7 +255,7 @@ This table is the target of the state machine in `bathynomos-shell`, which imple
 | Home (any) | ≡ on a game | Page of the game | |
 | Page of a game | B | the screen it opened from | |
 | Page of a game | Close | Confirm (close) | |
-| Page of a game | Resume | as A on the suspended game: Playing, without asking who plays | |
+| Page of a game | Resume | as A on the suspended game: Playing | |
 | Page of a game | Play | as A on the game's tile, the page closed when the launch starts | |
 | Profiles | A on the current profile | Home Recent, the stack cleared, its first slot focused | drop a change of profile that waits; an open game stays suspended |
 | Profiles | A on another profile, no game open | Profiles, until the change of profile takes effect | make the profile current, once a closing game has ended |

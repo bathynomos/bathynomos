@@ -13942,6 +13942,11 @@ fn a_change_of_profile_that_waits_through_a_sleep_acts_after_the_wake() -> TestR
     assert_eq!(console.lights(), [], "the screen stays off");
     let effects = console.input(Input::Woke);
     assert_eq!(effects.last(), Some(&make_current(1)));
+    assert_eq!(
+        console.shell.profiles().place(),
+        ProfilesPlace::Profiles,
+        "the player has just said who plays"
+    );
     assert_eq!(console.lights(), [(PANEL, Light::Lit)]);
 
     // The library answers as the console falls asleep again.
@@ -13955,6 +13960,23 @@ fn a_change_of_profile_that_waits_through_a_sleep_acts_after_the_wake() -> TestR
     assert_eq!(*console.screen(), profiles(), "a wake asks who plays");
     assert_eq!(console.shell.profiles().place(), ProfilesPlace::Start);
     assert_eq!(console.shell.profiles().focus(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_change_of_profile_made_after_the_wake_leads_home() -> TestResult {
+    let mut console = left_alone()?;
+    console.suspend(1, UNIT);
+    console.profiles(ProfileReport::Added(profile(1)));
+    console.open_profiles();
+    console.choose_after(1);
+    console.confirm();
+    console.input(Input::GoingToSleep);
+    console.end(Exit::Normal);
+    console.input(Input::Woke);
+    console.made_current(1, &[])?;
+    assert_eq!(*console.screen(), home());
+    assert_eq!(console.current(), 1);
     Ok(())
 }
 
@@ -21280,14 +21302,14 @@ fn the_setting_of_the_folded_keyboard_shows_where_it_can_turn_off() -> TestResul
 
 /// Home by touch alone, with an app that can be used so first in the library,
 /// and a game after it.
-fn with_a_touch_app(profiles: usize) -> Result<Console, InvalidGameId> {
+fn with_a_touch_app() -> Result<Console, InvalidGameId> {
     let mut games = (0..20).map(game).collect::<Result<Vec<_>, _>>()?;
     games[0].program = Some(InstalledProgram {
         touch: true,
         ..crate::library::tests::app()
     });
     let library = Library::new(games, HashMap::new());
-    let shell = ready(Shell::new(attended()), library, players(profiles));
+    let shell = ready(Shell::new(attended()), library, players(1));
     let mut console = Console::with(shell);
     console.input(Input::TouchScreen(true));
     console.unplug_keyboard();
@@ -21304,7 +21326,7 @@ fn tap_the_app(console: &mut Console) -> Vec<Effect> {
 
 /// The same, in the app.
 fn in_a_touch_app() -> Result<Console, InvalidGameId> {
-    let mut console = with_a_touch_app(1)?;
+    let mut console = with_a_touch_app()?;
     assert_eq!(tap_the_app(&mut console), [Effect::StartGame { game: 0 }]);
     console.input(Input::GameStarted {
         instance: UNIT.into(),
@@ -21317,7 +21339,7 @@ fn in_a_touch_app() -> Result<Console, InvalidGameId> {
 
 #[test]
 fn a_finger_types_into_an_app_used_by_touch() -> TestResult {
-    let mut console = with_a_touch_app(1)?;
+    let mut console = with_a_touch_app()?;
     console.input(Input::AsksForKeyboard(true));
     tap_the_app(&mut console);
     console.input(Input::GameStarted {
@@ -21358,7 +21380,7 @@ fn an_app_used_by_touch_opens_and_plays_without_a_controller() -> TestResult {
     assert_eq!(console.screen(), &home());
     assert_eq!(console.prompt(), None);
 
-    let mut console = with_a_touch_app(1)?;
+    let mut console = with_a_touch_app()?;
     console.tap(List::RecentRow, ROW_SLOTS);
     console.tap(List::Library, 1);
     assert!(console.prompt().is_some(), "a game asks for one");
@@ -21558,7 +21580,7 @@ fn a_finger_keeps_the_power_menu_as_the_app_under_it_ends() -> TestResult {
 
 #[test]
 fn an_app_that_comes_under_the_power_menu_can_be_left_from_it() -> TestResult {
-    let mut console = with_a_touch_app(1)?;
+    let mut console = with_a_touch_app()?;
     tap_the_app(&mut console);
     hold_power(&mut console);
     console.input(Input::GameStarted {
@@ -21590,7 +21612,7 @@ fn a_finger_answers_a_critical_battery_over_an_app_used_by_touch() -> TestResult
 
 #[test]
 fn a_finger_closes_a_game_for_an_app_used_by_touch() -> TestResult {
-    let mut console = with_a_touch_app(1)?;
+    let mut console = with_a_touch_app()?;
     console.connect(1, None);
     console.suspend(1, UNIT);
     console.wait(GRACE_MS);
