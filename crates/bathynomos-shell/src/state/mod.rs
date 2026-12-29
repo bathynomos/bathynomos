@@ -460,12 +460,15 @@ pub enum Input {
     GameFrozen,
     /// A `StopGame` failed: the unit may still be alive.
     GameStopFailed,
+    /// A `CloseGame` left the game open, paused: its save cannot be written.
+    GameUnsaved(SaveError),
     /// The game's unit has begun to end, without the shell having stopped it;
     /// its engine may still write the save.
     GameEnding,
-    /// The game ended, by itself or after `StopGame`.
+    /// The game ended, by itself or after `CloseGame` or `StopGame`.
     GameExited(Exit),
-    /// The installer that the player answers ended, by itself or after `StopGame`.
+    /// The installer that the player answers ended, by itself or after `CloseGame` or
+    /// `StopGame`.
     InstallerEnded,
     /// The supervisor can no longer watch the game unit, which it stopped
     /// or killed.
@@ -642,6 +645,7 @@ impl Input {
                 | Self::GameStartFailed(_)
                 | Self::GameEffectFailed
                 | Self::GameStopFailed
+                | Self::GameUnsaved(_)
                 | Self::GameEnding
                 | Self::GameExited(_)
                 | Self::GameLost
@@ -674,6 +678,8 @@ pub enum Effect {
     SetPlayerOrder(Vec<u32>),
     /// Thaw, then `Resume()`.
     ResumeGame,
+    /// Stops the game, unless its save cannot be written.
+    CloseGame,
     StopGame,
     /// Has systemd kill the unit of a game that has nothing to resume and
     /// whose stop failed; its end is reported as any other.
@@ -1040,6 +1046,14 @@ pub enum Confirm {
 }
 
 impl Confirm {
+    /// Whether it closes the open game, and says what a failed save loses.
+    fn ends_the_game(self) -> bool {
+        matches!(
+            self,
+            Self::Close | Self::Switch { .. } | Self::SwitchProfile { .. } | Self::OpenInstaller
+        )
+    }
+
     /// Whether `direction` goes along the buttons of its dialog, which are side by side unless
     /// they are three, or along its rows.
     fn is_along(self, direction: Direction) -> bool {
@@ -1439,6 +1453,9 @@ struct Session {
     /// Set from the moment the game is closing, for the player or because it
     /// failed.
     stopping: Option<AfterStop>,
+    /// Whether the game that is closing stays open if its save cannot be
+    /// written.
+    may_stay: bool,
     /// The game's picture went, usually with its unit: the shell stops the
     /// unit at this time if it is not ending by itself.
     stop_at: Option<u64>,
@@ -1473,6 +1490,7 @@ impl Session {
             program,
             instance,
             stopping: None,
+            may_stay: false,
             stop_at: None,
             ending: false,
             failed: None,
@@ -1686,7 +1704,11 @@ enum Accepts {
     Entry(MenuEntry),
     /// The disc at this place of the list.
     Disc(usize),
-    Button(Dialog),
+    Button {
+        dialog: Dialog,
+        /// Why the game that it ends cannot save.
+        loses: Option<SaveError>,
+    },
     Power(PowerRow),
     /// A button of the critical battery dialog: what it asks of logind, or
     /// whether closing the dialog goes back to a game.
@@ -3960,6 +3982,7 @@ impl Shell {
             Input::GameEffectFailed => self.control_failed(),
             Input::GameFrozen => vec![Effect::StopVibration],
             Input::GameStopFailed => self.stop_failed(),
+            Input::GameUnsaved(error) => self.close_refused(error),
             Input::GameEnding => {
                 if let Some(session) = &mut self.session {
                     session.ending = true;
@@ -4763,7 +4786,12 @@ impl Shell {
                 if refused {
                     Accepts::Nothing
                 } else {
-                    Accepts::Button(dialog)
+                    let ends_game =
+                        dialog.focus == DialogButton::Confirm && dialog.confirm.ends_the_game();
+                    Accepts::Button {
+                        dialog,
+                        loses: self.saves.error.filter(|_| ends_game),
+                    }
                 }
             }
             Screen::Home { dialog: None, .. }
@@ -4846,7 +4874,9 @@ impl Shell {
                     .map_or(Accepts::Nothing, Accepts::Row),
                 Place::UpdateStage { step, focus } => self.update_accepts(step, focus),
                 Place::DateAndTime(edited) => self.clock_accepts(edited),
-                Place::Language(_) | Place::PhysicalKeyboard(_) => Accepts::Nothing,
+                Place::Theme(_) | Place::Language(_) | Place::PhysicalKeyboard(_) => {
+                    Accepts::Nothing
+                }
                 place @ (Place::About(_)
                 | Place::LegalNotices
                 | Place::Licences(_)
@@ -5400,7 +5430,9 @@ impl Shell {
             }
             if let Some(session) = &mut self.session {
                 let left_to_end = session.stop_at.take().is_some();
-                if session.stopping.replace(AfterStop::Home).is_none() || left_to_end {
+                let may_stay = std::mem::take(&mut session.may_stay);
+                let was_closing = session.stopping.replace(AfterStop::Home).is_some();
+                if !was_closing || left_to_end || may_stay {
                     effects.push(Effect::StopGame);
                 }
             }
@@ -6498,6 +6530,7 @@ impl Shell {
                 | Place::StorageGames(_)
                 | Place::KeptSaves(_)
                 | Place::GamesDrive { .. }
+                | Place::Theme(_)
                 | Place::Language(_)
                 | Place::PhysicalKeyboard(_)
                 | Place::DateAndTime(_)
@@ -6507,7 +6540,7 @@ impl Shell {
         }
     }
 
-    /// A language chosen applies at once, and its page closes.
+    /// A theme or a language chosen applies at once, and its page closes.
     fn act_settings_page(&mut self, action: Act, repeat: bool) -> Vec<Effect> {
         match (action, self.settings_screen.place()) {
             (Act::Move(direction), _) => {
@@ -6516,6 +6549,11 @@ impl Shell {
                 } else {
                     self.boundary(Some(direction), repeat)
                 }
+            }
+            (Act::Accept, Place::Theme(theme)) => {
+                self.settings_screen.place = Place::Rows;
+                self.stop_repeat();
+                self.choose_theme(theme)
             }
             (Act::Accept, Place::Language(language)) => {
                 self.settings_screen.place = Place::Rows;
@@ -6566,7 +6604,8 @@ impl Shell {
             (Act::Accept, Some(RowKind::Toggle)) => self.change_setting(row, true),
             (Act::Accept, Some(RowKind::Page(page))) => {
                 let keyboard = self.preferences.physical_keyboard;
-                self.settings_screen.open(page, self.language(), keyboard);
+                self.settings_screen
+                    .open(page, self.profiles.theme(), self.language(), keyboard);
                 self.stop_repeat();
                 Vec::new()
             }
@@ -6711,8 +6750,10 @@ impl Shell {
     /// focus.
     fn return_to_choices(&mut self) {
         let language = self.language();
-        if let Place::Language(focused) = &mut self.settings_screen.place {
-            *focused = language;
+        match &mut self.settings_screen.place {
+            Place::Theme(focused) => *focused = self.profiles.theme(),
+            Place::Language(focused) => *focused = language,
+            _ => {}
         }
         if let Place::PhysicalKeyboard(focused) = &mut self.settings_screen.place {
             *focused = self.preferences.physical_keyboard;
@@ -6760,6 +6801,7 @@ impl Shell {
                 | Place::AddEngine(_)
                 | Place::Engine(..)
                 | Place::EngineFiles(_)
+                | Place::Theme(_)
                 | Place::Language(_)
                 | Place::PhysicalKeyboard(_)
                 | Place::About(_)
@@ -7365,7 +7407,7 @@ impl Shell {
             return self.start(game);
         }
         self.launch_after_stop(game);
-        vec![Effect::StopGame]
+        vec![self.close_game()]
     }
 
     /// The screen that launched a game shows again, its tile focused: the
@@ -7671,7 +7713,19 @@ impl Shell {
             session.stopping = Some(AfterStop::Home);
         }
         self.screen = Screen::HOME;
-        vec![Effect::StopGame]
+        vec![self.close_game()]
+    }
+
+    /// The player confirmed that the open game closes. One known to have
+    /// failed to save closes all the same: the dialog said what is lost.
+    fn close_game(&mut self) -> Effect {
+        if self.saves.error.is_some() {
+            return Effect::StopGame;
+        }
+        if let Some(session) = &mut self.session {
+            session.may_stay = true;
+        }
+        Effect::CloseGame
     }
 
     /// The installer, or the first boot until it is done, then home.
@@ -8249,24 +8303,58 @@ impl Shell {
     /// A suspended game that the player closed is suspended again: the stop
     /// may have thawed it. Any other has nothing to resume, and is killed.
     fn stop_failed(&mut self) -> Vec<Effect> {
-        let resumable = self.shown_instance().is_some();
-        let Some(session) = &mut self.session else {
+        if self.session.is_none() {
             return Vec::new();
-        };
-        // An installer was told to end anyway.
-        let Some(game) = session
-            .program
-            .game()
-            .filter(|_| resumable && session.launched && session.failed.is_none())
-        else {
+        }
+        let Some(game) = self.resumable_game() else {
             return vec![Effect::KillGame];
         };
-        let after = session.stopping.take();
-        self.profiles.drop_choice();
+        self.stay_open();
         self.notify(NoticeKind::CloseFailed, Subject::Game(game));
+        vec![Effect::PauseGame]
+    }
+
+    /// The game that is closing, if it can be suspended again. An installer was
+    /// told to end anyway.
+    fn resumable_game(&self) -> Option<usize> {
+        self.shown_instance()?;
+        let session = self.session.as_ref()?;
+        let game = session.program.game()?;
+        (session.launched && session.failed.is_none()).then_some(game)
+    }
+
+    /// The game that the player closed could not write its save: it is still
+    /// suspended, and the dialog that closes it now says what would be lost.
+    /// One that a shutdown stops meanwhile goes on closing, as does one whose
+    /// picture went.
+    fn close_refused(&mut self, error: SaveError) -> Vec<Effect> {
+        self.saves.error = Some(error);
+        if self
+            .session
+            .as_mut()
+            .is_none_or(|session| !std::mem::take(&mut session.may_stay))
+        {
+            return Vec::new();
+        }
+        let Some(game) = self.resumable_game() else {
+            return vec![Effect::StopGame];
+        };
+        self.stay_open();
+        self.saves.told_ms = Some(self.now_ms);
+        self.notify(NoticeKind::NotSaved(error), Subject::Game(game));
+        Vec::new()
+    }
+
+    /// The game that was closing is suspended again, and what waited for its
+    /// end is given up.
+    fn stay_open(&mut self) {
+        let after = self.session.as_mut().and_then(|session| {
+            session.may_stay = false;
+            session.stopping.take()
+        });
+        self.profiles.drop_choice();
         if matches!(after, Some(AfterStop::Start { .. })) {
             self.leave_launch();
         }
-        vec![Effect::PauseGame]
     }
 }

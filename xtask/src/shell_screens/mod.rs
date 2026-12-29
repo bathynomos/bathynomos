@@ -663,6 +663,24 @@ impl Session<'_> {
         failures.extend(layout.check_section(&settings_shown, 0));
         failures.extend(layout.check_display_rows(&settings_shown, 0));
         failures.extend(layout.check_time(&settings_shown, false));
+        press(plumber, "ui_accept")?;
+        capture(
+            "settings-theme",
+            STILL,
+            &|frame| layout.shows_settings_list(frame, 0),
+            "the themes",
+        )?;
+        press(plumber, "ui_down")?;
+        press(plumber, "ui_accept")?;
+        capture(
+            "settings-light",
+            STILL,
+            &|frame| layout.is_light(frame),
+            "the light interface",
+        )?;
+        press(plumber, "ui_accept")?;
+        press(plumber, "ui_up")?;
+        press(plumber, "ui_accept")?;
         if (games, self.name) == LEFT_ALONE {
             for _ in 0..SCREEN_OFF_ROW {
                 press(plumber, "ui_down")?;
@@ -709,8 +727,9 @@ impl Session<'_> {
             }
         }
         // The largest interface size, at which the rows may scroll.
+        press(plumber, "ui_down")?;
         press(plumber, "ui_left")?;
-        for _ in 0..FILL_ROW {
+        for _ in 1..FILL_ROW {
             press(plumber, "ui_down")?;
         }
         press(plumber, "ui_accept")?;
@@ -734,7 +753,7 @@ impl Session<'_> {
             "the last row of Display, at the largest interface size",
         )?;
         press(plumber, "ui_accept")?;
-        for _ in 0..FILL_ROW {
+        for _ in 1..FILL_ROW {
             press(plumber, "ui_up")?;
         }
         press(plumber, "ui_right")?;
@@ -1620,6 +1639,8 @@ impl Session<'_> {
             .arg(catalog)
             .arg("--avatars")
             .arg(repo_root().join("crates/bathynomos-design/assets/avatars"))
+            .arg("--themes")
+            .arg(repo_root().join("crates/bathynomos-design/assets/themes"))
             .arg("--controllers")
             .arg(repo_root().join("image/mkosi.extra/usr/share/bathynomos/controllers"))
             .arg("--components")

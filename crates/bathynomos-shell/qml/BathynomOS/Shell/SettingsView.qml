@@ -24,6 +24,7 @@ Item {
     // Over the rows of a section, one of which has the focus if any takes it.
     readonly property bool inSection: [Shell.AtNoRow, Shell.AtRows].includes(shell.settingsPlace) && !inZones
     readonly property bool inRows: shell.settingsPlace === Shell.AtRows && !inZones
+    readonly property bool inThemes: shell.settingsPlace === Shell.AtTheme
     readonly property bool inLanguages: shell.settingsPlace === Shell.AtLanguage
     readonly property bool inPhysicalKeyboards: shell.settingsPlace === Shell.AtPhysicalKeyboard
     readonly property bool inClock: shell.settingsPlace === Shell.AtDateAndTime
@@ -85,6 +86,8 @@ Item {
         }
         if (inRows)
             return label(focusedRow, network, device, controllerAt(shell.settingsFocus), driveAt(shell.settingsFocus));
+        if (inThemes)
+            return Strings.theme(shell.themes[shell.settingsPageFocus] ?? "");
         if (inLanguages)
             return shell.languages[shell.settingsPageFocus] ?? "";
         if (inPhysicalKeyboards)
@@ -141,6 +144,8 @@ Item {
     readonly property Component focusPicture: {
         if (inZones || inClock)
             return clockPicture;
+        if (inThemes)
+            return themePicture;
         if (inStorageGames || storedGameFocus >= 0)
             return coverPicture;
         if (inController)
@@ -150,6 +155,8 @@ Item {
         if (inAbout)
             return wordmarkPicture;
         switch (focusedRow) {
+        case Shell.ThemeRow:
+            return themePicture;
         case Shell.PictureRow:
         case Shell.SurroundRow:
         case Shell.FillScreenRow:
@@ -412,6 +419,9 @@ Item {
         case Shell.GamesDriveRow:
         case Shell.DiskRow:
             return Strings.driveName(drive);
+        case Shell.ThemeRow:
+            //: The look of the interface that a player chooses.
+            return qsTr("Theme");
         case Shell.InterfaceSizeRow:
             return qsTr("Interface size");
         case Shell.ScreenOffRow:
@@ -509,6 +519,8 @@ Item {
             return qsTr("Set here by hand, or by the network while the console is connected.");
         case Shell.DiskRow:
             return qsTr("Erases the drive, then keeps games on it. Saves stay on the console.");
+        case Shell.ThemeRow:
+            return qsTr("The colours of the interface, and what is behind home. Each profile has its own.");
         case Shell.InterfaceSizeRow:
             return qsTr("Makes text and controls larger on all screens.");
         case Shell.ScreenOffRow:
@@ -657,6 +669,8 @@ Item {
                 //: A drive is being erased to keep games.
                 return qsTr("Preparing…");
             return Strings.size(drive?.size ?? 0);
+        case Shell.ThemeRow:
+            return Strings.theme(shell.themes[shell.themeIndex] ?? "");
         case Shell.InterfaceSizeRow:
             return Strings.interfaceSize(shell.interfaceSize);
         case Shell.ScreenOffRow:
@@ -776,7 +790,17 @@ Item {
         if (row === Shell.StorageGamesRow)
             return shell.storageGames.length > 0;
         return [Shell.PairHeadphonesRow, Shell.HeadphonesRow, Shell.KeptSavesRow, Shell.ControllerRow, Shell.PlayerOrderRow, Shell.PairControllerRow, Shell.DeviceRow, Shell.MyDevicesRow,
-            Shell.LanguageRow, Shell.PhysicalKeyboardRow, Shell.ZoneRow, Shell.DateAndTimeRow, Shell.SystemUpdateRow, Shell.AboutRow, Shell.EnginesRow, Shell.FactoryResetRow].includes(row);
+            Shell.ThemeRow, Shell.LanguageRow, Shell.PhysicalKeyboardRow, Shell.ZoneRow, Shell.DateAndTimeRow, Shell.SystemUpdateRow, Shell.AboutRow, Shell.EnginesRow, Shell.FactoryResetRow].includes(row);
+    }
+
+    Component {
+        id: themePicture
+
+        ThemePreview {
+            shell: root.shell
+            metrics: root.metrics
+            theme: root.inThemes ? root.shell.settingsPageFocus : root.shell.themeIndex
+        }
     }
 
     Component {
@@ -1125,6 +1149,21 @@ Item {
                 metrics: root.metrics
                 controller: root.shell.focusedController
                 visible: root.inControllerTest
+            }
+
+            ChoicePage {
+                y: root.rowsTop
+                width: parent.width
+                height: root.rowsBottom - y
+                metrics: root.metrics
+                title: qsTr("Theme")
+                rows: root.shell.themes.map((name, i) => ({
+                            text: Strings.theme(name),
+                            checked: i === root.shell.themeIndex
+                        }))
+                focusIndex: root.inThemes ? root.shell.settingsPageFocus : -1
+                showsFocus: root.showsFocus
+                visible: root.inThemes
             }
 
             ChoicePage {

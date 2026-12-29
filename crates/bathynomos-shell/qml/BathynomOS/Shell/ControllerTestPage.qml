@@ -112,7 +112,7 @@ Item {
                 width: root.metrics.testGlyph + 2 * root.metrics.testGlyphRoom
                 height: width
                 radius: root.metrics.radiusMedium
-                color: lit ? Tokens.focusFill : Tokens.bgElevated
+                color: lit ? Tokens.focusFill : Tokens.bgControl
 
                 ControllerGlyph {
                     anchors.centerIn: parent

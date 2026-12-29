@@ -383,6 +383,7 @@ WindowContent {
                 metrics: metrics
                 shell: root.shell
                 showsTime: root.recentOpen
+                overPicture: root.recentOpen && recent.overPicture
 
                 ProfileButton {
                     visible: root.recentOpen
@@ -586,6 +587,7 @@ WindowContent {
         GameTile {
             anchors.fill: parent
             metrics: metrics
+            color: Tokens.bgTile
             name: launch.game >= 0 ? root.shell.titleName(launch.game) : ""
             cover: launch.game >= 0 ? root.shell.titleCover(launch.game) : ""
             paused: launch.launched < 0 && launch.game === root.shell.suspendedGame
@@ -624,6 +626,7 @@ WindowContent {
         anchors.right: parent.right
         anchors.rightMargin: metrics.marginX
         metrics: metrics
+        color: Tokens.textOverScrim
         buttonLabels: root.shell.buttonLabels
         confirmsRight: root.shell.confirmsRight
         takesTouch: true

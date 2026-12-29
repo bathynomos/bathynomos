@@ -92,3 +92,10 @@ Entries that the queue tests while such a change is still ahead of them compile 
 At 04:42 UTC on 29 December every job found its packages in the caches of `main`, and at 05:41 none did. In between, a merge that changed the packages of the image had `main` save 3.9 GB of new caches beside those they replaced. The repository has 10 GB for all of them, and GitHub dropped what had been used longest ago, by a few seconds: the packages of the other jobs. The mirror of the runners was slow that morning, so that one job took 20 minutes to download them, and its limit stopped it.
 
 The workflow `Caches` now deletes, after each run of `CI`, `image` or `Keep` on `main`, those that a newer one replaces. A branch that still asks for one of those takes the newest where it can. One on an older snapshot of Arch or another toolchain starts without, as it does once GitHub has dropped its own.
+
+That was not enough. The caches in use take about 10.4 GB by themselves, and the newer ones are saved before the older are deleted: at 12:53 UTC the same day, a run of `CI` on `main` had added 2.7 GB of compiled dependencies, and four minutes later the packages and the built cores were gone again. Meanwhile the usual mirror served some jobs their 117 MB in five seconds and others, at the same minute, in fifteen minutes, so that captures of the shell met their limit. Therefore:
+
+- **A slow mirror costs a job a minute or two:** a download that lasts 90 seconds is stopped, and resumed from the next mirror of the runner.
+- **The nightly run on ARM saves neither its packages nor Qt,** 0.7 GB that no merge uses, and that were gone before the next night.
+
+The others still pass 10 GB for some minutes when all the compiled dependencies change on one day, and GitHub then drops some of them. A job that misses the built cores compiles them, as before.

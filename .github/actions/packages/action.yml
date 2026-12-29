@@ -40,26 +40,40 @@ runs:
       run: |
         directory="$RUNNER_TEMP/packages"
         apt=(
-          sudo apt-get --yes --no-install-recommends
+          apt-get --yes --no-install-recommends
           --option "Dir::State::Lists=$directory/lists"
           --option "Dir::Cache::Archives=$directory/archives"
           --option APT::Keep-Downloaded-Packages=true
         )
-        if [ "$KEPT" = true ]; then
-          "${apt[@]}" install --no-download $PACKAGES
-        else
+        # A download takes some seconds. One that lasts is stopped, and resumed from the next
+        # mirror. The runners for ARM have only one, asked again over a new connection.
+        download() {
+          local status=0 mirrors=/etc/apt/apt-mirrors.txt
+          sudo timeout 90 "${apt[@]}" "$@" || status=$?
+          if [ "$status" = 124 ]; then
+            [ ! -f "$mirrors" ] || sudo sed --in-place '/priority:1$/d' "$mirrors"
+            sudo "${apt[@]}" "$@"
+          else
+            return "$status"
+          fi
+        }
+        if [ "$KEPT" != true ]; then
           mkdir --parents "$directory"/{lists,archives}/partial
           # The lists of the closest are of use until a package of theirs is replaced.
-          if [ -z "$CLOSEST" ] || ! "${apt[@]}" install $PACKAGES; then
-            "${apt[@]}" update
-            "${apt[@]}" install $PACKAGES
+          if [ -z "$CLOSEST" ] || ! download install --download-only $PACKAGES; then
+            download update
+            download install --download-only $PACKAGES
           fi
+        fi
+        sudo "${apt[@]}" install --no-download $PACKAGES
+        if [ "$KEPT" != true ]; then
           # apt keeps some directories to itself.
           sudo chown --recursive "$USER" "$directory"
         fi
 
-    # Saved on main only, where every branch finds it.
-    - if: ${{ github.ref == 'refs/heads/main' && steps.cache.outputs.cache-hit != 'true' }}
+    # Saved on main only, where every branch finds it. Not on ARM: all the caches
+    # share 10 GB, and only its nightly run would download less.
+    - if: ${{ github.ref == 'refs/heads/main' && runner.arch == 'X64' && steps.cache.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/packages

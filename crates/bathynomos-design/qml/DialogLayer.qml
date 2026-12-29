@@ -83,6 +83,7 @@ Item {
         buttonLabels: root.buttonLabels
         confirmsRight: root.confirmsRight
         hints: root.hints
+        color: Tokens.textOverScrim
         takesTouch: root.takesTouch && root.active
         onBackTapped: finger => root.backTapped(finger)
     }
