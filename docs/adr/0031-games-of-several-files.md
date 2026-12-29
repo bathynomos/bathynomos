@@ -63,7 +63,7 @@ The size of a game is the sum of its files, everywhere: import list, details, st
 - A set that completes a game while it is played takes away the files the game was started from; its save is not touched.
 - A portable PC game that wrote settings or logs in its own folder on a computer has another id than a clean copy.
 - A game of several files whose row a damaged database lost stays in place, not listed, until it is imported again, as [ADR 0018](0018-game-library.md) states of a game the catalog does not know. A row of `kept_files` that does not decode counts as a file not copied yet.
-- No version of BathynomOS has been released, so the database changes without a migration: one written before this record is set aside as a damaged one is, and the games the catalog does not know are imported again.
+- No version of BathynomOS has been released, so the database changes without a migration: a console that ran an earlier build is installed again.
 
 ## What would change it
 Games on a second drive (Developer mode and polish), whose directories move whole; single files so large that starting one over is felt.
