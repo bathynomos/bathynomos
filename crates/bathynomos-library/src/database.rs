@@ -33,11 +33,12 @@ const SCHEMA: i64 = 7;
 /// `transfers` never gives an id twice, since partial files are named after it, unless a repair
 /// lost the last rows. `transfers_first` holds those that the player put before the others, the
 /// last one put there first.
-/// `achievement_digests` holds the digest by which the service of achievements knows a game,
-/// null for one it cannot know. `achievements` and `achievement_conditions` are the lists by
-/// that digest, which several games can share, and `achievement_lists` those that a profile
-/// got for its account. A row of `achievement_accounts` without a token is that of a player
-/// who has to sign in again.
+/// `achievement_games` holds the key by which a source of achievements knows a game, null for
+/// one it cannot know. `achievements` are the lists by that key, which several games can
+/// share, and `achievement_lists` those that a profile got for its account. The id of an
+/// achievement is its own in the whole of its source. `achievement_conditions` are those of
+/// RetroAchievements, by its digests. A row of `achievement_accounts` without a token is that
+/// of a player who has to sign in again.
 ///
 /// The tables of the home (`crate::home`) hold what the other devices told, and what tells
 /// the revision of a value from one that was changed since. All of it comes again from the
@@ -126,21 +127,24 @@ CREATE TABLE IF NOT EXISTS plays (
     last_played INTEGER,
     PRIMARY KEY (profile, game)
 ) STRICT;
-CREATE TABLE IF NOT EXISTS achievement_digests (
-    game TEXT PRIMARY KEY REFERENCES games (id),
-    digest TEXT
+CREATE TABLE IF NOT EXISTS achievement_games (
+    game TEXT NOT NULL REFERENCES games (id),
+    source TEXT NOT NULL,
+    key TEXT,
+    PRIMARY KEY (game, source)
 ) STRICT;
+CREATE INDEX IF NOT EXISTS achievement_games_by_key ON achievement_games (source, key);
 CREATE TABLE IF NOT EXISTS achievements (
-    digest TEXT NOT NULL,
-    id INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    key TEXT NOT NULL,
+    id TEXT NOT NULL,
     position INTEGER NOT NULL,
     title TEXT NOT NULL,
     description TEXT NOT NULL,
-    points INTEGER NOT NULL,
     picture TEXT,
-    PRIMARY KEY (digest, id)
+    PRIMARY KEY (source, key, id)
 ) STRICT;
-CREATE INDEX IF NOT EXISTS achievements_by_id ON achievements (id);
+CREATE INDEX IF NOT EXISTS achievements_by_id ON achievements (source, id);
 CREATE TABLE IF NOT EXISTS achievement_conditions (
     digest TEXT NOT NULL,
     achievement INTEGER NOT NULL,
@@ -148,35 +152,40 @@ CREATE TABLE IF NOT EXISTS achievement_conditions (
     PRIMARY KEY (digest, achievement)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS achievement_accounts (
-    profile TEXT PRIMARY KEY,
+    profile TEXT NOT NULL,
+    source TEXT NOT NULL,
     user TEXT NOT NULL,
     name TEXT NOT NULL,
-    token TEXT
+    token TEXT,
+    PRIMARY KEY (profile, source)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS achievement_lists (
     profile TEXT NOT NULL,
-    digest TEXT NOT NULL,
+    source TEXT NOT NULL,
+    key TEXT NOT NULL,
     fetched INTEGER,
-    PRIMARY KEY (profile, digest)
+    PRIMARY KEY (profile, source, key)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS achievement_unlocks (
     profile TEXT NOT NULL,
+    source TEXT NOT NULL,
     user TEXT NOT NULL,
-    achievement INTEGER NOT NULL,
-    digest TEXT NOT NULL,
+    achievement TEXT NOT NULL,
+    key TEXT NOT NULL,
     at INTEGER,
     waiting INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (profile, user, achievement)
+    PRIMARY KEY (profile, source, user, achievement)
 ) STRICT;
-CREATE INDEX IF NOT EXISTS waiting_unlocks ON achievement_unlocks (profile, user)
+CREATE INDEX IF NOT EXISTS waiting_unlocks ON achievement_unlocks (profile, source, user)
     WHERE waiting <> 0;
 CREATE TABLE IF NOT EXISTS achievement_progress (
     profile TEXT NOT NULL,
+    source TEXT NOT NULL,
     user TEXT NOT NULL,
-    achievement INTEGER NOT NULL,
+    achievement TEXT NOT NULL,
     value INTEGER NOT NULL,
     target INTEGER NOT NULL,
-    PRIMARY KEY (profile, user, achievement)
+    PRIMARY KEY (profile, source, user, achievement)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS transfers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -323,12 +332,12 @@ const TABLES: &[Table] = &[
         columns: "profile, game, favourite, play_seconds, last_played",
     },
     Table {
-        name: "achievement_digests",
-        columns: "game, digest",
+        name: "achievement_games",
+        columns: "game, source, key",
     },
     Table {
         name: "achievements",
-        columns: "digest, id, position, title, description, points, picture",
+        columns: "source, key, id, position, title, description, picture",
     },
     Table {
         name: "achievement_conditions",
@@ -336,20 +345,20 @@ const TABLES: &[Table] = &[
     },
     Table {
         name: "achievement_accounts",
-        columns: "profile, user, name, token",
+        columns: "profile, source, user, name, token",
     },
     Table {
         name: "achievement_lists",
         // Without `fetched`: a list that lost a part is asked for again.
-        columns: "profile, digest",
+        columns: "profile, source, key",
     },
     Table {
         name: "achievement_unlocks",
-        columns: "profile, user, achievement, digest, at, waiting",
+        columns: "profile, source, user, achievement, key, at, waiting",
     },
     Table {
         name: "achievement_progress",
-        columns: "profile, user, achievement, value, target",
+        columns: "profile, source, user, achievement, value, target",
     },
     Table {
         name: "transfers",

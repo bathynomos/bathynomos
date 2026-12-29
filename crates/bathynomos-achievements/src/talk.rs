@@ -101,7 +101,6 @@ pub struct Achievement {
     pub id: u32,
     pub title: String,
     pub description: String,
-    pub points: u32,
     pub condition: String,
     /// The name of its picture.
     pub picture: String,

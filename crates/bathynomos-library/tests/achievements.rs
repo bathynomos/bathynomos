@@ -96,12 +96,12 @@ impl Console {
         &self,
         profile: &ProfileId,
         game: &str,
-    ) -> Result<Vec<(u32, AchievementState)>, Error> {
+    ) -> Result<Vec<(u32, AchievementState)>, Box<dyn std::error::Error>> {
         let achievements = self.library.achievements(profile, &id_of(game))?;
         Ok(achievements
             .iter()
-            .map(|achievement| (achievement.id, achievement.state))
-            .collect())
+            .map(|achievement| Ok((achievement.id.parse()?, achievement.state)))
+            .collect::<Result<_, std::num::ParseIntError>>()?)
     }
 
     fn watched(&self, profile: &ProfileId, game: &str) -> Result<Vec<u32>, Error> {
@@ -117,11 +117,14 @@ impl Console {
         user: &str,
         game: &str,
         unlocked: &[(u32, u64)],
-    ) -> Result<Vec<u32>, Error> {
+    ) -> Result<Vec<u32>, Box<dyn std::error::Error>> {
         let new = self
             .library
             .record_unlocks(profile, user, &id_of(game), unlocked)?;
-        Ok(new.iter().map(|achievement| achievement.id).collect())
+        Ok(new
+            .iter()
+            .map(|achievement| achievement.id.parse())
+            .collect::<Result<_, _>>()?)
     }
 
     fn waiting(&self, profile: &ProfileId) -> Result<Vec<u32>, Error> {
@@ -194,7 +197,6 @@ fn list(digest: &str, ids: &[u32], unlocked: &[u32]) -> talk::Game {
                 id,
                 title: format!("Title {id}"),
                 description: format!("Description {id}"),
-                points: 5,
                 condition: format!("0xH0010={id}"),
                 picture: format!("p{id}"),
             })
@@ -563,6 +565,44 @@ fn games_with_one_digest_share_their_list_and_count_once() -> TestResult {
     Ok(())
 }
 
+/// Another source has its own account, its own key for a game and texts for its ids, one of
+/// which reads as an id of the first source.
+#[test]
+fn the_games_of_every_source_are_read_together() -> TestResult {
+    let console = Console::new()?;
+    let ada = console.player("ada")?;
+    console.store(&ada, "ada", "da", &[1, 2], &[1])?;
+    let game = id_of("b");
+    let console = console.reopen_after(&format!(
+        "INSERT INTO achievement_accounts VALUES ('{ada}', 'steam', '7656', 'Ada', NULL);
+         INSERT INTO achievement_games VALUES ('{game}', 'steam', '480');
+         INSERT INTO achievement_lists VALUES ('{ada}', 'steam', '480', 1000);
+         INSERT INTO achievements VALUES ('steam', '480', '2', 0, 'First', '', NULL),
+             ('steam', '480', '480/ACH_WIN', 1, 'Second', '', NULL);
+         INSERT INTO achievement_unlocks
+             VALUES ('{ada}', 'steam', '7656', '480/ACH_WIN', '480', 2000, 0);"
+    ))?;
+    let shown = console.library.achievements(&ada, &game)?;
+    let shown: Vec<_> = (shown.iter())
+        .map(|achievement| (achievement.id.as_str(), achievement.state))
+        .collect();
+    assert_eq!(shown, [("2", LOCKED), ("480/ACH_WIN", unlocked_at(2_000))]);
+    assert_eq!(console.states(&ada, "a")?, [(1, ELSEWHERE), (2, LOCKED)]);
+    let counts = console.library.achievement_counts(&ada)?;
+    assert_eq!(counts[&game], count(1, 2));
+    assert_eq!(
+        console.library.profile_achievement_count(&ada)?,
+        count(2, 4)
+    );
+
+    assert!(console.library.sign_out_achievements(&ada)?);
+    assert_eq!(
+        console.library.profile_achievement_count(&ada)?,
+        count(1, 2)
+    );
+    Ok(())
+}
+
 #[test]
 fn progress_is_that_of_the_last_pause_that_told_it() -> TestResult {
     let console = Console::new()?;
@@ -613,7 +653,7 @@ fn what_the_service_says_is_bounded_and_cleaned() -> TestResult {
     assert!(shown[0].title.starts_with("Two linesxxx"));
     assert_eq!(shown[0].title.chars().count(), 200);
     assert_eq!(shown[0].description.chars().count(), 500);
-    assert_eq!((shown[0].id, shown[0].position), (1, 1));
+    assert_eq!((shown[0].id.as_str(), shown[0].position), ("1", 1));
     assert_eq!(shown[0].picture, None);
     assert_eq!(console.watched(&ada, "a")?[0], 3);
     assert_eq!(console.rows("achievement_unlocks")?, 1);
@@ -696,7 +736,7 @@ fn a_damaged_database_keeps_the_unlocks_and_fetches_the_lists_again() -> TestRes
     assert!(console.to_fetch(&ada, 1_000)?.is_empty());
     let console = console.reopen_after(
         "ALTER TABLE achievements ADD COLUMN damage TEXT;
-         DELETE FROM achievements WHERE digest = 'da' AND id = 1;",
+         DELETE FROM achievements WHERE key = 'da' AND id = '1';",
     )?;
     let damaged = console.dir.path().join("library/library.sqlite.damaged-1");
     assert!(damaged.exists());
@@ -715,14 +755,14 @@ fn a_damaged_value_costs_no_more_than_its_row() -> TestResult {
     console.store(&ada, "ada", "da", &[1, 2, 3], &[])?;
     console.unlock(&ada, "ada", "a", &[(1, 2_000), (2, 2_000)])?;
     let console = console.reopen_after(
-        "UPDATE achievements SET title = CAST(x'ff' AS TEXT) WHERE id = 1;
-         UPDATE achievements SET picture = '../p' WHERE id = 2;
-         UPDATE achievements SET points = -1 WHERE id = 3;
-         UPDATE achievement_unlocks SET at = -5 WHERE achievement = 2;",
+        "UPDATE achievements SET title = CAST(x'ff' AS TEXT) WHERE id = '1';
+         UPDATE achievements SET picture = '../p' WHERE id = '2';
+         UPDATE achievements SET description = CAST(x'ff' AS TEXT) WHERE id = '3';
+         UPDATE achievement_unlocks SET at = -5 WHERE achievement = '2';",
     )?;
     let shown = console.library.achievements(&ada, &id_of("a"))?;
     assert_eq!(shown.len(), 1);
-    assert_eq!((shown[0].id, &shown[0].picture), (2, &None));
+    assert_eq!((shown[0].id.as_str(), &shown[0].picture), ("2", &None));
     assert_eq!(console.library.unlocks_to_send(&ada)?[1].at, 0);
     Ok(())
 }
@@ -762,7 +802,7 @@ fn a_large_library_stays_fast() -> TestResult {
             "INSERT INTO games (id, system, title, extension, size, added, installed)
                  VALUES ('{id}', 'gba', '{game}', 'gba', 1, {n}, 0);
              INSERT INTO drive_games VALUES ('{id}', 'serial-1');
-             INSERT INTO achievement_digests VALUES ('{id}', 'digest{n}');"
+             INSERT INTO achievement_games VALUES ('{id}', 'retroachievements', 'digest{n}');"
         ));
     }
     let console = console.reopen_after(&(sql + "COMMIT;"))?;

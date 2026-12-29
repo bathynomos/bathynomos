@@ -1152,8 +1152,8 @@ fn write_place(db: &Connection, id: &GameId, place: Option<Place>) -> Result<()>
 }
 
 /// Writes the row of a game, installed if it was, whether an installer wrote its files, and
-/// the digests of its disc files. The digest of its achievements, which depends on the files,
-/// is to be computed again.
+/// the digests of its disc files. What the sources of achievements know it by, which
+/// depends on the files, is to be found again.
 fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
     let id = game.id.to_string();
     db.execute(
@@ -1177,7 +1177,7 @@ fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
     if game.is_setup {
         db.execute("INSERT INTO setups (game) VALUES (?1)", [&id])?;
     }
-    db.execute("DELETE FROM achievement_digests WHERE game = ?1", [&id])?;
+    db.execute("DELETE FROM achievement_games WHERE game = ?1", [&id])?;
     db.execute("DELETE FROM programs WHERE game = ?1", [&id])?;
     db.execute("DELETE FROM touch_apps WHERE game = ?1", [&id])?;
     if let Some(program) = &game.program {

@@ -1,11 +1,12 @@
 //! The record of achievements: the lists of the games, the accounts of the profiles, and what
 //! each profile unlocked ([ADR 0090](../../../docs/adr/0090-achievements.md)).
 //!
-//! A list is kept by the digest that the service knows a game by, so that two versions of a
-//! game with the same one share it. An unlock belongs to a profile and to the account it was
-//! made with: what is read is always that of the account the profile is signed in with, and
-//! a profile without one has no achievements. What the service says is bounded and cleaned
-//! before it is kept.
+//! Every source of achievements has its lists, its accounts and its ids there. RetroAchievements
+//! is the one that this module fills. A list is kept by the key that its source knows a game
+//! by, so that two versions of a game with the same one share it: for RetroAchievements, a
+//! digest. An unlock belongs to a profile and to the account it was made with: what is read is
+//! always that of the accounts the profile is signed in with, and a profile without one has no
+//! achievements. What a source says is bounded and cleaned before it is kept.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -23,6 +24,9 @@ use crate::library::{
     Error, Game, IN_LIBRARY, Library, Result, decoded, from_unix_seconds, unix_seconds,
 };
 use crate::title::{sanitize, sanitize_text};
+
+/// The source whose digests, conditions and conversations are here.
+const RETRO_ACHIEVEMENTS: &str = "retroachievements";
 
 /// Achievements kept of a list at most.
 const ACHIEVEMENT_LIMIT: usize = 2_000;
@@ -55,12 +59,12 @@ pub struct AchievementAccount {
 /// An achievement of a game, as a profile has it.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Achievement {
-    pub id: u32,
-    /// Its place in the order of the service, from 0.
+    /// Its own among those of its source.
+    pub id: String,
+    /// Its place in the order of its source, from 0.
     pub position: u32,
     pub title: String,
     pub description: String,
-    pub points: u32,
     /// The name of its picture, which is a plain file name.
     pub picture: Option<String>,
     pub state: AchievementState,
@@ -108,17 +112,17 @@ impl Library {
         let id = profile.to_string();
         if signed_in_user(&transaction, profile)?.as_ref() == Some(user) {
             transaction.execute(
-                "UPDATE achievement_lists SET fetched = NULL WHERE profile = ?1",
-                [&id],
+                "UPDATE achievement_lists SET fetched = NULL WHERE profile = ?1 AND source = ?2",
+                [id.as_str(), RETRO_ACHIEVEMENTS],
             )?;
         } else {
-            transaction.execute("DELETE FROM achievement_lists WHERE profile = ?1", [&id])?;
+            delete_lists(&transaction, &id)?;
         }
         let written = transaction.execute(
-            "INSERT INTO achievement_accounts (profile, user, name, token)
-             SELECT id, ?2, ?3, ?4 FROM profiles WHERE id = ?1 AND removed = 0
-             ON CONFLICT (profile) DO UPDATE SET user = ?2, name = ?3, token = ?4",
-            params![id, user, name, token],
+            "INSERT INTO achievement_accounts (profile, source, user, name, token)
+             SELECT id, ?2, ?3, ?4, ?5 FROM profiles WHERE id = ?1 AND removed = 0
+             ON CONFLICT DO UPDATE SET user = ?3, name = ?4, token = ?5",
+            params![id, RETRO_ACHIEVEMENTS, user, name, token],
         )?;
         transaction.commit()?;
         Ok(written == 1)
@@ -146,8 +150,8 @@ impl Library {
         };
         let changed = self.db().execute(
             "UPDATE achievement_accounts SET token = NULL
-             WHERE profile = ?1 AND user = ?2 AND token = ?3",
-            params![profile.to_string(), user, token],
+             WHERE profile = ?1 AND source = ?2 AND user = ?3 AND token = ?4",
+            params![profile.to_string(), RETRO_ACHIEVEMENTS, user, token],
         )?;
         Ok(changed == 1)
     }
@@ -155,7 +159,9 @@ impl Library {
     /// The games whose digest was not computed yet, or whose files changed since, but for
     /// those of a drive that is away.
     pub fn games_without_achievement_digest(&self) -> Result<Vec<Game>> {
-        let mut games = self.games_where("id NOT IN (SELECT game FROM achievement_digests)")?;
+        let mut games = self.games_where(&format!(
+            "id NOT IN (SELECT game FROM achievement_games WHERE source = '{RETRO_ACHIEVEMENTS}')"
+        ))?;
         games.retain(|game| game.files.is_some());
         Ok(games)
     }
@@ -167,10 +173,10 @@ impl Library {
             return Err(Error::InvalidDigest);
         }
         let written = self.db().execute(
-            "INSERT INTO achievement_digests (game, digest)
-             SELECT id, ?2 FROM games WHERE id = ?1
-             ON CONFLICT (game) DO UPDATE SET digest = excluded.digest",
-            params![game.to_string(), digest],
+            "INSERT INTO achievement_games (game, source, key)
+             SELECT id, ?2, ?3 FROM games WHERE id = ?1
+             ON CONFLICT DO UPDATE SET key = excluded.key",
+            params![game.to_string(), RETRO_ACHIEVEMENTS, digest],
         )?;
         Ok(written == 1)
     }
@@ -181,8 +187,8 @@ impl Library {
         Ok(self
             .db()
             .query_row(
-                "SELECT digest FROM achievement_digests WHERE game = ?1",
-                [game.to_string()],
+                "SELECT key FROM achievement_games WHERE game = ?1 AND source = ?2",
+                [&game.to_string(), RETRO_ACHIEVEMENTS],
                 |row| decoded(row.get(0)),
             )
             .optional()?
@@ -207,21 +213,23 @@ impl Library {
             return Ok(Vec::new());
         }
         let mut statement = db.prepare(&format!(
-            "SELECT known.digest
-             FROM achievement_digests AS known
+            "SELECT known.key
+             FROM achievement_games AS known
              JOIN games ON games.id = known.game
              LEFT JOIN plays ON plays.profile = :profile AND plays.game = known.game
              LEFT JOIN achievement_lists AS list
-                 ON list.profile = :profile AND list.digest = known.digest
-             WHERE known.digest IS NOT NULL AND {IN_LIBRARY}
+                 ON list.profile = :profile AND list.source = known.source
+                     AND list.key = known.key
+             WHERE known.source = :source AND known.key IS NOT NULL AND {IN_LIBRARY}
                  AND (fetched IS NULL OR fetched < :before OR fetched > :now)
-             GROUP BY known.digest
-             ORDER BY fetched IS NOT NULL, {LAST_USED} DESC, known.digest"
+             GROUP BY known.key
+             ORDER BY fetched IS NOT NULL, {LAST_USED} DESC, known.key"
         ))?;
         strings(
             &mut statement,
             named_params! {
                 ":profile": profile.to_string(),
+                ":source": RETRO_ACHIEVEMENTS,
                 ":before": now.saturating_sub(max_age),
                 ":now": now,
             },
@@ -245,8 +253,8 @@ impl Library {
         let mut db = self.db();
         let transaction = db.transaction()?;
         let is_known: bool = transaction.query_row(
-            "SELECT EXISTS (SELECT 1 FROM achievement_digests WHERE digest = ?1)",
-            [&game.digest],
+            "SELECT EXISTS (SELECT 1 FROM achievement_games WHERE source = ?1 AND key = ?2)",
+            [RETRO_ACHIEVEMENTS, &game.digest],
             |row| row.get(0),
         )?;
         if !is_known || signed_in_user(&transaction, profile)?.as_deref() != Some(user) {
@@ -255,18 +263,25 @@ impl Library {
         replace_list(&transaction, game)?;
         let id = profile.to_string();
         transaction.execute(
-            "INSERT INTO achievement_lists (profile, digest, fetched) VALUES (?1, ?2, ?3)
-             ON CONFLICT (profile, digest) DO UPDATE SET fetched = excluded.fetched",
-            params![id, game.digest, unix_seconds(now)],
+            "INSERT INTO achievement_lists (profile, source, key, fetched) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT DO UPDATE SET fetched = excluded.fetched",
+            params![id, RETRO_ACHIEVEMENTS, game.digest, unix_seconds(now)],
         )?;
         {
             let mut unlock = transaction.prepare(
-                "INSERT INTO achievement_unlocks (profile, user, achievement, digest)
-                 SELECT ?1, ?2, id, digest FROM achievements WHERE digest = ?3 AND id = ?4
+                "INSERT INTO achievement_unlocks (profile, source, user, achievement, key)
+                 SELECT ?1, source, ?3, id, key FROM achievements
+                 WHERE source = ?2 AND key = ?4 AND id = ?5
                  ON CONFLICT DO UPDATE SET waiting = 0",
             )?;
             for achievement in game.unlocked.iter().collect::<HashSet<_>>() {
-                unlock.execute(params![id, user, game.digest, achievement])?;
+                unlock.execute(params![
+                    id,
+                    RETRO_ACHIEVEMENTS,
+                    user,
+                    game.digest,
+                    achievement.to_string()
+                ])?;
             }
         }
         transaction.commit()?;
@@ -286,22 +301,28 @@ impl Library {
         };
         let mut statement = db.prepare(
             "SELECT condition.achievement, condition
-             FROM achievement_digests AS known
+             FROM achievement_games AS known
              JOIN achievement_lists AS list
-                 ON list.profile = :profile AND list.digest = known.digest
-             JOIN achievements ON achievements.digest = known.digest
+                 ON list.profile = :profile AND list.source = known.source
+                     AND list.key = known.key
+             JOIN achievements
+                 ON achievements.source = known.source AND achievements.key = known.key
              JOIN achievement_conditions AS condition
-                 ON condition.digest = known.digest AND condition.achievement = achievements.id
-             WHERE known.game = :game AND NOT EXISTS (
+                 ON condition.digest = known.key
+                     AND condition.achievement = CAST(achievements.id AS INTEGER)
+             WHERE known.game = :game AND known.source = :source AND NOT EXISTS (
                  SELECT 1 FROM achievement_unlocks AS done
-                 WHERE done.profile = :profile AND user = :user
+                 WHERE done.profile = :profile AND done.source = known.source AND user = :user
                      AND done.achievement = achievements.id)
              ORDER BY position",
         )?;
         let watched = rows(
             &mut statement,
             named_params! {
-                ":profile": profile.to_string(), ":user": user, ":game": game.to_string()
+                ":profile": profile.to_string(),
+                ":source": RETRO_ACHIEVEMENTS,
+                ":user": user,
+                ":game": game.to_string(),
             },
             |row| {
                 Ok(Watched {
@@ -331,26 +352,34 @@ impl Library {
         {
             let mut unlock = transaction.prepare(
                 "INSERT INTO achievement_unlocks
-                     (profile, user, achievement, digest, at, waiting)
-                 SELECT profiles.id, ?2, achievements.id, achievements.digest, ?5, 1
-                 FROM profiles, achievement_digests AS known
-                 JOIN achievements ON achievements.digest = known.digest
-                 WHERE profiles.id = ?1 AND removed = 0 AND known.game = ?3
-                     AND achievements.id = ?4
+                     (profile, source, user, achievement, key, at, waiting)
+                 SELECT profiles.id, known.source, ?3, achievements.id, known.key, ?6, 1
+                 FROM profiles, achievement_games AS known
+                 JOIN achievements
+                     ON achievements.source = known.source AND achievements.key = known.key
+                 WHERE profiles.id = ?1 AND removed = 0 AND known.source = ?2
+                     AND known.game = ?4 AND achievements.id = ?5
                  ON CONFLICT DO NOTHING",
             )?;
             for (achievement, at) in unlocked {
                 let at = i64::try_from(*at).unwrap_or(i64::MAX);
-                let written =
-                    unlock.execute(params![id, user, game.to_string(), achievement, at])?;
+                let achievement = achievement.to_string();
+                let written = unlock.execute(params![
+                    id,
+                    RETRO_ACHIEVEMENTS,
+                    user,
+                    game.to_string(),
+                    achievement,
+                    at
+                ])?;
                 if written == 1 {
-                    new.insert(*achievement);
+                    new.insert(achievement);
                 }
             }
         }
         let mut achievements = Vec::new();
         if !new.is_empty() {
-            achievements = shown(&transaction, profile, user, game)?;
+            achievements = shown(&transaction, profile, game)?;
             achievements.retain(|achievement| new.contains(&achievement.id));
         }
         transaction.commit()?;
@@ -372,20 +401,23 @@ impl Library {
         let transaction = db.transaction()?;
         {
             let mut write = transaction.prepare(
-                "INSERT INTO achievement_progress (profile, user, achievement, value, target)
-                 SELECT profiles.id, ?2, achievements.id, ?5, ?6
-                 FROM profiles, achievement_digests AS known
-                 JOIN achievements ON achievements.digest = known.digest
-                 WHERE profiles.id = ?1 AND removed = 0 AND known.game = ?3
-                     AND achievements.id = ?4
+                "INSERT INTO achievement_progress
+                     (profile, source, user, achievement, value, target)
+                 SELECT profiles.id, known.source, ?3, achievements.id, ?6, ?7
+                 FROM profiles, achievement_games AS known
+                 JOIN achievements
+                     ON achievements.source = known.source AND achievements.key = known.key
+                 WHERE profiles.id = ?1 AND removed = 0 AND known.source = ?2
+                     AND known.game = ?4 AND achievements.id = ?5
                  ON CONFLICT DO UPDATE SET value = excluded.value, target = excluded.target",
             )?;
             for (achievement, value, target) in progress {
                 write.execute(params![
                     profile.to_string(),
+                    RETRO_ACHIEVEMENTS,
                     user,
                     game.to_string(),
-                    achievement,
+                    achievement.to_string(),
                     value.min(target),
                     target
                 ])?;
@@ -403,16 +435,20 @@ impl Library {
             return Ok(Vec::new());
         };
         let mut statement = db.prepare(
-            "SELECT achievement, digest, at FROM achievement_unlocks
-             WHERE profile = ?1 AND user = ?2 AND waiting <> 0 ORDER BY rowid",
+            "SELECT CAST(achievement AS INTEGER), key, at FROM achievement_unlocks
+             WHERE profile = ?1 AND source = ?2 AND user = ?3 AND waiting <> 0 ORDER BY rowid",
         )?;
-        rows(&mut statement, params![profile.to_string(), user], |row| {
-            Ok(talk::Unlock {
-                achievement: row.get(0)?,
-                game: row.get(1)?,
-                at: row.get::<_, i64>(2)?.try_into().unwrap_or(0),
-            })
-        })
+        rows(
+            &mut statement,
+            params![profile.to_string(), RETRO_ACHIEVEMENTS, user],
+            |row| {
+                Ok(talk::Unlock {
+                    achievement: row.get(0)?,
+                    game: row.get(1)?,
+                    at: row.get::<_, i64>(2)?.try_into().unwrap_or(0),
+                })
+            },
+        )
     }
 
     /// Records that nothing is left to send of an unlock made with the account `user`: the
@@ -420,8 +456,13 @@ impl Library {
     pub fn unlock_sent(&self, profile: &ProfileId, user: &str, achievement: u32) -> Result<()> {
         self.db().execute(
             "UPDATE achievement_unlocks SET waiting = 0
-             WHERE profile = ?1 AND user = ?2 AND achievement = ?3",
-            params![profile.to_string(), user, achievement],
+             WHERE profile = ?1 AND source = ?2 AND user = ?3 AND achievement = ?4",
+            params![
+                profile.to_string(),
+                RETRO_ACHIEVEMENTS,
+                user,
+                achievement.to_string()
+            ],
         )?;
         Ok(())
     }
@@ -439,28 +480,27 @@ impl Library {
         let mut statement = db.prepare(&format!(
             "SELECT picture
              FROM achievement_accounts AS account
-             JOIN achievement_lists AS list ON list.profile = account.profile
-             JOIN achievement_digests AS known ON known.digest = list.digest
+             JOIN achievement_lists AS list
+                 ON list.profile = account.profile AND list.source = account.source
+             JOIN achievement_games AS known
+                 ON known.source = list.source AND known.key = list.key
              JOIN games ON games.id = known.game
-             JOIN achievements ON achievements.digest = known.digest
+             JOIN achievements
+                 ON achievements.source = known.source AND achievements.key = known.key
              LEFT JOIN plays ON plays.profile = account.profile AND plays.game = known.game
-             WHERE account.profile = ?1 AND picture IS NOT NULL AND {IN_LIBRARY}
+             WHERE account.profile = ?1 AND account.source = ?2 AND picture IS NOT NULL AND {IN_LIBRARY}
              GROUP BY picture
-             ORDER BY {LAST_USED} DESC, known.digest, position"
+             ORDER BY {LAST_USED} DESC, known.key, position"
         ))?;
-        let mut pictures = strings(&mut statement, [profile.to_string()])?;
+        let mut pictures = strings(&mut statement, [&profile.to_string(), RETRO_ACHIEVEMENTS])?;
         pictures.retain(|name| !present.contains(&format!("{name}.png")));
         Ok(pictures)
     }
 
-    /// The achievements of a game as a profile has them, in the order of the service. Empty
+    /// The achievements of a game as a profile has them, in the order of their source. Empty
     /// for a profile without an account.
     pub fn achievements(&self, profile: &ProfileId, game: &GameId) -> Result<Vec<Achievement>> {
-        let db = self.db();
-        match signed_in_user(&db, profile)? {
-            Some(user) => shown(&db, profile, &user, game),
-            None => Ok(Vec::new()),
-        }
+        shown(&self.db(), profile, game)
     }
 
     /// How many achievements each game of the library has, and how many of them a profile
@@ -470,21 +510,23 @@ impl Library {
         profile: &ProfileId,
     ) -> Result<HashMap<GameId, AchievementCount>> {
         let db = self.db();
-        let Some(user) = signed_in_user(&db, profile)? else {
-            return Ok(HashMap::new());
-        };
         let mut statement = db.prepare(&format!(
             "SELECT COUNT(done.achievement), COUNT(*), known.game
-             FROM achievement_lists AS list
-             JOIN achievement_digests AS known ON known.digest = list.digest
+             FROM achievement_accounts AS account
+             JOIN achievement_lists AS list
+                 ON list.profile = account.profile AND list.source = account.source
+             JOIN achievement_games AS known
+                 ON known.source = list.source AND known.key = list.key
              JOIN games ON games.id = known.game
-             JOIN achievements ON achievements.digest = known.digest
-             LEFT JOIN achievement_unlocks AS done ON done.profile = list.profile
-                 AND user = ?2 AND done.achievement = achievements.id
-             WHERE list.profile = ?1 AND {IN_LIBRARY}
+             JOIN achievements
+                 ON achievements.source = known.source AND achievements.key = known.key
+             LEFT JOIN achievement_unlocks AS done
+                 ON done.profile = account.profile AND done.source = account.source
+                     AND done.user = account.user AND done.achievement = achievements.id
+             WHERE account.profile = ?1 AND {IN_LIBRARY}
              GROUP BY known.game"
         ))?;
-        let counts = rows(&mut statement, params![profile.to_string(), user], |row| {
+        let counts = rows(&mut statement, [profile.to_string()], |row| {
             Ok((row.get::<_, String>(2)?, count_of_row(row)?))
         })?;
         Ok(counts
@@ -514,27 +556,29 @@ impl Library {
     /// it in which the profile unlocked something. An achievement that several games share
     /// counts once.
     pub fn profile_achievement_count(&self, profile: &ProfileId) -> Result<AchievementCount> {
-        let db = self.db();
-        let Some(user) = signed_in_user(&db, profile)? else {
-            return Ok(AchievementCount::default());
-        };
-        Ok(db.query_row(
+        Ok(self.db().query_row(
             &format!(
-                "WITH counted AS (
-                     SELECT digest FROM achievement_lists WHERE profile = :profile
+                "WITH accounts AS (
+                     SELECT source, user FROM achievement_accounts WHERE profile = :profile),
+                 counted AS (
+                     SELECT source, key FROM achievement_lists WHERE profile = :profile
                      INTERSECT SELECT * FROM (
-                         SELECT digest FROM achievement_digests JOIN games ON id = game
+                         SELECT source, key FROM achievement_games JOIN games ON id = game
                          WHERE {IN_LIBRARY}
-                         UNION SELECT achievements.digest FROM achievement_unlocks
-                         JOIN achievements ON id = achievement
-                         WHERE profile = :profile AND user = :user))
+                         UNION SELECT source, achievements.key
+                         FROM accounts
+                         JOIN achievement_unlocks AS done USING (source, user)
+                         JOIN achievements USING (source)
+                         WHERE profile = :profile AND achievements.id = achievement))
                  SELECT COUNT(achievement), COUNT(*)
-                 FROM (SELECT DISTINCT id FROM achievements
-                       WHERE digest IN (SELECT digest FROM counted))
-                 LEFT JOIN achievement_unlocks
-                     ON profile = :profile AND user = :user AND achievement = id"
+                 FROM (SELECT DISTINCT source, id FROM achievements
+                       JOIN counted USING (source, key))
+                 JOIN accounts USING (source)
+                 LEFT JOIN achievement_unlocks AS done
+                     ON done.profile = :profile AND done.source = accounts.source
+                         AND done.user = accounts.user AND achievement = id"
             ),
-            named_params! { ":profile": profile.to_string(), ":user": user },
+            named_params! { ":profile": profile.to_string() },
             count_of_row,
         )?)
     }
@@ -576,10 +620,22 @@ pub(crate) fn move_profile(db: &Connection, from: &str, to: &str) -> rusqlite::R
 /// Deletes the account of a profile, and which lists it got. False when it had no account.
 fn delete_account(db: &Connection, profile: &ProfileId) -> rusqlite::Result<bool> {
     let id = profile.to_string();
-    let deleted = db.execute("DELETE FROM achievement_accounts WHERE profile = ?1", [&id])?;
-    db.execute("DELETE FROM achievement_lists WHERE profile = ?1", [&id])?;
+    let deleted = db.execute(
+        "DELETE FROM achievement_accounts WHERE profile = ?1 AND source = ?2",
+        [&id, RETRO_ACHIEVEMENTS],
+    )?;
+    delete_lists(db, &id)?;
     delete_unused_conditions(db)?;
     Ok(deleted == 1)
+}
+
+/// Forgets which lists the account of a profile got.
+fn delete_lists(db: &Connection, profile: &str) -> rusqlite::Result<()> {
+    db.execute(
+        "DELETE FROM achievement_lists WHERE profile = ?1 AND source = ?2",
+        [profile, RETRO_ACHIEVEMENTS],
+    )?;
+    Ok(())
 }
 
 /// Deletes the conditions once no profile has an account: the service gives them to a player
@@ -587,8 +643,8 @@ fn delete_account(db: &Connection, profile: &ProfileId) -> rusqlite::Result<bool
 fn delete_unused_conditions(db: &Connection) -> rusqlite::Result<()> {
     db.execute(
         "DELETE FROM achievement_conditions
-         WHERE NOT EXISTS (SELECT 1 FROM achievement_accounts)",
-        [],
+         WHERE NOT EXISTS (SELECT 1 FROM achievement_accounts WHERE source = ?1)",
+        [RETRO_ACHIEVEMENTS],
     )?;
     Ok(())
 }
@@ -598,8 +654,8 @@ fn account(db: &Connection, profile: &ProfileId) -> Result<Option<AchievementAcc
         .query_row(
             "SELECT user, achievement_accounts.name, token
              FROM achievement_accounts JOIN profiles ON id = profile
-             WHERE profile = ?1 AND removed = 0",
-            [profile.to_string()],
+             WHERE profile = ?1 AND source = ?2 AND removed = 0",
+            [&profile.to_string(), RETRO_ACHIEVEMENTS],
             |row| {
                 decoded(row.get::<_, String>(0).and_then(|user| {
                     let token = decoded(row.get::<_, Option<String>>(2))?.flatten();
@@ -630,7 +686,10 @@ fn replace_list(db: &Connection, game: &talk::Game) -> Result<()> {
         "DELETE FROM achievement_conditions WHERE digest = ?1",
         [digest],
     )?;
-    db.execute("DELETE FROM achievements WHERE digest = ?1", [digest])?;
+    db.execute(
+        "DELETE FROM achievements WHERE source = ?1 AND key = ?2",
+        [RETRO_ACHIEVEMENTS, digest],
+    )?;
     if game.achievements.len() > ACHIEVEMENT_LIMIT {
         warn!(
             digest,
@@ -639,7 +698,7 @@ fn replace_list(db: &Connection, game: &talk::Game) -> Result<()> {
         );
     }
     let mut insert = db.prepare(
-        "INSERT INTO achievements (digest, id, position, title, description, points, picture)
+        "INSERT INTO achievements (source, key, id, position, title, description, picture)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT DO NOTHING",
     )?;
     let mut insert_condition = db.prepare(
@@ -652,18 +711,17 @@ fn replace_list(db: &Connection, game: &talk::Game) -> Result<()> {
             id,
             title,
             description,
-            points,
             condition,
             picture,
         } = achievement;
         let is_new = *id != 0
             && insert.execute(params![
+                RETRO_ACHIEVEMENTS,
                 digest,
-                id,
+                id.to_string(),
                 position,
                 sanitize(title),
                 sanitize_text(description, DESCRIPTION_LIMIT),
-                points,
                 is_file_name(picture).then_some(picture),
             ])? == 1;
         if !is_new {
@@ -679,34 +737,29 @@ fn replace_list(db: &Connection, game: &talk::Game) -> Result<()> {
     Ok(())
 }
 
-/// The achievements of a game as a profile has them with the account `user`, in the order of
-/// the service.
-fn shown(
-    db: &Connection,
-    profile: &ProfileId,
-    user: &str,
-    game: &GameId,
-) -> Result<Vec<Achievement>> {
+fn shown(db: &Connection, profile: &ProfileId, game: &GameId) -> Result<Vec<Achievement>> {
     let mut statement = db.prepare(
-        "SELECT achievements.id, position, title, description, points, picture,
+        "SELECT achievements.id, position, title, description, picture,
              done.achievement IS NOT NULL AS is_unlocked, at, value, target
-         FROM achievement_digests AS known
+         FROM achievement_accounts AS account
+         JOIN achievement_games AS known ON known.source = account.source
          JOIN achievement_lists AS list
-             ON list.profile = :profile AND list.digest = known.digest
-         JOIN achievements ON achievements.digest = known.digest
+             ON list.profile = account.profile AND list.source = known.source
+                 AND list.key = known.key
+         JOIN achievements
+             ON achievements.source = known.source AND achievements.key = known.key
          LEFT JOIN achievement_unlocks AS done
-             ON done.profile = :profile AND done.user = :user
-                 AND done.achievement = achievements.id
+             ON done.profile = account.profile AND done.source = account.source
+                 AND done.user = account.user AND done.achievement = achievements.id
          LEFT JOIN achievement_progress AS progress
-             ON progress.profile = :profile AND progress.user = :user
-                 AND progress.achievement = achievements.id
-         WHERE known.game = :game ORDER BY position",
+             ON progress.profile = account.profile AND progress.source = account.source
+                 AND progress.user = account.user AND progress.achievement = achievements.id
+         WHERE account.profile = ?1 AND known.game = ?2
+         ORDER BY known.source, position",
     )?;
     rows(
         &mut statement,
-        named_params! {
-            ":profile": profile.to_string(), ":user": user, ":game": game.to_string()
-        },
+        [profile.to_string(), game.to_string()],
         achievement_of_row,
     )
 }
@@ -729,7 +782,6 @@ fn achievement_of_row(row: &Row<'_>) -> rusqlite::Result<Achievement> {
         position: row.get("position")?,
         title: row.get("title")?,
         description: row.get("description")?,
-        points: row.get("points")?,
         picture: row
             .get::<_, Option<String>>("picture")?
             .filter(|name| is_file_name(name)),

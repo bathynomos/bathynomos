@@ -20,7 +20,8 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 ## Decision
 
 ### The record
-- **BathynomOS keeps the record, not the service.** The library database holds the achievements of each game, and what each profile unlocked and when. The interface reads nothing else, so it is whole without a network, and looks the same whatever filled it. RetroAchievements is the first source. A store whose games have achievements, or lists that a player writes with the preparation tool, would fill the same tables.
+- **BathynomOS keeps the record, not the service.** The library database holds the achievements of each game, and what each profile unlocked and when. The interface reads nothing else, so it is whole without a network, and looks the same whatever filled it. RetroAchievements is the first source; Steam, GOG, Epic, or lists that a player writes with the preparation tool, fill the same tables.
+- **What tells things apart is a source's own.** Each has its accounts, one for each profile, the key it knows a game by (a digest, or the number of an app) and the ids of its achievements, which are texts. An id is told from all the others of its source: one that names it only within a game, as Steam's, is kept with that game's key. Conditions are RetroAchievements' alone. What only some sources tell, such as the share of players who have an achievement, is a column that others leave empty.
 - **An unlock belongs to a profile and to the account it was made with.** It is written in the database before the player is told, and stays when it was sent. A profile that signs in with another account starts from the unlocks of that one.
 - **The date is the console's.** The service may keep another one for an unlock that arrives after two weeks.
 - **Progress** ("37 of 100") is written at each pause, which every return to Home is.
