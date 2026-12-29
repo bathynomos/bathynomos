@@ -40,8 +40,8 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 ### Playing
 - **The engine evaluates, and knows nothing of a service.** `bathynomos-emu` starts with a [file](../../protocols/achievements.md) of ids and conditions, those the player has not unlocked yet. It evaluates them after each frame with the runtime of `rcheevos`, and reports unlocks and progress through [`org.bathynomos.Game1`](../../protocols/dbus/org.bathynomos.Game1.xml). It has no account, no title and no network.
 - **The shell records an unlock and shows a notice**, with its picture, its title and nothing to press. Notices are silent over a game, as all are.
-- **A shell that restarts misses nothing**: the engine reports every unlock since the game started, and one that is recorded already changes nothing. An unlock is lost only when the game ends in the seconds that the shell takes to restart.
-- **The lists of a game can change only between two starts of it**: what arrives while it is open is for the next one.
+- **A shell that restarts misses nothing**: the engine reports every unlock since the game started, and one that is recorded already changes nothing. An unlock is lost only when the game ends in the seconds that the shell takes to restart. The unit of the game says the account and the list it was started with, as it says the profile.
+- **The lists of a game can change only between two starts of it**: what arrives while it is open is for the next one. What it unlocks is recorded for the account and the list it was started with, even if the profile or the list changed since.
 - **The systems** are those that the service has and whose core shows it the console's memory where it expects it. The others have none, and nothing says so. A test for each core compares what is read with what a program wrote, or with the program itself where the console loads it. A condition that `rcheevos` finds to name memory which the core does not show is not evaluated: zeros in its place could unlock it. Its search [has limits](../../protocols/achievements.md).
 
 | System | Core | Evaluated |
@@ -86,7 +86,7 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 - Rewinding, save states or cheats, if they ever come, are allowed in casual mode.
 
 ## To do
-- Everything but the evaluation, which is built and which nothing starts yet: the record, the program that talks to the service, the switch and the pages.
+- The program that talks to the service, the switch and the pages. The evaluation and the record are built, and nothing starts them yet.
 - A digest for the forms of discs that `rcheevos` does not read by itself.
 - An account and a registered `User-Agent`, which the project owner makes, then a first conversation with the real service. Until then every exchange is unverified.
 - What a frame costs with the largest lists on the weakest machines.

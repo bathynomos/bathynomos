@@ -37,8 +37,8 @@ const SCHEMA: i64 = 7;
 /// one it cannot know. `achievements` are the lists by that key, which several games can
 /// share, and `achievement_lists` those that a profile got for its account. The id of an
 /// achievement is its own in the whole of its source. `achievement_conditions` are those of
-/// RetroAchievements, by its digests. A row of `achievement_accounts` without a token is that
-/// of a player who has to sign in again.
+/// RetroAchievements, by its digests, each list as the compressed file of an engine. A row of
+/// `achievement_accounts` without a token is that of a player who has to sign in again.
 ///
 /// The tables of the home (`crate::home`) hold what the other devices told, and what tells
 /// the revision of a value from one that was changed since. All of it comes again from the
@@ -47,8 +47,8 @@ const SCHEMA: i64 = 7;
 /// read, and `profile_moves` the profiles whose id is being changed, with the new one.
 ///
 /// `plays` declares no reference, so that a history outlives a damaged row of its profile or
-/// game, which the library writes anew; nor do the tables of what a profile did in
-/// `achievements`. The index of removed profiles is there for
+/// game, which the library writes anew; nor do the accounts, lists, unlocks and progress of
+/// the profiles in achievements. The index of removed profiles is there for
 /// `integrity_check`, which sees a damaged `removed` disagree with it.
 const SCHEMA_SQL: &str = "
 CREATE TABLE IF NOT EXISTS games (
@@ -144,12 +144,9 @@ CREATE TABLE IF NOT EXISTS achievements (
     picture TEXT,
     PRIMARY KEY (source, key, id)
 ) STRICT;
-CREATE INDEX IF NOT EXISTS achievements_by_id ON achievements (source, id);
 CREATE TABLE IF NOT EXISTS achievement_conditions (
-    digest TEXT NOT NULL,
-    achievement INTEGER NOT NULL,
-    condition TEXT NOT NULL,
-    PRIMARY KEY (digest, achievement)
+    digest TEXT NOT NULL PRIMARY KEY,
+    conditions BLOB NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS achievement_accounts (
     profile TEXT NOT NULL,
@@ -341,7 +338,7 @@ const TABLES: &[Table] = &[
     },
     Table {
         name: "achievement_conditions",
-        columns: "digest, achievement, condition",
+        columns: "digest, conditions",
     },
     Table {
         name: "achievement_accounts",

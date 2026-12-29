@@ -8,8 +8,8 @@ use std::time::{Duration, Instant, SystemTime};
 use bathynomos_achievements::talk::{self, SignedIn, Unlock};
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_library::{
-    AchievementCount, AchievementProgress, AchievementState, Error, GameTypes, Interrupt, Library,
-    Place,
+    AchievementCount, AchievementProgress, AchievementSession, AchievementState, Error, GameTypes,
+    Interrupt, Library, Place,
 };
 use rusqlite::Connection;
 use sha2::Digest as _;
@@ -106,7 +106,7 @@ impl Console {
 
     fn watched(&self, profile: &ProfileId, game: &str) -> Result<Vec<u32>, Error> {
         let list = self.library.achievements_to_watch(profile, &id_of(game))?;
-        Ok(list.map_or(Vec::new(), |list| {
+        Ok(list.map_or(Vec::new(), |(_, list)| {
             list.achievements.iter().map(|watched| watched.id).collect()
         }))
     }
@@ -115,12 +115,12 @@ impl Console {
         &self,
         profile: &ProfileId,
         user: &str,
-        game: &str,
+        digest: &str,
         unlocked: &[(u32, u64)],
     ) -> Result<Vec<u32>, Box<dyn std::error::Error>> {
         let new = self
             .library
-            .record_unlocks(profile, user, &id_of(game), unlocked)?;
+            .record_unlocks(profile, &session(user, digest), unlocked)?;
         Ok(new
             .iter()
             .map(|achievement| achievement.id.parse())
@@ -180,6 +180,13 @@ fn at(seconds: u64) -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)
 }
 
+fn session(user: &str, digest: &str) -> AchievementSession {
+    AchievementSession {
+        user: user.to_owned(),
+        digest: digest.to_owned(),
+    }
+}
+
 fn signed_in(user: &str) -> SignedIn {
     SignedIn {
         user: user.to_owned(),
@@ -217,20 +224,24 @@ fn unlocked_at(seconds: u64) -> AchievementState {
 }
 
 #[test]
-fn an_unlock_is_recorded_once_shown_and_sent_oldest_first() -> TestResult {
+fn an_unlock_is_recorded_once_and_sent_in_the_order_of_the_play() -> TestResult {
     let console = Console::new()?;
     let ada = console.player("ada")?;
     assert!(console.store(&ada, "ada", "da", &[30, u32::MAX, 20, 10], &[10])?);
     assert_eq!(console.watched(&ada, "a")?, [30, u32::MAX, 20]);
 
     assert_eq!(
-        console.unlock(&ada, "ada", "a", &[(u32::MAX, 2_000), (404, 2_000)])?,
-        [u32::MAX],
-        "404 is not in the list"
+        console.unlock(&ada, "ada", "da", &[(u32::MAX, 2_000)])?,
+        [u32::MAX]
     );
     // The clock was set back, and a shell that restarts is told everything again.
     assert_eq!(
-        console.unlock(&ada, "ada", "a", &[(u32::MAX, 9_000), (20, 500), (10, 600)])?,
+        console.unlock(
+            &ada,
+            "ada",
+            "da",
+            &[(u32::MAX, 9_000), (20, 500), (10, 600)]
+        )?,
         [20]
     );
     let states = [
@@ -257,7 +268,7 @@ fn an_unlock_is_recorded_once_shown_and_sent_oldest_first() -> TestResult {
     assert!(console.waiting(&ada)?.is_empty());
     assert_eq!(console.states(&ada, "a")?, states);
 
-    console.unlock(&ada, "ada", "a", &[(30, 3_000)])?;
+    console.unlock(&ada, "ada", "da", &[(30, 3_000)])?;
     assert_eq!(
         console.library.achievements_to_watch(&ada, &id_of("a"))?,
         None
@@ -270,7 +281,7 @@ fn signing_out_keeps_the_unlocks_for_the_same_account() -> TestResult {
     let console = Console::new()?;
     let ada = console.player("ada")?;
     console.store(&ada, "ada", "da", &[1, 2], &[])?;
-    console.unlock(&ada, "ada", "a", &[(1, 2_000)])?;
+    console.unlock(&ada, "ada", "da", &[(1, 2_000)])?;
 
     assert!(console.library.sign_out_achievements(&ada)?);
     assert!(!console.library.sign_out_achievements(&ada)?);
@@ -280,7 +291,7 @@ fn signing_out_keeps_the_unlocks_for_the_same_account() -> TestResult {
     assert!(console.to_fetch(&ada, 1_000)?.is_empty());
     assert_eq!(console.rows("achievement_conditions")?, 0);
     // The game goes on with what it was started with.
-    assert!(console.unlock(&ada, "ada", "a", &[(2, 2_500)])?.is_empty());
+    assert!(console.unlock(&ada, "ada", "da", &[(2, 2_500)])?.is_empty());
 
     console
         .library
@@ -291,6 +302,76 @@ fn signing_out_keeps_the_unlocks_for_the_same_account() -> TestResult {
     assert_eq!(
         console.states(&ada, "a")?,
         [(1, unlocked_at(2_000)), (2, unlocked_at(2_500))]
+    );
+    Ok(())
+}
+
+#[test]
+fn an_unlock_outlives_the_list_that_the_game_was_started_with() -> TestResult {
+    let console = Console::new()?;
+    let (ada, alan) = (console.player("ada")?, console.player("alan")?);
+    console.store(&ada, "ada", "da", &[1, 2, 3], &[])?;
+    let (session, _) = console
+        .library
+        .achievements_to_watch(&ada, &id_of("a"))?
+        .ok_or("nothing to watch")?;
+    assert_eq!(session, self::session("ada", "da"));
+
+    console.store(&alan, "alan", "da", &[2, 3], &[])?;
+    let library = &console.library;
+    assert!(
+        library
+            .record_unlocks(&ada, &session, &[(1, 2_000)])?
+            .is_empty(),
+        "nothing is left to say of it"
+    );
+    library.set_achievement_digest(&id_of("a"), None)?;
+    let new = library.record_unlocks(&ada, &session, &[(1, 2_000), (2, 2_100)])?;
+    assert_eq!(new.len(), 1);
+    assert_eq!(
+        (new[0].id.as_str(), new[0].state),
+        ("2", unlocked_at(2_100))
+    );
+    assert_eq!(console.waiting(&ada)?, [1, 2]);
+    assert!(console.waiting(&alan)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn an_unlock_is_told_to_the_account_that_made_it_only() -> TestResult {
+    let console = Console::new()?;
+    let ada = console.player("ada")?;
+    console.store(&ada, "ada", "da", &[1], &[])?;
+    console
+        .library
+        .sign_in_achievements(&ada, &signed_in("lovelace"))?;
+    console.store(&ada, "lovelace", "da", &[1], &[])?;
+    assert!(console.unlock(&ada, "ada", "da", &[(1, 2_000)])?.is_empty());
+    assert_eq!(console.states(&ada, "a")?, [(1, LOCKED)]);
+    Ok(())
+}
+
+#[test]
+fn an_unlock_is_told_for_its_source_only() -> TestResult {
+    let console = Console::new()?;
+    let ada = console.player("ada")?;
+    console.store(&ada, "ada", "da", &[1], &[])?;
+    let game = id_of("a");
+    let console = console.reopen_after(&format!(
+        "INSERT INTO achievement_accounts VALUES ('{ada}', 'steam', 'ada', 'Ada', NULL);
+         INSERT INTO achievement_games VALUES ('{game}', 'steam', '440');
+         INSERT INTO achievement_lists VALUES ('{ada}', 'steam', '440', 1);
+         INSERT INTO achievements VALUES ('steam', '440', '1', 0, 'Title', '', NULL);"
+    ))?;
+    assert_eq!(console.unlock(&ada, "ada", "da", &[(1, 2_000)])?, [1]);
+    let achievements = console.library.achievements(&ada, &game)?;
+    let states: Vec<_> = achievements
+        .iter()
+        .map(|achievement| (achievement.source.as_str(), achievement.state))
+        .collect();
+    assert_eq!(
+        states,
+        [("retroachievements", unlocked_at(2_000)), ("steam", LOCKED)]
     );
     Ok(())
 }
@@ -312,11 +393,11 @@ fn another_account_starts_from_its_own_unlocks() -> TestResult {
     let console = Console::new()?;
     let ada = console.player("ada")?;
     console.store(&ada, "ada", "da", &[1, 2], &[])?;
-    console.unlock(&ada, "ada", "a", &[(1, 2_000)])?;
+    console.unlock(&ada, "ada", "da", &[(1, 2_000)])?;
     let progress = [(2, 3, 10)];
     console
         .library
-        .record_achievement_progress(&ada, "ada", &id_of("a"), &progress)?;
+        .record_achievement_progress(&ada, &session("ada", "da"), &progress)?;
 
     console
         .library
@@ -356,7 +437,7 @@ fn two_profiles_with_one_account_have_their_own_unlocks() -> TestResult {
     console.store(&ada, "shared", "da", &[1, 2], &[])?;
     assert_eq!(console.to_fetch(&alan, 1_000)?.len(), 3);
     console.store(&alan, "shared", "da", &[1, 2], &[])?;
-    console.unlock(&ada, "shared", "a", &[(1, 2_000)])?;
+    console.unlock(&ada, "shared", "da", &[(1, 2_000)])?;
     assert_eq!(console.states(&alan, "a")?, [(1, LOCKED), (2, LOCKED)]);
     assert!(console.waiting(&alan)?.is_empty());
 
@@ -373,7 +454,7 @@ fn two_profiles_with_one_account_have_their_own_unlocks() -> TestResult {
         ("achievement_accounts", 1),
         ("achievement_lists", 1),
         ("achievement_unlocks", 1),
-        ("achievement_conditions", 2),
+        ("achievement_conditions", 1),
     ] {
         assert_eq!(console.rows(table)?, left, "{table}");
     }
@@ -399,7 +480,7 @@ fn a_refused_token_leaves_the_achievements_and_asks_to_sign_in() -> TestResult {
         .achievement_account(&ada)?
         .ok_or("no account")?;
     assert_eq!((account.user.as_str(), account.access), ("ada", None));
-    assert_eq!(console.unlock(&ada, "ada", "a", &[(1, 2_000)])?, [1]);
+    assert_eq!(console.unlock(&ada, "ada", "da", &[(1, 2_000)])?, [1]);
     assert_eq!(console.watched(&ada, "a")?, [2]);
 
     let again = SignedIn {
@@ -422,7 +503,7 @@ fn a_list_that_changes_keeps_the_unlocks() -> TestResult {
     let console = Console::new()?;
     let ada = console.player("ada")?;
     console.store(&ada, "ada", "da", &[1, 2], &[])?;
-    console.unlock(&ada, "ada", "a", &[(1, 2_000), (2, 2_100)])?;
+    console.unlock(&ada, "ada", "da", &[(1, 2_000), (2, 2_100)])?;
     assert!(console.watched(&ada, "a")?.is_empty());
 
     console.store(&ada, "ada", "da", &[3, 2], &[])?;
@@ -448,7 +529,7 @@ fn a_game_added_back_has_its_achievements_once_identified() -> TestResult {
     let ada = console.player("ada")?;
     console.store(&ada, "ada", "da", &[1, 2], &[])?;
     console.store(&ada, "ada", "db", &[3], &[])?;
-    console.unlock(&ada, "ada", "a", &[(1, 2_000)])?;
+    console.unlock(&ada, "ada", "da", &[(1, 2_000)])?;
 
     for game in ["a", "b"] {
         assert!(console.library.remove(&id_of(game), |_| {})?);
@@ -550,7 +631,7 @@ fn games_with_one_digest_share_their_list_and_count_once() -> TestResult {
     console.store(&ada, "ada", "da", &[1, 2], &[])?;
     // The list of another version of the game, with an achievement of the first.
     console.store(&ada, "ada", "dc", &[2, 3], &[])?;
-    console.unlock(&ada, "ada", "a", &[(2, 2_000)])?;
+    console.unlock(&ada, "ada", "da", &[(2, 2_000)])?;
     assert_eq!(
         console.states(&ada, "c")?,
         [(2, unlocked_at(2_000)), (3, LOCKED)]
@@ -608,7 +689,6 @@ fn progress_is_that_of_the_last_pause_that_told_it() -> TestResult {
     let console = Console::new()?;
     let ada = console.player("ada")?;
     console.store(&ada, "ada", "da", &[1, 2], &[])?;
-    let game = id_of("a");
     let progress =
         |value, target| AchievementState::Locked(Some(AchievementProgress { value, target }));
     for (told, first, second) in [
@@ -626,10 +706,10 @@ fn progress_is_that_of_the_last_pause_that_told_it() -> TestResult {
     ] {
         console
             .library
-            .record_achievement_progress(&ada, "ada", &game, &told)?;
+            .record_achievement_progress(&ada, &session("ada", "da"), &told)?;
         assert_eq!(console.states(&ada, "a")?, [(1, first), (2, second)]);
     }
-    console.unlock(&ada, "ada", "a", &[(1, 2_000)])?;
+    console.unlock(&ada, "ada", "da", &[(1, 2_000)])?;
     assert_eq!(console.states(&ada, "a")?[0], (1, unlocked_at(2_000)));
     Ok(())
 }
@@ -680,6 +760,32 @@ fn what_the_service_says_is_bounded_and_cleaned() -> TestResult {
 }
 
 #[test]
+fn the_conditions_of_a_list_are_bounded_together() -> TestResult {
+    let console = Console::new()?;
+    let ada = console.player("ada")?;
+    let mut answer = list("da", &(1..=100).collect::<Vec<_>>(), &[]);
+    for achievement in &mut answer.achievements {
+        achievement.condition = "1".repeat(60_000);
+    }
+    console
+        .library
+        .store_achievements(&ada, "ada", &answer, at(1_000))?;
+    assert_eq!(console.states(&ada, "a")?.len(), 100);
+    assert_eq!(console.watched(&ada, "a")?.len(), 69);
+    Ok(())
+}
+
+#[test]
+fn a_profile_that_lost_its_row_is_found_by_its_unlocks() -> TestResult {
+    let console = Console::new()?;
+    let ada = console.player("ada")?;
+    console.store(&ada, "ada", "da", &[1], &[1])?;
+    let console = console.reopen_after("DELETE FROM profiles")?;
+    assert_eq!(console.states(&ada, "a")?, [(1, ELSEWHERE)]);
+    Ok(())
+}
+
+#[test]
 fn pictures_are_asked_for_once_they_are_missing() -> TestResult {
     let console = Console::new()?;
     let ada = console.player("ada")?;
@@ -716,10 +822,10 @@ fn a_profile_that_is_not_there_records_nothing() -> TestResult {
     assert!(!console.store(&unknown, "ada", "da", &[1], &[1])?);
     assert!(
         console
-            .unlock(&unknown, "ada", "a", &[(1, 2_000)])?
+            .unlock(&unknown, "ada", "da", &[(1, 2_000)])?
             .is_empty()
     );
-    library.record_achievement_progress(&unknown, "ada", &id_of("a"), &[(1, 1, 2)])?;
+    library.record_achievement_progress(&unknown, &session("ada", "da"), &[(1, 1, 2)])?;
     assert_eq!(console.rows("achievement_unlocks")?, 0);
     assert_eq!(console.rows("achievement_progress")?, 0);
     Ok(())
@@ -732,7 +838,7 @@ fn a_damaged_database_keeps_the_unlocks_and_fetches_the_lists_again() -> TestRes
     for digest in ["da", "db", "dc"] {
         console.store(&ada, "ada", digest, &[1, u32::MAX], &[])?;
     }
-    console.unlock(&ada, "ada", "a", &[(u32::MAX, 2_000)])?;
+    console.unlock(&ada, "ada", "da", &[(u32::MAX, 2_000)])?;
     assert!(console.to_fetch(&ada, 1_000)?.is_empty());
     let console = console.reopen_after(
         "ALTER TABLE achievements ADD COLUMN damage TEXT;
@@ -753,16 +859,18 @@ fn a_damaged_value_costs_no_more_than_its_row() -> TestResult {
     let console = Console::new()?;
     let ada = console.player("ada")?;
     console.store(&ada, "ada", "da", &[1, 2, 3], &[])?;
-    console.unlock(&ada, "ada", "a", &[(1, 2_000), (2, 2_000)])?;
+    console.unlock(&ada, "ada", "da", &[(1, 2_000), (2, 2_000)])?;
     let console = console.reopen_after(
         "UPDATE achievements SET title = CAST(x'ff' AS TEXT) WHERE id = '1';
          UPDATE achievements SET picture = '../p' WHERE id = '2';
          UPDATE achievements SET description = CAST(x'ff' AS TEXT) WHERE id = '3';
+         UPDATE achievement_conditions SET conditions = x'00';
          UPDATE achievement_unlocks SET at = -5 WHERE achievement = '2';",
     )?;
     let shown = console.library.achievements(&ada, &id_of("a"))?;
     assert_eq!(shown.len(), 1);
     assert_eq!((shown[0].id.as_str(), &shown[0].picture), ("2", &None));
+    assert!(console.watched(&ada, "a")?.is_empty());
     assert_eq!(console.library.unlocks_to_send(&ada)?[1].at, 0);
     Ok(())
 }
@@ -772,7 +880,7 @@ fn a_profile_whose_id_changes_keeps_its_achievements() -> TestResult {
     let console = Console::new()?;
     let ada = console.player("ada")?;
     console.store(&ada, "ada", "da", &[1, 2], &[])?;
-    console.unlock(&ada, "ada", "a", &[(1, 2_000)])?;
+    console.unlock(&ada, "ada", "da", &[(1, 2_000)])?;
     let new = console.library.separate_profile(&ada)?.ok_or("no new id")?;
     assert!(console.library.achievement_account(&ada)?.is_none());
     assert!(console.library.achievement_account(&new)?.is_some());
@@ -818,7 +926,7 @@ fn a_large_library_stays_fast() -> TestResult {
     assert_eq!(console.watched(&ada, &games[0])?.len(), 195);
     let unlocked: Vec<_> = (6..=200).map(|id| (id, 2_000)).collect();
     assert_eq!(
-        console.unlock(&ada, "ada", &games[0], &unlocked)?.len(),
+        console.unlock(&ada, "ada", "digest0", &unlocked)?.len(),
         195
     );
     let one_game = started.elapsed();

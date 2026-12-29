@@ -10,13 +10,16 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io;
+use std::io::{self, Read as _, Write as _};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use bathynomos_achievements::talk::{self, SignedIn};
 use bathynomos_achievements::watch::{WatchList, Watched};
 use bathynomos_games::{GameId, ProfileId};
+use flate2::Compression;
+use flate2::read::ZlibDecoder;
+use flate2::write::ZlibEncoder;
 use rusqlite::{Connection, OptionalExtension, Row, Statement, named_params, params};
 use tracing::warn;
 
@@ -38,7 +41,12 @@ const DESCRIPTION_LIMIT: usize = 500;
 /// not watched.
 const CONDITION_LIMIT: usize = 64 * 1024;
 
-/// Longest digest, name of a picture and name of an account, in bytes.
+/// Conditions kept of a list at most, in bytes. The achievements after them are shown, and not
+/// watched.
+const CONDITIONS_LIMIT: usize = 4 * 1024 * 1024;
+
+/// Longest digest, name of a picture and user of an account in bytes, and longest name shown of
+/// an account in characters.
 const NAME_LIMIT: usize = 64;
 
 /// Longest token, in bytes.
@@ -56,9 +64,21 @@ pub struct AchievementAccount {
     pub access: Option<talk::Account>,
 }
 
+/// Whose achievements a game was started with, and of which list. What it unlocks is recorded
+/// for them, whatever the profile and the list became since.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct AchievementSession {
+    /// The user of the account.
+    pub user: String,
+    /// The digest of the game.
+    pub digest: String,
+}
+
 /// An achievement of a game, as a profile has it.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Achievement {
+    /// Where it comes from.
+    pub source: String,
     /// Its own among those of its source.
     pub id: String,
     /// Its place in the order of its source, from 0.
@@ -288,63 +308,75 @@ impl Library {
         Ok(true)
     }
 
-    /// What the engine of a game has to watch for a profile: the achievements it has not
-    /// unlocked. None when there is nothing to watch.
+    /// What the engine of a game has to watch for a profile, the achievements it has not
+    /// unlocked, and what to record its unlocks with. None when there is nothing to watch.
     pub fn achievements_to_watch(
         &self,
         profile: &ProfileId,
         game: &GameId,
-    ) -> Result<Option<WatchList>> {
+    ) -> Result<Option<(AchievementSession, WatchList)>> {
         let db = self.db();
-        let Some(user) = signed_in_user(&db, profile)? else {
+        let kept = db
+            .query_row(
+                "SELECT account.user, known.key, conditions
+                 FROM achievement_accounts AS account
+                 JOIN profiles ON profiles.id = account.profile AND removed = 0
+                 JOIN achievement_games AS known ON known.source = account.source
+                 JOIN achievement_lists AS list
+                     ON list.profile = account.profile AND list.source = known.source
+                         AND list.key = known.key
+                 JOIN achievement_conditions ON digest = known.key
+                 WHERE account.profile = ?1 AND account.source = ?2 AND known.game = ?3",
+                [&profile.to_string(), RETRO_ACHIEVEMENTS, &game.to_string()],
+                |row| {
+                    let session = AchievementSession {
+                        user: row.get(0)?,
+                        digest: row.get(1)?,
+                    };
+                    Ok((session, row.get::<_, Vec<u8>>(2)?))
+                },
+            )
+            .optional()?;
+        let Some((session, packed)) = kept else {
             return Ok(None);
         };
+        let mut list = match unpacked(&packed) {
+            Ok(list) => list,
+            Err(error) => {
+                warn!(digest = session.digest, %error, "conditions that cannot be read");
+                return Ok(None);
+            }
+        };
         let mut statement = db.prepare(
-            "SELECT condition.achievement, condition
-             FROM achievement_games AS known
-             JOIN achievement_lists AS list
-                 ON list.profile = :profile AND list.source = known.source
-                     AND list.key = known.key
-             JOIN achievements
-                 ON achievements.source = known.source AND achievements.key = known.key
-             JOIN achievement_conditions AS condition
-                 ON condition.digest = known.key
-                     AND condition.achievement = CAST(achievements.id AS INTEGER)
-             WHERE known.game = :game AND known.source = :source AND NOT EXISTS (
-                 SELECT 1 FROM achievement_unlocks AS done
-                 WHERE done.profile = :profile AND done.source = known.source AND user = :user
-                     AND done.achievement = achievements.id)
-             ORDER BY position",
+            "SELECT CAST(achievement AS INTEGER) FROM achievement_unlocks
+             WHERE profile = ?1 AND source = ?2 AND user = ?3",
         )?;
-        let watched = rows(
+        let unlocked: Vec<u32> = rows(
             &mut statement,
-            named_params! {
-                ":profile": profile.to_string(),
-                ":source": RETRO_ACHIEVEMENTS,
-                ":user": user,
-                ":game": game.to_string(),
-            },
-            |row| {
-                Ok(Watched {
-                    id: row.get(0)?,
-                    condition: row.get(1)?,
-                })
-            },
+            [
+                &profile.to_string(),
+                RETRO_ACHIEVEMENTS,
+                session.user.as_str(),
+            ],
+            |row| row.get(0),
         )?;
-        Ok((!watched.is_empty()).then(|| WatchList::new(watched)))
+        let unlocked: HashSet<_> = unlocked.into_iter().collect();
+        list.achievements
+            .retain(|watched| !unlocked.contains(&watched.id));
+        Ok((!list.achievements.is_empty()).then_some((session, list)))
     }
 
-    /// Records what a profile unlocked in a game that was started with the account `user`:
-    /// the ids and the times that `Unlocked` of `org.bathynomos.Game1` gives. Returns those that
-    /// were not recorded yet, to tell the player; none once the profile left the account. An
-    /// id that is not in the list of the game is left out.
+    /// Records what a profile unlocked in a game that was started with `session`: the ids
+    /// and the times that `Unlocked` of `org.bathynomos.Game1` gives. Returns those that were
+    /// not recorded yet, to tell the player: none once the profile left the account, and
+    /// none that the list no longer has.
     pub fn record_unlocks(
         &self,
         profile: &ProfileId,
-        user: &str,
-        game: &GameId,
+        session: &AchievementSession,
         unlocked: &[(u32, u64)],
     ) -> Result<Vec<Achievement>> {
+        let AchievementSession { user, digest } = session;
         let mut db = self.db();
         let transaction = db.transaction()?;
         let id = profile.to_string();
@@ -353,12 +385,7 @@ impl Library {
             let mut unlock = transaction.prepare(
                 "INSERT INTO achievement_unlocks
                      (profile, source, user, achievement, key, at, waiting)
-                 SELECT profiles.id, known.source, ?3, achievements.id, known.key, ?6, 1
-                 FROM profiles, achievement_games AS known
-                 JOIN achievements
-                     ON achievements.source = known.source AND achievements.key = known.key
-                 WHERE profiles.id = ?1 AND removed = 0 AND known.source = ?2
-                     AND known.game = ?4 AND achievements.id = ?5
+                 SELECT id, ?2, ?3, ?4, ?5, ?6, 1 FROM profiles WHERE id = ?1 AND removed = 0
                  ON CONFLICT DO NOTHING",
             )?;
             for (achievement, at) in unlocked {
@@ -368,8 +395,8 @@ impl Library {
                     id,
                     RETRO_ACHIEVEMENTS,
                     user,
-                    game.to_string(),
                     achievement,
+                    digest,
                     at
                 ])?;
                 if written == 1 {
@@ -379,22 +406,26 @@ impl Library {
         }
         let mut achievements = Vec::new();
         if !new.is_empty() {
-            achievements = shown(&transaction, profile, game)?;
+            achievements = shown(
+                &transaction,
+                "account.profile = ?1 AND account.source = ?2 AND account.user = ?3
+                     AND list.key = ?4",
+                [&id, RETRO_ACHIEVEMENTS, user, digest],
+            )?;
             achievements.retain(|achievement| new.contains(&achievement.id));
         }
         transaction.commit()?;
         Ok(achievements)
     }
 
-    /// Records how far a profile is in a game that was started with the account `user`: the
-    /// ids, counts and targets that `Progress` of `org.bathynomos.Game1` gives. An achievement
-    /// that is not among them keeps its progress: a game that has not loaded its save yet
-    /// counts nothing.
+    /// Records how far a profile is in a game that was started with `session`: the ids,
+    /// counts and targets that `Progress` of `org.bathynomos.Game1` gives. An achievement that
+    /// is not among them keeps its progress: a game that has not loaded its save yet counts
+    /// nothing.
     pub fn record_achievement_progress(
         &self,
         profile: &ProfileId,
-        user: &str,
-        game: &GameId,
+        session: &AchievementSession,
         progress: &[(u32, u32, u32)],
     ) -> Result<()> {
         let mut db = self.db();
@@ -403,20 +434,14 @@ impl Library {
             let mut write = transaction.prepare(
                 "INSERT INTO achievement_progress
                      (profile, source, user, achievement, value, target)
-                 SELECT profiles.id, known.source, ?3, achievements.id, ?6, ?7
-                 FROM profiles, achievement_games AS known
-                 JOIN achievements
-                     ON achievements.source = known.source AND achievements.key = known.key
-                 WHERE profiles.id = ?1 AND removed = 0 AND known.source = ?2
-                     AND known.game = ?4 AND achievements.id = ?5
+                 SELECT id, ?2, ?3, ?4, ?5, ?6 FROM profiles WHERE id = ?1 AND removed = 0
                  ON CONFLICT DO UPDATE SET value = excluded.value, target = excluded.target",
             )?;
             for (achievement, value, target) in progress {
                 write.execute(params![
                     profile.to_string(),
                     RETRO_ACHIEVEMENTS,
-                    user,
-                    game.to_string(),
+                    session.user,
                     achievement.to_string(),
                     value.min(target),
                     target
@@ -427,8 +452,8 @@ impl Library {
         Ok(())
     }
 
-    /// What a profile unlocked with its account and the service does not have, oldest first
-    /// in the order of the play, whatever the clock said.
+    /// What a profile unlocked with its account and the service does not have, in the
+    /// order it was recorded, whatever the clock said.
     pub fn unlocks_to_send(&self, profile: &ProfileId) -> Result<Vec<talk::Unlock>> {
         let db = self.db();
         let Some(user) = signed_in_user(&db, profile)? else {
@@ -500,7 +525,12 @@ impl Library {
     /// The achievements of a game as a profile has them, in the order of their source. Empty
     /// for a profile without an account.
     pub fn achievements(&self, profile: &ProfileId, game: &GameId) -> Result<Vec<Achievement>> {
-        shown(&self.db(), profile, game)
+        shown(
+            &self.db(),
+            "account.profile = ?1 AND (list.source, list.key) IN (
+                 SELECT source, key FROM achievement_games WHERE game = ?2)",
+            [profile.to_string(), game.to_string()],
+        )
     }
 
     /// How many achievements each game of the library has, and how many of them a profile
@@ -565,11 +595,9 @@ impl Library {
                      INTERSECT SELECT * FROM (
                          SELECT source, key FROM achievement_games JOIN games ON id = game
                          WHERE {IN_LIBRARY}
-                         UNION SELECT source, achievements.key
-                         FROM accounts
-                         JOIN achievement_unlocks AS done USING (source, user)
-                         JOIN achievements USING (source)
-                         WHERE profile = :profile AND achievements.id = achievement))
+                         UNION SELECT source, key
+                         FROM accounts JOIN achievement_unlocks USING (source, user)
+                         WHERE profile = :profile))
                  SELECT COUNT(achievement), COUNT(*)
                  FROM (SELECT DISTINCT source, id FROM achievements
                        JOIN counted USING (source, key))
@@ -701,10 +729,8 @@ fn replace_list(db: &Connection, game: &talk::Game) -> Result<()> {
         "INSERT INTO achievements (source, key, id, position, title, description, picture)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT DO NOTHING",
     )?;
-    let mut insert_condition = db.prepare(
-        "INSERT INTO achievement_conditions (digest, achievement, condition)
-         VALUES (?1, ?2, ?3) ON CONFLICT DO NOTHING",
-    )?;
+    let mut watched = Vec::new();
+    let mut room = CONDITIONS_LIMIT;
     let listed = game.achievements.iter().take(ACHIEVEMENT_LIMIT);
     for (position, achievement) in (0u32..).zip(listed) {
         let talk::Achievement {
@@ -728,40 +754,61 @@ fn replace_list(db: &Connection, game: &talk::Game) -> Result<()> {
             warn!(digest, id, "achievement without an id of its own left out");
             continue;
         }
-        if is_line(condition, CONDITION_LIMIT) {
-            insert_condition.execute(params![digest, id, condition])?;
+        if is_line(condition, room.min(CONDITION_LIMIT)) {
+            room -= condition.len();
+            watched.push(Watched {
+                id: *id,
+                condition: condition.clone(),
+            });
         } else {
             warn!(digest, id, "condition that cannot be watched left out");
         }
     }
+    db.execute(
+        "INSERT INTO achievement_conditions (digest, conditions) VALUES (?1, ?2)",
+        params![digest, packed(&WatchList::new(watched))?],
+    )?;
     Ok(())
 }
 
-fn shown(db: &Connection, profile: &ProfileId, game: &GameId) -> Result<Vec<Achievement>> {
-    let mut statement = db.prepare(
-        "SELECT achievements.id, position, title, description, picture,
+/// A list as the database keeps it: its file, compressed.
+fn packed(list: &WatchList) -> io::Result<Vec<u8>> {
+    let text = list.write().map_err(io::Error::other)?;
+    let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+    encoder.write_all(text.as_bytes())?;
+    encoder.finish()
+}
+
+fn unpacked(packed: &[u8]) -> io::Result<WatchList> {
+    let mut text = String::new();
+    ZlibDecoder::new(packed).read_to_string(&mut text)?;
+    WatchList::read(&text).map_err(io::Error::other)
+}
+
+/// The achievements of the lists that profiles got, where the SQL `condition` is met.
+fn shown(
+    db: &Connection,
+    condition: &str,
+    params: impl rusqlite::Params,
+) -> Result<Vec<Achievement>> {
+    let mut statement = db.prepare(&format!(
+        "SELECT achievements.source, achievements.id, position, title, description, picture,
              done.achievement IS NOT NULL AS is_unlocked, at, value, target
          FROM achievement_accounts AS account
-         JOIN achievement_games AS known ON known.source = account.source
          JOIN achievement_lists AS list
-             ON list.profile = account.profile AND list.source = known.source
-                 AND list.key = known.key
+             ON list.profile = account.profile AND list.source = account.source
          JOIN achievements
-             ON achievements.source = known.source AND achievements.key = known.key
+             ON achievements.source = list.source AND achievements.key = list.key
          LEFT JOIN achievement_unlocks AS done
              ON done.profile = account.profile AND done.source = account.source
                  AND done.user = account.user AND done.achievement = achievements.id
          LEFT JOIN achievement_progress AS progress
              ON progress.profile = account.profile AND progress.source = account.source
                  AND progress.user = account.user AND progress.achievement = achievements.id
-         WHERE account.profile = ?1 AND known.game = ?2
-         ORDER BY known.source, position",
-    )?;
-    rows(
-        &mut statement,
-        [profile.to_string(), game.to_string()],
-        achievement_of_row,
-    )
+         WHERE {condition}
+         ORDER BY list.source, position"
+    ))?;
+    rows(&mut statement, params, achievement_of_row)
 }
 
 fn achievement_of_row(row: &Row<'_>) -> rusqlite::Result<Achievement> {
@@ -778,6 +825,7 @@ fn achievement_of_row(row: &Row<'_>) -> rusqlite::Result<Achievement> {
         )
     };
     Ok(Achievement {
+        source: row.get("source")?,
         id: row.get("id")?,
         position: row.get("position")?,
         title: row.get("title")?,

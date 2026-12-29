@@ -77,7 +77,7 @@ impl Library {
         Ok(profile)
     }
 
-    /// Gives a row to each profile that has saves or a history without one, which a lost or
+    /// Gives a row to each profile that has saves, a history or achievements without one, which a lost or
     /// damaged database leaves. One whose row cannot be written waits for the next opening.
     pub(crate) fn recover_profiles(&self) -> Result<()> {
         let mut known = self.profile_ids("SELECT id FROM profiles")?;
@@ -85,6 +85,7 @@ impl Library {
         found.extend(
             self.profile_ids("SELECT profile FROM plays GROUP BY profile ORDER BY MIN(rowid)")?,
         );
+        found.extend(self.profile_ids("SELECT DISTINCT profile FROM achievement_unlocks")?);
         for id in found {
             if known.contains(&id) {
                 continue;

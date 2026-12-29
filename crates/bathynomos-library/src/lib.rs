@@ -65,7 +65,8 @@ mod whole;
 mod windows;
 
 pub use achievements::{
-    Achievement, AchievementAccount, AchievementCount, AchievementProgress, AchievementState,
+    Achievement, AchievementAccount, AchievementCount, AchievementProgress, AchievementSession,
+    AchievementState,
 };
 pub use additions::{Addition, Additions, PreviousVersion, Unchanged, takes_additions};
 pub use bathynomos_apps::{BathynomosApps, ListError, LookError, Standing};
