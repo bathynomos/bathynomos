@@ -38,13 +38,9 @@ pub fn sanitize(title: &str) -> String {
         .filter(|&c| !is_bidi_format(c))
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect::<String>();
-    words
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .chars()
-        .take(TITLE_LIMIT)
-        .collect()
+    let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+    let title: String = words.chars().take(TITLE_LIMIT).collect();
+    title.trim_end().to_owned()
 }
 
 /// The title shown for a game known only by `name`, a file name without its extension
@@ -214,6 +210,8 @@ mod tests {
         );
         assert_eq!(sanitize(&"x".repeat(500)).chars().count(), TITLE_LIMIT);
         assert_eq!(sanitize(" a \t b "), "a b");
+        let cut = "x".repeat(TITLE_LIMIT - 1);
+        assert_eq!(sanitize(&format!("{cut} tail")), cut);
     }
 
     #[test]

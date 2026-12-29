@@ -3,6 +3,7 @@
 use std::error::Error;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::slice;
 
 use bathynomos_prepare::{Found, FoundGame, Interrupt, Order, PackError, Packed, Packer, search};
 use tempfile::TempDir;
@@ -106,26 +107,39 @@ impl Player {
 
     /// Makes a package of all the games there are, with one packer.
     pub fn pack_each(&self, replaces: bool) -> TestResult<Vec<Result<Packed, PackError>>> {
-        let games = find(&self.at("games"))?.games;
-        let mut packer = self.packer(replaces);
+        self.pack_each_of("games", replaces)
+    }
+
+    /// The same for the games in `folder`.
+    pub fn pack_each_of(
+        &self,
+        folder: &str,
+        replaces: bool,
+    ) -> TestResult<Vec<Result<Packed, PackError>>> {
+        let games = find(&self.at(folder))?.games;
+        let mut packer = self.packer(replaces, &games);
         Ok(games
             .iter()
             .map(|game| packer.pack(plain(game), &Interrupt::new(), &mut |_, _| {}))
             .collect())
     }
 
-    pub fn packer(&self, replaces: bool) -> Packer {
+    pub fn packer(&self, replaces: bool, games: &[FoundGame]) -> Packer {
         Packer::new(
             &self.at("packages"),
             Path::new(DISC_READER),
             &self.at("catalog"),
             replaces,
+            games,
         )
     }
 
     pub fn pack(&self, order: Order<'_>) -> Result<Packed, PackError> {
-        self.packer(false)
-            .pack(order, &Interrupt::new(), &mut |_, _| {})
+        self.packer(false, slice::from_ref(order.game)).pack(
+            order,
+            &Interrupt::new(),
+            &mut |_, _| {},
+        )
     }
 
     /// The package of the only game there is, with nothing asked of it.

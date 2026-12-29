@@ -6,7 +6,7 @@ ConditionKernelCommandLine=bathynomos.installer
 ConditionFirmware=device-tree-compatible(qcom,sc7180)
 ConditionPathExists=/dev/bathynomos/boot/%I
 ConditionPathExists=!/run/bathynomos-firmware/sc7180-trogdor
-After=bathynomos-chromeos-firmware@ROOT\x2dA.service bathynomos-chromeos-firmware@ROOT\x2dB.service
+After=bathynomos-chromeos-firmware@A.service bathynomos-chromeos-firmware@B.service
 
 [Service]
 Type=oneshot

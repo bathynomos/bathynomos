@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use bathynomos_game_files::files::{At, GameFile};
 use bathynomos_game_files::interrupt::Interrupt;
-use bathynomos_game_files::package::{Archive, from_zip};
+use bathynomos_game_files::package::{self, Archive, from_zip};
 use sha1::Sha1;
 use sha2::{Digest as _, Sha256};
 
@@ -47,12 +47,18 @@ pub(crate) fn read<T>(
         }
         (At::Entry(_), None) => return Err(PackError::Changed),
     };
-    let Some(within) = within else {
-        return read(source);
+    let result = match within {
+        None => read(source),
+        // What comes before the game is small, and an entry of an archive has no other way there.
+        Some(within) => io::copy(&mut source.take(within.start), &mut io::sink())
+            .map_err(PackError::Game)
+            .and_then(|_| read(&mut source.take(within.end - within.start))),
     };
-    // What comes before the game is small, and an entry of an archive has no other way there.
-    io::copy(&mut source.take(within.start), &mut io::sink()).map_err(PackError::Game)?;
-    read(&mut source.take(within.end - within.start))
+    result.map_err(|error| match (error, &file.found.at) {
+        // The archive may be damaged, rather than the drive.
+        (PackError::Game(error), At::Entry(_)) => package::from_io(error).into(),
+        (error, _) => error,
+    })
 }
 
 /// Copies what `source` gives to `destination`, which has to be `size` bytes. `progress` gets

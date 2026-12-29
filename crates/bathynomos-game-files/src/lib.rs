@@ -23,7 +23,7 @@ pub mod format;
 mod gdi;
 pub mod installers;
 pub mod interrupt;
-pub mod n3ds;
+mod n3ds;
 pub mod package;
 pub mod pe;
 pub mod scan;

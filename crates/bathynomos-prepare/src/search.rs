@@ -18,6 +18,8 @@ pub struct Found {
     pub games: Vec<FoundGame>,
     /// What looks like a game and is none, and what cannot be read.
     pub refused: Vec<Refused>,
+    /// Whether the only game is the folder itself, a Windows game.
+    pub is_one_game: bool,
     /// When the only game is the folder itself, a Windows game: those in its own folders,
     /// which the player may have meant instead.
     pub within: Vec<FoundGame>,
@@ -40,7 +42,8 @@ pub fn search(path: &Path, disc_reader: &Path, interrupt: &Interrupt) -> io::Res
     };
     let is_the_folder =
         |game: &FoundGame| matches!(&game.source, Source::Folder { .. }) && game.path() == path;
-    if found.games.iter().any(is_the_folder) {
+    found.is_one_game = found.games.iter().any(is_the_folder);
+    if found.is_one_game {
         let Some(within) = looker.look(&path, MAX_DEPTH, false)? else {
             return Ok(None);
         };

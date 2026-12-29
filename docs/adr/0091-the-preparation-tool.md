@@ -29,7 +29,7 @@ What finds and reads games on a drive leaves `bathynomos-library`, and the tool 
 The first three build on Windows and know neither SQLite, D-Bus nor systemd. A `.chd` is read in a process of its own there too ([0018](0018-game-library.md)): `bathynomos-prepare-disc`, held by the limits of a job object on Windows, and by those of the process on Linux.
 
 ### A package
-- **Read back before it appears.** The tool writes a package under a temporary name, finds the game in it with the console's code, and compares the title, the system and the SHA-256 of every file with what it read from the player's. Only then does the package take its name. One that is already there is never replaced without being asked.
+- **Read back before it appears.** The tool writes a package under a temporary name, finds the game in it with the console's code, and compares the title, the system and the SHA-256 of every file with what it read from the player's. Only then does the package take its name. One that is already there is never replaced without being asked, nor ever by another game of those being prepared.
 - **The same game as the files.** The id is made of the data files ([0031](0031-games-of-several-files.md)), so a game imported from its package finds the saves of the one imported as it was. A test compares both in the real library.
 - **The same bytes from the same files**: no date, no name of a computer, no path, on Windows as on Linux.
 - **Stored or deflated, file by file**, by what its first MiB gains: music, films and `.chd` are not compressed twice.

@@ -74,7 +74,7 @@ pub enum Verified {
 
 /// The format of a patch, which its first bytes tell.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Format {
+enum Format {
     Ips,
     Ups,
     Bps,
@@ -102,7 +102,7 @@ impl Format {
 
 /// A patch file whose format is known. The rest of it is checked as it is applied.
 #[derive(Debug)]
-pub struct Patch {
+pub(crate) struct Patch {
     file: File,
     format: Format,
 }
@@ -118,10 +118,6 @@ impl Patch {
             .map_err(PatchError::Patch)?;
         let format = Format::of(&start).ok_or(PatchError::UnknownFormat)?;
         Ok(Self { file, format })
-    }
-
-    pub fn format(&self) -> Format {
-        self.format
     }
 
     /// Writes the patched game to `output`, a new file open for reading and writing. The
@@ -288,7 +284,7 @@ mod tests {
         let format = |bytes: &[u8]| {
             let mut file = tempfile::Builder::new().suffix(".ips").tempfile()?;
             file.write_all(bytes)?;
-            Ok::<_, std::io::Error>(Patch::open(file.path()).map(|patch| patch.format()))
+            Ok::<_, std::io::Error>(Patch::open(file.path()).map(|patch| patch.format))
         };
         for (bytes, expected) in [
             (&b"PATCHEOF"[..], Format::Ips),

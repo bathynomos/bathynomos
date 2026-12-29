@@ -70,6 +70,7 @@ fn the_games_within_a_game_are_told() -> TestResult {
     ])?;
     let found = find(&player.at("games"))?;
     assert_eq!(titles(&found.games), ["games"]);
+    assert!(found.is_one_game);
     assert_eq!(titles(&found.within), ["Moon", "Star"]);
     Ok(())
 }
@@ -80,5 +81,17 @@ fn an_archive_that_cannot_be_read_is_told() -> TestResult {
     let found = find(&player.at("games"))?;
     assert_eq!(titles(&found.games), ["Quest"]);
     assert_eq!(refused(&found), ["a.zip"]);
+    Ok(())
+}
+
+#[test]
+fn a_folder_with_a_console_game_beside_a_program_is_not_one_game() -> TestResult {
+    let player = Player::with(&[
+        ("Quest.exe", &program(300)),
+        ("extra/bonus.gba", b"cartridge"),
+    ])?;
+    let found = find(&player.at("games"))?;
+    assert_eq!(titles(&found.games), ["bonus"]);
+    assert!(!found.is_one_game);
     Ok(())
 }

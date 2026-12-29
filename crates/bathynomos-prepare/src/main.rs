@@ -39,7 +39,7 @@ enum Command {
 
 #[derive(Args)]
 struct Places {
-    /// Each folder given is one Windows game, whatever else is in it.
+    /// Each folder given is one Windows game, even if programs in it look like others.
     #[arg(long)]
     one_game: bool,
     #[arg(required = true)]
@@ -150,6 +150,14 @@ fn find(
             is_whole = false;
             continue;
         }
+        if places.one_game && path.is_dir() && !found.is_one_game {
+            warn(&format!(
+                "{}: this folder is not one Windows game",
+                path.display()
+            ));
+            is_whole = false;
+            continue;
+        }
         if found.games.is_empty() && found.refused.is_empty() {
             warn(&format!("{}: no game found", path.display()));
             is_whole = false;
@@ -173,7 +181,7 @@ fn make(
         "a title, a cover or a patch is for one game, and {} were found",
         games.len()
     );
-    let mut packer = Packer::new(&pack.output, disc_reader, catalog, pack.replace);
+    let mut packer = Packer::new(&pack.output, disc_reader, catalog, pack.replace, games);
     let mut is_whole = true;
     for game in games {
         let order = Order {

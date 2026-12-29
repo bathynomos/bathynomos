@@ -2,6 +2,7 @@
 
 use std::fs;
 use std::path::Path;
+use std::slice;
 
 use bathynomos_prepare::{
     GameId, Interrupt, Order, PackError, Packer, PatchError, SystemId, Verified,
@@ -325,9 +326,11 @@ fn a_package_that_is_there_stays_unless_the_player_replaces_it() -> TestResult {
     let refused = player.pack(plain(&game));
     assert!(matches!(refused, Err(PackError::AlreadyThere(_))));
     assert_eq!(fs::read(&first.path)?, b"the player's");
-    player
-        .packer(true)
-        .pack(plain(&game), &Interrupt::new(), &mut |_, _| {})?;
+    player.packer(true, slice::from_ref(&game)).pack(
+        plain(&game),
+        &Interrupt::new(),
+        &mut |_, _| {},
+    )?;
     assert_eq!(player.game("packages")?.title(), "Quest");
     assert_eq!(player.packages()?, ["Quest.bathynomos"]);
     Ok(())
@@ -338,16 +341,46 @@ fn a_package_can_take_its_own_place() -> TestResult {
     let player = Player::with(&[("Quest.gba", b"cartridge")])?;
     let first = player.pack_all()?;
     let cover = player.put("cover.png", PNG)?;
-    let again = player.packer(true).pack(
+    let game = player.game_at(&first.path)?;
+    let again = player.packer(true, slice::from_ref(&game)).pack(
         Order {
             cover: Some(&cover),
-            ..plain(&player.game_at(&first.path)?)
+            ..plain(&game)
         },
         &Interrupt::new(),
         &mut |_, _| {},
     )?;
     assert_eq!(again.path, first.path);
     assert!(player.game("packages")?.has_cover());
+    Ok(())
+}
+
+#[test]
+fn a_package_never_takes_the_place_of_another_game_to_prepare() -> TestResult {
+    let player = Player::with(&[("Star Quest.gba", b"one"), ("Star Quest.sfc", b"two")])?;
+    let ids = |made: Vec<Result<bathynomos_prepare::Packed, PackError>>| {
+        let mut made = made.into_iter().collect::<Result<Vec<_>, _>>()?;
+        made.sort_by_key(|packed| packed.id);
+        let made = made.into_iter().map(|packed| (packed.id, packed.path));
+        TestResult::Ok(made.collect::<Vec<_>>())
+    };
+    let first = ids(player.pack_each(false)?)?;
+    assert_eq!(first.len(), 2);
+    let again = ids(player.pack_each_of("packages", true)?)?;
+    assert_eq!(first, again);
+    assert_eq!(player.packages()?.len(), 2);
+    Ok(())
+}
+
+#[test]
+fn a_damaged_archive_is_told_from_a_drive_that_fails() -> TestResult {
+    let mut archive = zip(&[("Quest.gba", b"cartridge")])?;
+    let headers = archive.windows(4).position(|bytes| bytes == b"PK\x01\x02");
+    // The checksum of the only entry.
+    archive[headers.ok_or("no entry")? + 16] ^= 1;
+    let player = Player::with(&[("Quest.zip", &archive)])?;
+    let refused = player.pack(plain(&player.game("games")?));
+    assert!(matches!(refused, Err(PackError::Source(_))), "{refused:?}");
     Ok(())
 }
 
@@ -361,6 +394,7 @@ fn a_package_never_goes_in_the_folder_of_its_game() -> TestResult {
         Path::new(DISC_READER),
         &player.at("catalog"),
         false,
+        slice::from_ref(&game),
     );
     let refused = packer.pack(plain(&game), &Interrupt::new(), &mut |_, _| {});
     assert!(matches!(refused, Err(PackError::OutputInGame)));
@@ -373,7 +407,7 @@ fn stopping_or_losing_the_game_leaves_nothing() -> TestResult {
     let player = Player::with(&[("Quest.gba", &[1; 2_000_000])])?;
     let game = player.game("games")?;
     let interrupt = Interrupt::new();
-    let mut packer = player.packer(false);
+    let mut packer = player.packer(false, slice::from_ref(&game));
     // Once the package is written, while it is read back.
     let stopped = packer.pack(plain(&game), &interrupt, &mut |done, total| {
         if done > total / 2 {

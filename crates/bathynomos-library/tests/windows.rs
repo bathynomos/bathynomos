@@ -319,6 +319,7 @@ fn a_package_holds_the_folder_of_a_game() -> TestResult {
 #[test]
 fn a_package_that_does_not_say_its_folder_well_is_refused() -> TestResult {
     let start = program(300);
+    let deep = format!("game/{}a.dat", "a/".repeat(33));
     let game: (&str, &[u8]) = ("game/bin/quest.exe", &start);
     for (system, folder, files, reason) in [
         ("pc", None, vec![game], Reason::Damaged),
@@ -335,6 +336,12 @@ fn a_package_that_does_not_say_its_folder_well_is_refused() -> TestResult {
             "pc",
             Some("game"),
             vec![game, ("game/../../a.dat", b"a")],
+            Reason::NotRecognised,
+        ),
+        (
+            "pc",
+            Some("game"),
+            vec![game, (&deep, b"a")],
             Reason::NotRecognised,
         ),
     ] {

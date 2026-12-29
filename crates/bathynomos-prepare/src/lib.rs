@@ -3,7 +3,7 @@
 //!
 //! It finds games and reads its packages back with `bathynomos-game-files`, the code of the
 //! console, so that a package it writes is one that BathynomOS imports. The files of the player
-//! are only read. Decisions are recorded in `docs/adr/0091-the-preparation-tool.md`.
+//! are only read, but for a package that takes its own place when the player asks for it. Decisions are recorded in `docs/adr/0091-the-preparation-tool.md`.
 //!
 //! The API is blocking.
 
@@ -18,5 +18,5 @@ pub use bathynomos_game_files::scan::{FoundGame, Refused};
 pub use bathynomos_id::{GameId, SystemId};
 pub use cover::CoverError;
 pub use pack::{Order, PackError, Packed, Packer};
-pub use patch::{Format, Patch, PatchError, Verified};
+pub use patch::{PatchError, Verified};
 pub use search::{Found, reason, search};

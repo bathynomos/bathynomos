@@ -122,6 +122,8 @@ pub struct Packer {
     catalog: Catalog,
     /// Whether a package takes the place of a file with its name.
     replaces: bool,
+    /// Where the games to pack are, which only their own package may replace.
+    sources: HashSet<PathBuf>,
     /// The names it gave, lowercase, since many drives do not tell case apart.
     names: HashSet<String>,
     /// The packages it made, by the game and its title.
@@ -154,12 +156,21 @@ struct Files {
 impl Packer {
     /// Packages go to the folder `output`. `disc_reader` is the program that reads CHD files,
     /// and `catalog` the folder of the lists of titles, which may lack some or all of them.
-    pub fn new(output: &Path, disc_reader: &Path, catalog: &Path, replaces: bool) -> Self {
+    /// When a package `replaces` a file with its name, that is never one of the other `games`,
+    /// all those that this will pack.
+    pub fn new(
+        output: &Path,
+        disc_reader: &Path,
+        catalog: &Path,
+        replaces: bool,
+        games: &[FoundGame],
+    ) -> Self {
         Self {
             output: output.to_owned(),
             disc_reader: disc_reader.to_owned(),
             catalog: Catalog::new(catalog),
             replaces,
+            sources: games.iter().map(|game| game.path().to_owned()).collect(),
             names: HashSet::new(),
             made: HashMap::new(),
         }
@@ -254,7 +265,7 @@ impl Packer {
         })?;
 
         self.read_back(&written, &title, &files, &digests, interrupt, &mut progress)?;
-        let path = self.put_in_place(written, &title, files.format.system)?;
+        let path = self.put_in_place(written, &title, files.format.system, order.game)?;
         self.made.insert((id, title.clone()), path.clone());
         Ok(Packed {
             path,
@@ -352,18 +363,21 @@ impl Packer {
         written: PathBuf,
         title: &str,
         system: SystemId,
+        game: &FoundGame,
     ) -> Result<PathBuf, PackError> {
         let title = file_name(title);
         let mut name = title.clone();
         let mut number = 1;
-        while self.names.contains(&name.to_lowercase()) {
+        while self.names.contains(&name.to_lowercase())
+            || self.replaces && self.is_another(&self.path_of(&name), game)
+        {
             name = match number {
                 1 => format!("{title} ({system})"),
                 _ => format!("{title} ({system} {number})"),
             };
             number += 1;
         }
-        let path = self.output.join(format!("{name}.{PACKAGE_EXTENSION}"));
+        let path = self.path_of(&name);
         let written = TempPath::try_from_path(written).map_err(PackError::Output)?;
         let placed = if self.replaces {
             written.persist(&path)
@@ -380,6 +394,15 @@ impl Packer {
             }
             Err(error) => Err(PackError::Output(error.error)),
         }
+    }
+
+    fn path_of(&self, name: &str) -> PathBuf {
+        self.output.join(format!("{name}.{PACKAGE_EXTENSION}"))
+    }
+
+    /// Whether there is another game to pack than `game` at `path`.
+    fn is_another(&self, path: &Path, game: &FoundGame) -> bool {
+        fs::canonicalize(path).is_ok_and(|path| path != game.path() && self.sources.contains(&path))
     }
 }
 

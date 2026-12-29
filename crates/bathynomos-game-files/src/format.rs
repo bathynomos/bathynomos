@@ -75,7 +75,7 @@ pub enum System {
 }
 
 impl FileType {
-    pub const fn of(extension: &'static str, system: SystemId) -> Self {
+    pub(crate) const fn of(extension: &'static str, system: SystemId) -> Self {
         Self {
             extension: Cow::Borrowed(extension),
             system: System::Of(system),

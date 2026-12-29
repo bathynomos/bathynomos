@@ -384,6 +384,9 @@ pub fn files_in_archive(
         if path.split('/').any(is_litter) {
             continue;
         }
+        if path.matches('/').count() > DEPTH_LIMIT {
+            return Err(PackageError::NotRecognised);
+        }
         let is_program = name == program;
         let path = path.to_owned();
         let file = GameFile {
