@@ -698,6 +698,10 @@ QtObject {
     readonly property string sameGames: qsTr("Remove %1 first: it takes the same games")
     //: %1 is the name of a file that must be on the USB drive.
     readonly property string lacksDownload: qsTr("The USB drive lacks the file %1")
+    //: %1 is the address of a catalogue, such as "example.org/games".
+    readonly property string fromCatalogue: qsTr("From %1. Not checked by BathynomOS.")
+    //: The state of a program in the list of a drive or of BathynomOS's apps: its installation has begun, or waits for its turn.
+    readonly property string beingAdded: qsTr("Being added")
     readonly property string testButtons: qsTr("Test buttons")
     readonly property string changePlayerOrder: qsTr("Change player order")
     readonly property string pairController: qsTr("Pair a controller")

@@ -359,11 +359,6 @@
         <translation>%1: BathynomOS를 사칭해 제공 항목을 표시하지 않아요.</translation>
     </message>
     <message>
-        <source>From %1. Not checked by BathynomOS.</source>
-        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
-        <translation>출처: %1. BathynomOS가 검사하지 않았어요.</translation>
-    </message>
-    <message>
         <source>On the USB drive</source>
         <translation>USB 드라이브에 있음</translation>
     </message>
@@ -391,10 +386,6 @@
         <translation>
             <numerusform>게임과 앱 %Ln개</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>Being added</source>
-        <translation>추가 중</translation>
     </message>
     <message>
         <source>Update</source>
@@ -1014,8 +1005,8 @@
         <translation>다음에 시작하는 게임부터 이 엔진으로 실행해요. 저장 데이터는 엔진마다 따로 보관돼요.</translation>
     </message>
     <message>
-        <source>Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
-        <translation>USB 드라이브에서 엔진을 복사해요. 파일 이름은 .bathynomos-engine 또는 .bathynomos-recipe로 끝나요.</translation>
+        <source>From a USB drive or your catalogues. On a drive, the name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
+        <translation>USB 드라이브나 추가한 카탈로그에서 가져와요. 드라이브에 있는 파일 이름은 .bathynomos-engine 또는 .bathynomos-recipe로 끝나요.</translation>
     </message>
     <message>
         <source>Plug in a USB drive that holds an engine.</source>
@@ -1596,11 +1587,6 @@
         <source>Add-on for %1</source>
         <extracomment>Of an add-on on a USB drive: %1 is the title of its game.</extracomment>
         <translation>%1 추가 콘텐츠</translation>
-    </message>
-    <message>
-        <source>Being added</source>
-        <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
-        <translation>추가 중</translation>
     </message>
     <message numerus="yes">
         <source>Import %Ln games · %1</source>
@@ -4987,6 +4973,16 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>The USB drive lacks the file %1</source>
         <extracomment>%1 is the name of a file that must be on the USB drive.</extracomment>
         <translation>USB 드라이브에 %1 파일이 없어요</translation>
+    </message>
+    <message>
+        <source>From %1. Not checked by BathynomOS.</source>
+        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>출처: %1. BathynomOS가 검사하지 않았어요.</translation>
+    </message>
+    <message>
+        <source>Being added</source>
+        <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
+        <translation>추가 중</translation>
     </message>
     <message>
         <source>A file is missing: %1</source>

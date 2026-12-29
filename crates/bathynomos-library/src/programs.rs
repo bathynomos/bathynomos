@@ -478,7 +478,10 @@ impl Library {
     }
 
     /// Holds the import lock once no import has it.
-    fn wait_for_import(&self, interrupt: &Interrupt) -> Result<MutexGuard<'_, ()>, Interruption> {
+    pub(crate) fn wait_for_import(
+        &self,
+        interrupt: &Interrupt,
+    ) -> Result<MutexGuard<'_, ()>, Interruption> {
         loop {
             match self.import_lock.try_lock() {
                 Ok(import) => return Ok(import),
@@ -684,7 +687,7 @@ impl Library {
         self.check_supplied(found, supplied)?;
         let supplied = self.supplied(recipe, supplied, root, interrupt)?;
         let sizes = self.sizes(recipe, &supplied, root)?;
-        let downloaded = self.downloaded(found, root);
+        let downloaded = found.parts.downloaded(&recipe.downloads, root);
         self.make_room(root, sizes.room.saturating_sub(downloaded))?;
         let staging = Staging::create(&root.incoming_dir(), COPY_STAGING)?;
         let content = staging.path().join(CONTENT_DIR);

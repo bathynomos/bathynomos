@@ -477,13 +477,7 @@ impl<R: Fn(Input)> Recipes<R> {
             NotInstalled::Failed(Reason::Unreadable | Reason::Damaged) if drive_went => {
                 TransferStopped::Needs(Need::Drive)
             }
-            NotInstalled::Failed(reason) => TransferStopped::Failed(match reason {
-                Reason::Damaged => TransferFailure::DamagedFile,
-                Reason::NotEnoughSpace => TransferFailure::NotEnoughSpace,
-                Reason::NeedsNewerBathynomos => TransferFailure::NeedsNewerBathynomos,
-                Reason::Unreadable => TransferFailure::UnreadableDrive,
-                _ => TransferFailure::CannotPrepare,
-            }),
+            NotInstalled::Failed(reason) => TransferStopped::Failed(failure_of(reason)),
             NotInstalled::Interrupted(_) | NotInstalled::Closed | NotInstalled::Library(_) => {
                 TransferStopped::Failed(TransferFailure::CannotPrepare)
             }
@@ -497,13 +491,13 @@ impl<R: Fn(Input) + Send + Sync + 'static> Origin for Recipes<R> {
         transfer: &Transfer,
         interrupt: &Interrupt,
         tell: &dyn Fn(TransferStep),
-    ) -> Result<Game, TransferStopped> {
+    ) -> Result<Option<Game>, TransferStopped> {
         let Some(subject) = Subject::of(transfer) else {
             error!("a transfer asks for nothing that can be installed");
             return Err(TransferStopped::Failed(TransferFailure::CannotPrepare));
         };
         if let Some(game) = self.brought(&subject) {
-            return Ok(game);
+            return Ok(Some(game));
         }
         let brought = match transfer.carrier {
             // Only what is downloaded goes on from where it stopped.
@@ -513,12 +507,24 @@ impl<R: Fn(Input) + Send + Sync + 'static> Origin for Recipes<R> {
             Carrier::Drive => self.bring_from_a_drive(transfer, &subject, interrupt, tell),
             Carrier::Network => self.bring_from_a_network(transfer, &subject, interrupt, tell),
         };
-        brought.inspect(|game| info!(game = %game.id, "a program is installed"))
+        let brought = brought.inspect(|game| info!(game = %game.id, "a program is installed"));
+        brought.map(Some)
+    }
+}
+
+/// What a transfer that cannot be installed for `reason` says.
+pub(crate) fn failure_of(reason: Reason) -> TransferFailure {
+    match reason {
+        Reason::Damaged => TransferFailure::DamagedFile,
+        Reason::NotEnoughSpace => TransferFailure::NotEnoughSpace,
+        Reason::NeedsNewerBathynomos => TransferFailure::NeedsNewerBathynomos,
+        Reason::Unreadable => TransferFailure::UnreadableDrive,
+        _ => TransferFailure::CannotPrepare,
     }
 }
 
 /// How far `transfer` is once `bytes` are there.
-fn received(transfer: &Transfer, bytes: u64) -> TransferStep {
+pub(crate) fn received(transfer: &Transfer, bytes: u64) -> TransferStep {
     let room = transfer.progress.received + transfer.progress.to_write;
     TransferStep::Progress(TransferProgress {
         received: bytes,
@@ -751,7 +757,7 @@ optional = true
             &self,
             transfer: &Transfer,
             drives: &[&Arc<Found>],
-        ) -> std::result::Result<Game, TransferStopped> {
+        ) -> std::result::Result<Option<Game>, TransferStopped> {
             let finds = Finds::of(drives.iter().copied().cloned());
             let recipes = Recipes::new(Arc::clone(&self.library), finds, |_| {});
             recipes.bring(transfer, &Interrupt::new(), &|_| {})
@@ -854,7 +860,7 @@ optional = true
         let game = bench
             .bring(&transfer, &[])
             .map_err(|stopped| format!("{stopped:?}"))?;
-        assert_eq!(game.title, "Example Notes");
+        assert_eq!(game.unwrap().title, "Example Notes");
         Ok(())
     }
 

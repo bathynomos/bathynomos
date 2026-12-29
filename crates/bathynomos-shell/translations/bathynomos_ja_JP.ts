@@ -359,11 +359,6 @@
         <translation>%1はBathynomOSになりすましているため、内容は表示されません。</translation>
     </message>
     <message>
-        <source>From %1. Not checked by BathynomOS.</source>
-        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
-        <translation>提供元：%1。BathynomOSの確認を受けていません。</translation>
-    </message>
-    <message>
         <source>On the USB drive</source>
         <translation>USBメモリー内</translation>
     </message>
@@ -391,10 +386,6 @@
         <translation>
             <numerusform>ゲームとアプリ%Ln本</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>Being added</source>
-        <translation>追加中</translation>
     </message>
     <message>
         <source>Update</source>
@@ -1014,8 +1005,8 @@
         <translation>次に起動するゲームから使われます。セーブデータはエンジンごとに別々です。</translation>
     </message>
     <message>
-        <source>Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
-        <translation>USBメモリーからコピーします。ファイル名の末尾は.bathynomos-engineか.bathynomos-recipeです。</translation>
+        <source>From a USB drive or your catalogues. On a drive, the name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
+        <translation>USBメモリーまたは追加したカタログから追加します。USBメモリーでは、ファイル名の末尾は.bathynomos-engineか.bathynomos-recipeです。</translation>
     </message>
     <message>
         <source>Plug in a USB drive that holds an engine.</source>
@@ -1596,11 +1587,6 @@
         <source>Add-on for %1</source>
         <extracomment>Of an add-on on a USB drive: %1 is the title of its game.</extracomment>
         <translation>追加コンテンツ：%1</translation>
-    </message>
-    <message>
-        <source>Being added</source>
-        <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
-        <translation>追加中</translation>
     </message>
     <message numerus="yes">
         <source>Import %Ln games · %1</source>
@@ -4987,6 +4973,16 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>The USB drive lacks the file %1</source>
         <extracomment>%1 is the name of a file that must be on the USB drive.</extracomment>
         <translation>USBメモリーにファイル%1がありません</translation>
+    </message>
+    <message>
+        <source>From %1. Not checked by BathynomOS.</source>
+        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>提供元：%1。BathynomOSの確認を受けていません。</translation>
+    </message>
+    <message>
+        <source>Being added</source>
+        <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
+        <translation>追加中</translation>
     </message>
     <message>
         <source>A file is missing: %1</source>

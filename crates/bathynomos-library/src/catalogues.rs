@@ -21,12 +21,14 @@ use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use bathynomos_recipe::{INDEX, INDEX_LIMIT, Index, Listed, RecipeError};
+use bathynomos_games::PlayerEngineDirs;
+use bathynomos_recipe::{INDEX, INDEX_LIMIT, Index, Listed, ListedEngine, RecipeError};
 use tracing::warn;
 
 use crate::fetch::{self, FetchFailed, Fetcher};
 use crate::kept::remove_dir;
 use crate::library::sync_dir;
+use crate::player_engines::FoundEngine;
 use crate::programs::{FoundRecipe, RecipeOrigin};
 use crate::recipe::{FILE_LIMIT, RECIPE_EXTENSION, RecipeFileError};
 use crate::whole::{digest, hexadecimal, is_recipe, read_whole, write_new};
@@ -229,10 +231,12 @@ impl Catalogues {
     /// Deletes the recipes that the catalogue at `address` no longer offers. Those of the
     /// index before stay until the next start: the page of one may be open.
     fn sweep(&self, address: &CatalogueAddress, index: Option<&Index>) -> io::Result<()> {
-        let recipes = index.map_or(&[][..], |index| &index.recipes);
-        let offered: BTreeSet<_> = recipes
-            .iter()
-            .map(|recipe| OsString::from(recipe_name(&recipe.sha256)))
+        let programs = (index.into_iter()).flat_map(|index| &index.recipes);
+        let engines = (index.into_iter()).flat_map(|index| &index.engines);
+        let offered: BTreeSet<_> = programs
+            .map(|program| &program.sha256)
+            .chain(engines.map(|engine| &engine.sha256))
+            .map(|sha256| OsString::from(recipe_name(sha256)))
             .collect();
         for entry in fs::read_dir(self.place(address).join(RECIPES_DIR))? {
             let entry = entry?;
@@ -359,6 +363,44 @@ impl Catalogues {
         fetcher: &dyn Fetcher,
         is_stopped: &dyn Fn() -> bool,
     ) -> Result<FoundRecipe, CatalogueError> {
+        let kept = self.recipe_file(address, listed, fetcher, is_stopped)?;
+        let found = FoundRecipe::read(&kept).map_err(CatalogueError::Recipe)?;
+        // An index never passes a recipe off as something else.
+        if !listed.describes(&found.recipe) || found.recipe.claim_to_be_bathynomos().is_some() {
+            return Err(CatalogueError::OtherRecipe);
+        }
+        Ok(FoundRecipe {
+            origin: RecipeOrigin::Catalogue(address.clone()),
+            ..found
+        })
+    }
+
+    /// The same for an engine, to be installed where `dirs` says.
+    pub fn engine(
+        &self,
+        address: &CatalogueAddress,
+        listed: &ListedEngine,
+        dirs: &PlayerEngineDirs,
+        fetcher: &dyn Fetcher,
+        is_stopped: &dyn Fn() -> bool,
+    ) -> Result<FoundEngine, CatalogueError> {
+        let kept = self.recipe_file(address, listed, fetcher, is_stopped)?;
+        let found = FoundEngine::read_recipe(kept, dirs).map_err(CatalogueError::Recipe)?;
+        let recipe = found.recipe.as_ref().map(|found| &found.recipe);
+        if !recipe.is_some_and(|recipe| listed.describes(recipe)) {
+            return Err(CatalogueError::OtherRecipe);
+        }
+        Ok(found)
+    }
+
+    /// The file of `listed` that the console keeps, from the server if it lacks it.
+    fn recipe_file<K>(
+        &self,
+        address: &CatalogueAddress,
+        listed: &Listed<K>,
+        fetcher: &dyn Fetcher,
+        is_stopped: &dyn Fn() -> bool,
+    ) -> Result<PathBuf, CatalogueError> {
         let recipes = self.place(address).join(RECIPES_DIR);
         let kept = recipes.join(recipe_name(&listed.sha256));
         if !is_recipe(&kept, &listed.sha256) {
@@ -375,15 +417,7 @@ impl Catalogues {
             fs::rename(file, &kept)?;
             sync_dir(&recipes)?;
         }
-        let found = FoundRecipe::read(&kept).map_err(CatalogueError::Recipe)?;
-        // An index never passes a recipe off as something else.
-        if !listed.describes(&found.recipe) || found.recipe.claim_to_be_bathynomos().is_some() {
-            return Err(CatalogueError::OtherRecipe);
-        }
-        Ok(FoundRecipe {
-            origin: RecipeOrigin::Catalogue(address.clone()),
-            ..found
-        })
+        Ok(kept)
     }
 
     /// What the catalogue at `address` offered the last time its server answered.

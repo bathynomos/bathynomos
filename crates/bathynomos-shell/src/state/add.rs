@@ -167,7 +167,7 @@ impl Shell {
             known.flatten().is_none()
         };
         let mut entries: Vec<_> = (self.transfers.entries().iter())
-            .filter(|entry| entry.transfer.hold.is_none())
+            .filter(|entry| entry.transfer.hold.is_none() && entry.engine.is_none())
             .filter(is_new)
             .collect();
         entries.sort_by_key(|entry| Group::of(entry));
@@ -853,6 +853,7 @@ impl Shell {
         self.version_asked(&transfer);
         let mut effects = self.change_transfers(|transfers| transfers.add(transfer));
         effects.extend(self.program_asked(id));
+        effects.extend(self.engine_asked(id));
         effects.extend(self.read_free_space_again());
         effects
     }
@@ -902,12 +903,14 @@ impl Shell {
         }
         let before = self.transfers.get(id).map(|entry| {
             let title = entry.transfer.title.clone();
-            (title, entry.phase.runs(), entry.leaves.is_some())
+            let is_engine = entry.engine.is_some();
+            (title, entry.phase.runs(), entry.leaves.is_some(), is_engine)
         });
         let now_ms = self.now_ms;
         let mut effects = self.change_transfers(|transfers| transfers.event(id, event, now_ms));
         let hold = (self.transfers.get(id)).and_then(|entry| entry.transfer.hold);
-        let notice = before.and_then(|(title, ran, moves)| match (event, hold) {
+        let notice = before.and_then(|(title, ran, moves, is_engine)| match (event, hold) {
+            (Event::Done, _) if is_engine => Some(NoticeKind::EngineReady(title)),
             (Event::Done, _) if moves => Some(NoticeKind::GameMoved(title)),
             (Event::Done, _) => Some(NoticeKind::TransferAdded(title)),
             (Event::Step(_) | Event::Stopped(Stopped::Closed), _) => None,
@@ -924,6 +927,7 @@ impl Shell {
         if event == Event::Done {
             self.app_updates.changed();
             effects.push(Effect::ReadFreeSpace);
+            effects.extend(self.measure_shown_engine());
         }
         effects
     }

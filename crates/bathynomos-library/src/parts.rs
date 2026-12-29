@@ -42,6 +42,16 @@ impl Parts {
         }
     }
 
+    /// Bytes of `downloads` that were downloaded under `root` for a transfer.
+    pub(crate) fn downloaded(&self, downloads: &[Download], root: &Root) -> u64 {
+        downloads
+            .iter()
+            .zip(&self.downloads)
+            .filter(|(_, files)| files.iter().any(|file| is_downloaded(file, root)))
+            .map(|(download, _)| download.size)
+            .fold(0, u64::saturating_add)
+    }
+
     /// The files that are `downloads`, by their size and their name.
     pub(crate) fn brought<'a>(
         &'a self,
@@ -276,6 +286,15 @@ impl Library {
     pub(crate) fn unpacks(&self, downloads: &[Download]) -> bool {
         let is_file = |download: &Download| matches!(download.content, Content::File { .. });
         self.unpacker.is_some() || downloads.iter().all(is_file)
+    }
+
+    /// Refuses the downloads of an engine that this console cannot unpack.
+    pub(crate) fn check_unpacks(&self, downloads: &[Download]) -> Result<(), NotInstalled> {
+        if !self.unpacks(downloads) {
+            warn!("nothing unpacks what the recipe of an engine brings");
+            return Err(NotInstalled::Failed(Reason::NotInstalled));
+        }
+        Ok(())
     }
 
     /// Puts `downloads`, which are in `files`, together in the directory of the program.

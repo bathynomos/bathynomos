@@ -5,9 +5,10 @@ use std::num::NonZeroU64;
 use serde::Deserialize;
 
 use crate::parse::{
-    RecipeError, Result, digest, id, invalid, line, need, numbered, path, table, text, unique,
+    RecipeError, Result, digest, engine_id, id, invalid, line, need, numbered, path, table, text,
+    unique,
 };
-use crate::{Kind, Recipe, Text, is_id_of_bathynomos, is_named_bathynomos};
+use crate::{EngineRecipe, Kind, Recipe, Text, is_id_of_bathynomos, is_named_bathynomos};
 
 /// The name of an index in the directory it describes.
 pub const INDEX: &str = "index.toml";
@@ -26,14 +27,20 @@ pub struct Index {
     /// Grows with each version of the list of BathynomOS's own apps, which alone has one.
     pub number: Option<u64>,
     pub recipes: Vec<Listed>,
+    /// Those of engines, which a console shows in developer mode only.
+    pub engines: Vec<ListedEngine>,
 }
+
+/// The type of the recipe of an engine, for a [`Listed`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub struct EngineKind;
 
 /// A recipe in an [`Index`].
 #[derive(Clone, PartialEq, Eq, Debug, Hash)]
-pub struct Listed {
+pub struct Listed<K = Kind> {
     pub id: String,
     pub title: Text,
-    pub kind: Kind,
+    pub kind: K,
     pub revision: u64,
     /// The path of its file from the directory of the index.
     pub file: String,
@@ -42,10 +49,34 @@ pub struct Listed {
     pub sha256: [u8; 32],
 }
 
+/// The recipe of an engine in an [`Index`].
+pub type ListedEngine = Listed<EngineKind>;
+
 impl Listed {
     /// Whether `recipe` is what the index says of its file.
     pub fn describes(&self, recipe: &Recipe) -> bool {
         (&self.id, self.kind, self.revision) == (&recipe.id, recipe.kind, recipe.revision)
+    }
+}
+
+impl ListedEngine {
+    /// Whether `recipe` is what the index says of its file.
+    pub fn describes(&self, recipe: &EngineRecipe) -> bool {
+        (&self.id, self.revision) == (&recipe.id, recipe.revision)
+    }
+}
+
+impl<K> Listed<K> {
+    fn with_kind<L>(self, kind: L) -> Listed<L> {
+        Listed {
+            id: self.id,
+            title: self.title,
+            kind,
+            revision: self.revision,
+            file: self.file,
+            size: self.size,
+            sha256: self.sha256,
+        }
     }
 }
 
@@ -77,24 +108,15 @@ struct RawListed {
 enum RawListedKind {
     Game,
     App,
+    Engine,
     /// One that this BathynomOS does not know: the rest of the index still holds.
     #[serde(other)]
     Unknown,
 }
 
-impl RawListedKind {
-    fn known(self) -> Option<Kind> {
-        match self {
-            Self::Game => Some(Kind::Game),
-            Self::App => Some(Kind::App),
-            Self::Unknown => None,
-        }
-    }
-}
-
 impl Index {
     /// Reads the text of an `index.toml`, but for the recipes of a type that this BathynomOS does
-    /// not know. One with a number holds BathynomOS's own apps and no game, and one without bears
+    /// not know. One with a number holds BathynomOS's own apps and nothing else, and one without bears
     /// no name of BathynomOS's
     /// ([ADR 0052](../../../docs/adr/0052-bathynomos-own-apps.md)). Whether BathynomOS published it
     /// is for its signature to tell.
@@ -110,12 +132,21 @@ impl Index {
             "two recipes have the id",
         )?;
         raw.check_owner()?;
-        let recipes = numbered("recipe", raw.recipe, RawListed::check)?;
-        Ok(Self {
+        let mut index = Self {
             name: line("name", raw.name)?,
             number: raw.number.map(NonZeroU64::get),
-            recipes: recipes.into_iter().flatten().collect(),
-        })
+            recipes: Vec::new(),
+            engines: Vec::new(),
+        };
+        for listed in numbered("recipe", raw.recipe, RawListed::check)? {
+            match listed.kind {
+                RawListedKind::Game => index.recipes.push(listed.with_kind(Kind::Game)),
+                RawListedKind::App => index.recipes.push(listed.with_kind(Kind::App)),
+                RawListedKind::Engine => index.engines.push(listed.with_kind(EngineKind)),
+                RawListedKind::Unknown => {}
+            }
+        }
+        Ok(index)
     }
 }
 
@@ -136,8 +167,8 @@ impl RawIndex {
                     recipe.id
                 )));
             }
-            let is_game = matches!(recipe.kind, RawListedKind::Game);
-            need(!is_bathynomos || !is_game, || {
+            let is_app = !matches!(recipe.kind, RawListedKind::Game | RawListedKind::Engine);
+            need(!is_bathynomos || is_app, || {
                 format!("the numbered list is for apps: {:?}", recipe.id)
             })?;
         }
@@ -146,21 +177,23 @@ impl RawIndex {
 }
 
 impl RawListed {
-    /// None for one of an unknown type.
-    fn check(self, at: &str) -> Result<Option<Listed>> {
-        let id = id(&format!("{at}, id"), self.id)?;
+    fn check(self, at: &str) -> Result<Listed<RawListedKind>> {
+        let id = match self.kind {
+            RawListedKind::Engine => engine_id(&format!("{at}, id"), self.id)?,
+            _ => id(&format!("{at}, id"), self.id)?,
+        };
         let title = text(&format!("{at}, title"), self.title)?;
         let file = path(&format!("{at}, file"), self.file)?;
         let sha256 = digest(&self.sha256)
             .ok_or_else(|| invalid(format!("{at}, sha256 is not 64 hexadecimal digits")))?;
-        Ok(self.kind.known().map(|kind| Listed {
+        Ok(Listed {
             id,
             title,
-            kind,
+            kind: self.kind,
             revision: self.revision.get(),
             file,
             size: self.size.get(),
             sha256,
-        }))
+        })
     }
 }

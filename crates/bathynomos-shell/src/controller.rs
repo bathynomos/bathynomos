@@ -1144,6 +1144,16 @@ impl ShellController {
                 }
                 return;
             }
+            Effect::DownloadEngine => {
+                if let Some((catalogue, found)) = self.shell.engine_to_download() {
+                    self.ask_engines(player_engines::Command::Download {
+                        found: Box::new(found.clone()),
+                        address: catalogue.clone(),
+                        catalogue: self.shell.catalogue_name(catalogue),
+                    });
+                }
+                return;
+            }
             Effect::SupplyEngine => {
                 if let Some((drive, engine, files)) = self.shell.files_to_supply() {
                     self.ask_engines(player_engines::Command::Supply {

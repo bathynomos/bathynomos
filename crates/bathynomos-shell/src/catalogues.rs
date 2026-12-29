@@ -6,11 +6,12 @@ use std::collections::BTreeMap;
 use std::io;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use bathynomos_games::PlayerEngineDirs;
 use bathynomos_library::{
     Answer, Catalogue, CatalogueAddress, CatalogueError, Catalogues, DriveContents, FetchFailed,
-    Fetcher, Interrupt, RecipeFileError,
+    Fetcher, FoundEngine, Interrupt, RecipeFileError,
 };
-use bathynomos_recipe::{Listed, RecipeError};
+use bathynomos_recipe::{Listed, ListedEngine, RecipeError};
 use tracing::{error, info, warn};
 
 use crate::importer::{Finds, Found, Place};
@@ -35,6 +36,12 @@ pub enum Command {
         listed: Listed,
         scan: ScanId,
     },
+    /// The same for an engine.
+    OpenEngine {
+        address: CatalogueAddress,
+        listed: ListedEngine,
+        scan: ScanId,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +60,7 @@ pub enum Report {
     NotAdded,
     /// The recipe asked for as `scan`.
     Opened(ScanId, Result<Arc<Found>, NoRecipe>),
+    OpenedEngine(ScanId, Result<Box<FoundEngine>, NoRecipe>),
 }
 
 /// Why there is no catalogue at an address.
@@ -122,6 +130,7 @@ pub async fn serve<R>(
     catalogues: Option<Catalogues>,
     fetcher: impl Fetcher + 'static,
     finds: Finds,
+    engine_dirs: PlayerEngineDirs,
     commands: async_channel::Receiver<Command>,
     report: R,
 ) where
@@ -139,6 +148,7 @@ pub async fn serve<R>(
         catalogues,
         fetcher,
         finds,
+        engine_dirs,
         renewing: Mutex::default(),
         last: Mutex::new(()),
     });
@@ -148,7 +158,7 @@ pub async fn serve<R>(
         // The player waits for the last answer and the last recipe alone.
         let last = match command {
             Command::Ask(_) | Command::StopAsking => &mut asking,
-            Command::Open { .. } => &mut opening,
+            Command::Open { .. } | Command::OpenEngine { .. } => &mut opening,
             _ => &mut Arc::new(Interrupt::new()),
         };
         last.stop();
@@ -169,6 +179,9 @@ fn refusal(command: Command) -> Vec<Report> {
         }
         Command::Add(..) => vec![Report::NotAdded, Report::Changed, Report::All(Vec::new())],
         Command::Open { scan, .. } => vec![Report::Opened(scan, Err(NoRecipe::NotDownloaded))],
+        Command::OpenEngine { scan, .. } => {
+            vec![Report::OpenedEngine(scan, Err(NoRecipe::NotDownloaded))]
+        }
         Command::Read | Command::StopAsking | Command::Renew(_) | Command::Remove(_) => Vec::new(),
     }
 }
@@ -177,6 +190,8 @@ struct Shelf<F> {
     catalogues: Catalogues,
     fetcher: F,
     finds: Finds,
+    /// Where the engines of the player are.
+    engine_dirs: PlayerEngineDirs,
     /// The catalogues whose servers are asked, once at a time each, with whether they were to
     /// be asked again meanwhile.
     renewing: Mutex<BTreeMap<CatalogueAddress, bool>>,
@@ -222,6 +237,15 @@ impl<F: Fetcher> Shelf<F> {
             } => {
                 let opened = self.open(&address, &listed, scan, interrupt);
                 report(Report::Opened(scan, opened));
+                Ok(false)
+            }
+            Command::OpenEngine {
+                address,
+                listed,
+                scan,
+            } => {
+                let opened = self.open_engine(&address, &listed, interrupt);
+                report(Report::OpenedEngine(scan, opened));
                 Ok(false)
             }
         };
@@ -318,6 +342,23 @@ impl<F: Fetcher> Shelf<F> {
         info!(%address, id = listed.id, "a catalogue gave a recipe");
         Ok(found)
     }
+
+    fn open_engine(
+        &self,
+        address: &CatalogueAddress,
+        listed: &ListedEngine,
+        opening: &Interrupt,
+    ) -> Result<Box<FoundEngine>, NoRecipe> {
+        let is_stopped = || opening.is_stopped();
+        let dirs = &self.engine_dirs;
+        let engine = (self.catalogues).engine(address, listed, dirs, &self.fetcher, &is_stopped);
+        let engine = engine.map_err(|error| {
+            warn!(%address, id = listed.id, %error, "no recipe");
+            NoRecipe::of(&error)
+        })?;
+        info!(%address, id = listed.id, "a catalogue gave a recipe");
+        Ok(Box::new(engine))
+    }
 }
 
 #[cfg(test)]
@@ -379,6 +420,10 @@ mod tests {
                 go_on: Mutex::new(goes_on),
             },
             finds: Finds::default(),
+            engine_dirs: PlayerEngineDirs {
+                engines: dir.path().join("engines"),
+                data: dir.path().join("engine-data"),
+            },
             renewing: Mutex::default(),
             last: Mutex::new(()),
         };

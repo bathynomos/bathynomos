@@ -150,6 +150,7 @@ pub use displays::{
     Configuration, Display, DisplayEvent, DisplayName, Identity, Key, Memory, Mode,
 };
 pub use engine_files::{FileBrowser, Listing};
+pub use engine_pages::OfferedEngine;
 pub use first_boot::{FirstBoot, GamesButton, ProfileElement, Step};
 pub use home::{Home, HomeView, LibraryTab, ROW_SLOTS, RecentRow, Slot, SystemButton};
 pub use idle::{DIM_LEAD_MS, Light, LightChange};
@@ -816,6 +817,9 @@ pub enum Effect {
     /// Copies the engine of [`Shell::copied_engine`]. `Input::PlayerEngine` answers it,
     /// as for the next five.
     AddEngine,
+    /// Asks for the transfer that downloads the engine of [`Shell::engine_to_download`].
+    /// [`Input::TransferAdded`] or `Input::PlayerEngine` answers it.
+    DownloadEngine,
     /// Copies the files of [`Shell::files_to_supply`].
     SupplyEngine,
     /// Stops either copy.
@@ -3274,6 +3278,7 @@ impl Shell {
             effects.extend(self.set_drive_taken(copies));
         }
         effects.extend(self.follow_open_programs());
+        effects.extend(self.follow_busy_engines());
         effects.extend(self.follow_network());
         effects.extend(self.follow_catalogues());
         effects.extend(self.follow_engines());
@@ -4819,7 +4824,7 @@ impl Shell {
                     },
                 },
                 Place::Engines(row) => Accepts::Engine(row),
-                Place::AddEngine(row) if row < self.engines_found().count() => Accepts::Engine(row),
+                Place::AddEngine(row) if self.focused_offer().is_some() => Accepts::Engine(row),
                 Place::AddEngine(_) => Accepts::Nothing,
                 Place::Engine(engine, _) => Accepts::Engine(engine),
                 Place::EngineFiles(row) => Accepts::Engine(row),

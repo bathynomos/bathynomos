@@ -123,16 +123,13 @@ fn the_recipe_of_an_engine_holds_its_manifest() -> TestResult {
         &output,
         &recipe,
     ])?;
-    let error = String::from_utf8(listed.stderr)?;
-    assert!(
-        !listed.status.success() && error.contains("lists no engine"),
-        "{error}"
-    );
-    assert!(!output.join("index.toml").exists());
-
-    let packed = tool(&["pack".as_ref(), "--output".as_ref(), &output, &recipe])?;
-    assert!(packed.status.success(), "{packed:?}");
-    let packed = output.join("example-runner.bathynomos-recipe");
+    assert!(listed.status.success(), "{listed:?}");
+    let index = Index::parse(&fs::read_to_string(output.join("index.toml"))?)?;
+    let [runner] = index.engines.as_slice() else {
+        return Err("one engine".into());
+    };
+    assert_eq!(runner.id, "example-runner");
+    let packed = output.join(&runner.file);
     let archive = zip::ZipArchive::new(fs::File::open(packed)?)?;
     assert!(archive.index_for_name("engine.toml").is_some());
     Ok(())

@@ -11,13 +11,14 @@ use std::thread;
 use async_channel::Receiver;
 use bathynomos_games::PlayerEngine;
 use bathynomos_library::{
-    DriveFolder, EngineFiles, FoundEngine, ImportEnd, Interrupt, Interruption, Library, NotCopied,
-    NotInstalled, Reason, list_folder,
+    CatalogueAddress, DriveFolder, EngineFiles, FoundEngine, ImportEnd, Interrupt, Interruption,
+    Library, NotCopied, NotInstalled, Reason, list_folder,
 };
 use bathynomos_recipe::Download;
 use tracing::{error, info, warn};
 
 use crate::drives::DriveId;
+use crate::engine_downloads;
 use crate::engines::InUse;
 use crate::io_priority;
 use crate::state::Input;
@@ -33,6 +34,13 @@ pub enum Command {
     Install {
         drive: DriveId,
         found: Box<FoundEngine>,
+    },
+    /// Asks for the transfer that downloads an engine of the catalogue at `address`, whose
+    /// name is `catalogue`. [`Input::TransferAdded`] answers it, or [`Report::NotAsked`].
+    Download {
+        found: Box<FoundEngine>,
+        address: CatalogueAddress,
+        catalogue: String,
     },
     /// Copies `files` of the drive where `engine` wants them.
     Supply {
@@ -60,6 +68,8 @@ pub enum Report {
         total: u64,
     },
     Installed(Result<(), Failure>),
+    /// No transfer downloads the engine of this name.
+    NotAsked(String, Failure),
     Supplied(EngineFiles),
     /// What the folder of this request holds; none when it cannot be read.
     Listed(ListingId, Option<DriveFolder>),
@@ -85,7 +95,7 @@ pub enum Failure {
 }
 
 impl Failure {
-    fn of(end: NotInstalled, found: &FoundEngine) -> Self {
+    pub(crate) fn of(end: NotInstalled, found: &FoundEngine) -> Self {
         let recipe = found.recipe.as_ref().map(|found| &found.recipe);
         match end {
             NotInstalled::Interrupted(interruption) => Self::Interrupted(interruption),
@@ -150,6 +160,23 @@ pub async fn serve<R, T, A, H, C>(
                     move |work| Report::Installed(work.install(&found, &interrupt)),
                     || Report::Installed(Err(Failure::Refused(Reason::NotCopied))),
                 );
+            }
+            Command::Download {
+                found,
+                address,
+                catalogue,
+            } => {
+                let work = work.clone();
+                blocking::unblock(move || {
+                    match engine_downloads::ask(&work.library, &found, address, catalogue) {
+                        Ok(transfer) => (work.report)(Input::TransferAdded(transfer)),
+                        Err(failure) => {
+                            let recipe = found.recipe.map(|found| found.recipe.title);
+                            (work.tell)(Report::NotAsked(recipe.unwrap_or_default(), failure));
+                        }
+                    }
+                })
+                .detach();
             }
             Command::Supply {
                 drive,

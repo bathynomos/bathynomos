@@ -82,8 +82,7 @@ Item {
     function standing(program: int): string {
         switch (shell.importPrograms[program]) {
         case Shell.ProgramUnderWay:
-            //: The state of a program in the list of a drive or of BathynomOS's apps: its installation has begun, or waits for its turn.
-            return qsTr("Being added");
+            return Strings.beingAdded;
         case Shell.ProgramOnConsole:
             return qsTr("Already on the console");
         case Shell.ProgramOutdated:
