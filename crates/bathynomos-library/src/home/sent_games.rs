@@ -41,6 +41,15 @@ impl Library {
         }))
     }
 
+    /// The same, once its files are read if they were not. That takes minutes for a large
+    /// game.
+    pub fn read_game_to_send(&self, game: &GameId) -> Result<Option<ListedGame>> {
+        if let Some(game) = self.game(game)? {
+            self.read_game(&game)?;
+        }
+        self.game_to_send(game)
+    }
+
     /// Asks for a game that the player accepted from the console `from`. False when too many
     /// are asked for.
     pub fn accept_game(&self, game: &ListedGame, from: &PublicKey) -> Result<bool> {
@@ -127,11 +136,24 @@ impl Library {
         Ok(given)
     }
 
-    pub(super) fn give_no_more(&self, friend: &PublicKey) -> Result<()> {
-        self.db().execute(
-            "DELETE FROM given_games WHERE friend = ?1",
-            [friend.to_string()],
-        )?;
+    /// Forgets the games that a friend may get, and those that it sent.
+    pub(super) fn forget_games_of(&self, friend: &PublicKey) -> Result<()> {
+        let mut db = self.db();
+        let transaction = db.transaction()?;
+        let friend = friend.to_string();
+        transaction.execute("DELETE FROM given_games WHERE friend = ?1", [&friend])?;
+        transaction.execute("DELETE FROM sent_games WHERE sender = ?1", [&friend])?;
+        transaction.commit()?;
         Ok(())
+    }
+
+    /// Whether `from` may give `game`: a console of the home gives any, and that of a friend
+    /// only what the player accepted from it.
+    pub(super) fn may_give(&self, from: &PublicKey, game: &GameKey) -> Result<bool> {
+        if !self.is_friend(from)? {
+            return self.may_give_games(from);
+        }
+        let sent = self.sender_of(game)?;
+        Ok(sent.is_some_and(|(sender, _)| sender == *from))
     }
 }

@@ -108,11 +108,6 @@ impl<R: Fn(Report)> Keeper<R> {
         });
     }
 
-    /// Whether the files of a game may still be read, before it can leave.
-    pub(super) fn reads_games(&self) -> bool {
-        self.games.reading.is_some()
-    }
-
     pub(super) fn games_read(&mut self, number: u64, is_changed: bool) {
         if let Some(client) = self.client().filter(|_| is_changed) {
             client.changed();
@@ -125,7 +120,6 @@ impl<R: Fn(Report)> Keeper<R> {
         if reading.is_some_and(|reading| reading.is_outdated) {
             self.read_games();
         }
-        self.send_those_read();
     }
 
     pub(super) fn stop_reading_games(&mut self) {
@@ -208,6 +202,11 @@ impl<R: Fn(Report)> Keeper<R> {
             let mut givers = listed.chain(sender).peekable();
             givers.peek().is_some() && givers.all(|device| left.contains(&device))
         });
+        for coming in &mut self.games.coming {
+            coming
+                .sender
+                .take_if(|sender| left.contains(&device_id(sender)));
+        }
         self.tell_transfers();
     }
 
@@ -405,9 +404,25 @@ impl<R: Fn(Report)> Keeper<R> {
         is_kept
     }
 
-    /// Whether the player asked for this version of a game.
-    pub(super) fn is_expected(&self, key: &GameKey) -> bool {
-        self.games.coming.iter().any(|coming| coming.key == *key)
+    /// Whether the player asked for this version of a game, and `from` may give it without
+    /// another question.
+    pub(super) fn is_expected(&self, from: &PublicKey, game: &ListedGame) -> bool {
+        let mut coming = self.games.coming.iter();
+        coming.any(|coming| {
+            coming.key == game.key
+                && (self.is_of_home(from)
+                    || coming.sender == Some(*from) && game.size <= coming.size)
+        })
+    }
+
+    /// Tries again a game that is to come, if it had failed.
+    pub(super) fn try_again(&mut self, key: &GameKey) {
+        if let Some(coming) = self.coming(key)
+            && matches!(coming.state, TransferState::Failed(_))
+        {
+            coming.state = TransferState::Waiting;
+            self.tell_transfers();
+        }
     }
 
     /// The cover known of a game of the other devices.

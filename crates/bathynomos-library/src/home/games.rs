@@ -148,47 +148,52 @@ impl Library {
                 return Ok(self.own_games()?.revision != before);
             }
             present.insert(game.id.to_string());
-            let Some(directory) = self.directory_given(&game) else {
-                continue;
-            };
-            // The game can be removed meanwhile.
-            let Some(seen) = seen(&directory, &game)? else {
-                continue;
-            };
-            if self.was_seen(&game.id, &seen)? {
-                continue;
-            }
-            let contents = match contents_of(&directory, &game) {
-                Ok(contents) => {
-                    let is_short = to_json(&contents)?.len() <= MAX_DESCRIPTION;
-                    let record = match self.record_of(&game) {
-                        Ok(record) => record.filter(|_| is_short),
-                        Err(error) => {
-                            warn!(game = %game.id, %error, "cannot tell what a game is made of");
-                            continue;
-                        }
-                    };
-                    Some(contents).filter(|contents| {
-                        record.is_some_and(|record| is_acceptable(game.system, contents, &record))
-                    })
-                }
-                Err(Error::Io(error)) if error.kind() == io::ErrorKind::InvalidData => {
-                    warn!(game = %game.id, %error, "a game has files that cannot be sent");
-                    None
-                }
-                Err(error) => {
-                    warn!(game = %game.id, %error, "a game cannot be read");
-                    continue;
-                }
-            };
-            if contents.is_none() {
-                info!(game = %game.id, "a game stays on this console");
-            }
-            self.remember_state(&game, &seen, contents.as_ref())?;
+            self.read_game(&game)?;
         }
         self.forget_states_but(&present)?;
         self.tidy_covers()?;
         Ok(self.own_games()?.revision != before)
+    }
+
+    /// Works out what the others are told of `game`, unless that is known.
+    pub(super) fn read_game(&self, game: &Game) -> Result<()> {
+        let Some(directory) = self.directory_given(game) else {
+            return Ok(());
+        };
+        // The game can be removed meanwhile.
+        let Some(seen) = seen(&directory, game)? else {
+            return Ok(());
+        };
+        if self.was_seen(&game.id, &seen)? {
+            return Ok(());
+        }
+        let contents = match contents_of(&directory, game) {
+            Ok(contents) => {
+                let is_short = to_json(&contents)?.len() <= MAX_DESCRIPTION;
+                let record = match self.record_of(game) {
+                    Ok(record) => record.filter(|_| is_short),
+                    Err(error) => {
+                        warn!(game = %game.id, %error, "cannot tell what a game is made of");
+                        return Ok(());
+                    }
+                };
+                Some(contents).filter(|contents| {
+                    record.is_some_and(|record| is_acceptable(game.system, contents, &record))
+                })
+            }
+            Err(Error::Io(error)) if error.kind() == io::ErrorKind::InvalidData => {
+                warn!(game = %game.id, %error, "a game has files that cannot be sent");
+                None
+            }
+            Err(error) => {
+                warn!(game = %game.id, %error, "a game cannot be read");
+                return Ok(());
+            }
+        };
+        if contents.is_none() {
+            info!(game = %game.id, "a game stays on this console");
+        }
+        self.remember_state(game, &seen, contents.as_ref())
     }
 
     /// Notes what `game` holds, or that it cannot leave this console.

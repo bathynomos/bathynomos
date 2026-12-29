@@ -25,8 +25,8 @@ use bathynomos_library::{
     Profile, ProfileAnswer, ProfileName, SaveVersion,
 };
 use bathynomos_peer::{
-    self as peer, CandidateId, Event, GameKey, Introduction, ListError, NodeSettings, PORT,
-    PairingFailure, Part, PublicKey, Request, Statements,
+    self as peer, CandidateId, Event, GameKey, Introduction, ListError, ListedGame, NodeSettings,
+    PORT, PairingFailure, Part, PublicKey, Request, Statements,
 };
 use bathynomos_save::{Made, RevisionId};
 use bathynomos_sync::{Client, Notice, SOCKET_NAME, Stop};
@@ -227,6 +227,8 @@ enum Answer {
     GamesRead(u64, bool),
     /// The covers asked for came, or none did.
     CoversRead(bool),
+    /// The files of this game were read, to send it to this device.
+    ReadToSend(PublicKey, GameId, Option<Box<ListedGame>>),
     /// This device heard a word or not.
     WordSaid(PublicKey, Word, bool),
     /// It takes the game that is sent to it, or not.
@@ -385,6 +387,7 @@ impl<R: Fn(Report)> Keeper<R> {
             }
             Answer::NotTold | Answer::CoversRead(false) => {}
             Answer::CoversRead(true) => self.tell_elsewhere(),
+            Answer::ReadToSend(to, game, listed) => self.read_to_send(to, game, listed),
             Answer::WordSaid(to, word, is_heard) => self.word_said(to, word, is_heard),
             Answer::GameTaken(by, game, is_taken) => self.game_taken(by, game, is_taken),
             Answer::GamesRead(number, is_changed) => self.games_read(number, is_changed),
@@ -764,6 +767,10 @@ impl<R: Fn(Report)> Keeper<R> {
         self.forget_games();
         self.tell_elsewhere();
         self.go_on_with_games();
+    }
+
+    fn is_of_home(&self, key: &PublicKey) -> bool {
+        self.known.iter().any(|(known, _)| known == key)
     }
 
     fn name_of(&self, key: &PublicKey) -> String {

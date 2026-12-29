@@ -552,7 +552,7 @@ impl Library {
 
     /// False when there is no such friend.
     pub fn remove_friend(&self, key: &PublicKey) -> Result<bool> {
-        self.give_no_more(key)?;
+        self.forget_games_of(key)?;
         self.with_own(|own| {
             let is_friend = own.stored.friends.iter().any(|friend| friend.key == *key);
             if is_friend {
@@ -562,12 +562,15 @@ impl Library {
         })
     }
 
-    /// Whether a game may come from a device: those of the home that keep games, and friends.
+    pub(super) fn is_friend(&self, key: &PublicKey) -> Result<bool> {
+        self.with_own(|own| Ok(own.stored.friends.iter().any(|friend| friend.key == *key)))
+    }
+
+    /// Whether games may come from a device of the home: one that keeps them.
     pub(super) fn may_give_games(&self, from: &PublicKey) -> Result<bool> {
         self.with_own(|own| {
             let device = own.list.device(from);
-            Ok(device.is_some_and(|device| device.kind.is_keeper())
-                || own.stored.friends.iter().any(|friend| friend.key == *from))
+            Ok(device.is_some_and(|device| device.kind.is_keeper()))
         })
     }
 

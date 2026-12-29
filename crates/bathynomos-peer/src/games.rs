@@ -11,7 +11,7 @@ use tokio::sync::{Semaphore, watch};
 use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, timeout_at};
 
-use crate::hub::{Hub, lock, raised};
+use crate::hub::{Hub, Role, lock, raised};
 use crate::key::PublicKey;
 use crate::node::{Event, Part, TransferFailure, TransferState};
 use crate::session::Session;
@@ -92,8 +92,8 @@ impl Jobs {
             if let Some(job) = state.jobs.get(&game) {
                 if sender.is_some() {
                     *lock(&job.sender) = sender;
-                    self.moved();
                 }
+                self.moved();
                 return;
             }
             let job = Arc::new(Job {
@@ -301,8 +301,10 @@ async fn sources(hub: &Arc<Hub>, job: &Job, item: &Item) -> Sources {
     let sender = *lock(&job.sender);
     for session in hub.sessions() {
         // The saves of a device of the home come first.
-        let may_have_it = session.peer.role.is_keeper() && session.is_settled()
-            || sender == Some(session.peer.key) && session.is_met();
+        let may_have_it = match session.peer.role {
+            Role::Friend => sender == Some(session.peer.key) && session.is_met(),
+            role => role.is_keeper() && session.is_settled(),
+        };
         if may_have_it {
             let item = item.clone();
             asked.spawn(async move {

@@ -1,6 +1,7 @@
 //! Consoles that find each other over the network of this machine, each with its library and its
 //! program, asked what the pages ask.
 
+use std::cell::RefCell;
 use std::fs;
 use std::os::unix::net::UnixListener;
 use std::path::Path;
@@ -10,10 +11,10 @@ use std::time::Instant;
 
 use async_channel::Sender;
 use bathynomos_games::SystemId;
-use bathynomos_library::{DISC_READER, GameTypes, Interrupt, Place};
+use bathynomos_library::{DISC_READER, FriendConsole, GameTypes, Interrupt, Place};
 use tempfile::TempDir;
 
-use super::games::key_of;
+use super::games::{key_of, version_id};
 use super::*;
 use crate::home_devices::{
     ElsewhereGame, HomeTransfer, HomeTransferFailure, HomeTransferState, NotTaken, Runs, VersionId,
@@ -928,6 +929,70 @@ fn a_game_that_came_another_way_is_asked_about_no_more() -> TestResult {
         "Bedroom".into(),
         NotTaken::AlreadyThere,
     ))
+}
+
+#[test]
+fn a_game_that_is_sent_again_larger_is_asked_about_again() -> TestResult {
+    let (salon, friend, other) = (
+        Console::new("Salon")?,
+        Console::new("Friend")?,
+        Console::new("Other")?,
+    );
+    let game = friend.import()?;
+    let told = (friend.library.read_game_to_send(&game)?).ok_or("not to send")?;
+    let mut keys = Vec::new();
+    for console in [&friend, &other] {
+        let device = console.library.introduction()?;
+        keys.push(device.key);
+        assert!(salon.library.add_friend(&FriendConsole {
+            key: device.key,
+            transport: console.library.home_transport()?.public(),
+            name: device.name,
+            seen: None,
+        })?);
+    }
+    let (from, other) = (keys[0], keys[1]);
+    let network = Network {
+        socket: salon.dir.path().join(SOCKET_NAME),
+        stop: || Box::new(|| Ok(())),
+        address: SocketAddr::new(salon.address, PORT),
+        is_announced: false,
+    };
+    // Without its program, what it answers is not heard.
+    let library = Arc::clone(&salon.library);
+    let asked = RefCell::new(Vec::new());
+    let mut keeper = Keeper::new(
+        library,
+        Box::new(|| vec![SystemId::Gba]),
+        network,
+        |report| {
+            if let Report::Proposed(games) = report {
+                asked.replace(games);
+            }
+        },
+    );
+    let larger = ListedGame {
+        size: told.size * 1000,
+        ..told.clone()
+    };
+    keeper.hear_word(from, Word::Sends(Box::new(told.clone())));
+    keeper.answer_proposed(device_id(&from), game, version_id(&told.key), true);
+    let accepted = Some((from, told.size));
+    assert_eq!(salon.library.sender_of(&told.key)?, accepted);
+    for (sender, game) in [(from, &told), (from, &larger), (other, &told)] {
+        keeper.hear_word(sender, Word::Sends(Box::new(game.clone())));
+        let asks = (sender, game) != (from, &told);
+        let is_asked = asked
+            .borrow()
+            .iter()
+            .any(|it| it.from == device_id(&sender));
+        assert_eq!(is_asked, asks);
+        assert_eq!(salon.library.sender_of(&told.key)?, accepted);
+    }
+    keeper.answer_proposed(device_id(&from), game, version_id(&told.key), true);
+    let larger = Some((from, larger.size));
+    assert_eq!(salon.library.sender_of(&told.key)?, larger);
+    Ok(())
 }
 
 #[test]

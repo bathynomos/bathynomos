@@ -523,10 +523,23 @@ fn a_friend_sends_a_game_once_the_player_accepts_it() -> TestResult {
         name: device.name,
         seen: None,
     })?);
+    assert!(
+        !console.store.take_game(&sender, &key)?,
+        "asked of the home"
+    );
+    let offer = Offer::Game(offer_of(&friend, &key)?);
+    let refused = console.store.receive(&sender, offer)?;
+    assert!(matches!(refused, Reception::Refused));
+
+    let sent = friend.library.game_to_send(&game)?.ok_or("not to send")?;
+    assert!(console.library.accept_game(&sent, &sender)?);
     assert!(console.store.take_game(&sender, &key)?);
     console.library.unwant_game(&key)?;
     assert!(!console.store.take_game(&sender, &key)?);
-    takes(&console, &friend, &game)
+    assert!(console.library.accept_game(&sent, &sender)?);
+    console.fetch(&friend, &Item::Game(key))?;
+    assert!(console.library.game(&game)?.is_some());
+    Ok(())
 }
 
 #[test]

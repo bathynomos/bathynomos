@@ -250,7 +250,8 @@ async fn answer(
                 .store(move |store| store.take_game(&peer.key, &of))
                 .await?;
             if is_taken {
-                hub.jobs.fetch(hub, game, Some(peer.key));
+                let friend = (peer.role == Role::Friend).then_some(peer.key);
+                hub.jobs.fetch(hub, game, friend);
             }
             yes_or_no(is_taken)
         }
