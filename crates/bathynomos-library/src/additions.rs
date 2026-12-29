@@ -32,16 +32,20 @@ use crate::library::{
 use crate::overlay;
 use crate::package::PackageError;
 use crate::places::Root;
+use crate::title;
 use crate::titles::{self, GameNumber, Kind, Title};
 
-const FILE: &str = "additions.toml";
+pub(crate) const FILE: &str = "additions.toml";
 const FORMAT: u32 = 1;
 
 /// The directory of the previous version, in the game's own.
-const PREVIOUS_DIR: &str = "previous";
+pub(crate) const PREVIOUS_DIR: &str = "previous";
 
 /// The staging directories of going back.
 const STAGING: &str = "previous";
+
+/// What another device can say was added to one game at most.
+const MAX_ADDED: usize = 1000;
 
 /// The previous version, until it is deleted.
 const DELETED: &str = "deleted";
@@ -161,7 +165,7 @@ impl State {
     }
 
     /// The state in the directory `dir`, or `None` for files that nothing changed.
-    fn read(dir: &Path) -> Result<Option<Self>, Unchanged> {
+    pub(crate) fn read(dir: &Path) -> Result<Option<Self>, Unchanged> {
         #[derive(Deserialize)]
         struct Format {
             format: u32,
@@ -180,6 +184,30 @@ impl State {
             return Err(io::Error::from(io::ErrorKind::InvalidData).into());
         }
         Ok(Some(state))
+    }
+
+    /// Whether another device can say this of a game of `system` that `entry` starts: what
+    /// this version understands and what a player can be shown.
+    pub(crate) fn is_sound(&self, system: SystemId, entry: &str) -> bool {
+        let is_shown = |text: &String| !text.is_empty() && title::sanitize(text) == *text;
+        let is_path = |path: &String| path.is_empty() || is_storable(path);
+        let is_digest = |digest: &String| digest.parse::<GameId>().is_ok();
+        let is_good = |added: &Added| {
+            is_shown(&added.name)
+                && added.version.as_ref().is_none_or(is_shown)
+                && is_storable(&added.file)
+                && is_digest(&added.digest)
+                && added.title.is_some() == titles::has_titles(system)
+        };
+        self.format == FORMAT
+            && takes_additions(system)
+            && self.program == entry
+            && self.origin.as_ref().is_none_or(is_digest)
+            && self.name.as_ref().is_none_or(is_shown)
+            && self.version.as_ref().is_none_or(is_shown)
+            && self.folder.as_ref().is_none_or(is_path)
+            && self.additions.len() <= MAX_ADDED
+            && self.additions.iter().all(is_good)
     }
 
     /// Writes it in the directory `dir`, durably.
@@ -330,7 +358,7 @@ fn size_alone(dir: &Path) -> io::Result<u64> {
 }
 
 /// Records what changed a game: alone, and once the game is gone, it is the same game.
-fn remember_additions(db: &Connection, game: &GameId, state: &State) -> Result<()> {
+pub(crate) fn remember_additions(db: &Connection, game: &GameId, state: &State) -> Result<()> {
     for added in &state.additions {
         db.execute(
             "INSERT INTO additions (digest, game) VALUES (?1, ?2)

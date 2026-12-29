@@ -494,6 +494,19 @@ pub(crate) fn game_with(setup: &Path, over: &Over<'_>) -> io::Result<Option<(Str
     Ok(entry.map(|entry| (entry, contents.size)))
 }
 
+/// Whether `entry` starts a game in the directory `setup`: it is a program, or a shortcut to
+/// one.
+pub(crate) fn is_started_by(setup: &Path, entry: &str) -> io::Result<bool> {
+    let contents = Contents::read(setup)?;
+    let mut shortcuts = contents.shortcuts.iter();
+    Ok(
+        match shortcuts.find(|shortcut| shortcut.link.as_deref() == Some(entry)) {
+            Some(shortcut) => (contents.programs.iter()).any(|program| shortcut.starts(program)),
+            None => windows::has_window(&setup.join(entry))?.is_some(),
+        },
+    )
+}
+
 /// Whether the layer `written` holds or hides something in `folder`.
 fn changes(written: &Path, folder: &str) -> io::Result<bool> {
     let mut pending = vec![written.join(folder)];

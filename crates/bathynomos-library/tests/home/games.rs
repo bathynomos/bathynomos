@@ -10,9 +10,11 @@ use bathynomos_peer::{
     CoverSize, GameKey, GameList, GameOffer, Item, Offer, Reception, Store as _, StoreError,
 };
 use bathynomos_save::{Contents, Digest, Entry};
+use bathynomos_test_n3ds::{Title, UPDATE};
 use serde_json::{Value, json};
 
 use crate::console::{Console, TestResult, assert_settled, exchange, home};
+use crate::installer::{inno_setup, nsis};
 use crate::iso::{SECTOR, playstation};
 use crate::program::program;
 
@@ -266,6 +268,107 @@ fn games_of_several_files_go_to_another_console() -> TestResult {
     // The digests of its discs came with it: a set that is imported here finds the game.
     let whole = bedroom.import(&set, SystemId::Ps1);
     assert!(whole.is_err(), "it is on the console already");
+    Ok(())
+}
+
+/// A folder of Quest at `version`.
+fn folder(version: &[u8]) -> [(&'static str, Vec<u8>); 2] {
+    [
+        ("Quest/Quest.exe", program(0x200)),
+        ("Quest/version", version.to_vec()),
+    ]
+}
+
+fn import(console: &Console, files: &[(&str, Vec<u8>)], system: SystemId) -> TestResult<GameId> {
+    let files: Vec<_> = files.iter().map(|(path, it)| (*path, &**it)).collect();
+    console.import(&files, system)
+}
+
+#[test]
+fn a_game_of_an_installer_goes_with_what_it_registered() -> TestResult {
+    for installer in [nsis(), inno_setup()] {
+        let (salon, bedroom) = home()?;
+        let game = import(&salon, &[("setup_quest.exe", installer)], SystemId::Pc)?;
+        takes(&bedroom, &salon, &game)?;
+        let additions = bedroom.library.additions(&game)?;
+        assert_eq!(additions.version.as_deref(), Some("1.0"));
+        assert_eq!(additions, salon.library.additions(&game)?);
+        tells_the_same_once_read(bedroom, &[game])?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_game_goes_with_what_was_added_to_it() -> TestResult {
+    const QUEST: u32 = 0x0ff3_ff00;
+    let (salon, bedroom) = home()?;
+    let windows = import(&salon, &folder(b"1.0"), SystemId::Pc)?;
+    let first = salon.listed(&windows)?;
+    assert_eq!(import(&salon, &folder(b"1.1"), SystemId::Pc)?, windows);
+    assert_ne!(salon.listed(&windows)?, first);
+    let cartridge = bathynomos_test_n3ds::program(QUEST);
+    let update = Title {
+        kind: UPDATE,
+        game: QUEST,
+        version: 1 << 10,
+        contents: &[(0, &cartridge)],
+        absent: &[],
+        name: None,
+        encrypted: false,
+    };
+    let n3ds = import(&salon, &[("Quest.cxi", cartridge.clone())], SystemId::N3ds)?;
+    let updated = import(&salon, &[("update.cia", update.build())], SystemId::N3ds)?;
+    assert_eq!(updated, n3ds);
+    for game in [&windows, &n3ds] {
+        takes(&bedroom, &salon, game)?;
+        let (here, there) = (
+            bedroom.library.additions(game)?,
+            salon.library.additions(game)?,
+        );
+        assert_eq!(here.added.len(), 1);
+        assert_eq!((here.version, here.added), (there.version, there.added));
+        // The way back stays where it is.
+        assert!(here.previous.is_none() && there.previous.is_some());
+    }
+    let bedroom = tells_the_same_once_read(bedroom, &[windows, n3ds])?;
+    // What came is known by what was added, as if it had been imported here.
+    assert!(import(&bedroom, &folder(b"1.1"), SystemId::Pc).is_err());
+
+    salon.library.set_open_games(Some([].into()));
+    salon.library.go_back(&windows)?;
+    assert_eq!(salon.listed(&windows)?, first);
+    Ok(())
+}
+
+#[test]
+fn what_is_said_to_be_added_is_checked() -> TestResult {
+    let (salon, bedroom) = home()?;
+    let game = import(&salon, &folder(b"1.0"), SystemId::Pc)?;
+    import(&salon, &folder(b"1.1"), SystemId::Pc)?;
+    let offer = offer_of(&salon, &salon.listed(&game)?)?;
+    let lies: [Lie<'_>; 6] = [
+        &|offer| offer["record"]["state"]["format"] = json!(2),
+        &|offer| offer["record"]["state"]["program"] = json!("version"),
+        &|offer| offer["record"]["state"]["name"] = json!("Quest\u{202e}"),
+        &|offer| offer["record"]["state"]["additions"][0]["digest"] = json!("1.1"),
+        &|offer| offer["record"]["state"]["additions"][0]["file"] = json!("../Quest"),
+        &|offer| {
+            offer["record"]["state"]["additions"][0]["title"] =
+                json!({"kind": "update", "file": "version"});
+        },
+    ];
+    for (index, lie) in lies.into_iter().enumerate() {
+        let offer = changed(&offer, lie)?;
+        assert!(bedroom.library.want_game(&offer.listed.key)?);
+        let answer = bedroom.store.receive(&salon.key()?, Offer::Game(offer))?;
+        assert_eq!(answer, Reception::Refused, "{index}");
+    }
+    // The files are not those of the version that is said to have come.
+    let offer = changed(&offer, |offer| {
+        offer["record"]["state"]["origin"] = json!(GameId::from_digest([7; 32]).to_string());
+    })?;
+    assert!(bedroom.take(&salon, Offer::Game(offer)).is_err());
+    assert!(bedroom.library.games()?.is_empty());
     Ok(())
 }
 

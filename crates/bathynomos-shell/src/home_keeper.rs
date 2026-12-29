@@ -131,7 +131,12 @@ impl Local {
             | Input::Recovered(_)
             | Input::GameExited(_)
             | Input::GameLost
-            | Input::Import(importer::Report::Imported(_) | importer::Report::Removed { .. })
+            | Input::Import(
+                importer::Report::Imported(_)
+                | importer::Report::Updated(_)
+                | importer::Report::WentBack { .. }
+                | importer::Report::Removed { .. },
+            )
             | Input::Transfer(_, _, TransferEvent::Done) => Some(Self::Changed),
             _ => None,
         }

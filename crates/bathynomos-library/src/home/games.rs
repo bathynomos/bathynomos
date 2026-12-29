@@ -28,6 +28,7 @@ use super::digest_of;
 use super::incoming::open_below;
 use super::players::{read_json, to_json};
 use super::received::is_acceptable;
+use crate::additions::{self, Unchanged};
 use crate::library::{Error, Game, IN_LIBRARY, Library, Result, decoded, lock, unix_seconds};
 use crate::title;
 
@@ -43,9 +44,17 @@ const MAX_DESCRIPTION: usize = ANSWER_LIMIT - (1 << 20);
 /// The games that are asked for at once at most.
 const MAX_WANTED: usize = 1000;
 
-/// What the directory of a game has beside its files: its cover, what an import noted, and
-/// the way back to a version before (ADR 0055), which stays on the console that made it.
-const BESIDE: [&str; 5] = ["cover.png", "cover.jpg", "sha1", "store.json", "previous"];
+/// What the directory of a game has beside its files: its cover, what an import noted, what
+/// was added, which [`GameRecord`] tells, and the way back to a version before (ADR 0055),
+/// which stays on the console that made it.
+const BESIDE: [&str; 6] = [
+    "cover.png",
+    "cover.jpg",
+    "sha1",
+    "store.json",
+    additions::FILE,
+    additions::PREVIOUS_DIR,
+];
 
 /// What the files of a game cannot tell.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -59,6 +68,9 @@ pub(super) struct GameRecord {
     /// Whether an installer wrote them.
     #[serde(default)]
     pub is_setup: bool,
+    /// What they are, for a game that an installer wrote or that something changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<additions::State>,
 }
 
 /// The directories of the last games that were given, and the paths of their files: a game of
@@ -349,10 +361,15 @@ impl Library {
         Ok(Some((offer, directory)))
     }
 
-    /// `None` when the files of `game` are away.
+    /// `None` when the files of `game` are away, or when a newer version changed them.
     fn record_of(&self, game: &Game) -> Result<Option<GameRecord>> {
-        let Some(files) = &game.files else {
+        let (Some(files), Some(directory)) = (&game.files, self.directory_given(game)) else {
             return Ok(None);
+        };
+        let state = match additions::State::read(&directory) {
+            Ok(state) => state,
+            Err(Unchanged::Library(error)) => return Err(error),
+            Err(_) => return Ok(None),
         };
         let entry = files.content_dir.as_ref().and_then(|directory| {
             let entry = files.content.strip_prefix(directory).ok()?;
@@ -363,6 +380,7 @@ impl Library {
             extension: extension.unwrap_or_default().to_owned(),
             entry,
             is_setup: game.installed,
+            state,
         }))
     }
 

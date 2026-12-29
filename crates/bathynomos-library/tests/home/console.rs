@@ -9,12 +9,16 @@ use std::time::{Duration, SystemTime};
 use bathynomos_container::{Medium, Snapshot};
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_library::{
-    DISC_READER, GameTypes, HomeStore, Interrupt, Library, Place, ProfileAnswer,
+    DISC_READER, GameTypes, HomeStore, InstallerFailed, InstallerRun, InstallerRunner, Interrupt,
+    Library, Place, ProfileAnswer,
 };
 use bathynomos_peer::{
     Device, GameKey, GameList, Item, Offer, PublicKey, Reception, SecretKey, Store as _,
 };
 use tempfile::TempDir;
+
+use crate::installer::{shortcut_at, write_in};
+use crate::program::program;
 
 pub type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -31,7 +35,40 @@ fn open(root: &Path) -> TestResult<Arc<Library>> {
         &root.join("catalog"),
         Path::new(DISC_READER),
     )?;
-    Ok(Arc::new(library))
+    Ok(Arc::new(library.with_installers(QuestInstaller)))
+}
+
+/// What every installer of a drive does: it installs Quest.
+struct QuestInstaller;
+
+impl QuestInstaller {
+    fn install(run: &InstallerRun<'_>) -> TestResult {
+        let link = "ProgramData/Quest.lnk";
+        let noted = shortcut_at(link, "Quest", "Games/Quest", "quest.exe");
+        write_in(
+            &run.staging_dir.join("setup/drive_c"),
+            &[
+                ("Games/Quest/quest.exe", &program(0x200)),
+                (link, b"quest.exe"),
+                ("proton_shortcuts/Quest.desktop", noted.as_bytes()),
+            ],
+        )?;
+        let programs = "[[programs]]\nname = \"Quest\"\nversion = \"1.0\"\n\
+                        folder = \"drive_c/Games/Quest\"\n";
+        fs::write(run.staging_dir.join("programs.toml"), programs)?;
+        Ok(())
+    }
+}
+
+impl InstallerRunner for QuestInstaller {
+    fn run(
+        &self,
+        run: InstallerRun<'_>,
+        _: &mut dyn FnMut(u32),
+        _: &dyn Fn() -> bool,
+    ) -> Result<(), InstallerFailed> {
+        Self::install(&run).map_err(|_| InstallerFailed::Ended)
+    }
 }
 
 impl Console {
@@ -123,7 +160,8 @@ impl Console {
         })
     }
 
-    /// Imports `files` from a drive that has nothing else, and gives the only game among them.
+    /// Imports `files` from a drive that has nothing else, and gives the only game that they
+    /// are, or that they change.
     pub fn import(&self, files: &[(&str, &[u8])], system: SystemId) -> TestResult<GameId> {
         let drive = self.dir.path().join("drive");
         fs::remove_dir_all(&drive)?;
@@ -144,7 +182,7 @@ impl Console {
         let report = self
             .library
             .import(&found.games, Place::Console, &Interrupt::new(), |_| {});
-        match report.imported[..] {
+        match [&report.imported[..], &report.updated[..]].concat()[..] {
             [game] => Ok(game),
             _ => Err(format!("{report:?} {:?}", found.refused).into()),
         }
