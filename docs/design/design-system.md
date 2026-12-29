@@ -56,7 +56,7 @@ On `focusFill` only `textOnFocus` is used.
 
 ## Type
 
-Manrope for Latin, Greek, Cyrillic and Vietnamese, a geometric sans serif chosen by the project owner from three pairings set in the real screens. Noto Sans, Noto Sans CJK and Noto Sans Arabic cover the other scripts through fontconfig fallback. One weight everywhere, 500: hierarchy comes from size and colour, never from bold, which made the interface look heavy beside the Switch and the PS5. Game titles are laid out with their own direction (a right-to-left title right-aligns in its box); the whole interface mirrors when the interface language is right to left (`LayoutMirroring`).
+Manrope for Latin, Greek, Cyrillic and Vietnamese, a geometric sans serif chosen by the project owner from three pairings set in the real screens. Noto Sans, Noto Sans CJK and Noto Sans Arabic cover the other scripts through fontconfig fallback. In Chinese, Japanese and Korean, the shapes of the characters are those of the interface's language ([ADR 0030](../adr/0030-interface-translations.md)). One weight everywhere, 500: hierarchy comes from size and colour, never from bold, which made the interface look heavy beside the Switch and the PS5. Game titles are laid out with their own direction (a right-to-left title right-aligns in its box); the whole interface mirrors when the interface language is right to left (`LayoutMirroring`).
 
 | Style | Size / line (units) | Use |
 |---|---|---|
@@ -199,7 +199,7 @@ Text never leaves the frame that holds it. A frame (row, button, field, dialog, 
 
 - **Lists.** A list places each row under the real height of the one before, and its scroll stops follow. In a list of like things to choose from or to read (languages, controllers, time zones, the games of a drive, the files not imported), every row is as high as the tallest, so that the list keeps one rhythm. In a list of different entries (settings, quick access), each row has its own height, so that a value that grows moves only what follows it.
 - **Shortened text.** The interface's own words are never cut: they wrap, or go on a line of their own. Only names it does not choose (a game, a drive, a controller, a file) are elided.
-- **Check.** The test `text_fits` of `bathynomos-shell` lays every screen out with long names, in each language, at each interface size and at the sizes of screens the design targets, and fails for a text that overflows its frame, runs over another, or is cut without being such a name. A new screen or state is added to it.
+- **Check.** The test `text_fits` of `bathynomos-shell` lays every screen out with long names, at the sizes of screens the design targets, in English and in French at each interface size and in the other languages at the largest, and fails for a text that overflows its frame, runs over another, or is cut without being such a name. A new screen or state is added to it.
 
 ## Components
 

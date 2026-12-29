@@ -1305,6 +1305,7 @@ pub mod ffi {
         #[qproperty(i32, zone_current_city, READ = zone_current_city, NOTIFY = zone_current_city_changed)]
         #[qproperty(ClockField, edited_field, READ = edited_field, NOTIFY = edited_field_changed)]
         #[qproperty(QList_i32, edited_values, READ = edited_values, NOTIFY = edited_values_changed)]
+        #[qproperty(bool, year_first, READ = year_first, NOTIFY = year_first_changed)]
         #[qproperty(bool, settings_open, READ = settings_open, NOTIFY = settings_open_changed)]
         #[qproperty(bool, makes_room, READ = makes_room, NOTIFY = settings_open_changed)]
         #[qproperty(SettingsPlace, settings_place, READ = settings_place, NOTIFY = settings_place_changed)]
@@ -1801,6 +1802,8 @@ pub mod ffi {
         fn edited_field(self: &ShellController) -> ClockField;
         /// The day, month, year, hour and minute being edited.
         fn edited_values(self: &ShellController) -> QList_i32;
+        /// Whether the date being edited has its year first, before the month and the day.
+        fn year_first(self: &ShellController) -> bool;
         /// The city of a time zone, `{ name: string, offset: int }`, the offset
         /// that of a Julian day, in minutes from UTC.
         #[qinvokable]
@@ -2403,6 +2406,8 @@ pub mod ffi {
         fn edited_field_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn edited_values_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn year_first_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn settings_open_changed(self: Pin<&mut ShellController>);
         #[qsignal]

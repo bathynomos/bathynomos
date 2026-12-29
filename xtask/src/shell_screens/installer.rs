@@ -69,7 +69,7 @@ pub fn capture_all(
 
     logged("ready")?;
     capture("1-language")?;
-    presses(&["ui_down", "ui_accept"])?;
+    presses(&["ui_down", "ui_down", "ui_accept"])?;
     logged("language=\"fr_FR\"")?;
     let record = directory.join("state/first-boot.toml");
     wait_until(

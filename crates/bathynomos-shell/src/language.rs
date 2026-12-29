@@ -13,7 +13,7 @@ use tracing::{error, info};
 use zbus::Connection;
 use zbus::fdo::PropertiesProxy;
 
-use crate::bridge::language::{language_name, twelve_hour_clock};
+use crate::bridge::language::{self, language_name, sort_key, twelve_hour_clock};
 use crate::settings::HourCycle;
 
 // `TRANSLATIONS`, every translation of the interface by its locale without the
@@ -34,8 +34,20 @@ impl Default for Language {
 }
 
 impl Language {
-    pub fn all() -> impl Iterator<Item = Self> {
-        (0..TRANSLATIONS.len()).map(Self)
+    /// In the order of a list to choose from, that of their names: those in Latin letters
+    /// come first.
+    pub fn all() -> impl Iterator<Item = Self> + Clone {
+        static ORDER: LazyLock<Vec<Language>> = LazyLock::new(|| {
+            let mut order: Vec<_> = (0..TRANSLATIONS.len()).map(Language).collect();
+            order.sort_by_cached_key(|language| {
+                sort_key(language.name()).unwrap_or_else(|error| {
+                    error!(language = language.locale(), %error, "cannot sort a language");
+                    language.name().into()
+                })
+            });
+            order
+        });
+        ORDER.iter().copied()
     }
 
     /// Its locale, without the encoding. The country sets the formats of the
@@ -44,10 +56,34 @@ impl Language {
         TRANSLATIONS[self.0].0
     }
 
-    /// Its code, without the country: no two translations are of one language.
+    /// Its code, without the country unless another translation is of the same
+    /// language: "fr", "zh-TW".
     pub fn code(self) -> &'static str {
+        static CODES: LazyLock<Vec<String>> = LazyLock::new(|| {
+            (0..TRANSLATIONS.len())
+                .map(Language)
+                .map(|language| {
+                    if language.shares_its_language() {
+                        language.locale().replace('_', "-")
+                    } else {
+                        language.without_country().to_owned()
+                    }
+                })
+                .collect()
+        });
+        &CODES[self.0]
+    }
+
+    fn without_country(self) -> &'static str {
         let locale = self.locale();
         locale.split_once('_').map_or(locale, |(code, _)| code)
+    }
+
+    /// Whether another translation is of its language, in another script.
+    fn shares_its_language(self) -> bool {
+        (0..TRANSLATIONS.len())
+            .map(Self)
+            .any(|other| other != self && other.without_country() == self.without_country())
     }
 
     /// Its translation, in the form QTranslator loads.
@@ -55,15 +91,18 @@ impl Language {
         TRANSLATIONS[self.0].1
     }
 
-    /// Its name in itself: "Français".
+    /// Its name in itself: "Français", "繁體中文".
     pub fn name(self) -> &'static str {
         static NAMES: LazyLock<Vec<String>> = LazyLock::new(|| {
-            Language::all()
+            (0..TRANSLATIONS.len())
+                .map(Language)
                 .map(|language| {
-                    language_name(language.locale()).unwrap_or_else(|error| {
-                        error!(language = language.locale(), %error, "cannot name a language");
-                        language.locale().to_owned()
-                    })
+                    language_name(language.locale(), language.shares_its_language()).unwrap_or_else(
+                        |error| {
+                            error!(language = language.locale(), %error, "cannot name a language");
+                            language.locale().to_owned()
+                        },
+                    )
                 })
                 .collect()
         });
@@ -73,7 +112,8 @@ impl Language {
     /// The hour cycle of its country.
     pub fn hour_cycle(self) -> HourCycle {
         static CYCLES: LazyLock<Vec<HourCycle>> = LazyLock::new(|| {
-            Language::all()
+            (0..TRANSLATIONS.len())
+                .map(Language)
                 .map(|language| match twelve_hour_clock(language.locale()) {
                     Ok(true) => HourCycle::Twelve,
                     Ok(false) => HourCycle::TwentyFour,
@@ -85,6 +125,14 @@ impl Language {
                 .collect()
         });
         CYCLES[self.0]
+    }
+
+    /// Whether its country writes the year of a date first.
+    pub fn year_first(self) -> bool {
+        language::year_first(self.locale()).unwrap_or_else(|error| {
+            error!(language = self.locale(), %error, "no order of the date");
+            false
+        })
     }
 
     /// The language of a system locale, a list of assignments as in
@@ -237,8 +285,41 @@ mod tests {
     #[test]
     fn languages_are_named_in_themselves() {
         let names: Vec<_> = Language::all().map(Language::name).collect();
-        assert_eq!(names, ["English", "Français"]);
-        assert!(Language::all().all(|language| language.hour_cycle() == HourCycle::TwentyFour));
+        assert_eq!(
+            names,
+            [
+                "Čeština",
+                "Deutsch",
+                "English",
+                "Español",
+                "Français",
+                "Italiano",
+                "Nederlands",
+                "Polski",
+                "Português",
+                "Svenska",
+                "Türkçe",
+                "Русский",
+                "Українська",
+                "한국어",
+                "日本語",
+                "简体中文",
+                "繁體中文",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_formats_are_those_of_the_country() {
+        let of = |has: fn(Language) -> bool| -> Vec<_> {
+            let having = Language::all().filter(|&language| has(language));
+            having.map(Language::code).collect()
+        };
+        assert_eq!(
+            of(|language| language.hour_cycle() == HourCycle::Twelve),
+            ["ko", "zh-TW"]
+        );
+        assert_eq!(of(Language::year_first), ["ko", "ja", "zh-CN", "zh-TW"]);
     }
 
     #[test]

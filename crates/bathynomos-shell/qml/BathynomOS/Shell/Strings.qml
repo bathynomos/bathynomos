@@ -122,12 +122,12 @@ QtObject {
             return [app ? qsTr("Never opened") : qsTr("Never played")];
         const day = WallClock.day(lastPlayed, WallClock.today);
         if (app)
-            //: %1 is a day, such as "Today" or "18 July 2026".
+            //: %1 is a day, such as "Today" or "18 Jul 2026".
             return [qsTr("Last opened: %1").arg(day)];
         return [
             //: %1 is the total time a game has been played, such as "12 h 40 min".
             qsTr("Played %1").arg(duration(playSeconds)),
-            //: %1 is a day, such as "Today" or "18 July 2026".
+            //: %1 is a day, such as "Today" or "18 Jul 2026".
             qsTr("Last played: %1").arg(day)
         ];
     }

@@ -26,8 +26,9 @@ Q_LOGGING_CATEGORY(lcClock, "bathynomos.clock")
 // ICU skeletons: the fields wanted, which the locale orders and punctuates.
 constexpr char dateSkeleton[] = "EEEEdMMMM";
 constexpr char weekdaySkeleton[] = "EEEE";
-constexpr char dayMonthSkeleton[] = "dMMMM";
-constexpr char dayMonthYearSkeleton[] = "dMMMMy";
+constexpr char fullDateSkeleton[] = "dMMMMy";
+constexpr char dayMonthSkeleton[] = "dMMM";
+constexpr char dayMonthYearSkeleton[] = "dMMMy";
 
 // "j" is the locale's preferred hour cycle.
 const char *timeSkeleton(WallClock::HourCycle cycle)
@@ -81,6 +82,7 @@ struct WallClock::Formats
     std::unique_ptr<icu::SimpleDateFormat> time;
     std::unique_ptr<icu::SimpleDateFormat> date;
     std::unique_ptr<icu::SimpleDateFormat> weekday;
+    std::unique_ptr<icu::SimpleDateFormat> fullDate;
     std::unique_ptr<icu::SimpleDateFormat> dayMonth;
     std::unique_ptr<icu::SimpleDateFormat> dayMonthYear;
 };
@@ -162,6 +164,7 @@ void WallClock::loadFormats()
         m_formats->time = formatFor(*generator, locale, *m_zone, timeSkeleton(m_hourCycle));
         m_formats->date = formatFor(*generator, locale, *m_zone, dateSkeleton);
         m_formats->weekday = formatFor(*generator, locale, *m_zone, weekdaySkeleton);
+        m_formats->fullDate = formatFor(*generator, locale, *m_zone, fullDateSkeleton);
         m_formats->dayMonth = formatFor(*generator, locale, *m_zone, dayMonthSkeleton);
         m_formats->dayMonthYear = formatFor(*generator, locale, *m_zone, dayMonthYearSkeleton);
     }
@@ -191,7 +194,7 @@ bool WallClock::update()
     const auto now = static_cast<UDate>(moment);
     QString time = formatted(m_formats->time.get(), now);
     QString date = formatted(m_formats->date.get(), now);
-    QString fullDate = formatted(m_formats->dayMonthYear.get(), now);
+    QString fullDate = formatted(m_formats->fullDate.get(), now);
     const qint64 today = civil(*m_zone, moment).date().toJulianDay();
     const bool changes = time != m_time || date != m_date || fullDate != m_fullDate
         || today != m_today;

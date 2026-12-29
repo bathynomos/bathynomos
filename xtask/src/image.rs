@@ -497,6 +497,10 @@ mod tests {
             fs::read_link(etc.join("ld.so.cache"))?,
             Path::new("/usr/lib/bathynomos/ld.so.cache")
         );
+        assert_eq!(
+            fs::read_link(etc.join("fonts/conf.d/05-bathynomos.conf"))?,
+            Path::new("/usr/lib/bathynomos/fontconfig.conf")
+        );
         Ok(())
     }
 

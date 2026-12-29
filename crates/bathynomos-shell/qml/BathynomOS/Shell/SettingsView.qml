@@ -789,6 +789,8 @@ Item {
         Clock {
             metrics: root.metrics
             font.pixelSize: root.metrics.companionClockSize
+            minimumPixelSize: root.metrics.clockSize
+            fontSizeMode: Text.HorizontalFit
         }
     }
 

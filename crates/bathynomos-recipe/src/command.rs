@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use bathynomos_games::DRIVES_DIR;
 
 use crate::Recipe;
+use crate::text::in_language;
 
 /// Where a program sees its own directory.
 pub const PROGRAM: &str = "/run/bathynomos/program";
@@ -256,7 +257,11 @@ impl Recipe {
                 Part::Setting(setting) => {
                     let value = settings?.get(*setting);
                     text.push_str(match self.words.get(setting) {
-                        Some(words) => words.by_value.get(value).unwrap_or(&words.other),
+                        Some(words) => match setting {
+                            Setting::Language => in_language(&words.by_value, value),
+                            _ => words.by_value.get(value),
+                        }
+                        .unwrap_or(&words.other),
                         None => value,
                     });
                 }
