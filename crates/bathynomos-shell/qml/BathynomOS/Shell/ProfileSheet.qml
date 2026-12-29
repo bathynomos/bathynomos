@@ -102,7 +102,9 @@ Item {
     Avatar {
         id: avatar
 
-        x: root.metrics.narrow ? root.width - root.metrics.marginX - width : root.width / 2 + root.metrics.space5
+        readonly property real end: root.width - root.metrics.marginX - width
+
+        x: root.metrics.narrow ? end : Math.min(end, Math.max(root.width / 2, list.x + root.metrics.rowColumn) + root.metrics.space5)
         y: root.metrics.contentTop
         width: root.metrics.profileAvatar
         metrics: root.metrics

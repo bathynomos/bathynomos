@@ -182,6 +182,7 @@ Every size in `Metrics`, in units of the 1080-line design space. Type sizes and 
 | `playerDot` | 40 | Numbered player dot, beside the controllers icon, at the start of a controller's row and in a controller notice |
 | `readingWidth`, `bootMessageWidth` | 1040, 960 | Width of a paragraph (descriptions, body text, text pages); failure screen text block |
 | `dialogArt`, `panelArt`, `rowArt`, `jumpLetter` | 120, 96, 56, 160 | Art or avatar of dialogs; art of a panel header (quick access, the options of a transfer); a game's cover at the start of a row, and the picture at the start of a dialog's subtitle; jump letter |
+| `rowColumn` | 560 | The least width of a column of rows with something beside it: [a profile's page](content.md#profile-page), [Achievements](content.md#achievements) |
 | `keyboardMaxWidth` | 1600 | The [keyboard](keyboard.md) is as wide as the screen less `marginX` on both sides, and no wider than this; centred |
 | `keyboardMaxHeight` | 520 | Its five rows, from `contentBottom` upward; less where the interface size leaves less room above `textFieldZone` |
 | `keyGap` | 8 | Between two keys, inside the share of each |

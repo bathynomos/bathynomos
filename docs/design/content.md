@@ -124,7 +124,7 @@ A change that the library cannot store leaves everything as it was, with a failu
 
 ### Profile page
 
-T3 List without tabs, status bar title "Profile", in two columns: on the left, the profile's name in title type, one line, then the rows; on the right, from x = W / 2 + `space5`, its avatar, `profileAvatar` wide, its top at `contentTop`. Rows are navigation entries with icons; focus starts on the first.
+T3 List without tabs, status bar title "Profile", in two columns: on the left, the profile's name in title type, one line, then the rows; on the right, from x = W / 2 + `space5`, or further where the rows would have less than `rowColumn`, its avatar, `profileAvatar` wide, its top at `contentTop`. Rows are navigation entries with icons; focus starts on the first.
 
 - **Name** `pencil-simple`, the name as its value, `caret-right`: opens [text entry](keyboard.md#text-entry) with the title "Name", the name shown as its starting text, one character at least and 16 at most. The text becomes the name; B, or the name as it was, changes nothing. A name the player wrote is never translated; a [default one](#pictures) follows the interface language. Two profiles may share a name.
 - **Picture** `user`, `caret-right`: opens the [pictures](#pictures).
@@ -162,7 +162,7 @@ T3 List without tabs, status bar title "Achievements", with the number of games 
 - **A on a game**, with the hint "Choose", opens its [achievements](#achievements-of-a-game). A does nothing on "All games", without a hint.
 - **With nothing to list**, T4 Stage: `trophy`, "No achievements". For a profile with an account: "None of your games has achievements yet." For one without: "The achievements of all your games show here." and the button "Add an account", which opens the profile's page on Sign in.
 
-On a [small screen](templates.md#small-screens), the rows alone, as wide as the page.
+On a [small screen](templates.md#small-screens), and where a column would be narrower than `rowColumn`, the rows alone, as wide as the page.
 
 Back: B returns to the button of Home, or to the row of the profile's page.
 

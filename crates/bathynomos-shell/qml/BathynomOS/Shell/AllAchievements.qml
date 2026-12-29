@@ -38,8 +38,11 @@ Item {
             }
         ];
     }
-    readonly property real inset: metrics.narrow ? metrics.rowPadding : metrics.space2
-    readonly property real columnWidth: metrics.narrow ? width - 2 * metrics.marginX : (width - metrics.space6) / 2 - metrics.marginX
+    readonly property real half: (width - metrics.space6) / 2 - metrics.marginX
+    // Whether the rows have the page for themselves.
+    readonly property bool alone: metrics.narrow || half < metrics.rowColumn
+    readonly property real inset: alone ? metrics.rowPadding : metrics.space2
+    readonly property real columnWidth: alone ? width - 2 * metrics.marginX : half
 
     function share(counts): real {
         return counts.total > 0 ? counts.unlocked / counts.total : 0;
@@ -55,7 +58,7 @@ Item {
 
         x: root.metrics.marginX - root.inset
         y: root.metrics.contentTop
-        width: root.columnWidth + (root.metrics.narrow ? 2 : 1) * root.inset
+        width: root.columnWidth + (root.alone ? 2 : 1) * root.inset
         maxHeight: root.metrics.contentBottom - y
         visible: root.shell.achievementsKnown && !root.empty
         metrics: root.metrics
@@ -151,7 +154,7 @@ Item {
         x: root.width - root.metrics.marginX - width
         y: root.metrics.contentTop
         width: root.columnWidth - root.metrics.space3
-        visible: !root.metrics.narrow && list.visible
+        visible: !root.alone && list.visible
         spacing: root.metrics.space5
 
         Row {

@@ -192,6 +192,8 @@ QtObject {
     readonly property real dialogArt: (narrow ? 96 : 120) * unit
     readonly property real panelArt: (narrow ? 80 : 96) * unit
     readonly property real rowArt: 56 * unit
+    // The least width of a column of rows with something beside it.
+    readonly property real rowColumn: 560 * unit
     readonly property real jumpLetter: 160 * unit
     readonly property real keyboardMaxWidth: 1600 * unit
     readonly property real keyboardMaxHeight: 520 * unit

@@ -2687,9 +2687,10 @@ fn listed() -> Vec<Achievement> {
 /// What a player has in a few games, one of them completed.
 fn achieved() -> Result<Overview> {
     let games = (0..12_u32).map(|game| {
+        // As many as a game has, but for a few that have thousands.
         let count = AchievementCount {
-            unlocked: 1_000,
-            total: 1_000 + game,
+            unlocked: 100,
+            total: 100 + game,
         };
         Ok((console::game(usize::try_from(game)?)?.id, count))
     });
