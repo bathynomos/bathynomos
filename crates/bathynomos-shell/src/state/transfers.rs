@@ -11,6 +11,7 @@ use bathynomos_library::{
 };
 
 use crate::drives::DriveId;
+use crate::engine_downloads;
 use crate::installers;
 use crate::moves::Move;
 use crate::recipes::Subject;
@@ -62,6 +63,8 @@ pub struct Entry {
     /// The program or the game whose files it puts in place, or the game that its installer
     /// goes into, if there is one.
     pub program: Option<GameId>,
+    /// The engine that it brings, if it is one.
+    pub engine: Option<engine_downloads::Subject>,
     /// Where it takes the game from, if it moves one.
     pub leaves: Option<Place>,
     /// The installer that the player answers, if it has one.
@@ -247,6 +250,9 @@ pub struct Transfers {
     open: Option<Vec<GameId>>,
     /// The games whose files something else than a transfer changes.
     changing: BTreeSet<GameId>,
+    /// The ids of the engines that run what is open, or that something else than a transfer
+    /// changes; none while that is not known, as for `open`.
+    busy_engines: Option<BTreeSet<String>>,
 }
 
 impl Transfers {
@@ -487,6 +493,14 @@ impl Transfers {
         self.remove_those(|entry| entry.program.as_ref() == Some(program))
     }
 
+    /// Removes those that bring an engine that `is_gone` tells.
+    pub fn remove_engines(&mut self, is_gone: impl Fn(&str) -> bool) -> Vec<Order> {
+        self.remove_those(|entry| {
+            let engine = entry.engine.as_ref();
+            engine.is_some_and(|subject| is_gone(&subject.engine))
+        })
+    }
+
     fn remove_those(&mut self, is_gone: impl Fn(&Entry) -> bool) -> Vec<Order> {
         let (gone, kept) = std::mem::take(&mut self.entries)
             .into_iter()
@@ -550,6 +564,25 @@ impl Transfers {
     pub fn set_open(&mut self, open: Option<Vec<GameId>>) -> Vec<Order> {
         self.open = open;
         self.give_turns()
+    }
+
+    /// The transfer that replaces a busy engine waits.
+    pub fn set_busy_engines(&mut self, busy: Option<BTreeSet<String>>) -> Vec<Order> {
+        self.busy_engines = busy;
+        self.give_turns()
+    }
+
+    /// The engines last told to [`Self::set_busy_engines`].
+    pub fn busy_engines(&self) -> Option<&BTreeSet<String>> {
+        self.busy_engines.as_ref()
+    }
+
+    /// The transfers that bring the engine `id`.
+    pub fn of_engine(&self, id: &str) -> impl Iterator<Item = &Entry> {
+        self.entries.iter().filter(move |entry| {
+            let engine = entry.engine.as_ref();
+            engine.is_some_and(|subject| subject.engine == id)
+        })
     }
 
     /// A game whose files change neither starts nor moves meanwhile.
@@ -761,12 +794,16 @@ impl Transfers {
 
     /// Whether a transfer goes on as soon as its carrier is free: what replaces the
     /// files of a program that may be open waits for its end, or for that of what else changes
-    /// them.
+    /// them, as what replaces an engine does.
     fn can_start(&self, entry: &Entry) -> bool {
         let open = self.open.as_deref();
         let program = entry.program.as_ref();
         let may_be_open =
             program.is_some_and(|program| open.is_none_or(|open| open.contains(program)));
+        let is_busy = entry.engine.as_ref().is_some_and(|subject| {
+            let busy = self.busy_engines.as_ref();
+            busy.is_none_or(|busy| busy.contains(&subject.engine))
+        });
         let changes = |other: &Entry| other.phase.runs() && other.program == entry.program;
         let is_changing = program
             .is_some_and(|program| self.is_changing(program) || self.entries.iter().any(changes));
@@ -774,6 +811,7 @@ impl Transfers {
             && entry.transfer.hold.is_none()
             && !may_be_open
             && !is_changing
+            && !is_busy
     }
 
     /// One transfer from a drive and one over the network run side by side, each
@@ -868,6 +906,7 @@ fn waiting(transfer: Transfer) -> Entry {
     let (program, installer) = asked_for(&transfer);
     Entry {
         program,
+        engine: engine_downloads::Subject::of(&transfer),
         leaves: Move::of(&transfer).map(|moved| moved.from),
         installer,
         transfer,

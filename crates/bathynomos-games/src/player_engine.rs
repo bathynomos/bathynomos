@@ -6,16 +6,16 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use bathynomos_id::{SystemId, is_bidi_format, is_storable};
+use bathynomos_toml::read_toml;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use toml::Table;
 
-use crate::bounded::{read_manifest_file, read_toml};
+use crate::bounded::read_manifest_file;
 use crate::manifest::{Arg, Manifest, ManifestError, RefusedManifest, command_line, is_engine_id};
-use crate::system::SystemId;
 use crate::words::{Words, WordsError};
 use crate::{Engine, Engines};
-use bathynomos_id::{is_bidi_format, is_storable};
 
 /// The manifest of a player engine, in its directory.
 pub const ENGINE_MANIFEST: &str = "engine.toml";
@@ -467,6 +467,21 @@ impl PlayerEngines {
         &self.refused
     }
 
+    /// The engine installed, used or not, that cannot be used together with `engine`, which
+    /// is to be installed.
+    pub fn conflicting_with(&self, engine: &Engine) -> Option<&Engine> {
+        let refused = self.refused.iter().filter(|refused| {
+            matches!(
+                refused.error,
+                ManifestError::SystemClaimedTwice { .. }
+                    | ManifestError::Player(PlayerEngineError::ExtensionDeclaredTwice { .. })
+            )
+        });
+        let refused = refused.filter_map(|refused| refused.engine.as_ref());
+        (self.engines.iter().chain(refused))
+            .find(|other| other.id() != engine.id() && other.conflicts_with(engine))
+    }
+
     pub(crate) fn chosen_for(&self, system: SystemId) -> Option<&Engine> {
         let id = self.chosen.get(&system)?;
         self.running(system).find(|engine| engine.id() == id)
@@ -528,8 +543,8 @@ impl Engine {
 mod tests {
     use super::*;
     use crate::manifest::{Control, Placeholders};
-    use crate::system::UnknownSystem;
     use crate::{ButtonMarks, ControllerHints, PictureSettings, ProgramSettings};
+    use bathynomos_id::UnknownSystem;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -584,6 +599,7 @@ extensions = ["exa", "ex2"]
                 },
                 player: "{content}".to_owned(),
             },
+            achievements: None,
         }))
     }
 

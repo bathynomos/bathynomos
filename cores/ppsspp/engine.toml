@@ -4,6 +4,7 @@ exec = [
     "--core", "/usr/lib/libretro/ppsspp_libretro.so",
     "--system", "{system}",
     "--save-dir", "{save_dir}",
+    "--achievements", "{achievements}",
     "--system-dir", "/usr/share/bathynomos/cores/ppsspp",
     "--language", "{language}",
     "--picture", "{picture}",

@@ -360,11 +360,6 @@
         <translation>%1 se passa pelo BathynomOS: o que ele oferece não é exibido.</translation>
     </message>
     <message>
-        <source>From %1. Not checked by BathynomOS.</source>
-        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
-        <translation>De %1. Não verificado pelo BathynomOS.</translation>
-    </message>
-    <message>
         <source>On the USB drive</source>
         <translation>Na unidade USB</translation>
     </message>
@@ -393,10 +388,6 @@
             <numerusform>%Ln jogo ou app</numerusform>
             <numerusform>%Ln jogos e apps</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>Being added</source>
-        <translation>Sendo adicionado</translation>
     </message>
     <message>
         <source>Update</source>
@@ -1020,7 +1011,7 @@
     </message>
     <message>
         <source>Replace</source>
-        <extracomment>A button: replaces an engine by the one of a USB drive.</extracomment>
+        <extracomment>A button: replaces an engine by another version of it.</extracomment>
         <translation>Substituir</translation>
     </message>
     <message>
@@ -1120,8 +1111,8 @@
         <translation>Vai rodar o próximo jogo que você iniciar. Cada motor guarda os próprios dados salvos.</translation>
     </message>
     <message>
-        <source>Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
-        <translation>Copia um de uma unidade USB. O nome do arquivo termina em .bathynomos-engine ou .bathynomos-recipe.</translation>
+        <source>From a USB drive or your catalogues. On a drive, the name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
+        <translation>De uma unidade USB ou dos seus catálogos. Em uma unidade, o nome do arquivo termina em .bathynomos-engine ou .bathynomos-recipe.</translation>
     </message>
     <message>
         <source>Plug in a USB drive that holds an engine.</source>
@@ -1709,11 +1700,6 @@
         <source>Add-on for %1</source>
         <extracomment>Of an add-on on a USB drive: %1 is the title of its game.</extracomment>
         <translation>Complemento para %1</translation>
-    </message>
-    <message>
-        <source>Being added</source>
-        <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
-        <translation>Sendo adicionado</translation>
     </message>
     <message numerus="yes">
         <source>Import %Ln games · %1</source>
@@ -4753,6 +4739,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Este console</translation>
     </message>
     <message>
+        <source>Engine conflict</source>
+        <extracomment>The state of an engine being added: another one takes the same games.</extracomment>
+        <translation>Conflito de motores</translation>
+    </message>
+    <message>
         <source>Move to this console</source>
         <extracomment>Has a game that is on a drive kept on the console.</extracomment>
         <translation>Mover para este console</translation>
@@ -5152,6 +5143,21 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>The USB drive lacks the file %1</source>
         <extracomment>%1 is the name of a file that must be on the USB drive.</extracomment>
         <translation>Falta o arquivo %1 na unidade USB</translation>
+    </message>
+    <message>
+        <source>Remove the other engine in Settings, then try again.</source>
+        <extracomment>“Settings” is the page. About an engine being added.</extracomment>
+        <translation>Remova o outro motor em Configurações e tente de novo.</translation>
+    </message>
+    <message>
+        <source>From %1. Not checked by BathynomOS.</source>
+        <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
+        <translation>De %1. Não verificado pelo BathynomOS.</translation>
+    </message>
+    <message>
+        <source>Being added</source>
+        <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
+        <translation>Sendo adicionado</translation>
     </message>
     <message>
         <source>A file is missing: %1</source>

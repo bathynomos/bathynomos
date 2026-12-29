@@ -49,9 +49,9 @@ in kebab-case (`crates/bathynomos-sync/src/message.rs`).
 | 9 Answer | program | The answer to a request | 36 MiB |
 
 - **Bytes** follow a call or a reply alone. They are a cover, of 16 MiB at
-  most.
+  most, or small files one after the other, of 4 MiB together.
 - **Files** cross as descriptors (`SCM_RIGHTS`), one, with the first byte of a
-  reply to `source` or `sink`. The bytes of a save or a game are never in a
+  reply to `source` or `sink`. The bytes of a file over 1 MiB are never in a
   frame.
 - **Several at once**: up to 16 calls and 4 asks, which together hold 64 MiB
   at most. The program waits for a reply before it goes beyond. A call counts
@@ -60,10 +60,11 @@ in kebab-case (`crates/bathynomos-sync/src/message.rs`).
   may still wait for a player, and count among the 4 of the next one: an ask
   beyond is answered as by a service that is not there.
 - **Time**: the program gives up a call after 60 s and an ask after 30 s. The
-  calls that read, copy or delete a whole game (`receive`, `received`,
-  `commit`, `abandon`, `remove_game`) last as long as they need. The shell
-  gives up a request after five minutes, and a program that has not started
-  after one. An end that leaves what it is sent unread for 30 s is left.
+  calls that read, copy or delete a whole game, or wait for the disk
+  (`receive`, `received`, `learn_small_files`, `commit`, `abandon`,
+  `remove_game`) last as long as they need. The shell gives up a request
+  after five minutes, and a program that has not started after one. An end
+  that leaves what it is sent unread for 30 s is left.
 
 ## What the shell trusts
 

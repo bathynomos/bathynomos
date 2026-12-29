@@ -19,6 +19,7 @@ exec = [
     "--fill-screen", "{fill_screen}",
     "--vibration", "{vibration}",
     "--dpad-stick", "left",
+    "--achievements", "{achievements}",
     "{content}",
 ]
 ```
@@ -66,6 +67,7 @@ tables in one another; the shell refuses any other.
 | `{button_labels}` | The marks of the controller last used: `position` when they are not known, `xbox`, `playstation` or `nintendo`. |
 | `{confirm_button}` | The button that confirms on it: `bottom` or `right` ([ADR 0044](../docs/adr/0044-confirm-follows-the-controller.md)). |
 | `{player}` | The name of the profile that plays, as the player typed it. |
+| `{achievements}` | Absolute path of the [file of the achievements](achievements.md) to watch, or `none`. |
 
 `{picture}`, `{surround}` and `{fill_screen}` are the picture settings
 ([ADR 0016](../docs/adr/0016-game-host-draws-around-the-picture.md)): their
@@ -261,8 +263,9 @@ In developer mode the player adds engines of their own
 ([ADR 0020](../docs/adr/0020-offline-first-and-player-engines.md#player-engines),
 [ADR 0073](../docs/adr/0073-what-a-player-engine-may-declare.md)). Each has its
 files and its manifest, `engine.toml`, in `/var/lib/bathynomos/engines/<id>/`. They
-come from a USB drive, all in one `.bathynomos-engine` archive, or put together from
-a [recipe](recipe.md#engines) and its downloads, by the same manifest:
+come from a USB drive, all in one `.bathynomos-engine` archive, or from a drive or a
+[catalogue](recipe-index.md), put together from a [recipe](recipe.md#engines) and its
+downloads, by the same manifest:
 
 ```toml
 format = 1
@@ -630,7 +633,10 @@ The shell drives game units through the `bathynomos-games` library.
    the engine id, and instance id the unit name, listening on
    `$XDG_RUNTIME_DIR/bathynomos-games/<unit name>.wayland`.
    It keeps the context's `close_fd` open until the unit has ended, or until
-   it stops tracking the game, then deletes the socket.
+   it stops tracking the game, then deletes the socket. When there are
+   achievements to watch and the manifest has `{achievements}`, their file is
+   beside the socket for as long, `<unit name>.achievements`, readable by the
+   user alone. One that cannot be written keeps no game from starting.
 2. It calls `Manager.Subscribe`, then starts a transient user unit with
    `org.freedesktop.systemd1.Manager.StartTransientUnit`, named
    `bathynomos-game-<uuid>.service`, mode `fail`, and waits for `JobRemoved` of
@@ -757,6 +763,7 @@ properties passed to `StartTransientUnit`, so the shell substitutes
 | `/var` | empty (`TemporaryFileSystem=`) but for a private `/var/tmp` and the entries of this table that lie in it: the journal and the core dumps, which the player's user can read, are hidden |
 | `/media` | empty (`TemporaryFileSystem=`): the drives for games are mounted there, with the files of other games ([ADR 0057](../docs/adr/0057-games-on-a-second-drive.md)) |
 | Content file | read-only (`BindReadOnlyPaths=`) |
+| `{achievements}` | read-only, `/run/bathynomos-achievements.toml` (`BindReadOnlyPaths=`) |
 | `{save_dir}` | read-write (`BindPaths=`) |
 | `{engine_dir}`, `{engine_data}` | of its own engine only, for a game of a player engine: read-only (`BindReadOnlyPaths=`) and read-write (`BindPaths=`) |
 | `/run/media`, the mounted USB drives | none, but for an app whose recipe has `drives`: read-only, in `/run/bathynomos/drives` (`BindReadOnlyPaths=`). A drive plugged in later comes there too, with the options of its mount, which are read-only |
@@ -783,5 +790,6 @@ engine reports `State` `paused`, left by a shell that ended between `Pause`
 and the freeze, is paused again and frozen; so is one whose engine does not
 answer `State` within 2 s. A unit with `BATHYNOMOS_CONTROL=none` is left as it is
 found, running or frozen. A unit that cannot be
-recovered is stopped. Security context sockets of units that are gone are
-deleted. The compositor resends `game_mapped` and `foreground` on bind.
+recovered is stopped. Security context sockets and files of achievements of
+units that are gone are deleted. The compositor resends `game_mapped` and
+`foreground` on bind.

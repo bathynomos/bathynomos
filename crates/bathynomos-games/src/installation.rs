@@ -6,11 +6,11 @@ use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::sync::Arc;
 
+use bathynomos_id::InstallerKind;
 use futures_util::StreamExt;
 use futures_util::future::{self, Either};
 
-use crate::games::{AbandonedUnit, Error, Games, Result, UnitHandle, absolute_utf8};
-use crate::manifest::InstallerKind;
+use crate::games::{AbandonedUnit, Error, Games, Result, UnitFiles, UnitHandle, absolute_utf8};
 use crate::security_context::ProgramKind;
 use crate::unit::{
     InstallationPlan, Network, RuntimePaths, Termination, UnitName, address_families,
@@ -228,11 +228,15 @@ impl Games {
         let properties = installation
             .plan(&unit, &files, true, self.paths())?
             .properties();
-        let context = self
+        let security_context = self
             .security_context(ProgramKind::WithPointer, installation.engine, &unit)
             .await?;
+        let unit_files = UnitFiles {
+            _security_context: security_context,
+            _achievements: None,
+        };
         let mut abandoned = AbandonedUnit::new(self, &unit);
-        let started = self.start_unit(&unit, &properties, Some(context)).await;
+        let started = self.start_unit(&unit, &properties, Some(unit_files)).await;
         if started.is_err() {
             self.end_unit(&unit).await;
         }

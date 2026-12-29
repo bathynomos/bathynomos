@@ -5,11 +5,13 @@ use std::fs::{self, File};
 use std::io::Write as _;
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
+use std::slice;
 
 use bathynomos_games::{Engine, Engines, GameId, PlayerEngine, PlayerEngines, SystemId};
 use bathynomos_library::{
-    DriveContents, ENGINE_EXTENSION, EngineFiles, FoundEngine, GameTypes, ImportEnd, Interrupt,
-    Interruption, Library, NotInstalled, Place as GamesPlace, Reason, known_extensions,
+    Carrier, DriveContents, ENGINE_EXTENSION, EngineFiles, FetchFailed, Fetcher, FoundEngine,
+    GameTypes, ImportEnd, Interrupt, Interruption, Library, NotInstalled, Place as GamesPlace,
+    Reason, Transfer, TransferId, TransferRequest, game_types, known_extensions,
 };
 use sha2::{Digest as _, Sha256};
 use tempfile::TempDir;
@@ -112,6 +114,51 @@ impl Place {
         write_archive(&self.path("drive/runner.bathynomos-recipe"), &entries)
     }
 
+    /// Has the console download what the server has.
+    fn with_server(self, server: Server) -> Self {
+        Self {
+            library: self.library.with_fetcher(server),
+            ..self
+        }
+    }
+
+    /// Asks for the transfer that downloads the one engine of the drive as from a catalogue.
+    fn ask_to_download(&self, replaced: &[TransferId]) -> Result<Transfer, Boxed> {
+        let found = self.found()?.pop().ok_or("no engine")?;
+        let sizes = found.download_sizes();
+        let request = TransferRequest {
+            title: "Example Runner".to_owned(),
+            cover: None,
+            origin: "Example recipes".to_owned(),
+            subject: String::new(),
+            carrier: Carrier::Network,
+            resumable: true,
+            place: GamesPlace::Console,
+            size: sizes.copied,
+            room: sizes.room,
+            hold: None,
+        };
+        let library = &self.library;
+        let asked = library.add_engine_download(&request, replaced, &found);
+        Ok(asked.map_err(|end| format!("{end:?}"))?.ok_or("no room")?)
+    }
+
+    /// Runs the transfer. Gives what the run told of the bytes there.
+    fn run(&self, transfer: &Transfer) -> Result<(Result<(), NotInstalled>, Vec<u64>), Boxed> {
+        let kept = self.library.kept_engine(transfer);
+        let mut found = kept.map_err(|end| format!("{end:?}"))?;
+        let mut told = Vec::new();
+        let interrupt = Interrupt::new();
+        let downloaded = self
+            .library
+            .download_engine(transfer, &mut found, &interrupt, |there| told.push(there));
+        let installed = downloaded.and_then(|()| {
+            self.library
+                .install_engine(&found, &self.shipped, &interrupt, |_, _| {})
+        });
+        Ok((installed, told))
+    }
+
     fn found(&self) -> Result<Vec<FoundEngine>, Boxed> {
         let contents = self.scan(&GameTypes::known(&[]))?;
         assert!(contents.games.is_empty() && contents.refused.is_empty());
@@ -177,6 +224,30 @@ impl Place {
         Ok(self
             .library
             .import_engine_files(player(engine)?, &files, &interrupt, |_, _| {}))
+    }
+}
+
+/// Serves one file, and loses the connection the first time at its middle.
+struct Server(Vec<u8>);
+
+impl Fetcher for Server {
+    fn fetch(
+        &self,
+        _url: &str,
+        file: &Path,
+        limit: u64,
+        progress: &mut dyn FnMut(u64),
+        _is_stopped: &dyn Fn() -> bool,
+    ) -> Result<(), FetchFailed> {
+        assert_eq!(self.0.len() as u64, limit);
+        let is_new = !file.exists();
+        let end = self.0.len() / if is_new { 2 } else { 1 };
+        fs::write(file, &self.0[..end]).map_err(|_| FetchFailed::Failed)?;
+        progress(end as u64);
+        if is_new {
+            return Err(FetchFailed::Unreachable);
+        }
+        Ok(())
     }
 }
 
@@ -543,10 +614,10 @@ fn the_games_of_a_declared_system_are_imported_while_its_engine_is_loaded() -> T
     package.write_all(b"a third game")?;
     package.finish()?;
 
-    assert!(place.scan(&GameTypes::of(&place.shipped))?.games.is_empty());
+    assert!(place.scan(&game_types(&place.shipped))?.games.is_empty());
 
     let engines = place.shipped.clone().with_player_engines(place.load()?);
-    let types = GameTypes::of(&engines);
+    let types = game_types(&engines);
     assert_eq!(types.extensions(), ["gba", "exa"]);
     let contents = place.scan(&types)?;
     let report = place.library.import(
@@ -633,6 +704,57 @@ fn an_engine_is_put_together_from_its_recipe_then_replaced() -> TestResult {
     assert!(!engine.join("work").exists());
     assert_eq!(fs::read_to_string(engine.join("settings"))?, "download");
     assert_eq!(fs::read_to_string(data.join("state"))?, "kept");
+    Ok(())
+}
+
+#[test]
+fn an_engine_is_downloaded_from_where_it_stopped_with_the_recipe_that_was_asked() -> TestResult {
+    let archive = runner(0o700)?;
+    let (half, whole) = (archive.len() as u64 / 2, archive.len() as u64);
+    let place = Place::new()?.with_server(Server(archive.clone()));
+    place.write_recipe(&archive, KEYS, &[ENGINE_TOML])?;
+    let first = place.ask_to_download(&[])?;
+    let (cut, told) = place.run(&first)?;
+    assert!(matches!(
+        cut,
+        Err(NotInstalled::NotDownloaded(FetchFailed::Unreachable))
+    ));
+    assert_eq!(told, [0, half]);
+    assert!(!place.path("engines/example-runner").exists());
+
+    // What was downloaded serves the transfer that takes its place.
+    let transfer = place.ask_to_download(&[first.id])?;
+    assert_eq!(place.library.transfers()?, slice::from_ref(&transfer));
+    fs::remove_dir_all(place.path("drive"))?;
+    let (installed, told) = place.run(&transfer)?;
+    installed.map_err(|end| format!("{end:?}"))?;
+    assert_eq!(told, [half, whole, whole]);
+    assert_eq!(place.loaded()?, ["example-runner"]);
+
+    // A power cut may come before the list loses it.
+    assert!(place.run(&transfer)?.0.is_ok());
+    place.library.remove_transfer(transfer.id)?;
+    assert_eq!(fs::read_dir(place.path("library/transfers"))?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn an_engine_that_takes_the_games_of_one_that_came_meanwhile_is_not_installed() -> TestResult {
+    let archive = runner(0o700)?;
+    let place = Place::new()?.with_server(Server(archive.clone()));
+    place.write_recipe(&archive, KEYS, &[ENGINE_TOML])?;
+    let transfer = place.ask_to_download(&[])?;
+    let other = place.path("engines/other-runner");
+    fs::create_dir_all(&other)?;
+    let manifest = MANIFEST
+        .replace("example-runner", "other-runner")
+        .replace("Example Runner", "Other Runner");
+    fs::write(other.join("engine.toml"), manifest)?;
+    // The server cuts the first download.
+    place.run(&transfer)?.0.err().ok_or("it was not cut")?;
+    let (installed, _) = place.run(&transfer)?;
+    assert!(matches!(installed, Err(NotInstalled::TakesGamesOf(name)) if name == "Other Runner"));
+    assert_eq!(place.loaded()?, ["other-runner"]);
     Ok(())
 }
 

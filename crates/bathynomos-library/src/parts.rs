@@ -8,6 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::slice;
 
+use bathynomos_game_files::scan::MAX_DEPTH;
 use bathynomos_recipe::{Content, Download, EngineRecipe, Layer, Offered, PlayerFile, Recipe};
 use tracing::warn;
 
@@ -21,7 +22,7 @@ use crate::package::{self, Archive};
 use crate::places::{Place, Root};
 use crate::programs::{InstallProgress, NotInstalled};
 use crate::recipe::{self, RecipeFile};
-use crate::scan::{MAX_DEPTH, Reason};
+use crate::scan::Reason;
 use crate::tree;
 use crate::unpack;
 
@@ -40,6 +41,16 @@ impl Parts {
             downloads: vec![Vec::new(); recipe.downloads.len()],
             offered: vec![Vec::new(); recipe.files.len()],
         }
+    }
+
+    /// Bytes of `downloads` that were downloaded under `root` for a transfer.
+    pub(crate) fn downloaded(&self, downloads: &[Download], root: &Root) -> u64 {
+        downloads
+            .iter()
+            .zip(&self.downloads)
+            .filter(|(_, files)| files.iter().any(|file| is_downloaded(file, root)))
+            .map(|(download, _)| download.size)
+            .fold(0, u64::saturating_add)
     }
 
     /// The files that are `downloads`, by their size and their name.
@@ -276,6 +287,15 @@ impl Library {
     pub(crate) fn unpacks(&self, downloads: &[Download]) -> bool {
         let is_file = |download: &Download| matches!(download.content, Content::File { .. });
         self.unpacker.is_some() || downloads.iter().all(is_file)
+    }
+
+    /// Refuses the downloads of an engine that this console cannot unpack.
+    pub(crate) fn check_unpacks(&self, downloads: &[Download]) -> Result<(), NotInstalled> {
+        if !self.unpacks(downloads) {
+            warn!("nothing unpacks what the recipe of an engine brings");
+            return Err(NotInstalled::Failed(Reason::NotInstalled));
+        }
+        Ok(())
     }
 
     /// Puts `downloads`, which are in `files`, together in the directory of the program.

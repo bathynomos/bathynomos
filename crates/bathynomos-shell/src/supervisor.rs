@@ -1282,6 +1282,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                     gpu_power: machine.gpu_power,
                     vulkan: machine.vulkan,
                     program,
+                    achievements: None,
                     network: recipe.as_ref().is_some_and(|recipe| recipe.network),
                     app: recipe
                         .filter(|recipe| recipe.kind == Kind::App)

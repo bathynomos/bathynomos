@@ -11,7 +11,7 @@ The [player's guide](guide.md) goes from an empty USB drive to the first game, t
 | Read | To learn |
 |---|---|
 | [Architecture](../ARCHITECTURE.md) | The components, what each is responsible for, and how they talk to each other |
-| [Milestones](../ARCHITECTURE.md#milestones) | What is built in which order, and what each step must prove |
+| [Milestones](../ARCHITECTURE.md#milestones) | What each step holds, and what it must prove |
 | [Unproven until real hardware](../ARCHITECTURE.md#unproven-until-real-hardware) | What tests in virtual machines cannot show |
 | [Decision records](adr/README.md) | Why each structural choice was made, and what was rejected |
 

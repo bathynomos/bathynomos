@@ -1,17 +1,22 @@
 //! The game host's main thread: emulation, presentation and control.
 
 use std::ffi::c_uint;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use bathynomos_engine::control::{Command, Publisher, Request, State, Status};
-use bathynomos_engine::{ControllerHints, DiscStatus, Picture, PictureSettings, SaveError};
+use bathynomos_engine::{
+    AchievementProgress, ControllerHints, DiscStatus, Picture, PictureSettings, SaveError,
+};
 use calloop::{LoopSignal, PostAction};
 
+use crate::achievements::Achievements;
 use crate::audio::Audio;
 use crate::discs::{self, Changer};
 use crate::input::{Gamepads, Motor};
 use crate::levels::{Adjustment, Measured};
-use crate::libretro::{self, Core, Frame, Frontend, Geometry, Memory, RumbleEffect, Timing};
+use crate::libretro::{
+    self, ConsoleMemory, Core, Frame, Frontend, Geometry, Memory, RumbleEffect, Timing,
+};
 use crate::pacing::Pacing;
 use crate::players::Joining;
 use crate::save::{Media, Saves};
@@ -249,18 +254,49 @@ impl Frontend for Host {
 pub struct Console {
     core: Core,
     changer: Changer,
+    achievements: Option<Achievements>,
     joining: Option<Joining>,
 }
 
 impl Console {
-    /// `core` with its game, of the discs in `set`.
-    pub fn new(mut core: Core, set: discs::Set, joining: Option<Joining>) -> Console {
+    /// `core` with its game, of the discs in `set`, and what is watched in it.
+    pub fn new(
+        mut core: Core,
+        set: discs::Set,
+        achievements: Option<Achievements>,
+        joining: Option<Joining>,
+    ) -> Console {
         let changer = Changer::new(set, discs::status(&mut core));
         Console {
             core,
             changer,
+            achievements,
             joining,
         }
+    }
+
+    /// The achievements that the frame just run unlocked.
+    fn unlocked(&mut self) -> Vec<u32> {
+        let Some(achievements) = &mut self.achievements else {
+            return Vec::new();
+        };
+        let Some(ConsoleMemory { memory, found }) = self.core.console_memory(achievements.console)
+        else {
+            return Vec::new();
+        };
+        if found {
+            achievements.keep_those_in(memory);
+        }
+        let unlocked = achievements.frame(memory);
+        if achievements.is_empty() {
+            self.achievements = None;
+        }
+        unlocked
+    }
+
+    /// How far the player is in the achievements that count something.
+    fn progress(&self) -> Vec<AchievementProgress> {
+        (self.achievements.as_ref()).map_or_else(Vec::new, Achievements::progress)
     }
 
     /// Connects the controllers of the players who came.
@@ -659,6 +695,7 @@ impl App {
             tracing::error!("cannot pause the audio: {error:#}");
         }
         self.write_save_at_pause();
+        self.publisher.publish_progress(self.console.progress());
         self.adjustment.paused();
         tracing::info!("paused");
     }
@@ -739,6 +776,11 @@ impl App {
                 }
             }
             self.host.frame_passed();
+            for achievement in self.console.unlocked() {
+                tracing::info!(achievement, "achievement unlocked");
+                self.publisher
+                    .publish_unlocked(achievement, SystemTime::now());
+            }
             self.saves.frame(self.console.media());
             if self.host.powered_off {
                 tracing::info!("the game turned the console off");

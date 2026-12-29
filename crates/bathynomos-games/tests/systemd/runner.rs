@@ -18,15 +18,19 @@ use std::time::{Duration, Instant};
 use std::{env, process, thread};
 
 use bathynomos_games::{
-    ButtonMarks, Closing, ControllerHints, DiscDrive, Engine, Error, Exit, Game, GameEvent, GameId,
-    GameSettings, GameState, Games, Launch, PausedSave, Picture, PictureSettings, ProfileId,
-    ProgramSettings, Recovered, SaveError, Surround, SystemId, Termination, UnitName,
+    AchievementProgress, ButtonMarks, Closing, ControllerHints, DiscDrive, Engine, Error, Exit,
+    Game, GameEvent, GameId, GameSettings, GameState, Games, Launch, PausedSave, Picture,
+    PictureSettings, ProfileId, ProgramSettings, Recovered, SaveError, Surround, SystemId,
+    Termination, UnitName, Unlocked,
 };
 use futures_util::future::{self, Either};
 use futures_util::{Stream, StreamExt};
 use zbus::{Connection, proxy};
 
-use crate::engine::{CACHE_FILE, PAUSE_RECEIVED, REPORT, SETTINGS_RECEIVED, TRACK, open_device};
+use crate::engine::{
+    ACHIEVEMENTS, CACHE_FILE, PAUSE_RECEIVED, PROGRESS, REPORT, SETTINGS_RECEIVED, TRACK, UNLOCKED,
+    open_device,
+};
 
 const ENGINE_ID: &str = "probe";
 
@@ -53,7 +57,7 @@ pub const ENGINE_IDS: [&str; 5] = [
 const PROFILE: &str = "936da01f9abd4d9d80c702af85c822a8";
 
 /// Checks the probe engine reports besides one per target and one per render node.
-const PROBE_CHECKS: [&str; 12] = [
+const PROBE_CHECKS: [&str; 14] = [
     "own-cgroup-read-only",
     "no-cgroup-namespace",
     "container-namespaces",
@@ -65,6 +69,8 @@ const PROBE_CHECKS: [&str; 12] = [
     "content-readable",
     "content-files-readable",
     "content-read-only",
+    "achievements-readable",
+    "achievements-read-only",
     "display-reachable",
 ];
 
@@ -360,6 +366,7 @@ pub fn run(player_data: PathBuf, windows: Option<&WindowsPrograms>) -> anyhow::R
         run.cooperative().await;
         run.configured().await;
         run.disc_changed().await;
+        run.achievements().await;
         run.uncooperative().await;
         run.stubborn().await;
         run.slow_save().await;
@@ -488,6 +495,8 @@ impl Run {
             [
                 "--cache-dir",
                 &engines_cache_dir().join(ENGINE_ID).display().to_string(),
+                "--achievements",
+                "{achievements}",
                 "--system",
                 "{system}",
                 "--save-dir",
@@ -530,6 +539,7 @@ impl Run {
             gpu_power: None,
             vulkan: None,
             program: &program_settings(),
+            achievements: Some(ACHIEVEMENTS),
             network: false,
             app: None,
         };
@@ -780,16 +790,10 @@ impl Run {
         .await;
         self.record("resume", resumed);
 
-        let socket = PathBuf::from(env::var_os("XDG_RUNTIME_DIR").unwrap_or_default())
-            .join("bathynomos-games")
-            .join(format!("{}.wayland", game.unit()));
         let stopped = async {
             self.stop_normally(&game).await?;
             wait_event(&mut events, GameEvent::Exited(Exit::Normal)).await?;
-            if socket.exists() {
-                return Err(format!("{} left behind", socket.display()));
-            }
-            Ok(())
+            no_file_left(game.unit().as_str())
         }
         .await;
         self.record("stop", stopped);
@@ -885,6 +889,25 @@ impl Run {
         }
         .await;
         self.record("change-disc", changed);
+        self.clean_up();
+    }
+
+    /// What the engine says of the achievements comes through, also from a paused game.
+    async fn achievements(&mut self) {
+        let told = async {
+            let game = self.start(&[]).await.map_err(fail)?;
+            self.pause_with(&game, PausedSave::Written).await?;
+            let mut unlocked = pin!(game.unlocked().await);
+            let mut progress = pin!(game.progress().await);
+            let (id, at) = UNLOCKED;
+            until(&mut unlocked, &[Unlocked { id, at }]).await?;
+            let (id, value, target) = PROGRESS;
+            let expected = AchievementProgress { id, value, target };
+            until(&mut progress, &[expected]).await?;
+            self.stop_normally(&game).await
+        }
+        .await;
+        self.record("achievements", told);
         self.clean_up();
     }
 
@@ -1202,7 +1225,8 @@ impl Run {
             let unit = self.start_elsewhere(&[])?;
             let game = self.recover_single(&unit, None).await?;
             self.expect_state(&game, GameState::Running).await?;
-            self.stop_normally(&game).await
+            self.stop_normally(&game).await?;
+            no_file_left(&unit)
         }
         .await;
         self.record("recover-running", running);
@@ -1259,7 +1283,8 @@ impl Run {
                         exit: Exit::DisplayLost,
                     },
                 ] if *game == self.game && *profile == self.profile && engine == ENGINE_ID => {
-                    self.no_unit_left()
+                    self.no_unit_left()?;
+                    no_file_left(&unit)
                 }
                 other => Err(format!("recovered {other:?}")),
             }
@@ -1292,6 +1317,35 @@ impl Run {
         })
         .await?
     }
+}
+
+/// Fails when a file that the shell kept for `unit` is still there.
+fn no_file_left(unit: &str) -> Outcome {
+    let dir =
+        PathBuf::from(env::var_os("XDG_RUNTIME_DIR").unwrap_or_default()).join("bathynomos-games");
+    for kind in ["wayland", "achievements"] {
+        let file = dir.join(format!("{unit}.{kind}"));
+        if file.exists() {
+            return Err(format!("{} left behind", file.display()));
+        }
+    }
+    Ok(())
+}
+
+/// Waits until `lists` gives `expected`.
+async fn until<T: PartialEq>(
+    lists: &mut (impl Stream<Item = zbus::Result<Vec<T>>> + Unpin),
+    expected: &[T],
+) -> Outcome {
+    within(Duration::from_secs(3), async {
+        while let Some(list) = lists.next().await {
+            if list.map_err(fail)? == expected {
+                return Ok(());
+            }
+        }
+        Err("the engine closed the connection".to_owned())
+    })
+    .await?
 }
 
 fn reroot(root: &Path, path: &Path) -> PathBuf {

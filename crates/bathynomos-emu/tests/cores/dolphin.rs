@@ -35,8 +35,8 @@ const DRAWN: (u32, u32) = (640, 528);
 const GPU_POWER: &str = "1638";
 
 /// What differs between the two consoles.
-struct Console {
-    game: System,
+pub struct Console {
+    pub game: System,
     system: SystemId,
     /// Width to height of the picture as the screen shows it.
     aspect: f32,
@@ -47,7 +47,7 @@ struct Console {
     controls: [(Control, Told); 24],
 }
 
-const GAMECUBE: Console = Console {
+pub const GAMECUBE: Console = Console {
     game: System::GameCube,
     system: SystemId::Gc,
     aspect: 4.0 / 3.0,
@@ -56,7 +56,7 @@ const GAMECUBE: Console = Console {
     controls: GAMECUBE_CONTROLS,
 };
 
-const WII: Console = Console {
+pub const WII: Console = Console {
     game: System::Wii,
     system: SystemId::Wii,
     aspect: 16.0 / 9.0,
@@ -362,7 +362,7 @@ impl Console {
     }
 
     /// Starts `game` with two controllers at rest.
-    fn start(&self, game: Game) -> anyhow::Result<Machine> {
+    pub fn start(&self, game: Game) -> anyhow::Result<Machine> {
         let pads = (0..2)
             .map(|_| controls::controller(self.played()))
             .collect::<Result<_, _>>()?;

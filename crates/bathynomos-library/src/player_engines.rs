@@ -1,6 +1,6 @@
 //! The engines that the player brings
 //! ([ADR 0020](../../../docs/adr/0020-offline-first-and-player-engines.md#player-engines)):
-//! installing one from a drive, removing it, and copying the files it needs.
+//! installing one, removing it, and copying the files it needs.
 //!
 //! `bathynomos-games` reads their manifests and runs them. Nothing here looks at what the files
 //! of an engine are.
@@ -15,14 +15,14 @@ use std::path::{Path, PathBuf};
 
 use bathynomos_games::{
     ENGINE_MANIFEST, Engine, Engines, ManifestError, PlayerEngine, PlayerEngineDirs,
-    PlayerEngineError, is_storable,
+    PlayerEngineError, PlayerEngines, is_storable,
 };
 use bathynomos_recipe::{Download, EngineRecipe};
 use rustix::fs::{AtFlags, CWD, FileType, Mode, OFlags, ResolveFlags};
 use rustix::io::Errno;
 use tracing::{error, info, warn};
 
-use crate::format::known_extensions;
+use crate::format::{GameTypes, known_extensions};
 use crate::import::{COPY_STAGING, CopyFailure, Failure, ImportEnd, Space, Staging, copy, space};
 use crate::interrupt::{DriveReads, Interrupt, Interruption};
 use crate::library::{Library, lock, remove_tree, sync_dir};
@@ -30,13 +30,10 @@ use crate::limits::{ENTRIES_LIMIT, FILES_RESERVE};
 use crate::package::{self, Archive, PackageError};
 use crate::parts::{self, Copying, Parts};
 use crate::places::Place;
-use crate::programs::{InstallProgress, NotInstalled};
+use crate::programs::{InstallProgress, InstallSizes, NotInstalled};
 use crate::recipe::{self, RecipeFile, RecipeFileError};
 use crate::scan::Reason;
 use crate::tree::{self, Unreadable};
-
-/// Extension of the files that hold an engine of the player.
-pub const ENGINE_EXTENSION: &str = "bathynomos-engine";
 
 /// Largest total of what such a file holds, in bytes.
 const CONTENT_LIMIT: u64 = 4 << 30;
@@ -45,7 +42,7 @@ const CONTENT_LIMIT: u64 = 4 << 30;
 const TYPE_MASK: u32 = 0o170_000;
 const REGULAR: u32 = 0o100_000;
 
-/// A file on a drive that holds an engine, or the recipe of one.
+/// A file that holds an engine, or the recipe of one.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct FoundEngine {
     pub path: PathBuf,
@@ -57,7 +54,7 @@ pub struct FoundEngine {
     pub recipe: Option<FoundEngineRecipe>,
 }
 
-/// The recipe of an engine, on a drive.
+/// The recipe of an engine, on a drive or from a catalogue.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct FoundEngineRecipe {
     /// The SHA-256 of its file.
@@ -67,11 +64,60 @@ pub struct FoundEngineRecipe {
 }
 
 impl FoundEngine {
+    /// The engine whose recipe is at `path`, to be installed where `dirs` says. Its parts are
+    /// yet to be looked for.
+    pub(crate) fn read_recipe(
+        path: PathBuf,
+        dirs: &PlayerEngineDirs,
+    ) -> Result<Self, RecipeFileError> {
+        let (recipe, engine) = RecipeFile::open(&path)?.engine(dirs)?;
+        if let Some(claim) = recipe.claim_to_be_bathynomos() {
+            return Err(RecipeFileError::Content(format!(
+                "only a recipe of BathynomOS's own may bear its name: {claim}"
+            )));
+        }
+        Ok(Self {
+            size: parts::size(&recipe.downloads),
+            engine: Ok(engine),
+            recipe: Some(FoundEngineRecipe {
+                digest: recipe::digest(&path)?,
+                recipe,
+                parts: Parts::default(),
+            }),
+            path,
+        })
+    }
+
+    /// The bytes that installing it from its recipe takes, all of which it downloads.
+    pub fn download_sizes(&self) -> InstallSizes {
+        let recipe = self.recipe.as_ref();
+        let downloads = recipe.map_or(&[][..], |found| &found.recipe.downloads);
+        InstallSizes {
+            copied: parts::size(downloads),
+            room: parts::room(downloads),
+        }
+    }
+
     /// The first download of its recipe that its drive lacks.
     pub fn lacks_download(&self) -> Option<&Download> {
         let found = self.recipe.as_ref()?;
         found.parts.lacking(&found.recipe.downloads)
     }
+}
+
+/// The games that `engines` run.
+pub fn game_types(engines: &Engines) -> GameTypes {
+    let declared = engines
+        .player_engines()
+        .engines()
+        .iter()
+        .filter_map(|engine| engine.player())
+        .flat_map(PlayerEngine::systems)
+        .flat_map(|console| {
+            let extensions = console.extensions.iter().cloned();
+            extensions.map(|extension| (extension, console.system))
+        });
+    GameTypes::new(engines.systems().collect(), declared)
 }
 
 /// Why an engine with such a manifest is not taken.
@@ -370,46 +416,20 @@ impl Library {
 
     /// The engine whose recipe is at `path`. Its parts are yet to be looked for.
     pub(crate) fn read_engine_recipe(&self, path: PathBuf) -> FoundEngine {
-        match self.open_engine_recipe(&path) {
-            Ok((found, engine)) => FoundEngine {
-                size: parts::size(&found.recipe.downloads),
-                engine: Ok(engine),
-                recipe: Some(found),
+        FoundEngine::read_recipe(path.clone(), &self.engine_dirs()).unwrap_or_else(|error| {
+            warn!(path = %path.display(), %error, "cannot take the recipe of an engine");
+            FoundEngine {
+                size: 0,
+                engine: Err(error.into()),
+                recipe: None,
                 path,
-            },
-            Err(error) => {
-                warn!(path = %path.display(), %error, "cannot take the recipe of an engine");
-                FoundEngine {
-                    size: 0,
-                    engine: Err(error.into()),
-                    recipe: None,
-                    path,
-                }
             }
-        }
+        })
     }
 
-    fn open_engine_recipe(
-        &self,
-        path: &Path,
-    ) -> Result<(FoundEngineRecipe, Engine), RecipeFileError> {
-        let (recipe, engine) = RecipeFile::open(path)?.engine(&self.engine_dirs())?;
-        if let Some(claim) = recipe.claim_to_be_bathynomos() {
-            return Err(RecipeFileError::Content(format!(
-                "only a recipe of BathynomOS's own may bear its name: {claim}"
-            )));
-        }
-        let found = FoundEngineRecipe {
-            digest: recipe::digest(path)?,
-            recipe,
-            parts: Parts::default(),
-        };
-        Ok((found, engine))
-    }
-
-    /// Installs an engine found on a drive in place of an earlier one of the same id, none of
-    /// whose games runs. `progress` gets the bytes copied and their total. Waits for the import
-    /// that runs.
+    /// Installs an engine found on a drive, or downloaded for a transfer, in place of an
+    /// earlier one of the same id, none of whose games runs. `progress` gets the bytes copied
+    /// and their total. Waits for the import that runs.
     pub fn install_engine(
         &self,
         found: &FoundEngine,
@@ -422,7 +442,22 @@ impl Library {
         if shipped.has_engine(engine.id()) {
             return Err(NotInstalled::Failed(Reason::NotRecognised));
         }
-        let _import = lock(&self.import_lock);
+        let _import = self
+            .wait_for_import(interrupt)
+            .map_err(NotInstalled::Interrupted)?;
+        // Another may have come since the player was asked.
+        let there = PlayerEngines::load(
+            &self.engine_dirs(),
+            shipped,
+            &known_extensions(),
+            HashMap::new(),
+            None,
+        );
+        let there = there?;
+        if let Some(other) = there.conflicting_with(engine) {
+            let name = other.player().map_or(other.id(), PlayerEngine::name);
+            return Err(NotInstalled::TakesGamesOf(name.to_owned()));
+        }
         let installed = match &found.recipe {
             None => self.unpack_engine(&found.path, engine, interrupt, &mut progress),
             Some(recipe) => {
@@ -473,12 +508,10 @@ impl Library {
         progress: &mut dyn FnMut(u64, u64),
     ) -> Result<(), NotInstalled> {
         let downloads = &found.recipe.downloads;
-        if !self.unpacks(downloads) {
-            warn!(engine = engine.id(), "nothing unpacks what a recipe brings");
-            return Err(NotInstalled::Failed(Reason::NotInstalled));
-        }
+        self.check_unpacks(downloads)?;
         let console = self.console();
-        self.make_room(&console, parts::room(downloads))?;
+        let downloaded = found.parts.downloaded(downloads, &console);
+        self.make_room(&console, parts::room(downloads).saturating_sub(downloaded))?;
         let whole = Staging::create(&console.incoming_dir(), COPY_STAGING)?;
         let work = whole.path().join("work");
         fs::create_dir(&work)?;

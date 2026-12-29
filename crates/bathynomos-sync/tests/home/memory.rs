@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Seek as _, SeekFrom};
+use std::io::{self, Read as _, Seek as _, SeekFrom};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
@@ -329,6 +329,14 @@ impl Store for Memory {
         }
     }
 
+    fn small_files(&self, item: &Item, digests: &[Digest]) -> StoreResult<Vec<u8>> {
+        let mut bytes = Vec::new();
+        for digest in digests {
+            self.source(item, digest)?.read_to_end(&mut bytes)?;
+        }
+        Ok(bytes)
+    }
+
     fn receive(&self, _from: &PublicKey, offer: Offer) -> StoreResult<Reception> {
         let item = offer.item();
         if self.state().items.contains_key(&item) {
@@ -367,6 +375,29 @@ impl Store for Memory {
             return Err(StoreError::Damaged);
         }
         fs::rename(arriving, self.whole(digest))?;
+        Ok(())
+    }
+
+    fn learn_small_files(
+        &self,
+        item: &Item,
+        digests: &[Digest],
+        bytes: Vec<u8>,
+    ) -> StoreResult<()> {
+        let sizes: BTreeMap<_, _> = contents(&self.receiving(item)?)
+            .files()
+            .into_iter()
+            .collect();
+        let mut bytes = &bytes[..];
+        for digest in digests {
+            let size = usize::try_from(sizes[digest]).unwrap_or(usize::MAX);
+            let (file, others) = bytes.split_at(size);
+            bytes = others;
+            if Digest::of(file) != *digest {
+                return Err(StoreError::Damaged);
+            }
+            fs::write(self.whole(digest), file)?;
+        }
         Ok(())
     }
 

@@ -16,10 +16,9 @@ use std::collections::BTreeMap;
 
 use bathynomos_games::{Position, Words};
 
-pub use bathynomos_games::read_toml;
 pub use command::{Command, FILES, HOME, PROGRAM, SettingValues};
 use command::{Setting, Template};
-pub use index::{INDEX, INDEX_LIMIT, Index, Listed};
+pub use index::{EngineKind, INDEX, INDEX_LIMIT, Index, Listed, ListedEngine};
 pub use licence::Licence;
 pub use parse::{RecipeError, is_of_an_engine};
 pub use text::Text;
