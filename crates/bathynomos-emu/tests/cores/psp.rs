@@ -15,7 +15,7 @@ use rustix::process::Signal;
 use crate::controls::{self, Control};
 use crate::games::{BLACK, Rgb};
 use crate::machine::Machine;
-use crate::support::harness::{self, Frame, Game, Launch, Session, wait_until};
+use crate::support::harness::{self, Frame, Game, GameHost as _, Launch, Session, wait_until};
 use crate::support::kept::{Run, read_kept_save};
 use crate::video::layout;
 use crate::{SERIAL, core_library, game_loaded_field, manifest_arguments};

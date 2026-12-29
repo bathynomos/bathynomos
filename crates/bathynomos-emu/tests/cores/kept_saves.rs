@@ -1,7 +1,7 @@
 //! The test game of each system that saves in the host's container, played on
 //! the kept save of its system.
 
-use crate::support::harness::Launch;
+use crate::support::harness::{GameHost as _, Launch};
 use crate::support::kept::{Run, read_kept_save};
 use crate::{
     BLASTEM, Core, GEARSYSTEM, GEARSYSTEM_GAME_GEAR, MELONDS_DS, MESEN, MESEN_S, MGBA, Outputs,

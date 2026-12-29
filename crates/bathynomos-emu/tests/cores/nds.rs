@@ -19,7 +19,7 @@ use crate::controls::{R2, controller, right_stick};
 use crate::games::{Game, Rgb, SIGNATURE};
 use crate::libretro::Memory;
 use crate::machine::Machine;
-use crate::support::harness::{self, Launch, Session};
+use crate::support::harness::{self, GameHost as _, Launch, Session};
 use crate::touch::{Stylus, TouchScreen};
 use crate::video::split::Split;
 use crate::{
