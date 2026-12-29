@@ -63,6 +63,7 @@ mod earlier_saves;
 mod elsewhere;
 mod home_saves;
 pub(super) mod my_devices;
+mod sending;
 
 const UNIT: &str = "bathynomos-game-1.service";
 const OTHER_UNIT: &str = "bathynomos-game-2.service";

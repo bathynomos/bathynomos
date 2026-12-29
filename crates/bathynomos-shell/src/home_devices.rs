@@ -264,8 +264,7 @@ impl Command {
             | Self::FollowEarlierSaves(_)
             | Self::ReadCovers(_)
             | Self::HoldGames(_)
-            | Self::SendGame(..)
-            | Self::AnswerProposed { .. } => None,
+            | Self::AnswerProposed { takes: false, .. } => None,
             Self::ReturnToSave(_, game, _) => Some(Report::News(News::NotReturned(game))),
             Self::DeleteSaveEverywhere { .. } => Some(Report::DeletedEverywhere(false)),
             Self::Rename(_)
@@ -277,7 +276,9 @@ impl Command {
             | Self::Leave
             | Self::Match(..)
             | Self::Fetch(..)
-            | Self::StopFetching(..) => Some(Report::News(News::NotChanged)),
+            | Self::StopFetching(..)
+            | Self::SendGame(..)
+            | Self::AnswerProposed { takes: true, .. } => Some(Report::News(News::NotChanged)),
         }
     }
 }
@@ -367,6 +368,13 @@ pub struct ProposedGame {
     pub cover: Option<PathBuf>,
     /// In bytes.
     pub size: u64,
+}
+
+impl ProposedGame {
+    /// Whether both are the same question to the player, whatever is told of them.
+    pub fn is_same(&self, other: &Self) -> bool {
+        (self.from, self.game, self.version) == (other.from, other.game, other.version)
+    }
 }
 
 /// A state of a save, by the number that all the devices give it.

@@ -5517,7 +5517,8 @@ impl Expect<'_> {
             | "save-on-its-way"
             | "games-elsewhere"
             | "earlier-saves"
-            | "sendable"
+            | "game-can-leave"
+            | "receiver-on"
             | "several-receivers" => false,
             "first-boot" => self.phase() == FIRST_BOOT_PHASE,
             "installer" => self.phase() == INSTALLER_PHASE,

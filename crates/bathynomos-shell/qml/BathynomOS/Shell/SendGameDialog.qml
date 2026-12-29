@@ -19,8 +19,7 @@ DialogTemplate {
         },
         {
             button: HintBar.Accept,
-            //: Sends a game to the console chosen in a list.
-            label: qsTr("Send")
+            label: qsTr("Choose")
         }
     ]
 
@@ -66,7 +65,7 @@ DialogTemplate {
                     width: list.width
                     metrics: root.metrics
                     text: modelData.name
-                    detail: modelData.seen === 0 ? qsTr("On now") : modelData.seen > 0 ? qsTr("Last seen: %1").arg(Strings.moment(modelData.seen)) : Strings.seen(modelData)
+                    detail: Strings.lastSeen(modelData)
                     focused: index === root.shell.homeDialogFocus && root.active
                 }
             }

@@ -21,8 +21,8 @@ Shared rules:
 
 | Game state | Main action | Round buttons |
 |---|---|---|
-| Suspended (paused) | Resume `play` | Close `x` · Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Updates `plus` |
-| Not running | Play `play` | Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Updates `plus` · Move `hard-drive` · Remove `trash` |
+| Suspended (paused) | Resume `play` | Close `x` · Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Updates `plus` · Send `paper-plane-tilt` |
+| Not running | Play `play` | Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Updates `plus` · Send `paper-plane-tilt` · Move `hard-drive` · Remove `trash` |
 
 - **Resume** and **Play** do what A does on the tile ([experience.md](experience.md#journeys)). With two profiles or more, Play first asks ["Who's playing?"](experience.md#whos-playing), and B there returns to the page with Play focused; Resume never asks. While another game is suspended, Play then opens the switch dialog.
 - **Close** opens the close dialog of [experience.md](experience.md#close-a-game) over the page; Cancel returns to the page.
@@ -30,6 +30,7 @@ Shared rules:
 - **Buttons** opens [Buttons of a game](#buttons-of-a-game); B there returns to the page with the button focused. It is hidden for a game whose engine places no buttons.
 - **Earlier saves** opens [the page of that name](#earlier-saves); B there returns to the page with the button focused. It is hidden until the current profile has some of the game.
 - **Updates** opens [Updates and add-ons of a game](#updates-and-add-ons-of-a-game); B there returns to the page with the button focused. It is hidden when nothing was added to the game and it has no previous version.
+- **Send** [sends the game to another console](#send-a-game). It shows once the console was added to a home with another console, or has that of a friend, on or off. It is hidden for what a recipe installed, which the recipe gives again there, and while the drive of the game is not connected. Milestone: Local sync.
 - **Move**, one for each other connected place that keeps games ([Games drives](#games-drives)), whose name the hint gives ("Move to SanDisk", "Move to this console"), closes the page and adds the move to the list of [transfers](#a-game-that-moves). It is hidden while the game is open or changing, while its drive is not connected and while the list has a transfer of the game. Milestone: Developer mode and polish.
 - **Remove** is always last and opens [Remove a game](#remove-a-game) over the page. It is hidden while the game is suspended or closing, since a running game is closed first, and while the [drive](#games-drives) of the game is not connected.
 
@@ -63,6 +64,33 @@ T5 Panel from the left, opened with Y in the library (screen action "Sort and fi
 - **No result**: the grid area shows "No games match these filters." in body type, left-aligned at the grid's first column. Nothing is focusable: the hint bar shows B only, and Y, drawn in the library header, reopens sort and filter.
 
 Hints: B Back, A Choose. Back: B closes the panel. HOME closes it and goes home; held, quick access over the panel.
+
+## Send a game
+
+Milestone: Local sync ([ADR 0104](../adr/0104-what-a-console-keeps-of-its-home.md)). A copy of the game, with what was added to it, goes to a console of the home or of a friend. The saves stay: those of the players of the home are shared apart.
+
+"Send", on the [page of the game](#game-page), sends to the only other console at once. With several, it opens a T6 Dialog over the page: the art of the game, "Send to which console?" and the title of the game, then one row per console, those of the home first, with its name and "On now", "Last seen: <day>, <time>" or "Not seen yet". Focus is on the first that is on. A sends the game and closes the dialog. The dialog closes too when one of the consoles leaves the home. Hints: B Cancel, A Choose.
+
+A console is sent a game only while it is on: otherwise the notice says "Turn on <console> to send it this game", and the dialog stays.
+
+What comes of it is told in notices, 6 s, with the icon `paper-plane-tilt`:
+
+| The other console | Notice |
+|---|---|
+| Asks its player | "Accept the game on <console>" |
+| Its player takes the game | "The game is being sent to <console>" |
+| Its player does not | "<console> declined the game" |
+| Has the game | "<console> already has this game" |
+| [Cannot run it](#games-beyond-the-console) | "<console> can't run this game" |
+| Does not answer, or failed | "The game couldn't be sent to <console>" |
+
+A game that its player asked for already, from [All my games](#all-my-games), is taken without another question.
+
+### A game that another console sends
+
+Nothing is received before the player says so. Home asks, in a T6 dialog: the cover, "<console> is sending you a game", the title, "It will take up <size> on this console.", "Decline" (focused, and what B does) and "Accept". Accepted, the game joins [Downloads](#downloads).
+
+Anywhere else, a notice says "<console> is sending you a game", 6 s, and Home asks once it shows. Several games are asked about one after the other, one at most from each console: the last that it sent. The question closes when that console goes off, leaves or sends another game, and is not kept when this console turns off.
 
 ## Updates and add-ons of a game
 

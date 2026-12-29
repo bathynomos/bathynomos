@@ -867,14 +867,17 @@ QtObject {
         return device.seen < 0 ? qsTr("Not seen yet") : moment(device.seen);
     }
 
-    // What such a device is, when it was seen and what added it.
-    function homeDeviceFacts(device) {
-        const facts = [device.friend ? qsTr("A friend's console") : device.server ? qsTr("Home server") : qsTr("Console")];
+    // The same, where nothing else says what it is about.
+    function lastSeen(device) {
         if (device.seen > 0)
             //: %1 is a day and a time, such as "Today, 20:15".
-            facts.push(qsTr("Last seen: %1").arg(moment(device.seen)));
-        else
-            facts.push(device.seen === 0 ? qsTr("On now") : seen(device));
+            return qsTr("Last seen: %1").arg(moment(device.seen));
+        return device.seen === 0 ? qsTr("On now") : seen(device);
+    }
+
+    // What such a device is, when it was seen and what added it.
+    function homeDeviceFacts(device) {
+        const facts = [device.friend ? qsTr("A friend's console") : device.server ? qsTr("Home server") : qsTr("Console"), lastSeen(device)];
         if (device.addedBy !== "")
             //: %1 is the name of the console that added this one.
             facts.push(qsTr("Added by %1").arg(device.addedBy));

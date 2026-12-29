@@ -107,11 +107,17 @@ impl Shell {
     /// Tells the player of a game that comes while something else shows; home asks about it
     /// later.
     pub(super) fn games_are_proposed(&mut self, proposed: Vec<ProposedGame>) {
+        let asked = self.proposed_game().cloned();
         let before = std::mem::replace(&mut self.sending.proposed, proposed);
+        let still_asked = self.proposed_game().zip(asked.as_ref());
+        if !still_asked.is_some_and(|(now, before)| now.is_same(before)) {
+            // The answer is about the game that shows, not about the one that replaces it.
+            self.dismiss_home_dialog(|confirm| matches!(confirm, Confirm::TakeGame { .. }));
+        }
         if self.can_ask_about_proposed() {
             return;
         }
-        let is_new = |game: &&ProposedGame| !before.contains(game);
+        let is_new = |game: &&ProposedGame| !before.iter().any(|known| known.is_same(game));
         let new = self.sending.proposed.iter().filter(is_new);
         let new: Vec<_> = new.map(|game| (game.from, game.console.clone())).collect();
         for (from, console) in new {
@@ -141,6 +147,7 @@ impl Shell {
         self.screen == Screen::HOME
             && self.sleep == Sleep::Awake
             && !self.system_layer_open()
+            && !self.no_controller.is_open()
             && self.who_plays.is_none()
             && self.home.sorting.is_none()
             && self.asked_text.is_none()
