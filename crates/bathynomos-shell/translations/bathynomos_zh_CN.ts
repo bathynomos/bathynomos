@@ -35,6 +35,18 @@
     </message>
 </context>
 <context>
+    <name>AchievementsPage</name>
+    <message>
+        <source>Back</source>
+        <translation>返回</translation>
+    </message>
+    <message>
+        <source>Unlocked: %1</source>
+        <extracomment>%1 is the day the player unlocked an achievement, such as &quot;Today&quot; or &quot;18 July 2026&quot;.</extracomment>
+        <translation>解锁时间：%1</translation>
+    </message>
+</context>
+<context>
     <name>AddCatalogueDialog</name>
     <message>
         <source>Add</source>
@@ -249,6 +261,64 @@
     <message>
         <source>Choose where your games and apps come from.</source>
         <translation>选择游戏和应用的来源。</translation>
+    </message>
+</context>
+<context>
+    <name>AllAchievements</name>
+    <message>
+        <source>Back</source>
+        <translation>返回</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>打开</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>选择</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln games completed</source>
+        <extracomment>The games in which the player unlocked every achievement.</extracomment>
+        <translation>
+            <numerusform>已全部完成%Ln个游戏</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>All games</source>
+        <extracomment>The row of the achievements of all the games together.</extracomment>
+        <translation>所有游戏</translation>
+    </message>
+    <message numerus="yes">
+        <source>achievements unlocked</source>
+        <extracomment>Under how many achievements a player unlocked.</extracomment>
+        <translation>
+            <numerusform>个成就已解锁</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln in all</source>
+        <extracomment>How many achievements there are, the locked ones included.</extracomment>
+        <translation>
+            <numerusform>共%Ln个</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No achievements</source>
+        <translation>没有成就</translation>
+    </message>
+    <message>
+        <source>The achievements of all your games show here.</source>
+        <translation>所有游戏的成就都会显示在这里。</translation>
+    </message>
+    <message>
+        <source>None of your games has achievements yet.</source>
+        <translation>还没有带成就的游戏。</translation>
+    </message>
+    <message>
+        <source>Add an account</source>
+        <extracomment>The button that leads to the account that brings achievements.</extracomment>
+        <translation>添加账号</translation>
     </message>
 </context>
 <context>
@@ -2150,6 +2220,14 @@
     </message>
 </context>
 <context>
+    <name>LatestUnlocks</name>
+    <message>
+        <source>Latest achievements</source>
+        <extracomment>The heading of the last achievements that a player unlocked.</extracomment>
+        <translation>最近的成就</translation>
+    </message>
+</context>
+<context>
     <name>LeaveDevicesDialog</name>
     <message>
         <source>Stop sharing with your other devices?</source>
@@ -2749,8 +2827,41 @@
         <translation>头像</translation>
     </message>
     <message>
+        <source>Show achievements</source>
+        <translation>显示成就</translation>
+    </message>
+    <message>
+        <source>All achievements</source>
+        <extracomment>Opens the achievements of all the games of a profile.</extracomment>
+        <translation>所有成就</translation>
+    </message>
+    <message>
+        <source>Sign out</source>
+        <extracomment>Leaves the account of the service that has the achievements.</extracomment>
+        <translation>退出登录</translation>
+    </message>
+    <message>
         <source>Delete profile</source>
         <translation>删除用户</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <extracomment>Opens the entry of the name and the password of the service that has the achievements.</extracomment>
+        <translation>登录</translation>
+    </message>
+    <message>
+        <source>The achievements of your games come from %1, which learns this console&apos;s internet address, its version, and which games are in its library.</source>
+        <extracomment>%1 is the name of the service that has the achievements.</extracomment>
+        <translation>游戏的成就来自%1。该服务会获知这台主机的网络地址、版本以及资料库中的游戏。</translation>
+    </message>
+    <message>
+        <source>Sign in again</source>
+        <translation>重新登录</translation>
+    </message>
+    <message>
+        <source>%1 asks you to sign in again. What you unlock until then is kept, and sent afterwards.</source>
+        <extracomment>%1 is the name of the service that has the achievements.</extracomment>
+        <translation>%1要求重新登录。在此之前解锁的成就会先保存，之后再发送。</translation>
     </message>
 </context>
 <context>
@@ -5112,6 +5223,16 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>U盘缺少文件%1</translation>
     </message>
     <message>
+        <source>Achievements</source>
+        <extracomment>What a game rewards the player for, such as &quot;Finish the first level&quot;.</extracomment>
+        <translation>成就</translation>
+    </message>
+    <message>
+        <source>%L1 of %L2</source>
+        <extracomment>%L1 out of %L2, such as &quot;12 of 40&quot; achievements.</extracomment>
+        <translation>%L1/%L2</translation>
+    </message>
+    <message>
         <source>Remove the other engine in Settings, then try again.</source>
         <extracomment>“Settings” is the page. About an engine being added.</extracomment>
         <translation>请在设置中移除另一个引擎，然后重试。</translation>
@@ -5125,6 +5246,15 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Being added</source>
         <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
         <translation>添加中</translation>
+    </message>
+    <message>
+        <source>RetroAchievements username</source>
+        <extracomment>The title of the screen where the player types the name of their account of RetroAchievements.</extracomment>
+        <translation>RetroAchievements用户名</translation>
+    </message>
+    <message>
+        <source>RetroAchievements password</source>
+        <translation>RetroAchievements密码</translation>
     </message>
     <message>
         <source>A file is missing: %1</source>
@@ -5514,6 +5644,32 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>The profile couldn&apos;t be deleted</source>
         <translation>无法删除用户</translation>
+    </message>
+    <message>
+        <source>Achievement unlocked · %1</source>
+        <extracomment>%1 is the title of an achievement.</extracomment>
+        <translation>成就已解锁 · %1</translation>
+    </message>
+    <message>
+        <source>Wrong name or password</source>
+        <translation>用户名或密码错误</translation>
+    </message>
+    <message>
+        <source>Confirm the address of the account on RetroAchievements first</source>
+        <extracomment>The service has yet to see that the email address of the account is the player&apos;s.</extracomment>
+        <translation>请先在RetroAchievements上确认账号的邮箱地址</translation>
+    </message>
+    <message>
+        <source>RetroAchievements doesn&apos;t answer</source>
+        <translation>RetroAchievements没有响应</translation>
+    </message>
+    <message>
+        <source>Update BathynomOS to sign in to RetroAchievements</source>
+        <translation>请更新BathynomOS以登录RetroAchievements</translation>
+    </message>
+    <message>
+        <source>The account couldn&apos;t be added</source>
+        <translation>无法添加账号</translation>
     </message>
     <message>
         <source>Battery low: %1 %</source>

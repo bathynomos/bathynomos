@@ -35,6 +35,18 @@
     </message>
 </context>
 <context>
+    <name>AchievementsPage</name>
+    <message>
+        <source>Back</source>
+        <translation>Atrás</translation>
+    </message>
+    <message>
+        <source>Unlocked: %1</source>
+        <extracomment>%1 is the day the player unlocked an achievement, such as &quot;Today&quot; or &quot;18 July 2026&quot;.</extracomment>
+        <translation>Desbloqueado: %1</translation>
+    </message>
+</context>
+<context>
     <name>AddCatalogueDialog</name>
     <message>
         <source>Add</source>
@@ -250,6 +262,67 @@
     <message>
         <source>Choose where your games and apps come from.</source>
         <translation>Elige de dónde vienen tus juegos y apps.</translation>
+    </message>
+</context>
+<context>
+    <name>AllAchievements</name>
+    <message>
+        <source>Back</source>
+        <translation>Atrás</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Abrir</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Elegir</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln games completed</source>
+        <extracomment>The games in which the player unlocked every achievement.</extracomment>
+        <translation>
+            <numerusform>%Ln juego completado</numerusform>
+            <numerusform>%Ln juegos completados</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>All games</source>
+        <extracomment>The row of the achievements of all the games together.</extracomment>
+        <translation>Todos los juegos</translation>
+    </message>
+    <message numerus="yes">
+        <source>achievements unlocked</source>
+        <extracomment>Under how many achievements a player unlocked.</extracomment>
+        <translation>
+            <numerusform>logro desbloqueado</numerusform>
+            <numerusform>logros desbloqueados</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln in all</source>
+        <extracomment>How many achievements there are, the locked ones included.</extracomment>
+        <translation>
+            <numerusform>%Ln en total</numerusform>
+            <numerusform>%Ln en total</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No achievements</source>
+        <translation>Sin logros</translation>
+    </message>
+    <message>
+        <source>The achievements of all your games show here.</source>
+        <translation>Aquí se muestran los logros de todos tus juegos.</translation>
+    </message>
+    <message>
+        <source>None of your games has achievements yet.</source>
+        <translation>Ninguno de tus juegos tiene logros todavía.</translation>
+    </message>
+    <message>
+        <source>Add an account</source>
+        <extracomment>The button that leads to the account that brings achievements.</extracomment>
+        <translation>Añadir una cuenta</translation>
     </message>
 </context>
 <context>
@@ -2162,6 +2235,14 @@
     </message>
 </context>
 <context>
+    <name>LatestUnlocks</name>
+    <message>
+        <source>Latest achievements</source>
+        <extracomment>The heading of the last achievements that a player unlocked.</extracomment>
+        <translation>Últimos logros</translation>
+    </message>
+</context>
+<context>
     <name>LeaveDevicesDialog</name>
     <message>
         <source>Stop sharing with your other devices?</source>
@@ -2761,8 +2842,41 @@
         <translation>Imagen</translation>
     </message>
     <message>
+        <source>Show achievements</source>
+        <translation>Mostrar logros</translation>
+    </message>
+    <message>
+        <source>All achievements</source>
+        <extracomment>Opens the achievements of all the games of a profile.</extracomment>
+        <translation>Todos los logros</translation>
+    </message>
+    <message>
+        <source>Sign out</source>
+        <extracomment>Leaves the account of the service that has the achievements.</extracomment>
+        <translation>Cerrar sesión</translation>
+    </message>
+    <message>
         <source>Delete profile</source>
         <translation>Eliminar perfil</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <extracomment>Opens the entry of the name and the password of the service that has the achievements.</extracomment>
+        <translation>Iniciar sesión</translation>
+    </message>
+    <message>
+        <source>The achievements of your games come from %1, which learns this console&apos;s internet address, its version, and which games are in its library.</source>
+        <extracomment>%1 is the name of the service that has the achievements.</extracomment>
+        <translation>Los logros de tus juegos vienen de %1, que recibe la dirección de internet de esta consola, su versión y qué juegos hay en su biblioteca.</translation>
+    </message>
+    <message>
+        <source>Sign in again</source>
+        <translation>Volver a iniciar sesión</translation>
+    </message>
+    <message>
+        <source>%1 asks you to sign in again. What you unlock until then is kept, and sent afterwards.</source>
+        <extracomment>%1 is the name of the service that has the achievements.</extracomment>
+        <translation>%1 te pide que vuelvas a iniciar sesión. Lo que desbloquees hasta entonces se guarda y se envía después.</translation>
     </message>
 </context>
 <context>
@@ -5145,6 +5259,16 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Falta el archivo %1 en la memoria USB</translation>
     </message>
     <message>
+        <source>Achievements</source>
+        <extracomment>What a game rewards the player for, such as &quot;Finish the first level&quot;.</extracomment>
+        <translation>Logros</translation>
+    </message>
+    <message>
+        <source>%L1 of %L2</source>
+        <extracomment>%L1 out of %L2, such as &quot;12 of 40&quot; achievements.</extracomment>
+        <translation>%L1 de %L2</translation>
+    </message>
+    <message>
         <source>Remove the other engine in Settings, then try again.</source>
         <extracomment>“Settings” is the page. About an engine being added.</extracomment>
         <translation>Quita el otro motor en Ajustes e inténtalo de nuevo.</translation>
@@ -5158,6 +5282,15 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Being added</source>
         <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
         <translation>Añadiendo</translation>
+    </message>
+    <message>
+        <source>RetroAchievements username</source>
+        <extracomment>The title of the screen where the player types the name of their account of RetroAchievements.</extracomment>
+        <translation>Usuario de RetroAchievements</translation>
+    </message>
+    <message>
+        <source>RetroAchievements password</source>
+        <translation>Contraseña de RetroAchievements</translation>
     </message>
     <message>
         <source>A file is missing: %1</source>
@@ -5548,6 +5681,32 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>The profile couldn&apos;t be deleted</source>
         <translation>No se ha podido eliminar el perfil</translation>
+    </message>
+    <message>
+        <source>Achievement unlocked · %1</source>
+        <extracomment>%1 is the title of an achievement.</extracomment>
+        <translation>Logro desbloqueado · %1</translation>
+    </message>
+    <message>
+        <source>Wrong name or password</source>
+        <translation>Nombre o contraseña incorrectos</translation>
+    </message>
+    <message>
+        <source>Confirm the address of the account on RetroAchievements first</source>
+        <extracomment>The service has yet to see that the email address of the account is the player&apos;s.</extracomment>
+        <translation>Confirma antes la dirección de la cuenta en RetroAchievements</translation>
+    </message>
+    <message>
+        <source>RetroAchievements doesn&apos;t answer</source>
+        <translation>RetroAchievements no responde</translation>
+    </message>
+    <message>
+        <source>Update BathynomOS to sign in to RetroAchievements</source>
+        <translation>Actualiza BathynomOS para iniciar sesión en RetroAchievements</translation>
+    </message>
+    <message>
+        <source>The account couldn&apos;t be added</source>
+        <translation>No se ha podido añadir la cuenta</translation>
     </message>
     <message>
         <source>Battery low: %1 %</source>

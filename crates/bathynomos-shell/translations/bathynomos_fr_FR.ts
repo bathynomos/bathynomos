@@ -35,6 +35,18 @@
     </message>
 </context>
 <context>
+    <name>AchievementsPage</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Unlocked: %1</source>
+        <extracomment>%1 is the day the player unlocked an achievement, such as &quot;Today&quot; or &quot;18 July 2026&quot;.</extracomment>
+        <translation>Débloqué&#xa0;: %1</translation>
+    </message>
+</context>
+<context>
     <name>AddCatalogueDialog</name>
     <message>
         <source>Add</source>
@@ -250,6 +262,67 @@
     <message>
         <source>Choose where your games and apps come from.</source>
         <translation>Choisissez d’où viennent vos jeux et vos applis.</translation>
+    </message>
+</context>
+<context>
+    <name>AllAchievements</name>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Ouvrir</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Choisir</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln games completed</source>
+        <extracomment>The games in which the player unlocked every achievement.</extracomment>
+        <translation>
+            <numerusform>%Ln jeu terminé à 100&#xa0;%</numerusform>
+            <numerusform>%Ln jeux terminés à 100&#xa0;%</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>All games</source>
+        <extracomment>The row of the achievements of all the games together.</extracomment>
+        <translation>Tous les jeux</translation>
+    </message>
+    <message numerus="yes">
+        <source>achievements unlocked</source>
+        <extracomment>Under how many achievements a player unlocked.</extracomment>
+        <translation>
+            <numerusform>succès débloqué</numerusform>
+            <numerusform>succès débloqués</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln in all</source>
+        <extracomment>How many achievements there are, the locked ones included.</extracomment>
+        <translation>
+            <numerusform>%Ln au total</numerusform>
+            <numerusform>%Ln au total</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No achievements</source>
+        <translation>Aucun succès</translation>
+    </message>
+    <message>
+        <source>The achievements of all your games show here.</source>
+        <translation>Les succès de tous tes jeux s’affichent ici.</translation>
+    </message>
+    <message>
+        <source>None of your games has achievements yet.</source>
+        <translation>Aucun de tes jeux n’a encore de succès.</translation>
+    </message>
+    <message>
+        <source>Add an account</source>
+        <extracomment>The button that leads to the account that brings achievements.</extracomment>
+        <translation>Ajouter un compte</translation>
     </message>
 </context>
 <context>
@@ -2162,6 +2235,14 @@
     </message>
 </context>
 <context>
+    <name>LatestUnlocks</name>
+    <message>
+        <source>Latest achievements</source>
+        <extracomment>The heading of the last achievements that a player unlocked.</extracomment>
+        <translation>Derniers succès</translation>
+    </message>
+</context>
+<context>
     <name>LeaveDevicesDialog</name>
     <message>
         <source>Stop sharing with your other devices?</source>
@@ -2761,8 +2842,41 @@
         <translation>Nom</translation>
     </message>
     <message>
+        <source>Show achievements</source>
+        <translation>Afficher les succès</translation>
+    </message>
+    <message>
+        <source>All achievements</source>
+        <extracomment>Opens the achievements of all the games of a profile.</extracomment>
+        <translation>Tous les succès</translation>
+    </message>
+    <message>
+        <source>Sign out</source>
+        <extracomment>Leaves the account of the service that has the achievements.</extracomment>
+        <translation>Se déconnecter</translation>
+    </message>
+    <message>
         <source>Delete profile</source>
         <translation>Supprimer le profil</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <extracomment>Opens the entry of the name and the password of the service that has the achievements.</extracomment>
+        <translation>Se connecter</translation>
+    </message>
+    <message>
+        <source>The achievements of your games come from %1, which learns this console&apos;s internet address, its version, and which games are in its library.</source>
+        <extracomment>%1 is the name of the service that has the achievements.</extracomment>
+        <translation>Les succès de tes jeux viennent de %1, qui reçoit l’adresse internet de cette console, sa version et la liste des jeux de sa bibliothèque.</translation>
+    </message>
+    <message>
+        <source>Sign in again</source>
+        <translation>Se reconnecter</translation>
+    </message>
+    <message>
+        <source>%1 asks you to sign in again. What you unlock until then is kept, and sent afterwards.</source>
+        <extracomment>%1 is the name of the service that has the achievements.</extracomment>
+        <translation>%1 te demande de te reconnecter. Ce que tu débloques d’ici là est gardé, puis envoyé.</translation>
     </message>
 </context>
 <context>
@@ -4199,6 +4313,16 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Mise à jour</translation>
     </message>
     <message>
+        <source>Achievements</source>
+        <extracomment>What a game rewards the player for, such as &quot;Finish the first level&quot;.</extracomment>
+        <translation>Succès</translation>
+    </message>
+    <message>
+        <source>%L1 of %L2</source>
+        <extracomment>%L1 out of %L2, such as &quot;12 of 40&quot; achievements.</extracomment>
+        <translation>%L1 sur %L2</translation>
+    </message>
+    <message>
         <source>Remove the other engine in Settings, then try again.</source>
         <extracomment>“Settings” is the page. About an engine being added.</extracomment>
         <translation>Supprimez l’autre moteur dans les Paramètres, puis réessayez.</translation>
@@ -4232,6 +4356,15 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Address of the catalogue</source>
         <extracomment>The title of the screen where the player types where a list of games and apps is, such as &quot;example.org/games&quot;.</extracomment>
         <translation>Adresse du catalogue</translation>
+    </message>
+    <message>
+        <source>RetroAchievements username</source>
+        <extracomment>The title of the screen where the player types the name of their account of RetroAchievements.</extracomment>
+        <translation>Nom d’utilisateur RetroAchievements</translation>
+    </message>
+    <message>
+        <source>RetroAchievements password</source>
+        <translation>Mot de passe RetroAchievements</translation>
     </message>
     <message>
         <source>Name of this console</source>
@@ -4873,6 +5006,32 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The console couldn&apos;t change its language</source>
         <translation>La console n’a pas pu changer de langue</translation>
+    </message>
+    <message>
+        <source>Achievement unlocked · %1</source>
+        <extracomment>%1 is the title of an achievement.</extracomment>
+        <translation>Succès débloqué · %1</translation>
+    </message>
+    <message>
+        <source>Wrong name or password</source>
+        <translation>Nom ou mot de passe incorrect</translation>
+    </message>
+    <message>
+        <source>Confirm the address of the account on RetroAchievements first</source>
+        <extracomment>The service has yet to see that the email address of the account is the player&apos;s.</extracomment>
+        <translation>Confirme d’abord l’adresse du compte sur RetroAchievements</translation>
+    </message>
+    <message>
+        <source>RetroAchievements doesn&apos;t answer</source>
+        <translation>RetroAchievements ne répond pas</translation>
+    </message>
+    <message>
+        <source>Update BathynomOS to sign in to RetroAchievements</source>
+        <translation>Mets à jour BathynomOS pour te connecter à RetroAchievements</translation>
+    </message>
+    <message>
+        <source>The account couldn&apos;t be added</source>
+        <translation>Le compte n’a pas pu être ajouté</translation>
     </message>
     <message>
         <source>Controller %L1 connected</source>

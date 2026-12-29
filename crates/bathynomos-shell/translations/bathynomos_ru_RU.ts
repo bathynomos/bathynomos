@@ -35,6 +35,18 @@
     </message>
 </context>
 <context>
+    <name>AchievementsPage</name>
+    <message>
+        <source>Back</source>
+        <translation>Назад</translation>
+    </message>
+    <message>
+        <source>Unlocked: %1</source>
+        <extracomment>%1 is the day the player unlocked an achievement, such as &quot;Today&quot; or &quot;18 July 2026&quot;.</extracomment>
+        <translation>Получено: %1</translation>
+    </message>
+</context>
+<context>
     <name>AddCatalogueDialog</name>
     <message>
         <source>Add</source>
@@ -251,6 +263,70 @@
     <message>
         <source>Choose where your games and apps come from.</source>
         <translation>Выберите, откуда взять игры и приложения.</translation>
+    </message>
+</context>
+<context>
+    <name>AllAchievements</name>
+    <message>
+        <source>Back</source>
+        <translation>Назад</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Открыть</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Выбрать</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln games completed</source>
+        <extracomment>The games in which the player unlocked every achievement.</extracomment>
+        <translation>
+            <numerusform>%Ln игра пройдена полностью</numerusform>
+            <numerusform>%Ln игры пройдены полностью</numerusform>
+            <numerusform>%Ln игр пройдено полностью</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>All games</source>
+        <extracomment>The row of the achievements of all the games together.</extracomment>
+        <translation>Все игры</translation>
+    </message>
+    <message numerus="yes">
+        <source>achievements unlocked</source>
+        <extracomment>Under how many achievements a player unlocked.</extracomment>
+        <translation>
+            <numerusform>достижение получено</numerusform>
+            <numerusform>достижения получено</numerusform>
+            <numerusform>достижений получено</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln in all</source>
+        <extracomment>How many achievements there are, the locked ones included.</extracomment>
+        <translation>
+            <numerusform>Всего %Ln</numerusform>
+            <numerusform>Всего %Ln</numerusform>
+            <numerusform>Всего %Ln</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>No achievements</source>
+        <translation>Нет достижений</translation>
+    </message>
+    <message>
+        <source>The achievements of all your games show here.</source>
+        <translation>Здесь показаны достижения всех ваших игр.</translation>
+    </message>
+    <message>
+        <source>None of your games has achievements yet.</source>
+        <translation>Ни в одной из ваших игр пока нет достижений.</translation>
+    </message>
+    <message>
+        <source>Add an account</source>
+        <extracomment>The button that leads to the account that brings achievements.</extracomment>
+        <translation>Добавить аккаунт</translation>
     </message>
 </context>
 <context>
@@ -2174,6 +2250,14 @@
     </message>
 </context>
 <context>
+    <name>LatestUnlocks</name>
+    <message>
+        <source>Latest achievements</source>
+        <extracomment>The heading of the last achievements that a player unlocked.</extracomment>
+        <translation>Последние достижения</translation>
+    </message>
+</context>
+<context>
     <name>LeaveDevicesDialog</name>
     <message>
         <source>Stop sharing with your other devices?</source>
@@ -2773,8 +2857,41 @@
         <translation>Картинка</translation>
     </message>
     <message>
+        <source>Show achievements</source>
+        <translation>Показывать достижения</translation>
+    </message>
+    <message>
+        <source>All achievements</source>
+        <extracomment>Opens the achievements of all the games of a profile.</extracomment>
+        <translation>Все достижения</translation>
+    </message>
+    <message>
+        <source>Sign out</source>
+        <extracomment>Leaves the account of the service that has the achievements.</extracomment>
+        <translation>Выйти</translation>
+    </message>
+    <message>
         <source>Delete profile</source>
         <translation>Удалить профиль</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <extracomment>Opens the entry of the name and the password of the service that has the achievements.</extracomment>
+        <translation>Войти</translation>
+    </message>
+    <message>
+        <source>The achievements of your games come from %1, which learns this console&apos;s internet address, its version, and which games are in its library.</source>
+        <extracomment>%1 is the name of the service that has the achievements.</extracomment>
+        <translation>Достижения ваших игр предоставляет %1. Сервис узнаёт интернет-адрес этой консоли, её версию и игры в её библиотеке.</translation>
+    </message>
+    <message>
+        <source>Sign in again</source>
+        <translation>Войти снова</translation>
+    </message>
+    <message>
+        <source>%1 asks you to sign in again. What you unlock until then is kept, and sent afterwards.</source>
+        <extracomment>%1 is the name of the service that has the achievements.</extracomment>
+        <translation>%1 просит войти снова. Всё, что вы получите до этого, сохранится и будет отправлено позже.</translation>
     </message>
 </context>
 <context>
@@ -5178,6 +5295,16 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>На USB-накопителе нет файла %1</translation>
     </message>
     <message>
+        <source>Achievements</source>
+        <extracomment>What a game rewards the player for, such as &quot;Finish the first level&quot;.</extracomment>
+        <translation>Достижения</translation>
+    </message>
+    <message>
+        <source>%L1 of %L2</source>
+        <extracomment>%L1 out of %L2, such as &quot;12 of 40&quot; achievements.</extracomment>
+        <translation>%L1 из %L2</translation>
+    </message>
+    <message>
         <source>Remove the other engine in Settings, then try again.</source>
         <extracomment>“Settings” is the page. About an engine being added.</extracomment>
         <translation>Удалите другой движок в Настройках и повторите попытку.</translation>
@@ -5191,6 +5318,15 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Being added</source>
         <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
         <translation>Добавляется</translation>
+    </message>
+    <message>
+        <source>RetroAchievements username</source>
+        <extracomment>The title of the screen where the player types the name of their account of RetroAchievements.</extracomment>
+        <translation>Имя пользователя RetroAchievements</translation>
+    </message>
+    <message>
+        <source>RetroAchievements password</source>
+        <translation>Пароль RetroAchievements</translation>
     </message>
     <message>
         <source>A file is missing: %1</source>
@@ -5582,6 +5718,32 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>The profile couldn&apos;t be deleted</source>
         <translation>Не удалось удалить профиль</translation>
+    </message>
+    <message>
+        <source>Achievement unlocked · %1</source>
+        <extracomment>%1 is the title of an achievement.</extracomment>
+        <translation>Получено достижение · %1</translation>
+    </message>
+    <message>
+        <source>Wrong name or password</source>
+        <translation>Неверное имя или пароль</translation>
+    </message>
+    <message>
+        <source>Confirm the address of the account on RetroAchievements first</source>
+        <extracomment>The service has yet to see that the email address of the account is the player&apos;s.</extracomment>
+        <translation>Сначала подтвердите адрес аккаунта на RetroAchievements</translation>
+    </message>
+    <message>
+        <source>RetroAchievements doesn&apos;t answer</source>
+        <translation>RetroAchievements не отвечает</translation>
+    </message>
+    <message>
+        <source>Update BathynomOS to sign in to RetroAchievements</source>
+        <translation>Обновите BathynomOS, чтобы войти в RetroAchievements</translation>
+    </message>
+    <message>
+        <source>The account couldn&apos;t be added</source>
+        <translation>Не удалось добавить аккаунт</translation>
     </message>
     <message>
         <source>Battery low: %1 %</source>
