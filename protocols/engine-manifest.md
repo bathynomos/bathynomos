@@ -56,7 +56,7 @@ there, one per core, and the image installs each as
 | `{gpu}` | What the GPU and its driver call themselves, as `bathynomos-machine` read it, or `unknown`. |
 | `{gpu_power}` | The raw power of the GPU in billions of operations a second, as `bathynomos-machine` read it from the driver, or `unknown`. |
 | `{vulkan}` | Whether a driver offers Vulkan 1.1 or later, `true` or `false` as `bathynomos-machine` found, or `unknown`. |
-| `{language}` | The language of the shell, as a code such as `fr`. |
+| `{language}` | The language of the shell, as a code such as `fr`, or `zh-CN` and `zh-TW`, for simplified and traditional Chinese. |
 | `{interface_size}` | The shell's setting "Interface size": `standard`, `large` or `larger`, which it draws at 1, 1.15 and 1.3 times. |
 | `{reduced_motion}` | The shell's setting "Reduced motion": `true` or `false`. |
 | `{button_labels}` | The marks of the controller last used: `position` when they are not known, `xbox`, `playstation` or `nintendo`. |

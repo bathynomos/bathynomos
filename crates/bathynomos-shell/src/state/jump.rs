@@ -66,10 +66,11 @@ impl Shell {
         if !by_letter {
             return (self.home.turn_page(forward, titles.len()), None);
         }
-        let names = titles
+        let letters = titles
             .iter()
-            .map(|&game| self.library.get(game).map_or("", |game| &game.title));
-        let Some((place, letter)) = first_of_letter(names, self.home.library_focus, forward) else {
+            .map(|&game| initial(&self.library.get(game)?.title));
+        let Some((place, letter)) = first_of_letter(letters, self.home.library_focus, forward)
+        else {
             return (false, None);
         };
         self.home.library_focus = place;
@@ -77,14 +78,14 @@ impl Shell {
     }
 }
 
-/// The place of the first of `names`, sorted, under the letter before or after
+/// The place of the first of a sorted list, by its `letters`, under the one before or after
 /// that of `from`, and this letter; none past the last one.
-pub(super) fn first_of_letter<'a>(
-    names: impl Iterator<Item = &'a str>,
+pub(super) fn first_of_letter(
+    letters: impl Iterator<Item = Option<String>>,
     from: usize,
     forward: bool,
 ) -> Option<(usize, String)> {
-    let mut letters: Vec<_> = names.map(initial).collect();
+    let mut letters: Vec<_> = letters.collect();
     let place = first_of_next(&letters, from, forward)?;
     let letter = letters.swap_remove(place);
     Some((place, letter.unwrap_or_else(|| "#".to_owned())))

@@ -64,7 +64,7 @@ public:
 
     // The day of a moment, in milliseconds since the Unix epoch, as seen on
     // the Julian day `today`: "Today", "Yesterday", the weekday up to a week
-    // back, then "3 November", with the year when it is not the current one.
+    // back, then "3 Nov", with the year when it is not the current one.
     Q_INVOKABLE QString day(qint64 moment, qint64 today) const;
 
 Q_SIGNALS:

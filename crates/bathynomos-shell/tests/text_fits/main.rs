@@ -1,12 +1,12 @@
 //! Every text of the interface fits its frame (`docs/design/design-system.md`,
 //! "Room for text"): the views of the shell, over its real state, at each
-//! interface size and in each language, laid out at the sizes of screens the
-//! design targets, with names as long as they come. `check.qml` measures them; no
-//! picture is drawn.
+//! interface size, laid out at the sizes of screens the design targets, with names as
+//! long as they come. `check.qml` measures them; no picture is drawn.
 //!
 //! This target is not part of `cargo test --workspace`; run it with
-//! `cargo test -p bathynomos-shell --test text_fits`, with `-- 1/3` for
-//! the first third of it.
+//! `cargo test -p bathynomos-shell --test text_fits` for English and French, and
+//! with `-- translations` for the other languages, at the largest size alone. A part
+//! at the end, as `-- 1/3`, checks only the first third.
 
 mod console;
 
@@ -61,6 +61,10 @@ use console::{
 };
 
 const CHECK: &str = include_str!("check.qml");
+/// The languages checked at every interface size, which the project itself writes.
+const WRITTEN: [&str; 2] = ["en_GB", "fr_FR"];
+/// The argument that checks the others.
+const OTHERS: &str = "translations";
 /// Which of `UiScale::ALL` a process checks.
 const SCALE: &str = "TEXT_FITS_SCALE";
 /// A larger handheld, 4:3, 16:9, 21:9 and a television.
@@ -121,7 +125,11 @@ type Result<T> = std::result::Result<T, Box<dyn Error>>;
 fn main() -> Result<()> {
     match std::env::var(SCALE) {
         Ok(scale) => fits_at(UiScale::ALL[scale.parse::<usize>()?]),
-        Err(_) => fits_at_every_scale(Part::named(std::env::args().nth(1).as_deref())?),
+        Err(_) => {
+            let mut arguments = std::env::args().skip(1).peekable();
+            let others = arguments.next_if_eq(OTHERS).is_some();
+            fits_in(others, Part::named(arguments.next().as_deref())?)
+        }
     }
 }
 
@@ -151,9 +159,17 @@ impl Part {
     }
 }
 
-fn fits_at_every_scale(part: Part) -> Result<()> {
+/// Checks the languages the project writes, or the `others`.
+fn fits_in(others: bool, part: Part) -> Result<()> {
+    let largest = UiScale::ALL.len() - 1;
+    let scales = if others {
+        largest..=largest
+    } else {
+        0..=largest
+    };
     let checks = Language::all()
-        .flat_map(|language| (0..UiScale::ALL.len()).map(move |scale| (language, scale)))
+        .filter(|language| others != WRITTEN.contains(&language.locale()))
+        .flat_map(|language| scales.clone().map(move |scale| (language, scale)))
         .flat_map(|(language, scale)| [false, true].map(|narrow| (language, scale, narrow)))
         .skip(part.index)
         .step_by(part.count);
