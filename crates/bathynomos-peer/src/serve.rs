@@ -26,7 +26,7 @@ use crate::message::{
 };
 use crate::node::Part;
 use crate::session::Session;
-use crate::store::{Item, SMALL_FILES_COUNT, StoreError, StoreResult};
+use crate::store::{Item, SMALL_FILES_COUNT, Store, StoreError, StoreResult};
 use crate::transport::Closing;
 use crate::wire::{self, CHUNK, WireError, time_for};
 
@@ -335,9 +335,7 @@ async fn answer(
         }
         Request::TakeGame(game) => {
             let of = game.clone();
-            let is_taken = hub
-                .store(move |store| store.take_game(&peer.key, &of))
-                .await?;
+            let is_taken = change_games(hub, move |store| store.take_game(&peer.key, &of)).await?;
             if is_taken {
                 let friend = (peer.role == Role::Friend).then_some(peer.key);
                 hub.jobs.fetch(hub, game, friend);
@@ -348,7 +346,7 @@ async fn answer(
             yes_or_no(hub.store(move |store| store.keeps_game(&game)).await?)
         }
         Request::RemoveGame(game) => {
-            yes_or_no(hub.store(move |store| store.remove_game(&game)).await?)
+            yes_or_no(change_games(hub, move |store| store.remove_game(&game)).await?)
         }
         Request::Ask { service, body } => {
             if service.len() > SERVICE_LIMIT || body.len() > ASK_LIMIT {
@@ -400,7 +398,7 @@ async fn learn_devices(
     session: &Session,
     statements: Statements,
 ) -> StoreResult<Answer> {
-    let learnt = hub
+    let ((), learnt) = hub
         .give(Part::Devices, move |store| store.learn_devices(statements))
         .await?;
     if learnt {
@@ -410,6 +408,19 @@ async fn learn_devices(
         Some(peer) => Answer::Devices(hub.statements_for(peer.role)),
         None => Answer::Refused,
     })
+}
+
+/// Does what another device asks of the games of this one. Those connected are told of the new
+/// list, the device that asked included.
+async fn change_games(
+    hub: &Arc<Hub>,
+    change: impl FnOnce(&dyn Store) -> StoreResult<bool> + Send + 'static,
+) -> StoreResult<bool> {
+    let (is_done, is_new) = hub.give(Part::Games, change).await?;
+    if is_new {
+        hub.took_in(Part::Games, &hub.own_transport).await;
+    }
+    Ok(is_done)
 }
 
 fn yes_or_no(is_so: bool) -> Answer {

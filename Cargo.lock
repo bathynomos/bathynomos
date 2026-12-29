@@ -562,6 +562,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-home"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-container",
+ "bathynomos-game-files",
+ "bathynomos-id",
+ "bathynomos-library",
+ "bathynomos-peer",
+ "bathynomos-save",
+ "clap",
+ "rusqlite",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "bathynomos-id"
 version = "0.0.0"
 dependencies = [

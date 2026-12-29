@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::devices::{Statement, Statements};
 use crate::key::PublicKey;
 use crate::shared::{
-    CoverSize, GameKey, GameOffer, Layout, Marks, Player, SaveHead, SaveKey, SaveOffer, Wanted,
+    CoverSize, GameKey, GameOffer, Layout, Marks, Player, SaveHead, SaveKey, SaveOffer,
 };
 
 /// A digest of each part of what a device holds: another device asks only for those that
@@ -138,8 +138,10 @@ pub trait Store: Send + Sync + 'static {
     fn cover(&self, game: &GameKey, size: CoverSize) -> StoreResult<Option<Vec<u8>>>;
     fn learn_cover(&self, game: &GameKey, size: CoverSize, image: Vec<u8>) -> StoreResult<()>;
 
-    fn wanted(&self) -> StoreResult<Vec<Wanted>>;
-    fn learn_wanted(&self, wanted: Vec<Wanted>) -> StoreResult<()>;
+    /// The games that a player asked for on this device, and that did not come yet.
+    fn wanted(&self) -> StoreResult<Vec<GameKey>>;
+    /// Takes in all that `from` asks for now, in the place of what it asked for before.
+    fn learn_wanted(&self, from: &PublicKey, games: Vec<GameKey>) -> StoreResult<()>;
 
     /// What this device gives of `item`; `None` once it has it no more.
     fn offer(&self, item: &Item) -> StoreResult<Option<Offer>>;

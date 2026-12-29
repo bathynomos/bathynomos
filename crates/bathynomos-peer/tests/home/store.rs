@@ -10,7 +10,7 @@ use bathynomos_id::{GameId, ProfileId};
 use bathynomos_peer::{
     CoverSize, DeviceList, GameKey, GameList, GameOffer, Item, Layout, ListedGame, Marks,
     MissingFile, Offer, Overview, Player, PublicKey, Reception, SaveHead, SaveKey, SaveOffer,
-    SecretKey, Statement, Statements, Store, StoreError, StoreResult, Wanted,
+    SecretKey, Statement, Statements, Store, StoreError, StoreResult,
 };
 use bathynomos_save::{Contents, Digest, Entry, Made, Record, SessionId};
 use serde::Serialize;
@@ -50,7 +50,9 @@ struct Kept {
     signed: BTreeMap<PublicKey, Statement>,
     games: BTreeMap<GameKey, GameOffer>,
     covers: BTreeMap<GameKey, Vec<u8>>,
-    wanted: BTreeSet<Wanted>,
+    wanted: BTreeSet<GameKey>,
+    /// The games that each of the others asks for.
+    wanted_by: BTreeMap<PublicKey, Vec<GameKey>>,
     arriving: BTreeMap<Item, Offer>,
     /// The bytes that this device still takes in.
     room: u64,
@@ -78,6 +80,7 @@ impl MemoryStore {
                 games: BTreeMap::new(),
                 covers: BTreeMap::new(),
                 wanted: BTreeSet::new(),
+                wanted_by: BTreeMap::new(),
                 arriving: BTreeMap::new(),
                 room: u64::MAX,
                 corrupt: BTreeSet::new(),
@@ -135,6 +138,15 @@ impl MemoryStore {
 
     pub fn has_game(&self, key: &GameKey) -> bool {
         self.kept().games.contains_key(key)
+    }
+
+    pub fn set_wanted(&self, games: impl IntoIterator<Item = GameKey>) {
+        self.kept().wanted = games.into_iter().collect();
+    }
+
+    /// What the device `by` asks for, as it said last.
+    pub fn wanted_by(&self, by: &PublicKey) -> Vec<GameKey> {
+        self.kept().wanted_by.get(by).cloned().unwrap_or_default()
     }
 
     pub fn set_players(&self, players: Vec<Player>) {
@@ -400,14 +412,14 @@ impl Store for MemoryStore {
         Ok(())
     }
 
-    fn wanted(&self) -> StoreResult<Vec<Wanted>> {
+    fn wanted(&self) -> StoreResult<Vec<GameKey>> {
         Ok(self.kept().wanted.iter().cloned().collect())
     }
 
-    fn learn_wanted(&self, wanted: Vec<Wanted>) -> StoreResult<()> {
+    fn learn_wanted(&self, from: &PublicKey, games: Vec<GameKey>) -> StoreResult<()> {
         let mut kept = self.kept();
         kept.learnt += 1;
-        kept.wanted.extend(wanted);
+        kept.wanted_by.insert(*from, games);
         Ok(())
     }
 

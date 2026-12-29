@@ -288,7 +288,7 @@ async fn learn(
     part: Part,
     write: impl FnOnce(&dyn Store) -> StoreResult<()> + Send + 'static,
 ) -> Result<bool, Pause> {
-    let is_new = hub.give(part, write).await?;
+    let ((), is_new) = hub.give(part, write).await?;
     if is_new {
         hub.took_in(part, &session.connection.peer).await;
     }
@@ -361,8 +361,33 @@ async fn look(hub: &Arc<Hub>, session: &Session, seen: &mut Seen) -> Result<bool
     exchange!(Marks, learn_marks);
     exchange!(Layouts, learn_layouts);
     fetch_game_lists(hub, session, (&own, &theirs), seen).await?;
-    exchange!(Wanted, learn_wanted);
+    fetch_wanted(hub, session, &theirs, seen).await?;
     Ok(is_whole)
+}
+
+/// Fetches what the other device asks for. Each tells of its own requests alone, so they are
+/// not compared with those of this one.
+async fn fetch_wanted(
+    hub: &Arc<Hub>,
+    session: &Session,
+    theirs: &Overview,
+    seen: &mut Seen,
+) -> Result<(), Pause> {
+    if seen.digests.get(&Part::Wanted) == Some(&theirs.wanted) {
+        return Ok(());
+    }
+    let wanted = get(session, Request::Wanted, |answer| match answer {
+        Answer::Wanted(games) => Some(games),
+        _ => None,
+    });
+    if let Some(games) = wanted.await? {
+        let from = session.peer.key;
+        hub.store(move |store| store.learn_wanted(&from, games))
+            .await?;
+        hub.tell(Event::Learnt(Part::Wanted));
+    }
+    saw(theirs, seen, Part::Wanted);
+    Ok(())
 }
 
 /// Whether a part is neither the one that this device holds nor the one it last saw.
@@ -474,10 +499,8 @@ async fn fetch_game_lists(
     seen: &mut Seen,
 ) -> Result<(), Pause> {
     for (device, revision) in &theirs.games {
-        if *device == hub.own()
-            || !hub.is_of_the_home(device)
-            || seen.games.get(device) == Some(revision)
-        {
+        let is_own = *device == hub.own();
+        if !(is_own || hub.is_of_the_home(device)) || seen.games.get(device) == Some(revision) {
             continue;
         }
         let held = own.games.get(device);
@@ -495,10 +518,18 @@ async fn fetch_game_lists(
             });
             if let Some(list) = list.await?.flatten() {
                 let of = *device;
-                is_changed = hub
+                ((), is_changed) = hub
                     .give(Part::Games, move |store| store.learn_games(&of, list))
                     .await?;
             }
+        }
+        if is_own {
+            // Restored from an old disk, this device tells a newer one from now on.
+            if is_changed {
+                hub.took_in(Part::Games, &hub.own_transport).await;
+            }
+            seen.games.insert(*device, *revision);
+            continue;
         }
         let covers = fetch_covers(hub, session, device).await;
         // The list first, but for its covers: those that hear of it ask for them at once.

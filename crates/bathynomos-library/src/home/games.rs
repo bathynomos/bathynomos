@@ -16,7 +16,7 @@ use std::time::{Duration, SystemTime};
 
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_peer::{
-    ANSWER_LIMIT, GameKey, GameList, GameOffer, Item, ListedGame, PublicKey, Statement, Wanted,
+    ANSWER_LIMIT, GameKey, GameList, GameOffer, Item, ListedGame, PublicKey, Statement,
 };
 use bathynomos_save::{Contents, Digest, Entry, Part};
 use rusqlite::{OptionalExtension, params};
@@ -457,10 +457,14 @@ impl Library {
 
     /// Takes in the list of the games of `device`, as it told it or as another passes it on.
     pub(super) fn learn_games(&self, device: &PublicKey, signed: &Statement) -> Result<()> {
+        let said = GameList::said_by(device, signed);
+        let is_own = *device == self.home_key()?;
+        if let Some(list) = said.as_ref().filter(|_| is_own) {
+            return self.with_own(|own| own.pass_games_revision(list.revision));
+        }
         let is_known = self.with_own(|own| {
             Ok(own.list.device(device).is_some() && !own.keys().contains(device))
         })?;
-        let said = GameList::said_by(device, signed);
         let Some(list) = said.filter(|list| is_known && list.games.len() <= MAX_GAMES) else {
             warn!(%device, "refusing a list of games");
             return Ok(());
@@ -660,12 +664,6 @@ impl Library {
         })?;
         let wanted: Result<Vec<_>, _> = rows.filter_map(Result::transpose).collect();
         Ok(wanted?)
-    }
-
-    pub(super) fn own_wanted(&self) -> Result<Vec<Wanted>> {
-        let by = self.home_key()?;
-        let wanted = self.wanted_games()?.into_iter();
-        Ok(wanted.map(|key| Wanted { key, by }).collect())
     }
 
     /// The digest of the small cover of a game that is here or that a device told of.

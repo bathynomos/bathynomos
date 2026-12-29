@@ -645,6 +645,9 @@ impl Library {
             None
         };
         let digest = GameId::of_files(data.clone());
+        if candidate.awaited.is_some_and(|awaited| awaited != digest) {
+            return Err(Failure::Skip(Reason::NotRecognised));
+        }
         // What once changed a game that is gone is that game.
         let changed = match format.system {
             SystemId::Pc => self.once_added_to(&digest)?,

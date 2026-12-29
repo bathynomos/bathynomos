@@ -26,6 +26,7 @@ extern crate self as bathynomos_peer;
 #[cfg(test)]
 mod tests;
 
+pub use address::{InvalidNetwork, Network};
 pub use devices::{
     Changes, Device, DeviceKind, DeviceList, ListError, MAX_DEVICE_NAME, MAX_ENTRIES, Statement,
     Statements, is_device_name,
@@ -40,7 +41,7 @@ pub use node::{
 pub use pairing::{Digits, Introduction, Proof, Random, Side};
 pub use shared::{
     CoverSize, GameKey, GameList, GameOffer, Layout, ListedGame, Marks, PlayTime, Player,
-    PlayerLook, SaveHead, SaveKey, SaveOffer, Wanted,
+    PlayerLook, SaveHead, SaveKey, SaveOffer,
 };
 pub use store::{
     Item, MissingFile, Offer, Overview, Reception, SMALL_FILE, SMALL_FILES_BYTES,

@@ -60,6 +60,9 @@ fn read_limited(reader: impl Read, limit: u64) -> Result<Vec<u8>, PackageError> 
     Ok(bytes)
 }
 
+/// The directory of the files of a game of several, in that of the game on a console.
+pub const CONTENT_DIR: &str = "content";
+
 /// A file of a game of several.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct GameFile {

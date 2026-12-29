@@ -145,6 +145,10 @@ impl Contents {
         Ok(Self(contents))
     }
 
+    pub fn get(&self, path: &str) -> Option<&Entry> {
+        self.0.get(path)
+    }
+
     /// The digest that tells whether two saves are the same.
     pub fn digest(&self) -> Digest {
         let mut meant: Vec<(&str, &Entry)> = self
