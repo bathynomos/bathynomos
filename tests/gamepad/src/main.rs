@@ -444,6 +444,7 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             let recording = read(&recording)?;
             if Driver::is_set_up() {
                 let mut driver = Driver::start(machine)?;
+                driver.go_on_as_last_player("who-plays-at-start")?;
                 driver.capture("first-theme-kept")?;
                 play_in_turn(&mut driver, &recording, Some("second-theme-kept"))?;
                 driver
@@ -577,16 +578,16 @@ fn play_in_turn(
     recording: &Recording,
     second_home: Option<&str>,
 ) -> Result<()> {
-    driver.launch_as_current_player("who-plays-first")?;
+    driver.launch_first_game()?;
     driver.replay(recording)?;
     driver.change_player(Press::Right)?;
     if let Some(name) = second_home {
         driver.capture(name)?;
     }
-    driver.launch_as_current_player("who-plays-second")?;
+    driver.launch_first_game()?;
     driver.replay(recording)?;
     driver.change_player(Press::Left)?;
-    driver.launch_as_current_player("who-plays-again")?;
+    driver.launch_first_game()?;
     driver.replay(recording)
 }
 

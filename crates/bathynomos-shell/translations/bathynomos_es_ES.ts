@@ -5229,6 +5229,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Quita el otro motor en Ajustes e inténtalo de nuevo.</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>¿Quién juega?</translation>
+    </message>
+    <message>
         <source>From %1. Not checked by BathynomOS.</source>
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
         <translation>De %1. No comprobado por BathynomOS.</translation>
@@ -6228,22 +6232,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Use that save</source>
         <translation>Usar esos datos</translation>
-    </message>
-</context>
-<context>
-    <name>WhoPlaysDialog</name>
-    <message>
-        <source>Choose</source>
-        <translation>Elegir</translation>
-    </message>
-    <message>
-        <source>Who&apos;s watching?</source>
-        <extracomment>Before an app opens, such as one for films.</extracomment>
-        <translation>¿Quién está viendo?</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>¿Quién juega?</translation>
     </message>
 </context>
 <context>

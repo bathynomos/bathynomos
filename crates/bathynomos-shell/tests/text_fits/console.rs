@@ -578,6 +578,17 @@ impl Console {
         Self::started(titles(games, 0)?, profiles, scale, None, |_| {})
     }
 
+    /// The same as [`Console::with_profiles`], as the console starts and asks who plays.
+    pub fn turned_on(profiles: usize, scale: UiScale) -> Result<Self, Box<dyn Error>> {
+        Self::started(
+            titles(3, 0)?,
+            profiles,
+            scale,
+            Some(Input::PoweredOn),
+            |_| {},
+        )
+    }
+
     /// The same as [`Console::with_profiles`], with `apps` apps before the games.
     pub fn with_apps(
         apps: usize,

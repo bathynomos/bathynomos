@@ -5229,6 +5229,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Entferne die andere Engine in den Einstellungen und versuch es erneut.</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>Wer spielt?</translation>
+    </message>
+    <message>
         <source>From %1. Not checked by BathynomOS.</source>
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
         <translation>Von %1. Nicht von BathynomOS geprüft.</translation>
@@ -6228,22 +6232,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Use that save</source>
         <translation>Diesen Spielstand nutzen</translation>
-    </message>
-</context>
-<context>
-    <name>WhoPlaysDialog</name>
-    <message>
-        <source>Choose</source>
-        <translation>Auswählen</translation>
-    </message>
-    <message>
-        <source>Who&apos;s watching?</source>
-        <extracomment>Before an app opens, such as one for films.</extracomment>
-        <translation>Wer schaut?</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>Wer spielt?</translation>
     </message>
 </context>
 <context>

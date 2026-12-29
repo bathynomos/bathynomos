@@ -5262,6 +5262,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Odeberte druhý engine v Nastavení a zkuste to znovu.</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>Kdo bude hrát?</translation>
+    </message>
+    <message>
         <source>From %1. Not checked by BathynomOS.</source>
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
         <translation>Z adresy %1. BathynomOS nekontroluje.</translation>
@@ -6268,22 +6272,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Use that save</source>
         <translation>Použít tamtu pozici</translation>
-    </message>
-</context>
-<context>
-    <name>WhoPlaysDialog</name>
-    <message>
-        <source>Choose</source>
-        <translation>Vybrat</translation>
-    </message>
-    <message>
-        <source>Who&apos;s watching?</source>
-        <extracomment>Before an app opens, such as one for films.</extracomment>
-        <translation>Kdo se bude dívat?</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>Kdo bude hrát?</translation>
     </message>
 </context>
 <context>

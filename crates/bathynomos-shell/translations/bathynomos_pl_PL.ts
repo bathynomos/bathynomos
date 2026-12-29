@@ -5262,6 +5262,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Usuń drugi silnik w Ustawieniach i spróbuj ponownie.</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>Kto gra?</translation>
+    </message>
+    <message>
         <source>From %1. Not checked by BathynomOS.</source>
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
         <translation>Z adresu %1. Niesprawdzone przez BathynomOS.</translation>
@@ -6268,22 +6272,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Use that save</source>
         <translation>Użyj tamtego zapisu</translation>
-    </message>
-</context>
-<context>
-    <name>WhoPlaysDialog</name>
-    <message>
-        <source>Choose</source>
-        <translation>Wybierz</translation>
-    </message>
-    <message>
-        <source>Who&apos;s watching?</source>
-        <extracomment>Before an app opens, such as one for films.</extracomment>
-        <translation>Kto ogląda?</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>Kto gra?</translation>
     </message>
 </context>
 <context>

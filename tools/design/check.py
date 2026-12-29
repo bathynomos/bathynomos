@@ -77,7 +77,7 @@ ACCEPTED = [
     'color: "transparent"', "color: Tokens.bgBase", "width: 1", "width: parent.width / 2",
     "x: (parent.width - width) / 2", "spacing: root.metrics.space3", "strokeWidth: -1",
     "y: root.metrics.space3 // 12 units", "duration: Tokens.durationFast", "height: 0",
-    "width: (width - 2 * metrics.marginX) * 0.28", "lineHeight: 1", "width: tiles.widthOf(3)",
+    "width: (width - 2 * metrics.marginX) * 0.28", "lineHeight: 1",
     "font.weight: Tokens.fontWeight", 'text: "40 games"',
 ]
 

@@ -4268,6 +4268,10 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Mise à jour</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>Qui joue&#xa0;?</translation>
+    </message>
+    <message>
         <source>Remove the other engine in Settings, then try again.</source>
         <extracomment>“Settings” is the page. About an engine being added.</extracomment>
         <translation>Supprimez l’autre moteur dans les Paramètres, puis réessayez.</translation>
@@ -6228,22 +6232,6 @@ The questions that a game asks before it installs wait behind home.</extracommen
     <message>
         <source>Use that save</source>
         <translation>Prendre cette sauvegarde</translation>
-    </message>
-</context>
-<context>
-    <name>WhoPlaysDialog</name>
-    <message>
-        <source>Choose</source>
-        <translation>Choisir</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>Qui joue&#xa0;?</translation>
-    </message>
-    <message>
-        <source>Who&apos;s watching?</source>
-        <extracomment>Before an app opens, such as one for films.</extracomment>
-        <translation>Qui regarde&#xa0;?</translation>
     </message>
 </context>
 <context>

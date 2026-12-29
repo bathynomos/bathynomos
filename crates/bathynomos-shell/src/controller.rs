@@ -2569,14 +2569,6 @@ impl ShellController {
         QString::from(self.view.profiles.avatar_marked.as_str())
     }
 
-    pub(crate) fn who_plays_focus(&self) -> i32 {
-        self.view.profiles.who_plays_focus
-    }
-
-    pub(crate) fn who_plays_marked(&self) -> i32 {
-        self.view.profiles.who_plays_marked
-    }
-
     pub(crate) fn add_open(&self) -> bool {
         self.view.add.open
     }
@@ -4652,7 +4644,7 @@ impl SupplyView {
     }
 }
 
-/// The profiles, the Profiles screen and "Who's playing?".
+/// The profiles and the Profiles screen.
 #[derive(Clone, PartialEq)]
 struct ProfilesView {
     listed: Vec<ProfileView>,
@@ -4672,8 +4664,6 @@ struct ProfilesView {
     avatar_focus: i32,
     /// The picture with the mark; empty for none.
     avatar_marked: String,
-    who_plays_focus: i32,
-    who_plays_marked: i32,
 }
 
 #[derive(Clone, Default, PartialEq)]
@@ -4730,6 +4720,7 @@ impl ProfilesView {
             open: shell.profiles_open(),
             place: match profiles.place() {
                 ProfilesPlace::Profiles => ffi::ProfilesPlace::AtProfiles,
+                ProfilesPlace::Start => ffi::ProfilesPlace::AtStart,
                 ProfilesPlace::Page => ffi::ProfilesPlace::AtProfilePage,
                 ProfilesPlace::Picture => ffi::ProfilesPlace::AtProfilePicture,
                 ProfilesPlace::New => ffi::ProfilesPlace::AtNewProfile,
@@ -4762,8 +4753,6 @@ impl ProfilesView {
                     .unwrap_or_default(),
                 _ => profiles.adding().unwrap_or_default().to_owned(),
             },
-            who_plays_focus: optional_index(shell.who_plays().map(|(_, profile)| profile)),
-            who_plays_marked: index(profiles.next_index()),
         }
     }
 
@@ -4783,9 +4772,11 @@ impl ProfilesView {
         }
         if !self.open {
             self.spinner = before.spinner;
-        }
-        if self.who_plays_focus < 0 {
-            self.who_plays_marked = before.who_plays_marked;
+            if before.place == ffi::ProfilesPlace::AtStart {
+                self.place = before.place;
+                self.focus = before.focus;
+                self.add_tile = before.add_tile;
+            }
         }
         self
     }
@@ -5188,7 +5179,7 @@ impl View {
                 Screen::QuickAccess { .. } => ffi::Screen::QuickAccess,
                 Screen::ShuttingDown => ffi::Screen::ShuttingDown,
             },
-            theme: index(shell.profiles().theme()),
+            theme: index(shell.theme()),
             language: shell.language(),
             library_open: home.view == HomeView::Library,
             menu_over_game: matches!(
@@ -5252,7 +5243,7 @@ impl View {
                     | Confirm::SendGame { game, .. }
                     | Confirm::WentFurther { game },
                 ) => index(game),
-                _ => optional_index(shell.who_plays().map(|(game, _)| game)),
+                _ => -1,
             },
             options_open: options.is_some(),
             options_game: optional_index(options.map(|options| options.game)),
@@ -6886,52 +6877,6 @@ mod tests {
             shell.handle(0, Input::Profile(ProfileReport::MadeCurrent(player)));
             assert_eq!(title(&shell), Some(told));
         }
-        Ok(())
-    }
-
-    #[test]
-    fn the_view_follows_who_plays_under_the_switch_dialog() -> Result<(), InvalidGameId> {
-        let mut shell = opened_for(players(2), library(3)?, Settings::default());
-        shell.handle(0, Input::Recovered(None));
-        let home = View::of(&shell);
-        assert_eq!(
-            (home.dialog_target, home.profiles.who_plays_focus),
-            (-1, -1)
-        );
-
-        press(&mut shell, Action::Accept);
-        press(&mut shell, Action::Accept);
-        shell.handle(
-            0,
-            Input::GameStarted {
-                instance: "game".into(),
-            },
-        );
-        shell.handle(0, Input::GameMapped("game".into()));
-        press(&mut shell, Action::Guide);
-        shell.handle(0, Input::Foreground(None));
-        press(&mut shell, Action::Right);
-        press(&mut shell, Action::Accept);
-        press(&mut shell, Action::Right);
-        let asks = View::of(&shell);
-        assert!(asks.screen == ffi::Screen::Home);
-        assert_eq!((asks.dialog_target, asks.profiles.who_plays_focus), (1, 1));
-
-        press(&mut shell, Action::Accept);
-        press(&mut shell, Action::Quick);
-        let menu = as_shown(&shell, &asks);
-        assert!(menu.home_dialog == ffi::Dialog::SwitchDialog);
-        assert_eq!((menu.dialog_target, menu.profiles.who_plays_focus), (1, 1));
-        assert_eq!(menu.session_game, 0);
-
-        press(&mut shell, Action::Quick);
-        press(&mut shell, Action::Back);
-        press(&mut shell, Action::Back);
-        let closed = as_shown(&shell, &menu);
-        assert_eq!(
-            (closed.dialog_target, closed.profiles.who_plays_focus),
-            (1, -1)
-        );
         Ok(())
     }
 

@@ -1474,12 +1474,11 @@ impl Driver {
         Ok(())
     }
 
-    /// As `launch_first_game`, on a console with several profiles, which asks who plays: the
-    /// current one has the focus. `picture` names the picture of the question.
-    pub fn launch_as_current_player(&mut self, picture: &str) -> Result<()> {
-        self.controller.press(Press::A)?;
+    /// On a console with several profiles, which has just started and asks who plays: the last
+    /// one who played goes on. `picture` names the picture of the question.
+    pub fn go_on_as_last_player(&mut self, picture: &str) -> Result<()> {
         self.capture(picture)?;
-        self.launch_first_game()
+        self.controller.press(Press::A)
     }
 
     /// From the game to the home of the profile that is beside the current one on Profiles,

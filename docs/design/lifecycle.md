@@ -27,7 +27,7 @@ Rules that hold for every moment below:
 | Anything else | Nothing: no version, no tagline, no spinner, no progress, no text |
 | Minimum time | None. A shell whose first screen is ready when its first frame is due shows that screen instead, and neither the wordmark nor its movement is ever held |
 | Exit | The shell cross-fades the first screen over it in `durationSlow`, on each output separately |
-| Sound | `boot` (1300 ms) starts when the first screen shows, whichever screen it is (home, first boot, installer), or once the sound output is known, within 2 s; after that, or if another sound comes first, it is dropped. Only the first start of the shell in a session has it: not its restarts, nor a wake. A session that starts again after a failure has it again. It follows the system volume and the interface sounds setting |
+| Sound | `boot` (1300 ms) starts when the first screen shows, whichever screen it is (home, [who plays](experience.md#whos-playing), first boot, installer), or once the sound output is known, within 2 s; after that, or if another sound comes first, it is dropped. Only the first start of the shell in a session has it: not its restarts, nor a wake. A session that starts again after a failure has it again. It follows the system volume and the interface sounds setting |
 
 Targets, all unverified: under 15 s from the power button to the first screen on a supported device (the firmware's share is outside BathynomOS's control); the compositor's first frame within 3 s of the kernel's start, and the boot scene committed within 500 ms of the shell's start, on a Steam Deck ([ADR 0014](../adr/0014-no-splash-before-the-compositor.md), [ADR 0015](../adr/0015-text-is-a-client-surface.md)).
 
@@ -110,7 +110,7 @@ Details:
 
 **Waking**, on `PrepareForSleep(false)`:
 
-1. Every output turns on and fades from black in `durationSlow`. On the primary one, the eye of the ball opens within half a second, then the ball fades out in `durationSlow` over what step 1 of going to sleep left, with the stack as it was ([Closing layers](navigation.md#navigation-stack)). As the ball leaves, a game in the foreground thaws and resumes as soon as a controller or a keyboard is connected, or [where touch is enough](feedback.md#no-controller), at once: the player is back where they were. A game suspended behind another screen stays suspended.
+1. Every output turns on and fades from black in `durationSlow`. On the primary one, the eye of the ball opens within half a second, then the ball fades out in `durationSlow` over what step 1 of going to sleep left, with the stack as it was ([Closing layers](navigation.md#navigation-stack)). As the ball leaves, a game in the foreground thaws and resumes as soon as a controller or a keyboard is connected, or [where touch is enough](feedback.md#no-controller), at once: the player is back where they were. A game suspended behind another screen stays suspended. With no game open, a console with two profiles or more asks [who plays](experience.md#whos-playing) instead.
 2. Every action is swallowed while the ball covers the picture, and without it the first one received in the first 500 ms after waking, so the press that woke the console does not also act and nothing acts unseen. Over a game the shell receives HOME, `quick` and the keys of the console only: another press goes to the game, if the hardware delivers the one that woke the console at all (unverified).
 3. Time, battery and controllers refresh; controllers that reconnect raise their usual notices ([feedback.md](feedback.md#controllers)).
 
@@ -195,7 +195,7 @@ Focus starts on Sleep, which keeps everything, including the game. Where Sleep i
 3. The shell releases its delay inhibitor as soon as the scene covers the primary output, without waiting for the logo to go. logind's `InhibitDelayMaxSec` (5 s) alone bounds that wait, as when no output is on. logind takes the display from the compositor as the session closes, 0.7 to 0.8 s after its signal in the test machine: the eye is out before, and where a machine stops faster, the screen goes dark over what is left of it. The boot scene stays, drawn by the compositor, until the session stops. No component takes over after the compositor ([ADR 0014](../adr/0014-no-splash-before-the-compositor.md)).
 4. The session stops and the kernel's screen shows: dark, or where the driver reused the firmware's framebuffer, possibly the firmware's logo (unverified). Power off: the machine powers off. Restart: the screen stays so until the firmware takes over, then [Boot](#boot) runs.
 
-**Given up**, on `PrepareForShutdown(false)`: the shell takes its delay inhibitor again and Home shows, or the step of a [first boot](#first-boot) that is not done. A game that was not stopped yet is suspended.
+**Given up**, on `PrepareForShutdown(false)`: the shell takes its delay inhibitor again and Home shows, or the question of [who plays](experience.md#whos-playing), or the step of a [first boot](#first-boot) that is not done. A game that was not stopped yet is suspended.
 
 **Sound.** `accept` on the button that started it; nothing after. No shutdown sound.
 

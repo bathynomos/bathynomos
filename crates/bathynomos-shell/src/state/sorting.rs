@@ -137,7 +137,6 @@ impl Shell {
         self.screen == super::Screen::HOME
             && self.home.view == HomeView::Library
             && self.home.sorting.is_none()
-            && self.who_plays.is_none()
             && !self.system_layer_open()
     }
 

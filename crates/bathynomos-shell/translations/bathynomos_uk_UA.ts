@@ -5262,6 +5262,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Видаліть інший рушій у Налаштуваннях і спробуйте ще раз.</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>Хто грає?</translation>
+    </message>
+    <message>
         <source>From %1. Not checked by BathynomOS.</source>
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
         <translation>З адреси %1. Не перевірено BathynomOS.</translation>
@@ -6268,22 +6272,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Use that save</source>
         <translation>Взяти те збереження</translation>
-    </message>
-</context>
-<context>
-    <name>WhoPlaysDialog</name>
-    <message>
-        <source>Choose</source>
-        <translation>Вибрати</translation>
-    </message>
-    <message>
-        <source>Who&apos;s watching?</source>
-        <extracomment>Before an app opens, such as one for films.</extracomment>
-        <translation>Хто дивиться?</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>Хто грає?</translation>
     </message>
 </context>
 <context>

@@ -1,7 +1,7 @@
 //! A console with a touch screen and no controller: home shows without asking
 //! for one, and a finger scrolls the recent row, opens the library, scrolls it
 //! and goes back. A game asks for a controller, until a tap. Once there is one,
-//! the finger opens "Who's playing?" and goes back.
+//! its buttons take over from the finger.
 
 use std::fs;
 use std::path::Path;
@@ -38,8 +38,8 @@ const MOVES: u32 = 8;
 type Place = (f64, f64);
 
 /// Captures home, the row scrolled to its end, the library, what a game asks
-/// for, "Who's playing?" and buttons that take over from the finger; returns
-/// what the checks found.
+/// for and buttons that take over from the finger; returns what the checks
+/// found.
 pub fn capture_all(
     session: &Session,
     data: &Path,
@@ -158,15 +158,6 @@ pub fn capture_all(
 
     plumber.add_device()?;
     plumber.wait_mode(CONTROLLER, SHELL_MODE)?;
-    finger.tap(layout.first_tile())?;
-    let who_plays = captures.take(
-        "who-plays",
-        STILL,
-        &|frame| !shows_home(frame),
-        "Who's playing?",
-    )?;
-    finger.tap(layout.hint(&who_plays, 1).context("no hint of back")?)?;
-    captures.take("home-last", STILL, &shows_home, "home after Who's playing?")?;
 
     // A button takes over from a finger still down, then from the row that
     // goes on after one.

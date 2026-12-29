@@ -5196,6 +5196,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Diğer motoru Ayarlar’dan kaldırıp yeniden deneyin.</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>Kim oynuyor?</translation>
+    </message>
+    <message>
         <source>From %1. Not checked by BathynomOS.</source>
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
         <translation>Kaynak: %1. BathynomOS tarafından denetlenmedi.</translation>
@@ -6188,22 +6192,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Use that save</source>
         <translation>O kaydı kullan</translation>
-    </message>
-</context>
-<context>
-    <name>WhoPlaysDialog</name>
-    <message>
-        <source>Choose</source>
-        <translation>Seç</translation>
-    </message>
-    <message>
-        <source>Who&apos;s watching?</source>
-        <extracomment>Before an app opens, such as one for films.</extracomment>
-        <translation>Kim izliyor?</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>Kim oynuyor?</translation>
     </message>
 </context>
 <context>

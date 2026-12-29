@@ -72,7 +72,7 @@ WindowContent {
     readonly property bool showsFocus: !layered && !shell.optionsOpen && shell.sortingFocus < 0 && !shell.transferOptionsOpen && !shell.textEntry.open
     readonly property bool portrait: height > width
     // Whether a dialog or quick access is over what the window shows.
-    readonly property bool layered: shell.screen === Shell.QuickAccess || shell.homeDialog !== Shell.NoDialog || shell.whoPlaysFocus >= 0 || shell.elsewhereVersionsOpen || shell.systemLayerOpen
+    readonly property bool layered: shell.screen === Shell.QuickAccess || shell.homeDialog !== Shell.NoDialog || shell.elsewhereVersionsOpen || shell.systemLayerOpen
 
     // Once the width and the height are both in, as for `narrow`.
     onPortraitChanged: Qt.callLater(reportLayout)
@@ -382,8 +382,8 @@ WindowContent {
             StatusBar {
                 metrics: metrics
                 shell: root.shell
-                showsTime: root.recentOpen
-                overPicture: root.recentOpen && recent.overPicture
+                showsTime: root.recentOpen || root.shell.profilesOpen && profiles.atStart
+                overPicture: root.recentOpen ? recent.overPicture : root.shell.profilesOpen && profiles.overPicture
 
                 ProfileButton {
                     visible: root.recentOpen
@@ -644,12 +644,6 @@ WindowContent {
                     }
                 ] : [])
         ]
-    }
-
-    WhoPlaysDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.Home && root.shell.homeDialog === Shell.NoDialog && !root.shell.systemLayerOpen
     }
 
     ConfirmDialog {

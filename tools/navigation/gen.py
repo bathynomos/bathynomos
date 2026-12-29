@@ -203,8 +203,8 @@ EVENTS = [
                        "a change of profile that waited for its end is dropped; notice"),
     GlobalEvent("profile-changed", [SHELL],
                 effect="the profile chosen becomes the current one, once no game's unit is left: outside a launch, the "
-                       "place stays and Home takes its fresh focus, except under Who's playing, Game page and what opens "
-                       "from them, where the focus stays on their game"),
+                       "place stays and Home takes its fresh focus, except under Game page and what opens "
+                       "from it, where the focus stays on its game"),
     GlobalEvent("battery-critical", SETUP, target="Battery critical"),
     GlobalEvent("request-refused", SETUP, effect="the matching notice; no node that asked is on the stack"),
     GlobalEvent("drive-removed", [SHELL],
@@ -239,7 +239,8 @@ BOOT = [
            event="power on or restart",
            back_reason="Nothing acts on the boot scene; presses are not queued.",
            home_reason="Nothing acts on the boot scene.",
-           actions=[event("first-screen-ready", ROOT),
+           actions=[event("first-screen-ready", ROOT, when="not asks-at-start"),
+                    event("first-screen-ready", WHO, when="asks-at-start"),
                     event("first-boot-incomplete", "first-incomplete-step:First boot",
                           effect="no record: Language; after a USB install, whose installer wrote step 1's record "
                                  "with its language: Controller"),
@@ -304,7 +305,8 @@ BOOT = [
            back_reason="No effect once the sequence has started.",
            home_reason="Nothing acts on the boot scene.",
            actions=[event("restart", START),
-                    event("shutdown-cancelled", ROOT, when="not first-boot", clears_stack=True,
+                    event("shutdown-cancelled", WHO, when="not first-boot, asks-at-start", clears_stack=True),
+                    event("shutdown-cancelled", ROOT, when="not first-boot, not asks-at-start", clears_stack=True,
                           effect="logind gave up; a game not stopped yet is suspended"),
                     event("shutdown-cancelled", when="first-boot",
                           effect="logind gave up; the step of the first boot shows again")]),
@@ -343,14 +345,12 @@ REMOVABLE = "not game-suspended, not game-closing, not game-drive-away"
 
 
 def play(on, hint, **kw):
-    """Play on a game that is not the suspended one: with two profiles or more it asks who plays first, and that
-    dialog leads on as Play does here with one. `kw` is what starting the launch adds."""
+    """Play on a game that is not the suspended one. `kw` is what starting the launch adds."""
     here = "game-runs, not game-drive-away, "
     return [accept(on, hint, when="game-runs, not game-suspended, game-drive-away",
                    effect="notice Connect the drive <name> to play this game"),
-            accept(on, hint, "Launching", when=here + NO_GAME_SUSPENDED + ", not several-profiles", **kw),
-            accept(on, hint, "Confirm (switch)", when=here + OTHER_GAME_SUSPENDED + ", not several-profiles"),
-            accept(on, hint, WHO, when=here + "not game-suspended, several-profiles")]
+            accept(on, hint, "Launching", when=here + NO_GAME_SUSPENDED, **kw),
+            accept(on, hint, "Confirm (switch)", when=here + OTHER_GAME_SUSPENDED)]
 
 
 PLAY_ACTIONS = [
@@ -484,20 +484,10 @@ HOME = [
            accept("button:Remove", "Remove", "pop-to:Home Recent|Home Library|Storage games|Games drive",
                   effect="delete the game; the layers and pages above the grid, row or list close; stable focus"),
            DRIVE_GONE),
-    layer(WHO, "T6", "experience.md#whos-playing", "current-value", back_hint="Cancel",
-          actions=[accept("row:choice", "Choose", "Launching", when=NO_GAME_SUSPENDED, closes_layers=True,
-                          effect="the chosen profile becomes the current one, then the game starts; the spinner shows "
-                                 "on the tile under the layers"),
-                   accept("row:choice", "Choose", "Confirm (switch)", when=OTHER_GAME_SUSPENDED,
-                          effect="the choice waits for the answer: nothing has changed yet"),
-                   event("stop-failed", "pop", when="game-closing",
-                         effect="the game it asks about is suspended again: Resume never asks; "
-                                "notice"),
-                   DRIVE_GONE]),
     dialog("Confirm (switch)", "experience.md#switch-games",
            accept("button:Close and play", "Close and play", "Launching", closes_layers=True,
-                  effect="stop the suspended game, make the profile chosen in Who's playing the current one once "
-                         "it has ended, then start; the cover leaves the screen under the layers"),
+                  effect="stop the suspended game, then start once it has ended; the cover leaves the screen under "
+                         "the layers"),
            DRIVE_GONE, ends_with_game=True),
     dialog("Confirm (close)", "experience.md#close-a-game",
            accept("button:Close game", "Close game", ROOT, when="game-in-front", clears_stack=True, effect="stop the game"),
@@ -539,7 +529,7 @@ HOME = [
                      when="game-in-front, takes-keyboard, not program-keyboard-open"),
               accept("entry:Change disc", "Choose", "Change disc", when="game-in-front, several-discs"),
               accept("entry:Close game", "Choose", "Confirm (close)", when="game-open"),
-              accept("entry:Downloads", "Choose", "Downloads", when="transfers-listed, not launching",
+              accept("entry:Downloads", "Choose", "Downloads", when="transfers-listed, not launching, player-known",
                      clears_stack=True),
               accept("entry:Power", "Choose", "Power menu", when="not write-in-progress"),
               *toggle("Turn on", "Turn off", when="airplane-mode-offered", effect="switch airplane mode"),
@@ -574,7 +564,9 @@ HOME = [
            phase="sleep", event="prepare-for-sleep",
            back_reason="Any input wakes the console and is swallowed.",
            home_reason="Any input wakes the console and is swallowed.",
-           actions=[event("wake", "pop", effect="show what the sleep left, focus as it was; a game in front goes on")]),
+           actions=[event("wake", WHO, when="asks-at-start", clears_stack=True),
+                    event("wake", "pop", when="not asks-at-start",
+                          effect="show what the sleep left, focus as it was; a game in front goes on")]),
     screen("Idle", "none", "lifecycle.md#idle", "none", "none", back="none", home="none", menu="none",
            phase=SETUP, event="idle", ended_by_events=True,
            back_reason="Any input restores the screen and is swallowed.",
@@ -623,6 +615,15 @@ PROFILES = [
                     accept("row:choice", "Choose", "Confirm (switch profile)", when="game-open, not profile-current"),
                     accept("tile:Add a profile", "Open", "Add a profile", when="not profiles-full"),
                     press("Y", "Edit", "Profile page", on="row:choice"),
+                    event("profile-changed", ROOT, clears_stack=True,
+                          effect="the profile chosen is the current one")]),
+    screen(WHO, "T2", "experience.md#whos-playing", "current-value", "stable-id", back="none", home="none",
+           back_reason="Nobody plays yet, so there is no home to go back to. Boundary feedback plays.",
+           home_reason="Nobody plays yet, so there is no home to go to.",
+           actions=[accept("row:choice", "Choose", ROOT, when="profile-current", clears_stack=True,
+                           effect="a change of profile that waits is dropped"),
+                    accept("row:choice", "Choose", when="not profile-current",
+                           effect="the focused profile becomes the current one"),
                     event("profile-changed", ROOT, clears_stack=True,
                           effect="the profile chosen is the current one")]),
     dialog("Confirm (switch profile)", "content.md#profiles",

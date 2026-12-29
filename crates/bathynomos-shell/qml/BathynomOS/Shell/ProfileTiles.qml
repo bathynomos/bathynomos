@@ -25,19 +25,22 @@ Item {
     property bool addTile: false
     // The position of the tile that shows the spinner; -1 for none.
     property int spinnerIndex: -1
-    property color surface: Tokens.bgBase
     property bool takesTouch: false
+    // Whether the tiles are as large as the few there are allow.
+    property bool large: false
+    property bool overPicture: false
 
     readonly property int tiles: shell.profiles.length + (addTile ? 1 : 0)
-    readonly property real tileWidth: metrics.profileTileWidth(available)
+    readonly property real tileWidth: large ? metrics.largeProfileTileWidth(available, tiles) : metrics.profileTileWidth(available)
+    readonly property int textStyle: large ? UiText.Body : UiText.Label
     readonly property real step: tileWidth + metrics.profileTileGap
-    readonly property int fit: metrics.profileColumns(available)
+    readonly property int fit: large ? Math.min(tiles, metrics.profilesAcross) : metrics.profileColumns(available)
     readonly property bool overflows: tiles > fit
     // What a column leaves around its disc for the focus ring, at the size the
     // focused tile grows to.
     readonly property int ringRoom: Math.ceil(metrics.focusGap + metrics.focusRingWidth + tileWidth * (Tokens.tileFocusScale - 1) / 2)
     // The height with a name on two lines, whatever the names are.
-    readonly property real fullHeight: tileWidth - 2 * ringRoom + metrics.space3 + 2 * metrics.labelLine
+    readonly property real fullHeight: tileWidth - 2 * ringRoom + metrics.space3 + 2 * (large ? metrics.bodyLine : metrics.labelLine)
     property int first: 0
     property real scroll: first * step
 
@@ -78,7 +81,7 @@ Item {
         anchors.verticalCenter: parent.top
         anchors.verticalCenterOffset: root.tileWidth / 2
         size: root.metrics.chevronSize
-        color: Tokens.textSecondary
+        color: root.overPicture ? Tokens.textPrimary : Tokens.textSecondary
     }
 
     MoreCaret {
@@ -117,7 +120,8 @@ Item {
                 marked: index === root.markedIndex
                 focused: root.showsFocus && index === root.focusIndex
                 spinner: index === root.spinnerIndex
-                surface: root.surface
+                textStyle: root.textStyle
+                overPicture: root.overPicture
                 touched: tap.pressed
 
                 Tap {
@@ -139,7 +143,6 @@ Item {
             name: qsTr("Add a profile")
             icon: "plus"
             focused: root.showsFocus && root.focusIndex === root.tiles - 1
-            surface: root.surface
         }
     }
 }

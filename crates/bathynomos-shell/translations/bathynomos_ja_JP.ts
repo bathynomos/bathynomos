@@ -5196,6 +5196,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>設定で別のエンジンを削除してから、やり直してください。</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>誰がプレイしますか？</translation>
+    </message>
+    <message>
         <source>From %1. Not checked by BathynomOS.</source>
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
         <translation>提供元：%1。BathynomOSの確認を受けていません。</translation>
@@ -6188,22 +6192,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Use that save</source>
         <translation>そのセーブデータを使う</translation>
-    </message>
-</context>
-<context>
-    <name>WhoPlaysDialog</name>
-    <message>
-        <source>Choose</source>
-        <translation>選ぶ</translation>
-    </message>
-    <message>
-        <source>Who&apos;s watching?</source>
-        <extracomment>Before an app opens, such as one for films.</extracomment>
-        <translation>誰が視聴しますか？</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>誰がプレイしますか？</translation>
     </message>
 </context>
 <context>

@@ -148,7 +148,6 @@ impl Shell {
             && self.sleep == Sleep::Awake
             && !self.system_layer_open()
             && !self.no_controller.is_open()
-            && self.who_plays.is_none()
             && self.home.sorting.is_none()
             && self.asked_text.is_none()
     }

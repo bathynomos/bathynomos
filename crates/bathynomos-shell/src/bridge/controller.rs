@@ -225,6 +225,7 @@ pub mod ffi {
     #[namespace = "bathynomos::Shell"]
     enum ProfilesPlace {
         AtProfiles,
+        AtStart,
         AtProfilePage,
         AtProfilePicture,
         AtNewProfile,
@@ -1668,8 +1669,6 @@ pub mod ffi {
         #[qproperty(i32, avatar_tab, READ = avatar_tab, NOTIFY = profiles_changed)]
         #[qproperty(i32, avatar_focus, READ = avatar_focus, NOTIFY = profiles_changed)]
         #[qproperty(QString, avatar_marked, READ = avatar_marked, NOTIFY = profiles_changed)]
-        #[qproperty(i32, who_plays_focus, READ = who_plays_focus, NOTIFY = profiles_changed)]
-        #[qproperty(i32, who_plays_marked, READ = who_plays_marked, NOTIFY = profiles_changed)]
         #[qproperty(InterfaceSize, interface_size, READ = interface_size, NOTIFY = interface_size_changed)]
         #[qproperty(f64, ui_scale, READ = ui_scale, NOTIFY = ui_scale_changed)]
         #[qproperty(i32, screen_off_minutes, READ = screen_off_minutes, NOTIFY = screen_off_minutes_changed)]
@@ -1839,8 +1838,8 @@ pub mod ffi {
         fn menu_dialog(self: &ShellController) -> Dialog;
         /// 0 for the safe button, 1 for the other.
         fn menu_dialog_focus(self: &ShellController) -> i32;
-        /// The game that a switch dialog or "Who's playing?" would start; it
-        /// stands while they fade out, and is -1 before the first.
+        /// The game that a dialog is about; it stands while the dialog fades
+        /// out, and is -1 before the first.
         fn dialog_target(self: &ShellController) -> i32;
         /// Whether the page of a game is open over home, under quick
         /// access or not.
@@ -2362,12 +2361,6 @@ pub mod ffi {
         /// The name of the picture that has the mark, the one the profile has or
         /// the one chosen for a new profile; empty for none.
         fn avatar_marked(self: &ShellController) -> QString;
-        /// The profile focused in "Who's playing?", kept under the switch dialog
-        /// and quick access; -1 while it is closed.
-        fn who_plays_focus(self: &ShellController) -> i32;
-        /// The profile marked there: the one chosen that waits to become the
-        /// current one, otherwise the current one.
-        fn who_plays_marked(self: &ShellController) -> i32;
         /// Where the focus is on the Settings screen.
         fn settings_place(self: &ShellController) -> SettingsPlace;
         fn update_step(self: &ShellController) -> UpdateStep;

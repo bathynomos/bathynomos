@@ -132,7 +132,7 @@ use my_devices::MyDevices;
 use network::{Connections, Networks};
 use no_controller::NoController;
 use options::GameConditions;
-use profiles::{ProfilesAccept, WhoPlays};
+use profiles::ProfilesAccept;
 use program_keyboard::ProgramKeyboard;
 use settings::Conditions;
 use sleep_eye::SleepEye;
@@ -1841,8 +1841,6 @@ pub struct Shell {
     file_browser: Option<FileBrowser>,
     last_listing: ListingId,
     profiles: Profiles,
-    /// "Who's playing?", under the switch dialog or quick access or not.
-    who_plays: Option<WhoPlays>,
     update: SystemUpdate,
     /// The settings but for the memory of the displays, which `displays`
     /// keeps.
@@ -2009,7 +2007,6 @@ impl Shell {
             file_browser: None,
             last_listing: ListingId::default(),
             profiles: Profiles::default(),
-            who_plays: None,
             update: SystemUpdate::default(),
             preferences: settings.preferences,
             game_layouts: settings.game_layouts,
@@ -2730,9 +2727,13 @@ impl Shell {
         self.disc_menu
     }
 
-    /// While something comes, but over a launch, which nothing else follows.
+    /// While something comes, but over a launch, which nothing else follows, and
+    /// before the console knows who plays.
     fn downloads_offered(&self) -> bool {
-        self.is_downloading() && self.is_set_up() && self.current_launch().is_none()
+        self.is_downloading()
+            && self.is_set_up()
+            && self.current_launch().is_none()
+            && !self.asks_at_start()
     }
 
     /// The console does not sleep before it is set up, nor during a write.
@@ -3405,22 +3406,9 @@ impl Shell {
         effects.extend(self.let_go());
         effects.extend(self.show_next_history());
         self.profiles.follow_spinner(now_ms);
-        if !matches!(
-            self.screen,
-            Screen::Home { .. }
-                | Screen::QuickAccess {
-                    over: MenuOver::Home { .. },
-                    ..
-                }
-        ) {
-            self.who_plays = None;
-        }
         if self.discs().is_none() {
             self.disc_menu = None;
         }
-        // The game could not be closed: A resumes it, and Resume never asks.
-        let suspended = self.suspended_game();
-        self.who_plays.take_if(|who| suspended == Some(who.game));
         effects.extend(self.follow_earlier_saves());
         self.settle_earlier_saves();
         if let Some(game) = self.options().map(|options| options.game) {
@@ -3606,7 +3594,7 @@ impl Shell {
         if !changes.disconnected.is_empty()
             && self.no_controller.is_alone()
             && !self.idle.is_idle()
-            && matches!(self.screen, Screen::Home { .. })
+            && (matches!(self.screen, Screen::Home { .. }) || self.asks_at_start())
             && self.touch_is_enough()
         {
             self.touch.misses_controller = true;
@@ -3660,11 +3648,11 @@ impl Shell {
     }
 
     /// Which layers are open: the page of a game, one over it, the list of
-    /// what a button does over that, "Sort and filter", "Who's playing?", a dialog over home,
+    /// what a button does over that, "Sort and filter", a dialog over home,
     /// quick access, a dialog over it, the options of a transfer, the power
     /// menu, the no-controller layer, the dialog about lost controllers, and
     /// that of a critical battery.
-    fn layers(&self) -> [bool; 15] {
+    fn layers(&self) -> [bool; 14] {
         let options = self.options();
         let (over_home, menu, over_menu) = match self.screen {
             Screen::Home { dialog, .. }
@@ -3694,7 +3682,6 @@ impl Shell {
             options.is_some_and(|options| options.page.is_some()),
             self.button_choice().is_some(),
             self.home.sorting.is_some(),
-            self.who_plays.is_some(),
             over_home,
             menu,
             over_menu,
@@ -3999,7 +3986,7 @@ impl Shell {
             Input::LookedAtBattery => self.looked_at_battery(),
             Input::StayedAwake => {
                 self.request_failed(Asked::Power(PowerRequest::Sleep));
-                self.woke()
+                self.light_up()
             }
             Input::SleepAvailable(available) => {
                 self.sleep_available = available;
@@ -4333,10 +4320,9 @@ impl Shell {
         Some(id)
     }
 
-    /// The files of the game are out of reach: a dialog that asks to remove it, to
-    /// close another one for it, or who plays it, closes.
+    /// The files of the game are out of reach: a dialog that asks to remove it, or
+    /// to close another one for it, closes.
     fn close_questions(&mut self, game: usize) {
-        self.who_plays.take_if(|who| who.game == game);
         let about = |dialog: &mut Option<Dialog>| {
             dialog.take_if(|dialog| {
                 matches!(dialog.confirm,
@@ -4548,7 +4534,11 @@ impl Shell {
         self.no_controller.start(self.now_ms);
         self.release_all();
         self.enter_first_screen();
-        let mut effects = Vec::new();
+        let mut effects = if self.powered_on {
+            self.ask_at_start()
+        } else {
+            Vec::new()
+        };
         if self.foreground == Some(None) {
             effects.push(Effect::Milestone(Milestone::HomeShown));
         }
@@ -4800,9 +4790,6 @@ impl Shell {
                 if self.asked_text.is_some() =>
             {
                 Accepts::Nothing
-            }
-            Screen::Home { dialog: None, .. } if self.who_plays.is_some() => {
-                self.profiles_accepts()
             }
             Screen::Home { dialog: None, .. } if let Some(row) = self.home.sorting => {
                 Accepts::Sorting(row)
@@ -5520,7 +5507,10 @@ impl Shell {
         match self.first_screen {
             FirstScreen::Loading => self.screen = Screen::Starting,
             FirstScreen::Ready => effects.extend(self.show_first_screen()),
-            FirstScreen::Shown => self.enter_first_screen(),
+            FirstScreen::Shown => {
+                self.enter_first_screen();
+                effects.extend(self.ask_at_start());
+            }
         }
         effects
     }
@@ -5543,6 +5533,16 @@ impl Shell {
     }
 
     fn woke(&mut self) -> Vec<Effect> {
+        if self.sleep != Sleep::Asleep {
+            return Vec::new();
+        }
+        let mut effects = self.light_up();
+        effects.extend(self.ask_at_start());
+        effects
+    }
+
+    /// The console goes on where the sleep, or what was to be one, found it.
+    fn light_up(&mut self) -> Vec<Effect> {
         if self.sleep != Sleep::Asleep {
             return Vec::new();
         }
@@ -5783,9 +5783,6 @@ impl Shell {
             return self.act_dialog(action, repeat);
         }
         match self.screen {
-            Screen::Home { .. } if let Some(who) = self.who_plays => {
-                self.act_who_plays(who, action, repeat)
-            }
             Screen::Home {
                 options: Some(options),
                 ..
@@ -5811,11 +5808,15 @@ impl Shell {
     }
 
     /// HOME goes home, its row first focused; every layer closes without
-    /// acting. The first boot and the installer have no home to go to. Over a
-    /// launch, it asks for the game to stay behind home, and only the layers
-    /// over the launch close.
+    /// acting. The first boot and the installer have no home to go to, nor has
+    /// the console before it knows who plays. Over a launch, it asks for the
+    /// game to stay behind home, and only the layers over the launch close.
     fn press_home(&mut self) -> Vec<Effect> {
-        if self.request_pending() || self.first_boot.is_some() || self.installer.is_some() {
+        if self.request_pending()
+            || self.first_boot.is_some()
+            || self.installer.is_some()
+            || self.asks_at_start()
+        {
             return Vec::new();
         }
         self.held = None;
@@ -5838,7 +5839,6 @@ impl Shell {
             Screen::HOME
                 if !covered
                     && self.asked_text.is_none()
-                    && self.who_plays.is_none()
                     && self.home.view == HomeView::Recent
                     && self.home.system_focus.is_none()
                     && self.home.recent_focus == 0 =>
@@ -6057,7 +6057,6 @@ impl Shell {
             options,
             dialog: None,
         } = self.screen
-            && self.who_plays.is_none()
             && self.home.sorting.is_none()
             && !self.system_layer_open()
         {
@@ -7065,10 +7064,9 @@ impl Shell {
         }
     }
 
-    /// A on a game, from its tile or its page: resumes it, or plays
-    /// it once the player has told who plays. A game a previous
-    /// shell left running may still be adopted: nothing starts until
-    /// recovery is done.
+    /// A on a game, from its tile or its page: resumes it, or plays it. A game
+    /// a previous shell left running may still be adopted: nothing starts
+    /// until recovery is done.
     fn activate(&mut self, game: usize) -> Vec<Effect> {
         if self.recovering {
             Vec::new()
@@ -7077,7 +7075,7 @@ impl Shell {
                 return Vec::new();
             }
             self.resume_from_home()
-        } else if self.refuses_to_start(game) || self.ask_who_plays(game) {
+        } else if self.refuses_to_start(game) {
             Vec::new()
         } else {
             self.play(game)
@@ -7140,7 +7138,6 @@ impl Shell {
     }
 
     fn launch(&mut self, game: usize) {
-        self.take_who_plays();
         self.screen = Screen::Launching(Launch {
             game,
             spinner: Spinner::Waiting {
@@ -7701,7 +7698,6 @@ impl Shell {
 
     /// Home stays, on the page of `options` if one is open.
     fn close_layers_of_home(&mut self, options: Option<Options>) {
-        self.who_plays = None;
         self.home.sorting = None;
         self.screen = Screen::home(Self::without_layers(options));
     }
@@ -7740,7 +7736,6 @@ impl Shell {
     }
 
     fn enter_home(&mut self) {
-        self.who_plays = None;
         self.screen = Screen::HOME;
         self.arrange_home();
     }

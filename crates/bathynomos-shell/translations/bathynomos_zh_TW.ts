@@ -5196,6 +5196,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>請在設定中移除另一個引擎，然後重試。</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>誰要玩？</translation>
+    </message>
+    <message>
         <source>From %1. Not checked by BathynomOS.</source>
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
         <translation>來自 %1。未經 BathynomOS 檢查。</translation>
@@ -6188,22 +6192,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Use that save</source>
         <translation>使用該存檔</translation>
-    </message>
-</context>
-<context>
-    <name>WhoPlaysDialog</name>
-    <message>
-        <source>Choose</source>
-        <translation>選擇</translation>
-    </message>
-    <message>
-        <source>Who&apos;s watching?</source>
-        <extracomment>Before an app opens, such as one for films.</extracomment>
-        <translation>誰要看？</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>誰要玩？</translation>
     </message>
 </context>
 <context>

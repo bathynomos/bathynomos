@@ -5196,6 +5196,10 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>설정에서 다른 엔진을 삭제한 뒤 다시 시도하세요.</translation>
     </message>
     <message>
+        <source>Who&apos;s playing?</source>
+        <translation>누가 플레이하나요?</translation>
+    </message>
+    <message>
         <source>From %1. Not checked by BathynomOS.</source>
         <extracomment>%1 is the address of a catalogue, such as &quot;example.org/games&quot;.</extracomment>
         <translation>출처: %1. BathynomOS가 검사하지 않았어요.</translation>
@@ -6188,22 +6192,6 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Use that save</source>
         <translation>그 데이터 사용</translation>
-    </message>
-</context>
-<context>
-    <name>WhoPlaysDialog</name>
-    <message>
-        <source>Choose</source>
-        <translation>선택</translation>
-    </message>
-    <message>
-        <source>Who&apos;s watching?</source>
-        <extracomment>Before an app opens, such as one for films.</extracomment>
-        <translation>누가 시청하나요?</translation>
-    </message>
-    <message>
-        <source>Who&apos;s playing?</source>
-        <translation>누가 플레이하나요?</translation>
     </message>
 </context>
 <context>
