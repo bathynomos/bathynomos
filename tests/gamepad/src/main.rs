@@ -11,6 +11,7 @@ mod controller;
 mod drive;
 mod endurance;
 mod gadget;
+mod home_service;
 mod journal;
 mod listeners;
 mod recording;
@@ -23,12 +24,13 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
 
 use crate::controller::{Controller, Press};
 use crate::drive::{CANYON, COAST, Driver, INPUT_PLUMBER, SceneEnd, systemctl};
 use crate::gadget::DRIVER_TIMEOUT;
+use crate::home_service::Pairing;
 use crate::recording::Recording;
 
 /// Made by systemd in the boot that carried out a factory reset.
@@ -196,6 +198,27 @@ enum Mode {
         /// The number of this console.
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..=3))]
         console: u32,
+    },
+    /// Pairs the home service of this machine with the first console, then waits until both
+    /// consoles are connected to it, until it has the save of the first, and until both are off.
+    HomeServer {
+        /// The step that says that they are.
+        #[arg(long)]
+        until: String,
+    },
+    /// Joins the home of the service: the first console by the digits that the service shows, and
+    /// the other by those of the first.
+    HomePairing {
+        /// The number of this console on the network, where the service has the first.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(2..=3))]
+        machine: u32,
+    },
+    /// Plays the first game once, and closes it.
+    HomeTurn {
+        recording: PathBuf,
+        /// First waits for the save of another console.
+        #[arg(long)]
+        goes_on: bool,
     },
     /// Starts the first game, kills InputPlumber during play, plays on once it is
     /// back, unplugs the gamepad and plugs it in several times, and goes to home and back.
@@ -539,6 +562,32 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             play_on_each_console(&mut driver, &recording, console)?;
             driver
         }
+        Mode::HomeServer { until } => {
+            let mut driver = Driver::start(machine)?;
+            serve_the_home(&mut driver, &until)?;
+            driver
+        }
+        Mode::HomePairing { machine: number } => {
+            let mut driver = Driver::start(machine)?;
+            let is_first = number == 2;
+            join_the_home_of_the_service(&mut driver, is_first)?;
+            driver
+        }
+        Mode::HomeTurn { recording, goes_on } => {
+            let recording = read(&recording)?;
+            let mut driver = if goes_on {
+                Driver::start_with_save(machine)?
+            } else {
+                Driver::start(machine)?
+            };
+            driver.launch_first_game()?;
+            driver.replay(&recording)?;
+            driver.close_game()?;
+            if !goes_on {
+                driver.wait_for_step("save-kept")?;
+            }
+            driver
+        }
         Mode::KillInputPlumber { recording } => {
             let recording = read(&recording)?;
             let mut driver = Driver::start(machine)?;
@@ -596,11 +645,11 @@ fn make_one_home(driver: &mut Driver, console: u32) -> Result<()> {
         driver.open_my_devices()?;
         for (known, other) in [2, 3].into_iter().enumerate() {
             driver.look_for_a_device(known)?;
-            driver.reach(&format!("looking-for-{other}"))?;
+            Driver::reach(&format!("looking-for-{other}"))?;
             driver.add_the_device_met((known == 0).then_some("digits"))?;
             if known == 0 {
                 driver.say_who_plays("who-is-it")?;
-                driver.reach("player-known")?;
+                Driver::reach("player-known")?;
             }
             driver.wait_for_step(&format!("joined-{other}"))?;
         }
@@ -613,9 +662,67 @@ fn make_one_home(driver: &mut Driver, console: u32) -> Result<()> {
         driver.wait_for_step("player-known")?;
         driver.wait_for_its_players()?;
         driver.say_who_plays("who-is-it")?;
-        driver.reach(&format!("joined-{console}"))?;
+        Driver::reach(&format!("joined-{console}"))?;
         driver.wait_for_step("joined-3")?;
     }
+    driver.capture("my-devices")?;
+    driver.leave_my_devices()
+}
+
+/// The part of the machine of the home service, whose steps the consoles wait for. The last step
+/// is `over`, before which the others have to come.
+fn serve_the_home(driver: &mut Driver, over: &str) -> Result<()> {
+    let mut wait_until = |what: &str, is_so: &mut dyn FnMut() -> Result<bool>| {
+        driver.wait_at_home_until(what, || {
+            ensure!(!Driver::is_reached(over), "the consoles are off before");
+            is_so()
+        })
+    };
+    wait_until("the service answers", &mut home_service::answers)?;
+    let mut pairing = Pairing::start()?;
+    wait_until("a console can choose it", &mut || {
+        pairing.said("Add a console")
+    })?;
+    Driver::reach("service-waits")?;
+    wait_until("there are digits", &mut || {
+        pairing.said("has to show the same digits")
+    })?;
+    pairing.agree()?;
+    wait_until("it is paired", &mut || pairing.said("Paired with"))?;
+    pairing.end()?;
+    wait_until("both consoles are connected", &mut || {
+        Ok(home_service::consoles()? == 2)
+    })?;
+    Driver::reach("consoles-connected")?;
+    wait_until("it has a save", &mut home_service::has_a_save)?;
+    Driver::reach("save-kept")?;
+    driver.wait_at_home_until("the consoles are off", || Ok(Driver::is_reached(over)))
+}
+
+/// The first console adds the second, once the service is of its home.
+fn join_the_home_of_the_service(driver: &mut Driver, is_first: bool) -> Result<()> {
+    if is_first {
+        driver.wait_for_step("service-waits")?;
+        driver.open_my_devices()?;
+        driver.look_for_a_device(0)?;
+        driver.meet_the_device_found()?;
+        driver.add_the_device_met(Some("digits"))?;
+        driver.look_for_a_device(1)?;
+        Driver::reach("looking-for-another")?;
+        driver.add_the_device_met(None)?;
+        driver.say_who_plays("who-is-it")?;
+        Driver::reach("player-known")?;
+    } else {
+        driver.wait_for_step("looking-for-another")?;
+        driver.open_my_devices()?;
+        driver.look_for_a_device(0)?;
+        driver.meet_the_device_found()?;
+        driver.add_the_device_met(Some("digits"))?;
+        driver.wait_for_step("player-known")?;
+        driver.wait_for_its_players()?;
+        driver.say_who_plays("who-is-it")?;
+    }
+    driver.wait_for_step("consoles-connected")?;
     driver.capture("my-devices")?;
     driver.leave_my_devices()
 }
@@ -633,9 +740,9 @@ fn share_the_game(driver: &mut Driver, console: u32) -> Result<()> {
             driver.send_first_game(place, picture)?;
         }
     } else {
-        driver.reach(&format!("home-of-{console}"))?;
+        Driver::reach(&format!("home-of-{console}"))?;
         driver.take_the_game_sent()?;
-        driver.reach(&format!("game-on-{console}"))?;
+        Driver::reach(&format!("game-on-{console}"))?;
     }
     for other in [2, 3] {
         driver.wait_for_step(&format!("game-on-{other}"))?;
@@ -654,14 +761,14 @@ fn play_on_each_console(driver: &mut Driver, recording: &Recording, console: u32
         } else {
             driver.wait_for_a_save()?;
         }
-        driver.reach(&format!("turn-{playing}-seen-by-{console}"))?;
+        Driver::reach(&format!("turn-{playing}-seen-by-{console}"))?;
         for other in 1..=3 {
             driver.wait_for_step(&format!("turn-{playing}-seen-by-{other}"))?;
         }
         if playing == console {
             driver.resume_game()?;
             driver.close_game()?;
-            driver.reach(&format!("turn-{playing}-over"))?;
+            Driver::reach(&format!("turn-{playing}-over"))?;
         } else {
             driver.wait_for_step(&format!("turn-{playing}-over"))?;
         }
