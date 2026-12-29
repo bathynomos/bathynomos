@@ -513,7 +513,7 @@ impl Library {
             Ok(changed)
         })?;
         if changed.is_ok() {
-            self.forget_games_given_to_former_friends()?;
+            self.forget_games_given_to_former_friends();
             self.forget_absent_devices();
         }
         Ok(changed)
@@ -531,7 +531,7 @@ impl Library {
             Ok(changes)
         })?;
         if changes.changed {
-            self.forget_games_given_to_former_friends()?;
+            self.forget_games_given_to_former_friends();
         }
         if !changes.removed.is_empty() {
             self.forget_absent_devices();

@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bathynomos_games::GameId;
 use bathynomos_peer::{GameKey, ListedGame, PublicKey};
 use rusqlite::{OptionalExtension as _, params};
+use tracing::error;
 
 use super::games::{MAX_WANTED, is_listable};
 use crate::library::{Library, Result, decoded};
@@ -146,17 +147,23 @@ impl Library {
     }
 
     /// Forgets the games given to the consoles that are no friend's any more, such as one that
-    /// joined the home.
-    pub(super) fn forget_games_given_to_former_friends(&self) -> Result<()> {
-        for console in self.given_games()?.keys() {
-            if !self.is_friend(console)? {
-                self.db().execute(
-                    "DELETE FROM given_games WHERE friend = ?1",
-                    [console.to_string()],
-                )?;
+    /// joined the home. They get none of them whether this is done or not, so a failure waits
+    /// for the next change of the devices.
+    pub(super) fn forget_games_given_to_former_friends(&self) {
+        let forgotten = self.given_games().and_then(|given| {
+            for console in given.keys() {
+                if !self.is_friend(console)? {
+                    self.db().execute(
+                        "DELETE FROM given_games WHERE friend = ?1",
+                        [console.to_string()],
+                    )?;
+                }
             }
+            Ok(())
+        });
+        if let Err(error) = forgotten {
+            error!(%error, "the games given to a former friend stay noted for now");
         }
-        Ok(())
     }
 
     /// Forgets the games that a friend may get, and those that it sent.
