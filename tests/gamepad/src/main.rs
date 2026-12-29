@@ -188,8 +188,8 @@ enum Mode {
     PlayerEngine { recording: PathBuf },
     /// Checks that nothing listens on the console, then makes one home of three of them, by the
     /// digits that both show: the first adds the second, then the third, and their players are
-    /// one. That player then plays the first game on each in turn, going on from the save of the
-    /// one before.
+    /// one. The first sends its game to the others, and that player then plays it on each in turn,
+    /// going on from the save of the one before.
     MyDevices {
         recording: PathBuf,
         /// The number of this console.
@@ -521,6 +521,7 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             let mut driver = Driver::start(machine)?;
             listeners::ensure_none()?;
             make_one_home(&mut driver, console)?;
+            share_the_game(&mut driver, console)?;
             play_on_each_console(&mut driver, &recording, console)?;
             driver
         }
@@ -592,6 +593,29 @@ fn make_one_home(driver: &mut Driver, console: u32) -> Result<()> {
     }
     driver.capture("my-devices")?;
     driver.leave_my_devices()
+}
+
+/// The first console, which alone has the game, sends it to each other.
+fn share_the_game(driver: &mut Driver, console: u32) -> Result<()> {
+    if console == 1 {
+        for other in [2, 3] {
+            driver.wait_for_step(&format!("home-of-{other}"))?;
+        }
+        for (place, picture) in ["first-receiver", "second-receiver"]
+            .into_iter()
+            .enumerate()
+        {
+            driver.send_first_game(place, picture)?;
+        }
+    } else {
+        driver.reach(&format!("home-of-{console}"))?;
+        driver.take_the_game_sent()?;
+        driver.reach(&format!("game-on-{console}"))?;
+    }
+    for other in [2, 3] {
+        driver.wait_for_step(&format!("game-on-{other}"))?;
+    }
+    Ok(())
 }
 
 /// The consoles play in the order of their numbers. Each has the save of every other in the

@@ -684,9 +684,10 @@ Type=9p
 Options=rw,trans=virtio,version=9p2000.L,msize=262144,cache=none
 ";
 
-/// What makes this machine the `console` of its number in the my devices scenario.
-pub fn console_credentials(console: u32) -> [Credential; 2] {
-    [
+/// What makes this machine the `console` of its number in the my devices scenario. The first one
+/// alone starts with the game.
+pub fn console_credentials(console: u32) -> Vec<Credential> {
+    let mut credentials = vec![
         Credential::new("systemd.extra-unit.run-steps.mount", STEPS_MOUNT_UNIT),
         Credential::new(
             format!("systemd.unit-dropin.{GAMEPAD_UNIT}"),
@@ -695,7 +696,14 @@ pub fn console_credentials(console: u32) -> [Credential; 2] {
                  [Service]\nEnvironment={CONSOLE_VARIABLE}={console}\n"
             ),
         ),
-    ]
+    ];
+    if console != 1 {
+        credentials.push(Credential::new(
+            format!("systemd.unit-dropin.{LIBRARY_SERVICE}"),
+            "[Service]\nExecStart=\nExecStart=/usr/bin/true\n",
+        ));
+    }
+    credentials
 }
 
 /// Has the kernel stop a sleep once every program is frozen, wait a second and wake up, which it
