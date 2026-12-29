@@ -32,6 +32,13 @@ pub fn notify_watchdog() {
     notify(NotifyState::Watchdog);
 }
 
+/// Gives the program at least `patience` more to become ready. It puts off the
+/// watchdog too, until the next ping.
+pub fn extend_start(patience: Duration) {
+    let microseconds = u32::try_from(patience.as_micros()).unwrap_or(u32::MAX);
+    notify(NotifyState::ExtendTimeoutUsec(microseconds));
+}
+
 /// Sends a notification; a no-op when no service manager listens.
 fn notify(state: NotifyState<'_>) {
     if let Err(error) = sd_notify::notify(&[state]) {

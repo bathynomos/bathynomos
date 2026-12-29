@@ -1,5 +1,5 @@
-//! A stand-in for logind on the private system bus: it announces a shutdown,
-//! and tells when the shell lets it go on.
+//! A stand-in for logind on the private system bus: it announces a sleep or a
+//! shutdown, and tells when the shell lets it go on.
 
 use std::io::{PipeReader, Read};
 use std::sync::mpsc::{self, Sender};
@@ -7,10 +7,10 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use zbus::blocking::Connection;
-use zbus::blocking::connection::Builder;
+use async_io::block_on;
+use zbus::OwnedFd;
+use zbus::connection::{Builder, Connection};
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::OwnedFd;
 
 const BUS_NAME: &str = "org.freedesktop.login1";
 const PATH: &str = "/org/freedesktop/login1";
@@ -25,11 +25,11 @@ impl FakeLogind {
     pub fn start(address: &str) -> Result<Self> {
         let (taken, inhibitors) = mpsc::channel();
         let (restart, restarts) = mpsc::channel();
-        let bus = Builder::address(address)?
-            .serve_at(PATH, Manager { taken, restart })?
-            .name(BUS_NAME)?
-            .build()
-            .context("cannot stand in for logind")?;
+        let bus = Builder::address(address)
+            .serve_at(PATH, Manager { taken, restart })
+            .name(BUS_NAME)
+            .build();
+        let bus = block_on(bus).context("cannot stand in for logind")?;
         Ok(Self {
             bus,
             inhibitors,
@@ -62,19 +62,32 @@ impl FakeLogind {
 
     /// Announces a shutdown.
     pub fn shut_down(&self) -> Result<()> {
-        self.bus
-            .emit_signal(
-                None::<&str>,
-                PATH,
-                "org.freedesktop.login1.Manager",
-                "PrepareForShutdown",
-                &(true,),
-            )
-            .context("cannot announce a shutdown")
+        self.announce("PrepareForShutdown", true)
+    }
+
+    /// Announces a sleep.
+    pub fn sleep(&self) -> Result<()> {
+        self.announce("PrepareForSleep", true)
+    }
+
+    /// Announces the end of a sleep.
+    pub fn wake(&self) -> Result<()> {
+        self.announce("PrepareForSleep", false)
+    }
+
+    fn announce(&self, signal: &str, begins: bool) -> Result<()> {
+        block_on(self.bus.emit_signal(
+            None::<&str>,
+            PATH,
+            "org.freedesktop.login1.Manager",
+            signal,
+            &(begins,),
+        ))
+        .with_context(|| format!("cannot announce {signal}"))
     }
 }
 
-/// The delay a shell holds a shutdown back with.
+/// The delay a shell holds a sleep or a shutdown back with.
 pub struct Inhibitor(mpsc::Receiver<std::io::Result<usize>>);
 
 impl Inhibitor {
@@ -85,7 +98,7 @@ impl Inhibitor {
     pub fn wait_release(&self, timeout: Duration) -> Result<()> {
         self.0
             .recv_timeout(timeout)
-            .context("the shell holds the shutdown back")??;
+            .context("the shell holds the system back")??;
         Ok(())
     }
 }
@@ -135,6 +148,9 @@ impl Manager {
     fn preparing_for_shutdown(&self) -> bool {
         false
     }
+
+    #[zbus(signal)]
+    async fn prepare_for_sleep(emitter: &SignalEmitter<'_>, start: bool) -> zbus::Result<()>;
 
     #[zbus(signal)]
     async fn prepare_for_shutdown(emitter: &SignalEmitter<'_>, start: bool) -> zbus::Result<()>;

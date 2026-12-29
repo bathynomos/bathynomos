@@ -7,7 +7,8 @@ import Hearth.Shell
 // Notices, top right of the primary output, newest on top, all as wide as the
 // widest, and the level indicator, which replaces them while it shows. The
 // window never takes focus. A notice that goes fades out, as the indicator
-// does; once nothing shows, `cleared` lets the host hide the window.
+// does; once nothing shows, `cleared` lets the host hide the window. Around a
+// sleep, the flame covers everything here: this layer is the topmost.
 Item {
     id: root
 
@@ -39,6 +40,7 @@ Item {
                     kind: notice.kind,
                     tone: notice.tone,
                     name: notice.name,
+                    app: notice.app,
                     count: notice.count,
                     others: notice.others
                 });
@@ -49,13 +51,14 @@ Item {
             shown.setProperty(i, "kind", notice.kind);
             shown.setProperty(i, "tone", notice.tone);
             shown.setProperty(i, "name", notice.name);
+            shown.setProperty(i, "app", notice.app);
             shown.setProperty(i, "count", notice.count);
             shown.setProperty(i, "others", notice.others);
         });
     }
 
     function clearIfEmpty() {
-        if (shown.count === 0 && list.slots === 0 && indicator.opacity === 0)
+        if (shown.count === 0 && list.slots === 0 && indicator.opacity === 0 && !flame.visible && flame.phase === Shell.FlameOut)
             root.cleared();
     }
 
@@ -220,6 +223,8 @@ Item {
                 case Shell.WifiBlocked:
                     return "wifi-high";
                 case Shell.NotSavedStorageFull:
+                case Shell.StorageAlmostFull:
+                case Shell.StorageFilled:
                 case Shell.DriveRemovedInGame:
                 case Shell.ConnectDrive:
                 case Shell.DriveReady:
@@ -229,12 +234,30 @@ Item {
                 case Shell.DriveNotForgotten:
                 case Shell.GamesDriveUnreadable:
                 case Shell.WaitForDrive:
+                case Shell.WaitForMove:
                     return "hard-drive";
                 case Shell.GamesToImport:
+                case Shell.ProgramFound:
+                case Shell.ProgramsToInstall:
+                case Shell.RecipeBusy:
+                case Shell.RecipeUnreadable:
+                case Shell.RecipeLacksDownload:
+                case Shell.RecipeLacksFile:
+                case Shell.RecipeUnderWay:
+                case Shell.RecipeInstalled:
+                case Shell.RecipeOtherKind:
+                case Shell.RecipeOpen:
+                case Shell.RecipeNoRoom:
+                case Shell.NothingToSupply:
+                case Shell.BeingInstalled:
+                case Shell.BeingMoved:
+                case Shell.GameMoved:
+                case Shell.NoRoomToMove:
                 case Shell.NoGamesFound:
                 case Shell.DriveRemoved:
                 case Shell.RemovedDuringImport:
                 case Shell.ImportFinished:
+                case Shell.TransferAdded:
                 case Shell.NotEnoughSpace:
                 case Shell.NothingSelected:
                 case Shell.WaitForImport:
@@ -332,7 +355,7 @@ Item {
                         metrics: metrics
                         textStyle: UiText.Label
                         wrapMode: Text.Wrap
-                        text: Strings.notice(slot.kind, slot.name, slot.count, slot.others)
+                        text: Strings.notice(slot.kind, slot.name, slot.app, slot.count, slot.others)
                     }
                 }
             }
@@ -360,5 +383,15 @@ Item {
 
             metrics: metrics
         }
+    }
+
+    SleepFlame {
+        id: flame
+
+        anchors.fill: parent
+        metrics: metrics
+        phase: root.shell.flamePhase
+        onPhaseChanged: root.clearIfEmpty()
+        onVisibleChanged: root.clearIfEmpty()
     }
 }

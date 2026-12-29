@@ -165,6 +165,12 @@ impl Layout {
             .filter(|(position, _)| held >> position & 1 == 1)
             .fold(0, |buttons, (_, &pressed)| buttons | pressed)
     }
+
+    /// Whether the button at the position of the RetroPad button `position`
+    /// presses the RetroPad button `button`.
+    pub fn maps(&self, position: u16, button: u16) -> bool {
+        self.presses[usize::from(position)] >> button & 1 == 1
+    }
 }
 
 #[cfg(test)]

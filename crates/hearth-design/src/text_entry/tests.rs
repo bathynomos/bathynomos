@@ -847,6 +847,28 @@ fn the_parts_of_a_composed_character_are_edited_one_by_one() {
     assert_eq!(entry.text(), "e");
 }
 
+#[test]
+fn a_waiting_accent_goes_on_the_next_character_that_takes_it() {
+    let circumflex = Input::Accent('\u{302}');
+    for (inputs, typed) in [
+        (vec![circumflex, Input::Typed('e')], "ê"),
+        (vec![circumflex, Input::Typed(' ')], "^"),
+        (vec![Input::Accent('\u{301}'), Input::Typed(' ')], "'"),
+        (
+            vec![circumflex, Input::PlaceCaret(0), Input::Typed('e')],
+            "e",
+        ),
+        (vec![circumflex, circumflex], "^"),
+        (vec![circumflex, Input::Typed('k')], "^k"),
+    ] {
+        let mut entry = text();
+        for input in inputs {
+            entry.handle(0, input);
+        }
+        assert_eq!(entry.text(), typed);
+    }
+}
+
 // The caret and the repeat.
 
 /// Feeds the ticks that `next_deadline_ms` asks for, up to `until_ms`, and
@@ -1111,6 +1133,7 @@ fn the_keys_of_a_hardware_keyboard_type() {
         Input::of_key(HardwareKey::Escape, "\u{1b}", true),
         [Input::Cancel]
     );
+    assert_eq!(Input::of_key(HardwareKey::Back, "", true), [Input::Cancel]);
     assert_eq!(Input::of_key(HardwareKey::Up, "", true), []);
     // Qt::Key_Tab and Qt::Key_E
     assert_eq!(
@@ -1120,4 +1143,89 @@ fn the_keys_of_a_hardware_keyboard_type() {
     let e = HardwareKey { repr: 0x45 };
     assert_eq!(Input::of_key(e, "é", true), [Input::Typed('é')]);
     assert_eq!(Input::of_key(e, "é", false), []);
+}
+
+// Over a program.
+
+fn over_program() -> TextEntry {
+    TextEntry::over_program(Arrangement::Qwerty)
+}
+
+/// What the program was sent, an edit as an arrow.
+fn sent(keyboard: &mut TextEntry) -> String {
+    let typed = keyboard.take_typed();
+    typed
+        .into_iter()
+        .map(|typed| match typed {
+            Typed::Char(c) => c,
+            Typed::Edit(Edit::Backspace) => '⌫',
+            Typed::Edit(Edit::Left) => '←',
+            Typed::Edit(Edit::Right) => '→',
+            Typed::Edit(edit) => panic!("{edit:?} was sent"),
+            Typed::Enter => '⏎',
+        })
+        .collect()
+}
+
+#[test]
+fn a_program_is_sent_what_the_buttons_type() {
+    let mut keyboard = over_program();
+    for button in [
+        Button::L2,
+        Button::Accept,
+        Button::Accept,
+        Button::Action,
+        Button::L1,
+        Button::R1,
+        Button::Context,
+        Button::Option,
+    ] {
+        assert_eq!(keyboard.click(0, button), Reply::Nothing);
+    }
+    assert_eq!(sent(&mut keyboard), "Gg ←→⌫⏎");
+    assert_eq!(sent(&mut keyboard), "");
+    assert_eq!(keyboard.click(0, Button::Back), Reply::Cancelled);
+}
+
+#[test]
+fn a_program_is_sent_an_edit_again_while_its_key_is_held() {
+    let mut keyboard = over_program();
+    keyboard.press(0, Button::Context);
+    keyboard.tick(REPEAT_DELAY_MS);
+    assert_eq!(sent(&mut keyboard), "⌫⌫");
+}
+
+#[test]
+fn a_form_takes_the_place_of_its_letter_in_a_program() {
+    let mut keyboard = over_program();
+    keyboard.touch_key(0, 0, Key::Shift);
+    keyboard.touch_key(0, 0, Key::Char('e'));
+    keyboard.tick(REPEAT_DELAY_MS);
+    assert_eq!(keyboard.forms().as_deref(), Some("EÉÈÊË"));
+    keyboard.press(500, Button::Move(Direction::Right));
+    keyboard.press(500, Button::Accept);
+    assert_eq!(sent(&mut keyboard), "E⌫É");
+
+    keyboard.touch_key(1000, 0, Key::Char('e'));
+    keyboard.tick(1000 + REPEAT_DELAY_MS);
+    keyboard.press(2000, Button::Accept);
+    assert_eq!(sent(&mut keyboard), "e");
+}
+
+#[test]
+fn the_keyboard_over_a_program_changes_side_and_has_enter() {
+    let mut keyboard = over_program();
+    assert_eq!(keyboard.tap(0, Key::Side), Reply::SideChanged);
+    assert_eq!(keyboard.tap(0, Key::Enter), Reply::Nothing);
+    assert_eq!(sent(&mut keyboard), "⏎");
+    let keys = keyboard.keys();
+    assert!(!keys.iter().any(|placed| placed.key == Key::Done));
+}
+
+#[cfg(feature = "qt")]
+#[test]
+fn a_dead_key_accents_the_next_character() {
+    let circumflex = Input::of_key(HardwareKey::DeadCircumflex, "", true);
+    assert_eq!(circumflex, [Input::Accent('\u{302}')]);
+    assert_eq!(Input::of_key(HardwareKey::DeadCircumflex, "", false), []);
 }

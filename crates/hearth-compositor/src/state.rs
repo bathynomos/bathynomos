@@ -28,6 +28,7 @@ use smithay::wayland::socket::ListeningSocketSource;
 use smithay::wayland::viewporter::ViewporterState;
 
 use crate::accept::Resilient;
+use crate::activity::Activity;
 use crate::backend::{Backend, RenderOutcome};
 use crate::controller_protocol::InputStream;
 use crate::decoration_protocol;
@@ -47,7 +48,7 @@ use crate::scene::CompositorImage;
 use crate::service::Service;
 use crate::stage::Stage;
 use crate::windows::{ClientKind, Game, Toplevel};
-use crate::{display_source, game_protocol, shell_protocol};
+use crate::{display_source, game_protocol, shell_protocol, text};
 
 /// Name of the Wayland socket in `$XDG_RUNTIME_DIR`. It is part of the
 /// session's contract: client units set `WAYLAND_DISPLAY` to it.
@@ -103,6 +104,7 @@ pub struct Hearth {
     pub keyboard_focus: Option<WlSurface>,
     pub touch: Touch,
     pub controller_focus: ControllerFocus,
+    pub activity: Activity,
     /// Controller actions forwarded pressed to the shell and not released,
     /// with the number of controllers holding each.
     pub shell_pressed: HashMap<UiAction, u32>,
@@ -117,6 +119,8 @@ pub struct Hearth {
     /// Runs while InputPlumber may still bring the controllers back.
     pub interruption_timer: Option<RegistrationToken>,
     pub keyboards: Keyboards,
+    /// The layout and variant of the keymap, once the shell has named them.
+    pub keyboard_layout: Option<(String, String)>,
     pub controller_objects: HashMap<ControllerId, HearthControllerV1>,
     /// The raw input of one controller, while the shell reads it.
     pub input_stream: Option<InputStream>,
@@ -153,6 +157,9 @@ struct OutputEntry {
     failures: u32,
     first_frame_shown: bool,
     level: OutputLevel,
+    /// Whether the picture is wanted dimmed or off, also when the output cannot
+    /// be turned on again.
+    is_dimmed: bool,
     /// Ends the running level fade when its time is up.
     level_timer: Option<RegistrationToken>,
     /// The black frame rendered at the end of a fade to 0; once it is on
@@ -212,7 +219,8 @@ pub struct ClientState {
 
 impl ClientData for ClientState {
     fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {
-        if let (ClientKind::Game(instance_id), Some(sender)) = (&self.kind, &self.game_disconnects)
+        if let (ClientKind::Game { instance_id, .. }, Some(sender)) =
+            (&self.kind, &self.game_disconnects)
             && sender.send(instance_id.clone()).is_err()
         {
             tracing::error!(instance_id, "cannot report a game disconnection");
@@ -242,8 +250,10 @@ impl Hearth {
                 .get_data::<ClientState>()
                 .is_some_and(|data| data.kind == ClientKind::Shell)
         });
+        text::create_globals(&display_handle);
         shell_protocol::create_global(&display_handle);
         game_protocol::create_global(&display_handle);
+        let activity = Activity::new(&display_handle, &loop_handle);
 
         let (game_disconnects, disconnections) = channel::channel::<String>();
         loop_handle
@@ -281,6 +291,7 @@ impl Hearth {
             keyboard_focus: None,
             touch: Touch::default(),
             controller_focus,
+            activity,
             shell_pressed: HashMap::new(),
             button_labels: ButtonLabels::Position,
             confirm: ConfirmChoice::default(),
@@ -288,6 +299,7 @@ impl Hearth {
             controllers: Registry::default(),
             interruption_timer: None,
             keyboards: Keyboards::default(),
+            keyboard_layout: None,
             controller_objects: HashMap::new(),
             input_stream: None,
             next_input_stream: 0,
@@ -324,7 +336,7 @@ impl Hearth {
     /// socket of a security context.
     pub fn insert_client(&mut self, stream: UnixStream, kind: ClientKind) {
         let game = match &kind {
-            ClientKind::Game(instance_id) => Some(instance_id.clone()),
+            ClientKind::Game { instance_id, .. } => Some(instance_id.clone()),
             ClientKind::Shell | ClientKind::Untrusted => None,
         };
         let data = ClientState {
@@ -372,6 +384,7 @@ impl Hearth {
             failures: 0,
             first_frame_shown: false,
             level,
+            is_dimmed: dark,
             level_timer: None,
             black_frame: None,
         };
@@ -486,9 +499,14 @@ impl Hearth {
             self.redraw_scheduled = true;
             self.loop_handle
                 .insert_idle(|state| state.redraw_queued_outputs());
-            // Idle callbacks run after the loop wakes up; make sure it does.
-            self.loop_signal.wakeup();
         }
+    }
+
+    /// Ends the process in order, as when it is asked to.
+    pub fn stop(&self) {
+        self.service.stopping();
+        self.loop_signal.stop();
+        self.loop_signal.wakeup();
     }
 
     /// Completes `frame` at the vertical blank that follows it. `presented`
@@ -604,9 +622,21 @@ impl Hearth {
         self.service.ready();
     }
 
+    /// Records that a watchdog ping is due. It goes out after the dispatch,
+    /// or once no output is stalled any more.
+    pub fn watchdog_ping_due(&mut self) {
+        if let Some(output) = self.stalled_output() {
+            tracing::error!(
+                output = output.name(),
+                "a frame has not reached its output in time; the watchdog ping waits for it"
+            );
+        }
+        self.service.ping_due();
+    }
+
     /// An output that has shown no frame for longer than the presentation
     /// deadline while it had one to show, if any.
-    pub fn stalled_output(&self) -> Option<&Output> {
+    fn stalled_output(&self) -> Option<&Output> {
         self.outputs
             .iter()
             .find(|e| {
@@ -614,10 +644,6 @@ impl Hearth {
                     .is_some_and(|t| t.elapsed() > PRESENTATION_DEADLINE)
             })
             .map(|e| &e.output)
-    }
-
-    pub fn stopping(&self) {
-        self.service.stopping();
     }
 
     /// An id no toplevel had before.
@@ -635,6 +661,13 @@ impl Hearth {
     /// The level `output` shows at `now`.
     pub fn output_level(&self, output: &Output, now: Instant) -> f32 {
         self.entry(output).map_or(1.0, |e| e.level.value(now))
+    }
+
+    /// Whether the primary output is to be dimmed or off.
+    pub fn is_primary_dimmed(&self) -> bool {
+        self.primary_output()
+            .and_then(|output| self.entry(output))
+            .is_some_and(|entry| entry.is_dimmed)
     }
 
     /// The outputs whose level is not settled at 1, with the level each is
@@ -775,6 +808,13 @@ impl State {
     /// Fades `output` to `level` in `duration`, turning it on first when it
     /// is off. An output that cannot be turned on starts no fade.
     pub fn set_output_level(&mut self, output: &Output, level: f32, duration: Duration) {
+        let withheld = self.hearth.withholds_input();
+        if let Some(entry) = self.hearth.entry_mut(output) {
+            entry.is_dimmed = level < 1.0;
+        }
+        if self.hearth.withholds_input() != withheld {
+            self.hearth.arrange();
+        }
         if self.hearth.output_needs_power_on(output, level) {
             match self.backend.set_output_power(output, true) {
                 Ok(()) => self.hearth.output_turned_on(output),
@@ -893,11 +933,17 @@ impl State {
 
     /// Runs after every dispatch of the event loop: moves keyboard focus
     /// where the layout put it, cancels the touches it took a toplevel away
-    /// from, tells the shell of a touch screen on the primary output, forgets
-    /// the surfaces of clients that are gone, and sends the events queued for
-    /// clients.
+    /// from, tells the shell of the keyboards, of the posture and of a touch
+    /// screen on the primary output, forgets the surfaces of clients that are
+    /// gone, sends the events queued for clients, and pings the watchdog if a
+    /// ping is due. Runs once before the first dispatch too, for what was asked
+    /// for by then.
     pub fn after_dispatch(&mut self) {
         self.hearth.forget_dead_surfaces();
+        self.hearth.follow_app();
+        let listen = self.hearth.app_in_foreground();
+        self.backend
+            .listen_to_gamepads(&self.hearth.loop_handle, listen);
         if let Some(keyboard) = self.hearth.seat.get_keyboard()
             && keyboard.current_focus() != self.hearth.keyboard_focus
         {
@@ -905,6 +951,7 @@ impl State {
             keyboard.set_focus(self, focus, SERIAL_COUNTER.next_serial());
         }
         self.cancel_misplaced_touches();
+        self.hearth.follow_keyboards();
         self.hearth.follow_primary_touch();
         let backend = &self.backend;
         self.hearth
@@ -913,6 +960,14 @@ impl State {
         self.backend
             .retain_snapshots(|id| hearth.wants_snapshot(id));
         self.flush_clients();
+        let stalled = self.hearth.stalled_output().is_some();
+        self.hearth.service.ping_if_due(stalled);
+        // Idle callbacks run at the end of a dispatch, once the loop has
+        // woken up. Those asked for while events are dispatched have run by
+        // now; one asked for since then would wait for the next event.
+        if self.hearth.redraw_scheduled {
+            self.hearth.loop_signal.wakeup();
+        }
     }
 
     /// Sends the events queued for clients.

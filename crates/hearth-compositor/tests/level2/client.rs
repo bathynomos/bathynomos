@@ -3,9 +3,12 @@
 //! speaks `hearth_shell_v1` or `hearth_game_v1` when it is the shell or a
 //! game.
 
+pub mod text;
+
 use std::fs::File;
 use std::io::Write;
 use std::os::fd::AsFd;
+use std::os::unix::fs::FileExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -24,6 +27,12 @@ use wayland_client::protocol::{
 use wayland_client::{
     Connection, Dispatch, DispatchError, EventQueue, Proxy, QueueHandle, WEnum, backend::ObjectId,
 };
+use wayland_protocols::ext::idle_notify::v1::client::{
+    ext_idle_notification_v1, ext_idle_notifier_v1,
+};
+use wayland_protocols::wp::idle_inhibit::zv1::client::{
+    zwp_idle_inhibit_manager_v1, zwp_idle_inhibitor_v1,
+};
 use wayland_protocols::wp::security_context::v1::client::{
     wp_security_context_manager_v1, wp_security_context_v1,
 };
@@ -35,6 +44,7 @@ use wayland_protocols::xdg::shell::client::{
     xdg_popup, xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
 };
 
+use self::text::TextEvent;
 use crate::harness::{SOCKET_NAME, TIMEOUT};
 use crate::protocols::hearth_game::hearth_game_v1;
 use crate::protocols::hearth_shell::{
@@ -44,7 +54,7 @@ use crate::protocols::hearth_shell::{
 pub use crate::protocols::hearth_shell::hearth_controller_input_v1::{Axis, Button};
 pub use crate::protocols::hearth_shell::hearth_controller_v1::ConnectionType;
 pub use crate::protocols::hearth_shell::hearth_shell_v1::{
-    Action, ButtonLabels, ConfirmChoice, ConfirmPlace, Role, SystemKey,
+    Action, ButtonLabels, ConfirmChoice, ConfirmPlace, Posture, Role, SystemKey,
 };
 
 /// What the shell has been told, in arrival order.
@@ -89,10 +99,12 @@ pub enum ShellEvent {
     Keyboard {
         id: u32,
         syspath: String,
+        built_in: bool,
     },
     KeyboardRemoved {
         id: u32,
     },
+    Posture(Posture),
     PrimaryTouch {
         present: bool,
     },
@@ -183,7 +195,10 @@ pub enum KeyboardEvent {
     Enter(ObjectId),
     Leave(ObjectId),
     /// A key pressed or released, by its evdev code.
-    Key(u32),
+    Key {
+        key: u32,
+        pressed: bool,
+    },
 }
 
 /// An event of `wl_touch`, with positions relative to the surface touched.
@@ -250,8 +265,16 @@ pub struct ClientState {
     controllers: Vec<(u32, hearth_controller_v1::HearthControllerV1)>,
     /// `wl_keyboard` focus and key events, in arrival order.
     pub keyboard_events: Vec<KeyboardEvent>,
+    /// The keymap that `wl_keyboard` sent last, in the XKB text format.
+    pub keymap: String,
     /// `wl_touch` events, in arrival order.
     pub touch_events: Vec<TouchEvent>,
+    /// Events of the text input and the input method, in arrival order.
+    pub text_events: Vec<TextEvent>,
+    /// Whether the player is idle, for the notification last asked for.
+    pub is_idle: bool,
+    /// The last `hearth_shell_v1.app_plays`.
+    pub app_plays: bool,
     /// `wl_surface` enter and leave events, in arrival order: the surface,
     /// whether it entered, and the index in `outputs` of the output.
     surface_output_events: Vec<(ObjectId, bool, usize)>,
@@ -538,6 +561,29 @@ impl Client {
         self.roundtrip()
     }
 
+    /// Asks to be told, in `is_idle`, that no input came for `timeout_ms`.
+    pub fn notify_idle(&mut self, timeout_ms: u32) -> anyhow::Result<()> {
+        let qh = self.queue.handle();
+        let seat: wl_seat::WlSeat = self.globals_list.bind(&qh, 1..=7, ())?;
+        let notifier: ext_idle_notifier_v1::ExtIdleNotifierV1 =
+            self.globals_list.bind(&qh, 2..=2, ())?;
+        notifier.get_input_idle_notification(timeout_ms, &seat, &qh, ());
+        self.roundtrip()
+    }
+
+    /// Keeps the console awake for `surface`, as an app does.
+    pub fn inhibit_idle(
+        &mut self,
+        surface: &wl_surface::WlSurface,
+    ) -> anyhow::Result<zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1> {
+        let qh = self.queue.handle();
+        let manager: zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1 =
+            self.globals_list.bind(&qh, 1..=1, ())?;
+        let inhibitor = manager.create_inhibitor(surface, &qh, ());
+        self.roundtrip()?;
+        Ok(inhibitor)
+    }
+
     /// The `wl_touch` events received since the last call, once the
     /// compositor has processed everything sent so far.
     pub fn take_touch_events(&mut self) -> anyhow::Result<Vec<TouchEvent>> {
@@ -612,6 +658,13 @@ impl Client {
         Ok(())
     }
 
+    pub fn set_keyboard_layout(&mut self, layout: &str, variant: &str) -> anyhow::Result<()> {
+        self.shell()?
+            .set_keyboard_layout(layout.into(), variant.into());
+        self.connection.flush()?;
+        Ok(())
+    }
+
     /// Chooses what games see for each button of the controllers with
     /// `labels`, as `game_button` values.
     pub fn set_game_buttons(
@@ -630,6 +683,11 @@ impl Client {
         self.shell()?.set_vibration(enabled.into());
         self.connection.flush()?;
         Ok(())
+    }
+
+    pub fn turn_off_built_in_keyboards(&mut self, off: bool) -> anyhow::Result<()> {
+        self.shell()?.turn_off_built_in_keyboards(off.into());
+        self.roundtrip()
     }
 
     /// Turns the motors of every controller off.
@@ -956,6 +1014,26 @@ impl Client {
         Ok(buffer)
     }
 
+    /// Asks for a pool of shared memory to have `size` bytes.
+    pub fn resize_pool(&self, size: i32) -> anyhow::Result<()> {
+        let file = File::from(memfd_create("hearth-level2", MemfdFlags::CLOEXEC)?);
+        file.set_len(4)?;
+        self.globals
+            .shm
+            .create_pool(file.as_fd(), 4, &self.queue.handle(), ())
+            .resize(size);
+        Ok(())
+    }
+
+    /// Has the compositor hold `count` buffers, each of a pool of its own.
+    pub fn hold_buffers(&mut self, count: usize) -> anyhow::Result<()> {
+        for _ in 0..count {
+            self.buffer(1, 1, Fill::Transparent)?;
+            self.roundtrip()?;
+        }
+        Ok(())
+    }
+
     /// Creates a surface without a role.
     pub fn create_surface(&self) -> wl_surface::WlSurface {
         self.globals
@@ -1122,6 +1200,11 @@ impl Client {
         })
     }
 
+    /// Asks for `child` to be just above itself.
+    pub fn place_above_itself(&self, child: &Subsurface) {
+        child.subsurface.place_above(&child.surface);
+    }
+
     /// Creates a child of `parent` that commits on its own, and commits it.
     pub fn create_desynchronized_child(&mut self, parent: &Window) -> anyhow::Result<Subsurface> {
         let surface = self.create_surface();
@@ -1137,6 +1220,23 @@ impl Client {
             surface,
             subsurface,
         })
+    }
+
+    /// Asks for `depth` subsurfaces in one another under `parent`, from the
+    /// deepest up or from the top down.
+    pub fn nest_subsurfaces(&self, parent: &Window, depth: usize, deepest_first: bool) {
+        let mut surfaces = vec![parent.surface.clone()];
+        surfaces.extend((0..depth).map(|_| self.create_surface()));
+        let mut pairs: Vec<_> = surfaces.windows(2).collect();
+        if deepest_first {
+            pairs.reverse();
+        }
+        for pair in pairs {
+            let qh = self.queue.handle();
+            self.globals
+                .subcompositor
+                .get_subsurface(&pair[1], &pair[0], &qh, ());
+        }
     }
 
     /// Makes a child of another toplevel a child of `parent`, whose old
@@ -1581,15 +1681,46 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for ClientState {
         _: &QueueHandle<Self>,
     ) {
         match event {
+            wl_keyboard::Event::Keymap { fd, size, .. } => {
+                let mut keymap = vec![0; size as usize];
+                state.keymap = match File::from(fd).read_exact_at(&mut keymap, 0) {
+                    Ok(()) => String::from_utf8_lossy(&keymap).into_owned(),
+                    Err(error) => format!("unreadable: {error}"),
+                };
+            }
             wl_keyboard::Event::Enter { surface, .. } => state
                 .keyboard_events
                 .push(KeyboardEvent::Enter(surface.id())),
             wl_keyboard::Event::Leave { surface, .. } => state
                 .keyboard_events
                 .push(KeyboardEvent::Leave(surface.id())),
-            wl_keyboard::Event::Key { key, .. } => {
-                state.keyboard_events.push(KeyboardEvent::Key(key));
+            wl_keyboard::Event::Key {
+                key,
+                state: key_state,
+                ..
+            } => {
+                let pressed = key_state == WEnum::Value(wl_keyboard::KeyState::Pressed);
+                state
+                    .keyboard_events
+                    .push(KeyboardEvent::Key { key, pressed });
             }
+            _ => {}
+        }
+    }
+}
+
+impl Dispatch<ext_idle_notification_v1::ExtIdleNotificationV1, ()> for ClientState {
+    fn event(
+        state: &mut Self,
+        _: &ext_idle_notification_v1::ExtIdleNotificationV1,
+        event: ext_idle_notification_v1::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        match event {
+            ext_idle_notification_v1::Event::Idled => state.is_idle = true,
+            ext_idle_notification_v1::Event::Resumed => state.is_idle = false,
             _ => {}
         }
     }
@@ -1715,9 +1846,11 @@ impl Dispatch<xdg_toplevel::XdgToplevel, usize> for ClientState {
         {
             info.size = (width, height);
             info.states = states
-                .chunks_exact(4)
-                .filter_map(|c| {
-                    let value = u32::from_ne_bytes([c[0], c[1], c[2], c[3]]);
+                .as_chunks()
+                .0
+                .iter()
+                .filter_map(|bytes| {
+                    let value = u32::from_ne_bytes(*bytes);
                     xdg_toplevel::State::try_from(value).ok()
                 })
                 .collect();
@@ -1752,6 +1885,10 @@ impl Dispatch<hearth_shell_v1::HearthShellV1, ()> for ClientState {
         _: &QueueHandle<Self>,
     ) {
         let event = match event {
+            hearth_shell_v1::Event::AppPlays { plays } => {
+                state.app_plays = plays != 0;
+                return;
+            }
             hearth_shell_v1::Event::Display { display, id } => {
                 state.display_objects.push(display);
                 state.displays.push(DisplayInfo {
@@ -1770,8 +1907,10 @@ impl Dispatch<hearth_shell_v1::HearthShellV1, ()> for ClientState {
             } => ShellEvent::OutputConfiguration {
                 serial,
                 enabled: enabled
-                    .chunks_exact(4)
-                    .filter_map(|c| state.connector(u32::from_ne_bytes([c[0], c[1], c[2], c[3]])))
+                    .as_chunks()
+                    .0
+                    .iter()
+                    .filter_map(|bytes| state.connector(u32::from_ne_bytes(*bytes)))
                     .collect(),
                 primary: state.connector(primary),
             },
@@ -1842,10 +1981,19 @@ impl Dispatch<hearth_shell_v1::HearthShellV1, ()> for ClientState {
             }
             hearth_shell_v1::Event::ControllersInterrupted => ShellEvent::ControllersInterrupted,
             hearth_shell_v1::Event::ControllersDone => ShellEvent::ControllersDone,
-            hearth_shell_v1::Event::Keyboard { id, syspath } => {
-                ShellEvent::Keyboard { id, syspath }
-            }
+            hearth_shell_v1::Event::Keyboard {
+                id,
+                syspath,
+                built_in,
+            } => ShellEvent::Keyboard {
+                id,
+                syspath,
+                built_in: built_in != 0,
+            },
             hearth_shell_v1::Event::KeyboardRemoved { id } => ShellEvent::KeyboardRemoved { id },
+            hearth_shell_v1::Event::Posture {
+                posture: WEnum::Value(posture),
+            } => ShellEvent::Posture(posture),
             hearth_shell_v1::Event::PrimaryTouch { present } => ShellEvent::PrimaryTouch {
                 present: present != 0,
             },
@@ -1980,6 +2128,9 @@ macro_rules! ignore_events {
 }
 
 ignore_events!(
+    ext_idle_notifier_v1::ExtIdleNotifierV1,
+    zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1,
+    zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1,
     wl_compositor::WlCompositor,
     wl_subcompositor::WlSubcompositor,
     wl_subsurface::WlSubsurface,

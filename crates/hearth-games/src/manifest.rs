@@ -10,7 +10,7 @@ use std::str::FromStr;
 use hearth_machine_report::Machine;
 use serde::{Deserialize, Serialize};
 
-use crate::buttons::{ButtonMarks, ButtonsError, ConsoleButtons};
+use crate::buttons::{ButtonsError, ConsoleButtons, ControllerHints};
 use crate::requirements::Requirements;
 
 /// Directory of the engine manifests shipped by the image.
@@ -25,10 +25,17 @@ pub enum SystemId {
     Nes,
     Snes,
     Md,
+    /// Master System.
+    Sms,
+    /// Game Gear.
+    Gg,
     Ps1,
     Nds,
     N3ds,
     Psp,
+    /// GameCube.
+    Gc,
+    Wii,
     /// Windows games.
     Pc,
     /// Native games and apps, installed from recipes.
@@ -36,17 +43,21 @@ pub enum SystemId {
 }
 
 impl SystemId {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 16] = [
         Self::Gba,
         Self::Gb,
         Self::Gbc,
         Self::Nes,
         Self::Snes,
         Self::Md,
+        Self::Sms,
+        Self::Gg,
         Self::Ps1,
         Self::Nds,
         Self::N3ds,
         Self::Psp,
+        Self::Gc,
+        Self::Wii,
         Self::Pc,
         Self::Native,
     ];
@@ -60,13 +71,22 @@ impl SystemId {
             Self::Nes => "nes",
             Self::Snes => "snes",
             Self::Md => "md",
+            Self::Sms => "sms",
+            Self::Gg => "gg",
             Self::Ps1 => "ps1",
             Self::Nds => "nds",
             Self::N3ds => "3ds",
             Self::Psp => "psp",
+            Self::Gc => "gc",
+            Self::Wii => "wii",
             Self::Pc => "pc",
             Self::Native => "native",
         }
+    }
+
+    /// Whether its console has two screens.
+    pub fn has_two_screens(self) -> bool {
+        matches!(self, Self::Nds | Self::N3ds)
     }
 }
 
@@ -131,6 +151,25 @@ impl InstallArg {
             "{installer}" => Self::Installer,
             "{installer_kind}" => Self::InstallerKind,
             "{staging_dir}" => Self::StagingDir,
+            _ if is_placeholder(&arg) => return Err(ManifestError::UnknownPlaceholder(arg)),
+            _ => Self::Literal(arg),
+        })
+    }
+}
+
+/// One argument of the command line that prepares the player's files.
+#[derive(Clone, PartialEq, Eq, Debug)]
+enum PrepareArg {
+    Literal(String),
+    Content,
+    ContentDir,
+}
+
+impl PrepareArg {
+    fn parse(arg: String) -> Result<Self, ManifestError> {
+        Ok(match arg.as_str() {
+            "{content}" => Self::Content,
+            "{content_dir}" => Self::ContentDir,
             _ if is_placeholder(&arg) => return Err(ManifestError::UnknownPlaceholder(arg)),
             _ => Self::Literal(arg),
         })
@@ -219,10 +258,7 @@ pub struct ProgramSettings {
     /// The size of Hearth's interface: `standard`, `large` or `larger`.
     pub interface_size: &'static str,
     pub reduced_motion: bool,
-    /// Those of the controller last used.
-    pub button_marks: ButtonMarks,
-    /// Whether the right button of that controller confirms, and not the bottom one.
-    pub confirms_right: bool,
+    pub controller: ControllerHints,
     /// The name of the profile that plays.
     pub player: String,
 }
@@ -315,8 +351,12 @@ pub struct Engine {
     program: String,
     /// `exec[1..]`.
     args: Vec<Arg>,
+    /// What follows `args` for the games of one system.
+    system_args: HashMap<SystemId, Vec<Arg>>,
     /// The program that installs games, by its absolute path, and its arguments.
     install: Option<(String, Vec<InstallArg>)>,
+    /// The program that prepares the player's files, in the same way.
+    prepare: Option<(String, Vec<PrepareArg>)>,
 }
 
 impl Engine {
@@ -327,7 +367,10 @@ impl Engine {
         struct Raw {
             systems: Vec<String>,
             exec: Vec<String>,
+            #[serde(default)]
+            arguments: HashMap<String, Vec<String>>,
             install: Option<Vec<String>>,
+            prepare: Option<Vec<String>>,
             #[serde(default)]
             saves: HashMap<String, SystemSaves>,
             #[serde(default)]
@@ -375,9 +418,22 @@ impl Engine {
             buttons.insert(system, console);
         }
         let (program, args) = command_line(raw.exec, Arg::parse)?;
+        let mut system_args = HashMap::with_capacity(raw.arguments.len());
+        for (system, args) in raw.arguments {
+            let system: SystemId = system.parse().map_err(ManifestError::UnknownSystem)?;
+            if !systems.contains(&system) {
+                return Err(ManifestError::ArgumentsOfUnlistedSystem(system));
+            }
+            let args = args.into_iter().map(Arg::parse).collect::<Result<_, _>>()?;
+            system_args.insert(system, args);
+        }
         let install = raw
             .install
             .map(|install| command_line(install, InstallArg::parse))
+            .transpose()?;
+        let prepare = raw
+            .prepare
+            .map(|prepare| command_line(prepare, PrepareArg::parse))
             .transpose()?;
         Ok(Self {
             id: id.to_owned(),
@@ -387,7 +443,9 @@ impl Engine {
             requirements: raw.requires,
             program,
             args,
+            system_args,
             install,
+            prepare,
         })
     }
 
@@ -410,24 +468,32 @@ impl Engine {
         self.buttons.get(&system)
     }
 
+    /// The arguments of the engine for a game of `system`.
+    fn args(&self, system: SystemId) -> impl Iterator<Item = &Arg> {
+        let own = self.system_args.get(&system).into_iter().flatten();
+        self.args.iter().chain(own)
+    }
+
     /// The fixed values that follow each occurrence of `flag` in the engine's
-    /// arguments: `--option k=v` gives `k=v`. An occurrence followed by a
-    /// placeholder gives none.
-    pub fn flag_values(&self, flag: &str) -> Vec<&str> {
-        self.fixed_flags()
+    /// arguments for `system`: `--option k=v` gives `k=v`. An occurrence
+    /// followed by a placeholder gives none.
+    pub fn flag_values(&self, system: SystemId, flag: &str) -> Vec<&str> {
+        self.fixed_flags(system)
             .filter_map(|(name, value)| (name == flag).then_some(value))
             .collect()
     }
 
-    /// The flags (`--<name>`) of the engine's arguments that a fixed value
-    /// follows, with that value, in order.
-    pub fn fixed_flags(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.args.windows(2).filter_map(|pair| match pair {
-            [Arg::Literal(name), Arg::Literal(value)] if name.starts_with("--") => {
-                Some((name.as_str(), value.as_str()))
-            }
-            _ => None,
-        })
+    /// The flags (`--<name>`) of the engine's arguments for `system` that a
+    /// fixed value follows, with that value, in order.
+    pub fn fixed_flags(&self, system: SystemId) -> impl Iterator<Item = (&str, &str)> {
+        self.args(system)
+            .zip(self.args(system).skip(1))
+            .filter_map(|pair| match pair {
+                (Arg::Literal(name), Arg::Literal(value)) if name.starts_with("--") => {
+                    Some((name.as_str(), value.as_str()))
+                }
+                _ => None,
+            })
     }
 
     /// Whether the engine watches achievements.
@@ -438,6 +504,11 @@ impl Engine {
     /// Whether the engine runs installers.
     pub fn installs(&self) -> bool {
         self.install.is_some()
+    }
+
+    /// Whether the engine prepares the player's files.
+    pub fn prepares(&self) -> bool {
+        self.prepare.is_some()
     }
 
     /// Absolute path of the engine's program.
@@ -466,9 +537,28 @@ impl Engine {
         ))
     }
 
+    /// The program that prepares the player's files and its command line for the game
+    /// `content` in `content_dir`, as [`install_command`](Self::install_command) gives them.
+    pub(crate) fn prepare_command(
+        &self,
+        content: &str,
+        content_dir: &str,
+    ) -> Option<(&str, Vec<String>)> {
+        let (program, args) = self.prepare.as_ref()?;
+        let args = args.iter().map(|arg| match arg {
+            PrepareArg::Literal(arg) => arg.clone(),
+            PrepareArg::Content => content.to_owned(),
+            PrepareArg::ContentDir => content_dir.to_owned(),
+        });
+        Some((
+            program,
+            std::iter::once(program.clone()).chain(args).collect(),
+        ))
+    }
+
     /// The command line for one game, program first, placeholders replaced.
     pub(crate) fn command(&self, values: &Placeholders<'_>) -> Vec<String> {
-        let args = self.args.iter().map(|arg| match arg {
+        let args = self.args(values.system).map(|arg| match arg {
             Arg::Literal(arg) => arg.clone(),
             Arg::Content => values.content.to_owned(),
             Arg::ContentDir => values.files.to_owned(),
@@ -485,15 +575,8 @@ impl Engine {
             Arg::Language => values.program.language.to_owned(),
             Arg::InterfaceSize => values.program.interface_size.to_owned(),
             Arg::ReducedMotion => values.program.reduced_motion.to_string(),
-            Arg::ButtonLabels => values.program.button_marks.as_str().to_owned(),
-            Arg::ConfirmButton => {
-                let button = if values.program.confirms_right {
-                    "right"
-                } else {
-                    "bottom"
-                };
-                button.to_owned()
-            }
+            Arg::ButtonLabels => values.program.controller.marks.as_str().to_owned(),
+            Arg::ConfirmButton => values.program.controller.confirm_button().to_owned(),
             Arg::Player => values.program.player.clone(),
             Arg::Achievements => values.achievements.unwrap_or("none").to_owned(),
         });
@@ -550,6 +633,8 @@ pub enum ManifestError {
         system: SystemId,
         error: ButtonsError,
     },
+    #[error("arguments for system {0}, which is not listed")]
+    ArgumentsOfUnlistedSystem(SystemId),
     #[error("unknown placeholder {0}")]
     UnknownPlaceholder(String),
     #[error("a command line is empty")]
@@ -675,6 +760,7 @@ fn load_one(path: &Path) -> Result<Engine, ManifestError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ButtonMarks;
     use crate::buttons::Position;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -701,8 +787,10 @@ resume_points = false
             language: "fr",
             interface_size: "large",
             reduced_motion: false,
-            button_marks: ButtonMarks::Nintendo,
-            confirms_right: true,
+            controller: ControllerHints {
+                marks: ButtonMarks::Nintendo,
+                confirms_right: true,
+            },
             player: "-Zoé".to_owned(),
         }
     }
@@ -748,12 +836,18 @@ exec = [
 ]
 "#,
         )?;
-        assert_eq!(engine.flag_values("--option"), ["a=1", "b=2"]);
-        assert_eq!(engine.flag_values("--core"), ["/usr/lib/core.so"]);
-        assert!(engine.flag_values("--system").is_empty());
-        assert!(engine.flag_values("--absent").is_empty());
         assert_eq!(
-            engine.fixed_flags().collect::<Vec<_>>(),
+            engine.flag_values(SystemId::Nes, "--option"),
+            ["a=1", "b=2"]
+        );
+        assert_eq!(
+            engine.flag_values(SystemId::Nes, "--core"),
+            ["/usr/lib/core.so"]
+        );
+        assert!(engine.flag_values(SystemId::Nes, "--system").is_empty());
+        assert!(engine.flag_values(SystemId::Nes, "--absent").is_empty());
+        assert_eq!(
+            engine.fixed_flags(SystemId::Nes).collect::<Vec<_>>(),
             [
                 ("--core", "/usr/lib/core.so"),
                 ("--option", "a=1"),
@@ -766,7 +860,8 @@ exec = [
     #[test]
     fn system_ids_round_trip() -> TestResult {
         let expected = [
-            "gba", "gb", "gbc", "nes", "snes", "md", "ps1", "nds", "3ds", "psp", "pc", "native",
+            "gba", "gb", "gbc", "nes", "snes", "md", "sms", "gg", "ps1", "nds", "3ds", "psp", "gc",
+            "wii", "pc", "native",
         ];
         assert_eq!(SystemId::ALL.map(SystemId::as_str), expected);
         for system in SystemId::ALL {
@@ -997,6 +1092,49 @@ exec = ["/usr/bin/hearth-emu", "--core", "/usr/lib/libretro/mgba_libretro.so", "
     }
 
     #[test]
+    fn a_system_has_arguments_of_its_own_after_those_of_the_engine() -> TestResult {
+        let engine = Engine::parse(
+            "e",
+            r#"
+systems = ["gb", "gba"]
+exec = ["/usr/bin/e", "--option", "a=1", "{content}"]
+
+[arguments]
+gba = ["--option", "b=2"]
+"#,
+        )?;
+        assert_eq!(engine.flag_values(SystemId::Gb, "--option"), ["a=1"]);
+        assert_eq!(
+            engine.flag_values(SystemId::Gba, "--option"),
+            ["a=1", "b=2"]
+        );
+        let command = engine.command(&Placeholders {
+            system: SystemId::Gba,
+            content: "/game",
+            files: "/game",
+            installed: false,
+            save_dir: "/saves",
+            picture: PictureSettings::default(),
+            vibration: true,
+            gpu: None,
+            gpu_power: None,
+            vulkan: None,
+            program: &program(),
+            achievements: None,
+        });
+        assert_eq!(
+            command.join(" "),
+            "/usr/bin/e --option a=1 /game --option b=2"
+        );
+        let of_nes = format!("{}[arguments]\nnes = []\n", manifest("\"gba\""));
+        assert_eq!(
+            Engine::parse("e", &of_nes),
+            Err(ManifestError::ArgumentsOfUnlistedSystem(SystemId::Nes))
+        );
+        Ok(())
+    }
+
+    #[test]
     fn refuses_buttons_of_an_unlisted_system_or_at_one_place() {
         let of_nes = format!(
             "{}[buttons.nes.original]\na = \"east\"\n",
@@ -1092,6 +1230,26 @@ exec = ["/usr/bin/hearth-emu", "--core", "/usr/lib/libretro/mgba_libretro.so", "
                 Err(error)
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn prepares_with_a_command_of_its_own_placeholders() -> TestResult {
+        let engine = Engine::parse("e", EXAMPLE)?;
+        assert!(!engine.prepares());
+        assert_eq!(engine.prepare_command("/a/recipe.toml", "/a"), None);
+        let manifest = "systems = [\"native\"]\nexec = [\"/bin/e\"]\nprepare = ";
+        let command = r#"["/bin/p", "--in", "{content_dir}", "{content}"]"#;
+        let engine = Engine::parse("e", &format!("{manifest}{command}\n"))?;
+        let line = ["/bin/p", "--in", "/a", "/a/recipe.toml"];
+        assert_eq!(
+            engine.prepare_command("/a/recipe.toml", "/a"),
+            Some(("/bin/p", line.map(str::to_owned).to_vec()))
+        );
+        assert_eq!(
+            Engine::parse("e", &format!("{manifest}[\"/bin/p\", \"{{player}}\"]\n")),
+            Err(ManifestError::UnknownPlaceholder("{player}".to_owned()))
+        );
         Ok(())
     }
 

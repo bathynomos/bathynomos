@@ -22,13 +22,16 @@ Rules that hold for every moment below:
 | Element | Value |
 |---|---|
 | Background | `bgBase`, full output, every output |
-| Wordmark | The [Wordmark](design-system.md#components) (the word "Hearth", `wordmarkSize`, `textPrimary`), centred horizontally and vertically on each output, after panel orientation is applied |
+| Wordmark | The [Wordmark](design-system.md#components), its H `bootLogoSize` high, centred horizontally and vertically on each output, after panel orientation is applied |
+| Movement | The flame catches in the arch of the H, alone and larger in the middle, and rises; its light shows the H, which takes its place in the name, then the letters. It lasts 2.2 s, after which the flame burns gently until the first screen. With reduced motion, the whole logo shows at once, still |
 | Anything else | Nothing: no version, no tagline, no spinner, no progress, no text |
-| Minimum time | None. A shell whose first screen is ready when its first frame is due shows that screen instead, and the wordmark is never held |
+| Minimum time | None. A shell whose first screen is ready when its first frame is due shows that screen instead, and neither the wordmark nor its movement is ever held |
 | Exit | The shell cross-fades the first screen over it in `durationSlow`, on each output separately |
 | Sound | `boot` (677 ms) starts with the first frame of the first screen, whichever screen it is (home, first boot, installer), only on the first screen after power on; never after a shell restart or a wake. It follows the system volume and the interface sounds setting |
 
 Targets, all unverified: under 15 s from the power button to the first screen on a supported device (the firmware's share is outside Hearth's control); the compositor's first frame within 3 s of the kernel's start, and the boot scene committed within 500 ms of the shell's start, on a Steam Deck ([ADR 0014](../adr/0014-no-splash-before-the-compositor.md), [ADR 0015](../adr/0015-text-is-a-client-surface.md)).
+
+**No display.** A console without a panel may start before its television. The shell waits for a display, however long, and shows the first screen on the first one that connects. A version on trial ([Confirming a boot](#boot)) does not wait: without a display it can prove nothing, and restarts after 120 s. A television left off for three attempts brings the previous version back, as if the new one had not started.
 
 **Two screens.** Both outputs show the standby fill, then the boot scene. When the first screen is ready, the primary output shows the shell's screen and the secondary its companion ([multi-screen.md](multi-screen.md)).
 
@@ -102,16 +105,18 @@ Details:
 **Going to sleep**, on `PrepareForSleep(true)`:
 
 1. The layers close as [Closing layers](navigation.md#navigation-stack) states, whatever asked for sleep. If a game is in the foreground, under quick access or not: `Pause()`, then `FreezeUnit` (2 s at most). If a game is launching: stop it, as a cancelled launch.
-2. Every output fades to black in `durationSlow` and turns off (compositor). Notices are withdrawn.
-3. The shell releases its delay inhibitor; the system suspends. logind's `InhibitDelayMaxSec` (5 s) bounds the whole sequence.
+2. Notices are withdrawn. The H of the logo fades in over the picture of the primary output, on `bgBase`, and its flame falls to its embers, in half a second.
+3. Every output fades to black in `durationSlow` and turns off (compositor), and the shell releases its delay inhibitor: the system suspends. logind's `InhibitDelayMaxSec` (5 s) bounds the whole sequence.
 
 **Waking**, on `PrepareForSleep(false)`:
 
-1. Every output turns on and fades from black in `durationSlow`, showing what step 1 of going to sleep left, with the stack as it was ([Closing layers](navigation.md#navigation-stack)). A game in the foreground thaws and resumes as soon as a controller or a keyboard is connected, or [where touch is enough](feedback.md#no-controller), to build, at once: the player is back where they were. A game suspended behind another screen stays suspended.
-2. The first action received in the first 500 ms after waking is swallowed, so the press that woke the console does not also act. Over a game the shell receives HOME, `quick` and the keys of the console only: another press goes to the game, if the hardware delivers the one that woke the console at all (unverified).
+1. Every output turns on and fades from black in `durationSlow`. On the primary one, the flame of the H rises for half a second, then fades out in `durationSlow` over what step 1 of going to sleep left, with the stack as it was ([Closing layers](navigation.md#navigation-stack)). As the flame leaves, a game in the foreground thaws and resumes as soon as a controller or a keyboard is connected, or [where touch is enough](feedback.md#no-controller), at once: the player is back where they were. A game suspended behind another screen stays suspended.
+2. Every action is swallowed while the flame covers the picture, and without it the first one received in the first 500 ms after waking, so the press that woke the console does not also act and nothing acts unseen. Over a game the shell receives HOME, `quick` and the keys of the console only: another press goes to the game, if the hardware delivers the one that woke the console at all (unverified).
 3. Time, battery and controllers refresh; controllers that reconnect raise their usual notices ([feedback.md](feedback.md#controllers)).
 
-**Failure.** If logind refuses, the node that asked stays as it is; if the kernel returns at once, the outputs fade back in. Either way the notice "The console couldn't go to sleep" shows (Failure class: tone `danger`, 6 s, `error` sound). While a write is in progress ([System events](navigation.md#system-events)), the power key shows "Wait until <operation> finishes" ("Wait until the update finishes", "Wait until the installation finishes" and "Wait until the import finishes"; Info class, 6 s) and does nothing else.
+**The flame.** It is worth the half second that it takes, twice: the project owner chose it. It never holds a sleep that nobody sees, with the screen dimmed or off or the lid closed over the only picture, and shows only its embers then; it rises at every wake. With reduced motion there is none, nor over the boot scene: the outputs fade at once, and the game resumes at once.
+
+**Failure.** If logind refuses, the node that asked stays as it is; if the kernel fails to suspend, which its count of failures tells (`/sys/power/suspend_stats`), the outputs fade back in. Either way the notice "The console couldn't go to sleep" shows (Failure class: tone `danger`, 6 s, `error` sound). While a write is in progress ([System events](navigation.md#system-events)), the power key shows "Wait until <operation> finishes" ("Wait until the update finishes", "Wait until the installation finishes", "Wait until the import finishes" and "Wait until the move finishes"; Info class, 6 s) and does nothing else, but for a hold over [an app used by touch](#power-menu).
 
 **Wake sources.** HOME on a paired controller wakes the console where the hardware allows it; this is the target for every supported controller, so that a console in a dock needs no reach for the power key. Whether it works depends on the device and its connection (Bluetooth wake from the adapter, USB remote wake from a wired controller), and is unverified on every device until tested on it. The power key always wakes the console and is the fallback; on laptops, opening the lid wakes it too. The HOME press that wakes is the first action after waking and is swallowed (step 2 of Waking), so it neither goes home nor, held longer, opens quick access.
 
@@ -122,6 +127,8 @@ Details:
 ## Idle
 
 **What counts as activity.** Any action or key the shell receives, any touch on text entry's keyboard, field or Cancel button and any touch on a screen of the shell ([Touch](interaction.md#touch)). So does a controller or a keyboard that connects, but for those that come back by themselves after the start, a wake or a restart of InputPlumber: a player turned it on. Where an input is swallowed below, a touch is swallowed until its finger lifts. The shell receives input only while it has focus (home, settings, dialogs, panels, quick access, first boot, update, installation), so idle timing applies only then. While a game is in the foreground, under quick access or not, it goes on and its picture is watched, and while one launches, or a [change of profile](content.md#profiles) waits, the player waits for it: no idle timer runs, and the console never dims or sleeps then. The timers start anew once the wait is over. A game paused under the [no-controller state](feedback.md#no-controller) has no player: the timers run.
+
+**Over an app** ([ADR 0041](../adr/0041-recipes.md#dimming-and-sleep)) in the foreground, under quick access or not, the timers run from the last input, of a controller, the keyboard or a touch, which the compositor tells the shell of. They do not run while the app plays something and says so, for four hours without an input at most, and start anew once it is over. While the picture is dimmed or off, the app gets no input, and what it starts to play does not light the picture.
 
 **Settings.** "Screen off after" and "Sleep after" (hidden without sleep) are in Settings > Display, with their values and defaults ([content.md](content.md#display)). As on the Switch, the console sleeps after one delay while its own screen shows the picture, and after another, longer, while an external display does.
 
@@ -140,7 +147,7 @@ A notice that appears while dimmed or off does not wake the screen; a gamepad fo
 
 ## Power menu
 
-**Trigger.** A on Home's [power button](experience.md#home) or on Power in [quick access](experience.md#quick-access); the power key held for 3 s, and its short press where sleep is unavailable (it opens over the current screen, a game included). It never opens while a write is in progress ([System events](navigation.md#system-events)). With the quick access Sleep entry and the power key's short press, these are the only places where a player chooses a power action unprompted; dialogs that ask for one in context (critical battery, the installer, the end of an update or a factory reset) are not settings and keep their own buttons.
+**Trigger.** A on Home's [power button](experience.md#home) or on Power in [quick access](experience.md#quick-access); the power key held for 3 s, and its short press where sleep is unavailable (it opens over the current screen, a game included). While a write is in progress it has none of its three choices ([System events](navigation.md#system-events)): it does not open, and closes with the same notice when a write starts under it, such as a copy that waited for its turn. Only over an app used by touch does it still open, or stay, with "Home" alone. With the quick access Sleep entry and the power key's short press, these are the only places where a player chooses a power action unprompted; dialogs that ask for one in context (critical battery, the installer, the end of an update or a factory reset) are not settings and keep their own buttons.
 
 **Template.** T6 Dialog over the current screen, on the primary output; from quick access, it opens over the menu, which keeps Power as its focused entry and draws it unfocused. No art. The body is a vertical list of Rows at `rowHeight`, each with an icon, and there is no button row.
 
@@ -148,15 +155,15 @@ A notice that appears while dimmed or off does not wake the screen; a gamepad fo
 |---|---|
 | Title | "Power" |
 | Rows | "Sleep" (`moon`, focused), "Restart" (`arrow-clockwise`), "Power off" (`power`). Without sleep: "Restart" (focused), "Power off" |
-| Warning, a game open (paused or suspended) | A line in label type, `textSecondary`, under the list: "Restarting or powering off closes <title>. Progress since the game's last save will be lost." (its last sentence changes while a save has failed, [feedback.md](feedback.md#storage)) |
+| Warning, a game open (paused or suspended) | A line in label type, `textSecondary`, under the list: "Restarting or powering off closes the game. Progress since its last save will be lost." While a save has failed ([feedback.md](feedback.md#storage)): "Storage is full: restarting or powering off loses what the game couldn't save." or "Restarting or powering off closes the game and loses what it couldn't save." For an app: "Restarting or powering off closes the app.", and the same with "the app" while a save has failed. It names neither, so that the four rows and two lines fit at the largest interface size. For a game of a computer (to build, [ADR 0066](../adr/0066-games-of-a-computer.md)): "<title> stays open on <computer>." |
 
-**An app used by touch.** To build ([ADR 0058](../adr/0058-home-by-touch.md)): opened by the power key over an app whose recipe has `touch = true`, the menu has a last row, "Home" (`house`), which does what HOME does. It is the way out by finger of an app whose own button does not answer.
+**An app used by touch.** ([ADR 0058](../adr/0058-home-by-touch.md)) Opened by the power key over an app whose recipe has `touch = true`, the menu has a last row, "Home" (`house`), which does what HOME does. It is the way out by finger of an app whose own button does not answer. During a write it is the only row, without the warning, and the notice tells why.
 
 Focus starts on Sleep, which keeps everything, including the game. Where Sleep is absent (first boot, the installer, devices that cannot sleep), focus starts on "Restart": neither entry loses anything, and Restart is first. No second confirmation: the warning shows when something would be lost.
 
 **Left alone.** After 10 s without a press on it, the menu requests sleep, over a game too, where sleep is available. The power key counts as a press, and nothing is counted while the key is held, or while the critical battery dialog or the no-controller state covers the menu; the count starts again once the player sees it. It asks once: after a refusal the menu stays, and the count starts again at the next press. Both follow the Switch, whose power menu opens when the power button is held for 3 s and puts the console to sleep by itself ([Nintendo](https://en-americas-support.nintendo.com/app/answers/detail/a_id/22319)).
 
-**Back.** Closes the menu; focus returns to Home's power button, to the Power entry of quick access, or to the screen it opened over. Once a choice has sent its request, the menu waits for logind's answer ([Power requests](navigation.md#system-events)). **HOME.** Goes home. Held, or `quick`: [Exceptions to quick access](navigation.md#exceptions-to-quick-access).
+**Back.** Closes the menu; focus returns to Home's power button, to the Power entry of quick access, or to the screen it opened over; a tap on its hint also closes quick access under a menu that the power key opened. Once a choice has sent its request, the menu waits for logind's answer ([Power requests](navigation.md#system-events)). **HOME.** Goes home. Held, or `quick`: [Exceptions to quick access](navigation.md#exceptions-to-quick-access).
 
 **Sound.** `panel open` on open, `accept` on a button, `back` on B.
 
@@ -171,8 +178,8 @@ Focus starts on Sleep, which keeps everything, including the game. Where Sleep i
 **Sequence**, on `PrepareForShutdown(true)`:
 
 1. If a game is open: `Pause()` (writes its save; 2 s at most), then stop its unit.
-2. Every output cross-fades to the boot scene in `durationSlow` (shell). Notices are withdrawn; no hint shows.
-3. The shell releases its delay inhibitor. The boot scene stays, drawn by the compositor, until the session stops. No component takes over after the compositor ([ADR 0014](../adr/0014-no-splash-before-the-compositor.md)).
+2. Every output cross-fades to the boot scene in `durationSlow` (shell). Where a frame of the shell takes more than 120 ms, too long for a fade to show, its scene covers the output at once: the display is soon taken from it. Notices are withdrawn; no hint shows. The H of the logo shows alone, in the middle, once the name has left if the scene showed already: its flame falls to its embers, leaps once and goes out, 0.65 s after logind's signal; then all is `bgBase`. With reduced motion, where frames are that slow, and in the recovery client, which reads no setting, the logo stays, still.
+3. The shell releases its delay inhibitor as soon as the scene covers the primary output, without waiting for the flame. logind's `InhibitDelayMaxSec` (5 s) alone bounds that wait, as when no output is on. logind takes the display from the compositor as the session closes, 0.7 to 0.8 s after its signal in the test machine: the flame is out before, and where a machine stops faster, the screen goes dark over embers. The boot scene stays, drawn by the compositor, until the session stops. No component takes over after the compositor ([ADR 0014](../adr/0014-no-splash-before-the-compositor.md)).
 4. The session stops and the kernel's screen shows: dark, or where the driver reused the firmware's framebuffer, possibly the firmware's logo (unverified). Power off: the machine powers off. Restart: the screen stays so until the firmware takes over, then [Boot](#boot) runs.
 
 **Given up**, on `PrepareForShutdown(false)`: the shell takes its delay inhibitor again and Home shows, or the step of a [first boot](#first-boot) that is not done. A game that was not stopped yet is suspended.
@@ -239,7 +246,7 @@ A power cut during Applying leaves the running version untouched; its record doe
 
 **Trigger.** Settings > System > "Factory reset", or the failure screen ([Unrecoverable failure](#unrecoverable-failure)).
 
-**Mechanism.** A factory reset empties the state partition, `/etc` and `/var`: the shell starts a polkit-authorized system unit, which requests it, then restarts the console; at the next boot systemd-repart re-creates the partition (`FactoryReset=yes`), and first boot runs. The system version does not change, unless an update waits for the restart: that version then starts, on trial, with the new state. The request holds until the next start, whatever starts it.
+**Mechanism.** A factory reset empties the state partition, `/etc` and `/var`: the shell starts a polkit-authorized system unit, which requests it, then restarts the console; at the next boot systemd-repart re-creates the partition (`FactoryReset=yes`), and first boot runs. The system version does not change, unless an update waits for the restart: that version then starts, on trial, with the new state. The request holds until the next start, whatever starts it. On a machine started by U-Boot, the system saves the request, then its end, on the boot partition ([ADR 0100](../adr/0100-the-factory-reset-through-u-boot.md)).
 
 **Screens.**
 
@@ -277,9 +284,9 @@ The erase at boot recreates a partition rather than overwriting it, so the stand
 | Confirm | T6 Dialog: "Erase <model> · <size>?" | "Everything on it will be erased. This can't be undone." | "Cancel" (focused), "Erase and install"; if the battery got low meanwhile, "Erase and install" leads back to Choose with the notice "Connect the charger to install" | B Cancel |
 | Installing | "Installing" | "Keep the USB drive connected and the console turned on." | Progress bar and percentage | none |
 | Done | "Installation complete" | "Power off the console, remove the USB drive, then turn the console on." | Button "Power off" (focused) | A Power off |
-| Failed | "Installation failed" | "The internal storage couldn't be written." | Buttons "Try again" (focused), "Power off"; with the battery low, "Try again" is greyed as "Install" in Choose | B Back, A Try again |
+| Failed | "Installation failed" | "The system couldn't be copied. The USB drive or the internal storage may be damaged." | Buttons "Try again" (focused), "Power off"; with the battery low, "Try again" is greyed as "Install" in Choose | B Back, A Try again |
 
-**Mechanism.** Install starts `hearth-install@<disk>.service`, in which systemd-repart copies the running version onto the chosen disk, authorized by polkit ([ADR 0028](../adr/0028-updates-and-installation-by-systemd.md)). The chosen language is copied to the new `/var` with first boot's step-1 record, so first boot on the internal storage starts at step 2 ([First boot](#first-boot)). Progress comes from the service; without it the bar cannot be shown ([technical-needs.md](technical-needs.md#installation-service)). A shell that restarts meanwhile asks systemd for that service, and shows Installing or Done again.
+**Mechanism.** Install starts `hearth-install@<disk>.service`, in which the running version is checked, the bar still at 0 %, then copied by systemd-repart onto the chosen disk, authorized by polkit ([ADR 0028](../adr/0028-updates-and-installation-by-systemd.md)). The chosen language is copied to the new `/var` with first boot's step-1 record, so first boot on the internal storage starts at step 2 ([First boot](#first-boot)). Progress comes from the service; without it the bar cannot be shown ([technical-needs.md](technical-needs.md#installation-service)). A shell that restarts meanwhile asks systemd for that service, and shows Installing or Done again.
 
 The installer ends with Power off rather than Restart because the running system lives on the USB drive and the firmware may boot it again.
 
@@ -295,7 +302,7 @@ The installer ends with Power off rather than Restart because the running system
 
 Three cases, from most to least likely. In none of them is a log line, unit name or error code shown.
 
-**1. The shell cannot start**. `hearth-shell.service` restarts after a crash; a restart is invisible ([experience.md](experience.md#states-and-transitions)): the compositor keeps the last shell frame on screen until the new shell's first frame has faded in over it, and the game, if any, continues. When the unit reaches its start limit (4 starts in 150 s, each at most 30 s long), it enters the failed state and `hearth-recovery`, a separate client of the compositor, takes the shell's place and draws the failure screen on the primary output and the boot scene on the others ([ADR 0015](../adr/0015-text-is-a-client-surface.md); its needs are in [technical-needs.md](technical-needs.md#failure-screen)). The compositor draws no text. The recovery client reads the interface language from the system locale, like the shell.
+**1. The shell cannot start**. `hearth-shell.service` restarts after a crash; a restart is invisible ([experience.md](experience.md#states-and-transitions)): the compositor keeps the last shell frame on screen until the new shell's first frame has faded in over it, and the game, if any, continues. When the unit reaches its start limit (4 starts in 150 s, each at most 30 s long once a display is there), it enters the failed state and `hearth-recovery`, a separate client of the compositor, takes the shell's place and draws the failure screen on the primary output and the boot scene on the others ([ADR 0015](../adr/0015-text-is-a-client-surface.md); its needs are in [technical-needs.md](technical-needs.md#failure-screen)). The compositor draws no text. The recovery client reads the interface language from the system locale, like the shell.
 
 While a game is being played, the recovery client shows nothing and the player keeps playing; a game that the shell left paused under its menu goes on. On HOME, pressed or held, or when the game ends, it stops the game, which lets the engine write its save, then shows the screen. A restart or a power off meanwhile waits for the game to stop, as in [Power off and restart](#power-off-and-restart).
 
@@ -318,4 +325,4 @@ The wordmark moves up by half the text block's height so wordmark and text toget
 
 The screens here use the Wordmark, ProgressBar and StepDots components ([design-system.md](design-system.md#components)). Their sizes (`wordmarkSize`, `bootMessageWidth`, `meterHeight`, `stepDot`, `stepDotActive`) are in [Sizes](design-system.md#sizes); `idleDimLevel` is a `Tokens` value. This document adds no token.
 
-The 500 ms wake swallow, the 30 s dim lead and the 120 s trial limit are constants of the Rust state, like the other input timings.
+The 500 ms wake swallow, the 500 ms of the flame around a sleep, the 30 s dim lead and the 120 s trial limit are constants of the Rust state, like the other input timings.

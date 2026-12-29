@@ -9,6 +9,7 @@ use clap::ValueEnum;
 
 use crate::arch::Arch;
 use crate::boot_key::BootKey;
+use crate::family::Family;
 use crate::{recreate_dir, repo_root, run_command, update};
 
 #[derive(clap::Args)]
@@ -16,6 +17,10 @@ pub struct Args {
     /// Image variant to build.
     #[arg(long, value_enum, default_value_t = Variant::Prod)]
     variant: Variant,
+    /// Family of machines whose own packages the image has, a directory of `image/arm64`
+    /// (ADR 0069).
+    #[arg(long, value_name = "NAME")]
+    family: Option<String>,
     /// Directory for mkosi's temporary files [default: mkosi's, /var/tmp].
     /// It must allow overlay mounts, which an overlay file system such as a
     /// container's root does not, and lie outside the repository.
@@ -46,6 +51,10 @@ impl Variant {
     }
 }
 
+/// The most that the system may take on the disk, in MB. An update brings all of it, and the
+/// disk holds two versions. The image for ARM, without what plays Windows games, is smaller.
+const MOST_SYSTEM: u64 = 1975;
+
 /// Files made for the image rather than kept under `image/`, relative to the repository root.
 const GENERATED_TREE: &str = "out/mkosi/generated";
 
@@ -57,25 +66,35 @@ const DATABASES_DIR: &str = "out/mkosi/databases";
 
 pub fn run(args: &Args) -> Result<()> {
     let root = repo_root();
-    let output_dir = root.join("out/image").join(args.variant.name());
+    let family = args.family.as_deref();
+    let output_dir = output_dir(&root, family, args.variant.name());
     build(
         &root,
         &output_dir,
         args.workspace_dir.as_deref(),
         args.variant,
+        family,
         None,
         None,
     )
 }
 
-/// Builds the image into `output_dir`, as `version` instead of the one in
-/// `image/mkosi.version` if there is one. The system accepts the updates signed with a key of
-/// `update_keyring`, or with the test key without one.
+/// Where the build `name` of the image goes, or of that of `family` if there is one.
+pub fn output_dir(root: &Path, family: Option<&str>, name: &str) -> PathBuf {
+    root.join("out/image")
+        .join(family.unwrap_or_default())
+        .join(name)
+}
+
+/// Builds the image, that of `family` if there is one, into `output_dir`, as `version` instead of
+/// the one in `image/mkosi.version` if there is one. The system accepts the updates signed with a
+/// key of `update_keyring`, or with the test key without one.
 pub fn build(
     root: &Path,
     output_dir: &Path,
     workspace_dir: Option<&Path>,
     variant: Variant,
+    family: Option<&str>,
     version: Option<&str>,
     update_keyring: Option<&Path>,
 ) -> Result<()> {
@@ -90,6 +109,9 @@ pub fn build(
 
     let databases = Databases::open(root, &image_dir)?;
     databases.check_keyring()?;
+    if let Some(family) = family {
+        Family::open(root, family)?.build(&databases.distribution)?;
+    }
     let generated = root.join(GENERATED_TREE);
     update::install_keyring(root, &generated, update_keyring)?;
     let boot_key = BootKey::open(root)?;
@@ -105,6 +127,7 @@ pub fn build(
         output_dir,
         workspace_dir,
         variant,
+        family,
         version,
     )))?;
     databases.mark_complete()?;
@@ -114,7 +137,44 @@ pub fn build(
         bail!("mkosi succeeded but {} is missing", image.display());
     }
     println!("image: {}", image.display());
+    let system = system_size(output_dir)?.div_ceil(1_000_000);
+    println!("system: {system} MB");
+    if variant == Variant::Prod && system > MOST_SYSTEM {
+        bail!("the system takes {system} MB, over its limit of {MOST_SYSTEM}");
+    }
+    if Arch::HOST == Arch::X86_64 {
+        check_microcode(&output_dir.join("hearth.efi"))?;
+    }
     Ok(())
+}
+
+/// Fails without the processors' microcode in `kernel_image`, for which mkosi only warns:
+/// the kernel loads it from there and at no other time.
+fn check_microcode(kernel_image: &Path) -> Result<()> {
+    let content = fs::read(kernel_image)
+        .with_context(|| format!("failed to read {}", kernel_image.display()))?;
+    for vendor in ["AuthenticAMD", "GenuineIntel"] {
+        let name = format!("kernel/x86/microcode/{vendor}.bin");
+        if !content
+            .windows(name.len())
+            .any(|part| part == name.as_bytes())
+        {
+            bail!("{} has no {name}", kernel_image.display());
+        }
+    }
+    Ok(())
+}
+
+/// The size of the partition that holds /usr, from its file in `output_dir`.
+fn system_size(output_dir: &Path) -> Result<u64> {
+    let prefix = format!("hearth.usr-{}.", Arch::HOST.name());
+    for entry in fs::read_dir(output_dir)? {
+        let entry = entry?;
+        if entry.file_name().to_string_lossy().starts_with(&prefix) {
+            return Ok(entry.metadata()?.len());
+        }
+    }
+    bail!("{} has no partition for /usr", output_dir.display())
 }
 
 /// The package databases that `[Distribution]` chooses, in `image/mkosi.conf` and in the
@@ -211,6 +271,7 @@ fn mkosi_args(
     output_dir: &Path,
     workspace_dir: Option<&Path>,
     variant: Variant,
+    family: Option<&str>,
     version: Option<&str>,
 ) -> Vec<String> {
     let mut args = vec![
@@ -236,7 +297,8 @@ fn mkosi_args(
             dir.display().to_string(),
         ]);
     }
-    if let Some(profile) = variant.profile() {
+    // The profile of a family has its name.
+    for profile in variant.profile().into_iter().chain(family) {
         args.extend(["--profile".to_owned(), profile.to_owned()]);
     }
     if let Some(version) = version {
@@ -257,7 +319,12 @@ mod tests {
         }
     }
 
-    fn args(workspace_dir: Option<&str>, variant: Variant, version: Option<&str>) -> Vec<String> {
+    fn args(
+        workspace_dir: Option<&str>,
+        variant: Variant,
+        family: Option<&str>,
+        version: Option<&str>,
+    ) -> Vec<String> {
         let databases = Databases {
             dir: PathBuf::from("/r/databases"),
             distribution: String::new(),
@@ -273,6 +340,7 @@ mod tests {
             Path::new("/r/o"),
             workspace_dir.map(Path::new),
             variant,
+            family,
             version,
         )
     }
@@ -280,7 +348,7 @@ mod tests {
     #[test]
     fn prod_build_has_no_profile() {
         assert_eq!(
-            args(None, Variant::Prod, None),
+            args(None, Variant::Prod, None, None),
             [
                 "--directory",
                 "/r/image",
@@ -345,6 +413,10 @@ mod tests {
             fs::read_link(etc.join("udisks2/mount_options.conf"))?,
             Path::new("/usr/lib/hearth/mount_options.conf")
         );
+        assert_eq!(
+            fs::read_link(etc.join("ld.so.cache"))?,
+            Path::new("/usr/lib/hearth/ld.so.cache")
+        );
         Ok(())
     }
 
@@ -358,13 +430,47 @@ mod tests {
     }
 
     #[test]
-    fn a_boot_takes_back_the_policies_an_earlier_version_left_in_etc() -> Result<()> {
+    fn a_kernel_image_has_the_microcode_of_both_vendors() -> Result<()> {
+        let output = tempfile::tempdir()?;
+        let image = output.path().join("hearth.efi");
+        let amd = "\0kernel/x86/microcode/AuthenticAMD.bin\0";
+        fs::write(&image, amd)?;
+        assert!(check_microcode(&image).is_err());
+        fs::write(
+            &image,
+            format!("{amd}kernel/x86/microcode/GenuineIntel.bin"),
+        )?;
+        check_microcode(&image)
+    }
+
+    #[test]
+    fn the_size_of_the_system_is_that_of_its_partition() -> Result<()> {
+        let output = tempfile::tempdir()?;
+        assert!(system_size(output.path()).is_err());
+        let arch = Arch::HOST.name();
+        fs::write(
+            output
+                .path()
+                .join(format!("hearth.usr-{arch}-verity.f0.raw")),
+            "ab",
+        )?;
+        fs::write(
+            output.path().join(format!("hearth.usr-{arch}.a2.raw")),
+            "abc",
+        )?;
+        assert_eq!(system_size(output.path())?, 3);
+        Ok(())
+    }
+
+    #[test]
+    fn a_boot_takes_back_what_an_earlier_version_left_in_etc() -> Result<()> {
         let root = tempfile::tempdir()?;
         let etc = root.path().join("etc");
         for (dir, name) in [
             ("pam.d", "hearth-session"),
             ("pam.d", "other"),
             ("udisks2", "mount_options.conf"),
+            ("", "ld.so.cache"),
         ] {
             fs::create_dir_all(etc.join(dir))?;
             fs::write(etc.join(dir).join(name), "earlier")?;
@@ -376,13 +482,22 @@ mod tests {
 
     #[test]
     fn dev_build_enables_dev_profile() {
-        let args = args(None, Variant::Dev, None);
+        let args = args(None, Variant::Dev, None, None);
         assert_eq!(args[12..], ["--profile", "dev", "--force", "build"]);
     }
 
     #[test]
+    fn a_family_enables_its_profile_beside_that_of_the_variant() {
+        let args = args(None, Variant::Dev, Some("h700"), None);
+        assert_eq!(
+            args[12..],
+            ["--profile", "dev", "--profile", "h700", "--force", "build"]
+        );
+    }
+
+    #[test]
     fn workspace_directory_and_version_are_passed_through() {
-        let args = args(Some("/tmp/w"), Variant::Prod, Some("1.2"));
+        let args = args(Some("/tmp/w"), Variant::Prod, None, Some("1.2"));
         assert_eq!(
             args[12..16],
             ["--workspace-directory", "/tmp/w", "--image-version", "1.2"]
@@ -406,6 +521,7 @@ mod tests {
             Path::new("/r/o"),
             None,
             Variant::Prod,
+            None,
             None,
         );
         assert_eq!(args[12..], ["--cache-only", "metadata", "--force", "build"]);

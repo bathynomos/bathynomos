@@ -1,6 +1,6 @@
 # On-screen keyboard
 
-One keyboard for touch and controller, drawn by the shell ([ADR 0035](../adr/0035-on-screen-keyboard.md)) and, for their own fields, by the applications made with the interface library ([ADR 0042](../adr/0042-a-shared-interface-library.md)). It shows on one screen, text entry, which any screen opens to ask for a line of text. Later it also shows alone over a PC program ([Over a program](#over-a-program)).
+One keyboard for touch and controller, drawn by the shell ([ADR 0035](../adr/0035-on-screen-keyboard.md)) and, for their own fields, by the applications made with the interface library ([ADR 0042](../adr/0042-a-shared-interface-library.md)). It shows on one screen, text entry, which any screen opens to ask for a line of text. It also shows alone over a program ([Over a program](#over-a-program)).
 
 Three rules decide the rest:
 
@@ -68,7 +68,7 @@ Together the pages hold every printable ASCII character.
 
 - Backspace, Left and Right repeat while held, with the curve of the navigation repeat. No other key repeats. Of several keys held, only the last pressed repeats or opens its forms.
 - A character that the request does not allow is greyed. Control characters, line breaks and the characters that change the direction of the text are never allowed.
-- **Arrangement of the letters.** At first the one that players of the interface's language know. The Arrangement key reads its name and goes to the next one; the letters change at once and the text stays. The console keeps the choice, for every text and every player, until it is back on the language's own; the arrangement then follows the language again. Settings > Language and region > Keyboard layout is the same setting ([content.md](content.md#language-and-region)). All hold the same characters; the digits, the symbols and every other key stay where they are. The table above is QWERTY.
+- **Arrangement of the letters.** At first the one that players of the interface's language know. The Arrangement key reads its name and goes to the next one; the letters change at once and the text stays. The console keeps the choice, for every text and every player, until it is back on the language's own; the arrangement then follows the language again. Settings > Language and region > Keyboard layout is the same setting ([content.md](content.md#language-and-region)). While [Physical keyboard](content.md#language-and-region) is Automatic, it also chooses what a physical keyboard types. All hold the same characters; the digits, the symbols and every other key stay where they are. The table above is QWERTY.
 
 | Arrangement | Languages | Row 2 | Row 3 | Row 4, after Shift |
 |---|---|---|---|---|
@@ -104,7 +104,7 @@ The focus starts on "g", the middle of the keyboard. The keys that have a button
 
 ## Keyboard with keys
 
-A connected keyboard types into the field: characters, Backspace, Delete, left and right for the caret, Home, End, Enter for Done and Escape for Cancel, also over a row of variants. Letters keep the case that keyboard gives them. Up and down do nothing.
+A connected keyboard types into the field: characters, Backspace, Delete, left and right for the caret, Home, End, Enter for Done and Escape or a Back key for Cancel, also over a row of variants. A dead key accents the next character. Letters keep the case that keyboard gives them. Up and down do nothing.
 
 ## Sizes
 
@@ -136,4 +136,11 @@ What a real touch panel, controller and display add is [unproven](../../ARCHITEC
 
 ## Over a program
 
-Not built yet ([ADR 0035](../adr/0035-on-screen-keyboard.md)): it comes with the [installers that ask questions](../adr/0056-a-pointer-moved-by-the-controller.md). The player opens the keyboard from quick access, over the program, which goes on running. It has no field of its own: the text shows in the program. The keys, buttons and touch are those above, except that an Enter key takes the place of Done, ≡ presses it, and B closes the keyboard.
+The player opens the keyboard from quick access (Keyboard) over a PC game, or a game or an app from a recipe, which goes on running ([ADR 0035](../adr/0035-on-screen-keyboard.md)). It has no field of its own: the text shows in the program. The keys, buttons and touch are those above, except that:
+
+- An **Enter** key takes the place of Done, and ≡ presses it. The keyboard stays open.
+- A key with two arrows, in the place of the eye of a password, moves the keyboard to the **other side** of the screen, off a field that it hides. It opens at the bottom first, then where it was last, until the program ends.
+- **B** closes it, with the hint "Close"; for a finger, a Close button stands under the keys while touch was the last to act. A finger beside the panel touches the program.
+- Quick access, sleep and system events behave as over a program without a keyboard, and the keyboard is there on return. HOME closes it, since it leaves the program, as does the end of the program.
+
+An app whose recipe has `keyboard = "on-request"` opens it itself when the player chooses a field, and closes it when there is none any more. Once the player has closed it, it stays closed until the app asks again; a field that is there when the focus comes back, as after quick access, does not count ([ADR 0041](../adr/0041-recipes.md#what-an-app-can-be-told)).

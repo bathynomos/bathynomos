@@ -1,0 +1,74 @@
+From: The Hearth Authors
+Subject: [PATCH] mediatek: mt8183: start from the firmware of a Chromebook
+
+One U-Boot for the machines made from Kukui and Jacuzzi. U-Boot has drivers for
+the clocks, the storage and USB of this processor, but none for its pins, its
+power domains and the bus of its PMIC, which the firmware leaves set up.
+---
+diff --git a/arch/arm/mach-mediatek/Kconfig b/arch/arm/mach-mediatek/Kconfig
+index cd841098..ced0fa53 100644
+--- a/arch/arm/mach-mediatek/Kconfig
++++ b/arch/arm/mach-mediatek/Kconfig
+@@ -165,8 +165,12 @@ config MTK_MEM_MAP_DDR_BASE_PHY
+ 	help
+ 	  Target-specific DDR physical base address.
+ 
++config LNX_KRNL_IMG_TEXT_OFFSET_BASE
++	default TEXT_BASE
++
+ config MTK_MEM_MAP_DDR_SIZE
+ 	hex "DDR .size in mem_map"
++	default 0x100000000 if CHROMEBOOK_CHAINLOAD
+ 	default 0x200000000 if TARGET_MT7987 || TARGET_MT7988 || TARGET_MT8188 || TARGET_MT8195
+ 	default 0x100000000 if TARGET_MT8366
+ 	default 0xc0000000 if TARGET_MT8365
+diff --git a/arch/arm/mach-mediatek/mt8183/init.c b/arch/arm/mach-mediatek/mt8183/init.c
+index 87972613..22af37b4 100644
+--- a/arch/arm/mach-mediatek/mt8183/init.c
++++ b/arch/arm/mach-mediatek/mt8183/init.c
+@@ -18,10 +18,12 @@
+ 
+ DECLARE_GLOBAL_DATA_PTR;
+ 
++#ifndef CONFIG_CHROMEBOOK_CHAINLOAD
+ int dram_init(void)
+ {
+ 	return fdtdec_setup_mem_size_base();
+ }
++#endif
+ 
+ void reset_cpu(void)
+ {
+diff --git a/configs/chromebook_mt8183_defconfig b/configs/chromebook_mt8183_defconfig
+new file mode 100644
+index 00000000..56acd7e7
+--- /dev/null
++++ b/configs/chromebook_mt8183_defconfig
+@@ -0,0 +1,27 @@
++CONFIG_ARM=y
++CONFIG_CHROMEBOOK_CHAINLOAD=y
++CONFIG_COUNTER_FREQUENCY=13000000
++CONFIG_ARCH_MEDIATEK=y
++CONFIG_SYS_MALLOC_LEN=0x2000000
++CONFIG_SYS_MALLOC_F_LEN=0x4000
++CONFIG_NR_DRAM_BANKS=16
++CONFIG_TARGET_MT8183=y
++CONFIG_SYS_LOAD_ADDR=0x44000000
++CONFIG_BOOTSTD_FULL=y
++CONFIG_CMD_CLK=y
++CONFIG_CMD_GPT=y
++CONFIG_CMD_MMC=y
++CONFIG_CMD_USB=y
++CONFIG_OF_UPSTREAM=y
++CONFIG_ENV_IS_NOWHERE=y
++# CONFIG_REQUIRE_SERIAL_CONSOLE is not set
++CONFIG_CLK=y
++CONFIG_MMC_MTK=y
++CONFIG_PHY=y
++CONFIG_PHY_MTK_TPHY=y
++CONFIG_DM_SERIAL=y
++CONFIG_MTK_SERIAL=y
++CONFIG_USB=y
++CONFIG_USB_XHCI_HCD=y
++CONFIG_USB_MTU3=y
++CONFIG_ERRNO_STR=y

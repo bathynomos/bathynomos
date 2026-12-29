@@ -46,8 +46,10 @@ use smithay::reexports::calloop::channel::{self, Channel};
 use zbus::fdo::DBusProxy;
 use zbus::message::{Sequence, Type as MessageType};
 use zbus::names::BusName;
-use zbus::zvariant::{DynamicType, OwnedObjectPath, OwnedValue, Value};
-use zbus::{Connection, MatchRule, Message, MessageStream, Proxy};
+use zbus::zvariant::DynamicType;
+use zbus::{
+    Connection, MatchRule, Message, MessageStream, OwnedObjectPath, OwnedVariant, Proxy, Variant,
+};
 
 use crate::input::actions::{Decoder, GUIDE_EVENT};
 use crate::input::buttons::{self, GameButtons, Profile};
@@ -78,7 +80,7 @@ const PROFILE_NAME: &str = "ProfileName";
 const CAPABILITY_REPORT: &str = "InputCapabilityReport";
 
 /// The properties of one interface of an object, by name.
-type Properties = HashMap<String, OwnedValue>;
+type Properties = HashMap<String, OwnedVariant>;
 
 /// Delay after a Guide event in pass mode before the modes are written again:
 /// in pass mode, InputPlumber switches a device to gamepad only by itself on
@@ -175,6 +177,8 @@ pub enum Event {
     },
     /// The raw input stream could not be started, or broke.
     InputFailed { stream: u64 },
+    /// InputPlumber did not take the order of [`InputPlumber::set_order`].
+    OrderFailed,
 }
 
 /// Handle to the bridge thread. Dropping it stops the thread.
@@ -205,7 +209,7 @@ impl InputPlumber {
             .name("inputplumber".into())
             .spawn(move || {
                 let executor = Rc::new(LocalExecutor::new());
-                async_io::block_on(executor.run(run(
+                zbus::block_on(executor.run(run(
                     executor.clone(),
                     focus,
                     received_commands,
@@ -344,7 +348,7 @@ async fn run(
 }
 
 async fn connect() -> zbus::Result<Connection> {
-    zbus::connection::Builder::system()?.build().await
+    zbus::connection::Builder::system().build().await
 }
 
 /// Waits for the outcome of method calls, for [`METHOD_TIMEOUT`] at most.
@@ -535,7 +539,7 @@ impl Calls {
         self.spawn(async move {
             let set_vibration = set_vibration(&connection, &path, setup.vibration);
             let change_input = async {
-                let body = (COMPOSITE_DEVICE, "InterceptMode", Value::from(setup.mode));
+                let body = (COMPOSITE_DEVICE, "InterceptMode", Variant::from(setup.mode));
                 let write_mode = call(&connection, path.as_str(), PROPERTIES, "Set", &body);
                 let change_buttons = within_timeout(change_buttons(
                     &connection,
@@ -588,7 +592,7 @@ impl Calls {
                 MANAGER_OBJECT,
                 PROPERTIES,
                 "Set",
-                &(MANAGER_INTERFACE, GAMEPAD_ORDER, Value::from(order)),
+                &(MANAGER_INTERFACE, GAMEPAD_ORDER, Variant::from(order)),
             )
             .await
             .map(drop);
@@ -806,11 +810,11 @@ async fn get_property(
     path: &str,
     interface: &str,
     name: &str,
-) -> zbus::Result<OwnedValue> {
+) -> zbus::Result<OwnedVariant> {
     call(connection, path, PROPERTIES, "Get", &(interface, name))
         .await?
         .body()
-        .deserialize::<OwnedValue>()
+        .deserialize::<OwnedVariant>()
 }
 
 /// Turns the motors of the device at `path` off.
@@ -834,7 +838,7 @@ async fn set_vibration(
     if !enabled {
         stop_motors(connection, path).await?;
     }
-    let body = (FORCE_FEEDBACK, "Enabled", Value::from(enabled));
+    let body = (FORCE_FEEDBACK, "Enabled", Variant::from(enabled));
     call(connection, path.as_str(), PROPERTIES, "Set", &body)
         .await
         .map(drop)
@@ -1033,9 +1037,9 @@ impl Bridge {
                 });
         let signals_rule = MatchRule::builder()
             .msg_type(MessageType::Signal)
-            .sender(BUS_NAME)?
-            .path_namespace(MANAGER_PATH)?
-            .build();
+            .sender(BUS_NAME)
+            .path_namespace(MANAGER_PATH)
+            .build()?;
         let mut signals = within_timeout(MessageStream::for_match_rule(
             signals_rule,
             connection,
@@ -1418,6 +1422,7 @@ impl Bridge {
             Completion::OrderWritten { result } => {
                 if let Err(error) = result {
                     tracing::error!(%error, "cannot write the gamepad order");
+                    self.send(Event::OrderFailed);
                 }
             }
             Completion::TargetStopped { target, result } => {
@@ -1819,7 +1824,7 @@ impl Bridge {
         let Ok((interface, changed, invalidated)) =
             message
                 .body()
-                .deserialize::<(String, HashMap<String, OwnedValue>, Vec<String>)>()
+                .deserialize::<(String, HashMap<String, OwnedVariant>, Vec<String>)>()
         else {
             return;
         };
@@ -2022,7 +2027,7 @@ impl Bridge {
         &mut self,
         calls: &Calls,
         path: OwnedObjectPath,
-        properties: &HashMap<String, OwnedValue>,
+        properties: &HashMap<String, OwnedVariant>,
     ) {
         let name = properties.get(NAME).and_then(string);
         let has_game_profile = properties
@@ -2316,7 +2321,7 @@ fn composite_devices(
 }
 
 /// Reads an `as` value as the object paths of composite devices.
-fn device_paths(value: &OwnedValue) -> Vec<OwnedObjectPath> {
+fn device_paths(value: &OwnedVariant) -> Vec<OwnedObjectPath> {
     strings(value)
         .into_iter()
         .filter_map(|path| OwnedObjectPath::try_from(path).ok())
@@ -2324,51 +2329,51 @@ fn device_paths(value: &OwnedValue) -> Vec<OwnedObjectPath> {
 }
 
 /// Reads an `as` or `ao` value as object paths, skipping invalid entries.
-fn object_paths(value: &OwnedValue) -> Vec<OwnedObjectPath> {
-    let Value::Array(array) = &**value else {
+fn object_paths(value: &OwnedVariant) -> Vec<OwnedObjectPath> {
+    let Variant::Array(array) = &**value else {
         return Vec::new();
     };
     array
         .iter()
         .filter_map(|item| match item {
-            Value::Str(path) => OwnedObjectPath::try_from(path.as_str()).ok(),
-            Value::ObjectPath(path) => Some(OwnedObjectPath::from(path.to_owned())),
+            Variant::Str(path) => OwnedObjectPath::try_from(path.as_str()).ok(),
+            Variant::ObjectPath(path) => Some(OwnedObjectPath::from(path.to_owned())),
             _ => None,
         })
         .collect()
 }
 
 /// Reads an `s` value.
-fn string(value: &OwnedValue) -> Option<String> {
+fn string(value: &OwnedVariant) -> Option<String> {
     match &**value {
-        Value::Str(string) => Some(string.as_str().to_owned()),
+        Variant::Str(string) => Some(string.as_str().to_owned()),
         _ => None,
     }
 }
 
 /// Reads an `as` value, skipping entries that are not strings.
-fn strings(value: &OwnedValue) -> Vec<String> {
-    let Value::Array(array) = &**value else {
+fn strings(value: &OwnedVariant) -> Vec<String> {
+    let Variant::Array(array) = &**value else {
         return Vec::new();
     };
     array
         .iter()
         .filter_map(|item| match item {
-            Value::Str(string) => Some(string.as_str().to_owned()),
+            Variant::Str(string) => Some(string.as_str().to_owned()),
             _ => None,
         })
         .collect()
 }
 
 /// Reads an `ay` value, skipping entries that are not bytes.
-fn bytes(value: &OwnedValue) -> Vec<u8> {
-    let Value::Array(array) = &**value else {
+fn bytes(value: &OwnedVariant) -> Vec<u8> {
+    let Variant::Array(array) = &**value else {
         return Vec::new();
     };
     array
         .iter()
         .filter_map(|item| match item {
-            Value::U8(byte) => Some(*byte),
+            Variant::U8(byte) => Some(*byte),
             _ => None,
         })
         .collect()

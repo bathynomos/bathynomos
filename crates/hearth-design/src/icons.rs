@@ -9,7 +9,7 @@ use crate::svg::attribute;
 /// Phosphor names and their files, in the style that
 /// `docs/design/design-system.md` gives each: fill, or bold for a glyph that
 /// is only lines. An icon in both styles names its other one.
-const ICONS: [(&str, &str); 53] = [
+const ICONS: [(&str, &str); 58] = [
     (
         "airplane",
         include_str!("../assets/phosphor/airplane-fill.svg"),
@@ -29,6 +29,10 @@ const ICONS: [(&str, &str); 53] = [
     (
         "arrow-fat-up-bold",
         include_str!("../assets/phosphor/arrow-fat-up-bold.svg"),
+    ),
+    (
+        "arrows-down-up",
+        include_str!("../assets/phosphor/arrows-down-up-bold.svg"),
     ),
     (
         "backspace",
@@ -89,6 +93,10 @@ const ICONS: [(&str, &str); 53] = [
     ),
     ("disc", include_str!("../assets/phosphor/disc-fill.svg")),
     (
+        "dots-three",
+        include_str!("../assets/phosphor/dots-three-bold.svg"),
+    ),
+    (
         "download-simple",
         include_str!("../assets/phosphor/download-simple-bold.svg"),
     ),
@@ -114,6 +122,7 @@ const ICONS: [(&str, &str); 53] = [
         "headphones",
         include_str!("../assets/phosphor/headphones-fill.svg"),
     ),
+    ("house", include_str!("../assets/phosphor/house-fill.svg")),
     ("info", include_str!("../assets/phosphor/info-fill.svg")),
     (
         "keyboard",
@@ -132,6 +141,7 @@ const ICONS: [(&str, &str); 53] = [
         "network",
         include_str!("../assets/phosphor/network-fill.svg"),
     ),
+    ("pause", include_str!("../assets/phosphor/pause-fill.svg")),
     ("play", include_str!("../assets/phosphor/play-fill.svg")),
     (
         "pencil-simple",
@@ -151,6 +161,7 @@ const ICONS: [(&str, &str); 53] = [
         "squares-four",
         include_str!("../assets/phosphor/squares-four-fill.svg"),
     ),
+    ("star", include_str!("../assets/phosphor/star-fill.svg")),
     ("sun", include_str!("../assets/phosphor/sun-fill.svg")),
     ("trash", include_str!("../assets/phosphor/trash-fill.svg")),
     ("usb", include_str!("../assets/phosphor/usb-fill.svg")),

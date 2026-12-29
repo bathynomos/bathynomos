@@ -16,17 +16,22 @@ use crate::library::{Result, sync_dir};
 /// Version of the database schema this version writes. Schema changes are additive (new
 /// tables, new columns with defaults) and in SQL the SQLite of the previous version parses,
 /// so that a version rolled back to reads and writes a database a newer version created.
-const SCHEMA: i64 = 5;
+const SCHEMA: i64 = 6;
 
 /// `disc_files` keeps the SHA-256 of the data files of a game on discs in one value, so that
 /// damage never leaves a part of them, which another set would complete.
 ///
-/// `setups` lists the games whose files an installer wrote, and `slow_games` those that the
+/// `setups` lists the games whose files an installer wrote, `programs` those that a recipe
+/// installed, with what each is, where its recipe came from and which revision it was,
+/// `touch_apps` the apps that can be used by touch alone, and `slow_games` those that the
 /// console did not keep up with the last times they were played.
 ///
 /// `installed` is about the console's own storage. A game on a drive is in `drive_games`
 /// instead, and a version that knows no drive sees one that was removed.
 ///
+/// `transfers` never gives an id twice, since partial files are named after it, unless a repair
+/// lost the last rows. `transfers_first` holds those that the player put before the others, the
+/// last one put there first.
 /// `achievement_digests` holds the digest by which the service of achievements knows a game,
 /// null for one it cannot know. `achievements` and `achievement_conditions` are the lists by
 /// that digest, which several games can share, and `achievement_lists` those that a profile
@@ -60,6 +65,15 @@ CREATE TABLE IF NOT EXISTS disc_files (
     digests BLOB NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS setups (
+    game TEXT PRIMARY KEY REFERENCES games (id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS programs (
+    game TEXT PRIMARY KEY REFERENCES games (id),
+    kind TEXT NOT NULL,
+    origin TEXT NOT NULL,
+    revision INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS touch_apps (
     game TEXT PRIMARY KEY REFERENCES games (id)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS slow_games (
@@ -153,6 +167,24 @@ CREATE TABLE IF NOT EXISTS achievement_progress (
     target INTEGER NOT NULL,
     PRIMARY KEY (profile, user, achievement)
 ) STRICT;
+CREATE TABLE IF NOT EXISTS transfers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    cover BLOB,
+    origin TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    carrier TEXT NOT NULL,
+    resumable INTEGER NOT NULL,
+    size INTEGER NOT NULL,
+    received INTEGER NOT NULL DEFAULT 0,
+    to_write INTEGER NOT NULL,
+    hold TEXT,
+    drive TEXT
+) STRICT;
+CREATE TABLE IF NOT EXISTS transfers_first (
+    rank INTEGER PRIMARY KEY AUTOINCREMENT,
+    transfer INTEGER NOT NULL UNIQUE REFERENCES transfers (id) ON DELETE CASCADE
+) STRICT;
 ";
 
 /// A table as this version reads it.
@@ -177,6 +209,14 @@ const TABLES: &[Table] = &[
     },
     Table {
         name: "setups",
+        columns: "game",
+    },
+    Table {
+        name: "programs",
+        columns: "game, kind, origin, revision",
+    },
+    Table {
+        name: "touch_apps",
         columns: "game",
     },
     Table {
@@ -233,6 +273,15 @@ const TABLES: &[Table] = &[
     Table {
         name: "achievement_progress",
         columns: "profile, user, achievement, value, target",
+    },
+    Table {
+        name: "transfers",
+        columns: "id, title, cover, origin, subject, carrier, resumable, size, received, \
+                  to_write, hold, drive",
+    },
+    Table {
+        name: "transfers_first",
+        columns: "rank, transfer",
     },
 ];
 

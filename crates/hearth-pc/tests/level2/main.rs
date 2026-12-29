@@ -10,6 +10,7 @@ mod harness;
 use std::fs;
 use std::process::Command;
 
+use hearth_test_save::kept;
 use hearth_test_unit::{kill, wait_for};
 
 use crate::harness::{Console, Game};
@@ -54,6 +55,35 @@ fn what_a_game_writes_goes_to_its_player_and_the_system_s_part_to_nobody() -> Te
     assert_eq!(fs::read_dir(&saves)?.count(), 2);
     fs::remove_dir_all(&saves)?;
     assert_eq!(fs::read_dir(console.path("cache/running"))?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn the_kept_save_of_a_windows_game_is_read() -> TestResult {
+    let mut console = Console::new()?;
+    fs::create_dir(console.path("content/bin/chapter"))?;
+    fs::write(console.path("content/bin/chapter/one"), "content")?;
+    let saves = console.path("saves/ann");
+    if kept::writing() {
+        let script = r#"
+            echo progress > "$prefix/drive_c/users/save"
+            echo settings > settings.ini
+            rm "$prefix/system.reg"
+            rm -r chapter; mkdir chapter
+        "#;
+        assert_eq!(console.play("ann", script)?.status()?, 0);
+        kept::keep("pc", &saves)?;
+        fs::remove_dir_all(&saves)?;
+    }
+    fs::create_dir_all(&saves)?;
+    kept::restore("pc", &saves)?;
+    let script = r#"
+        [ "$(cat "$prefix/drive_c/users/save")" = progress ] &&
+        [ "$(cat settings.ini)" = settings ] && [ ! -e "$prefix/system.reg" ] &&
+        [ -d chapter ] && [ ! -e chapter/one ] && echo found > found
+    "#;
+    console.play("ann", script)?.wait()?;
+    assert_eq!(fs::read_to_string(saves.join("game/bin/found"))?, "found\n");
     Ok(())
 }
 
@@ -137,6 +167,9 @@ fn an_interrupted_preparation_is_started_again() -> TestResult {
         );
         game.signal(signal)?;
         assert_eq!(game.wait()?.code(), status);
+        // The unit's PID namespace would end it with the engine.
+        let preparation = fs::read_to_string(console.path("log.slow"))?;
+        kill("KILL", preparation.trim())?;
         assert!(!console.path("cache/environments").exists());
 
         console.hold_preparation(false)?;

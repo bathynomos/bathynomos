@@ -1,12 +1,11 @@
-//! A stand-in for UPower, limited to its display device and to the batteries of
-//! controllers.
+//! A stand-in for UPower, limited to its display device, to the limit of the charge
+//! of batteries and to the batteries of controllers.
 
 use anyhow::Context;
-use zbus::blocking::Connection;
-use zbus::blocking::connection::Builder;
-use zbus::blocking::object_server::InterfaceRef;
-use zbus::object_server::SignalEmitter;
-use zbus::zvariant::{ObjectPath, OwnedObjectPath};
+use async_io::block_on;
+use zbus::connection::{Builder, Connection};
+use zbus::object_server::{Interface, InterfaceRef, SignalEmitter};
+use zbus::{ObjectPath, OwnedObjectPath};
 
 use crate::SystemBus;
 
@@ -89,6 +88,63 @@ impl ControllerDevice {
     }
 }
 
+/// A battery of the console, whose charge may stop at `end`.
+struct BatteryDevice {
+    end: Option<u32>,
+    limited: bool,
+    /// Whether it refuses to change its limit.
+    refuses: bool,
+}
+
+#[zbus::interface(name = "org.freedesktop.UPower.Device")]
+impl BatteryDevice {
+    #[zbus(property)]
+    fn is_present(&self) -> bool {
+        true
+    }
+
+    /// A battery.
+    #[zbus(property, name = "Type")]
+    fn kind(&self) -> u32 {
+        2
+    }
+
+    #[zbus(property)]
+    fn charge_threshold_supported(&self) -> bool {
+        self.end.is_some()
+    }
+
+    #[zbus(property)]
+    fn charge_threshold_enabled(&self) -> bool {
+        self.limited
+    }
+
+    #[zbus(property)]
+    fn charge_end_threshold(&self) -> u32 {
+        self.end.unwrap_or_default()
+    }
+
+    async fn enable_charge_threshold(
+        &mut self,
+        on: bool,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> zbus::fdo::Result<()> {
+        if self.end.is_none() {
+            return Err(zbus::fdo::Error::NotSupported(
+                "the battery has no charge limit".to_owned(),
+            ));
+        }
+        if self.refuses {
+            return Err(zbus::fdo::Error::Failed(
+                "the battery refuses the limit".to_owned(),
+            ));
+        }
+        self.limited = on;
+        self.charge_threshold_enabled_changed(&emitter).await?;
+        Ok(())
+    }
+}
+
 /// UPower itself, with the paths of its devices but the display device.
 #[derive(Default)]
 struct Manager {
@@ -119,66 +175,109 @@ pub struct FakeUPower {
 impl FakeUPower {
     /// Takes UPower's name on `bus`, with `device` as its display device.
     pub fn start(bus: &SystemBus, device: DisplayDevice) -> anyhow::Result<FakeUPower> {
-        let connection = Builder::address(bus.address())?
-            .serve_at(MANAGER, Manager::default())?
-            .serve_at(DISPLAY_DEVICE, device)?
-            .name(BUS_NAME)?
-            .build()?;
+        let connection = Builder::address(bus.address())
+            .serve_at(MANAGER, Manager::default())
+            .serve_at(DISPLAY_DEVICE, device)
+            .name(BUS_NAME)
+            .build();
+        let connection = block_on(connection)?;
         Ok(FakeUPower { connection })
     }
 
     /// Replaces what the display device tells, and announces it with one
     /// signal, as UPower does.
     pub fn set(&self, device: DisplayDevice) -> anyhow::Result<()> {
-        let served = self
-            .connection
-            .object_server()
-            .interface::<_, DisplayDevice>(DISPLAY_DEVICE)
-            .context("the display device is not served")?;
-        let mut current = served.get_mut();
-        *current = device;
-        async_io::block_on(current.percentage_changed(served.signal_emitter()))?;
-        Ok(())
+        block_on(async {
+            let served = self
+                .connection
+                .object_server()
+                .interface::<_, DisplayDevice>(DISPLAY_DEVICE)
+                .await
+                .context("the display device is not served")?;
+            let mut current = served.get_mut().await;
+            *current = device;
+            current.percentage_changed(served.signal_emitter()).await?;
+            Ok(())
+        })
     }
 
     /// Connects a controller of the Bluetooth `address`, with its battery at
     /// `percentage`.
     pub fn connect_controller(&self, address: &str, percentage: f64) -> anyhow::Result<()> {
-        let path = controller_path(address)?;
         let device = ControllerDevice {
             address: address.to_owned(),
             percentage,
         };
-        self.connection.object_server().at(&path, device)?;
-        let manager = self.manager()?;
-        manager.get_mut().devices.push(path.clone());
-        async_io::block_on(Manager::device_added(
-            manager.signal_emitter(),
-            path.as_ref(),
-        ))?;
-        Ok(())
+        self.connect(controller_path(address)?, device)
+    }
+
+    /// Connects a battery of the console; `limit` is the charge that its limit stops at,
+    /// where it has one.
+    pub fn connect_battery(&self, name: &str, limit: Option<u32>) -> anyhow::Result<()> {
+        let device = BatteryDevice {
+            end: limit,
+            limited: false,
+            refuses: false,
+        };
+        self.connect(battery_path(name)?, device)
+    }
+
+    /// Has a battery of the console refuse to change its limit from now on.
+    pub fn refuse_charge_limit(&self, name: &str) -> anyhow::Result<()> {
+        let path = battery_path(name)?;
+        block_on(async {
+            let server = self.connection.object_server();
+            let battery = server.interface::<_, BatteryDevice>(path).await?;
+            battery.get_mut().await.refuses = true;
+            Ok(())
+        })
+    }
+
+    fn connect(&self, path: OwnedObjectPath, device: impl Interface) -> anyhow::Result<()> {
+        block_on(async {
+            self.connection.object_server().at(&path, device).await?;
+            let manager = self.manager().await?;
+            manager.get_mut().await.devices.push(path.clone());
+            Manager::device_added(manager.signal_emitter(), path.as_ref()).await?;
+            Ok(())
+        })
     }
 
     pub fn disconnect_controller(&self, address: &str) -> anyhow::Result<()> {
-        let path = controller_path(address)?;
-        let manager = self.manager()?;
-        manager.get_mut().devices.retain(|device| *device != path);
-        self.connection
-            .object_server()
-            .remove::<ControllerDevice, _>(&path)?;
-        async_io::block_on(Manager::device_removed(
-            manager.signal_emitter(),
-            path.as_ref(),
-        ))?;
-        Ok(())
+        self.disconnect::<ControllerDevice>(&controller_path(address)?)
     }
 
-    fn manager(&self) -> anyhow::Result<InterfaceRef<Manager>> {
+    pub fn disconnect_battery(&self, name: &str) -> anyhow::Result<()> {
+        self.disconnect::<BatteryDevice>(&battery_path(name)?)
+    }
+
+    fn disconnect<D: Interface>(&self, path: &OwnedObjectPath) -> anyhow::Result<()> {
+        block_on(async {
+            let manager = self.manager().await?;
+            manager
+                .get_mut()
+                .await
+                .devices
+                .retain(|device| device != path);
+            self.connection.object_server().remove::<D, _>(path).await?;
+            Manager::device_removed(manager.signal_emitter(), path.as_ref()).await?;
+            Ok(())
+        })
+    }
+
+    async fn manager(&self) -> anyhow::Result<InterfaceRef<Manager>> {
         self.connection
             .object_server()
             .interface(MANAGER)
+            .await
             .context("the manager is not served")
     }
+}
+
+fn battery_path(name: &str) -> anyhow::Result<OwnedObjectPath> {
+    Ok(OwnedObjectPath::try_from(format!(
+        "{MANAGER}/devices/battery_{name}"
+    ))?)
 }
 
 fn controller_path(address: &str) -> anyhow::Result<OwnedObjectPath> {

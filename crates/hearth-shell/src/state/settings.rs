@@ -10,7 +10,9 @@ use super::games_drives::DriveFocus;
 use super::update::{UpdateButton, UpdateStep};
 use super::{Direction, Edited, step_in};
 use crate::language::Language;
-use crate::settings::{ConfirmButton, Preferences, ScreenOff, SleepAfter, SleepAfterOnTv, UiScale};
+use crate::settings::{
+    ConfirmButton, PhysicalLayout, Preferences, ScreenOff, SleepAfter, SleepAfterOnTv, UiScale,
+};
 
 /// The rows of the page of the date and the time.
 pub(super) const CLOCK_ROWS: [Edited; 2] = [Edited::Date, Edited::Time];
@@ -40,6 +42,11 @@ pub(super) struct Conditions {
     pub(super) airplane_mode: bool,
     /// How many controllers are connected otherwise than as a paired device.
     pub(super) controllers: usize,
+    /// Whether the machine has a built-in keyboard and tells when it is
+    /// folded back.
+    pub(super) foldable_keyboard: bool,
+    /// Whether there is a keyboard that can drive the interface, on or off.
+    pub(super) keyboard: bool,
     /// Whether there are players to put in order.
     pub(super) players: bool,
     /// How many controllers and keyboards are listed as paired.
@@ -56,6 +63,8 @@ pub(super) struct Conditions {
     pub(super) drives: usize,
     /// How many disks can be prepared for games.
     pub(super) disks: usize,
+    /// Whether the charge of the battery can be limited.
+    pub(super) charge_limit: bool,
 }
 
 /// A section of the navigation column, in its order.
@@ -115,6 +124,8 @@ impl Section {
                 SettingsRow::SleepAfter => conditions.can_sleep && conditions.panel,
                 SettingsRow::SleepAfterOnTv => conditions.can_sleep,
                 SettingsRow::Surround => !conditions.screen_filled,
+                SettingsRow::FoldedKeyboard => conditions.foldable_keyboard,
+                SettingsRow::PhysicalKeyboard => conditions.keyboard,
                 SettingsRow::PlayerOrder => conditions.players,
                 SettingsRow::PairHeadphones | SettingsRow::PairController => conditions.bluetooth,
                 SettingsRow::AirplaneMode => conditions.radio,
@@ -125,6 +136,7 @@ impl Section {
                 SettingsRow::LookForUpdates => conditions.wired || conditions.wifi,
                 SettingsRow::KeptSaves => conditions.kept_saves,
                 SettingsRow::NewGamesPlace => conditions.places,
+                SettingsRow::ChargeLimit => conditions.charge_limit,
                 _ => true,
             })
             .collect();
@@ -171,6 +183,8 @@ pub enum SettingsRow {
     ConfirmButton,
     ButtonsInGames,
     Vibration,
+    /// Shows with a built-in keyboard that tells when it is folded back.
+    FoldedKeyboard,
     /// Shows with two controllers.
     PlayerOrder,
     /// Shows with a Bluetooth adapter.
@@ -206,9 +220,13 @@ pub enum SettingsRow {
     Language,
     /// The arrangement of the letters of the on-screen keyboard.
     KeyboardLayout,
+    /// Shows while a keyboard with keys is there; opens the list of layouts.
+    PhysicalKeyboard,
     TimeZone,
     DateAndTime,
     TimeFormat,
+    /// Shows where the charge of the battery can be limited.
+    ChargeLimit,
     SystemUpdate,
     /// Shows with the hardware for a network.
     LookForUpdates,
@@ -256,6 +274,8 @@ pub enum RowKind {
 pub enum Page {
     /// The languages, one of which is chosen.
     Language,
+    /// The layouts of a physical keyboard, one of which is chosen.
+    PhysicalKeyboard,
     /// The date and the time, edited there.
     DateAndTime,
     About,
@@ -266,7 +286,7 @@ pub enum Page {
 impl SettingsRow {
     /// But for the networks, the controllers, the devices, the headphones, the drives and the
     /// disks.
-    const ALL: [Self; 37] = [
+    const ALL: [Self; 40] = [
         Self::InterfaceSize,
         Self::ReducedMotion,
         Self::ScreenOff,
@@ -282,6 +302,7 @@ impl SettingsRow {
         Self::ConfirmButton,
         Self::ButtonsInGames,
         Self::Vibration,
+        Self::FoldedKeyboard,
         Self::PlayerOrder,
         Self::PairController,
         Self::AirplaneMode,
@@ -297,9 +318,11 @@ impl SettingsRow {
         Self::NewGamesPlace,
         Self::Language,
         Self::KeyboardLayout,
+        Self::PhysicalKeyboard,
         Self::TimeZone,
         Self::DateAndTime,
         Self::TimeFormat,
+        Self::ChargeLimit,
         Self::SystemUpdate,
         Self::LookForUpdates,
         Self::About,
@@ -324,6 +347,7 @@ impl SettingsRow {
             | Self::ConfirmButton
             | Self::ButtonsInGames
             | Self::Vibration
+            | Self::FoldedKeyboard
             | Self::PlayerOrder
             | Self::PairController
             | Self::Device(_) => Section::Controllers,
@@ -343,12 +367,15 @@ impl SettingsRow {
             | Self::Disk(_) => Section::Storage,
             Self::Language
             | Self::KeyboardLayout
+            | Self::PhysicalKeyboard
             | Self::TimeZone
             | Self::DateAndTime
             | Self::TimeFormat => Section::Region,
-            Self::SystemUpdate | Self::LookForUpdates | Self::About | Self::FactoryReset => {
-                Section::System
-            }
+            Self::ChargeLimit
+            | Self::SystemUpdate
+            | Self::LookForUpdates
+            | Self::About
+            | Self::FactoryReset => Section::System,
         }
     }
 
@@ -370,10 +397,12 @@ impl SettingsRow {
             Self::FillScreen
             | Self::InterfaceSounds
             | Self::Vibration
+            | Self::FoldedKeyboard
             | Self::AirplaneMode
             | Self::Bluetooth
             | Self::WiredConnection
             | Self::Wifi
+            | Self::ChargeLimit
             | Self::ReducedMotion
             | Self::LookForUpdates => RowKind::Toggle,
             Self::Controller(_) | Self::Device(_) | Self::Headphones(_) => RowKind::Device,
@@ -387,6 +416,7 @@ impl SettingsRow {
             Self::Disk(_) => RowKind::Disk,
             Self::Saves | Self::SystemData | Self::FreeSpace => RowKind::ReadOnly,
             Self::Language => RowKind::Page(Page::Language),
+            Self::PhysicalKeyboard => RowKind::Page(Page::PhysicalKeyboard),
             Self::TimeZone => RowKind::TimeZones,
             Self::DateAndTime => RowKind::Page(Page::DateAndTime),
             Self::SystemUpdate => RowKind::SystemUpdate,
@@ -401,8 +431,8 @@ impl Preferences {
     /// the first, and switches a toggle. The displays keep the Screen row's,
     /// the sound server the volume, NetworkManager those of the network,
     /// airplane mode has parts of its own, those of the keyboard layout and of
-    /// the time format are at first the language's, and the drives give the
-    /// places of new games.
+    /// the time format are at first the language's, the drives give the places
+    /// of new games, and UPower keeps the limit of the charge.
     pub(super) fn change(&mut self, row: SettingsRow, forward: bool) {
         match row {
             SettingsRow::InterfaceSize => cycle(&mut self.ui_scale, &UiScale::ALL, forward),
@@ -434,6 +464,9 @@ impl Preferences {
             ),
             SettingsRow::InterfaceSounds => self.interface_sounds = !self.interface_sounds,
             SettingsRow::Vibration => self.vibration = !self.vibration,
+            SettingsRow::FoldedKeyboard => {
+                self.turn_off_folded_keyboard = !self.turn_off_folded_keyboard;
+            }
             SettingsRow::ReducedMotion => self.reduced_motion = !self.reduced_motion,
             SettingsRow::LookForUpdates => self.look_for_updates = !self.look_for_updates,
             SettingsRow::Screen
@@ -460,14 +493,24 @@ impl Preferences {
             | SettingsRow::Disk(_)
             | SettingsRow::Language
             | SettingsRow::KeyboardLayout
+            | SettingsRow::PhysicalKeyboard
             | SettingsRow::TimeZone
             | SettingsRow::DateAndTime
             | SettingsRow::TimeFormat
+            | SettingsRow::ChargeLimit
             | SettingsRow::SystemUpdate
             | SettingsRow::About
             | SettingsRow::FactoryReset => {}
         }
     }
+}
+
+/// The choices of the physical keyboard: none, which follows the on-screen
+/// keyboard, and each layout.
+pub fn physical_keyboards() -> Vec<Option<PhysicalLayout>> {
+    std::iter::once(None)
+        .chain(PhysicalLayout::ALL.map(Some))
+        .collect()
 }
 
 pub(super) fn cycle<T: Copy + PartialEq>(value: &mut T, values: &[T], forward: bool) {
@@ -507,6 +550,8 @@ pub enum Place {
     },
     /// On the page of the languages, on one of them.
     Language(Language),
+    /// On the list of the layouts of a physical keyboard.
+    PhysicalKeyboard(Option<PhysicalLayout>),
     /// On the page of the date and the time, on one of them.
     DateAndTime(Edited),
     /// On the stage of the update, in place of the whole screen.
@@ -566,6 +611,24 @@ pub struct SettingsScreen {
 }
 
 impl SettingsScreen {
+    /// The screen on `page`, of the Storage section.
+    pub(super) fn on_storage(page: Place) -> Self {
+        Self {
+            section: Section::Storage,
+            place: page,
+            focused: BTreeMap::new(),
+        }
+    }
+
+    /// The screen opened on a row of `section`.
+    pub(super) fn at(section: Section, row: SettingsRow) -> Self {
+        Self {
+            section,
+            place: Place::Rows,
+            focused: BTreeMap::from([(section, row)]),
+        }
+    }
+
     pub fn section(&self) -> Section {
         self.section
     }
@@ -574,10 +637,16 @@ impl SettingsScreen {
         self.place
     }
 
-    /// Opens a page, on the `language` in use or its first row.
-    pub(super) fn open(&mut self, page: Page, language: Language) {
+    /// Opens a page, on the choice in use or its first row.
+    pub(super) fn open(
+        &mut self,
+        page: Page,
+        language: Language,
+        keyboard: Option<PhysicalLayout>,
+    ) {
         self.place = match page {
             Page::Language => Place::Language(language),
+            Page::PhysicalKeyboard => Place::PhysicalKeyboard(keyboard),
             Page::DateAndTime => Place::DateAndTime(CLOCK_ROWS[0]),
             Page::About => Place::About,
             Page::FactoryReset => Place::FactoryReset(ResetButton::Back),
@@ -593,6 +662,9 @@ impl SettingsScreen {
             Place::Language(language) => {
                 let languages: Vec<_> = Language::all().collect();
                 step_in(&languages, Some(language), direction).map(Place::Language)
+            }
+            Place::PhysicalKeyboard(layout) => {
+                step_in(&physical_keyboards(), Some(layout), direction).map(Place::PhysicalKeyboard)
             }
             Place::DateAndTime(row) => {
                 step_in(&CLOCK_ROWS, Some(row), direction).map(Place::DateAndTime)
@@ -758,6 +830,8 @@ mod tests {
         bluetooth: true,
         airplane_mode: true,
         controllers: 0,
+        foldable_keyboard: true,
+        keyboard: true,
         players: true,
         devices: 0,
         headphones: 0,
@@ -766,6 +840,7 @@ mod tests {
         places: true,
         drives: 0,
         disks: 0,
+        charge_limit: true,
     };
     const FEW: Conditions = Conditions {
         screen_choice: false,
@@ -780,6 +855,8 @@ mod tests {
         bluetooth: false,
         airplane_mode: false,
         controllers: 0,
+        foldable_keyboard: false,
+        keyboard: false,
         players: false,
         devices: 0,
         headphones: 0,
@@ -788,6 +865,7 @@ mod tests {
         places: false,
         drives: 0,
         disks: 0,
+        charge_limit: false,
     };
 
     #[test]
@@ -832,6 +910,9 @@ mod tests {
         }
         preferences.change(SettingsRow::Vibration, true);
         assert!(!preferences.vibration);
+        preferences.change(SettingsRow::FoldedKeyboard, true);
+        assert!(!preferences.turn_off_folded_keyboard);
+        preferences.change(SettingsRow::FoldedKeyboard, false);
         preferences.change(SettingsRow::Vibration, true);
         assert_eq!(preferences, Preferences::default());
     }

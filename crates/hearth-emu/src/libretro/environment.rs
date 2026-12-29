@@ -329,7 +329,8 @@ impl Environment {
             return false;
         };
         let Some(request) = HardwareRequest::from_raw(callback) else {
-            tracing::warn!(
+            // Some cores ask for one after the other, the best for them first.
+            tracing::info!(
                 context = callback.context_type,
                 major = callback.version_major,
                 minor = callback.version_minor,

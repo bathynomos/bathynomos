@@ -18,7 +18,7 @@ use tracing::{error, info, warn};
 use zbus::proxy::OwnerChangedStream;
 use zbus::{Connection, OwnedObjectPath, proxy};
 
-use crate::about::About;
+use crate::about;
 use crate::drives::DriveId;
 use crate::files;
 use crate::logind;
@@ -29,9 +29,6 @@ pub const SOURCE: &str = "/run/hearth/update";
 /// The file that makes a directory one of updates: the list of the others,
 /// signed.
 const MANIFEST: &str = "SHA256SUMS";
-/// How the names of the other files start; an unrelated drive may hold a
-/// signed list too.
-const FILES: &str = "hearth_";
 /// The longest that a drive or the network is looked at: one that does not
 /// answer holds back the others no longer.
 const LOOK_TIMEOUT: Duration = Duration::from_secs(60);
@@ -260,6 +257,10 @@ pub struct Boot {
     pub id: String,
     /// The version that runs.
     pub version: String,
+    /// The identifier of the image that runs, one for each family of machines
+    /// with an image of its own. The files of its updates start with it
+    /// (`docs/adr/0069-a-family-with-a-kernel-of-its-own.md`).
+    pub image: String,
 }
 
 /// Starts the thread that looks for updates and applies them: a drive that
@@ -271,7 +272,8 @@ pub fn start(
 ) -> io::Result<()> {
     let boot = Boot {
         id: fs::read_to_string(BOOT_ID)?.trim().to_owned(),
-        version: About::read().version.unwrap_or_default(),
+        version: about::os_release("IMAGE_VERSION").unwrap_or_default(),
+        image: about::os_release("IMAGE_ID").unwrap_or_default(),
     };
     thread::Builder::new()
         .name("updates".into())
@@ -397,7 +399,8 @@ impl<R: Fn(Report)> Updates<R> {
         connect: &impl AsyncFn() -> zbus::Result<Connection>,
         mounts: Vec<PathBuf>,
     ) -> Result<Option<(Newer, PathBuf)>, Error> {
-        let source = unblock(move || mounts.into_iter().find(|mount| is_source(mount)));
+        let image = self.boot.image.clone();
+        let source = unblock(move || mounts.into_iter().find(|mount| is_source(mount, &image)));
         let Some(source) = source.await else {
             return Ok(None);
         };
@@ -640,13 +643,17 @@ impl<R: Fn(Report)> Updates<R> {
     }
 }
 
-fn is_source(mount: &Path) -> bool {
+/// Whether `mount` holds a signed list and files of updates of `image`: an
+/// unrelated drive, or one for another family of machines, may hold a signed
+/// list too.
+fn is_source(mount: &Path, image: &str) -> bool {
+    let start = format!("{image}_");
     mount.join(MANIFEST).is_file()
         && fs::read_dir(mount).is_ok_and(|files| {
             files.flatten().any(|file| {
                 file.file_name()
                     .as_encoded_bytes()
-                    .starts_with(FILES.as_bytes())
+                    .starts_with(start.as_bytes())
             })
         })
 }
@@ -781,7 +788,7 @@ impl Jobs {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
+    use std::sync::{Arc, Mutex, mpsc};
 
     use hearth_test_inputplumber::SystemBus;
     use hearth_test_sysupdate::{DAMAGED, FakeSysupdate, Network, Writing, Written};
@@ -795,6 +802,8 @@ mod tests {
     struct Console {
         dir: tempfile::TempDir,
         sysupdate: hearth_test_sysupdate::Updates,
+        /// The identifier of its image.
+        image: &'static str,
     }
 
     impl Console {
@@ -804,7 +813,11 @@ mod tests {
             for file in [MANIFEST, "hearth_2.x86-64.efi"] {
                 fs::write(dir.path().join("drive").join(file), "")?;
             }
-            Ok(Self { dir, sysupdate })
+            Ok(Self {
+                dir,
+                sysupdate,
+                image: "hearth",
+            })
         }
 
         fn record(&self) -> PathBuf {
@@ -827,6 +840,21 @@ mod tests {
             self.dir.path().join("drive")
         }
 
+        fn files(&self) -> Files {
+            Files {
+                source: self.dir.path().join("update"),
+                record: self.record(),
+            }
+        }
+
+        fn boot(&self) -> Boot {
+            Boot {
+                id: "this".into(),
+                version: "1".into(),
+                image: self.image.into(),
+            }
+        }
+
         fn update(&self) -> Update {
             Update {
                 version: "2".into(),
@@ -839,34 +867,32 @@ mod tests {
 
         /// Starts the shell and has it do `commands`; what it reports.
         fn run(&self, commands: &[Command]) -> Result<Vec<Report>, Box<dyn std::error::Error>> {
+            Ok(self.run_asking(commands)?.0)
+        }
+
+        /// The same, and what it asks of systemd and sysupdate.
+        fn run_asking(
+            &self,
+            commands: &[Command],
+        ) -> Result<(Vec<Report>, Vec<String>), Box<dyn std::error::Error>> {
             let bus = SystemBus::start(self.dir.path())?;
             let reports = Arc::new(Mutex::new(Vec::new()));
             let reported = Arc::clone(&reports);
-            let updates = Updates::new(
-                Files {
-                    source: self.dir.path().join("update"),
-                    record: self.record(),
-                },
-                Boot {
-                    id: "this".into(),
-                    version: "1".into(),
-                },
-                move |report| {
-                    if let Ok(mut reports) = reported.lock() {
-                        reports.push(report);
-                    }
-                },
-            );
+            let updates = Updates::new(self.files(), self.boot(), move |report| {
+                if let Ok(mut reports) = reported.lock() {
+                    reports.push(report);
+                }
+            });
             let (sender, receiver) = async_channel::unbounded();
             for command in commands {
                 sender.try_send(command.clone())?;
             }
             drop(sender);
-            let _sysupdate = FakeSysupdate::start(bus.address(), self.sysupdate.clone())?;
+            let sysupdate = FakeSysupdate::start(bus.address(), self.sysupdate.clone())?;
             let connect = async || Builder::address(bus.address()).build().await;
             block_on(updates.serve(connect, receiver));
             let reports = reports.lock().map_err(|error| error.to_string())?;
-            Ok(reports.clone())
+            Ok((reports.clone(), sysupdate.asked()))
         }
     }
 
@@ -952,6 +978,71 @@ mod tests {
     }
 
     #[test]
+    fn an_update_is_written_to_a_free_slot_then_made_to_start() -> TestResult {
+        const ASKED: [&str; 3] = [PREPARE, "acquire", "install"];
+        for (preparing, installing, asked, expected) in [
+            (
+                "done",
+                0,
+                3,
+                Report::Ready {
+                    version: "2".into(),
+                },
+            ),
+            ("failed", 0, 1, Report::Stopped(Failure::NotWritten)),
+            ("done", 1, 3, Report::Stopped(Failure::NotWritten)),
+        ] {
+            let console = Console::new(hearth_test_sysupdate::Updates {
+                newer: Some("2"),
+                preparing,
+                installing,
+                ..Default::default()
+            })?;
+            let (reports, told) = console.run_asking(&[Command::Apply(console.update())])?;
+            assert_eq!(told, ASKED[..asked]);
+            assert_eq!(reports.last(), Some(&expected));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn the_console_does_not_sleep_while_an_update_is_written() -> TestResult {
+        const TIMEOUT: Duration = Duration::from_secs(10);
+        let console = Console::new(hearth_test_sysupdate::Updates {
+            newer: Some("2"),
+            writing: Writing::Waits(50),
+            ..Default::default()
+        })?;
+        let bus = SystemBus::start(console.dir.path())?;
+        let sysupdate = FakeSysupdate::start(bus.address(), console.sysupdate.clone())?;
+        let (_logind, inhibitors) = block_on(logind::stand_in::start(bus.address()))?;
+
+        let (reported, reports) = mpsc::channel();
+        let updates = Updates::new(console.files(), console.boot(), move |report| {
+            // The test may have ended.
+            let _ = reported.send(report);
+        });
+        let (commands, receiver) = async_channel::unbounded();
+        commands.try_send(Command::Apply(console.update()))?;
+        drop(commands);
+        let address = bus.address().to_owned();
+        let shell = thread::spawn(move || {
+            let connect = async || Builder::address(address.as_str()).build().await;
+            block_on(updates.serve(connect, receiver));
+        });
+
+        let inhibitor = inhibitors.recv_timeout(TIMEOUT)?;
+        let half = |report: &Report| matches!(report, Report::Applying { progress: 50, .. });
+        while !half(&reports.recv_timeout(TIMEOUT)?) {}
+        assert!(inhibitor.is_held(), "released during the writing");
+        sysupdate.end(0)?;
+        inhibitor.wait_release(TIMEOUT)?;
+        shell.join().map_err(|_| "the shell panicked")?;
+        assert_eq!(sysupdate.asked(), [PREPARE, "acquire", "install"]);
+        Ok(())
+    }
+
+    #[test]
     fn a_service_that_leaves_ends_the_update() -> TestResult {
         let console = Console::new(hearth_test_sysupdate::Updates {
             newer: Some("2"),
@@ -1004,6 +1095,7 @@ mod tests {
             (None, Written::Acquired, &ready),
             (Some(0), Written::Acquired, &ready),
             (None, Written::Partly, &stopped),
+            (None, Written::Incomplete, &stopped),
             (Some(1), Written::Partly, &stopped),
         ] {
             let console = Console::new(hearth_test_sysupdate::Updates {
@@ -1038,6 +1130,26 @@ mod tests {
             console.run(&[look(&console)])?,
             [Report::NotFound(DriveId(1))]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_drive_with_the_updates_of_another_family_is_left_alone() -> TestResult {
+        let mut console = Console::new(hearth_test_sysupdate::Updates {
+            newer: Some("2"),
+            ..Default::default()
+        })?;
+        let nothing = [Report::NotFound(DriveId(1))];
+        console.image = "hearth-family";
+        assert_eq!(console.run(&[look(&console)])?, nothing);
+
+        let family = console.drive().join("hearth-family_2.arm64.efi");
+        fs::write(&family, "")?;
+        assert_ne!(console.run(&[look(&console)])?, nothing);
+
+        fs::remove_file(console.drive().join("hearth_2.x86-64.efi"))?;
+        console.image = "hearth";
+        assert_eq!(console.run(&[look(&console)])?, nothing);
         Ok(())
     }
 

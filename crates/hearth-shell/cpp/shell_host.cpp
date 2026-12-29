@@ -1,7 +1,8 @@
 #include "hearth-shell/shell_host.h"
 
 #include "hearth-shell/controller_factory.h"
-#include "hearth-shell/drive_covers.h"
+#include "hearth-shell/cover_provider.h"
+#include "hearth-shell/program_keyboard.h"
 #include "hearth-shell/wall_clock.h"
 #include "hearth-shell/src/bridge/controller.cxxqt.h"
 #include "hearth-shell/src/bridge/host.cxx.h"
@@ -26,6 +27,7 @@
 #include <map>
 #include <utility>
 
+#include "qwayland-ext-idle-notify-v1.h"
 #include "qwayland-hearth-shell-v1.h"
 
 namespace hearth {
@@ -270,6 +272,14 @@ public:
         set_confirm_button(static_cast<std::uint32_t>(choice));
     }
 
+    // An empty layout is one the shell does not know yet.
+    void setKeyboardLayout(const QString &layout, const QString &variant)
+    {
+        if (!layout.isEmpty()) {
+            set_keyboard_layout(layout, variant);
+        }
+    }
+
     void setPlayerOrder(const QList<std::uint32_t> &controllers)
     {
         set_player_order(words(controllers));
@@ -334,14 +344,19 @@ protected:
         m_host.m_controller.controllersDone();
     }
 
-    void hearth_shell_v1_keyboard(std::uint32_t id, const QString &syspath) override
+    void hearth_shell_v1_keyboard(std::uint32_t id, const QString &syspath, std::uint32_t built_in) override
     {
-        m_host.m_controller.keyboardConnected(id, syspath);
+        m_host.m_controller.keyboardConnected(id, syspath, built_in != 0);
     }
 
     void hearth_shell_v1_keyboard_removed(std::uint32_t id) override
     {
         m_host.m_controller.keyboardRemoved(id);
+    }
+
+    void hearth_shell_v1_posture(std::uint32_t posture) override
+    {
+        m_host.m_controller.postureChanged(posture != posture_unknown, posture == posture_folded);
     }
 
     void hearth_shell_v1_primary_touch(std::uint32_t present) override
@@ -391,6 +406,11 @@ protected:
     void hearth_shell_v1_game_gone(const QString &instance_id) override
     {
         m_host.m_controller.gameGone(instance_id);
+    }
+
+    void hearth_shell_v1_app_plays(std::uint32_t plays) override
+    {
+        m_host.m_controller.appPlays(plays != 0);
     }
 
     void hearth_shell_v1_action(std::uint32_t action, std::uint32_t state, std::uint32_t time,
@@ -449,6 +469,62 @@ private:
     QList<std::uint32_t> m_newDisplays;
 };
 
+// Tells the controller whether the player gives any input, which the shell cannot
+// see while a program has it.
+class IdleProtocol
+    : public QWaylandClientExtensionTemplate<IdleProtocol, &QtWayland::ext_idle_notifier_v1::destroy>,
+      public QtWayland::ext_idle_notifier_v1
+{
+public:
+    explicit IdleProtocol(ShellController &controller)
+        : QWaylandClientExtensionTemplate(2)
+        , m_controller(controller)
+    {
+    }
+
+    bool bindGlobal()
+    {
+        initialize();
+        const auto *application = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
+        ::wl_seat *seat = application ? application->seat() : nullptr;
+        if (!isActive() || !seat) {
+            return false;
+        }
+        m_input = std::make_unique<Notification>(m_controller, get_input_idle_notification(kDelayMs, seat));
+        return true;
+    }
+
+private:
+    // The timers of the shell count from then on.
+    static constexpr std::uint32_t kDelayMs = 1000;
+
+    class Notification : public QtWayland::ext_idle_notification_v1
+    {
+    public:
+        Notification(ShellController &controller, ::ext_idle_notification_v1 *object)
+            : QtWayland::ext_idle_notification_v1(object)
+            , m_controller(controller)
+        {
+        }
+
+        ~Notification() override { destroy(); }
+
+        Notification(const Notification &) = delete;
+        Notification &operator=(const Notification &) = delete;
+
+    protected:
+        void ext_idle_notification_v1_idled() override { m_controller.inputIdle(true); }
+        void ext_idle_notification_v1_resumed() override { m_controller.inputIdle(false); }
+
+    private:
+        ShellController &m_controller;
+    };
+
+    ShellController &m_controller;
+    // Destroyed before the notifier, which the base class destroys.
+    std::unique_ptr<Notification> m_input;
+};
+
 void ControllerProxy::hearth_controller_v1_name(const QString &name)
 {
     m_controller.controllerNamed(m_id, name);
@@ -489,15 +565,16 @@ void DisplayProxy::hearth_display_v1_removed()
     m_protocol.displayRemoved(m_info.id);
 }
 
-ShellHost::ShellHost(ShellController &controller, ::rust::Box<Finds> finds)
+ShellHost::ShellHost(ShellController &controller, ::rust::Box<Covers> covers)
     : m_controller(controller)
     , m_home(m_engine)
     , m_menu(&m_engine, nullptr)
     , m_noController(&m_engine, nullptr)
     , m_notices(&m_engine, nullptr)
+    , m_keyboard(&m_engine, nullptr)
 {
     // The engine owns the provider.
-    m_engine.addImageProvider(QStringLiteral("drive"), new DriveCovers(std::move(finds)));
+    m_engine.addImageProvider(QStringLiteral("cover"), new CoverProvider(std::move(covers)));
 
     m_tick.setSingleShot(true);
     m_tick.setTimerType(Qt::PreciseTimer);
@@ -514,7 +591,7 @@ ShellHost::ShellHost(ShellController &controller, ::rust::Box<Finds> finds)
     // no output with the primary output. Qt names one when it asks for
     // fullscreen itself, so the windows are shown as ordinary ones, without
     // the decorations Qt would draw.
-    for (QQuickView *layer : { &m_menu, &m_noController, &m_notices }) {
+    for (QQuickView *layer : { &m_menu, &m_noController, &m_notices, &m_keyboard }) {
         QSurfaceFormat format = layer->format();
         format.setAlphaBufferSize(8);
         layer->setFormat(format);
@@ -527,7 +604,7 @@ ShellHost::~ShellHost() = default;
 
 void ShellHost::startWatchdog(std::int32_t intervalMs)
 {
-    connect(&m_watchdog, &QTimer::timeout, this, [] { notifyWatchdog(); });
+    connect(&m_watchdog, &QTimer::timeout, this, [this] { m_controller.alive(); });
     m_watchdog.start(intervalMs);
 }
 
@@ -538,7 +615,9 @@ bool ShellHost::bind()
         return false;
     }
     m_protocol = std::make_unique<ShellProtocol>(*this);
-    if (!m_protocol->bindGlobal()) {
+    m_idle = std::make_unique<IdleProtocol>(m_controller);
+    m_programKeyboard = std::make_unique<ProgramKeyboard>(m_controller);
+    if (!m_protocol->bindGlobal() || !m_idle->bindGlobal() || !m_programKeyboard->bind()) {
         return false;
     }
     // The controller emits its signals from inside ShellController::handle,
@@ -560,6 +639,14 @@ bool ShellHost::bind()
             &ShellHost::showNoController, Qt::QueuedConnection);
     connect(&m_controller, &ShellController::noticesRequested, this, &ShellHost::showNotices,
             Qt::QueuedConnection);
+    connect(&m_controller, &ShellController::keyboardRequested, this, &ShellHost::showKeyboard,
+            Qt::QueuedConnection);
+    connect(&m_controller, &ShellController::typed, this,
+            [this](const QString &character, std::uint32_t code, bool shift) {
+                m_typed.append({ character, code, shift });
+                sendTyped();
+            },
+            Qt::QueuedConnection);
     connect(&m_controller, &ShellController::displaysRequested, this,
             [this](std::uint32_t serial, const QList<std::uint32_t> &enabled, std::uint32_t primary) {
                 m_protocol->configureOutputs(serial, enabled, primary);
@@ -576,6 +663,10 @@ bool ShellHost::bind()
     m_protocol->set_vibration(m_controller.vibration());
     connect(&m_controller, &ShellController::vibrationChanged, this,
             [this] { m_protocol->set_vibration(m_controller.vibration()); }, Qt::QueuedConnection);
+    m_protocol->turn_off_built_in_keyboards(m_controller.builtInKeyboardsOff());
+    connect(&m_controller, &ShellController::builtInKeyboardsOffChanged, this,
+            [this] { m_protocol->turn_off_built_in_keyboards(m_controller.builtInKeyboardsOff()); },
+            Qt::QueuedConnection);
     connect(&m_controller, &ShellController::vibrationStopRequested, this,
             [this] { m_protocol->stop_vibration(); }, Qt::QueuedConnection);
     connect(&m_controller, &ShellController::playerOrderRequested, this,
@@ -590,6 +681,10 @@ bool ShellHost::bind()
             [this] { m_protocol->setConfirmButton(m_controller.confirmChoice()); },
             Qt::QueuedConnection);
     m_protocol->setConfirmButton(m_controller.confirmChoice());
+    connect(&m_controller, &ShellController::xkbChanged, this,
+            [this] { m_protocol->setKeyboardLayout(m_controller.xkbLayout(), m_controller.xkbVariant()); },
+            Qt::QueuedConnection);
+    m_protocol->setKeyboardLayout(m_controller.xkbLayout(), m_controller.xkbVariant());
     connect(&m_controller, &ShellController::languageChanged, this, &ShellHost::applyLanguage,
             Qt::QueuedConnection);
     connect(&m_controller, &ShellController::lightRequested, this, &ShellHost::lightDisplay,
@@ -635,16 +730,20 @@ void ShellHost::open()
     }
     if (!prepare(m_menu, "QuickAccess", Protocol::role_overlay)
         || !prepare(m_noController, "NoController", Protocol::role_overlay)
-        || !prepare(m_notices, "NoticeLayer", Protocol::role_notice)) {
+        || !prepare(m_notices, "NoticeLayer", Protocol::role_notice)
+        || !prepare(m_keyboard, "ProgramKeyboard", Protocol::role_keyboard)) {
         fail();
         return;
     }
     // The menu window leaves once its panel has slid out, the no-controller
     // window once its card has faded out, and the notice window once its last
-    // notice or the level indicator has.
+    // notice, the level indicator or the flame of a sleep has.
     connect(m_menu.rootObject(), SIGNAL(dismissed()), this, SLOT(hideMenu()));
     connect(m_noController.rootObject(), SIGNAL(dismissed()), this, SLOT(hideNoController()));
     connect(m_notices.rootObject(), SIGNAL(cleared()), this, SLOT(hideNotices()));
+    connect(m_keyboard.rootObject(), SIGNAL(dismissed()), this, SLOT(hideKeyboard()));
+    connect(m_keyboard.rootObject(), SIGNAL(keysChanged()), this, SLOT(maskKeyboard()));
+    maskKeyboard();
 }
 
 void ShellHost::homePrepared()
@@ -838,6 +937,7 @@ void ShellHost::hideMenu()
 {
     if (!m_menuMapped) {
         m_menu.hide();
+        sendTyped();
     }
 }
 
@@ -856,6 +956,7 @@ void ShellHost::hideNoController()
 {
     if (!m_noControllerMapped) {
         m_noController.hide();
+        sendTyped();
     }
 }
 
@@ -874,6 +975,39 @@ void ShellHost::hideNotices()
     }
 }
 
+void ShellHost::showKeyboard(bool mapped)
+{
+    m_keyboardMapped = mapped;
+    if (mapped) {
+        m_typed.clear();
+        m_programKeyboard->prepare();
+        m_keyboard.show();
+    }
+    m_keyboard.rootObject()->setProperty("mapped", mapped);
+}
+
+void ShellHost::sendTyped()
+{
+    if (m_menu.isVisible() || m_noController.isVisible()) {
+        return;
+    }
+    for (const Typed &typed : std::exchange(m_typed, {})) {
+        m_programKeyboard->type(typed.character, typed.code, typed.shift);
+    }
+}
+
+void ShellHost::hideKeyboard()
+{
+    if (!m_keyboardMapped) {
+        m_keyboard.hide();
+    }
+}
+
+void ShellHost::maskKeyboard()
+{
+    m_keyboard.setMask(m_keyboard.rootObject()->property("keys").toRectF().toAlignedRect());
+}
+
 bool ShellHost::eventFilter(QObject *watched, QEvent *event)
 {
     if (event->type() != QEvent::KeyPress && event->type() != QEvent::KeyRelease) {
@@ -889,9 +1023,9 @@ bool ShellHost::eventFilter(QObject *watched, QEvent *event)
     return true;
 }
 
-std::unique_ptr<ShellHost> newShellHost(ShellController &controller, ::rust::Box<Finds> finds)
+std::unique_ptr<ShellHost> newShellHost(ShellController &controller, ::rust::Box<Covers> covers)
 {
-    return std::make_unique<ShellHost>(controller, std::move(finds));
+    return std::make_unique<ShellHost>(controller, std::move(covers));
 }
 
 std::unique_ptr<ShellController> newShellController(ShellSetup setup)

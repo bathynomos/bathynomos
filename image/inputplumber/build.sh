@@ -29,14 +29,33 @@
 # - 0009: the `deck` target, a Steam Deck controller over USB, is removed,
 #   because the crate it is built on, virtual-usb, has no licence. The Flydigi
 #   Vader 4 Pro, the only device that used it, gets `deck-uhid`, the same
-#   controller over UHID (unverified on that controller). Dropped once
-#   virtual-usb has a licence compatible with the GPL-3.0.
+#   controller over UHID (unverified on that controller). A controller on a
+#   virtual USB host is then never InputPlumber's own, and is taken like any
+#   other: the one of the VM scenarios is there. Dropped once virtual-usb has a
+#   licence compatible with the GPL-3.0; the scenarios then need another way.
 # - 0010: a request for no rumble leaves the motors of a DualSense at 1 of 255,
 #   and the strongest one comes out as 0 or 2.
 # - 0011: a stick reads as pushed fully left and up in the unified gamepad
 #   report until it moves.
 # - 0012: a controller whose failed read comes before udev's removal keeps its
 #   virtual gamepad once unplugged, and the console never learns that it went.
+# - 0013: every controller and virtual device is polled at a fixed rate, which
+#   wakes the processor hundreds of times a second for each controller, touched or
+#   not. Those that evdev reads and uinput makes now wait for events; the others
+#   still are.
+# - 0014: the player order set through GamepadOrder is lost when the system
+#   sleeps, and the gamepads come back in the order they were connected in; and
+#   of several orders set in a row, the last one may not win.
+# - 0015: the 89 device configurations are parsed again for each device that udev
+#   lists, which is most of the time that InputPlumber takes to start.
+# - 0016: a device has all its attributes, and those of its parents, read from
+#   sysfs for each configuration that names one, even of another subsystem.
+# - 0017: the virtual consoles are read and looked up again, never to be managed.
+# - 0018: udev removes and adds every input device each time InputPlumber starts or
+#   stops, even when it had hidden none.
+# - 0019: the events of a device are sent from a task each, so a release can come
+#   before its press on a busy machine. The button then looks held, and its next
+#   press is dropped.
 #
 # The source comes from GitHub at build time, and so does the git dependency
 # its Cargo.lock pins (evdev); both are checked by their commit hashes.

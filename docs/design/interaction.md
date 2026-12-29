@@ -8,7 +8,7 @@ The shell receives semantic actions from the compositor ([`hearth-shell-v1`](../
 |---|---|---|
 | `accept` | A | Activate the focused element. The bottom face button, or the right one of a Nintendo controller ([Confirm button](#confirm-button)) |
 | `back` | B | Go back one level ([Button grammar](navigation.md#button-grammar)). The other one of these two buttons |
-| `option` | ≡ | Options of the focused game (game options panel); nothing elsewhere |
+| `option` | ≡ | Options of what has the focus ([Button grammar](navigation.md#button-grammar)); nothing where it has none |
 | `action` | Y | The screen's single action: sort and filter in the library, edit the focused profile in Profiles, back to the layout of Settings for the [buttons of a game](content.md#buttons-of-a-game); nothing elsewhere |
 | `context`, `select` | | No effect, but for `context` in text entry |
 | `up`, `down`, `left`, `right` | | Move focus; adjust a focused value with left and right |
@@ -17,7 +17,7 @@ The shell receives semantic actions from the compositor ([`hearth-shell-v1`](../
 | `guide` | ⌂ | HOME. Pressed: goes home ([HOME](navigation.md#home)). Held: opens [quick access](experience.md#quick-access); closes it when open |
 | `quick` | ··· | Opens and closes quick access, as a hold of HOME does (the Steam Deck's ··· button); no other meaning |
 
-A press acts on press, except `guide` ([Holding HOME](#holding-home)). Keyboard keys from keyboards InputPlumber does not manage map to the same actions: arrows, Enter (accept), Escape (back), Super (guide). While a game has keyboard focus, these keys go to the game, except Super, which the compositor always sends to the shell as `guide` ([ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md)).
+A press acts on press, except `guide` ([Holding HOME](#holding-home)). Keyboard keys from keyboards InputPlumber does not manage map to the same actions: arrows, Enter (accept), Escape or a Back key (back), Super (guide), the overview key of a Chromebook (quick access). While a game has keyboard focus, these keys go to the game, except Super and the overview key, which the compositor always sends to the shell ([ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md)). The other keys of a Chromebook's top row, Refresh and Full screen among them, mean nothing to Hearth. The keys of a keyboard type what [Physical keyboard](content.md#language-and-region) says is printed on them, in Hearth and in every program.
 
 While text entry shows, the buttons type ([keyboard.md](keyboard.md#controller)), and so do the keys of a connected keyboard.
 
@@ -64,17 +64,17 @@ A, B, X and Y are the same drawings in the set's Xbox and Nintendo Switch folder
 
 ## Touch
 
-[ADR 0058](../adr/0058-home-by-touch.md); text entry has its own rules ([keyboard.md](keyboard.md#touch)). Tabs, and what is said of apps, are to build. A finger opens a game or an app from home, and an app has its own button to leave it. Everything else asks for a controller or a keyboard. The system has no gesture: over a game or an app every touch goes to the program, and none leaves it.
+[ADR 0058](../adr/0058-home-by-touch.md); text entry has its own rules ([keyboard.md](keyboard.md#touch)). A finger opens a game or an app from home, and an app has its own button to leave it. Everything else asks for a controller or a keyboard. The system has no gesture: over a game or an app every touch goes to the program, but on the panel of the [keyboard over it](keyboard.md#over-a-program), and none leaves it.
 
 | Where | Gesture | Effect |
 |---|---|---|
-| Home, the library | Tap a tile | The focus moves to it, then it does what A does on it. Without a controller or a keyboard, a tile that would start or resume a game, or an app that is not used by touch, shows the [no-controller state](feedback.md#no-controller) instead |
+| Home, the library | Tap a tile | The focus moves to it, then it does what A does on it. Without a controller or a keyboard, a tile that would start or resume a game, or an app that is not used by touch, and the tile of a download, shows the [no-controller state](feedback.md#no-controller) instead |
 | | Drag the row or the grid | It scrolls, and the focus stays where it is |
-| The library | Tap a tab | It opens, as with L1 and R1 |
+| The library | Tap a tab | It opens, as with L1 and R1. The open one does nothing |
 | Home | Tap a round button | With a controller or a keyboard connected, as A. Without, the no-controller state |
 | The no-controller state over home, the library or an app used by touch | Tap anywhere | It closes, with the layers under it that a finger does not use |
 | The library, a launch that can be cancelled, and the layers of the next line that show it | Tap the hint of B | Back, Cancel |
-| "Who's playing?", the dialog that closes the open game to start another, the power menu, the critical battery dialog | Tap a profile, a row or a button | The focus moves to it, then it does what A does on it. With a controller or a keyboard connected, the first tap on a choice that closes a game only gives it the focus, even if it had it already, and a second tap chooses it. Nothing while a game is in front |
+| "Who's playing?", the dialog that closes the open game to start another, the power menu, the critical battery dialog | Tap a profile, a row or a button | The focus moves to it, then it does what A does on it. With a controller or a keyboard connected, the first tap on a choice that closes a game only gives it the focus, even if it had it already, and a second tap chooses it. Nothing while a game, or an app that is not used by touch, is in front, nor under the dialog about a [lost controller](feedback.md#controller-lost-during-a-game). Back on a power menu that the power key opened closes it with quick access under it |
 
 - **When a tap acts.** On the lift of a finger that has not left the element nor moved further than `touchSlop`; one that did scrolls or does nothing, even if it comes back. The element is drawn pressed as soon as the finger lands. A second finger does nothing until the first one lifts.
 - **Focus.** It stays drawn, and a controller answers after a touch as before it. If a finger scrolled the focus out of view, a direction scrolls back to it and moves it, and A and ≡ only scroll back to it. A press, or a change of what is in front, stops a scroll under way, and the finger does nothing more until it lifts.
@@ -83,7 +83,7 @@ A, B, X and Y are the same drawings in the set's Xbox and Nintendo Switch folder
 
 ## Built-in keyboard
 
-To build ([ADR 0058](../adr/0058-home-by-touch.md)). While the machine says that its keyboard is folded back, no key types, in Hearth or in a program, and a key that was held is released. The power and volume keys still act. The keyboard comes back as the machine is opened. It stays on in the first boot, the installer and the failure screen, while there is neither a controller nor a touch screen on the primary output, and with "Turn off the keyboard when folded" off, in Settings > Controllers. Nothing announces the change: what the player did with the machine says it.
+While the machine says that its keyboard is folded back, no key types, in Hearth or in a program, and a key that was held is released ([ADR 0058](../adr/0058-home-by-touch.md)). The power, volume and mute keys still act. The keyboard comes back as the machine is opened. It stays on in the first boot, the installer and the failure screen, while there is neither a controller nor a touch screen on the primary output, and with "Turn off the keyboard when folded" off, in Settings > Controllers. Nothing announces the change: what the player did with the machine says it.
 
 ## Navigation repeat
 

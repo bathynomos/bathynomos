@@ -364,6 +364,8 @@ fn serve(listener: UnixListener, ignore_pause: bool, save_dir: &Path, play: Arc<
                 surround: String::new(),
                 fill_screen: false,
                 vibration: false,
+                button_labels: String::new(),
+                confirm_button: String::new(),
                 console_busy: false,
             },
             play: Arc::clone(&play),
@@ -403,6 +405,8 @@ struct Settings {
     surround: String,
     fill_screen: bool,
     vibration: bool,
+    button_labels: String,
+    confirm_button: String,
     console_busy: bool,
 }
 
@@ -414,11 +418,15 @@ impl Settings {
             surround,
             fill_screen,
             vibration,
+            button_labels,
+            confirm_button,
             console_busy,
         } = self;
         fs::write(
             file,
-            format!("{picture} {surround} {fill_screen} {vibration} {console_busy}"),
+            format!(
+                "{picture} {surround} {fill_screen} {vibration} {button_labels} {confirm_button} {console_busy}"
+            ),
         )
         .map_err(|error| zbus::fdo::Error::IOError(error.to_string()))
     }
@@ -523,6 +531,28 @@ impl Game1 {
     #[zbus(property)]
     fn set_vibration(&mut self, value: bool) -> zbus::fdo::Result<()> {
         self.settings.vibration = value;
+        self.settings.write()
+    }
+
+    #[zbus(property)]
+    fn button_labels(&self) -> &str {
+        &self.settings.button_labels
+    }
+
+    #[zbus(property)]
+    fn set_button_labels(&mut self, value: String) -> zbus::fdo::Result<()> {
+        self.settings.button_labels = value;
+        self.settings.write()
+    }
+
+    #[zbus(property)]
+    fn confirm_button(&self) -> &str {
+        &self.settings.confirm_button
+    }
+
+    #[zbus(property)]
+    fn set_confirm_button(&mut self, value: String) -> zbus::fdo::Result<()> {
+        self.settings.confirm_button = value;
         self.settings.write()
     }
 

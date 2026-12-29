@@ -14,12 +14,13 @@ mod levels;
 mod libretro;
 mod multitap;
 mod pacing;
+mod players;
 mod save;
 mod touch;
 mod video;
 mod wayland;
 
-use std::ffi::{CString, OsString};
+use std::ffi::{CString, OsString, c_uint};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -37,7 +38,7 @@ use hearth_engine::unit::{
     cache_directory, control_socket_path, init_logging, notify_alive, notify_ready,
     notify_stopping, notify_watchdog, runtime_directory,
 };
-use hearth_engine::{Picture, PictureSettings, Surround};
+use hearth_engine::{ControllerHints, Picture, PictureSettings, Surround};
 
 use crate::achievements::Achievements;
 use crate::app::{App, Console, Exit, Host};
@@ -48,6 +49,7 @@ use crate::libretro::{
     Controller, Core, CoreLibrary, Environment, Geometry, Memory, OptionOverride,
 };
 use crate::multitap::Multitaps;
+use crate::players::Joining;
 use crate::save::{Medium, SaveDirectory, SettleOrDeadline, Snapshot};
 use crate::touch::{Stylus, TouchScreen};
 use crate::video::layout::Rect;
@@ -147,6 +149,12 @@ struct Cli {
     /// default; given again for the same player, the last one wins.
     #[arg(long = "controller", value_name = "PLAYER=DEVICE")]
     controllers: Vec<Controller>,
+
+    /// The controller of each player, by its libretro device id, for a core that connects none
+    /// by itself: the first player has it from the start, each other one once they have a
+    /// controller.
+    #[arg(long, value_name = "DEVICE")]
+    joining_controller: Option<c_uint>,
 
     /// The file that names the games made for more than two controllers, and
     /// the adapter of each.
@@ -343,7 +351,8 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
         })
     });
     let frame_format = core.frame_format();
-    let console = Console::new(core, set, achievements);
+    let joining = cli.joining_controller.map(Joining::new);
+    let console = Console::new(core, set, achievements, joining);
     let saves = saves.start(console.media(), Box::new(SettleOrDeadline::new(timing.fps)));
 
     let presentation = Presentation {
@@ -395,6 +404,7 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
         save_error: saves.error(),
         picture,
         vibration: cli.vibration,
+        controller: ControllerHints::default(),
         discs: console.discs(),
         speed: start.speed(),
         console_busy: false,

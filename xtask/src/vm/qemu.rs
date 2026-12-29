@@ -30,6 +30,10 @@ pub const GPU_ID: &str = "gpu0";
 /// Id of the console's disk, by which QMP reports its statistics.
 pub const DISK_ID: &str = "disk0";
 
+/// The server on the network of the cable, as `tests/program` knows it.
+const SERVER: &str = "10.0.2.100:80";
+const GREETING: &str = "reached";
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Accel {
@@ -84,6 +88,9 @@ const ARM64_FIRMWARE: &[(&str, &str)] = &[(
     "/usr/share/AAVMF/AAVMF_CODE.fd",
     "/usr/share/AAVMF/AAVMF_VARS.fd",
 )];
+
+/// Size of each of the two flash memories of QEMU's ARM machine.
+pub const ARM64_FLASH_SIZE: u64 = 64 * 1024 * 1024;
 
 impl Firmware {
     /// Uses `HEARTH_OVMF_CODE` and `HEARTH_OVMF_VARS` if set, else the first installed pair.
@@ -148,7 +155,8 @@ pub struct Config<'a> {
     pub usb_drive: Option<&'a Path>,
     /// Socket of an emulated Bluetooth adapter, plugged in behind a USB serial converter.
     pub bluetooth: Option<&'a Path>,
-    /// Whether a cable leads to a network, which goes no further than its own addresses.
+    /// Whether a cable leads to a network, which goes no further than its own addresses, with a
+    /// server that says [`GREETING`] on [`SERVER`].
     pub cable: bool,
     /// What answers on that network in place of the server of the releases: a command, run
     /// for each connection.
@@ -159,6 +167,8 @@ pub struct Config<'a> {
     pub dmi: Option<&'a Dmi>,
     pub guest_cid: u32,
     pub outputs: &'a [Output],
+    /// Whether the driver of the graphics card is one that the initrd lacks.
+    pub late_graphics: bool,
     pub credentials: &'a [Credential],
     pub kernel_cmdline: &'a str,
     /// Index of the output that is unplugged and plugged in again.
@@ -248,7 +258,12 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
         format!("virtio-blk-pci,drive={DISK_ID},bootindex=0"),
     );
     push("-vga", "none".to_owned());
-    push("-device", gpu_device(config.arch, config.outputs));
+    let gpu = if config.late_graphics {
+        standard_vga(config.outputs)
+    } else {
+        gpu_device(config.arch, config.outputs)
+    };
+    push("-device", gpu);
     push("-display", "none".to_owned());
     if let Some(head) = config.television {
         push(
@@ -264,11 +279,13 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
     }
     push("-nic", "none".to_owned());
     if config.cable {
-        let server = config.release.map_or_else(String::new, |command| {
+        let mut network =
+            format!("user,id=cable,restrict=on,guestfwd=tcp:{SERVER}-cmd:echo {GREETING}");
+        if let Some(command) = config.release {
             let address = release::ADDRESS;
-            format!(",guestfwd=tcp:{address}:443-cmd:{}", escape(command))
-        });
-        push("-netdev", format!("user,id=cable,restrict=on{server}"));
+            network += &format!(",guestfwd=tcp:{address}:443-cmd:{}", escape(command));
+        }
+        push("-netdev", network);
         push("-device", "virtio-net-pci,netdev=cable,romfile=".to_owned());
     }
     push(
@@ -425,6 +442,19 @@ fn gpu_device(arch: Arch, outputs: &[Output]) -> String {
     .to_string()
 }
 
+/// The standard card of QEMU at the mode of the first output, the only one it has. Its driver,
+/// `bochs`, is not in the initrd.
+fn standard_vga(outputs: &[Output]) -> String {
+    let mode = outputs.first().map(|output| output.mode);
+    json!({
+        "driver": "VGA",
+        "id": GPU_ID,
+        "xres": mode.map(|mode| mode.width),
+        "yres": mode.map(|mode| mode.height),
+    })
+    .to_string()
+}
+
 /// Escapes a value for a comma-separated QEMU option list.
 fn escape(value: &str) -> String {
     value.replace(',', ",,")
@@ -478,6 +508,7 @@ mod tests {
             dmi: Some(&dmi),
             guest_cid: 1234,
             outputs: &outputs,
+            late_graphics: false,
             credentials: &credentials,
             kernel_cmdline: "console=ttyS0 video=Virtual-1:panel_orientation=right_side_up",
             television: Some(1),
@@ -584,6 +615,7 @@ mod tests {
             dmi: None,
             guest_cid: 3,
             outputs: &[parse("Virtual-1=1280x800")],
+            late_graphics: false,
             credentials: &[],
             kernel_cmdline: "",
             television: None,
@@ -598,7 +630,9 @@ mod tests {
         assert_eq!(option_values(&args, "-d"), ["cpu_reset"]);
         assert_eq!(
             option_values(&args, "-netdev"),
-            ["user,id=cable,restrict=on,guestfwd=tcp:10.0.2.100:443-cmd:serve '/a,,b'"]
+            [
+                "user,id=cable,restrict=on,guestfwd=tcp:10.0.2.100:80-cmd:echo reached,guestfwd=tcp:10.0.2.100:443-cmd:serve '/a,,b'"
+            ]
         );
         assert_eq!(
             option_values(&args, "-device"),
@@ -648,6 +682,7 @@ mod tests {
             dmi: None,
             guest_cid: 3,
             outputs: &[parse("Virtual-1=1280x800")],
+            late_graphics: false,
             credentials: &[],
             kernel_cmdline: "",
             television: None,

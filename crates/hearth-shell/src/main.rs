@@ -18,18 +18,22 @@ use hearth_games::{Engines, Games, ProfileId};
 use hearth_library::Profile;
 use hearth_shell::bridge::host::Host;
 use hearth_shell::controller::{Services, ShellController};
+use hearth_shell::covers::Covers;
 use hearth_shell::first_boot::Step;
 use hearth_shell::importer::{Finds, Importer};
 use hearth_shell::installation::Found;
-use hearth_shell::installers::Installers;
+use hearth_shell::installers::{Installers, Preparers, Unpackers};
 use hearth_shell::language;
 use hearth_shell::library::Library;
 use hearth_shell::logind::Inhibit;
+use hearth_shell::moves::Moves;
 use hearth_shell::paths::{AVATARS_DIR, CATALOG_DIR, Paths};
 use hearth_shell::profiles;
+use hearth_shell::recipes::{self, Recipes};
 use hearth_shell::settings::Settings;
 use hearth_shell::state::{Input, Shell};
 use hearth_shell::supervisor::{Command, Supervisor};
+use hearth_shell::transfers::Transfers;
 use hearth_shell::{
     audio, backlight, clock, drives, first_boot, installation, logind, machine, sounds, storage,
     updates, upower,
@@ -113,11 +117,14 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let (brightness, brightnesses) = async_channel::unbounded();
     let (power, power_commands) = async_channel::unbounded();
     let (language_choice, languages) = async_channel::unbounded();
+    let (charge_limit, charge_limits) = async_channel::unbounded();
     let (clock, clock_commands) = async_channel::unbounded();
     let (bluetooth, bluetooth_commands) = async_channel::unbounded();
     let (network, network_commands) = async_channel::unbounded();
     let (importer, imports) = async_channel::unbounded();
     let (storage, storage_commands) = async_channel::unbounded();
+    let (transfers, orders) = async_channel::unbounded();
+    let (recipes, recipe_commands) = async_channel::unbounded();
     let (updates, update_commands) = async_channel::unbounded();
     let (installer, disks) = async_channel::unbounded();
     let under_way = installer.clone();
@@ -127,7 +134,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         source: cli.updates,
         record: paths.update.clone(),
     };
-    let importer_finds = finds.clone();
+    let covers = Covers::new(finds.clone());
+    let opened_covers = covers.clone();
     let (bound, controller_ready) = mpsc::sync_channel::<CxxQtThread<ShellController>>(1);
     let supervisor = thread::Builder::new()
         .name("supervisor".into())
@@ -164,6 +172,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     }
                 };
                 info!(games = library.len(), "library opened");
+                opened_covers.open(Arc::clone(&store));
                 let report = move |input| {
                     if qt_thread
                         .queue(move |controller| controller.handle_now(input))
@@ -207,17 +216,30 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 }) {
                     error!(%error, "cannot update the system");
                 }
+                let stay_awake = || {
+                    async_io::block_on(logind::inhibit(Inhibit::Sleep)).inspect_err(
+                        |error| warn!(%error, "the console may sleep while games are copied"),
+                    )
+                };
                 let importer = Importer::new(
                     Arc::clone(&store),
                     library.systems().to_vec(),
-                    importer_finds,
+                    finds.clone(),
+                    games.engines_cache(),
                     report.clone(),
-                    || {
-                        async_io::block_on(logind::inhibit(Inhibit::Sleep)).inspect_err(
-                            |error| warn!(%error, "the console may sleep during an import"),
-                        )
-                    },
+                    stay_awake,
                 );
+                let carried = Transfers::new(
+                    Arc::clone(&store),
+                    Moves::new(
+                        Arc::clone(&store),
+                        Recipes::new(Arc::clone(&store), finds, report.clone()),
+                    ),
+                    report.clone(),
+                    stay_awake,
+                );
+                let recipe_store = Arc::clone(&store);
+                let recipe_report = report.clone();
                 let language_report = report.clone();
                 let language_answer = report.clone();
                 let language_games = games.clone();
@@ -247,9 +269,10 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                         logind::watch_power(report.clone()),
                         logind::watch_lid(report.clone()),
                     ),
-                    future::join3(
+                    future::join4(
                         backlight::serve(brightnesses, report.clone()),
                         upower::watch(report.clone()),
+                        upower::limit_charge(charge_limits, report.clone()),
                         machine::watch(engines.clone(), report.clone()),
                     ),
                     future::join(
@@ -272,7 +295,12 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                             async {
                                 // An installation of a shell before this one may still write.
                                 let _ = recovery.recv().await;
-                                importer.serve(imports).await;
+                                future::join3(
+                                    importer.serve(imports),
+                                    carried.serve(orders),
+                                    recipes::serve(recipe_store, recipe_commands, recipe_report),
+                                )
+                                .await;
                             },
                             storage::serve(storage, storage_commands, move |report| {
                                 storage_report(Input::Storage(report))
@@ -319,16 +347,19 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         sounds: sounds::play().context("cannot start the interface sounds")?,
         brightness,
         language: language_choice,
+        charge_limit,
         clock,
         importer,
+        recipes,
         storage,
+        transfers,
         updates,
         installer,
         bluetooth,
         network,
     };
     let controller = ShellController::create(shell, services, avatars);
-    let mut host = Host::bind(controller, finds)?;
+    let mut host = Host::bind(controller, covers)?;
     let qt_thread = host
         .qt_thread()
         .ok_or_else(|| anyhow!("the shell controller is gone"))?;
@@ -378,6 +409,11 @@ async fn open(paths: &Paths) -> anyhow::Result<Opened> {
     let games = Games::connect(&paths.data)
         .await
         .context("cannot reach systemd")?;
+    let store = store.with_unpacker(Unpackers(games.clone()));
+    let store = match Preparers::new(games.clone(), &engines) {
+        Some(preparers) => store.with_preparer(preparers),
+        None => store,
+    };
     let store = Arc::new(match Installers::new(games.clone(), &engines) {
         Some(installers) => store.with_installers(installers),
         None => store,

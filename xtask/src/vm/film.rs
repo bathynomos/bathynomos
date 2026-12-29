@@ -4,6 +4,10 @@
 //! of the outputs takes can be missed. What the firmware and the kernel show before
 //! Hearth's first picture is kept, not checked: a compositor that starts with black cannot
 //! be told from them.
+//!
+//! The driver of QEMU's standard VGA card copies each picture into the card's memory, first
+//! line first. A picture taken during the copy, known by the next one, is not checked as one
+//! that Hearth drew: it only tells what the card showed before.
 
 use std::fs::{self, File};
 use std::io::BufWriter;
@@ -31,8 +35,37 @@ struct Reel {
     output: Output,
     /// The output's place on the GPU.
     head: usize,
+    /// The picture of the last frame.
     last: Option<Picture>,
+    /// The picture of the frame before it.
+    before: Option<Picture>,
     frames: Vec<Frame>,
+}
+
+impl Reel {
+    /// Adds the frame of `picture`, which differs from the last one. If the last one was taken
+    /// while the card received `picture`, its frame counts for what the card showed before.
+    fn push(&mut self, picture: Picture, powering_off: bool, path: PathBuf) {
+        if let Some(last) = self.last.take() {
+            let is_torn = |before| last.is_torn_between(before, &picture);
+            if self.before.as_ref().is_some_and(is_torn) {
+                self.frames.pop();
+            } else {
+                if last.is_torn_over_black(&picture)
+                    && let Some(frame) = self.frames.last_mut()
+                {
+                    frame.shown = Shown::Nothing;
+                }
+                self.before = Some(last);
+            }
+        }
+        self.frames.push(Frame {
+            shown: picture.shown(),
+            powering_off,
+            path,
+        });
+        self.last = Some(picture);
+    }
 }
 
 /// A picture unlike the one before it.
@@ -62,6 +95,7 @@ impl Film {
                 output: output.clone(),
                 head,
                 last: None,
+                before: None,
                 frames: Vec::new(),
             })
             .collect();
@@ -85,15 +119,15 @@ impl Film {
     }
 
     /// Once QEMU has ended, fails unless the film shows a start and a power-off without a
-    /// seam.
-    pub fn check(self) -> Result<()> {
+    /// seam. `emulated` tells that QEMU emulates the processor.
+    pub fn check(self, emulated: bool) -> Result<()> {
         let reels = self
             .camera
             .join()
             .map_err(|_| anyhow!("the camera panicked"))?
             .context("the outputs could not be filmed")?;
         for reel in reels {
-            check(&reel.frames)
+            check(&reel.frames, emulated)
                 .with_context(|| format!("the film of {}", reel.output.connector))?;
         }
         Ok(())
@@ -148,12 +182,7 @@ fn film(
                 .map_err(Into::into)
                 .and_then(|file| picture.write_png(BufWriter::new(file)))
                 .with_context(|| format!("failed to write {}", path.display()))?;
-            reel.frames.push(Frame {
-                shown: picture.shown(),
-                powering_off,
-                path,
-            });
-            reel.last = Some(picture);
+            reel.push(picture, powering_off, path);
         }
         sleep(INTERVAL);
     }
@@ -164,8 +193,10 @@ fn film(
 /// The firmware and the kernel show what they like. Hearth's first picture is the
 /// compositor's background; then come the boot scene, unless the first screen is ready
 /// before it, and screens. Once the power key is held, it shows screens, which darken
-/// behind the power menu until the console turns off, then the boot scene, then nothing.
-fn check(frames: &[Frame]) -> Result<()> {
+/// behind the power menu until the console turns off, then the boot scene, whose flame
+/// goes out, then nothing. That flame lasts half a second, in which an emulated processor may
+/// draw no picture: the scene then shows without it, as the background.
+fn check(frames: &[Frame], emulated: bool) -> Result<()> {
     let first = frames
         .iter()
         .position(|frame| !matches!(frame.shown, Shown::Nothing | Shown::Other))
@@ -197,12 +228,15 @@ fn check(frames: &[Frame]) -> Result<()> {
             Shown::Dimmed,
             Shown::Screen,
             Shown::BootScene,
+            Shown::Background,
             Shown::Nothing,
         ],
     )
     .context("at the power-off")?;
     ensure!(
-        end.iter().any(|frame| frame.shown == Shown::BootScene),
+        end.iter()
+            .any(|frame| frame.shown == Shown::BootScene
+                || emulated && frame.shown == Shown::Background),
         "the boot scene does not show at the power-off"
     );
     Ok(())
@@ -238,6 +272,10 @@ mod tests {
 
     /// Whether the film of `start`, then of `end` with the power key held, passes.
     fn passes(start: &[Shown], end: &[Shown]) -> bool {
+        passes_on(false, start, end)
+    }
+
+    fn passes_on(emulated: bool, start: &[Shown], end: &[Shown]) -> bool {
         let frame = |powering_off| {
             move |&shown: &Shown| Frame {
                 shown,
@@ -250,7 +288,7 @@ mod tests {
             .map(frame(false))
             .chain(end.iter().map(frame(true)))
             .collect();
-        check(&frames).is_ok()
+        check(&frames, emulated).is_ok()
     }
 
     /// Films a machine whose QEMU ends before the first picture.
@@ -264,6 +302,7 @@ mod tests {
             output: parse("Virtual-1=1920x1080"),
             head: 0,
             last: None,
+            before: None,
             frames: Vec::new(),
         };
         let dir = Path::new("film");
@@ -277,15 +316,81 @@ mod tests {
         assert!(film_the_end(false).is_err());
     }
 
+    /// What the frames of a film show, from the colours of the four bands of its pictures.
+    fn filmed(pictures: &[[[u8; 3]; 4]]) -> Result<Vec<Shown>> {
+        let dir = tempfile::tempdir()?;
+        let dump = dir.path().join("dump.ppm");
+        let output = parse("Virtual-1=1920x1080");
+        let mut reel = Reel {
+            output: output.clone(),
+            head: 0,
+            last: None,
+            before: None,
+            frames: Vec::new(),
+        };
+        for bands in pictures {
+            let lines = bands.map(|colour| [colour; 25]);
+            let pixels = lines.as_flattened().as_flattened();
+            fs::write(&dump, [b"P6\n1 100\n255\n", pixels].concat())?;
+            reel.push(Picture::read_ppm(&dump, &output)?, false, PathBuf::new());
+        }
+        Ok(reel.frames.iter().map(|frame| frame.shown).collect())
+    }
+
+    #[test]
+    fn a_picture_taken_during_a_copy_tells_what_was_before() -> Result<()> {
+        use Shown::{Background, Nothing, Other, Screen};
+        const GROUND: [u8; 3] = [0x10, 0x11, 0x13];
+        const BLACK: [u8; 3] = [0; 3];
+        const TEXT: [u8; 3] = [0xff; 3];
+        let console = [TEXT; 4];
+        let background = [GROUND; 4];
+        let screen = [GROUND, GROUND, GROUND, TEXT];
+        let other = [GROUND, TEXT, TEXT, GROUND];
+        let over_black = [GROUND, BLACK, BLACK, BLACK];
+        let over_screen = [GROUND, TEXT, GROUND, TEXT];
+        for (pictures, shown) in [
+            (
+                &[console, over_black, background][..],
+                &[Other, Nothing, Background][..],
+            ),
+            (
+                &[screen, over_black, background],
+                &[Screen, Nothing, Background],
+            ),
+            (&[screen, over_screen, other], &[Screen, Screen]),
+            (&[screen, background, other], &[Screen, Background, Screen]),
+            (&[screen, [BLACK; 4], other], &[Screen, Nothing, Screen]),
+        ] {
+            assert_eq!(filmed(pictures)?, shown, "{pictures:?}");
+        }
+        Ok(())
+    }
+
     #[test]
     fn a_film_without_a_seam_passes() {
         use Shown::{Background, BootScene, Dimmed, Nothing, Other, Screen};
         let start = [Other, Nothing, Background, BootScene, Screen, Screen];
-        let end = [Screen, Dimmed, Dimmed, Screen, BootScene, Nothing];
+        let end = [
+            Screen, Dimmed, Dimmed, Screen, BootScene, Background, Nothing,
+        ];
         assert!(passes(&start, &end));
         assert!(passes(&[Background, Screen], &end));
         assert!(passes(&start, &[Screen, BootScene, Nothing]));
         assert!(passes(&start, &[BootScene]));
+    }
+
+    #[test]
+    fn an_emulated_machine_may_miss_the_flame_that_goes_out() {
+        use Shown::{Background, BootScene, Nothing, Screen};
+        let start = [Background, BootScene, Screen];
+        for (end, passes) in [
+            (&[Screen, BootScene, Nothing][..], true),
+            (&[Screen, Background, Nothing], true),
+            (&[Screen, Nothing], false),
+        ] {
+            assert_eq!(passes_on(true, &start, end), passes, "{end:?}");
+        }
     }
 
     #[test]
@@ -317,6 +422,8 @@ mod tests {
             &[BootScene, Other],
             &[BootScene, Screen],
             &[BootScene, Nothing, Screen],
+            &[BootScene, Background, BootScene],
+            &[Screen, Background, Nothing],
             &[Background, BootScene],
             &[Screen, Dimmed, BootScene, Dimmed],
         ] {

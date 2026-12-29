@@ -9,7 +9,7 @@ Language models converge on the most frequent choices in their training data, so
 ### Colour and surface
 
 1. Is there a purple, indigo or cyan gradient, or a gradient used as decoration?
-2. Is there a blurred colour blob, aurora, glow or bloom behind content? Glow is allowed only as part of a focus indicator, and Hearth uses none.
+2. Is there a blurred colour blob, aurora, glow or bloom behind content? Glow is allowed only as part of a focus indicator, and Hearth uses none. A cover's own colours are allowed, blurred, only behind its page in an application ([T11](templates.md#t11-item)).
 3. Is a surface blurred (glass) when it does not need to separate a layer from moving content?
 4. Do several saturated colours compete, or is the accent used for anything other than the uses listed for `accent` in [design-system.md](design-system.md#colour)?
 5. Is there a coloured bar on the side of a block, or colour that maps to no state?
@@ -62,6 +62,7 @@ Language models converge on the most frequent choices in their training data, so
 37. Is a hint shown for an action nothing focused accepts, or an action that matters left without a hint? Hints are derived from the accepted actions, never written per screen, and A reads the label of the focused element's role ([Hints by role](navigation.md#hints-by-role)).
 38. Does [navigation.toml](navigation.toml) describe this screen, with its system events left to the [global events](navigation.md#system-events), and does its check still pass (`python3 -B tools/navigation/check.py docs/design/navigation.toml`, [Navigation graph](navigation.md#navigation-graph))?
 39. Does the screen, or its specification, take the Steam Deck's interface as its model? It is never a design reference ([Models](design-system.md#models)).
+40. Is the mockup drawn otherwise than with the real components, or does it, or the pull request, not name its template ([charter](charter.md))?
 
 ## Limits of this list
 

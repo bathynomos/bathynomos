@@ -11,7 +11,7 @@ publish.workspace = true
 anyhow.workspace = true
 async-channel = "2"
 async-io = "2"
-blocking = "1"
+blocking.workspace = true
 clap.workspace = true
 cxx = "1"
 cxx-qt = "0.10"
@@ -21,6 +21,7 @@ hearth-design = { path = "../hearth-design" }
 hearth-games = { path = "../hearth-games" }
 hearth-library = { path = "../hearth-library" }
 hearth-machine-report = { path = "../hearth-machine-report" }
+hearth-recipe = { path = "../hearth-recipe" }
 hearth-system = { path = "../hearth-system" }
 hearth-wireless = { path = "../hearth-wireless" }
 inotify = { version = "0.11", default-features = false }
@@ -35,7 +36,8 @@ tempfile.workspace = true
 thiserror.workspace = true
 toml.workspace = true
 tracing.workspace = true
-zbus = "6"
+unicode-normalization = "0.1.25"
+zbus = "6.9"
 
 [build-dependencies]
 cxx-qt-build = "0.10"
@@ -49,11 +51,15 @@ hearth-test-pipewire = { path = "../hearth-test-pipewire" }
 hearth-test-sysupdate = { path = "../hearth-test-sysupdate" }
 hearth-test-timedated = { path = "../hearth-test-timedated" }
 hearth-test-udisks = { path = "../hearth-test-udisks" }
+xkbcommon = "0.8"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [[test]]
 name = "text_fits"
 path = "tests/text_fits/main.rs"
 harness = false
+# Takes about ten minutes: run with `--test text_fits`.
+test = false
 
 [lints]
 workspace = true

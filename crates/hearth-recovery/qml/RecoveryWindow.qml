@@ -32,13 +32,11 @@ Rectangle {
 
         anchors.fill: parent
         metrics: metrics
-        opacity: root.controller.shuttingDown || !root.primary ? 1 : 0
-        visible: opacity > 0
-
+        leaving: root.controller.shuttingDown
+        still: true
+        showing: root.controller.shuttingDown || !root.primary
         // Over a game, the first picture is the boot scene itself.
-        CrossFade on opacity {
-            enabled: root.controller.shown
-        }
+        fades: root.controller.shown
     }
 
     Connections {

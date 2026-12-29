@@ -262,6 +262,11 @@ impl Displays {
         self.has_choice().then(|| self.enabled_mode())
     }
 
+    /// Whether the compositor has told that no display is connected.
+    pub fn none_connected(&self) -> bool {
+        self.configured && self.connected.is_empty() && self.changes.is_empty()
+    }
+
     pub fn has_panel(&self) -> bool {
         self.built_in().is_some()
     }
@@ -370,6 +375,11 @@ impl Displays {
             }
         }
         effects
+    }
+
+    /// Whether the closed lid hides the picture: no external display shows it.
+    pub(super) fn is_under_the_lid(&self) -> bool {
+        self.lid_closed == Some(true) && self.picture_on_panel()
     }
 
     fn get(&self, id: u32) -> Option<&Display> {
@@ -990,6 +1000,21 @@ mod tests {
         assert_eq!(console.choose(Mode::Both), [DisplayEffect::Refused]);
         assert_eq!(console.displays.mode(), Some(Mode::External));
         assert_eq!(*console.displays.memory(), memory);
+    }
+
+    #[test]
+    fn no_display_is_connected_only_once_the_compositor_says_so() {
+        let mut displays = Displays::default();
+        assert!(!displays.none_connected());
+        let configured = |configuration| DisplayEvent::Configured {
+            serial: 0,
+            configuration,
+        };
+        displays.handle(configured(Configuration::default()), 0);
+        assert!(displays.none_connected());
+        displays.handle(DisplayEvent::Connected(external(TV, "TV")), 0);
+        displays.handle(configured(configuration(&[TV], TV)), 0);
+        assert!(!displays.none_connected());
     }
 
     #[test]

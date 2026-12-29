@@ -11,6 +11,9 @@
 //! opens the variants of its letter: another press ends the wait of the one
 //! before, as on a hardware keyboard. The letter whose variants show is thus
 //! always where it was typed.
+//!
+//! Over a program ([`TextEntry::over_program`]) there is no text here: what is
+//! typed is taken with [`TextEntry::take_typed`] and sent to the program.
 
 mod keys;
 #[cfg(test)]
@@ -27,7 +30,7 @@ use text::Text;
 #[cfg(feature = "qt")]
 pub use crate::text_entry_bridge::{HardwareKey, TextEntryView, TouchPhase};
 use keys::Page;
-pub use keys::{Arrangement, COLUMNS, Face, Key, Placed, ROWS};
+pub use keys::{Arrangement, COLUMNS, Face, Key, Placed, ROWS, characters};
 #[cfg(feature = "qt")]
 pub use view::char_index;
 
@@ -63,6 +66,16 @@ pub enum Kind {
     /// Taken as typed: a web address. The keyboard has ":" in place of Space,
     /// for [`Charset::VisibleAscii`].
     Address,
+    /// Typed into a program, which has the field.
+    Program,
+}
+
+/// What a program is sent, in order.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Typed {
+    Char(char),
+    Edit(Edit),
+    Enter,
 }
 
 /// The most a text holds.
@@ -120,6 +133,9 @@ pub enum Input {
     PlaceCaret(usize),
     /// A character of a hardware keyboard, in the case it gives.
     Typed(char),
+    /// A dead key of a hardware keyboard: the accent that the next character
+    /// takes, as a combining mark.
+    Accent(char),
     /// An editing key of a hardware keyboard, without its own repeat: this
     /// state repeats a held key itself, until its release.
     Edit {
@@ -156,12 +172,19 @@ impl fmt::Debug for Input {
             Self::Touch { .. } => "Touch",
             Self::PlaceCaret(_) => "PlaceCaret",
             Self::Typed(_) => "Typed",
+            Self::Accent(_) => "Accent",
             Self::Edit { .. } => "Edit",
             Self::Done => "Done",
             Self::Cancel => "Cancel",
             Self::ReleaseAll => "ReleaseAll",
             Self::Tick => "Tick",
         })
+    }
+}
+
+impl fmt::Debug for Typed {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Typed")
     }
 }
 
@@ -172,6 +195,7 @@ impl fmt::Debug for Reply {
             Self::Boundary(direction) => f.debug_tuple("Boundary").field(direction).finish(),
             Self::Done(_) => f.write_str("Done"),
             Self::Arranged(arrangement) => write!(f, "Arranged({arrangement:?})"),
+            Self::SideChanged => f.write_str("SideChanged"),
             Self::Cancelled => f.write_str("Cancelled"),
         }
     }
@@ -198,6 +222,9 @@ impl Input {
     #[cfg(feature = "qt")]
     pub fn of_key(key: HardwareKey, text: &str, pressed: bool) -> Vec<Self> {
         let edit = |edit| vec![Self::Edit { edit, pressed }];
+        if pressed && let Some(mark) = accent_of(key) {
+            return vec![Self::Accent(mark)];
+        }
         match key {
             HardwareKey::Backspace => edit(Edit::Backspace),
             HardwareKey::Delete => edit(Edit::Delete),
@@ -207,7 +234,7 @@ impl Input {
             HardwareKey::End => edit(Edit::End),
             _ if !pressed => Vec::new(),
             HardwareKey::Return | HardwareKey::Enter => vec![Self::Done],
-            HardwareKey::Escape => vec![Self::Cancel],
+            HardwareKey::Escape | HardwareKey::Back => vec![Self::Cancel],
             // The other keys without a character give none, or a control one.
             _ => text
                 .chars()
@@ -220,9 +247,12 @@ impl Input {
     /// Whether the player acts, rather than lets go or time passes.
     pub fn is_press(self) -> bool {
         match self {
-            Self::Pressed(_) | Self::PlaceCaret(_) | Self::Typed(_) | Self::Done | Self::Cancel => {
-                true
-            }
+            Self::Pressed(_)
+            | Self::PlaceCaret(_)
+            | Self::Typed(_)
+            | Self::Accent(_)
+            | Self::Done
+            | Self::Cancel => true,
             Self::Touch { phase, .. } => phase == Phase::Down,
             Self::Edit { pressed, .. } => pressed,
             Self::Released(_) | Self::ReleaseAll | Self::Tick => false,
@@ -236,6 +266,7 @@ fn key_of(button: Button, kind: Kind) -> Option<Key> {
         Button::Context => Some(Key::Backspace),
         Button::Action if kind == Kind::Address => Some(Key::Colon),
         Button::Action => Some(Key::Space),
+        Button::Option if kind == Kind::Program => Some(Key::Enter),
         Button::Option => Some(Key::Done),
         Button::L1 => Some(Key::Left),
         Button::R1 => Some(Key::Right),
@@ -281,6 +312,8 @@ pub enum Reply {
     Boundary(Option<Direction>),
     /// The letters now stand this way.
     Arranged(Arrangement),
+    /// The keyboard over a program goes to the other side of the screen.
+    SideChanged,
     /// The text is given back and the screen closes.
     Done(String),
     /// The screen closes and gives nothing back.
@@ -352,7 +385,8 @@ enum Does {
     /// Opens the variants, once.
     Open {
         letter: Placed,
-        /// Where it was typed in the text.
+        /// What it typed, and where in the text.
+        plain: char,
         index: usize,
         /// The cell under the finger, which may have slid.
         over: (u8, u8),
@@ -397,10 +431,14 @@ pub struct TextEntry {
     touch_last: bool,
     revealed: bool,
     last_typed: Option<LastTyped>,
+    /// The mark of a dead key that waits for its letter.
+    accent: Option<char>,
     /// The keys drawn pressed, in the order they were.
     pressed: Vec<(Source, Placed)>,
     held: Option<Held>,
     open: Option<Open>,
+    /// What the program is yet to be sent.
+    typed: Vec<Typed>,
 }
 
 impl TextEntry {
@@ -420,12 +458,31 @@ impl TextEntry {
             touch_last: false,
             revealed: false,
             last_typed: None,
+            accent: None,
             pressed: Vec::new(),
             held: None,
             open: None,
+            typed: Vec::new(),
         };
         entry.arm_capital();
         entry
+    }
+
+    /// The keyboard over a program, whose field holds the text.
+    pub fn over_program(arrangement: Arrangement) -> Self {
+        let request = Request {
+            text: String::new(),
+            kind: Kind::Program,
+            min_chars: 0,
+            max: Limit::Chars(usize::MAX),
+            charset: Charset::Any,
+        };
+        Self::new(request, arrangement)
+    }
+
+    /// What the last inputs typed into the program.
+    pub fn take_typed(&mut self) -> Vec<Typed> {
+        std::mem::take(&mut self.typed)
     }
 
     /// The keys that show, row by row from the left.
@@ -568,7 +625,10 @@ impl TextEntry {
         self.now_ms = now_ms;
         self.last_typed = self.last_typed.filter(|last| now_ms < last.until_ms);
         match input {
-            Input::Pressed(button) => self.press_button(button),
+            Input::Pressed(button) => {
+                self.accent = None;
+                self.press_button(button)
+            }
             Input::Released(button) => {
                 self.release(Source::Button(button));
                 Reply::Nothing
@@ -578,22 +638,38 @@ impl TextEntry {
                 phase,
                 x,
                 y,
-            } => self.touch(Source::Finger(finger), phase, keys::cell(x, y)),
+            } => {
+                self.accent = None;
+                self.touch(Source::Finger(finger), phase, keys::cell(x, y))
+            }
             Input::PlaceCaret(index) => {
                 self.settle();
+                self.accent = None;
                 self.touch_last = true;
                 self.text.place_caret(index);
                 Reply::Nothing
             }
             Input::Typed(c) => {
                 self.settle();
-                field_reply(self.insert(c))
+                field_reply(self.type_character(c))
+            }
+            Input::Accent(mark) => {
+                self.settle();
+                // Twice, a dead key types the accent itself.
+                match self.accent.replace(mark) {
+                    Some(before) if before == mark => {
+                        self.accent = None;
+                        field_reply(self.insert(standalone(mark)))
+                    }
+                    _ => Reply::Nothing,
+                }
             }
             Input::Edit {
                 edit,
                 pressed: true,
             } => {
                 self.settle();
+                self.accent = None;
                 self.press_edit(Source::Hardware(edit), edit)
             }
             Input::Edit {
@@ -708,13 +784,15 @@ impl TextEntry {
         match placed.key {
             Key::Char(c) => {
                 let index = self.text.caret();
-                let typed = self.insert(self.face().label(c));
+                let plain = self.face().label(c);
+                let typed = self.insert(plain);
                 if typed && !keys::forms(c).is_empty() {
                     let over = (placed.row, placed.column);
                     self.hold(
                         source,
                         Does::Open {
                             letter: placed,
+                            plain,
                             index,
                             over,
                         },
@@ -745,7 +823,8 @@ impl TextEntry {
                 self.revealed = !self.revealed;
                 Reply::Nothing
             }
-            Key::Done => self.done(),
+            Key::Done | Key::Enter => self.done(),
+            Key::Side => Reply::SideChanged,
         }
     }
 
@@ -769,8 +848,11 @@ impl TextEntry {
         }
     }
 
-    fn done(&self) -> Reply {
-        if self.ready() {
+    fn done(&mut self) -> Reply {
+        if self.kind == Kind::Program {
+            self.typed.push(Typed::Enter);
+            Reply::Nothing
+        } else if self.ready() {
             Reply::Done(self.given_back())
         } else {
             Reply::Boundary(None)
@@ -783,7 +865,7 @@ impl TextEntry {
         let text: String = self.text.chars().iter().collect();
         match self.kind {
             Kind::Name => text.trim().to_owned(),
-            Kind::Text | Kind::Password | Kind::Address => text,
+            Kind::Text | Kind::Password | Kind::Address | Kind::Program => text,
         }
     }
 
@@ -822,10 +904,11 @@ impl TextEntry {
             Does::Edit(edit) => self.edit(edit),
             Does::Open {
                 letter,
+                plain,
                 index,
                 over,
             } => {
-                self.open_variants(source, letter, index);
+                self.open_variants(source, letter, plain, index);
                 self.slide_over_variants(over);
                 false
             }
@@ -871,7 +954,12 @@ impl TextEntry {
     /// Types a character at the caret; false when it is refused.
     fn insert(&mut self, c: char) -> bool {
         let index = self.text.caret();
-        let typed = self.text.insert(c);
+        let typed = if self.kind == Kind::Program {
+            self.typed.push(Typed::Char(c));
+            true
+        } else {
+            self.text.insert(c)
+        };
         if typed {
             self.typed_at(index);
             if self.shift == Shift::Once && c.is_alphabetic() {
@@ -881,8 +969,30 @@ impl TextEntry {
         typed
     }
 
+    /// Types a character of a hardware keyboard, with the accent that waits
+    /// for it: alone, before it, if they do not make a character together.
+    fn type_character(&mut self, c: char) -> bool {
+        let Some(mark) = self.accent.take() else {
+            return self.insert(c);
+        };
+        if c == ' ' {
+            return self.insert(spaced(mark));
+        }
+        match unicode_normalization::char::compose(c, mark) {
+            Some(composed) => self.insert(composed),
+            None => {
+                let accented = self.insert(standalone(mark));
+                self.insert(c) || accented
+            }
+        }
+    }
+
     /// False when there is nothing to do.
     fn edit(&mut self, edit: Edit) -> bool {
+        if self.kind == Kind::Program {
+            self.typed.push(Typed::Edit(edit));
+            return true;
+        }
         let edited = self.text.edit(edit);
         if edited && matches!(edit, Edit::Backspace | Edit::Delete) {
             self.last_typed = None;
@@ -906,10 +1016,10 @@ impl TextEntry {
         }
     }
 
-    /// Opens the variants of the letter typed at `index`, if one of them can
-    /// replace it. They take its case, whatever became of the shift.
-    fn open_variants(&mut self, source: Source, letter: Placed, index: usize) {
-        let (Key::Char(c), Some(&plain)) = (letter.key, self.text.chars().get(index)) else {
+    /// Opens the variants of the letter that typed `plain` at `index`, if one
+    /// of them can replace it. They take its case, whatever became of the shift.
+    fn open_variants(&mut self, source: Source, letter: Placed, plain: char, index: usize) {
+        let Key::Char(c) = letter.key else {
             return;
         };
         let mut forms = vec![plain];
@@ -923,7 +1033,7 @@ impl TextEntry {
                         keys::capital(form)
                     }
                 })
-                .filter(|&form| self.text.can_replace(index, form)),
+                .filter(|&form| self.kind == Kind::Program || self.text.can_replace(index, form)),
         );
         if forms.len() > 1 {
             self.open = Some(Open {
@@ -953,9 +1063,66 @@ impl TextEntry {
             index, variants, ..
         }) = self.open.take()
         {
-            self.text.replace(index, variants.forms[variants.chosen]);
-            self.typed_at(index);
+            let form = variants.forms[variants.chosen];
+            if self.kind != Kind::Program {
+                self.text.replace(index, form);
+                self.typed_at(index);
+            } else if variants.chosen > 0 {
+                self.typed
+                    .extend([Typed::Edit(Edit::Backspace), Typed::Char(form)]);
+            }
         }
+    }
+}
+
+/// The combining mark of a dead key; none for other keys.
+#[cfg(feature = "qt")]
+fn accent_of(key: HardwareKey) -> Option<char> {
+    match key {
+        HardwareKey::DeadGrave => Some('\u{300}'),
+        HardwareKey::DeadAcute => Some('\u{301}'),
+        HardwareKey::DeadCircumflex => Some('\u{302}'),
+        HardwareKey::DeadTilde => Some('\u{303}'),
+        HardwareKey::DeadDiaeresis => Some('\u{308}'),
+        HardwareKey::DeadRing => Some('\u{30a}'),
+        HardwareKey::DeadCaron => Some('\u{30c}'),
+        HardwareKey::DeadCedilla => Some('\u{327}'),
+        HardwareKey::DeadMacron => Some('\u{304}'),
+        HardwareKey::DeadBreve => Some('\u{306}'),
+        HardwareKey::DeadAboveDot => Some('\u{307}'),
+        HardwareKey::DeadDoubleAcute => Some('\u{30b}'),
+        HardwareKey::DeadOgonek => Some('\u{328}'),
+        _ => None,
+    }
+}
+
+/// The accent of a combining mark as a character of its own.
+fn standalone(mark: char) -> char {
+    match mark {
+        '\u{300}' => '`',
+        '\u{301}' => '\u{b4}',
+        '\u{302}' => '^',
+        '\u{303}' => '~',
+        '\u{308}' => '\u{a8}',
+        '\u{30a}' => '\u{b0}',
+        '\u{30c}' => '\u{2c7}',
+        '\u{327}' => '\u{b8}',
+        '\u{304}' => '\u{af}',
+        '\u{306}' => '\u{2d8}',
+        '\u{307}' => '\u{2d9}',
+        '\u{30b}' => '\u{2dd}',
+        '\u{328}' => '\u{2db}',
+        other => other,
+    }
+}
+
+/// What a dead key followed by a space types: the ASCII quote for the two
+/// accents that stand for one, as the compose tables of X have it.
+fn spaced(mark: char) -> char {
+    match mark {
+        '\u{301}' => '\'',
+        '\u{308}' => '"',
+        other => standalone(other),
     }
 }
 

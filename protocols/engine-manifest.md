@@ -36,6 +36,7 @@ there, one per core, and the image installs each as
 |---|---|---|
 | `systems` | array of system ids | Systems the engine runs. Two manifests claiming the same system are an error: the shell refuses both. |
 | `exec` | array of strings | Command line. An argument that is exactly a placeholder is replaced; any other argument is passed unchanged. |
+| `arguments` | table of arrays | Optional. What follows `exec` for the games of one system, by system id; the placeholders are the same. A system the engine does not list is an error. |
 | `install` | array of strings | Optional. Command line of the program that runs the installer of a game; see [Installing a game](#installing-a-game). |
 | `requires` | table | Optional. What the engine cannot do without; see [Requirements](#requirements). |
 | `saves` | table of tables | How each system keeps its saves; see [Saves](#saves). |
@@ -74,8 +75,8 @@ of [`org.hearth.Game1`](dbus/org.hearth.Game1.xml).
 
 With `original` the engine draws the screen the game's system was made for
 ([ADR 0024](../docs/adr/0024-original-screen.md)); `hearth-emu` does for the
-systems `nes`, `snes`, `md`, `ps1` (a television), `gb`, `gbc`, `gba` and
-`nds` (an LCD), and draws `soft` for the others. It settles that rendering from
+systems `nes`, `snes`, `md`, `sms`, `ps1` (a television), `gb`, `gbc`, `gba`,
+`gg` and `nds` (an LCD), and draws `soft` for the others. It settles that rendering from
 the output the compositor says the game is on and from a short measurement of
 the GPU, before it reports ready if the launch value is `original`, and at the
 first write of `original` otherwise. It settles it again when what it depends on
@@ -154,7 +155,8 @@ the same position unless the manifest says otherwise:
   bottom and right face buttons, and X, Y, Z the left shoulder, the top face
   button and the right shoulder, as
   [Genesis Plus GX](https://docs.libretro.com/library/genesis_plus_gx/) places
-  them.
+  them. A trigger tells how far it is pressed to a core that asks for it,
+  whichever RetroPad button it presses; any other button is pressed to its end.
 - `"--dpad-stick", "left"` lets the left stick move the D-pad too, in eight
   directions, for the consoles whose controller has no stick; `"right"` lets the
   right one, for those that have a single stick, such as the PSP. A direction
@@ -171,8 +173,13 @@ And so are the controllers of the emulated console:
   its first frame. A controller the core does not declare for the player
   (`SET_CONTROLLER_INFO`) is not connected, and logged as a warning that names
   it, as an option is.
+- `"--joining-controller", "<device>"` is for a core that connects no controller
+  by itself, and whose games see which ones are there: the first player has the
+  controller `<device>` from the start, and each of the next three from the moment
+  they bring theirs. It stays connected from there on, as a controller that is
+  away comes back to its player.
 
-SwanStation's manifest uses it for two DualShocks (device 261). A DualShock
+SwanStation's manifest uses the first for two DualShocks (device 261). A DualShock
 starts in digital mode, where it answers as the first PlayStation controller
 does, and a game that knows it switches it to analog mode. So a game for the
 first controller, which may ignore one in analog mode, works, and so does a
@@ -251,10 +258,14 @@ and reads controllers as described in [engine input](engine-input.md).
 | `nes` | NES | 1 | Library and import |
 | `snes` | Super NES | 1 | Library and import |
 | `md` | Mega Drive / Genesis | 1 | Library and import |
+| `sms` | Master System | 1 | More consoles |
+| `gg` | Game Gear | 1 | More consoles |
 | `ps1` | PlayStation | 1 | Breadth and dual screen |
 | `nds` | Nintendo DS | 2 | Breadth and dual screen |
 | `3ds` | Nintendo 3DS | 2 | Breadth and dual screen |
 | `psp` | PlayStation Portable | 1 | Breadth and dual screen |
+| `gc` | GameCube | 1 | More consoles |
+| `wii` | Wii | 1 | More consoles |
 | `pc` | PC (Windows) | 1 | PC games, offline |
 | `native` | Native games and apps, from [recipes](recipe.md) | 1 | Developer mode and polish |
 
@@ -289,8 +300,10 @@ z = "l1"
 | `original` | The position at which the engine reads each button, as `exec` places it. |
 | `matching` | Optional. Where the matching layout has the buttons whose mark no controller has, when it is not their original position. Those that controllers mark go to the button with the same mark and are not listed. |
 
-Buttons: `a`, `b`, `c`, `x`, `y`, `z`, `l`, `r`, `mode`, `cross`, `circle`,
-`square`, `triangle`, `l1`, `r1`, `l2`, `r2`, `l3`, `r3`, `select`, `start`.
+Buttons: `1`, `2`, `a`, `b`, `c`, `x`, `y`, `z`, `l`, `r`, `mode`, `pause`,
+`cross`, `circle`, `square`, `triangle`, `l1`, `r1`, `l2`, `r2`, `l3`, `r3`,
+`select`, `start`, `plus`, `minus`, and the movements that a button stands for:
+`shake` and `shake-nunchuk`, of the Wii Remote and of its Nunchuk.
 Positions are those of `--button`. Two buttons at one position, in the original
 layout or in the matching one of a family of controllers, are an error. The
 D-pad and the sticks are not listed: they never move. `cargo xtask cores check`
@@ -332,7 +345,7 @@ resume_points = false
 
 | Key | Values | Meaning |
 |---|---|---|
-| `media` | array of `battery-ram`, `command-chip`, `memory-card`, `system-storage` | The save media the system's games use; each game uses one or more of them. Battery RAM is written byte by byte (NES, SNES, Mega Drive, Game Boy, GBA SRAM games); a chip is written by commands (GBA flash and EEPROM games, a few NES and Game Boy Color games, N64, DS); a memory card (PlayStation); the console's own storage (Nintendo 3DS, PSP). |
+| `media` | array of `battery-ram`, `command-chip`, `memory-card`, `system-storage` | The save media the system's games use; each game uses one or more of them. Battery RAM is written byte by byte (NES, SNES, Mega Drive, Master System, Game Gear, Game Boy, GBA SRAM games); a chip is written by commands (GBA flash and EEPROM games, a few NES, Game Gear and Game Boy Color games, N64, DS); a memory card (PlayStation, GameCube); the console's own storage (Nintendo 3DS, PSP, Wii). |
 | `resume_points` | boolean | Whether the engine can save a resume point for the system. `false` for every system in v1. |
 
 Each profile has its own save directory for a game,
@@ -341,9 +354,11 @@ Each profile has its own save directory for a game,
 nothing of profiles, and keeps there everything a game keeps for a player.
 The directory's content belongs to the engine; the library creates the
 directory and reads the sizes and dates of the files in it, never their
-contents. The name `.revision` in it is reserved for the library
+contents, unless it copies or compares whole saves. Names that begin with a point,
+at the top of it, are reserved for the library
 ([ADR 0046](../docs/adr/0046-saves-and-profiles-across-consoles.md)): an engine
-neither writes nor removes it. `hearth-emu` keeps there one container
+neither writes nor removes them. What an engine calls `<name>.work` there is worth
+nothing once it has exited, and is left out of a copy. `hearth-emu` keeps there one container
 per game and a `core/` directory for files a core writes itself
 ([ADR 0013](../docs/adr/0013-game-saves.md)). A save the core exposes as
 memory is durable within 5 seconds of the game writing it; a file the core
@@ -430,6 +445,37 @@ installer are the only ones of their directory that it sees, read-only, in
 The library then keeps `setup/` in the directory of the game, whose
 `{content_dir}` it is.
 
+What a recipe downloads is unpacked in such a unit too, without an engine: it
+sees the archive and an empty directory, and may create no socket but
+`AF_UNIX` ones. `bsdtar` or `unsquashfs` reads the archive.
+
+`curl` downloads each file in such a unit, without an engine either. It is the
+one unit with the network of the console: it may create `AF_INET`, `AF_INET6`
+and `AF_NETLINK` sockets, and sees the resolver file of the network service. Of
+the player's files, it sees the directory it writes in, and nothing else.
+`LimitFSIZE` stops it at the most bytes that the file may have. What came of the
+file stays when the download fails or is stopped, and the next one goes on with
+it, unless the server does not give the rest alone: the file is then asked for
+anew.
+
+An engine whose manifest has `prepare` has the programs of its systems prepare
+the player's files, when a recipe says so:
+
+```toml
+prepare = [
+    "/usr/bin/hearth-native", "prepare",
+    "--content-dir", "{content_dir}",
+    "{content}",
+]
+```
+
+Both placeholders are those of `exec`, for what is about to be installed. It
+runs in such a unit too, without the engine's cache. It sees `{content_dir}`
+read-only but for `setup/`, empty at first, and says how far it is as an
+installer does. It exits with status 0 once the files are prepared, 2 if the
+recipe or what it installs cannot be used, and 3 if the program refused the
+files: `setup/output` then has the end of what it said.
+
 ## Exit statuses
 
 | Status | Meaning |
@@ -447,7 +493,8 @@ Any other status, or a signal, is a crash.
 The shell drives game units through the `hearth-games` library.
 
 1. The shell creates a Wayland security context (`wp_security_context_v1`)
-   with sandbox engine `org.hearth`, app id the engine id, and instance id
+   with sandbox engine `org.hearth`, or `org.hearth.app` for an app
+   ([recipe](recipe.md)), app id the engine id, and instance id
    the unit name, listening on `$XDG_RUNTIME_DIR/hearth-games/<unit name>.wayland`.
    It keeps the context's `close_fd` open until the unit has ended, or until
    it stops tracking the game, then deletes the socket. When there are
@@ -540,10 +587,11 @@ properties passed to `StartTransientUnit`, so the shell substitutes
 | Content file | read-only (`BindReadOnlyPaths=`) |
 | `{achievements}` | read-only, `/run/hearth-achievements.toml` (`BindReadOnlyPaths=`) |
 | `{save_dir}` | read-write (`BindPaths=`) |
-| `$CACHE_DIRECTORY` | a cache the engine may lose at any time; shared by every game of that engine, never with another engine. It is read-write (`CacheDirectory=` and `BindPaths=`), and the directory of every engine's cache is empty (`TemporaryFileSystem=`) but for this one, wherever the user manager's cache root (`$XDG_CACHE_HOME`, else `$HOME/.cache`) lies |
-| `$XDG_RUNTIME_DIR` | empty, with four entries bound in: the security context socket, the service manager's notification socket `systemd/notify`, the unit's runtime directory and, if present, `pipewire-0`. A bound socket is bound by inode: a game started before a PipeWire restart keeps the old socket and loses sound until it restarts. A client of `pipewire-0` is not restricted by PipeWire: until the image gives games a restricted socket, a game can reach the microphone and the default sink's volume |
+| `/run/media`, the mounted USB drives | none, but for an app whose recipe has `drives`: read-only, in `/run/hearth/drives` (`BindReadOnlyPaths=`). A drive plugged in later comes there too, with the options of its mount, which are read-only |
+| `$CACHE_DIRECTORY` | a cache the engine may lose at any time; shared by every game of that engine, never with another engine. What an engine keeps there for one game and one player alone goes in `programs/$HEARTH_GAME/$HEARTH_PROFILE`, which Hearth deletes once the game or the player is gone. It is read-write (`CacheDirectory=` and `BindPaths=`), and the directory of every engine's cache is empty (`TemporaryFileSystem=`) but for this one, wherever the user manager's cache root (`$XDG_CACHE_HOME`, else `$HOME/.cache`) lies |
+| `$XDG_RUNTIME_DIR` | empty, with these entries bound in, and one more for a program with a network (see Network): the security context socket, the service manager's notification socket `systemd/notify`, the unit's runtime directory and, if present, `pipewire-0`, which is the socket that the image keeps for games. A client of that socket plays on the outputs, which it sees; it can neither record from a microphone, nor see another client, nor change the volume of an output. Its nodes are streams that play: WirePlumber removes one that records, even what an output plays, that is an output, a microphone or a filter for the console, or that asks for an output for itself alone. A bound socket is bound by inode: a game started before a PipeWire restart keeps the old socket and loses sound until it restarts. |
 | `/dev` | pseudo-devices (`PrivateDevices=yes`) with an empty `/dev/shm` (`TemporaryFileSystem=`), plus, if present, `/dev/input` and the GPUs' render nodes, `/dev/dri/renderD*`, as they are at launch (`BindPaths=` and `DeviceAllow=`; GPU and controller access from the sandbox unverified until level 3). The primary nodes, `/dev/dri/card*`, are left out: a game that opened one while the compositor is away would take the screen. Mesa's Wayland EGL needs only the render node, which the compositor names as the main device of its dmabuf feedback. On a GPU without a render node, games are drawn in software |
-| Network | none (`PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`). A game of `pc` or `native` may also create `AF_NETLINK` sockets, without which Proton and SDL see no controller, and `AF_INET` and `AF_INET6` ones, which reach only the local address of its own network: Windows programs talk to each other through it |
+| Network | none (`PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`). A game of `pc` or `native` may also create `AF_NETLINK` sockets, without which Proton and SDL see no controller, and `AF_INET` and `AF_INET6` ones, which reach only the local address of its own network: Windows programs talk to each other through it. For a recipe with `network`, `$XDG_RUNTIME_DIR` also has the socket `hearth-app-network`. An engine that connects to it gets one byte once its network is joined to the console's, for as long as the connection is open, and must do so before it enters a user namespace of its own. The internet and the home network are then in reach, by connections made from the sandbox; the loopback addresses and the abstract sockets of the console are not ([ADR 0083](../docs/adr/0083-the-network-of-a-program.md)). `/run/systemd/resolve/stub-resolv.conf`, where `/etc/resolv.conf` leads, then names the resolver |
 | Home directory | none (`ProtectHome=tmpfs`) |
 | Player data, `/var/lib/hearth` | empty (`TemporaryFileSystem=`): other games' saves and the library are hidden; only the content file, or the directory of a game of several files, and `{save_dir}` are bound back in; the content is read-only ([ADR 0020](../docs/adr/0020-offline-first-and-player-engines.md)) |
 

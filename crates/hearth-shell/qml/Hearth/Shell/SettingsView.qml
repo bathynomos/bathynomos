@@ -21,6 +21,7 @@ Item {
     readonly property bool inZones: shell.zoneRegion >= 0
     readonly property bool inRows: shell.settingsPlace === Shell.AtRows && !inZones
     readonly property bool inLanguages: shell.settingsPlace === Shell.AtLanguage
+    readonly property bool inPhysicalKeyboards: shell.settingsPlace === Shell.AtPhysicalKeyboard
     readonly property bool inClock: shell.settingsPlace === Shell.AtDateAndTime
     readonly property bool inNetwork: shell.settingsPlace === Shell.AtNetwork
     readonly property bool inStorageGames: shell.settingsPlace === Shell.AtStorageGames
@@ -45,7 +46,8 @@ Item {
     readonly property var pageDrive: shell.gamesDrives[shell.pageDrive] ?? null
     readonly property int focusedRow: inRows && shell.settingsFocus >= 0 ? shell.settingsRows[shell.settingsFocus] : -1
     readonly property real contentBottom: height - metrics.descriptionBottom
-    readonly property real contentX: divider.x + metrics.space5
+    // Without the sections, for an import that lacks room.
+    readonly property real contentX: shell.makesRoom ? sections.x : divider.x + metrics.space5
     readonly property var hints: {
         const back = {
             button: HintBar.Back,
@@ -64,7 +66,7 @@ Item {
             return Strings.clockHints(shell.editedField !== Shell.NoField);
         if (inSections && shell.settingsFocus < 0)
             return [back];
-        if (inSections || inZones || inLanguages || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
+        if (inSections || inZones || inLanguages || inPhysicalKeyboards || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
             return [back,
                 {
                     button: HintBar.Accept,
@@ -274,10 +276,14 @@ Item {
             return qsTr("Interface sounds");
         case Shell.VibrationRow:
             return qsTr("Vibration");
+        case Shell.FoldedKeyboardRow:
+            return qsTr("Turn off the keyboard when folded");
         case Shell.LanguageRow:
             return qsTr("Language");
         case Shell.KeyboardLayoutRow:
             return qsTr("Keyboard layout");
+        case Shell.PhysicalKeyboardRow:
+            return qsTr("Physical keyboard");
         case Shell.ZoneRow:
             return qsTr("Time zone");
         case Shell.DateAndTimeRow:
@@ -286,6 +292,8 @@ Item {
             return qsTr("Time format");
         case Shell.ReducedMotionRow:
             return qsTr("Reduced motion");
+        case Shell.ChargeLimitRow:
+            return qsTr("Charge limit");
         case Shell.SystemUpdateRow:
             return qsTr("System update");
         case Shell.LookForUpdatesRow:
@@ -360,10 +368,19 @@ Item {
             return qsTr("Sounds when you move and choose in menus. Games are not affected.");
         case Shell.VibrationRow:
             return qsTr("Lets games make controllers vibrate.");
+        case Shell.FoldedKeyboardRow:
+            return qsTr("The keyboard stays off while it is folded back behind the screen.");
         case Shell.KeyboardLayoutRow:
             return qsTr("Where the letters are on the on-screen keyboard.");
+        case Shell.PhysicalKeyboardRow:
+            return qsTr("What is printed on the keys of your keyboard. Automatic follows Keyboard layout.");
         case Shell.ReducedMotionRow:
             return qsTr("Replaces movement with short fades.");
+        case Shell.ChargeLimitRow:
+            if (shell.chargeLimit < 0)
+                return qsTr("Stops charging before the battery is full, so that it stays in good condition for longer.");
+            //: %1 is a charge in percent, such as "80 %".
+            return qsTr("Stops charging at %1, so that the battery stays in good condition for longer.").arg(Strings.percent(shell.chargeLimit));
         case Shell.SystemUpdateRow:
             return qsTr("Update online or from a USB drive.");
         case Shell.LookForUpdatesRow:
@@ -407,6 +424,8 @@ Item {
         switch (row) {
         case Shell.PictureRow:
             return qsTr("Game picture");
+        case Shell.ChargeLimitRow:
+            return qsTr("Battery");
         case Shell.SystemUpdateRow:
             //: The header of what concerns the system itself.
             return qsTr("Software");
@@ -450,8 +469,7 @@ Item {
         case Shell.FreeSpaceRow:
             return measured(shell.storageFree);
         case Shell.NewGamesPlaceRow:
-            //: Where new games are kept: on this console.
-            return shell.newGamesDrive < 0 ? qsTr("This console") : Strings.driveName(shell.gamesDrives[shell.newGamesDrive]);
+            return Strings.gamesPlace(shell, shell.newGamesDrive);
         case Shell.GamesDriveRow:
             return drive ? driveRoom(drive) : "";
         case Shell.DiskRow:
@@ -483,6 +501,8 @@ Item {
             return shell.languages[shell.languageIndex] ?? "";
         case Shell.KeyboardLayoutRow:
             return shell.keyboardLayout;
+        case Shell.PhysicalKeyboardRow:
+            return Strings.physicalKeyboard(shell.physicalKeyboard);
         case Shell.ZoneRow:
             return Strings.timeZone(shell, WallClock.today);
         case Shell.HourCycleRow:
@@ -527,8 +547,8 @@ Item {
     }
 
     function toggles(row) {
-        return [Shell.FillScreenRow, Shell.InterfaceSoundsRow, Shell.VibrationRow, Shell.AirplaneModeRow, Shell.BluetoothRow,
-            Shell.WiredRow, Shell.WifiRow, Shell.ReducedMotionRow, Shell.LookForUpdatesRow].includes(row);
+        return [Shell.FillScreenRow, Shell.InterfaceSoundsRow, Shell.VibrationRow, Shell.FoldedKeyboardRow, Shell.AirplaneModeRow,
+            Shell.BluetoothRow, Shell.WiredRow, Shell.WifiRow, Shell.ReducedMotionRow, Shell.LookForUpdatesRow, Shell.ChargeLimitRow].includes(row);
     }
 
     function isOn(row) {
@@ -539,6 +559,8 @@ Item {
             return shell.interfaceSounds;
         case Shell.VibrationRow:
             return shell.vibration;
+        case Shell.FoldedKeyboardRow:
+            return shell.turnOffFoldedKeyboard;
         case Shell.AirplaneModeRow:
             return shell.airplaneMode;
         case Shell.BluetoothRow:
@@ -551,6 +573,8 @@ Item {
             return shell.reducedMotion;
         case Shell.LookForUpdatesRow:
             return shell.lookForUpdates;
+        case Shell.ChargeLimitRow:
+            return shell.chargeLimited;
         default:
             return false;
         }
@@ -562,12 +586,13 @@ Item {
         if (row === Shell.StorageGamesRow)
             return shell.storageGames.length > 0;
         return [Shell.PairHeadphonesRow, Shell.HeadphonesRow, Shell.KeptSavesRow, Shell.ControllerRow, Shell.PlayerOrderRow, Shell.PairControllerRow, Shell.DeviceRow,
-            Shell.LanguageRow, Shell.ZoneRow, Shell.DateAndTimeRow, Shell.SystemUpdateRow, Shell.AboutRow, Shell.FactoryResetRow].includes(row);
+            Shell.LanguageRow, Shell.PhysicalKeyboardRow, Shell.ZoneRow, Shell.DateAndTimeRow, Shell.SystemUpdateRow, Shell.AboutRow, Shell.FactoryResetRow].includes(row);
     }
 
     Column {
         id: sections
 
+        visible: !root.shell.makesRoom
         x: root.metrics.marginX - root.metrics.rowPadding
         y: root.metrics.contentTop
         width: root.metrics.settingsNavWidth
@@ -597,6 +622,7 @@ Item {
     Rectangle {
         id: divider
 
+        visible: sections.visible
         x: sections.x + sections.width + root.metrics.rowPadding
         y: root.metrics.contentTop
         width: 1
@@ -825,6 +851,21 @@ Item {
                 focusIndex: root.inLanguages ? root.shell.settingsPageFocus : -1
                 showsFocus: root.showsFocus
                 visible: root.inLanguages
+            }
+
+            ChoicePage {
+                y: root.metrics.contentTop
+                width: parent.width
+                height: root.contentBottom - y
+                metrics: root.metrics
+                title: qsTr("Physical keyboard")
+                rows: root.shell.physicalKeyboards.map(choice => ({
+                            text: Strings.physicalKeyboard(choice),
+                            checked: choice === root.shell.physicalKeyboard
+                        }))
+                focusIndex: root.inPhysicalKeyboards ? root.shell.settingsPageFocus : -1
+                showsFocus: root.showsFocus
+                visible: root.inPhysicalKeyboards
             }
 
             ChoicePage {

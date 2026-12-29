@@ -18,6 +18,7 @@ Working rules for agents and humans.
 
 - Everything in the repository is in English: code, identifiers, documentation, comments, commit messages.
 - Documentation is concise and factual: no filler, no marketing tone, no emojis.
+- Before drawing a screen, in a mockup or in code, read [the charter](docs/design/charter.md): start from one of its templates, name it, and draw with the real components. A new template or shared element is agreed on before the screen that needs it.
 - A change to a screen follows [the design system](docs/design/design-system.md) and is reviewed against [the review checklist](docs/design/review-checklist.md). In particular, show the art, avatar or icon that helps the player find something, and no other ([rule](docs/design/design-system.md#art-and-icons-or-text-alone)).
 - Short-lived branches, one PR per change, green CI required before merge.
 - Commit messages and PR texts carry no link to an agent's session. CI refuses them.
@@ -25,6 +26,7 @@ Working rules for agents and humans.
 - An action from another repository is named by the full commit of a release, with its version in a comment (`uses: actions/checkout@<commit> # v4.4.0`): a tag can be moved.
 - `unsafe` is confined to named modules; every block carries a `// SAFETY:` comment.
 - No test hooks in product binaries. The harness acts from outside: signals, systemd, virtual devices.
+- A PR that adds something to the system says what it costs on the smallest machine, with 1 GB of memory: memory, wake-ups during a game, size in the image. Its reviewer checks the figures against the [targets](docs/adr/0098-memory-for-the-game-first.md#targets), and a PR that saves some lowers the limit in the same change.
 - No line-count budgets. Structure prevents giant files, not a cap.
 - No copied status files: progress lives in the forge's issues and milestones.
 - A string of the interface is a whole sentence or label, never assembled from pieces, with a `//:` comment for translators when it has values or its English is ambiguous ([ADR 0030](docs/adr/0030-interface-translations.md)). A new or changed one comes with its translations: `cargo xtask translations update`, then fill in the `translations/` of its crate.
@@ -41,17 +43,25 @@ reuse lint
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked   # levels 1 and 2
+cargo test -p hearth-shell --test text_fits --locked   # after a change of a screen or of a text, 10 minutes
 cargo clippy -p hearth-emu --test cores --test cores-ps1 --locked -- -D warnings   # `--all-targets` skips it
+cargo clippy -p hearth-shell --test text_fits --locked -- -D warnings   # skipped too
 cargo clippy -p hearth-games --test systemd --locked -- -D warnings   # skipped too; the checks themselves run in CI
 cargo clippy -p hearth-design -p hearth-controller --no-default-features --all-targets --locked -- -D warnings   # as an application without Qt or controllers uses them
 HEARTH_CORES_DIR=<built cores> cargo test -p hearth-emu --test cores --test cores-ps1 --locked   # CI only
+cargo clippy -p hearth-gamestream --test sunshine --locked -- -D warnings   # skipped too
+HEARTH_LIBRARIES_DIR=<built libraries> xvfb-run -s "-screen 0 1280x720x24 -noreset" cargo test -p hearth-gamestream --test sunshine --locked   # needs Sunshine and Avahi, as `tests.yml` installs them
 cargo deny check
 cargo xtask cores check   # recipes and engine manifests of `cores/`
+cargo xtask parts check   # every part fetched from elsewhere is in parts.toml, and its version where it says; `watch` compares them with their sources
 cargo xtask licenses hearth   # every crate of Hearth's programs has an allowed licence and its text
 cargo xtask cores build --toolchain <system> --destdir <dir>   # CI only: installs the cores, building those that changed
+cargo xtask libraries check   # recipes of `libraries/`; `build` installs them, with the options of `cores build`
+cargo xtask machines --packages <dir> --u-boot <dir>   # at a new date of the ARM packages, or a new U-Boot: the machines they start and their sound, from the packages of the kernel, of its firmware, of alsa-ucm-conf and of systemd unpacked in the first, after `depmod`, and the boards of U-Boot's source
 cargo xtask translations check   # every string of the interface in every language; `update` extracts new ones
 cargo xtask shell-screens --games-dir <dir>   # captures of the shell under the headless compositor, a game played included; needs systemd 257 or later and PipeWire with a sink in the user session
 cargo xtask text-entry   # the on-screen keyboard under the headless compositor, typed on and timed
+python3 -B tools/design/check.py crates/*/qml crates/hearth-shell/examples   # no literal colour, size or duration
 python3 -B tools/navigation/check.py docs/design/navigation.toml
 python3 -B tools/navigation/gen.py <file> && diff -u docs/design/navigation.toml <file>   # the graph is up to date
 ```
@@ -64,7 +74,10 @@ cargo xtask vm                    # level 3; CI only (no KVM in agent containers
 cargo xtask update <version>      # an update for a USB drive, for the update scenarios; CI only
 cargo xtask installer             # the installation medium, from the built image
 cargo xtask release pack|sign     # the files of a release (docs/releasing.md)
+cargo xtask sources list|publish  # the sources of what the images hold (docs/sources.md); CI only
 cargo xtask self-test             # the drive that tests a machine, from the built image
+cargo xtask image --family <name>            # the image of machines with a kernel of their own (ADR 0069); CI only
+cargo xtask card <family> <machine>          # the card of one of them, from that image; --self-test for the one that tests it
 ```
 
 `main` is the unstable line, and only snapshots of it that pass every scenario are published (ADR 0033). CI has four stages:
@@ -86,7 +99,7 @@ The queue tests several PRs at once and merges them in order. One that fails lea
 
 The queue runs every scenario of a PR that changes the image, so a branch does not run them before it, with two exceptions: a PR that adds or rewrites a scenario, and one that repairs a failed run of `main` outside the paths of `image.yml`. These run `image` by hand on their branch, once, when it has stopped moving. Any other run by hand on a branch takes runners from the queue: the organization has 20 for all its repositories, and GitHub gives them to whoever asked first (ADR 0033). A push that makes a run by hand useless does not stop it: cancel it.
 
-`ARM` runs the tests of `CI` on a 64-bit ARM machine, for each PR that changes the code, once, when it is marked ready, and every night on `main`. No merge waits for it yet; a PR that breaks it says so, and why. Run it by hand on the branch if a later push touches what depends on the processor.
+`ARM` runs the tests of `CI` on a 64-bit ARM machine every night on `main`. No merge waits for it: a failed night opens an issue, which a PR of its own repairs. A PR that touches what depends on the processor runs it by hand on its branch, once, when it has stopped moving.
 
 `image-arm64` builds the ARM image and starts it every night, and for each ready PR that changes what is specific to ARM. No merge waits for it: a failed night opens an issue, which a PR of its own repairs. A package added to `image/mkosi.conf` needs a new container of packages, which `arm64-packages` publishes by hand ([0050](docs/adr/0050-an-image-for-64-bit-arm.md#consequences)).
 

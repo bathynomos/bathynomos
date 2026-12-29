@@ -10,11 +10,11 @@
 
 use std::path::Path;
 
-use zbus::blocking::Connection;
-use zbus::blocking::connection::Builder;
+use async_io::block_on;
+use zbus::OwnedObjectPath;
+use zbus::connection::{Builder, Connection};
 use zbus::fdo;
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::OwnedObjectPath;
 
 const BUS_NAME: &str = "org.freedesktop.timedate1";
 const PATH: &str = "/org/freedesktop/timedate1";
@@ -214,65 +214,75 @@ impl FakeTimedated {
             times: Vec::new(),
             network_time: false,
         };
-        let connection = Builder::address(address)?
-            .serve_at(PATH, timedated)?
-            .name(BUS_NAME)?
-            .build()?;
+        let connection = Builder::address(address)
+            .serve_at(PATH, timedated)
+            .name(BUS_NAME)
+            .build();
+        let connection = block_on(connection)?;
         Ok(Self { connection })
     }
 
     /// As [`Self::start`], with a systemd that starts and stops timesyncd.
     pub fn with_network_time(address: &str) -> zbus::Result<Self> {
         let fake = Self::start(address)?;
-        fake.connection
-            .object_server()
-            .at(SYSTEMD_PATH, Systemd::default())?;
-        fake.connection.request_name(SYSTEMD_NAME)?;
+        block_on(async {
+            let server = fake.connection.object_server();
+            server.at(SYSTEMD_PATH, Systemd::default()).await?;
+            fake.connection.request_name(SYSTEMD_NAME).await
+        })?;
         Ok(fake)
     }
 
     /// Has timesyncd run or not, as systemd does.
     pub fn follow_network(&self, follow: bool) -> zbus::Result<()> {
-        zbus::block_on(run_timesyncd(self.connection.inner(), follow))
+        block_on(run_timesyncd(&self.connection, follow))
     }
 
     /// Whether timesyncd runs.
     pub fn follows_network(&self) -> zbus::Result<bool> {
-        let server = self.connection.object_server();
-        let timedated = server.interface::<_, Timedated>(PATH)?;
-        let runs = timedated.get().network_time;
-        Ok(runs)
+        block_on(async {
+            let server = self.connection.object_server();
+            let timedated = server.interface::<_, Timedated>(PATH).await?;
+            let runs = timedated.get().await.network_time;
+            Ok(runs)
+        })
     }
 
     /// A time server answers timesyncd, which takes its time.
     pub fn time_server_answers(&self) -> zbus::Result<()> {
-        let server = self.connection.object_server();
-        let timesyncd = server.interface::<_, Timesyncd>(TIMESYNCD_PATH)?;
-        timesyncd.get_mut().stratum = 2;
-        zbus::block_on(
+        block_on(async {
+            let server = self.connection.object_server();
+            let timesyncd = server.interface::<_, Timesyncd>(TIMESYNCD_PATH).await?;
+            timesyncd.get_mut().await.stratum = 2;
             timesyncd
                 .get()
-                .n_t_p_message_changed(timesyncd.signal_emitter()),
-        )
+                .await
+                .n_t_p_message_changed(timesyncd.signal_emitter())
+                .await
+        })
     }
 
     /// Changes the time zone, as another client than the shell does.
     pub fn set_time_zone(&self, id: &str) -> zbus::Result<()> {
-        let timedated = self
-            .connection
-            .object_server()
-            .interface::<_, Timedated>(PATH)?;
-        timedated.get_mut().timezone = id.to_owned();
-        zbus::block_on(timedated.get().timezone_changed(timedated.signal_emitter()))
+        block_on(async {
+            let server = self.connection.object_server();
+            let timedated = server.interface::<_, Timedated>(PATH).await?;
+            timedated.get_mut().await.timezone = id.to_owned();
+            timedated
+                .get()
+                .await
+                .timezone_changed(timedated.signal_emitter())
+                .await
+        })
     }
 
     /// The times set so far, in microseconds since the Unix epoch.
     pub fn times(&self) -> zbus::Result<Vec<i64>> {
-        let timedated = self
-            .connection
-            .object_server()
-            .interface::<_, Timedated>(PATH)?;
-        let times = timedated.get().times.clone();
-        Ok(times)
+        block_on(async {
+            let server = self.connection.object_server();
+            let timedated = server.interface::<_, Timedated>(PATH).await?;
+            let times = timedated.get().await.times.clone();
+            Ok(times)
+        })
     }
 }

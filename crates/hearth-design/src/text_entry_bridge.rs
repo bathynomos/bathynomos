@@ -51,6 +51,8 @@ pub mod ffi {
         LeftKey,
         RightKey,
         DoneKey,
+        EnterKey,
+        SideKey,
         RevealKey,
     }
 
@@ -97,6 +99,35 @@ pub mod ffi {
         Right = 0x0100_0014,
         #[cxx_name = "Key_Down"]
         Down = 0x0100_0015,
+        /// The key with a back arrow, as on a Chromebook.
+        #[cxx_name = "Key_Back"]
+        Back = 0x0100_0061,
+        #[cxx_name = "Key_Dead_Grave"]
+        DeadGrave = 0x0100_1250,
+        #[cxx_name = "Key_Dead_Acute"]
+        DeadAcute = 0x0100_1251,
+        #[cxx_name = "Key_Dead_Circumflex"]
+        DeadCircumflex = 0x0100_1252,
+        #[cxx_name = "Key_Dead_Tilde"]
+        DeadTilde = 0x0100_1253,
+        #[cxx_name = "Key_Dead_Macron"]
+        DeadMacron = 0x0100_1254,
+        #[cxx_name = "Key_Dead_Breve"]
+        DeadBreve = 0x0100_1255,
+        #[cxx_name = "Key_Dead_Abovedot"]
+        DeadAboveDot = 0x0100_1256,
+        #[cxx_name = "Key_Dead_Diaeresis"]
+        DeadDiaeresis = 0x0100_1257,
+        #[cxx_name = "Key_Dead_Abovering"]
+        DeadRing = 0x0100_1258,
+        #[cxx_name = "Key_Dead_Doubleacute"]
+        DeadDoubleAcute = 0x0100_1259,
+        #[cxx_name = "Key_Dead_Caron"]
+        DeadCaron = 0x0100_125a,
+        #[cxx_name = "Key_Dead_Cedilla"]
+        DeadCedilla = 0x0100_125b,
+        #[cxx_name = "Key_Dead_Ogonek"]
+        DeadOgonek = 0x0100_125c,
     }
 
     // SAFETY: `Qt::Key` is an existing enum; declaring it only makes cxx

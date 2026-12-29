@@ -18,7 +18,7 @@ use tempfile::TempDir;
 mod image;
 mod program;
 
-use image::{RAW_SECTOR, SECTOR, TRACK, cd_chd, iso, playstation, raw, zip};
+use image::{GAMECUBE, RAW_SECTOR, SECTOR, TRACK, cd_chd, iso, nintendo, playstation, raw, zip};
 use program::program;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -26,6 +26,8 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 static ONE: LazyLock<Vec<u8>> = LazyLock::new(|| chd(1));
 static TWO: LazyLock<Vec<u8>> = LazyLock::new(|| chd(2));
 static THREE: LazyLock<Vec<u8>> = LazyLock::new(|| chd(3));
+/// The consoles that have an engine.
+const SYSTEMS: [SystemId; 3] = [SystemId::Ps1, SystemId::Gc, SystemId::Wii];
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x40\0\0\0\x40\x08\x06\0\0\0\0\0\0\0\
                      \0\0\0\0IDAT\0\0\0\0";
 
@@ -101,7 +103,7 @@ impl Console {
     fn scan(&self) -> Result<DriveContents, Box<dyn std::error::Error>> {
         Ok(self
             .library
-            .scan(&[self.drive()], &[SystemId::Ps1], &Interrupt::new(), |_| {})?
+            .scan(&[self.drive()], &SYSTEMS, &Interrupt::new(), |_| {})?
             .ok_or("scan interrupted")?)
     }
 
@@ -354,6 +356,44 @@ fn numbered_discs_are_one_game_with_a_list_the_import_writes() -> TestResult {
             .content
             .ends_with("Quest.m3u")
     );
+    Ok(())
+}
+
+#[test]
+fn the_discs_of_a_gamecube_game_are_one_game() -> TestResult {
+    let [one, two] = [0, 1].map(|number| nintendo(GAMECUBE, number));
+    let console = Console::with(&[
+        ("Quest (USA) (Disc 1).iso", &one),
+        ("Quest (USA) (Disc 2).iso", &two),
+        ("list/Quest.m3u", b"1.gcm\n2.gcm"),
+        ("list/1.gcm", &one),
+        ("list/2.gcm", &two),
+    ])?;
+    let found = console.scan()?;
+    assert_eq!((found.games.len(), found.refused.len()), (2, 0));
+    console.import()?;
+    let game = console.only_game()?;
+    assert_eq!(game.system, SystemId::Gc);
+    assert_eq!(game.id, id(&[&one, &two]));
+    assert!(
+        game.reachable_files()?
+            .content
+            .ends_with("content/game.m3u")
+    );
+    Ok(())
+}
+
+#[test]
+fn discs_of_two_consoles_are_no_set() -> TestResult {
+    let console = Console::with(&[
+        ("Game.m3u", b"One.chd\nTwo.iso"),
+        ("One.chd", &ONE),
+        ("Two.iso", &nintendo(GAMECUBE, 1)),
+    ])?;
+    let found = console.scan()?;
+    assert_eq!(found.games, []);
+    assert_eq!(found.refused.len(), 1);
+    assert_eq!(found.refused[0].reason, Reason::NotRecognised);
     Ok(())
 }
 

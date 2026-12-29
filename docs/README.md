@@ -2,6 +2,10 @@
 
 New to Hearth? The [README](../README.md) shows what it is and how far along it is. This page leads to the rest.
 
+## I want to install it and play
+
+The [player's guide](guide.md) goes from an empty USB drive to the first game, then to updates and what to do when something goes wrong.
+
 ## I want to understand how Hearth works
 
 | Read | To learn |
@@ -32,4 +36,5 @@ A few records explain most of the project: [offline first](adr/0020-offline-firs
 | [Engine manifests](../protocols/engine-manifest.md) | How a program that runs games is described and isolated |
 | [Hardware twins](../tests/twins/README.md) | How the virtual machines stand in for real devices |
 | [Making a release](releasing.md) | How a version is prepared, signed and published |
+| [First try on an Anbernic handheld](first-try-h700.md) | How to start one with an H700 from a card, and what to report |
 | [Real-hardware log](hardware-log.md) | Sessions on real machines: none so far |

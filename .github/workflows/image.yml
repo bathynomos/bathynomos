@@ -69,11 +69,11 @@ jobs:
       shell: ${{ steps.shell.outputs.related }}
       image: ${{ steps.image.outputs.related }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: shell
         uses: ./.github/actions/changes
         with:
-          unrelated: ^(docs|tools|LICENSES)/|\.md$|^REUSE\.toml$|^\.github/workflows/(arm|arm64-packages|ci|image-arm64|release|tests)\.yml$|^image/(arm64|mkosi\.conf\.d/arm64)/
+          unrelated: ^(docs|tools|LICENSES)/|\.md$|^(REUSE|sources)\.toml$|^\.github/workflows/(arm|arm64-packages|ci|image-arm64|release|sources|tests)\.yml$|^image/(arm64|mkosi\.conf\.d/arm64)/
       # The displays of a real machine are only driven in a VM.
       - id: image
         uses: ./.github/actions/changes
@@ -87,6 +87,7 @@ jobs:
             ^crates/hearth-games/tests/systemd/
             ^crates/hearth-shell/src/(drives|installation|updates|state/(installer|settings|update))\.rs$
             ^crates/hearth-(machine|recovery|system)/src/
+            ^crates/hearth-test-(gamecube-wii|ps1|psp|sega-8-bit)/
             ^image/
             ^rust-toolchain\.toml$
             ^tests/
@@ -115,7 +116,7 @@ jobs:
           - output: "4:3"
             size: 1024x768
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/workspace
         with:
           packages: libwayland-egl1 dbus-user-session fontconfig
@@ -150,6 +151,18 @@ jobs:
             }
           ]
           EOF
+          # The socket that games play through. Here it allows everything: the
+          # rules of the image need WirePlumber 0.5.15, newer than Ubuntu's, and
+          # its own scenarios check them.
+          cat > ~/.config/pipewire/pipewire.conf.d/games.conf <<'EOF'
+          module.protocol-native.args = {
+            sockets = [
+              { name = "pipewire-0" }
+              { name = "pipewire-0-manager" }
+              { name = "pipewire-games" }
+            ]
+          }
+          EOF
           systemctl --user start pipewire.service wireplumber.service
           # Game units see /home, /tmp, /var and /run replaced.
           sudo install -d --owner="$USER" /srv/hearth-shell-screens
@@ -167,7 +180,7 @@ jobs:
           journalctl --user --no-pager --since=-30min --unit='hearth-game-*'
       - name: Upload the captures
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: shell-screens-${{ matrix.size }}
           path: target/shell-screens
@@ -179,30 +192,31 @@ jobs:
     needs: scope
     if: ${{ inputs.version || (needs.scope.outputs.image == 'true' && github.event_name != 'pull_request') }}
     runs-on: ubuntu-24.04
-    # The image takes up to an hour of it when every core and InputPlumber is compiled.
-    timeout-minutes: 120
+    # The image takes up to an hour and a half of it when every core and InputPlumber is compiled.
+    timeout-minutes: 150
     outputs:
       vm-inputs: ${{ steps.vm-inputs.outputs.artifact-id }}
     container: &arch
       # Bootstraps pacman only; every tool then comes from the image's snapshot.
-      image: archlinux:base-20261213.0.638843
+      image: archlinux:base-20261213.0.638843@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c
       # mkosi needs to create namespaces and mounts, QEMU needs /dev/kvm and
       # /dev/vhost-vsock. The job runs in a disposable runner VM.
       options: --privileged
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: ./.github/actions/arch-snapshot
         with:
           packages: >-
-            rustup gcc arm-none-eabi-gcc mingw-w64-gcc msitools jq mkosi systemd-ukify dosfstools mtools e2fsprogs erofs-utils cpio kmod zstd
+            rustup gcc pkgconf arm-none-eabi-gcc mingw-w64-gcc msitools jq mkosi systemd-ukify dosfstools mtools e2fsprogs erofs-utils cpio kmod zstd
             qemu-system-x86 qemu-system-x86-firmware qemu-hw-display-virtio-vga qemu-hw-display-virtio-gpu
             qemu-img edk2-ovmf virt-firmware hostapd iw busybox bluez-utils vulkan-swrast
+            clang libpipewire pkgconf
 
       # Saved on main only, where every branch finds them, once their content changes.
       - name: Restore the packages of the image
         id: packages
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: &packages |
             out/mkosi/packages
@@ -213,7 +227,7 @@ jobs:
       # Most of the time of a build from nothing, in little space.
       - name: Restore the built third-party software
         id: third-party
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: &third-party |
             out/mkosi/build/cores/built
@@ -224,7 +238,7 @@ jobs:
       # Its publisher promises neither how long it keeps a version nor its address.
       - name: Restore Proton
         id: proton
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: &proton out/mkosi/build/proton
           key: image-proton-${{ hashFiles('image/proton/*.sh', 'image/proton/patches/*') }}
@@ -232,7 +246,7 @@ jobs:
 
       - name: Restore the game titles
         id: catalogs
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: &catalogs out/mkosi/build/catalogs
           key: image-catalogs-${{ hashFiles('image/fetch-catalogs.sh') }}
@@ -268,28 +282,28 @@ jobs:
 
       - name: Save the packages of the image
         if: ${{ github.ref == 'refs/heads/main' && steps.packages.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: *packages
           key: ${{ steps.packages.outputs.cache-primary-key }}
 
       - name: Save the built third-party software
         if: ${{ github.ref == 'refs/heads/main' && steps.third-party.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: *third-party
           key: ${{ steps.third-party.outputs.cache-primary-key }}
 
       - name: Save Proton
         if: ${{ github.ref == 'refs/heads/main' && steps.proton.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: *proton
           key: ${{ steps.proton.outputs.cache-primary-key }}
 
       - name: Save the game titles
         if: ${{ github.ref == 'refs/heads/main' && steps.catalogs.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: *catalogs
           key: ${{ steps.catalogs.outputs.cache-primary-key }}
@@ -304,6 +318,9 @@ jobs:
           cargo --locked xtask test-windows-game
           install -D --mode=0644 out/windows/hearth-test.exe "out/payload/windows/Hearth Test/hearth-test.exe"
           install -D --mode=0644 "out/windows/Hearth Test Setup.msi" "out/payload/windows-installer/Hearth Test Setup.msi"
+          cargo --locked xtask test-program
+          install -D --mode=0644 --target-directory=out/payload/native-game out/program/drive/*
+          install -D --mode=0644 --target-directory=out/payload/touch-app out/program/app-drive/*
           # Direct3D needs Vulkan, for which the image has drivers for graphics processors only.
           install -D --mode=0644 /usr/lib/libvulkan_lvp.so out/payload/libvulkan_lvp.so
 
@@ -325,9 +342,14 @@ jobs:
           install -D --mode=0644 out/roms/hearth-test.gba out/payload/games/hearth-test.gba
           install -D --mode=0644 --target-directory=out/payload/import out/roms/hearth-test.gba out/roms/hearth-test.png out/roms/packaged.hearth out/roms/damaged.hearth
           install -D --mode=0644 out/roms/two-screens.nds out/payload/two-screens/hearth-test.nds
+          install -D --mode=0644 out/roms/game-gear.gg "out/payload/several-consoles/Game Gear.gg"
+          install -D --mode=0644 out/roms/gamecube.iso out/payload/several-consoles/GameCube.iso
+          install -D --mode=0644 out/roms/master-system.sms "out/payload/several-consoles/Master System.sms"
+          install -D --mode=0644 out/roms/wii.iso out/payload/several-consoles/Wii.iso
           for disc in 1 2; do
             install -D --mode=0644 "out/roms/two-discs (Disc $disc).chd" "out/payload/two-discs/hearth-test (Disc $disc).chd"
           done
+          install -D --mode=0644 --target-directory=out/payload/machine-fit out/roms/heavy.cso out/roms/refused.3ds
 
       - name: Build the payload of the wireless scenario
         # The checks are built against the image's Arch snapshot, and the access point's tools
@@ -352,7 +374,7 @@ jobs:
 
       - name: Upload the inputs of the VM jobs
         id: vm-inputs
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vm-inputs
           path: out/vm-inputs.tar.zst
@@ -367,7 +389,7 @@ jobs:
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario hang --label hang
 
-      - name: The session sets the time zone and mounts a USB drive read-only
+      - name: The session sets the time zone, mounts a USB drive read-only, and headphones take the sound
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario services --label services
 
@@ -375,13 +397,21 @@ jobs:
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario import --label import --memory 1024 --payload out/payload --timeout 900
 
-      - name: A second drive is prepared for games with a gamepad, played from, unplugged during play and found again after a restart
+      - name: A second drive is prepared for games with a gamepad, played from, unplugged during play and found again after a restart, and its game moved to the console
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario games-drive --label games-drive --payload out/payload --timeout 600
 
       - name: Two players are named with a gamepad and by touch, and each keep their save and history of a game
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario profiles --label profiles --payload out/payload --timeout 600
+
+      - name: A native game is installed from the recipe of a USB drive, and each of two players finds a save of their own
+        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario native-game --label native-game --payload out/payload --timeout 600
+
+      - name: Without a controller, an app is opened and quit by touch on a convertible laptop
+        if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
+        run: target/debug/xtask vm --twin convertible-laptop --scenario touch-app --label touch-app --payload out/payload --timeout 600
 
       - name: The shell is killed during play and the game carries on
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
@@ -423,7 +453,7 @@ jobs:
 
       - name: Upload the release
         if: ${{ inputs.version }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-x86-64
           path: out/release
@@ -432,7 +462,7 @@ jobs:
 
       - name: Upload VM results
         if: ${{ !cancelled() && steps.payload.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vm-results-player
           path: &results |
@@ -475,7 +505,7 @@ jobs:
     timeout-minutes: 40
     container: *arch
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - id: setup
         uses: ./.github/actions/vm-setup
@@ -483,6 +513,10 @@ jobs:
       - name: Compositor crash and recovery
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario crash --label crash
+
+      - name: The session waits for a graphics driver that loads late
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin late-graphics
 
       - name: Compositor crash while the shell starts
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
@@ -525,6 +559,10 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario two-discs --label two-discs --payload out/payload --timeout 600
 
+      - name: Games of a Game Gear, a GameCube, a Master System and a Wii are imported and played, and find their saves
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin tv-1080p --scenario several-consoles --label several-consoles --payload out/payload --timeout 600
+
       - name: A sentence tells that no session can run
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-docked --scenario no-session --label no-session --timeout 300
@@ -535,11 +573,11 @@ jobs:
 
       - name: A Windows game is installed from a USB drive with a gamepad, played, and finds its save after a restart
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: target/debug/xtask vm --twin tv-1080p --scenario windows-game --label windows-game --payload out/payload --timeout 600
+        run: target/debug/xtask vm --twin tv-4k --scenario windows-game --label windows-game --payload out/payload --memory 3072 --timeout 900
 
       - name: Upload VM results
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vm-results-faults
           path: *results
@@ -553,7 +591,7 @@ jobs:
     timeout-minutes: ${{ inputs.cuts > 10 && 180 || 45 }}
     container: *arch
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - id: setup
         uses: ./.github/actions/vm-setup
@@ -574,40 +612,51 @@ jobs:
 
       - name: Upload VM results
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vm-results-update-faults
           path: *results
           retention-days: 14
 
   play:
-    name: "VM: ten minutes of play (${{ matrix.scenario }})"
+    name: "VM: long play (${{ matrix.scenario }})"
     if: ${{ !cancelled() && needs.build.outputs.vm-inputs }}
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
         include:
+          # With the memory of the smallest machines.
           - scenario: play
             twin: steam-deck-lcd
-          # On a television and the console's own panel at once.
+            memory: 1024
+          # On a television and the console's own panel at once. The processors draw both: two
+          # of the slowest that GitHub gives do not keep up.
           - scenario: two-screens
             twin: steam-deck-docked
+            cpus: 4
+          # Its games go down and up in size over several starts of some minutes each. The
+          # processors draw them: two of them miss frames at 1080p, and no size goes up then. A
+          # smaller display and more processors leave a wide margin.
+          - scenario: machine-fit
+            twin: old-processor
+            cpus: 4
+            timeout: 2100
     container: *arch
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - id: setup
         uses: ./.github/actions/vm-setup
 
-      - name: Ten minutes of play with a gamepad, then power off
-        run: target/debug/xtask vm --twin ${{ matrix.twin }} --scenario ${{ matrix.scenario }} --label ${{ matrix.scenario }} --payload out/payload --timeout 900
+      - name: Play with a gamepad, then power off
+        run: target/debug/xtask vm --twin ${{ matrix.twin }} --scenario ${{ matrix.scenario }} --label ${{ matrix.scenario }} --payload out/payload --timeout ${{ matrix.timeout || 900 }} --cpus ${{ matrix.cpus || 2 }} --memory ${{ matrix.memory || 2048 }}
 
       - name: Upload VM results
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: vm-results-${{ matrix.scenario }}
           path: *results
@@ -630,7 +679,7 @@ jobs:
           zstd -T0 -10 out/image/prod/hearth.raw -o hearth.raw.zst
           mv out/boot-key/certificate.pem .
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hearth-image
           path: |

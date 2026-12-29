@@ -1,12 +1,13 @@
 import QtQml
 import QtQuick
-import QtQuick.Layouts
 import Hearth.Design
 import Hearth.Shell
 
-// Lays a view of the shell out at each size of a screen, and reports the text
-// that its frame does not hold. It ends with the number of faults.
-Item {
+// Lays a view of the shell out at each size of a screen, one after the other as when
+// the display changes, and reports the text that its frame does not hold. It ends with
+// the number of faults.
+// Its window never opens: items are laid out only in one.
+Window {
     id: root
 
     required property ShellController shell
@@ -21,24 +22,39 @@ Item {
     required property list<string> names
 
     property list<string> faults
-    // The view at each size.
-    property list<Item> laid
+    // The view, and the place of its size in `sizes`.
     property Item checked
+    property int at: 0
 
-    // Positioners and lists place their items before a frame is drawn, and none
-    // is here.
+    function sizeAt(place) {
+        const [width, height] = sizes[place].split("x").map(Number);
+        return {
+            width: width,
+            height: height
+        };
+    }
+
+    // The items under `item`; of a list, only the rows that it has placed. It makes others
+    // ahead of time, not drawn and maybe half made.
+    function under(item) {
+        const list = item.parent;
+        if (!(list instanceof ListView || list instanceof GridView) || item !== list.contentItem)
+            return Array.from(item.children);
+        return Array.from({
+            length: list.count
+        }, (_, index) => list.itemAtIndex(index)).filter(made => made !== null);
+    }
+
+    // Positioners, layouts and lists place their items before a frame is drawn, and
+    // none is here.
     function lay(item) {
         if (!item.visible)
             return;
-        for (const child of item.children)
+        for (const child of under(item))
             lay(child);
         if (typeof item.forceLayout === "function")
             item.forceLayout();
-        // A layout places its items at once only when its size changes.
-        if (item instanceof RowLayout) {
-            item.width = item.implicitWidth + 1;
-            item.width = undefined;
-        }
+        item.ensurePolished();
     }
 
     function settle(view) {
@@ -47,7 +63,7 @@ Item {
     }
 
     function box(item, x, y, width, height) {
-        const area = item.mapToItem(root, x, y, width, height);
+        const area = item.mapToItem(root.contentItem, x, y, width, height);
         return {
             left: area.x,
             top: area.y,
@@ -86,11 +102,11 @@ Item {
         if (!item.visible || item.opacity === 0)
             return [];
         const found = String(item).startsWith(`${type}_`) ? [item] : [];
-        return found.concat(...Array.from(item.children).map(child => shown(child, type)));
+        return found.concat(...under(item).map(child => shown(child, type)));
     }
 
     function hasFocus(item) {
-        return item.visible && item.opacity > 0 && (item.focused === true || Array.from(item.children).some(hasFocus));
+        return item.visible && item.opacity > 0 && (item.focused === true || under(item).some(hasFocus));
     }
 
     // The texts that show under `item`, each with the frames around it, the
@@ -118,7 +134,7 @@ Item {
         if (item.clip) {
             const area = box(item, 0, 0, item.width, item.height);
             // A list scrolls what is under it.
-            const scrolls = item instanceof Flickable;
+            const scrolls = item instanceof Flickable || item instanceof RowList;
             const sideways = scrolls && item.contentWidth > item.width;
             clip = {
                 left: area.left,
@@ -130,7 +146,7 @@ Item {
             };
         }
         let found = [];
-        for (const child of item.children)
+        for (const child of under(item))
             found = found.concat(texts(child, frames, clip));
         return found;
     }
@@ -145,21 +161,38 @@ Item {
     }
 
     function check(view) {
-        checked = view;
         const report = (text, what) => fault(`“${text.item.text}” ${what}`);
         const named = shown(view, shows);
         if (named.length === 0)
             fault(`${shows} does not show`);
         if (named.some(item => item.showsFocus === true && !hasFocus(item)))
             fault(`${shows} shows no focus`);
-        const all = texts(view, [], {
+        for (const dialog of named.filter(item => item instanceof DialogLayer)) {
+            const above = box(view, 0, 0, view.width, dialog.metrics.contentBottom);
+            if (shown(dialog, "DialogCard").some(card => !holds(above, box(card, 0, 0, card.width, card.height))))
+                fault(`${shows} runs over the hints`);
+        }
+        if (root.view === "HomeScreen" && (shell.screen === Shell.QuickAccess || shell.systemLayerOpen) && hasFocus(view))
+            fault("the focus shows under a layer");
+        const whole = {
             left: 0,
             top: 0,
             right: view.width,
             bottom: view.height
-        });
+        };
+        const all = texts(view, [], whole);
         if (all.length === 0)
             fault("no text shows");
+        for (const tile of shown(view, "GameTile")) {
+            if (tile.showsTitle && !tile.covered && !Array.from(tile.children).some(child => child instanceof Text && child.visible && child.text === tile.name))
+                fault(`the tile of “${tile.name}” has neither its cover nor its title`);
+        }
+        for (const recent of shown(view, "RecentView")) {
+            const titles = texts(recent, [], whole).map(text => text.item.text);
+            for (const tile of shown(recent, "GameTile"))
+                if (titles.filter(title => title === tile.name).length > 1)
+                    fault(`the title “${tile.name}” shows twice`);
+        }
         for (const text of all) {
             // A text beside a frame, as the label under a round button, is not in it.
             text.around = text.frames.filter(frame => frame !== view && meet(box(frame, 0, 0, frame.width, frame.height), text.at));
@@ -205,28 +238,22 @@ Item {
             Qt.exit(1);
             return;
         }
-        // As before any screen opens.
-        Motion.reduced = shell.reducedMotion;
+        // Each thing is at its place at once.
+        Motion.reduced = true;
         const component = Qt.createComponent("Hearth.Shell", view);
-        for (const size of sizes) {
-            const [width, height] = size.split("x").map(Number);
-            const properties = {
-                shell: shell,
-                width: width,
-                height: height
-            };
-            // As once its window shows.
-            if (["QuickAccess", "NoController"].includes(view))
-                properties.mapped = true;
-            const item = component.createObject(root, properties);
-            if (item === null) {
-                console.error(component.errorString());
-                Qt.exit(1);
-                return;
-            }
-            settle(item);
-            laid.push(item);
+        const properties = {
+            shell: shell
+        };
+        // As once its window shows.
+        if (["QuickAccess", "NoController", "ProgramKeyboard"].includes(view))
+            properties.mapped = true;
+        checked = component.createObject(root.contentItem, Object.assign(properties, sizeAt(0)));
+        if (checked === null) {
+            console.error(component.errorString());
+            Qt.exit(1);
+            return;
         }
+        settle(checked);
         entered.start();
     }
 
@@ -236,9 +263,15 @@ Item {
 
         interval: root.view === "NoticeLayer" ? 2 * Tokens.durationBase : 0
         onTriggered: {
-            for (const item of root.laid) {
-                root.settle(item);
-                root.check(item);
+            // Covers load on another thread: wait for them.
+            if (root.shown(root.checked, "GameTile").some(tile => tile.loading))
+                return restart();
+            root.settle(root.checked);
+            root.check(root.checked);
+            if (++root.at < root.sizes.length) {
+                Object.assign(root.checked, root.sizeAt(root.at));
+                root.settle(root.checked);
+                return restart();
             }
             for (const fault of root.faults)
                 console.error(fault);

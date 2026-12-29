@@ -81,8 +81,6 @@ pub struct ContentNeeds {
 /// A core with its game loaded.
 pub struct Core {
     pub(super) library: CoreLibrary,
-    // Content handed by address must outlive the loaded game.
-    _content: Option<Vec<u8>>,
     /// The console's memory, once [`Core::console_memory`] found it.
     console_memory: Option<hearth_rcheevos::Memory>,
     _path: CString,
@@ -166,7 +164,8 @@ impl CoreLibrary {
 
     /// Loads the game, with its first disc when the one asked for cannot be
     /// read. `data` is the content file's bytes, for cores that do not read it
-    /// from its path.
+    /// from its path; they keep a copy of their own, so it goes once the game is
+    /// loaded.
     pub fn load(mut self, path: &Path, data: Option<Vec<u8>>) -> anyhow::Result<Core> {
         let c_path = CString::new(path.as_os_str().as_encoded_bytes())
             .context("the content path contains a NUL byte")?;
@@ -178,8 +177,10 @@ impl CoreLibrary {
         };
         let load_game = self.api.load_game;
         self.environment.loading = true;
-        // SAFETY: `info` and the strings and bytes it points to outlive the
-        // call, and stay alive in `Core` while the game is loaded.
+        // SAFETY: `info`, its path and its bytes outlive the call. libretro
+        // promises the bytes to the core until `retro_load_game` returns, unless
+        // the core asks for more through `SET_CONTENT_INFO_OVERRIDE`, which the
+        // host does not support.
         let mut loaded = self.call(None, || unsafe { load_game(&info) });
         if !loaded && self.starts_with_disc {
             tracing::warn!("the game does not load with the disc asked for");
@@ -190,7 +191,6 @@ impl CoreLibrary {
         ensure!(loaded, "the core refused the content");
         Ok(Core {
             library: self,
-            _content: data,
             console_memory: None,
             _path: c_path,
         })

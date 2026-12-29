@@ -5,7 +5,7 @@
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
-use hearth_library::{GamesDrive, GamesDriveId, Place as GamesPlace};
+use hearth_library::{GamesDrive, GamesDriveId, Place as GamesPlace, Transfer};
 
 use super::settings::{Place, SettingsRow};
 use super::{Confirm, Direction, Disk, Effect, NoticeKind, Shell, Subject, step_in};
@@ -58,12 +58,18 @@ pub(super) struct Drives {
     asked: Option<Disk>,
     preparing: Option<Preparing>,
     /// Bytes free in each place that is connected.
-    free: BTreeMap<GamesPlace, u64>,
+    free: BTreeMap<GamesPlace, i64>,
 }
 
 impl Drives {
     fn known(&self, id: GamesDriveId) -> Option<&GamesDrive> {
         self.known.iter().find(|drive| drive.id == id)
+    }
+
+    /// Those whose games are within reach.
+    fn connected(&self) -> Vec<GamesDriveId> {
+        let known = self.known.iter().map(|drive| drive.id);
+        known.filter(|&id| self.is_connected(id)).collect()
     }
 
     /// Whether the games of the drive `id` are within reach.
@@ -91,8 +97,14 @@ impl Drives {
         disks.find(|disk| disk.name == partition.disk)
     }
 
-    pub(super) fn set_free(&mut self, free: Vec<(GamesPlace, u64)>) {
+    pub(super) fn set_free(&mut self, free: Vec<(GamesPlace, i64)>) {
         self.free = free.into_iter().collect();
+    }
+
+    /// Bytes free in a place, once known.
+    pub(super) fn free(&self, place: GamesPlace) -> Option<u64> {
+        let free = *self.free.get(&place)?;
+        Some(u64::try_from(free).unwrap_or(0))
     }
 
     /// The disk being prepared.
@@ -163,13 +175,27 @@ impl Shell {
             .map_or(GamesPlace::Console, GamesPlace::Drive)
     }
 
-    /// The places that new games can go to.
-    fn places(&self) -> Vec<GamesPlace> {
-        let drives = self.drives.known.iter().map(|drive| drive.id);
-        let connected = drives.filter(|&id| self.drives.is_connected(id));
+    /// The places that games can go to.
+    pub(super) fn places(&self) -> Vec<GamesPlace> {
+        let drives = self.drives.connected().into_iter();
         std::iter::once(GamesPlace::Console)
-            .chain(connected.map(GamesPlace::Drive))
+            .chain(drives.map(GamesPlace::Drive))
             .collect()
+    }
+
+    /// The connected places where `game` can move: none while it is open, or while a transfer
+    /// brings its files.
+    pub(super) fn places_to_move(&self, game: usize) -> Vec<GamesPlace> {
+        let Some(title) = self.library.get(game).filter(|_| self.is_removable(game)) else {
+            return Vec::new();
+        };
+        let mut entries = self.transfers.entries().iter();
+        if entries.any(|entry| entry.program == Some(title.id)) {
+            return Vec::new();
+        }
+        let mut places = self.places();
+        places.retain(|&place| place != title.place);
+        places
     }
 
     /// Whether there is a choice of places for new games.
@@ -189,14 +215,44 @@ impl Shell {
 
     /// Bytes that games may still take where the new ones go, once known.
     pub fn free_for_games(&self) -> Option<u64> {
-        let place = self.new_games_place();
-        let free = self.drives.free.get(&place)?;
-        Some(free.saturating_sub(place.reserve()))
+        self.free_in(self.new_games_place())
+    }
+
+    /// Bytes that games may still take in `place`, once known.
+    pub(super) fn free_in(&self, place: GamesPlace) -> Option<u64> {
+        self.free_with(place, 0)
+    }
+
+    /// The same, for what may also take the `promised` bytes of transfers.
+    pub(super) fn free_with(&self, place: GamesPlace, promised: u64) -> Option<u64> {
+        let free = *self.drives.free.get(&place)?;
+        let left = free
+            .saturating_add_unsigned(promised)
+            .saturating_sub_unsigned(place.reserve());
+        Some(u64::try_from(left).unwrap_or(0))
+    }
+
+    /// Bytes free on the console, once known: what lacks room takes none.
+    pub fn free_on_console(&self) -> Option<u64> {
+        let free = *self.drives.free.get(&GamesPlace::Console)?;
+        let lacking = self.transfers.lacking_room(GamesPlace::Console);
+        Some(u64::try_from(free.saturating_add_unsigned(lacking)).unwrap_or(0))
+    }
+
+    /// Bytes that a transfer may write where it goes, once known.
+    pub fn free_for_transfer(&self, transfer: &Transfer) -> Option<u64> {
+        self.free_with(transfer.place, transfer.progress.to_write)
+    }
+
+    /// The free space was read: what lacked room tries again once it fits.
+    pub(super) fn free_space_read(&mut self) -> Vec<Effect> {
+        let free = self.drives.free.clone();
+        self.change_transfers(|transfers| transfers.room_read(free))
     }
 
     /// Bytes free on a drive, while it is connected.
     pub fn free_on_drive(&self, id: GamesDriveId) -> Option<u64> {
-        self.drives.free.get(&GamesPlace::Drive(id)).copied()
+        self.drives.free(GamesPlace::Drive(id))
     }
 
     /// The drive to connect to play the game; none while its files are within reach.
@@ -305,7 +361,7 @@ impl Shell {
             self.notify(kind, Subject::Game(game));
             return Vec::new();
         }
-        if self.import.copies_to(place) {
+        if self.import.copies_to(place) || self.transfers.use_now(place) {
             return self.ask_to_wait();
         }
         let partition = self.drives.partition(id);
@@ -322,7 +378,10 @@ impl Shell {
 
     pub(super) fn forget_drive(&mut self, id: GamesDriveId) -> Vec<Effect> {
         self.dismiss_dialog();
-        vec![Effect::Storage(Command::Forget(id))]
+        let place = GamesPlace::Drive(id);
+        let mut effects = self.change_transfers(|transfers| transfers.remove_about(place));
+        effects.push(Effect::Storage(Command::Forget(id)));
+        effects
     }
 
     /// A on a disk that can be prepared.
@@ -441,6 +500,7 @@ impl Shell {
             self.import.place_goes();
             effects.push(Effect::ImportPlaceGone);
         }
+        effects.extend(self.look_again());
         effects
     }
 
@@ -585,6 +645,8 @@ impl Shell {
             effects.push(Effect::StoreSettings);
         }
         effects.push(Effect::ReadFreeSpace);
+        effects.extend(self.change_transfers(|transfers| transfers.drive_back(id)));
+        effects.extend(self.look_again());
         effects
     }
 

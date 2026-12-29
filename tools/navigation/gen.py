@@ -16,6 +16,7 @@ SHELL, FIRST_BOOT, INSTALLER = "shell", "first-boot", "installer"
 SETUP = [SHELL, FIRST_BOOT, INSTALLER]
 
 ROOT, START, QUICK_ACCESS, PLAYING = "Home Recent", "Boot", "Quick access", "Playing"
+PROGRAM_KEYBOARD = "Keyboard over a program"
 ASLEEP, SHUTTING_DOWN = "Asleep", "Shutting down"
 MENU_IF_PLAYING = "quick-access-if-playing"
 REQUEST_SLEEP = "request sleep from logind"
@@ -166,8 +167,14 @@ EVENTS = [
                 when="not write-in-progress, not request-pending, not no-controller", over=MENU_IF_PLAYING),
     GlobalEvent("power-key-held", SETUP, when="not write-in-progress, not request-pending, no-controller",
                 effect="nothing: nobody can use the power menu"),
-    GlobalEvent("power-key-held", [SHELL, INSTALLER], target="Notice", when="write-in-progress",
+    GlobalEvent("power-key-held", [SHELL, INSTALLER], target="Notice",
+                when="write-in-progress, not touch-app-in-front",
                 effect="the notice Wait until <operation> finishes; nothing else"),
+    GlobalEvent("power-key-held", [SHELL], target="Notice", when="write-in-progress, touch-app-in-front, no-controller",
+                effect="the notice Wait until <operation> finishes; nobody can use the power menu"),
+    GlobalEvent("power-key-held", [SHELL], target="Power menu",
+                when="write-in-progress, touch-app-in-front, not request-pending, not no-controller",
+                over=MENU_IF_PLAYING, effect="the menu has Home alone; notice Wait until <operation> finishes"),
     GlobalEvent("prepare-for-sleep", [SHELL], target=ASLEEP, when="not write-in-progress",
                 effect="logind starts sleep, whoever asked: a Sleep choice, the power key, the sleep timer, the lid",
                 closes_layers=True),
@@ -187,6 +194,9 @@ EVENTS = [
                 effect=REQUEST_SLEEP),
     GlobalEvent("no-controller", SETUP, target="No-controller state",
                 effect="never within 5 s of the first screen or of waking"),
+    GlobalEvent("field-enabled", [SHELL], target=PROGRAM_KEYBOARD, when="playing, asks-for-keyboard",
+                effect="never within 0.5 s of the focus coming back to an app that had a field"),
+    GlobalEvent("field-disabled", [SHELL], effect="nothing but with the keyboard open"),
     GlobalEvent("controller-lost", [SHELL], target="Controller lost", when="game-in-front, not request-pending",
                 effect="after waking or an interruption, only once the controllers had the time to come back"),
     GlobalEvent("suspended-game-ended", [SHELL],
@@ -302,10 +312,13 @@ def play(on, hint, **kw):
             accept(on, hint, WHO, when=here + "not game-suspended, several-profiles")]
 
 
-GAME_ACTIONS = [
+PLAY_ACTIONS = [
     *play("game", "Play"),
     accept("game", "Play", when="not game-suspended, not game-runs", effect="notice This console can't run this game"),
     accept("game", "Resume", PLAYING, when="game-suspended", clears_stack=True),
+]
+GAME_ACTIONS = [
+    *PLAY_ACTIONS,
     press("option", "Options", "Game options", on="game"),
 ]
 GAME_MAPPED = event("game-mapped", PLAYING, clears_stack=True,
@@ -314,6 +327,12 @@ LAUNCH_FAILED = event("game-failed", "pop", effect="return to the screen that la
 LAUNCH_STOP_FAILED = event("stop-failed", "pop",
                            effect="the suspended game that had to close first is still open: return to the screen "
                                   "that launched the game, tile focused; notice")
+GAME_ENDS = [
+    event("game-exited", ROOT, clears_stack=True, effect="notice when it is a failure"),
+    event("game-failed", ROOT, clears_stack=True,
+          effect="the game cannot go on, though its unit may still run: a pause or resume failed, its picture is gone, "
+                 "the supervisor lost it, or home came to the front unasked. The shell makes sure that the unit ends; "
+                 "notice")]
 LAUNCH_SLEEP = event("prepare-for-sleep", ASLEEP, closes_layers=True,
                      effect="the launch is cancelled and Asleep replaces it: waking shows the screen that launched "
                             "the game, tile focused")
@@ -330,6 +349,7 @@ HOME = [
                       "Back.",
            actions=[*GAME_ACTIONS,
                     accept("button:Profile", "Open", "Profiles"),
+                    accept("tile:Download", "Open", "Downloads", when="download-comes"),
                     accept("tile:Library", "Open", "Home Library", when="more-than-row"),
                     accept("button:Add", "Open", "Add"),
                     accept("button:Settings", "Open", "Settings"),
@@ -337,7 +357,7 @@ HOME = [
                     accept("button:Power", "Open", when="write-in-progress", effect=WAIT_NOTICE)]),
     screen("Home Library", "T2", "experience.md#library", ret="opener",
            actions=[*GAME_ACTIONS,
-                    press("Y", "Sort and filter", "Sort and filter", hint_in="header"),
+                    press("Y", "Sort and filter", "Sort and filter", hint_in="header", when="tab-sorted"),
                     press("L1", "", effect="previous tab; focus on its first tile", hint_in="header"),
                     press("R1", "", effect="next tab; focus on its first tile", hint_in="header"),
                     press("L2", "", effect="previous letter, or page when the sort is not by name"),
@@ -350,6 +370,8 @@ HOME = [
                            effect="switch Favourite; the panel stays"),
                    accept("entry:Game details", "Choose", "Game details"),
                    accept("entry:Buttons", "Choose", "Game buttons", when="buttons-placed"),
+                   accept("entry:Move", "Choose", "pop", when=REMOVABLE + ", game-can-move",
+                          effect="the move of the game joins the transfers"),
                    accept("entry:Close game", "Choose", "Confirm (close)", when="game-suspended"),
                    accept("entry:Remove game", "Choose", "Remove game", when=REMOVABLE),
                    press("option", "", "pop")]),
@@ -402,17 +424,22 @@ HOME = [
                     LAUNCH_STOP_FAILED, LAUNCH_SLEEP]),
     screen(PLAYING, "none", "experience.md#states-and-transitions", "none", "fresh", back="none",
            back_reason="The game receives B.",
-           actions=[event("game-exited", ROOT, clears_stack=True, effect="notice when it is a failure"),
-                    event("game-failed", ROOT, clears_stack=True,
-                          effect="the game cannot go on, though its unit may still run: a pause or resume failed, its "
-                                 "picture is gone, the supervisor lost it, or home came to the front unasked. The "
-                                 "shell makes sure that the unit ends; notice")]),
+           actions=GAME_ENDS),
+    screen(PROGRAM_KEYBOARD, "none", "keyboard.md#over-a-program", "fixed:key:G", back_hint="Close",
+           back_inner="Over the accented forms of a letter, B closes them.",
+           actions=[press("A", "Type", effect="press the focused key: the program gets what it types"),
+                    event("field-enabled", effect="nothing: the keyboard is open"),
+                    event("field-disabled", "pop"), *GAME_ENDS]),
     layer(QUICK_ACCESS, "T5", "experience.md#quick-access", "fixed:row:Volume", "opener",
           menu="close", phase=SETUP,
           actions=[*held(
               request("entry:Sleep", "Choose", "sleep", "sleep-available, not write-in-progress", REQUEST_SLEEP),
+              accept("entry:Keyboard", "Choose", PROGRAM_KEYBOARD, closes_layers=True,
+                     when="game-in-front, takes-keyboard, not program-keyboard-open"),
               accept("entry:Change disc", "Choose", "Change disc", when="game-in-front, several-discs"),
               accept("entry:Close game", "Choose", "Confirm (close)", when="game-open"),
+              accept("entry:Downloads", "Choose", "Downloads", when="transfers-listed, not launching",
+                     clears_stack=True),
               accept("entry:Power", "Choose", "Power menu", when="not write-in-progress"),
               *toggle("Turn on", "Turn off", when="airplane-mode-offered", effect="switch airplane mode"),
               press("left-right", "Adjust", on="row:Screen", when="screen-choice",
@@ -429,12 +456,18 @@ HOME = [
                    accept("row:choice", "Choose", PLAYING, when="not disc-in-drive", clears_stack=True,
                           effect="put the disc in the drive of the game's console")]),
     layer("Power menu", "T6", "lifecycle.md#power-menu", menu="close-all", menu_else="open", phase=SETUP,
-          actions=[*held(request("row:Sleep", "Choose", "sleep", "sleep-available, not write-in-progress",
+          actions=[*held(request("row:Sleep", "Choose", "sleep", "sleep-available, not power-blocked",
                                  REQUEST_SLEEP),
-                         request("row:Restart", "Choose", "restart", "not write-in-progress")),
-                   *held(request("row:Power off", "Choose", "power-off", "not write-in-progress")),
+                         request("row:Restart", "Choose", "restart", "not power-blocked"),
+                         request("row:Power off", "Choose", "power-off", "not power-blocked"),
+                         accept("row:Home", "Choose", ROOT, when="leaves-app", clears_stack=True)),
                    event("sleep-timer", when="sleep-available, not write-in-progress, not request-pending",
                          effect=REQUEST_SLEEP + ", after 10 s without a press"),
+                   event("write-started", "pop", when="not leaves-app",
+                         effect="a copy that waited for its turn has it, and no request is pending any more; notice "
+                                "Wait until <operation> finishes"),
+                   event("write-started", when="leaves-app",
+                         effect="Home alone stays, and takes the focus; notice Wait until <operation> finishes"),
                    event("request-refused", effect="the matching notice; the menu stays")]),
     screen(ASLEEP, "none", "lifecycle.md#sleep-and-wake", "none", "none", back="none", home="none", menu="none",
            phase="sleep", event="prepare-for-sleep",
@@ -571,12 +604,13 @@ def single_choice(id, spec, on, effect, *actions, target="pop", **kw):
 
 
 SETTINGS = [
-    screen("Settings", "T3", "content.md#settings",
+    screen("Settings", "T3", "content.md#settings", "asked-or-first",
            back_inner="From the content column, B moves focus to the navigation column; "
                       "B from the navigation column leaves Settings.",
            actions=[accept("row:section", "Choose", when="section-has-focusable-row",
                            effect="enter the content column, as right does"),
                     *(accept(f"row:{row}", "Choose", target) for row, target in SETTINGS_ROWS),
+                    accept("row:Physical keyboard", "Choose", "Physical keyboard page", when="keyboard-listed"),
                     *(accept("row:System update", "Choose", f"Update ({state})", when=when)
                       for state, when in UPDATE_STEPS.items()),
                     accept("row:Games on the console", "Choose", "Storage games", when="not own-storage-empty"),
@@ -690,6 +724,7 @@ SETTINGS = [
            event("opener-gone", "pop", effect="the drive was removed: the dialog closes without acting")),
     single_choice("Language page", "content.md#language-and-region", "row:language", "apply the language",
                   *language_jump()),
+    single_choice("Physical keyboard page", "content.md#language-and-region", "row:layout", "keep the layout"),
     page("Time zone: regions", "content.md#language-and-region",
          accept("row:region", "Choose", "Time zone: cities"), fresh="current-value", phase=[SHELL, FIRST_BOOT]),
     single_choice("Time zone: cities", "content.md#language-and-region", "row:city",
@@ -729,7 +764,53 @@ DRIVE_REMOVED = event("drive-removed", "flow-opener", when="read-drive",
                       effect="the drive it reads is gone; notice USB drive removed")
 FINISH = accept("button:OK", "OK", "flow-opener")
 MANAGE_STORAGE = "row:Manage storage"
-MANAGE_WHEN = "not selection-fits, not no-games"
+RECIPE_SPEC = "content.md#the-page-of-a-recipe"
+
+
+def manage_storage(*lacks_room):
+    on_console = ", ".join([*lacks_room, "not own-storage-empty", "not games-go-to-drive"])
+    on_drive = ", ".join([*lacks_room, "games-drive-used", "games-go-to-drive"])
+    return [accept(MANAGE_STORAGE, "Choose", "Storage games", when=on_console),
+            accept(MANAGE_STORAGE, "Choose", "Games drive", when=on_drive),
+            event("room-made", "Import: Reading", when="read-drive-mounted", on_return=True,
+                  effect="return-time: Manage storage closes after a game was removed; the drive is read again, and the "
+                         "games not imported that were chosen stay so")]
+
+
+PUT_FIRST = "it takes the turn of the others, and the focus follows it"
+HAS_TURN = "the download goes on once it has its turn"
+
+
+DOWNLOAD_STATES = [
+    # The state, what it offers, where that leads from the page if anywhere, and its effect.
+    ("download-lacks-room", "Free up space", "Settings", "Settings opens on the games on the console, or on the drive where the download goes"),
+    ("download-paused", "Resume", None, HAS_TURN),
+    ("download-needs-player, not recipe-connected", "Continue", None, HAS_TURN),
+    ("download-needs-player, recipe-connected", "Continue", "Recipe", None),
+    ("download-failed", "Try again", None, HAS_TURN),
+    ("download-pausable", "Pause", None, "pause the download"),
+    ("download-can-go-first", "Do this one first", None, PUT_FIRST),
+]
+
+
+def download_entries():
+    """What the options of a download hold for each of its states."""
+    return [accept(f"entry:{label}", "Choose", target or "pop", when=when, effect=effect,
+                   clears_stack=target == "Settings", closes_layers=target == "Recipe")
+            for when, label, target, effect in DOWNLOAD_STATES]
+
+
+def download_presses():
+    """What A does at once on the page: what the first state that holds offers, or else it opens the options."""
+    before, presses = [], []
+    for when, label, target, effect in DOWNLOAD_STATES:
+        state = when.partition(",")[0]
+        others = [f"not {other}" for other in before if other != state]
+        presses.append(accept("row:download", label, target, when=", ".join([when, *others]), effect=effect,
+                              clears_stack=target == "Settings"))
+        before += [state] * (state not in before)
+    return [*presses, accept("row:download", "Options", "Transfer options",
+                             when=", ".join(["downloads-listed", *(f"not {state}" for state in before)]))]
 
 
 def import_state(name, *actions, step=None, fresh="primary-action", **kw):
@@ -738,14 +819,28 @@ def import_state(name, *actions, step=None, fresh="primary-action", **kw):
 
 
 IMPORT = [
-    screen("Add", "T4", "content.md#add", ret="opener",
-           actions=[accept("row:Transfers", "Choose", "Transfers", when="copy-running"),
+    screen("Add", "T4", "content.md#add", "downloads-or-usb-drive", "opener",
+           actions=[accept("row:Downloads", "Choose", "Downloads"),
                     *import_entry("row:USB drive", "Choose")]),
-    screen("Transfers", "T4", "content.md#transfers", ret="stable-id",
-           actions=[accept("row:transfer", "Choose", "Import: Copy"),
-                    event("opener-gone", "pop",
-                          effect="the last transfer ended: the list closes, and leaves the stack under an import that "
-                                 "it opened, which stays to show its end; stable focus under it")]),
+    screen("Downloads", "T3", "content.md#downloads", "asked-or-first", "stable-id",
+           actions=[accept("button:Add games", "Open", "Add", when="no-downloads", clears_stack=True),
+                    accept("row:transfer", "Choose", "Import: Copy", when="copy-running"),
+                    *download_presses(),
+                    press("option", "Options", "Transfer options", on="row:download", when="downloads-listed"),
+                    *(replace(action, clears_stack=True) if action.target else action for action in PLAY_ACTIONS)]),
+    layer("Transfer options", "T5", "content.md#a-download", ret="opener",
+          actions=[*download_entries(),
+                   accept("entry:Pause all", "Choose", "pop", when="several-downloads, downloads-pausable",
+                          effect="pause every download"),
+                   accept("entry:Resume all", "Choose", "pop", when="several-downloads, downloads-paused",
+                          effect="resume every download that the player paused"),
+                   accept("entry:Remove", "Choose", "Remove transfer", when="download-received"),
+                   accept("entry:Remove", "Choose", "pop", when="not download-received", effect="remove the download"),
+                   press("option", "", "pop"),
+                   OPENER_GONE]),
+    dialog("Remove transfer", "content.md#a-download",
+           accept("button:Remove", "Remove", "pop-to:Downloads", effect="remove the download and what it received"),
+           OPENER_GONE),
     import_state("No drive", HELP, event("drive-present", "Import: Reading"),
                  event("several-drives", "Import: Several drives")),
     import_state("Reading", event("scan-found", "Import: Choose"), event("scan-empty", "Import: Nothing found"),
@@ -759,13 +854,15 @@ IMPORT = [
                  fresh="first"),
     import_state("Choose",
                  accept("button:Import <k> games", "Import <k> games", "Import: Copy",
-                        when="selection-fits, not nothing-selected"),
-                 accept("button:Import <k> games", "Import <k> games", when="not selection-fits",
+                        when="games-found, selection-fits, not nothing-selected"),
+                 accept("button:Import <k> games", "Import <k> games", when="games-found, not selection-fits",
                         effect="greyed: notice Not enough space for these games"),
-                 accept("button:Import <k> games", "Import <k> games", when="selection-fits, nothing-selected",
+                 accept("button:Import <k> games", "Import <k> games",
+                        when="games-found, selection-fits, nothing-selected",
                         effect="greyed: notice Include a game to import it"),
-                 accept(MANAGE_STORAGE, "Choose", "Storage games", when=MANAGE_WHEN),
+                 *manage_storage("not selection-fits"),
                  *toggle("Include", "Exclude", effect="include or exclude the game"),
+                 accept("row:recipe", "Choose", "Recipe", when="recipes-found"),
                  DRIVE_REMOVED, step=1),
     import_state("Copy", accept("button:Stop importing", "Stop importing", "Stop importing"),
                  event("copy-done", "Import: Done",
@@ -779,15 +876,29 @@ IMPORT = [
                  event("drive-present", "Import: Choose",
                        effect="the drive is read again; the games imported are marked Already on the console"),
                  back_hint="OK"),
-    import_state("Storage full", accept(MANAGE_STORAGE, "Choose", "Storage games", when=MANAGE_WHEN), FINISH,
+    import_state("Storage full", *manage_storage(), FINISH,
                  event("drive-removed", "Import: Drive removed", when="read-drive"),
-                 event("space-freed", "Import: Choose", when="read-drive-mounted", on_return=True,
-                       effect="return-time: Manage storage closes and the games not imported fit; Choose shows them "
-                              "selected"),
                  fresh="first", back_hint="OK"),
     dialog("Stop importing", "content.md#import",
            accept("button:Stop", "Stop", "Import: Done", closes_layers=True,
                   effect="discard the game being copied; Done replaces Copy")),
+    screen("Recipe", "T4", RECIPE_SPEC, "primary-action", "opener",
+           actions=[accept("button:Install", "Install", when="recipe-installable, not program-known",
+                           effect="ask for the program"),
+                    accept("button:Install", "Install", "Replace program", when="recipe-installable, program-known"),
+                    accept("button:Install", "Install", when="not recipe-installable",
+                           effect="greyed: notice with the reason that shows under it"),
+                    accept("row:file", "Choose", "Recipe file", when="files-asked, supplies-offered"),
+                    accept("row:file", "Choose", when="files-asked, not supplies-offered",
+                           effect="notice There is no such file on the USB drive or the console"),
+                    event("program-asked", "pop", effect="the program is in the downloads"),
+                    event("drive-removed", "pop", when="read-drive, not import-on-stack",
+                          effect="the drive it reads is gone; notice USB drive removed"),
+                    OPENER_GONE]),
+    page("Recipe file", RECIPE_SPEC, accept("row:supply", "Choose", "pop", effect="the program will have this file"),
+         OPENER_GONE, template="T4", fresh="current-value"),
+    dialog("Replace program", RECIPE_SPEC, accept("button:Install", "Install", "pop", effect="ask for the program"),
+           OPENER_GONE),
     page("Import help", "content.md#import-help", template="T4", fresh="none", phase=[SHELL, FIRST_BOOT]),
 ]
 
@@ -1018,7 +1129,7 @@ def node_lines(n):
 def render():
     meta = table("[meta]", [
         ("version", VERSION), ("root", ROOT), ("start", START), ("quick_access", QUICK_ACCESS), ("playing", PLAYING),
-        ("writes", WRITES), ("sections", SECTIONS)])
+        ("over_game", [PLAYING, PROGRAM_KEYBOARD]), ("writes", WRITES), ("sections", SECTIONS)])
     blocks = [HEADER + [""] + meta]
     blocks += [table("[[global_event]]", [
         ("event", g.event), ("phases", g.phases), ("when", g.when), ("target", g.target), ("over", g.over),

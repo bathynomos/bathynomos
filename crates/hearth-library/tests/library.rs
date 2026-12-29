@@ -763,6 +763,13 @@ fn packages_that_cannot_be_imported_say_why() -> TestResult {
         "not-png.hearth",
         &package(MANIFEST, game, Some(("cover.png", b"GIF89a"))),
     )?;
+    // Each table within the limits of the parser, together too deep for the stack.
+    let key = ["a"; 78].join(".");
+    let (open, close) = (format!("{{ {key} = ").repeat(78), "}".repeat(78));
+    console.put(
+        "deep.hearth",
+        &package(&format!("{MANIFEST}year = {open}1{close}\n"), game, cover),
+    )?;
     console.put("not-zip.hearth", b"plain text")?;
     let truncated = package(MANIFEST, game, cover);
     console.put("truncated.hearth", &truncated[..truncated.len() / 2])?;
@@ -777,6 +784,7 @@ fn packages_that_cannot_be_imported_say_why() -> TestResult {
     assert_eq!(
         reasons,
         [
+            ("deep.hearth", Reason::Damaged),
             ("extra.hearth", Reason::Damaged),
             ("newer.hearth", Reason::NeedsNewerHearth),
             ("no-game.hearth", Reason::Damaged),
@@ -901,11 +909,12 @@ fn stopping_discards_the_game_being_copied() -> TestResult {
 fn a_game_larger_than_the_free_space_is_skipped() -> TestResult {
     let console = Console::new()?;
     console.put("large.gba", b"")?;
+    let free = console.library.free_space(Place::Console)?.ok_or("away")?;
     // Sparse: it takes no room on the drive.
     fs::File::options()
         .write(true)
         .open(console.drive.join("large.gba"))?
-        .set_len(console.library.free_space(Place::Console)?.ok_or("away")?)?;
+        .set_len(free.try_into()?)?;
     console.put("small.gba", b"small")?;
     let report = console.import_all()?;
     assert_eq!(report.end, ImportEnd::Completed);
@@ -1606,7 +1615,7 @@ fn a_database_of_a_newer_version_is_never_set_aside() -> TestResult {
             ))
         };
         database(root)?
-            .execute_batch("CREATE TABLE future (name TEXT) STRICT; PRAGMA user_version = 6;")?;
+            .execute_batch("CREATE TABLE future (name TEXT) STRICT; PRAGMA user_version = 99;")?;
         rewrite("(name TEXT) STRICT", "(name TEXT) TIMELESS")?;
         let before = fs::read(root.join("library.sqlite"))?;
         assert!(open(root, root).is_err());
@@ -1730,7 +1739,7 @@ fn rows_written_by_a_newer_version_survive_a_rollback() -> TestResult {
         db.execute_batch(
             "ALTER TABLE games ADD COLUMN rating INTEGER NOT NULL DEFAULT 0;
              CREATE TABLE collections (name TEXT PRIMARY KEY) STRICT;
-             PRAGMA user_version = 6;",
+             PRAGMA user_version = 99;",
         )?;
         db.execute(
             "INSERT INTO games (id, system, title, extension, size, added, installed)
@@ -1753,7 +1762,7 @@ fn rows_written_by_a_newer_version_survive_a_rollback() -> TestResult {
         )?;
         assert!(installed);
         let version: i64 = db.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        assert_eq!(version, 6);
+        assert_eq!(version, 99);
         Ok(())
     })?;
     Ok(())

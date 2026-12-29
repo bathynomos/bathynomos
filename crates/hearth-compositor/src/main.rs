@@ -5,12 +5,14 @@
 //! fullscreen above it. It never draws a cursor.
 
 mod accept;
+mod activity;
 mod backend;
 mod controller_protocol;
 mod decoration_protocol;
 mod display_source;
 mod displays;
 mod game_protocol;
+mod guards;
 mod handlers;
 mod input;
 mod layout;
@@ -24,6 +26,7 @@ mod service;
 mod shell_protocol;
 mod stage;
 mod state;
+mod text;
 mod windows;
 
 use std::path::PathBuf;
@@ -32,6 +35,7 @@ use std::process::ExitCode;
 use calloop::signals::{Signal, Signals};
 use clap::Parser;
 use smithay::reexports::calloop::EventLoop;
+use smithay::reexports::rustix::process::{Resource, getrlimit, setrlimit};
 use smithay::reexports::wayland_server::Display;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::prelude::*;
@@ -77,20 +81,19 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: Cli) -> anyhow::Result<()> {
+    allow_every_descriptor();
     let mut event_loop: EventLoop<'static, State> = EventLoop::try_new()?;
     let loop_handle = event_loop.handle();
 
     // Blocks SIGTERM and SIGINT in this thread. It must come before anything
     // that starts threads (Mesa does when the renderer is created), so that
     // every thread inherits the mask and the signals reach the event loop.
-    let signal = event_loop.get_signal();
     loop_handle
         .insert_source(
             Signals::new(&[Signal::SIGTERM, Signal::SIGINT])?,
             move |event, _, state| {
                 tracing::info!(signal = ?event.signal(), "stopping");
-                state.hearth.stopping();
-                signal.stop();
+                state.hearth.stop();
             },
         )
         .map_err(|e| e.error)?;
@@ -118,16 +121,28 @@ fn run(cli: Cli) -> anyhow::Result<()> {
         Backend::Drm(Drm::new(&mut hearth)?)
     };
     hearth.listen(display)?;
-    // Last: a test that finds it finds the Wayland socket too.
+    // Last: a test that connects to it can connect to the Wayland socket too.
     let control_socket = cli
         .control
         .map(|path| control::listen(&loop_handle, path))
         .transpose()?;
 
     let mut state = State { hearth, backend };
+    state.after_dispatch();
     event_loop.run(None, &mut state, State::after_dispatch)?;
     drop(control_socket);
     Ok(())
+}
+
+/// Raises the limit on open files to the most allowed. A client keeps one open
+/// here for each pool of shared memory and each plane of its other buffers.
+/// Once none is left, no client can send another, not even the shell.
+fn allow_every_descriptor() {
+    let mut limit = getrlimit(Resource::Nofile);
+    limit.current = limit.maximum;
+    if let Err(error) = setrlimit(Resource::Nofile, limit) {
+        tracing::warn!("cannot raise the limit on open files: {error}");
+    }
 }
 
 /// Logs to the journal when started by systemd with its output on the
