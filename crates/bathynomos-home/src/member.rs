@@ -12,7 +12,7 @@ use bathynomos_peer::{
     TransferFailure, TransferState, TransportError,
 };
 use tokio::sync::mpsc;
-use tracing::{error, info, warn};
+use tracing::{debug, error, info, warn};
 
 use crate::settings::Name;
 use crate::store::HomeStore;
@@ -271,6 +271,11 @@ impl Work {
     /// Returns once the service is out of its home.
     async fn follow(&mut self, node: &Node, mut events: mpsc::UnboundedReceiver<Event>) {
         self.fetch(node).await;
+        if let Some(pairing) = &mut self.pairing {
+            // It was asked for while the service left its former home.
+            pairing.with = None;
+            node.open_pairing();
+        }
         loop {
             tokio::select! {
                 Some(event) = events.recv() => {
@@ -307,6 +312,9 @@ impl Work {
 
     /// True once the service is out of its home.
     async fn happened(&mut self, node: &Node, event: Event) -> bool {
+        if let Event::Learnt(part) = &event {
+            debug!(?part, "a device told something new");
+        }
         match event {
             Event::Compare { digits, with } => self.compare(node, digits, *with),
             Event::Paired {

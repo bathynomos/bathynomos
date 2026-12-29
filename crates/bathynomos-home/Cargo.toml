@@ -25,6 +25,8 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 
 [dev-dependencies]
+bathynomos-container = { path = "../bathynomos-container" }
+bathynomos-library = { path = "../bathynomos-library" }
 tempfile.workspace = true
 
 [lints]

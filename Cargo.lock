@@ -536,8 +536,10 @@ name = "bathynomos-home"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "bathynomos-container",
  "bathynomos-game-files",
  "bathynomos-id",
+ "bathynomos-library",
  "bathynomos-peer",
  "bathynomos-save",
  "clap",

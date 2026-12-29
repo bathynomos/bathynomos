@@ -155,8 +155,11 @@ impl Connection {
         self.connection.remote_address()
     }
 
+    /// Does nothing once it is closed: [`Connection::closed`] still says why the other end did.
     pub fn close(&self, closing: Closing) {
-        self.connection.close(VarInt::from_u32(closing as u32), b"");
+        if !self.is_closed() {
+            self.connection.close(VarInt::from_u32(closing as u32), b"");
+        }
     }
 
     /// Waits until the connection is over.

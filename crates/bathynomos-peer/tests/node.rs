@@ -379,6 +379,11 @@ async fn a_removed_device_is_refused_by_each_that_heard_of_it() -> TestResult {
     gone.stop().await;
     gone.start().await?;
     gone.node()?.pair_at(other.address());
+    let by = gone.wait_for("the refusal", |event| match event {
+        Event::RemovedFromHome { by } => Some(by),
+        _ => None,
+    });
+    assert_eq!(by.await?, other_id);
     one.node()?.changed();
     other
         .wait_until("the save", |store| store.has_save(&key))
