@@ -455,6 +455,8 @@ pub enum Input {
     GameFrozen,
     /// A `StopGame` failed: the unit may still be alive.
     GameStopFailed,
+    /// A `CloseGame` left the game open, paused: its save cannot be written.
+    GameUnsaved(SaveError),
     /// The game's unit has begun to end, without the shell having stopped it;
     /// its engine may still write the save.
     GameEnding,
@@ -637,6 +639,7 @@ impl Input {
                 | Self::GameStartFailed(_)
                 | Self::GameEffectFailed
                 | Self::GameStopFailed
+                | Self::GameUnsaved(_)
                 | Self::GameEnding
                 | Self::GameExited(_)
                 | Self::GameLost
@@ -669,6 +672,8 @@ pub enum Effect {
     SetPlayerOrder(Vec<u32>),
     /// Thaw, then `Resume()`.
     ResumeGame,
+    /// Stops the game, unless its save cannot be written.
+    CloseGame,
     StopGame,
     /// Has systemd kill the unit of a game that has nothing to resume and
     /// whose stop failed; its end is reported as any other.
@@ -3914,6 +3919,12 @@ impl Shell {
                 Vec::new()
             }
             Input::SaveError(error) => {
+                let failed = error.is_some() && self.saves.error.is_none();
+                if failed
+                    && matches!(self.screen, Screen::QuickAccess { dialog: Some(dialog), .. } if dialog.confirm == Confirm::Close)
+                {
+                    self.swallow_accept();
+                }
                 self.saves.error = error;
                 self.tell_save_error();
                 Vec::new()
@@ -3934,6 +3945,7 @@ impl Shell {
             Input::GameEffectFailed => self.control_failed(),
             Input::GameFrozen => vec![Effect::StopVibration],
             Input::GameStopFailed => self.stop_failed(),
+            Input::GameUnsaved(error) => self.close_refused(error),
             Input::GameEnding => {
                 if let Some(session) = &mut self.session {
                     session.ending = true;
@@ -7327,7 +7339,7 @@ impl Shell {
             return self.start(game);
         }
         self.launch_after_stop(game);
-        vec![Effect::StopGame]
+        vec![self.close_game()]
     }
 
     /// The screen that launched a game shows again, its tile focused: the
@@ -7633,7 +7645,17 @@ impl Shell {
             session.stopping = Some(AfterStop::Home);
         }
         self.screen = Screen::HOME;
-        vec![Effect::StopGame]
+        vec![self.close_game()]
+    }
+
+    /// The player confirmed that the open game closes. One known to have
+    /// failed to save closes all the same: the dialog said what is lost.
+    fn close_game(&self) -> Effect {
+        if self.saves.error.is_some() {
+            Effect::StopGame
+        } else {
+            Effect::CloseGame
+        }
     }
 
     /// The installer, or the first boot until it is done, then home.
@@ -8223,12 +8245,37 @@ impl Shell {
         else {
             return vec![Effect::KillGame];
         };
-        let after = session.stopping.take();
-        self.profiles.drop_choice();
+        self.stay_open();
         self.notify(NoticeKind::CloseFailed, Subject::Game(game));
+        vec![Effect::PauseGame]
+    }
+
+    /// The game that the player closed could not write its save: it is still
+    /// suspended, and the dialog that closes it now says what would be lost.
+    /// A console that shuts down does not wait for it.
+    fn close_refused(&mut self, error: SaveError) -> Vec<Effect> {
+        self.saves.error = Some(error);
+        if self.screen == Screen::ShuttingDown {
+            return vec![Effect::StopGame];
+        }
+        self.stay_open();
+        if let Some(game) = self.session_game() {
+            self.saves.told_ms = Some(self.now_ms);
+            self.notify(NoticeKind::NotSaved(error), Subject::Game(game));
+        }
+        Vec::new()
+    }
+
+    /// The game that was closing is suspended again, and what waited for its
+    /// end is given up.
+    fn stay_open(&mut self) {
+        let after = self
+            .session
+            .as_mut()
+            .and_then(|session| session.stopping.take());
+        self.profiles.drop_choice();
         if matches!(after, Some(AfterStop::Start { .. })) {
             self.leave_launch();
         }
-        vec![Effect::PauseGame]
     }
 }

@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use std::{env, process, thread};
 
 use bathynomos_games::{
-    ButtonMarks, ControllerHints, DiscDrive, Engine, Error, Exit, Game, GameEvent, GameId,
+    ButtonMarks, Closing, ControllerHints, DiscDrive, Engine, Error, Exit, Game, GameEvent, GameId,
     GameSettings, GameState, Games, Launch, PausedSave, Picture, PictureSettings, ProfileId,
     ProgramSettings, Recovered, SaveError, Surround, SystemId, Termination, UnitName,
 };
@@ -693,6 +693,14 @@ impl Run {
         }
     }
 
+    /// Closes `game` and checks what becomes of it.
+    async fn close_with(&self, game: &Game, expected: Closing) -> Outcome {
+        match game.close().await.map_err(fail)? {
+            closing if closing == expected => Ok(()),
+            closing => Err(format!("close reported {closing:?}, expected {expected:?}")),
+        }
+    }
+
     async fn cooperative(&mut self) {
         let game = match self.start(&[]).await {
             Ok(game) => game,
@@ -1125,12 +1133,16 @@ impl Run {
             wait_save(&mut events, Some(SaveError::NoSpace)).await?;
             self.pause_with(&game, PausedSave::AlreadyPaused).await?;
             self.expect_state(&game, GameState::Frozen).await?;
+            self.close_with(&game, Closing::Unsaved(SaveError::NoSpace))
+                .await?;
+            self.expect_state(&game, GameState::Frozen).await?;
             // The probe's saves succeed again once resumed, and the next pause writes one.
             game.resume(None).await.map_err(fail)?;
             self.pause_with(&game, PausedSave::Written).await?;
             wait_save(&mut events, None).await?;
             self.expect_state(&game, GameState::Frozen).await?;
-            self.stop_normally(&game).await
+            self.close_with(&game, Closing::Ended(Exit::Normal)).await?;
+            self.no_unit_left()
         }
         .await;
         self.record("pause-save-failed", outcome);

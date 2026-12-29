@@ -996,6 +996,7 @@ impl ShellController {
                 return self.player_order_requested(&controllers.into());
             }
             Effect::ResumeGame => Command::Resume,
+            Effect::CloseGame => Command::Close,
             Effect::StopGame => Command::Stop,
             Effect::KillGame => Command::Kill,
             Effect::GameShown => Command::Shown,

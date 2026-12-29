@@ -6554,7 +6554,7 @@ impl World {
             match effect {
                 Effect::StartGame { game } => self.start(Program::Game(*game)),
                 Effect::Transfer(Order::Open(id)) => self.start(Program::Installer(*id)),
-                Effect::StopGame => {
+                Effect::CloseGame | Effect::StopGame => {
                     if let Some(unit) = &mut self.unit {
                         unit.stop_requested = true;
                         // A stop thaws the unit.

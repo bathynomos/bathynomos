@@ -740,7 +740,7 @@ impl Shell {
         });
         match closing {
             Some(_) => Vec::new(),
-            None => vec![Effect::StopGame],
+            None => vec![self.close_game()],
         }
     }
 

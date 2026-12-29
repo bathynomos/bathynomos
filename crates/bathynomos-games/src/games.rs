@@ -1059,6 +1059,14 @@ pub enum PausedSave {
     AlreadyPaused,
 }
 
+/// What became of a game that was asked to close.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Closing {
+    Ended(Exit),
+    /// Its save could not be written: the game is still open, paused and frozen.
+    Unsaved(SaveError),
+}
+
 /// A change reported by [`Game::events`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum GameEvent {
@@ -1202,25 +1210,31 @@ impl Game {
         if unit.frozen().await? {
             return Ok(PausedSave::AlreadyPaused);
         }
+        let save = self.write_save().await?;
+        unit.freeze().await?;
+        Ok(save)
+    }
+
+    /// Has the engine of a thawed unit pause, if it is not paused already, and write the
+    /// save. Never [`PausedSave::AlreadyPaused`].
+    async fn write_save(&self) -> Result<PausedSave> {
         let answer = match &self.0.link {
             Some(Link { control, .. }) => {
                 let save = async {
                     control.pause().await?;
                     control.save_error().await
                 };
-                unit.obeyed("Pause", save).await?
+                self.0.unit.obeyed("Pause", save).await?
             }
             None => None,
         };
-        let save = match answer {
+        Ok(match answer {
             Some(error) => match SaveError::from_property(&error) {
                 None => PausedSave::Written,
                 Some(error) => PausedSave::Unwritten(error),
             },
             None => PausedSave::Unanswered,
-        };
-        unit.freeze().await?;
-        Ok(save)
+        })
     }
 
     /// Thaws the unit, then asks the engine to take the settings it is `owed`, if any, and
@@ -1304,6 +1318,28 @@ impl Game {
         };
         let taken = self.0.unit.obeyed("Setting the properties", writes).await?;
         Ok(taken.is_some())
+    }
+
+    /// Closes the game as [`Game::stop`] does, unless its engine says that the save cannot
+    /// be written: the game then stays open, paused.
+    pub async fn close(&self) -> Result<Closing> {
+        let _operation = self.0.operation.lock().await;
+        let unit = &self.0.unit;
+        if self.0.link.is_some() {
+            if unit.frozen().await? {
+                unit.thaw().await?;
+            }
+            match self.write_save().await {
+                Ok(PausedSave::Unwritten(error)) => {
+                    unit.freeze().await?;
+                    return Ok(Closing::Unsaved(error));
+                }
+                Ok(_) => {}
+                Err(Error::Ended(exit)) => return Ok(Closing::Ended(exit)),
+                Err(error) => return Err(error),
+            }
+        }
+        unit.stop().await.map(Closing::Ended)
     }
 
     /// Stops the unit and waits until it has ended. The engine gets SIGTERM and 5 s, or

@@ -33,8 +33,8 @@ pub use buttons::{
 pub use control::{DISC_LIMIT, DiscDrive, SaveError, Speed};
 pub use fetch::Fetch;
 pub use games::{
-    App, Error, Game, GameEvent, GameSettings, GameState, Games, Launch, PausedSave, Recovered,
-    Result,
+    App, Closing, Error, Game, GameEvent, GameSettings, GameState, Games, Launch, PausedSave,
+    Recovered, Result,
 };
 pub use installation::{Installation, OpenInstaller, Packed, Preparation, Unpacking};
 pub use manifest::{

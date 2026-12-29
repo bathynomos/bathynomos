@@ -1,6 +1,6 @@
 # 0013: Game saves: one atomic container per game, committed shortly after each change
 
-Status: accepted (2026-12-21), amended (2026-12-22, 2026-12-23, 2026-12-25), amended by [0029](0029-player-profiles.md)
+Status: accepted (2026-12-21), amended (2026-12-22, 2026-12-23, 2026-12-25, 2026-12-29), amended by [0029](0029-player-profiles.md)
 
 ## Context
 A libretro core exposes a game's save medium as memory (`RETRO_MEMORY_SAVE_RAM`, `RETRO_MEMORY_RTC`) or writes files itself in the directory the frontend gives it. libretro has no call by which a core says that a save is complete, and neither had the original hardware: battery RAM takes bytes, EEPROM and flash take commands, memory cards take blocks. Every copy of the medium taken between two emulated frames is a state the original could have held at a power cut, and games were written to survive one.
@@ -42,3 +42,9 @@ A libretro call by which cores report completed writes; storage whose write budg
 
 ## Amended (2026-12-25)
 - **Save memory that the core exposes shorter than it was in the save loaded at the launch keeps its end** in every later commit. mGBA takes an EEPROM for one of 512 bytes until the game reads or writes past them. That change of size is a change like any other, so half a second later the 8 KiB of the save were committed as 512 bytes, and two such launches replaced both generations. The clock and the name of the disc are replaced whole.
+
+## Amended (2026-12-29)
+- **A game whose save cannot be written stays open when the player closes it.** The end of the engine used to be the last attempt, and a failure met there was only told once the game was gone. The shell now has the engine write the save, with `Pause()`, before it stops the unit. When that fails, the game stays suspended, what was to follow (another game, another profile, an installer) is given up, and a notice says why. The next confirmation says what would be lost, and closes the game whatever becomes of the save.
+- **What does not wait:** a power off, a restart, and a game that the shell closes because it failed. A battery that empties, or a system that stops, leaves no time for an answer. The power menu says beforehand what a known failure would lose.
+- **What it does not see:** a file that a core writes only as it unloads, a program from a recipe, which has no engine to ask, and an engine that does not answer within 2 s. A failure there is still told after the end, where the engine reports one.
+- The 512 MB that imports and downloads leave free make a full storage rare, not impossible: a Windows game or an app writes there as it runs, and storage also fails for other reasons.

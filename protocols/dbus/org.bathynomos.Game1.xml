@@ -26,6 +26,10 @@
     disc:   write Disc, from the menu over the running game.
     home:   pause first, then bathynomos_shell_v1.show_home. A game is never
             hidden while running.
+    close:  ThawUnit if frozen; Pause(). With SaveError set, FreezeUnit: the
+            game stays open. Otherwise, or when the engine does not answer
+            within 2 s, stop. A player told that the game cannot save closes
+            it with stop alone.
     stop:   ThawUnit if frozen; StopUnit. On SIGTERM the engine writes its
             save and exits with status 0 (TimeoutStopSec=5, which the
             engine extends while it writes). However often it does, an engine
