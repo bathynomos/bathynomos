@@ -150,7 +150,7 @@ effect = "a suspended game exits by itself, or fails and the shell stops it: it 
 [[global_event]]
 event = "stop-failed"
 phases = ["shell"]
-effect = "a suspended game that the player closed is still open: nothing moves, it is suspended again, and a change of profile that waited for its end is dropped; notice"
+effect = "a suspended game that the player closed is still open, its stop having failed or its save being impossible to write: nothing moves, it is suspended again, and a change of profile that waited for its end is dropped; notice"
 
 [[global_event]]
 event = "profile-changed"

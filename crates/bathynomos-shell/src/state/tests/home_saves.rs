@@ -287,7 +287,11 @@ fn a_game_that_went_further_elsewhere_goes_on_here() -> TestResult {
 fn a_game_that_went_further_elsewhere_starts_again_from_there() -> TestResult {
     let mut console = gone_further()?;
     console.press(Action::Right);
-    assert_eq!(console.press(Action::Accept), [Effect::StopGame]);
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::StopGame],
+        "whatever becomes of the save here"
+    );
     let effects = console.end(Exit::Normal);
     let asked = asked(&console, 0).ok_or("no game")?;
     assert!(effects.contains(&asked), "{effects:?}");

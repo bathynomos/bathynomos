@@ -157,7 +157,7 @@ The game starts the next time with the disc that was in the drive last. Bathynom
 From quick access (Close game) or the page of the suspended game:
 
 1. Confirm dialog: art, "Close <title>?", "Progress since the game's last save will be lost." (another text while a save has failed, [feedback.md](feedback.md#storage)), buttons Cancel (focused) and Close game.
-2. Close game: from quick access, the shell first pauses the game and sends `show_home` if the game is in the foreground, and unmaps the menu on the `foreground` event; then it stops the game. Home's recent row shows with its first tile focused ([navigation.md](navigation.md#focus-on-entry)). When the game was not in the foreground, the screen under the menu stays. From the page of the game, the screen under the page stays. On "Close failed: the game is still open" ([notices](#notices)) the dialog closes as for a success, and the game stays suspended and first.
+2. Close game: from quick access, the shell first pauses the game and sends `show_home` if the game is in the foreground, and unmaps the menu on the `foreground` event; then it stops the game. Home's recent row shows with its first tile focused ([navigation.md](navigation.md#focus-on-entry)). When the game was not in the foreground, the screen under the menu stays. From the page of the game, the screen under the page stays. On "Close failed: the game is still open" ([notices](#notices)) the dialog closes as for a success, and the game stays suspended and first. The same when its save cannot be written as it closes; the dialog, opened again, then says what would be lost, and Close game closes it all the same ([ADR 0013](../adr/0013-game-saves.md#amended-2026-12-29)).
 
 ### Switch games
 
@@ -204,6 +204,7 @@ A failure notice is shown only for an exit the shell did not request: a game the
 | Start failed | "<title> couldn't start" | 6 s |
 | Pause or resume failed: the game stopped answering and the shell closed it | "<title> stopped responding and was closed" | 6 s |
 | Close failed: the game is still open | "<title> couldn't be closed" | 6 s |
+| Closed by the player, but its save cannot be written: the game is still open | that of a failed save ([feedback.md](feedback.md#storage)) | 6 s |
 | The disc chosen cannot be read, or the game does not take it | "The disc couldn't be changed" | 6 s |
 
 Volume, battery and controller notices are in [feedback.md](feedback.md).

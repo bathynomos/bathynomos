@@ -6559,6 +6559,8 @@ struct Unit {
     /// Whether the game's launch is over, in front or behind home.
     launched: bool,
     stop_requested: bool,
+    /// Whether the last stop asked for leaves the game open if it cannot save.
+    may_stay: bool,
     /// Whether the game failed: it is closing, its stop asked for or not.
     failed: bool,
     killed: bool,
@@ -6606,6 +6608,7 @@ impl World {
             toplevel: Toplevel::Unmapped,
             launched: false,
             stop_requested: false,
+            may_stay: false,
             failed: false,
             killed: false,
             controlled: false,
@@ -6619,9 +6622,10 @@ impl World {
             match effect {
                 Effect::StartGame { game } => self.start(Program::Game(*game)),
                 Effect::Transfer(Order::Open(id)) => self.start(Program::Installer(*id)),
-                Effect::StopGame => {
+                Effect::CloseGame | Effect::StopGame => {
                     if let Some(unit) = &mut self.unit {
                         unit.stop_requested = true;
+                        unit.may_stay = matches!(effect, Effect::CloseGame);
                         // A stop thaws the unit.
                         unit.paused = false;
                     }
@@ -6751,6 +6755,8 @@ enum Symbol {
     ControlFailed,
     /// The stop asked for fails.
     StopFailed,
+    /// The game that is closing cannot write its save.
+    Unsaved,
     PowerKey,
     /// The power key, held until it opens the power menu.
     PowerKeyHeld,
@@ -6855,7 +6861,7 @@ impl Symbol {
     }
 }
 
-const SYMBOLS: [Symbol; 79] = [
+const SYMBOLS: [Symbol; 80] = [
     Symbol::A,
     Symbol::OtherA,
     Symbol::B,
@@ -6882,6 +6888,7 @@ const SYMBOLS: [Symbol; 79] = [
     Symbol::Lost,
     Symbol::ControlFailed,
     Symbol::StopFailed,
+    Symbol::Unsaved,
     Symbol::PowerKey,
     Symbol::PowerKeyHeld,
     Symbol::Refused,
@@ -9729,6 +9736,22 @@ impl State {
                 let happening = unless_closing(failed);
                 self.handle(Input::GameEffectFailed);
                 Some(happening)
+            }
+            Symbol::Unsaved
+                if unit.started
+                    && unit.may_stay
+                    && unit.stop_requested
+                    && !unit.killed
+                    && !unit.is_installer() =>
+            {
+                current.stop_requested = !unit.resumable();
+                current.paused = true;
+                self.handle(Input::GameUnsaved(SaveError::NoSpace));
+                Some(if unit.resumable() {
+                    Happening::Event(&["stop-failed"])
+                } else {
+                    Happening::Unseen
+                })
             }
             Symbol::StopFailed if unit.started && unit.stop_requested && !unit.killed => {
                 current.stop_requested = !unit.resumable();
