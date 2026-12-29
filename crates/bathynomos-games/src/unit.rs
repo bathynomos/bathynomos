@@ -2,9 +2,10 @@
 
 use std::fmt;
 use std::fs;
+use std::os::fd::OwnedFd;
 use std::path::Path;
 
-use zbus::Variant;
+use zbus::{Fd, Variant};
 
 use crate::manifest::Control;
 use crate::{GameId, PlayerEngine, ProfileId, SystemId};
@@ -523,9 +524,17 @@ const INSTALLATION_OOM_SCORE: i32 = 1000;
 /// nothing to PID 1 of a namespace that does not handle it.
 const INSTALLATION_KILL_SIGNAL: i32 = 9;
 
+/// The standard input and the standard output of a unit. Its errors go to the journal.
+pub(crate) struct Streams {
+    pub input: OwnedFd,
+    pub output: OwnedFd,
+}
+
 /// Everything an installation unit is started from.
 pub(crate) struct InstallationPlan<'a> {
     pub unit: &'a UnitName,
+    /// What the journal calls it.
+    pub description: &'static str,
     pub program: &'a str,
     /// The command line, program first.
     pub command: Vec<String>,
@@ -536,10 +545,14 @@ pub(crate) struct InstallationPlan<'a> {
     /// The directory it reads, at its own place, where the one it writes in can be.
     pub content_dir: Option<&'a str>,
     /// The directory it writes in.
-    pub staging_dir: &'a str,
+    pub staging_dir: Option<&'a str>,
+    /// What it reads and writes besides, in the place of the journal.
+    pub streams: Option<Streams>,
     pub network: Network,
     /// Most bytes of each file that it writes.
     pub file_limit: Option<u64>,
+    /// Seconds of processor time after which it receives SIGXCPU, to end by itself.
+    pub work_limit: Option<u64>,
     /// Whether it shows its window, through the unit's security context.
     pub is_shown: bool,
     pub paths: &'a RuntimePaths,
@@ -548,7 +561,7 @@ pub(crate) struct InstallationPlan<'a> {
 impl InstallationPlan<'_> {
     /// Properties for `StartTransientUnit`: the sandbox of a game, without the sound, the
     /// controllers and the GPU, nor the display unless it shows its window.
-    pub(crate) fn properties(&self) -> Vec<(&'static str, Variant<'static>)> {
+    pub(crate) fn properties(self) -> Vec<(&'static str, Variant<'static>)> {
         let resolver = matches!(self.network, Network::Console).then(|| bind_optional(RESOLVER));
         let files: Vec<Bind> = self
             .files
@@ -558,7 +571,7 @@ impl InstallationPlan<'_> {
             .chain(resolver)
             .collect();
         let mut properties = vec![
-            ("Description", Variant::from("BathynomOS installation")),
+            ("Description", Variant::from(self.description)),
             ("ExecStartEx", exec(self.program, &self.command)),
             ("Type", Variant::from("exec")),
             ("NotifyAccess", Variant::from("main")),
@@ -576,11 +589,11 @@ impl InstallationPlan<'_> {
             ("BindReadOnlyPaths", Variant::from(files)),
         ];
         let mut written = vec![
-            bind(self.staging_dir),
             bind(&self.paths.notify_socket()),
             bind_optional(JOURNAL_SOCKET),
             bind(&self.paths.unit_dir(self.unit)),
         ];
+        written.extend(self.staging_dir.map(bind));
         if let Some(engine) = self.engine {
             properties.push((
                 "CacheDirectory",
@@ -607,7 +620,25 @@ impl InstallationPlan<'_> {
         if let Some(limit) = self.file_limit {
             properties.push(("LimitFSIZE", Variant::from(limit)));
         }
+        if let Some(limit) = self.work_limit {
+            // The first sets both limits. SIGKILL comes at the hard one.
+            properties.push(("LimitCPU", Variant::from(limit + 5)));
+            properties.push(("LimitCPUSoft", Variant::from(limit)));
+        }
         properties.extend(confinement(&self.network, self.paths));
+        if let Some(Streams { input, output }) = self.streams {
+            properties.extend([
+                (
+                    "StandardInputFileDescriptor",
+                    Variant::from(Fd::from(input)),
+                ),
+                (
+                    "StandardOutputFileDescriptor",
+                    Variant::from(Fd::from(output)),
+                ),
+                ("StandardError", Variant::from("journal")),
+            ]);
+        }
         properties
     }
 }
@@ -967,15 +998,18 @@ mod tests {
         let network = || Network::Apart(address_families(SystemId::Pc));
         let unit = UnitName::generate_installation();
         let installation = InstallationPlan {
+            description: "BathynomOS installation",
             unit: &unit,
             program: "/usr/bin/bathynomos-pc",
             command: vec!["/usr/bin/bathynomos-pc".to_owned()],
             engine: Some("pc"),
             files: &["/run/media/drive/setup.msi"],
             content_dir: None,
-            staging_dir: "/games/staging",
+            staging_dir: Some("/games/staging"),
+            streams: None,
             network: network(),
             file_limit: None,
+            work_limit: None,
             is_shown: false,
             paths: &fixture.paths,
         }
@@ -1385,15 +1419,18 @@ mod tests {
         ] {
             let file_limit = is_console.then_some(4096);
             let properties = InstallationPlan {
+                description: "BathynomOS installation",
                 unit: &UnitName::generate_installation(),
                 program: "/usr/bin/curl",
                 command: Vec::new(),
                 engine: None,
                 files: &[],
                 content_dir: None,
-                staging_dir: "/var/lib/bathynomos/incoming",
+                staging_dir: Some("/var/lib/bathynomos/incoming"),
+                streams: None,
                 network,
                 file_limit,
+                work_limit: None,
                 is_shown: false,
                 paths: &paths,
             }

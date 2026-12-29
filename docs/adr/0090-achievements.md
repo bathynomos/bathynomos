@@ -51,7 +51,7 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 | Nintendo 3DS, Windows and native games | | No: the service has no list |
 
 ### Talking to the service
-- **One program, `bathynomos-achievements`, in a unit of its own for each task**, as downloads are. It never has both the network and the player's files:
+- **One program, `bathynomos-retroachievements`, in a unit of its own for each task**, as downloads are. It never has both the network and the player's files:
 
 | Task | Sees | Network |
 |---|---|---|
@@ -59,7 +59,7 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 | `talk` | One directory, where it writes pictures | Yes |
 
 - **`identify`** computes the digest by which the service knows a game, with `rcheevos`. It is a digest of its own, neither the SHA-256 of [0018](0018-game-library.md) nor the SHA-1 of the catalogue. It parses files that anyone may have made, so it is a process that can only crash itself, like `bathynomos-disc`. The digest is computed once for each game and kept.
-- **`talk`** takes a task on its standard input and answers a line for each result on its standard output. So the password and the token are in no command line, environment, file or journal, and what arrived before a cut is kept. Requests are made and answers read by `rcheevos`; `curl`, already in the image, carries them.
+- **`talk`** takes a task on its standard input and answers a line for each result on its standard output. So the password and the token are in no command line, environment, file or journal, and what arrived before a cut is kept. Requests are made by `rcheevos`, and `curl`, already in the image, carries them. Answers are read in Rust: the reader of `rcheevos` trusts the service, and an answer of another form has it use memory that it did not write.
 - **The password is typed once and kept nowhere.** The service answers with a token, kept in the library database, which no game can read. When the service refuses it, the page of the profile says that the player has to sign in again; the unlocks wait.
 
 ### When the console talks
@@ -81,12 +81,12 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 
 ## Consequences
 - **The conditions are kept on the console for offline play**, which the help for players of the service does not foresee, though its server takes what results from it. They are kept for the account that asked for them and never leave the console. The project owner asks for the service's agreement when registering the client, before the first release that offers achievements.
-- `rcheevos` is in the repository, unchanged, in `crates/bathynomos-rcheevos/rcheevos/`, at a release. Only what the evaluation needs is there; the rest comes with the two tasks. It is C that reads files and answers from outside, so these tasks are apart from everything else. The engine only gives it conditions.
+- `rcheevos` is in the repository, unchanged, in `crates/bathynomos-rcheevos/rcheevos/`, at a release. Only what BathynomOS uses is there. It is C that reads files from outside, so finding a digest is apart from everything else. The engine only gives it conditions.
 - The tests use lists written for them, never those of the service, and a server of their own that checks requests as the real one does. No test talks to the service.
 - Rewinding, save states or cheats, if they ever come, are allowed in casual mode.
 
 ## To do
-- The program that talks to the service, the switch and the pages. The evaluation and the record are built, and nothing starts them yet.
+- The switch and the pages. The evaluation, the record and the program that talks to the service are built, and nothing starts them yet.
 - A digest for the forms of discs that `rcheevos` does not read by itself.
 - An account and a registered `User-Agent`, which the project owner makes, then a first conversation with the real service. Until then every exchange is unverified.
 - What a frame costs with the largest lists on the weakest machines.

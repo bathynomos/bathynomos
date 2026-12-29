@@ -138,15 +138,18 @@ impl Installation<'_> {
             .install_command(self.kind, &installer, staging_dir, content_dir)
             .ok_or_else(|| Error::InstallsNothing(engine.id().to_owned()))?;
         Ok(InstallationPlan {
+            description: "BathynomOS installation",
             unit,
             program,
             command,
             engine: Some(engine.id()),
             files,
             content_dir,
-            staging_dir,
+            staging_dir: Some(staging_dir),
+            streams: None,
             network: Network::Apart(address_families(SystemId::Pc)),
             file_limit: None,
+            work_limit: None,
             is_shown,
             paths,
         })
@@ -266,15 +269,18 @@ impl Games {
         let termination = self
             .run_installation(
                 InstallationPlan {
+                    description: "BathynomOS installation",
                     unit: &UnitName::generate_installation(),
                     program,
                     command,
                     engine: None,
                     files: &[],
                     content_dir: Some(content_dir),
-                    staging_dir: absolute_utf8(&setup)?,
+                    staging_dir: Some(absolute_utf8(&setup)?),
+                    streams: None,
                     network: Network::Apart(address_families(SystemId::Native)),
                     file_limit: None,
+                    work_limit: None,
                     is_shown: false,
                     paths: self.paths(),
                 },
@@ -314,15 +320,18 @@ impl Games {
         let termination = self
             .run_installation(
                 InstallationPlan {
+                    description: "BathynomOS installation",
                     unit: &UnitName::generate_installation(),
                     program: command[0].clone().as_str(),
                     command,
                     engine: None,
                     files: &[archive],
                     content_dir: None,
-                    staging_dir: directory,
+                    staging_dir: Some(directory),
+                    streams: None,
                     network: Network::Apart(&["AF_UNIX"]),
                     file_limit: None,
+                    work_limit: None,
                     is_shown: false,
                     paths: self.paths(),
                 },

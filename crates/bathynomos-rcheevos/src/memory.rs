@@ -29,6 +29,29 @@ pub enum Console {
     Psp = 41,
 }
 
+impl Console {
+    /// The console that has this id on BathynomOS (`protocols/engine-manifest.md`).
+    pub fn of_system(system: &str) -> Option<Self> {
+        Some(match system {
+            "dc" => Self::Dreamcast,
+            "gb" => Self::GameBoy,
+            "gba" => Self::GameBoyAdvance,
+            "gbc" => Self::GameBoyColor,
+            "gc" => Self::GameCube,
+            "gg" => Self::GameGear,
+            "md" => Self::MegaDrive,
+            "nds" => Self::NintendoDs,
+            "nes" => Self::Nintendo,
+            "ps1" => Self::PlayStation,
+            "psp" => Self::Psp,
+            "sms" => Self::MasterSystem,
+            "snes" => Self::SuperNintendo,
+            "wii" => Self::Wii,
+            _ => return None,
+        })
+    }
+}
+
 /// `retro_memory_descriptor`
 #[derive(Clone, Copy, Debug)]
 #[repr(C)]

@@ -16,6 +16,7 @@ mod installation;
 mod manifest;
 mod player_engine;
 mod requirements;
+mod retroachievements;
 mod security_context;
 mod systemd;
 mod unit;

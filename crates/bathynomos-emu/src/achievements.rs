@@ -22,8 +22,8 @@ impl Achievements {
     /// to watch. One whose condition is not understood, or whose id is not its own, is left
     /// out.
     pub fn read(path: &Path, system: &str) -> anyhow::Result<Option<Achievements>> {
-        let console =
-            console(system).with_context(|| format!("no achievements on the system {system}"))?;
+        let console = Console::of_system(system)
+            .with_context(|| format!("no achievements on the system {system}"))?;
         let text =
             fs::read_to_string(path).with_context(|| format!("cannot read {}", path.display()))?;
         let list =
@@ -91,26 +91,6 @@ impl Achievements {
             })
             .collect()
     }
-}
-
-fn console(system: &str) -> Option<Console> {
-    Some(match system {
-        "dc" => Console::Dreamcast,
-        "gb" => Console::GameBoy,
-        "gba" => Console::GameBoyAdvance,
-        "gbc" => Console::GameBoyColor,
-        "gc" => Console::GameCube,
-        "gg" => Console::GameGear,
-        "md" => Console::MegaDrive,
-        "nds" => Console::NintendoDs,
-        "nes" => Console::Nintendo,
-        "ps1" => Console::PlayStation,
-        "psp" => Console::Psp,
-        "sms" => Console::MasterSystem,
-        "snes" => Console::SuperNintendo,
-        "wii" => Console::Wii,
-        _ => return None,
-    })
 }
 
 #[cfg(test)]

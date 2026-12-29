@@ -92,6 +92,8 @@ pub enum Error {
     PreparationRefused(String),
     #[error("the installation failed: {0:?}")]
     InstallationFailed(Exit),
+    #[error("the program that deals with a service of achievements failed: {0:?}")]
+    ServiceFailed(Termination),
     #[error("the server cannot be reached, or stopped answering")]
     Unreachable,
     #[error("the server does not give the file, or gives a longer one")]

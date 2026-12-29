@@ -515,6 +515,7 @@ dependencies = [
  "anyhow",
  "async-io",
  "async-lock",
+ "bathynomos-achievements",
  "bathynomos-engine",
  "bathynomos-id",
  "bathynomos-machine-report",
@@ -527,6 +528,7 @@ dependencies = [
  "rustix 1.1.6",
  "sd-notify",
  "serde",
+ "serde_json",
  "sha2 0.11.3",
  "signal-hook",
  "tempfile",
@@ -869,6 +871,21 @@ dependencies = [
  "toml",
  "tracing",
  "zbus",
+]
+
+[[package]]
+name = "bathynomos-retroachievements"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-achievements",
+ "bathynomos-rcheevos",
+ "serde",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

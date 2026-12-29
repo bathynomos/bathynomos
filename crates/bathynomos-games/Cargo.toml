@@ -11,12 +11,14 @@ publish.workspace = true
 async-io = "2"
 async-lock = "3"
 blocking.workspace = true
+bathynomos-achievements = { path = "../bathynomos-achievements" }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 bathynomos-id = { path = "../bathynomos-id" }
 bathynomos-toml = { path = "../bathynomos-toml" }
 bathynomos-machine-report = { path = "../bathynomos-machine-report" }
 rustix = { version = "1", features = ["fs", "pipe"] }
 serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
 sha2 = "0.11"
 thiserror.workspace = true
 toml = { version = "1", default-features = false, features = ["parse", "serde"] }
