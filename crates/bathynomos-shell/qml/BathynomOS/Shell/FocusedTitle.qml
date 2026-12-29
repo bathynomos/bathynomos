@@ -95,6 +95,7 @@ Item {
                 width: root.metrics.homeTile
                 height: width
                 metrics: root.metrics
+                color: Tokens.bgTile
                 name: root.coming?.title ?? ""
                 cover: root.coming?.cover ?? ""
                 showsTitle: false

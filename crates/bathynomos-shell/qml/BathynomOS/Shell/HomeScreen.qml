@@ -383,7 +383,7 @@ WindowContent {
                 metrics: metrics
                 shell: root.shell
                 showsTime: root.recentOpen
-                overPicture: recent.overPicture
+                overPicture: root.recentOpen && recent.overPicture
 
                 ProfileButton {
                     visible: root.recentOpen

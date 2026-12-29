@@ -1192,6 +1192,8 @@ fn themes(check: &mut Check, scale: UiScale) -> Result<()> {
     check.home(&mut console, "ChoicePage", "settings, the first theme");
     console.presses(&[Action::Down; THEMES.len() - 1]);
     check.home(&mut console, "ChoicePage", "settings, the last theme");
+    console.presses(&[Action::Accept, Action::Back, Action::Up]);
+    check.home(&mut console, "RecentView", "home over a picture");
     Ok(())
 }
 

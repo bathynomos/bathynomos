@@ -175,7 +175,7 @@ impl Section {
 /// A row, in the order of its section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SettingsRow {
-    /// What is behind Home for the current profile.
+    /// The colours of the interface and what is behind Home, for the current profile.
     Theme,
     InterfaceSize,
     ReducedMotion,

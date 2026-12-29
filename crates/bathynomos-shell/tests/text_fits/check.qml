@@ -202,7 +202,7 @@ Window {
         return names.some(name => text.includes(name) && !/\p{L}/u.test(text.split(name).pop()));
     }
 
-    // What is drawn under `item`, in order: each rectangle, text and icon, with its place
+    // What is drawn under `item`, in order: each rectangle, picture of a theme, text and icon, with its place
     // and the opacity that is left of it. What `clip` leaves out is not drawn,
     // and a text that is dimmed as a whole is under something else.
     function painted(item, opacity, clip) {
@@ -227,6 +227,11 @@ Window {
                 alpha: item.color.a * opacity,
                 at: common(area, clip)
             }
+        ] : item instanceof Backdrop && item.source.toString() !== "" ? [
+            {
+                picture: true,
+                at: common(area, clip)
+            }
         ] : [];
         if (item.clip)
             clip = common(area, clip);
@@ -247,9 +252,14 @@ Window {
         layers.forEach((layer, i) => {
             if (!layer.ink || layer.ink.text === "" || layer.ink.color === Tokens.textDisabled)
                 return;
+            const below = layers.slice(0, i).filter(under => !under.ink && holds(under.at, layer.at));
+            // `tests/themes.rs` measures that one on each picture.
+            const picture = below.map(under => under.picture === true).lastIndexOf(true);
+            if (picture >= 0 && !below.slice(picture).some(under => under.alpha === 1) && layer.ink.color !== Tokens.textPrimary)
+                fault(`“${layer.ink.text ?? layer.ink.name}” is not in textPrimary over the picture of a theme`);
             const contrasts = grounds.map(ground => {
-                for (const under of layers.slice(0, i))
-                    if (!under.ink && holds(under.at, layer.at))
+                for (const under of below)
+                    if (!under.picture)
                         ground = Qt.tint(ground, Qt.rgba(under.color.r, under.color.g, under.color.b, under.alpha));
                 const [low, high] = [luminance(ground), luminance(layer.ink.color)].sort((a, b) => a - b);
                 return (high + 0.05) / (low + 0.05);

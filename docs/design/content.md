@@ -631,7 +631,7 @@ B returns to the row. The page closes with its row: that of a paired device when
 
 Opened from "Test buttons". Heading "Test buttons", in heading type; under it, in caption type, the controller: "Controller <n> · <name> · <battery>" ("Controller 2 · 8BitDo Pro 2 · 80 %"). The page has the whole width and no tabs, since L and R are buttons to test. Content, top to bottom, start-aligned:
 
-- A wrapping line of [ButtonGlyph](design-system.md#components) images, one for every button: D-pad up, down, left and right; A, B, X, Y; L, R, L3, R3; menu; view. Each is shown at rest in `bgElevated` with `textSecondary`, and lit (`focusFill`) while held.
+- A wrapping line of [ButtonGlyph](design-system.md#components) images, one for every button: D-pad up, down, left and right; A, B, X, Y; L, R, L3, R3; menu; view. Each is shown at rest in `bgControl` with `textSecondary`, and lit (`focusFill`) while held.
 - Rows "L2" and "R2", each with a ProgressBar without percentage, `controlTrack` wide, and the value in percent in a `sliderValueWidth` box, right-aligned, in tabular figures.
 - Rows "Left stick" and "Right stick", with the values "X <n> · Y <n>" in tabular figures.
 

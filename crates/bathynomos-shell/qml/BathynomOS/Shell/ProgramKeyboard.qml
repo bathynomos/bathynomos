@@ -47,6 +47,8 @@ Item {
         y: root.mapped || Motion.reduced ? edge : edge + slide
         opacity: root.mapped ? 1 : 0
         color: Tokens.bgBase
+        border.color: Qt.tint(color, Tokens.edge)
+        border.width: metrics.lineWidth
 
         Behavior on opacity {
             NumberAnimation {

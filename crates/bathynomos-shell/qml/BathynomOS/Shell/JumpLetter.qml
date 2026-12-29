@@ -32,6 +32,8 @@ Item {
         height: width
         radius: root.metrics.radiusLarge
         color: Tokens.bgOverlay
+        border.color: Qt.tint(color, Tokens.edge)
+        border.width: root.metrics.lineWidth
 
         UiText {
             id: text
