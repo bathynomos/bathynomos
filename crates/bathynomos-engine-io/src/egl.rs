@@ -4,7 +4,10 @@
 //! hands them over.
 #![allow(unsafe_code)]
 
-use std::ffi::c_void;
+use std::ffi::{CStr, OsStr, c_char, c_void};
+use std::mem;
+use std::os::unix::ffi::OsStrExt as _;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use anyhow::Context as _;
@@ -15,10 +18,18 @@ use wayland_client::Proxy;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_egl::WlEglSurface;
 
-use super::hardware::functions;
-
 /// `EGL_PLATFORM_WAYLAND_KHR`, from `EGL_KHR_platform_wayland`.
 const PLATFORM_WAYLAND: egl::Enum = 0x31D8;
+
+/// `EGL_DEVICE_EXT`, from `EGL_EXT_device_query`.
+const DEVICE: egl::Int = 0x322C;
+/// `EGL_DRM_RENDER_NODE_FILE_EXT`, from `EGL_EXT_device_drm_render_node`.
+const RENDER_NODE_FILE: egl::Int = 0x3377;
+
+/// `eglQueryDisplayAttribEXT`.
+type QueryDisplay = unsafe extern "system" fn(*mut c_void, egl::Int, *mut egl::Attrib) -> u32;
+/// `eglQueryDeviceStringEXT`.
+type QueryDevice = unsafe extern "system" fn(*mut c_void, egl::Int) -> *const c_char;
 
 type Instance = egl::Instance<egl::Static>;
 
@@ -129,6 +140,38 @@ impl Gpu {
         })
     }
 
+    /// The display of the context, for what makes images of its own.
+    pub fn display(&self) -> egl::Display {
+        self.display
+    }
+
+    /// The file through which programs render with this GPU, such as `/dev/dri/renderD128`.
+    /// `None` when the processor draws.
+    pub fn render_node(&self) -> Option<PathBuf> {
+        let extensions = self.egl.query_string(None, egl::EXTENSIONS).ok()?;
+        extensions
+            .to_str()
+            .ok()?
+            .split(' ')
+            .find(|&extension| extension == "EGL_EXT_device_query")?;
+        let query_display = self.egl.get_proc_address("eglQueryDisplayAttribEXT")?;
+        let query_device = self.egl.get_proc_address("eglQueryDeviceStringEXT")?;
+        // SAFETY: the extension is there, and gives the two functions these types. The display
+        // is initialized, and its device lives as long as the process, with its texts. A name
+        // that the device does not know gives a null text.
+        unsafe {
+            let query_display = mem::transmute::<extern "system" fn(), QueryDisplay>(query_display);
+            let query_device = mem::transmute::<extern "system" fn(), QueryDevice>(query_device);
+            let mut device: egl::Attrib = 0;
+            if query_display(self.display.as_ptr(), DEVICE, &raw mut device) != egl::TRUE {
+                return None;
+            }
+            let file = query_device(device as *mut c_void, RENDER_NODE_FILE);
+            (!file.is_null())
+                .then(|| PathBuf::from(OsStr::from_bytes(CStr::from_ptr(file).to_bytes())))
+        }
+    }
+
     /// Whether the context is current and draws to `surface`.
     fn is_current(&self, surface: egl::Surface) -> bool {
         self.egl.get_current_context() == Some(self.context)
@@ -155,6 +198,20 @@ impl Drop for Gpu {
         // Errors are irrelevant here: the process is leaving the display.
         let _ = self.egl.destroy_context(self.display, self.context);
         let _ = self.egl.terminate(self.display);
+    }
+}
+
+/// The OpenGL ES functions of the current context.
+///
+/// # Safety
+/// An OpenGL ES 3 context is current, and is again whenever they are called.
+pub unsafe fn functions(egl: &Instance) -> glow::Context {
+    // SAFETY: guaranteed by the caller; the loader returns the context's functions.
+    unsafe {
+        glow::Context::from_loader_function(|name| {
+            egl.get_proc_address(name)
+                .map_or(std::ptr::null(), |f| f as *const c_void)
+        })
     }
 }
 

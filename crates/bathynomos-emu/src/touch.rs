@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use crate::input::{Button, Pad, Position, Stick};
+use bathynomos_engine_io::input::{Button, Pad, Position, Stick};
 
 /// A point of the touch screen.
 pub type Point = (f64, f64);

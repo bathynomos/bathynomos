@@ -10,8 +10,6 @@ use clap::ValueEnum as _;
 use evdev::{AbsInfo, AbsoluteAxisCode, AttributeSet, EventType, InputEvent, KeyCode};
 
 use crate::games::{self, GameBoy, GameBoyBoard, Region};
-use crate::input::layout::{Button, Layout, Side};
-use crate::input::pad::{FaceCodes, Mapper};
 use crate::libretro::{Controller, Memory};
 use crate::machine::Machine;
 use crate::multitap::Multitaps;
@@ -21,6 +19,8 @@ use crate::{
     SAMEBOY, SAMEBOY_COLOR, SERIAL, core_directory, manifest, manifest_values,
 };
 use crate::{dolphin, flycast, n3ds, nds, psp};
+use bathynomos_engine_io::input::layout::{Button, Layout, Side};
+use bathynomos_engine_io::input::pad::{FaceCodes, Mapper};
 
 /// Frames for the game to start, its sound included. A Game Boy first shows the
 /// logo of the cartridge for about two seconds.

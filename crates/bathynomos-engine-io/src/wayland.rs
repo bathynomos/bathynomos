@@ -2,7 +2,7 @@
 //!
 //! Protocol events are recorded by [`Events`] and handled by the main loop
 //! after each dispatch, so the same queue serves the startup, before the
-//! game host exists, and the game.
+//! main loop's data exists, and the game.
 
 mod outputs;
 
@@ -25,8 +25,9 @@ use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum
 use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_base};
 
 use self::outputs::Outputs;
-use crate::app::App;
-use crate::video::{Configured, Gpu, Presentation, SCREENS, Screen, Screens, WindowError};
+use crate::egl::Gpu;
+use crate::screen::Screen;
+use crate::window::Configured;
 
 /// The newest `wl_output` this client understands: version 4 names the
 /// connector.
@@ -174,13 +175,73 @@ impl Events {
 }
 
 /// The main loop's side of the connection.
-pub struct Wayland {
-    pub connection: Connection,
-    pub queue: EventQueue<Events>,
+pub struct Wayland<C> {
+    connection: Connection,
+    queue: EventQueue<Events>,
     pub events: Events,
-    handle: LoopHandle<'static, App>,
+    handle: LoopHandle<'static, C>,
     /// Requests wait for room in the socket, and the loop watches for it.
     write_watched: bool,
+}
+
+/// The main loop's data, which holds the connection.
+pub trait Client: Sized + 'static {
+    fn wayland(&mut self) -> &mut Wayland<Self>;
+
+    /// Acts on [`Wayland::events`].
+    fn handle_wayland_events(&mut self);
+
+    /// Whether the game is ending, after which no event matters.
+    fn exiting(&self) -> bool;
+
+    /// The connection broke, and is not used again.
+    fn connection_lost(&mut self);
+
+    /// Reads and handles what the compositor sent.
+    fn read_wayland(&mut self) {
+        if let Err(error) = self.wayland().read() {
+            tracing::error!("the compositor connection broke: {error:#}");
+            self.connection_lost();
+            return;
+        }
+        self.dispatch_wayland();
+    }
+
+    /// Handles queued events until none is left; handling one can queue
+    /// more, when presenting makes EGL read the connection.
+    fn dispatch_wayland(&mut self) {
+        while !self.exiting() {
+            match self.wayland().dispatch() {
+                Ok(0) => return,
+                Ok(_) => self.handle_wayland_events(),
+                Err(error) => {
+                    tracing::error!("the compositor connection broke: {error:#}");
+                    self.connection_lost();
+                }
+            }
+        }
+    }
+
+    /// Sends what is queued for the compositor.
+    fn flush_wayland(&mut self) {
+        if let Err(error) = self.wayland().flush() {
+            tracing::error!("the compositor connection broke: {error:#}");
+            self.connection_lost();
+        }
+    }
+
+    /// The compositor made room for the requests that waited.
+    fn wayland_writable(&mut self) -> PostAction {
+        match self.wayland().writable() {
+            Ok(true) => PostAction::Continue,
+            Ok(false) => PostAction::Remove,
+            Err(error) => {
+                tracing::error!("the compositor connection broke: {error:#}");
+                self.connection_lost();
+                PostAction::Remove
+            }
+        }
+    }
 }
 
 /// The connection, its queue, and a toplevel for each screen of the console
@@ -192,27 +253,11 @@ pub struct Toplevels {
     configured: Vec<Configured>,
 }
 
-/// The connection, its queue, and the game's windows.
-pub struct Display {
-    pub connection: Connection,
-    pub queue: EventQueue<Events>,
-    pub events: Events,
-    pub screens: Screens,
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum ConnectError {
-    #[error(transparent)]
-    Wayland(anyhow::Error),
-    #[error(transparent)]
-    Gpu(anyhow::Error),
-}
-
 impl Toplevels {
-    /// Connects, creates a fullscreen toplevel for each screen of the console,
-    /// of which it has two if `dual_screen`, and waits for their first
-    /// configures, which tell their sizes.
-    pub fn connect(app_id: &str, dual_screen: bool) -> anyhow::Result<Toplevels> {
+    /// Connects, creates a fullscreen toplevel for each of the `screens` of
+    /// the console, and waits for their first configures, which tell their
+    /// sizes. Of two screens, the second is a touch screen.
+    pub fn connect(app_id: &str, screens: usize) -> anyhow::Result<Toplevels> {
         let connection = Connection::connect_to_env().context("cannot reach the compositor")?;
         let (globals, mut queue) = registry_queue_init::<Events>(&connection)
             .context("cannot list the compositor's globals")?;
@@ -223,16 +268,15 @@ impl Toplevels {
         let wm_base: xdg_wm_base::XdgWmBase = globals
             .bind(&handle, 1..=6, ())
             .context("the compositor lacks xdg_wm_base")?;
-        let dual = dual_screen
+        let dual = (screens > 1)
             .then(|| DualScreen::bind(&globals, &handle))
             .transpose()?;
-        let count = if dual.is_some() { SCREENS } else { 1 };
-        let mut events = Events::new(count);
+        let mut events = Events::new(screens);
         bind_outputs(&globals, &handle, &mut events);
         queue
             .roundtrip(&mut events)
             .context("the compositor connection broke")?;
-        let mut toplevels: Vec<Unconfigured> = (0..count)
+        let mut toplevels: Vec<Unconfigured> = (0..screens)
             .map(|screen| {
                 let surface = compositor.create_surface(&handle, screen);
                 let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, screen);
@@ -299,24 +343,20 @@ impl Toplevels {
         Gpu::new(&self.connection).map(Rc::new)
     }
 
-    /// Sets up drawing with `gpu`, so the game can draw when this returns.
-    pub fn show(self, gpu: &Rc<Gpu>, presentation: &Presentation) -> Result<Display, ConnectError> {
-        let Toplevels {
-            connection,
-            queue,
-            events,
-            configured,
-        } = self;
-        let screens = Screens::new(gpu, configured, presentation).map_err(|error| match error {
-            WindowError::Gpu(error) => ConnectError::Gpu(error),
-            WindowError::Other(error) => ConnectError::Wayland(error),
-        })?;
-        Ok(Display {
-            connection,
-            queue,
-            events,
-            screens,
-        })
+    /// The connection for the main loop of `handle`, and each toplevel, to
+    /// draw to.
+    pub fn into_wayland<C: Client>(
+        self,
+        handle: LoopHandle<'static, C>,
+    ) -> (Wayland<C>, Vec<Configured>) {
+        let wayland = Wayland {
+            connection: self.connection,
+            queue: self.queue,
+            events: self.events,
+            handle,
+            write_watched: false,
+        };
+        (wayland, self.configured)
     }
 }
 
@@ -364,45 +404,30 @@ impl DualScreen {
     }
 }
 
-/// Reads compositor events in the main loop when the connection has some.
-/// Events that EGL reads while it waits for a buffer are already queued and
-/// leave nothing to read: the loop dispatches them before every sleep
-/// ([`App::after_dispatch`]).
-pub fn insert_source(
-    handle: &LoopHandle<'static, App>,
-    connection: &Connection,
-) -> anyhow::Result<()> {
-    let fd: OwnedFd = connection
-        .backend()
-        .poll_fd()
-        .try_clone_to_owned()
-        .context("cannot watch the compositor connection")?;
-    handle
-        .insert_source(
-            Generic::new(fd, Interest::READ, Mode::Level),
-            |_, _, app| {
-                app.read_wayland();
-                Ok(PostAction::Continue)
-            },
-        )
-        .map_err(|e| e.error)?;
-    Ok(())
-}
+impl<C: Client> Wayland<C> {
+    /// Reads compositor events in the main loop when the connection has some.
+    /// Events that EGL reads while it waits for a buffer are already queued and
+    /// leave nothing to read: the loop dispatches them before every sleep
+    /// ([`Client::dispatch_wayland`]).
+    pub fn watch(&self) -> anyhow::Result<()> {
+        self.handle
+            .insert_source(
+                Generic::new(self.descriptor()?, Interest::READ, Mode::Level),
+                |_, _, client| {
+                    client.read_wayland();
+                    Ok(PostAction::Continue)
+                },
+            )
+            .map_err(|e| e.error)?;
+        Ok(())
+    }
 
-impl Wayland {
-    pub fn new(
-        connection: Connection,
-        queue: EventQueue<Events>,
-        events: Events,
-        handle: LoopHandle<'static, App>,
-    ) -> Wayland {
-        Wayland {
-            connection,
-            queue,
-            events,
-            handle,
-            write_watched: false,
-        }
+    fn descriptor(&self) -> anyhow::Result<OwnedFd> {
+        self.connection
+            .backend()
+            .poll_fd()
+            .try_clone_to_owned()
+            .context("cannot watch the compositor connection")
     }
 
     /// Sends the queued requests. A full socket is no failure: the rest
@@ -421,16 +446,10 @@ impl Wayland {
 
     fn watch_writable(&mut self) -> anyhow::Result<()> {
         // A descriptor of its own: the read watch holds the other one.
-        let fd: OwnedFd = self
-            .connection
-            .backend()
-            .poll_fd()
-            .try_clone_to_owned()
-            .context("cannot watch the compositor connection")?;
         self.handle
             .insert_source(
-                Generic::new(fd, Interest::WRITE, Mode::Level),
-                |_, _, app| Ok(app.wayland_writable()),
+                Generic::new(self.descriptor()?, Interest::WRITE, Mode::Level),
+                |_, _, client| Ok(client.wayland_writable()),
             )
             .map_err(|e| e.error)?;
         self.write_watched = true;
@@ -526,7 +545,7 @@ impl Dispatch<bathynomos_game_v1::BathynomosGameV1, ()> for Events {
         _: &QueueHandle<Events>,
     ) {
         if let bathynomos_game_v1::Event::MainScreen { screen } = event {
-            let screen = (screen as usize).min(SCREENS - 1);
+            let screen = (screen as usize).min(events.outputs.toplevels() - 1);
             if std::mem::replace(&mut events.main_screen, screen) != screen {
                 events.queue.push_back(Event::MainScreenChanged);
             }
