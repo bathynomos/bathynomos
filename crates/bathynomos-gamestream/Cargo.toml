@@ -25,6 +25,7 @@ toml.workspace = true
 [dev-dependencies]
 anyhow.workspace = true
 bathynomos-decoder = { path = "../bathynomos-decoder" }
+bathynomos-test-sunshine = { path = "../bathynomos-test-sunshine" }
 tempfile.workspace = true
 
 [[test]]

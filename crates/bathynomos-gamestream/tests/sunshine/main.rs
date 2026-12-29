@@ -3,7 +3,6 @@
 //! They need `sunshine` and `avahi-daemon` installed, a display, and the built library in
 //! `BATHYNOMOS_LIBRARIES_DIR`.
 
-mod computer;
 mod streaming;
 
 use std::fs;
@@ -15,7 +14,7 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use computer::Computer;
+use bathynomos_test_sunshine::Computer;
 
 const UNREACHABLE: i32 = 3;
 const FORGOTTEN: i32 = 4;

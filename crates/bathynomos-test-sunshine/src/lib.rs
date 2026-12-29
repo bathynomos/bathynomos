@@ -1,4 +1,5 @@
-//! A Sunshine of its own for a test, and what its player does in its page.
+//! A Sunshine of its own for a test, and what its player does in its page. It needs `sunshine`
+//! and `avahi-daemon` installed, and a display.
 
 use std::fs::{self, File};
 use std::net::TcpStream;
@@ -8,6 +9,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
+use rustix::process::{Pid, Signal, kill_process};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -67,9 +69,26 @@ impl Computer {
             sunshine: sunshine("sunshine.log")?.spawn()?,
             _home: home,
         };
-        let page = format!("127.0.0.1:{}", computer.page_port());
-        wait("Sunshine to start", || Ok(TcpStream::connect(&page).ok()))?;
+        // Each has a server of its own, and they start in no order.
+        for port in [computer.port, computer.https_port(), computer.page_port()] {
+            wait("Sunshine to start", || {
+                Ok(TcpStream::connect(("127.0.0.1", port)).ok())
+            })?;
+        }
         Ok(computer)
+    }
+
+    /// Stops it at once, as when the computer loses its power.
+    pub fn stop(&mut self) -> Result<()> {
+        self.sunshine.kill()?;
+        self.sunshine.wait()?;
+        Ok(())
+    }
+
+    /// Makes it silent, or answer again: [`Signal::STOP`], then [`Signal::CONT`].
+    pub fn signal(&self, signal: Signal) -> Result<()> {
+        let pid = Pid::from_raw(i32::try_from(self.sunshine.id())?).context("no pid")?;
+        Ok(kill_process(pid, signal)?)
     }
 
     pub fn address(&self) -> String {
@@ -82,6 +101,13 @@ impl Computer {
 
     fn page_port(&self) -> u16 {
         self.port + 1
+    }
+
+    /// Fills the screen of the computer with a colour, such as `#c03020`.
+    pub fn paint(&self, colour: &str) -> Result<()> {
+        let painted = Command::new("xsetroot").args(["-solid", colour]).status()?;
+        ensure!(painted.success(), "xsetroot: {painted}");
+        Ok(())
     }
 
     /// Types the digits that a console shows, once it asks for them under its name.

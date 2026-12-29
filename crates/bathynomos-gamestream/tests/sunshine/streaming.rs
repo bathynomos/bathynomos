@@ -1,7 +1,6 @@
 //! A game played through the library, as the engine does.
 
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver as Inbox, Sender};
 use std::time::Duration;
@@ -16,8 +15,9 @@ use bathynomos_gamestream::stream::{
     Codec, Controller, ControllerState, End, Family, Opening, Receiver, Settings, Stream, button,
 };
 
+use bathynomos_test_sunshine::Computer;
+
 use crate::Paired;
-use crate::computer::Computer;
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const PICTURES: usize = 30;
@@ -148,8 +148,7 @@ fn number_of(host: &Host<'_>, title: &str) -> Result<u32> {
 fn a_game_is_played_left_found_again_and_ends_by_itself() -> Result<()> {
     let computer = Computer::start("Player", 25_000)?;
     let paired = Paired::new(&computer)?;
-    let painted = Command::new("xsetroot").args(["-solid", COLOUR]).status()?;
-    ensure!(painted.success(), "xsetroot: {painted}");
+    computer.paint(COLOUR)?;
     let library = Library::load(&libraries()?.join("libmoonlight-common-c.so"))?;
     let library = Arc::new(library);
     let kept = Kept::load(paired.0.path())?;
