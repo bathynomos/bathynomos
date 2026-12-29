@@ -8,8 +8,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use bathynomos_peer::{
     Answer, CandidateId, CoverSize, Digits, Friend, GameKey, Introduction, Item, KeyError, Layout,
-    Marks, NodeSettings, Offer, Overview, Player, PublicKey, Reception, Request, RequestError,
-    SaveHead, SaveKey, SaveOffer, SecretKey, Statement, Statements, StoreError, Wanted,
+    Marks, Network, NodeSettings, Offer, Overview, Player, PublicKey, Reception, Request,
+    RequestError, SaveHead, SaveKey, SaveOffer, SecretKey, Statement, Statements, StoreError,
 };
 use bathynomos_save::Digest;
 use serde::{Deserialize, Serialize};
@@ -28,6 +28,7 @@ pub(crate) struct Start {
     introduction: Introduction,
     address: SocketAddr,
     is_announced: bool,
+    allowed: Vec<Network>,
 }
 
 impl Start {
@@ -37,6 +38,7 @@ impl Start {
             introduction: settings.introduction.clone(),
             address: settings.address,
             is_announced: settings.is_announced,
+            allowed: settings.allowed.clone(),
         }
     }
 
@@ -49,6 +51,7 @@ impl Start {
             introduction: self.introduction,
             address: self.address,
             is_announced: self.is_announced,
+            allowed: self.allowed,
         })
     }
 }
@@ -123,7 +126,10 @@ pub(crate) enum Call {
         size: CoverSize,
     },
     Wanted,
-    LearnWanted(Vec<Wanted>),
+    LearnWanted {
+        from: PublicKey,
+        games: Vec<GameKey>,
+    },
     Offer(Item),
     Source {
         item: Item,
@@ -202,7 +208,7 @@ pub(crate) enum Reply {
     LackingCovers(Vec<GameKey>),
     /// Whether there is one, in the bytes of the frame.
     Cover(bool),
-    Wanted(Vec<Wanted>),
+    Wanted(Vec<GameKey>),
     Offer(Option<Offer>),
     /// The descriptor comes with the frame.
     File,

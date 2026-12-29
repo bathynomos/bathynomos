@@ -154,20 +154,20 @@ pub struct ListedGame {
 pub struct GameOffer {
     #[serde(flatten)]
     pub listed: ListedGame,
-    /// Its files, by their paths in the directory of the game.
+    /// Its files, by their paths in the directory of the game, or on a drive that it is
+    /// imported from.
     pub contents: Contents,
     /// What the files cannot tell: how the engine opens them, what an update hides, the
-    /// record of additions. The library writes and checks it.
+    /// record of additions. The library writes and checks it. Empty for a game that is as a
+    /// drive has it, whose version is then that of the files that an import of it writes.
     pub record: Map<String, Value>,
 }
 
-/// A game that a player asked for while no device that has it answered.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
-pub struct Wanted {
-    #[serde(flatten)]
-    pub key: GameKey,
-    /// The console that asks.
-    pub by: PublicKey,
+impl GameOffer {
+    /// Whether its files are those of a drive, for the console that receives them to import.
+    pub fn is_to_import(&self) -> bool {
+        self.record.is_empty()
+    }
 }
 
 /// A cover of a game.

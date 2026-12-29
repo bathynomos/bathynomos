@@ -7,6 +7,7 @@ use std::net::IpAddr;
 use std::ptr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, TryLockError};
 
+use crate::interruption::Interruption;
 use crate::stream::{Codec, Controller, ControllerState, End, Receiver, Settings};
 use crate::{Error, Result};
 
@@ -152,6 +153,7 @@ pub(super) struct Streaming {
     stage_name: GetStageName,
     start: StartConnection,
     stop: unsafe extern "C" fn(),
+    interrupt: unsafe extern "C" fn(),
     send_controller_arrival: SendControllerArrival,
     send_controller: SendController,
 }
@@ -167,6 +169,7 @@ impl Streaming {
                 stage_name: *library.get(b"LiGetStageName\0")?,
                 start: *library.get(b"LiStartConnection\0")?,
                 stop: *library.get(b"LiStopConnection\0")?,
+                interrupt: *library.get(b"LiInterruptConnection\0")?,
                 send_controller_arrival: *library.get(b"LiSendControllerArrivalEvent\0")?,
                 send_controller: *library.get(b"LiSendMultiControllerEvent\0")?,
             })
@@ -179,6 +182,8 @@ impl Streaming {
 static CURRENT: RwLock<Option<Arc<dyn Receiver>>> = RwLock::new(None);
 /// The stage that failed, with its code, while a stream starts.
 static FAILED: Mutex<Option<(c_int, c_int)>> = Mutex::new(None);
+/// What ends the opening of a stream, while one starts.
+static INTERRUPTION: Mutex<Option<Interruption>> = Mutex::new(None);
 /// Held for as long as a stream lasts.
 static ONLY_ONE: Mutex<()> = Mutex::new(());
 
@@ -192,6 +197,7 @@ pub(crate) struct Connection<'a> {
     pub settings: &'a Settings,
     pub key: [u8; 16],
     pub key_id: u32,
+    pub interruption: &'a Interruption,
 }
 
 /// The stream that the library has open, which it ends when this is dropped.
@@ -205,6 +211,12 @@ impl Library {
     pub(crate) fn launch_query(&self) -> Result<String> {
         // SAFETY: the function gives a constant text.
         unsafe { super::text((self.streaming.launch_query)()) }
+    }
+
+    /// Has the stream that is being opened fail soon.
+    pub(crate) fn interrupt(&self) {
+        // SAFETY: the function sets a flag, which any thread may do at any time.
+        unsafe { (self.streaming.interrupt)() };
     }
 
     /// Opens a stream, whose picture and sound go to `receiver`.
@@ -242,6 +254,8 @@ impl Library {
         };
         let mut audio_callbacks = AUDIO_CALLBACKS;
         *lock(&FAILED) = None;
+        *lock(&INTERRUPTION) = Some(connection.interruption.clone());
+        connection.interruption.opening(Arc::clone(&self));
         set_current(Some(receiver));
         // SAFETY: the texts are C strings, and the library copies all that it is given before
         // it returns. The callbacks have the types that the header declares, and find their
@@ -259,8 +273,13 @@ impl Library {
                 0,
             )
         };
+        connection.interruption.opened();
+        *lock(&INTERRUPTION) = None;
         if status != 0 {
             set_current(None);
+            if connection.interruption.is_asked() {
+                return Err(Error::Interrupted);
+            }
             let stage = match *lock(&FAILED) {
                 // SAFETY: the library gave the stage, and its name is a constant text.
                 Some((stage, _)) => unsafe { super::text((self.streaming.stage_name)(stage))? },
@@ -402,7 +421,7 @@ const AUDIO_CALLBACKS: AudioCallbacks = AudioCallbacks {
 };
 
 const CONNECTION_CALLBACKS: ConnectionCallbacks = ConnectionCallbacks {
-    stage_starting: None,
+    stage_starting: Some(begin),
     stage_complete: None,
     stage_failed: Some(fail),
     connection_started: None,
@@ -494,6 +513,12 @@ unsafe fn bytes<'a>(data: *const u8, length: c_int) -> &'a [u8] {
         // SAFETY: the caller vouches for it.
         Ok(length) if length > 0 => unsafe { std::slice::from_raw_parts(data, length) },
         _ => &[],
+    }
+}
+
+extern "C" fn begin(_stage: c_int) {
+    if let Some(interruption) = &*lock(&INTERRUPTION) {
+        interruption.started();
     }
 }
 

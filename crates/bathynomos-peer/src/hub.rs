@@ -326,17 +326,18 @@ impl Hub {
         self.jobs.moved();
     }
 
-    /// Gives something to the store. True when it changed what the store holds of `part`.
-    pub(crate) async fn give(
+    /// Has `write` change the store. Gives its answer, and whether what the store holds of
+    /// `part` is now another.
+    pub(crate) async fn give<T: Send + 'static>(
         &self,
         part: Part,
-        write: impl FnOnce(&dyn Store) -> StoreResult<()> + Send + 'static,
-    ) -> StoreResult<bool> {
+        write: impl FnOnce(&dyn Store) -> StoreResult<T> + Send + 'static,
+    ) -> StoreResult<(T, bool)> {
         let _turn = self.intake.lock().await;
         self.store(move |store| {
             let before = store.overview()?;
-            write(store)?;
-            Ok(is_changed(&before, &store.overview()?, part))
+            let written = write(store)?;
+            Ok((written, is_changed(&before, &store.overview()?, part)))
         })
         .await
     }

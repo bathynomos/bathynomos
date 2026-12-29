@@ -113,6 +113,7 @@ impl Console {
             transport,
             address,
             is_announced,
+            allowed: Vec::new(),
         };
         let store = Arc::new(Memory::new(SecretKey::from_pkcs8(key.to_pkcs8())?)?);
         let (client, notices) =

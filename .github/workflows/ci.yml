@@ -122,7 +122,7 @@ jobs:
       # These targets have `test = false`, which `--all-targets` skips.
       - run: cargo clippy --package bathynomos-emu --test cores --test cores-ps1 --locked -- -D warnings
       - run: cargo clippy --package bathynomos-shell --test text_fits --locked -- -D warnings
-      - run: cargo clippy --package bathynomos-gamestream --test sunshine --locked -- -D warnings
+      - run: cargo clippy --package bathynomos-decoder --package bathynomos-gamestream --package bathynomos-remote --test sound --test sunshine --locked -- -D warnings
       # For the applications without Qt or controllers.
       - run: cargo clippy --package bathynomos-design --package bathynomos-controller --no-default-features --all-targets --locked -- -D warnings
       - run: cargo xtask cores check
@@ -160,6 +160,16 @@ jobs:
     uses: ./.github/workflows/tests.yml
     with:
       runner: ubuntu-24.04
+      save-cache: true
+
+  home-service:
+    name: x86-64
+    needs: scope
+    if: ${{ needs.scope.outputs.code == 'true' }}
+    uses: ./.github/workflows/home-service.yml
+    with:
+      runner: ubuntu-24.04
+      target: x86_64-unknown-linux-musl
       save-cache: true
 
   computer:
@@ -282,7 +292,7 @@ jobs:
     name: Checks
     # A cancelled run fails the check too, without waiting for a runner to say so.
     if: ${{ !cancelled() }}
-    needs: [scope, reuse, navigation, lint, tests, computer, games-systemd, dependencies]
+    needs: [scope, reuse, navigation, lint, tests, home-service, computer, games-systemd, dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

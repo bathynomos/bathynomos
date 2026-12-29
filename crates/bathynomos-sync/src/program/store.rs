@@ -7,7 +7,6 @@ use std::time::Duration;
 use bathynomos_peer::{
     CoverSize, GameKey, Item, Layout, Marks, Offer, Overview, Player, PublicKey, Reception,
     SaveHead, SaveKey, SaveOffer, Services, Statement, Statements, Store, StoreError, StoreResult,
-    Wanted,
 };
 use bathynomos_save::Digest;
 use serde::Serialize;
@@ -210,12 +209,13 @@ impl Store for Remote {
         }
     }
 
-    fn wanted(&self) -> StoreResult<Vec<Wanted>> {
+    fn wanted(&self) -> StoreResult<Vec<GameKey>> {
         get!(self, Call::Wanted, Wanted)
     }
 
-    fn learn_wanted(&self, wanted: Vec<Wanted>) -> StoreResult<()> {
-        self.done(&Call::LearnWanted(wanted))
+    fn learn_wanted(&self, from: &PublicKey, games: Vec<GameKey>) -> StoreResult<()> {
+        let from = *from;
+        self.done(&Call::LearnWanted { from, games })
     }
 
     fn offer(&self, item: &Item) -> StoreResult<Option<Offer>> {

@@ -465,6 +465,7 @@ impl<R: Fn(Report)> Keeper<R> {
             introduction: introduction.clone(),
             address: self.network.address,
             is_announced: self.network.is_announced,
+            allowed: Vec::new(),
         };
         let (client, notices) = Client::start(
             self.network.socket.clone(),
