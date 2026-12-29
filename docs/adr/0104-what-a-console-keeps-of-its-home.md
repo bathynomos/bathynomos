@@ -33,7 +33,6 @@ Status: accepted (2026-12-28). Applies [0046](0046-saves-and-profiles-across-con
 - **Only a game that the player asked for on this console is received**, from the home or from a friend. A stolen console can so fill no disk.
 - **It passes the checks of an import**: the paths, the sizes, the room, then the type of its files and its id, worked out again from them. A file that no import would have taken with the game refuses it.
 - **The id of a game from an installer is taken at its word**: it is the digest of an installer that is not sent.
-- **A game with what an update or an installer added to it is not received yet**: the record of those additions ([0055](0055-updates-and-add-ons-of-imported-games.md)) is not part of what a console tells of a game.
 - **What a recipe installs is not sent**, since the recipe gives it again.
 
 ## Alternatives rejected
@@ -44,7 +43,7 @@ Status: accepted (2026-12-28). Applies [0046](0046-saves-and-profiles-across-con
 
 ## Consequences
 - A lost `device.json` makes a new console, which is paired again. Saves and games stay.
-- A console tells nothing of a game with an update ([0055](0055-updates-and-add-ons-of-imported-games.md)) before that record is built, and refuses one that has it.
+- A console tells nothing of a game that an installer wrote or that was updated ([0055](0055-updates-and-add-ons-of-imported-games.md)) before that record is built, and refuses one that has it.
 - A set whose discs have several files each, completed on one console and imported whole on another, is still two games.
 - A stolen console can tell a false time of play for another, which nobody can take back. No save depends on it.
 - What a stolen console sends can go on through the others, and then counts as theirs. The saves that they send can so be refused until it leaves the home. No save is lost.
