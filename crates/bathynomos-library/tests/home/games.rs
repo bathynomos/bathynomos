@@ -284,6 +284,23 @@ fn import(console: &Console, files: &[(&str, Vec<u8>)], system: SystemId) -> Tes
     console.import(&files, system)
 }
 
+/// The numbers of two games of the Nintendo 3DS.
+const QUEST: u32 = 0x0ff3_ff00;
+const OTHER: u32 = 0x0ff3_fe00;
+
+fn update_of(game: u32) -> Vec<u8> {
+    Title {
+        kind: UPDATE,
+        game,
+        version: 1 << 10,
+        contents: &[(0, &bathynomos_test_n3ds::program(game))],
+        absent: &[],
+        name: None,
+        encrypted: false,
+    }
+    .build()
+}
+
 #[test]
 fn a_game_of_an_installer_goes_with_what_it_registered() -> TestResult {
     for installer in [nsis(), inno_setup()] {
@@ -300,24 +317,14 @@ fn a_game_of_an_installer_goes_with_what_it_registered() -> TestResult {
 
 #[test]
 fn a_game_goes_with_what_was_added_to_it() -> TestResult {
-    const QUEST: u32 = 0x0ff3_ff00;
     let (salon, bedroom) = home()?;
     let windows = import(&salon, &folder(b"1.0"), SystemId::Pc)?;
     let first = salon.listed(&windows)?;
     assert_eq!(import(&salon, &folder(b"1.1"), SystemId::Pc)?, windows);
     assert_ne!(salon.listed(&windows)?, first);
     let cartridge = bathynomos_test_n3ds::program(QUEST);
-    let update = Title {
-        kind: UPDATE,
-        game: QUEST,
-        version: 1 << 10,
-        contents: &[(0, &cartridge)],
-        absent: &[],
-        name: None,
-        encrypted: false,
-    };
-    let n3ds = import(&salon, &[("Quest.cxi", cartridge.clone())], SystemId::N3ds)?;
-    let updated = import(&salon, &[("update.cia", update.build())], SystemId::N3ds)?;
+    let n3ds = import(&salon, &[("Quest.cxi", cartridge)], SystemId::N3ds)?;
+    let updated = import(&salon, &[("update.cia", update_of(QUEST))], SystemId::N3ds)?;
     assert_eq!(updated, n3ds);
     for game in [&windows, &n3ds] {
         takes(&bedroom, &salon, game)?;
@@ -369,6 +376,109 @@ fn what_is_said_to_be_added_is_checked() -> TestResult {
     })?;
     assert!(bedroom.take(&salon, Offer::Game(offer)).is_err());
     assert!(bedroom.library.games()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn an_update_is_held_against_its_game() -> TestResult {
+    let (salon, bedroom) = home()?;
+    let cartridge = bathynomos_test_n3ds::program(QUEST);
+    let game = import(&salon, &[("Quest.cxi", cartridge)], SystemId::N3ds)?;
+    import(&salon, &[("update.cia", update_of(QUEST))], SystemId::N3ds)?;
+    let offer = offer_of(&salon, &salon.listed(&game)?)?;
+    let outside = changed(&offer, |offer| {
+        offer["record"]["state"]["additions"][0]["title"]["file"] = json!("/dev/zero");
+    })?;
+    assert!(bedroom.library.want_game(&outside.listed.key)?);
+    let answer = bedroom.store.receive(&salon.key()?, Offer::Game(outside))?;
+    assert_eq!(answer, Reception::Refused);
+    let lies: [Lie<'_>; 3] = [
+        &|added| added["title"]["kind"] = json!("add-on"),
+        &|added| added["title"]["file"] = json!("another"),
+        &|added| added["digest"] = json!(GameId::from_digest([7; 32]).to_string()),
+    ];
+    for lie in lies {
+        let offer = changed(&offer, |offer| {
+            lie(&mut offer["record"]["state"]["additions"][0]);
+        })?;
+        assert!(bedroom.take(&salon, Offer::Game(offer)).is_err());
+    }
+
+    // The same update beside another game.
+    let other = bathynomos_test_n3ds::program(OTHER);
+    let digest = Digest::of(&other);
+    let entry = offer.record["entry"].as_str().ok_or("no entry")?.to_owned();
+    let mut offer = changed(&offer, |offer| {
+        let file = &mut offer["contents"][format!("content/{entry}")]["file"];
+        (file["digest"], file["size"]) = (json!(digest), json!(other.len()));
+    })?;
+    offer.listed.key.game = GameId::from_digest(*digest.as_bytes());
+    assert!(bedroom.library.want_game(&offer.listed.key)?);
+    let item = Item::Game(offer.listed.key.clone());
+    bedroom.store.receive(&salon.key()?, Offer::Game(offer))?;
+    for bytes in [other, update_of(QUEST)] {
+        let digest = Digest::of(&bytes);
+        bedroom.store.sink(&item, &digest)?.write_all(&bytes)?;
+        bedroom.store.received(&item, &digest)?;
+    }
+    assert!(matches!(
+        bedroom.store.commit(&item),
+        Err(StoreError::Damaged)
+    ));
+    assert!(bedroom.library.games()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_game_of_an_installer_that_nothing_starts_is_refused() -> TestResult {
+    const NOTE: &str = "drive_c/proton_shortcuts/Quest.desktop";
+    let (salon, bedroom) = home()?;
+    let game = import(&salon, &[("setup_quest.exe", nsis())], SystemId::Pc)?;
+    let offer = changed(&offer_of(&salon, &salon.listed(&game)?)?, |offer| {
+        offer["record"]["entry"] = json!(NOTE);
+        offer["record"]["state"]["program"] = json!(NOTE);
+    })?;
+    assert!(bedroom.library.want_game(&offer.listed.key)?);
+    assert!(bedroom.take(&salon, Offer::Game(offer)).is_err());
+    assert!(bedroom.library.games()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn what_was_added_here_to_a_game_stays_its_own() -> TestResult {
+    let (salon, bedroom) = home()?;
+    let own = import(&bedroom, &folder(b"1.0"), SystemId::Pc)?;
+    import(&bedroom, &folder(b"1.1"), SystemId::Pc)?;
+    let [_, newer] = folder(b"1.1").map(|(_, bytes)| *Digest::of(&bytes).as_bytes());
+    let program = *Digest::of(&program(0x200)).as_bytes();
+    let newer = GameId::of_files(vec![program, newer]);
+
+    let game = import(&salon, &[("setup_quest.exe", nsis())], SystemId::Pc)?;
+    let offer = changed(&offer_of(&salon, &salon.listed(&game)?)?, |offer| {
+        offer["record"]["state"]["additions"] = json!([{
+            "name": "Quest", "added": 0, "file": "Quest", "size": 1, "digest": newer.to_string(),
+        }]);
+    })?;
+    assert!(bedroom.library.want_game(&offer.listed.key)?);
+    bedroom.take(&salon, Offer::Game(offer))?;
+    assert!(bedroom.library.game(&game)?.is_some());
+    let bedroom = bedroom.restarted(|_| Ok(()))?;
+    bedroom.library.remove(&own, |_| {})?;
+    assert_eq!(import(&bedroom, &folder(b"1.1"), SystemId::Pc)?, own);
+    Ok(())
+}
+
+#[test]
+fn a_game_whose_record_is_damaged_hides_no_other() -> TestResult {
+    let (salon, _) = home()?;
+    let game = import(&salon, &[("setup_quest.exe", nsis())], SystemId::Pc)?;
+    let record = format!("library/games/{game}/additions.toml");
+    fs::write(salon.data().join(record), "damaged")?;
+    let others = [salon.import_gba(1)?, salon.import_gba(2)?];
+    for other in others {
+        salon.listed(&other)?;
+    }
+    assert!(salon.listed(&game).is_err());
     Ok(())
 }
 

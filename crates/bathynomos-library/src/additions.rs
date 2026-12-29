@@ -198,6 +198,7 @@ impl State {
                 && is_storable(&added.file)
                 && is_digest(&added.digest)
                 && added.title.is_some() == titles::has_titles(system)
+                && (added.title.iter()).all(|title| is_storable(&title.file))
         };
         self.format == FORMAT
             && takes_additions(system)
@@ -601,6 +602,23 @@ impl Library {
             self.record(&state.record(game, cover_of(game)))?;
         }
         Ok(remember_additions(&self.db(), &game.id, &state)?)
+    }
+
+    /// Takes out of what another device says was added to `game` what this console knows to
+    /// be of another game, which a later import would otherwise not find. A title says itself
+    /// which game it is for.
+    pub(crate) fn keep_own_additions(&self, game: &GameId, state: &mut State) -> Result<()> {
+        let db = self.db();
+        let mut of_another =
+            db.prepare("SELECT 1 FROM additions WHERE digest = ?1 AND game <> ?2")?;
+        let mut kept = Vec::new();
+        for added in state.additions.drain(..) {
+            if added.title.is_some() || !of_another.exists([&added.digest, &game.to_string()])? {
+                kept.push(added);
+            }
+        }
+        state.additions = kept;
+        Ok(())
     }
 
     /// The game, no longer on the console, that what `digest` is that of once changed, unless

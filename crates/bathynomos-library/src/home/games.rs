@@ -161,7 +161,13 @@ impl Library {
             let contents = match contents_of(&directory, &game) {
                 Ok(contents) => {
                     let is_short = to_json(&contents)?.len() <= MAX_DESCRIPTION;
-                    let record = self.record_of(&game)?.filter(|_| is_short);
+                    let record = match self.record_of(&game) {
+                        Ok(record) => record.filter(|_| is_short),
+                        Err(error) => {
+                            warn!(game = %game.id, %error, "cannot tell what a game is made of");
+                            continue;
+                        }
+                    };
                     Some(contents).filter(|contents| {
                         record.is_some_and(|record| is_acceptable(game.system, contents, &record))
                     })
@@ -346,8 +352,13 @@ impl Library {
         let Some(contents) = contents.filter(|contents| contents.digest() == key.version) else {
             return Ok(None);
         };
-        let Some(record) = self.record_of(&game)? else {
-            return Ok(None);
+        let record = match self.record_of(&game) {
+            Ok(Some(record)) => record,
+            Ok(None) => return Ok(None),
+            Err(error) => {
+                warn!(game = %game.id, %error, "cannot tell what a game is made of");
+                return Ok(None);
+            }
         };
         let record = match serde_json::to_value(record).map_err(io::Error::from)? {
             Value::Object(record) => record,
@@ -361,15 +372,10 @@ impl Library {
         Ok(Some((offer, directory)))
     }
 
-    /// `None` when the files of `game` are away, or when a newer version changed them.
-    fn record_of(&self, game: &Game) -> Result<Option<GameRecord>> {
+    /// `None` when the files of `game` are away.
+    fn record_of(&self, game: &Game) -> Result<Option<GameRecord>, Unchanged> {
         let (Some(files), Some(directory)) = (&game.files, self.directory_given(game)) else {
             return Ok(None);
-        };
-        let state = match additions::State::read(&directory) {
-            Ok(state) => state,
-            Err(Unchanged::Library(error)) => return Err(error),
-            Err(_) => return Ok(None),
         };
         let entry = files.content_dir.as_ref().and_then(|directory| {
             let entry = files.content.strip_prefix(directory).ok()?;
@@ -380,7 +386,7 @@ impl Library {
             extension: extension.unwrap_or_default().to_owned(),
             entry,
             is_setup: game.installed,
-            state,
+            state: additions::State::read(&directory)?,
         }))
     }
 

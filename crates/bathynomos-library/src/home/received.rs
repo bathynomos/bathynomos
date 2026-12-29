@@ -151,6 +151,7 @@ impl Library {
         let mut state = record.state.clone();
         if let Some(state) = &mut state {
             state.size = size;
+            self.keep_own_additions(&key.game, state)?;
             state.write(staging.path())?;
         }
         staging.sync_all()?;
@@ -247,13 +248,13 @@ impl Library {
                 .ok()
                 .flatten();
             let is_for_it = |(added, there): &(&Added, &AddedTitle)| {
-                let title = titles::read(system, &content.join(&there.file));
                 let digest = digests.get(there.file.as_str());
-                title.is_ok_and(|title| {
-                    title.file == there.file
-                        && title.kind == there.kind
-                        && number == Some(title.game)
-                }) && digest.is_some_and(|digest| digest.to_string() == added.digest)
+                digest.is_some_and(|digest| digest.to_string() == added.digest)
+                    && titles::read(system, &content.join(&there.file)).is_ok_and(|title| {
+                        title.file == there.file
+                            && title.kind == there.kind
+                            && number == Some(title.game)
+                    })
             };
             if !titles.iter().all(is_for_it) {
                 return Ok(None);
