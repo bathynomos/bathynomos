@@ -10,7 +10,8 @@ use bathynomos_library::{
     Cause, Error, GameTypes, Interrupt, MAX_CARRIED_SAVE, NewSave, Place, SaveVersion,
 };
 use bathynomos_peer::{Item, Offer, Reception, SaveOffer, Store as _, StoreError};
-use bathynomos_save::{Contents, Digest, Entry, Record};
+use bathynomos_save::{Contents, Digest, Entry, Part, Record};
+use bathynomos_test_save::kept;
 use serde_json::{Value, json};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -234,6 +235,42 @@ fn saves_of_the_first_release_that_differ_wait_for_the_player() -> TestResult {
     exchange(&salon, &bedroom)?;
     assert_eq!(choices(&salon, &game)?.len(), 2);
     assert_eq!(choices(&bedroom, &game)?.len(), 2);
+    Ok(())
+}
+
+/// What is sent is the files of the save. A game of one system stands for them all, so the
+/// rules that the library has for Windows and native games alone are not tested here.
+#[test]
+fn a_kept_save_of_each_system_reaches_another_console_whole() -> TestResult {
+    for system in SystemId::ALL {
+        let (salon, bedroom) = home()?;
+        let game = salon.import_gba(1)?;
+        bedroom.import_gba(1)?;
+        let written = salon.save_dir(&game);
+        fs::create_dir_all(&written)?;
+        kept::restore(system.as_str(), &written)?;
+        let contents = |directory: &Path| {
+            Contents::read(directory, |path| {
+                // What the library writes for itself.
+                Ok(match path.starts_with('.') {
+                    true => Part::None,
+                    false => Part::Whole,
+                })
+            })
+        };
+        let expected = contents(&written)?;
+        assert!(!expected.files().is_empty(), "{system}");
+        if matches!(system, SystemId::Pc | SystemId::Native) {
+            let holds = |wanted| expected.entries().any(|(_, entry)| *entry == wanted);
+            assert!(holds(Entry::Hidden), "{system}");
+            assert!(holds(Entry::Directory { is_opaque: true }), "{system}");
+        }
+
+        exchange(&salon, &bedroom)?;
+        assert!(choices(&bedroom, &game)?.is_empty(), "{system}");
+        assert_eq!(contents(&bedroom.save_dir(&game))?, expected, "{system}");
+        assert_eq!(contents(&written)?, expected, "{system}");
+    }
     Ok(())
 }
 
