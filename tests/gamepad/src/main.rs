@@ -519,7 +519,7 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             driver.launch_first_game()?;
             driver.unlock_an_achievement()?;
             driver.replay(&recording)?;
-            driver.close_game()?;
+            driver.close_game_with_an_unlock()?;
             driver.look_at_the_achievements()?;
             driver.launch_first_game()?;
             driver.replay(&recording)?;

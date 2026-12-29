@@ -169,7 +169,7 @@ const GAMEPAD_RECORDING: &str = "every-control.rec";
 /// library, built like the gamepad, and the games to import.
 const PLAY_RECORDING: &str = "play.rec";
 const LIBRARY_BINARY: &str = "bathynomos-test-library";
-const TEST_ROM: &str = "games/bathynomos-test.gba";
+pub const TEST_ROM: &str = "games/bathynomos-test.gba";
 /// The drive of the import scenario: the same ROM with its cover, a package, and a
 /// damaged one.
 const IMPORTED_ROM: &str = "import/bathynomos-test.gba";
@@ -1077,8 +1077,9 @@ ExecStart=/usr/bin/sh -c '. /usr/lib/os-release; set -- /boot/FSCK*; if [ -e \"$
     )
 }
 
-/// System unit of the scenarios with a server of the internet: adds the server of the harness to the hosts
-/// and its certificate to the authorities of the image, whose own files stay as they are.
+/// System unit of the scenarios with a server of the internet: adds the names of the one of the
+/// harness to the hosts and its certificate to the authorities of the image, whose own files stay
+/// as they are.
 const SERVER_SERVICE: &str = "bathynomos-vm-server.service";
 const SERVER_CERTIFICATE: &str = "/run/bathynomos-vm-server.crt";
 
@@ -1509,6 +1510,9 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
                     gamepad_unit(scenario, machine),
                 ),
             ]);
+            if scenario.has_a_cable() {
+                add_tmpfiles(&mut credentials, &home_network_tmpfiles());
+            }
             if scenario.empties_battery() {
                 credentials.extend([
                     Credential::new(

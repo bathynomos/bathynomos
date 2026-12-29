@@ -529,8 +529,8 @@ pub enum Scenario {
     Profiles,
     /// As `play`, but the player first turns achievements on with the gamepad, and signs in to a
     /// server that a cable leads to, which answers as RetroAchievements does. A press unlocks an
-    /// achievement in the game, which the console sends to the server once the game is closed. It
-    /// is on the page of all the games, then on that of the game, and the player plays again.
+    /// achievement in the game, which the server has once the player closes the game. It is on the
+    /// page of all the games, then on that of the game, and the player plays again.
     Achievements,
     /// As `profiles`, on a console without games: with the gamepad, the player first installs a
     /// native game from the recipe of a USB drive, which asks for a file that the drive has and
@@ -672,6 +672,7 @@ impl Scenario {
         matches!(
             self,
             Self::Wireless
+                | Self::Achievements
                 | Self::NativeGame
                 | Self::TouchApp
                 | Self::Endurance

@@ -34,13 +34,15 @@ impl Server {
         Self::new(&["github.com"], identity, "release.py", &arguments)
     }
 
-    /// Answers as RetroAchievements does. `identity` is as in [`Self::of_a_release`].
-    pub fn of_achievements(identity: &Path) -> Result<Self> {
+    /// Answers as RetroAchievements does, for the one game `game`. `identity` is as in
+    /// [`Self::of_a_release`].
+    pub fn of_achievements(game: &Path, identity: &Path) -> Result<Self> {
+        let game = std::path::absolute(game).context("invalid path of the game")?;
         Self::new(
             &["retroachievements.org", "media.retroachievements.org"],
             identity,
             "achievements.py",
-            &format!("'{}'", identity.display()),
+            &format!("'{}' '{}'", game.display(), identity.display()),
         )
     }
 

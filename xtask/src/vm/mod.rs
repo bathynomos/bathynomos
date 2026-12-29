@@ -771,12 +771,13 @@ fn run_once(
     // The download that the scenario pauses, and cuts with a restart.
     let in_parts = (args.scenario == Scenario::Catalogue).then_some(guest::CATALOGUE_DOWNLOAD_NAME);
     let identity = results.server_identity();
-    let server = match published {
-        Some(files) => Some(Server::of_a_release(&files, &identity, in_parts)?),
-        None if args.scenario == Scenario::Achievements => {
-            Some(Server::of_achievements(&identity)?)
+    let server = match (published, &payload) {
+        (Some(files), _) => Some(Server::of_a_release(&files, &identity, in_parts)?),
+        (None, Some(payload)) if args.scenario == Scenario::Achievements => {
+            let game = payload.join(guest::TEST_ROM);
+            Some(Server::of_achievements(&game, &identity)?)
         }
-        None => None,
+        _ => None,
     };
     let mut credentials = guest::credentials(args.scenario, machine, journal.port());
     if let Some(server) = &server {

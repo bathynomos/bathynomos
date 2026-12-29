@@ -2,9 +2,9 @@
 """RetroAchievements as the console knows it, for the scenario that unlocks an achievement.
 
 QEMU starts this program for each connection of the guest to the service's address, with the
-connection as its standard input. It answers one request, over TLS: an account, one game with
-two achievements written for the test game, whatever its digest, and their pictures. What the
-account unlocked is a file for each achievement, beside the certificate.
+connection as its standard input. It answers one request, over TLS: an account, the test game
+with two achievements written for it, and their pictures. What the account unlocked is a file for
+each achievement, beside the certificate.
 """
 
 import argparse
@@ -58,6 +58,8 @@ PICTURES = {f"/Badge/{id}.png": picture(colour) for id, (*_, colour) in ACHIEVEM
 
 class Service(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    digest: str
+    """What the service knows the game by."""
     unlocked: Path
     """The start of the name of the files that tell what the account unlocked."""
 
@@ -85,7 +87,7 @@ class Service(BaseHTTPRequestHandler):
 
     def answer_player(self, asked: dict[str, str]) -> None:
         match asked["r"]:
-            case "achievementsets":
+            case "achievementsets" if asked["m"] == self.digest:
                 achievements = [
                     {
                         "ID": id,
@@ -113,7 +115,8 @@ class Service(BaseHTTPRequestHandler):
     def is_signed(self, asked: dict[str, str]) -> bool:
         id, age = asked["a"], asked.get("o")
         signed = f"{id}{USER}{CASUAL}" + (f"{id}{age}" if age else "")
-        return asked["h"] == CASUAL and asked["v"] == md5(signed.encode()).hexdigest()
+        signature = md5(signed.encode()).hexdigest()
+        return (asked["m"], asked["h"], asked["v"]) == (self.digest, CASUAL, signature)
 
     def give(self, **fields: object) -> None:
         self.answer_json(HTTPStatus.OK, {"Success": True, **fields})
@@ -138,8 +141,10 @@ class Service(BaseHTTPRequestHandler):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("game", type=Path, help="the test game")
     parser.add_argument("identity", type=Path, help="certificate and key of the server, in PEM")
     args = parser.parse_args()
+    Service.digest = md5(args.game.read_bytes()).hexdigest()
     Service.unlocked = args.identity.with_suffix(".unlocked")
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(args.identity)

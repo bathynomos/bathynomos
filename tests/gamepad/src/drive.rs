@@ -1242,12 +1242,23 @@ impl Driver {
     /// From the game to home, with Close game of quick access, whose dialog has the focus on
     /// Cancel.
     pub fn close_game(&mut self) -> Result<()> {
+        self.close_game_until(&[])
+    }
+
+    /// As `close_game`, for a game that unlocked an achievement, until the service has it. The
+    /// console sends it as soon as home is in front, while the game still ends.
+    pub fn close_game_with_an_unlock(&mut self) -> Result<()> {
+        self.close_game_until(&[UNLOCK_SENT])
+    }
+
+    fn close_game_until(&mut self, events: &[Event]) -> Result<()> {
         self.controller.hold(Press::Home)?;
         self.wait(&[INPUT_TO_SHELL])?;
         // Over Sleep and Power, the last two entries.
         self.press_all(&[Press::Down; LIST_END])?;
         self.press_all(&[Press::Up, Press::Up, Press::A, Press::Right, Press::A])?;
-        self.wait(&[self.engine.closed(), GAME_ENDED, HOME_SHOWN])?;
+        let closed = [self.engine.closed(), GAME_ENDED, HOME_SHOWN];
+        self.wait(&[&closed, events].concat())?;
         println!("game closed");
         Ok(())
     }
@@ -1493,18 +1504,19 @@ impl Driver {
         self.press_all(&[Press::B, Press::B, Press::Down])
     }
 
-    /// Presses the first button of the game that has just been launched, which unlocks an
-    /// achievement.
+    /// Holds a first button in the game that has just been launched, which unlocks an achievement.
     pub fn unlock_an_achievement(&mut self) -> Result<()> {
-        self.controller.press(Press::A)?;
+        // An achievement whose condition holds from the start of a game is not unlocked.
+        thread::sleep(REST_TIME);
+        self.controller.set(Press::A, true)?;
         self.wait(&[ACHIEVEMENT_UNLOCKED])?;
-        self.capture("unlocked")
+        self.capture("unlocked")?;
+        self.controller.set(Press::A, false)
     }
 
-    /// From home, once the service has the achievement, opens the page of all the games, then the
-    /// list of the one that has it, and goes back.
+    /// From home, opens the page of all the games, then the list of the one that was closed, and
+    /// goes back.
     pub fn look_at_the_achievements(&mut self) -> Result<()> {
-        self.wait(&[UNLOCK_SENT])?;
         // Beside Add, under the recent row.
         self.press_all(&[Press::Down, Press::Right, Press::A])?;
         self.capture("all-achievements")?;

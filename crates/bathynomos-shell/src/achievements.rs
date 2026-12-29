@@ -592,6 +592,7 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
         };
         let mut asked: HashSet<&str> = task.pictures.iter().map(String::as_str).collect();
         let answered = talked.answers.len();
+        let count = |is: fn(&Answer) -> bool| talked.answers.iter().filter(|it| is(it)).count();
         for answer in &talked.answers {
             let kept = match answer {
                 Answer::Sent {
@@ -626,9 +627,11 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
             Ok(End::Done) => {
                 self.wait = None;
                 info!(
-                    unlocks = task.unlocks.len(),
-                    games = task.games.len(),
-                    pictures = task.pictures.len(),
+                    unlocks = count(|it| matches!(it, Answer::Sent { accepted: true, .. })),
+                    games = count(
+                        |it| matches!(it, Answer::Game(game) if !game.achievements.is_empty())
+                    ),
+                    pictures = count(|it| matches!(it, Answer::Picture(_))),
                     "the service of achievements answered"
                 );
                 self.absent.extend(asked.into_iter().map(str::to_owned));
