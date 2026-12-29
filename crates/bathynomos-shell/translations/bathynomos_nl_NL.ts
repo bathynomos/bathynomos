@@ -1623,7 +1623,7 @@
     </message>
     <message>
         <source>What was added last is taken out. Every player&apos;s save is kept, but one made since then may need it to open.</source>
-        <translation>De laatste toevoeging wordt verwijderd. De opgeslagen data van alle spelers blijft, maar nieuwere data kan de toevoeging nodig hebben.</translation>
+        <translation>De laatste toevoeging wordt verwijderd. Alle opgeslagen data blijft, maar nieuwere data kan die nodig hebben.</translation>
     </message>
     <message>
         <source>What was added last is taken out. Your save is kept, but one made since then may need it to open.</source>
