@@ -8,8 +8,6 @@ Icon {
 
     // A Shell.Tone.
     required property int tone
-    // The colour of news that is neither, that of the text beside the icon.
-    property color neutral: Tokens.textPrimary
 
     color: {
         switch (tone) {
@@ -20,7 +18,7 @@ Icon {
         case Shell.DangerTone:
             return Tokens.danger;
         default:
-            return root.neutral;
+            return Tokens.textPrimary;
         }
     }
 }

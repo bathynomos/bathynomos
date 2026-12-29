@@ -7,15 +7,18 @@
 //! feedback is the one thing written to a controller, and runs on a thread of
 //! its own: see [`rumble`].
 
-mod layout;
-mod pad;
+pub mod layout;
+pub mod pad;
 mod rumble;
 mod slots;
 
 use std::{
     ffi::OsStr,
     fs, io,
-    os::unix::fs::OpenOptionsExt,
+    os::{
+        fd::{AsFd, OwnedFd},
+        unix::fs::OpenOptionsExt,
+    },
     path::{Path, PathBuf},
 };
 
@@ -24,6 +27,7 @@ use evdev::{
     AbsoluteAxisCode, EventType, InputEvent, KeyCode, SynchronizationCode, raw_stream::RawDevice,
 };
 use inotify::{EventMask, Inotify, WatchMask};
+use rustix::event::epoll;
 use tracing::{debug, info, warn};
 
 pub use self::layout::{Button, Layout, Position, Side};
@@ -50,6 +54,17 @@ static NEUTRAL: Pad = Pad {
     triggers: [0; 2],
 };
 
+/// The gamepad of a player.
+#[derive(Clone, Copy, Debug)]
+pub struct Player<'a> {
+    /// Tells it from any other that has or had this player's slot.
+    pub id: u64,
+    /// The USB vendor id of its maker.
+    pub vendor: u16,
+    pub vibrates: bool,
+    pub pad: &'a Pad,
+}
+
 /// The gamepads present, in player order, and their state.
 pub struct Gamepads {
     dir: PathBuf,
@@ -59,6 +74,8 @@ pub struct Gamepads {
     slots: Slots<u64>,
     rumble: Rumble<Evdev>,
     next_id: u64,
+    /// Readable when [`Gamepads::poll`] has something to read, once asked for.
+    readable: Option<OwnedFd>,
 }
 
 impl Gamepads {
@@ -83,6 +100,7 @@ impl Gamepads {
             slots: Slots::new(),
             rumble,
             next_id: 0,
+            readable: None,
         };
         // Watching before scanning leaves no gap in which a node could appear unseen.
         match Self::watch(dir) {
@@ -121,13 +139,37 @@ impl Gamepads {
         }
     }
 
+    /// A descriptor that is readable for as long as [`Gamepads::poll`] has
+    /// something to read, for an engine that does not poll at each frame.
+    pub fn readable(&mut self) -> io::Result<OwnedFd> {
+        let readable = epoll::create(epoll::CreateFlags::CLOEXEC)?;
+        if let Some(watch) = &self.watch {
+            follow(&readable, watch)?;
+        }
+        for gamepad in &self.devices {
+            follow(&readable, &gamepad.device)?;
+        }
+        let handle = readable.try_clone()?;
+        self.readable = Some(readable);
+        Ok(handle)
+    }
+
+    /// The gamepad of player `port` (0-based), if one has that slot.
+    pub fn player(&self, port: usize) -> Option<Player<'_>> {
+        let id = self.slots.holder(port)?;
+        let gamepad = self.devices.iter().find(|gamepad| gamepad.id == id)?;
+        Some(Player {
+            id,
+            vendor: gamepad.device.input_id().vendor(),
+            vibrates: gamepad.vibrates,
+            pad: gamepad.mapper.pad(),
+        })
+    }
+
     /// RetroPad state of player `port` (0-based); a neutral pad when no
     /// gamepad has that slot.
     pub fn pad(&self, port: usize) -> &Pad {
-        self.slots
-            .holder(port)
-            .and_then(|id| self.devices.iter().find(|gamepad| gamepad.id == id))
-            .map_or(&NEUTRAL, |gamepad| gamepad.mapper.pad())
+        self.player(port).map_or(&NEUTRAL, |player| player.pad)
     }
 
     /// Whether player `port` (0-based) has a gamepad.
@@ -263,6 +305,11 @@ impl Gamepads {
                 let slot = self.slots.assign(id);
                 info!("player {}: {} ({})", slot + 1, gamepad.name, path.display());
                 self.rumble.join(slot, gamepad.motors.take());
+                if let Some(readable) = &self.readable
+                    && let Err(error) = follow(readable, &gamepad.device)
+                {
+                    warn!("not following {}: {error}", path.display());
+                }
                 self.devices.push(gamepad);
             }
             Ok(None) => debug!("{} is not a gamepad", path.display()),
@@ -277,6 +324,12 @@ impl Gamepads {
             return;
         };
         let gamepad = self.devices.remove(index);
+        // The rumble thread may keep the device open a little longer.
+        if let Some(readable) = &self.readable
+            && let Err(error) = epoll::delete(readable, &gamepad.device)
+        {
+            debug!("{} was not followed: {error}", path.display());
+        }
         if let Some(slot) = self.slots.release(gamepad.id) {
             self.rumble.leave(slot);
             info!("player {} left: {}", slot + 1, gamepad.name);
@@ -299,6 +352,7 @@ struct Gamepad {
     device: RawDevice,
     /// Handed to [`Rumble`] when the gamepad takes its slot.
     motors: Option<Evdev>,
+    vibrates: bool,
     layout: Layout,
     mapper: Mapper,
     /// Set from `SYN_DROPPED` to the end of that event frame: the frame is
@@ -346,6 +400,7 @@ impl Gamepad {
             path: path.to_path_buf(),
             name,
             device,
+            vibrates: motors.is_some(),
             motors,
             layout,
             mapper,
@@ -389,6 +444,11 @@ fn snapshot(device: &RawDevice, layout: Layout) -> io::Result<Mapper> {
     Ok(Mapper::from_snapshot(face_codes, layout, &keys, &axes))
 }
 
+fn follow(readable: &OwnedFd, device: impl AsFd) -> io::Result<()> {
+    let data = epoll::EventData::new_u64(0);
+    Ok(epoll::add(readable, device, data, epoll::EventFlags::IN)?)
+}
+
 /// Whether `name` is an evdev node name: `event` and a number.
 fn is_event_node(name: &OsStr) -> bool {
     event_number(name).is_some()
@@ -415,6 +475,8 @@ fn event_nodes(dir: &Path) -> io::Result<Vec<PathBuf>> {
 
 #[cfg(test)]
 mod tests {
+    use rustix::event::{PollFd, PollFlags, Timespec, poll};
+
     use super::*;
 
     #[test]
@@ -449,6 +511,23 @@ mod tests {
         gamepads.poll();
         assert_eq!(*gamepads.pad(0), Pad::default());
         assert_eq!(*gamepads.pad(7), Pad::default());
+        Ok(())
+    }
+
+    #[test]
+    fn a_change_of_the_directory_is_told_until_it_is_read() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut gamepads = Gamepads::open_dir(dir.path(), true, Layout::default())?;
+        let readable = gamepads.readable()?;
+        let is_readable = || -> io::Result<bool> {
+            let mut polled = [PollFd::new(&readable, PollFlags::IN)];
+            Ok(poll(&mut polled, Some(&Timespec::default()))? > 0)
+        };
+        assert!(!is_readable()?);
+        fs::write(dir.path().join("event0"), b"not a device")?;
+        assert!(is_readable()?);
+        gamepads.poll();
+        assert!(!is_readable()?);
         Ok(())
     }
 

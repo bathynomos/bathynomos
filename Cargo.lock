@@ -391,9 +391,11 @@ dependencies = [
  "bathynomos-achievements",
  "bathynomos-container",
  "bathynomos-engine",
+ "bathynomos-engine-io",
  "bathynomos-games",
  "bathynomos-rcheevos",
  "bathynomos-test-dreamcast",
+ "bathynomos-test-engine",
  "bathynomos-test-gamecube-wii",
  "bathynomos-test-n3ds",
  "bathynomos-test-pipewire",
@@ -405,28 +407,18 @@ dependencies = [
  "clap",
  "crc32fast",
  "evdev",
- "futures-util",
  "glow",
  "inotify",
  "khronos-egl",
  "libc",
  "libloading 0.9.1",
- "pipewire",
- "png",
- "rtrb",
- "rubato",
  "rustix 1.1.6",
  "serde",
  "sha1",
  "tempfile",
- "thiserror 2.0.21",
  "toml",
  "tracing",
- "wayland-backend",
  "wayland-client",
- "wayland-egl",
- "wayland-protocols",
- "wayland-scanner",
  "zbus",
 ]
 
@@ -469,6 +461,32 @@ dependencies = [
  "rustix 1.1.6",
  "tempfile",
  "tracing",
+]
+
+[[package]]
+name = "bathynomos-engine-io"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-engine",
+ "calloop",
+ "clap",
+ "evdev",
+ "glow",
+ "inotify",
+ "khronos-egl",
+ "libc",
+ "pipewire",
+ "rtrb",
+ "rubato",
+ "rustix 1.1.6",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-egl",
+ "wayland-protocols",
 ]
 
 [[package]]
@@ -1009,6 +1027,23 @@ name = "bathynomos-test-endurance"
 version = "0.0.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "bathynomos-test-engine"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-test-pipewire",
+ "futures-util",
+ "png",
+ "rustix 1.1.6",
+ "tempfile",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-scanner",
+ "zbus",
 ]
 
 [[package]]

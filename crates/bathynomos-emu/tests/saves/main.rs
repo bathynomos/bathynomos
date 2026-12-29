@@ -3,10 +3,6 @@
 //! real headless compositor.
 
 #[path = "../support/mod.rs"]
-#[allow(
-    dead_code,
-    reason = "the level 2 target uses all of the harness, this one its game part"
-)]
 mod support;
 #[path = "../level2/test_core.rs"]
 #[allow(
@@ -21,7 +17,7 @@ use std::sync::Mutex;
 use anyhow::ensure;
 use rustix::process::Signal;
 
-use crate::support::harness::Session;
+use crate::support::harness::{GameHost as _, Session};
 use crate::test_core::TestGames as _;
 
 /// One session at a time, as in the level 2 target.

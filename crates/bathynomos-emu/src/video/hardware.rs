@@ -18,6 +18,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use anyhow::{Context as _, ensure};
+use bathynomos_engine_io::egl::functions;
 use glow::HasContext as _;
 use khronos_egl as egl;
 
@@ -217,20 +218,6 @@ impl Drop for CoreContext {
         {
             tracing::warn!(%error, "cannot destroy the core's rendering context");
         }
-    }
-}
-
-/// The OpenGL ES functions of the current context.
-///
-/// # Safety
-/// An OpenGL ES 3 context is current, and is again whenever they are called.
-pub unsafe fn functions(egl: &Instance) -> glow::Context {
-    // SAFETY: guaranteed by the caller; the loader returns the context's functions.
-    unsafe {
-        glow::Context::from_loader_function(|name| {
-            egl.get_proc_address(name)
-                .map_or(std::ptr::null(), |f| f as *const c_void)
-        })
     }
 }
 

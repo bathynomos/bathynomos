@@ -6,9 +6,9 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::ensure;
+use bathynomos_test_engine::shell::ScreenLayout;
 
 use crate::support::harness::{self, EXTERNAL, EXTERNAL_SIZE, Frame, Game, Session};
-use crate::support::shell::ScreenLayout;
 use crate::test_core::{TALL_CONTENT, TALL_GPU_CONTENT, TestGames as _};
 use crate::{BLACK, BLUE, GREEN, RED, SERIAL, WHITE, runs_on, settled_states};
 

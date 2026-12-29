@@ -103,6 +103,13 @@ QtObject {
     readonly property real rowPadding: (narrow ? 20 : 28) * unit
     readonly property real iconSize: 48 * unit
     readonly property real glyphSize: 48 * unit
+    // The battery of the status bar: the bolt of the charger, the body, then its tip.
+    readonly property real batteryBolt: 36 * unit
+    readonly property real batteryWidth: 48 * unit
+    readonly property real batteryHeight: 28 * unit
+    readonly property real batteryRadius: 9 * unit
+    readonly property real batteryTipWidth: 4 * unit
+    readonly property real batteryTipHeight: 12 * unit
     // Of the page that shows every button of a controller.
     readonly property real testGlyph: (narrow ? 32 : 48) * unit
     readonly property real testGlyphRoom: narrow ? space1 : space2

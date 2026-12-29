@@ -4,7 +4,7 @@ use anyhow::{Context as _, ensure};
 use bathynomos_test_save::kept;
 use rustix::process::Signal;
 
-use super::harness::{Game, Session, wait_until};
+use super::harness::{Game, GameHost as _, Session, wait_until};
 
 /// Which save a game is played on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

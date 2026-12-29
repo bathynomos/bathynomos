@@ -118,6 +118,8 @@ pub enum Command {
     Pause,
     /// `Resume()`.
     Resume,
+    /// `Quit()`.
+    Quit,
     /// A write of `Picture`.
     Picture(Picture),
     /// A write of `Surround`.
@@ -147,7 +149,8 @@ pub enum Command {
 pub struct Request {
     command: Command,
     shared: Arc<Shared>,
-    done: oneshot::Sender<()>,
+    /// Whether the command was carried out, which only `Quit()` tells its caller.
+    done: oneshot::Sender<bool>,
 }
 
 impl Request {
@@ -159,10 +162,19 @@ impl Request {
     /// Completes the call with the engine's status after obeying it. The
     /// status is stored before the call returns, so the caller reads it.
     pub fn reply(self, status: Status) {
+        self.answer(status, true);
+    }
+
+    /// Completes a `Quit()` after which the game may still be open.
+    pub fn reply_still_open(self, status: Status) {
+        self.answer(status, false);
+    }
+
+    fn answer(self, status: Status, done: bool) {
         self.shared.update(|stored| *stored = status);
         // The client may have disconnected meanwhile; the status is
         // published all the same.
-        let _ = self.done.send(());
+        let _ = self.done.send(done);
     }
 }
 
@@ -473,7 +485,8 @@ struct Game {
 }
 
 impl Game {
-    async fn forward(&self, command: Command) {
+    /// Returns whether the engine carried out the command, once it answered.
+    async fn forward(&self, command: Command) -> bool {
         let (done, answer) = oneshot::channel();
         let request = Request {
             command,
@@ -481,15 +494,15 @@ impl Game {
             done,
         };
         let answered = match self.requests.send(request) {
-            Ok(()) => answer.await.is_ok(),
-            Err(_) => false,
+            Ok(()) => answer.await.ok(),
+            Err(_) => None,
         };
-        if answered {
-            self.announced().await;
-        } else {
+        let Some(done) = answered else {
             tracing::info!(?command, "the engine is exiting; the call ends with it");
-            std::future::pending::<()>().await;
-        }
+            return std::future::pending().await;
+        };
+        self.announced().await;
+        done
     }
 
     /// Returns once this connection has announced everything stored before
@@ -512,6 +525,10 @@ impl Game {
 
     async fn resume(&self) {
         self.forward(Command::Resume).await;
+    }
+
+    async fn quit(&self) -> bool {
+        self.forward(Command::Quit).await
     }
 
     #[zbus(property)]
@@ -833,6 +850,7 @@ mod tests {
     trait Game1 {
         fn pause(&self) -> zbus::Result<()>;
         fn resume(&self) -> zbus::Result<()>;
+        fn quit(&self) -> zbus::Result<bool>;
         #[zbus(property)]
         fn state(&self) -> zbus::Result<String>;
         #[zbus(property)]
@@ -898,6 +916,8 @@ mod tests {
     #[derive(Clone, Copy)]
     enum Behaviour {
         Obey,
+        /// Obeys, but for a game that it cannot close.
+        StillOpen,
         Drop,
     }
 
@@ -923,6 +943,7 @@ mod tests {
                             status.play_time = PAUSED_AT;
                         }
                         Command::Resume => status.play_time = PAUSED_AT,
+                        Command::Quit => {}
                         Command::Picture(picture) => status.picture.picture = picture,
                         Command::Surround(surround) => status.picture.surround = surround,
                         Command::FillScreen(fill_screen) => {
@@ -940,6 +961,7 @@ mod tests {
                     }
                     match behaviour {
                         Behaviour::Obey => request.reply(status),
+                        Behaviour::StillOpen => request.reply_still_open(status),
                         Behaviour::Drop => drop(request),
                     }
                 })
@@ -997,6 +1019,19 @@ mod tests {
             assert_eq!(game.state().await?, "running");
             Ok(())
         });
+        Ok(())
+    }
+
+    #[test]
+    fn quitting_tells_whether_the_game_is_closed() -> anyhow::Result<()> {
+        for (behaviour, closed) in [(Behaviour::Obey, true), (Behaviour::StillOpen, false)] {
+            let dir = tempfile::tempdir()?;
+            let (_control, _publisher, path) = serve(dir.path(), behaviour)?;
+            run(async move {
+                assert_eq!(client(&path).await?.quit().await?, closed);
+                Ok(())
+            });
+        }
         Ok(())
     }
 
