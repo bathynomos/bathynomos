@@ -87,3 +87,8 @@ From 18:00 UTC on 26 December to 08:15 on the 28th, the queue built the image 42
 The queue has already compiled the same files on the same commit. A cache that it saves is only found on the branch of its run, so it now leaves them as an artifact, 41 MB for the image, and the workflow `Keep` saves them on `main` within minutes of the merge. `CI` no longer runs on `main` after a change of a core or a library, nor `image` after a change of a core.
 
 Entries that the queue tests while such a change is still ahead of them compile the cores as before.
+
+## Amended (2026-12-29): room for the caches
+At 04:42 UTC on 29 December every job found its packages in the caches of `main`, and at 05:41 none did. In between, a merge that changed the packages of the image had `main` save 3.9 GB of new caches beside those they replaced. The repository has 10 GB for all of them, and GitHub dropped what had been used longest ago, by a few seconds: the packages of the other jobs. The mirror of the runners was slow that morning, so that one job took 20 minutes to download them, and its limit stopped it.
+
+The workflow `Caches` now deletes, after each run of `CI`, `image` or `Keep` on `main`, those that a newer one replaces. A branch that still asks for one of those takes the newest where it can. One on an older snapshot of Arch or another toolchain starts without, as it does once GitHub has dropped its own.
