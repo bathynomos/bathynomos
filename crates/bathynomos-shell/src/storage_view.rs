@@ -5,22 +5,30 @@ use bathynomos_library::Save;
 use cxx_qt_lib::{QList, QString, QVariant};
 
 use crate::bridge::controller::ffi;
-use crate::controller::{ProfileView, QVariantMap, ShellController, bytes, index, list, map, maps};
+use crate::controller::{
+    ProfileView, QVariantMap, ShellController, byte_list, bytes, index, list, map, maps,
+};
 use crate::state::{Room, Shell};
 
 #[derive(Clone, PartialEq)]
 pub struct StorageView {
-    /// What the games take, in bytes, as for the other sizes.
-    games_size: u64,
     /// The largest first.
     games: Vec<i32>,
+    /// The games, of the console or of a drive, that nothing on the console runs.
+    unrun: Vec<i32>,
+    /// What each takes, in bytes, as for the other sizes.
+    games_sizes: Vec<u64>,
     /// None until the storage is measured.
     usage: Option<UsageView>,
+    /// What the saves carried for the other devices take.
+    carried: u64,
     room: ffi::StorageRoom,
     /// The saves of the games that are not on the console.
     kept_saves: Vec<SaveView>,
     /// The one that a dialog asks to delete.
     asked: Option<SaveView>,
+    /// Whether that one may go from the other devices too.
+    asked_is_shared: bool,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -43,14 +51,16 @@ struct SaveView {
 impl StorageView {
     pub fn of(shell: &Shell) -> Self {
         let games = shell.storage_games();
-        let games_size = games
-            .iter()
-            .filter_map(|&game| shell.library().get(game))
-            .map(|game| game.size)
-            .sum();
         Self {
-            games_size,
+            games_sizes: games.iter().map(|&game| shell.size_taken(game)).collect(),
             games: games.into_iter().map(index).collect(),
+            unrun: shell
+                .library()
+                .kept()
+                .into_iter()
+                .filter(|&game| shell.library().row(game).is_none())
+                .map(index)
+                .collect(),
             usage: shell.storage_usage().map(|usage| {
                 let saves = usage.saves.iter().map(|save| save.size).sum();
                 UsageView {
@@ -60,6 +70,7 @@ impl StorageView {
                     total: usage.total,
                 }
             }),
+            carried: shell.carried_saves(),
             room: match shell.storage_room() {
                 Room::Enough => ffi::StorageRoom::EnoughRoom,
                 Room::AlmostFull => ffi::StorageRoom::AlmostFull,
@@ -71,6 +82,7 @@ impl StorageView {
                 .map(|save| SaveView::of(save, shell))
                 .collect(),
             asked: shell.save_asked().map(|save| SaveView::of(save, shell)),
+            asked_is_shared: shell.asked_save_is_shared(),
         }
     }
 
@@ -79,6 +91,7 @@ impl StorageView {
     pub fn after(mut self, before: &Self) -> Self {
         if self.asked.is_none() {
             self.asked.clone_from(&before.asked);
+            self.asked_is_shared = before.asked_is_shared;
         }
         self
     }
@@ -112,12 +125,16 @@ impl SaveView {
 }
 
 impl ShellController {
-    pub(crate) fn storage_games_size(&self) -> f64 {
-        bytes(self.storage_view().games_size)
+    pub(crate) fn storage_games_sizes(&self) -> QList<f64> {
+        byte_list(&self.storage_view().games_sizes)
     }
 
     pub(crate) fn storage_games(&self) -> QList<i32> {
         list(self.storage_view().games.iter().copied())
+    }
+
+    pub(crate) fn unrun_games(&self) -> QList<i32> {
+        list(self.storage_view().unrun.iter().copied())
     }
 
     pub(crate) fn storage_saves(&self) -> f64 {
@@ -126,6 +143,10 @@ impl ShellController {
 
     pub(crate) fn storage_other(&self) -> f64 {
         self.storage_view().size(|usage| usage.other)
+    }
+
+    pub(crate) fn storage_carried(&self) -> f64 {
+        bytes(self.storage_view().carried)
     }
 
     pub(crate) fn storage_free(&self) -> f64 {
@@ -147,5 +168,9 @@ impl ShellController {
     pub(crate) fn asked_save(&self) -> QVariantMap {
         let asked = self.storage_view().asked.as_ref();
         asked.map(|save| map(save.entries())).unwrap_or_default()
+    }
+
+    pub(crate) fn asked_save_is_shared(&self) -> bool {
+        self.storage_view().asked_is_shared
     }
 }

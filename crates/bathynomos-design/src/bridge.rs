@@ -1,8 +1,8 @@
 //! The QML singletons that serve the vendored art, `Icons`, `Glyphs` and
 //! `Logo` the path data of the icons (`crate::icons`), the button glyphs
 //! (`crate::glyphs`) and the logo (`crate::logo`), the enums of a controller,
-//! `Controller`. The crate's unsafe code is here, in `crate::text_entry_bridge` and in
-//! `init`.
+//! `Controller`. The crate's unsafe code is here, in `crate::panels_bridge`,
+//! `crate::text_entry_bridge` and in `init`.
 
 #![allow(unsafe_code)]
 
@@ -41,6 +41,10 @@ pub mod ffi {
         DpadLeftButton,
         DpadRightButton,
         HomeButton,
+        L4Button,
+        R4Button,
+        L5Button,
+        R5Button,
     }
 
     /// The labels printed on the face buttons of a controller; `Position` when
@@ -111,39 +115,81 @@ pub mod ffi {
         #[qml_element]
         #[qml_singleton]
         #[qproperty(f64, height, READ = height, CONSTANT)]
-        #[qproperty(QString, flame_color, READ = flame_color, CONSTANT)]
+        #[qproperty(f64, ball_radius, READ = ball_radius, CONSTANT)]
+        #[qproperty(QString, eye_color, READ = eye_color, CONSTANT)]
+        #[qproperty(QString, antennae, READ = antennae, CONSTANT)]
+        #[qproperty(f64, leg_width, READ = leg_width, CONSTANT)]
+        #[qproperty(f64, antenna_width, READ = antenna_width, CONSTANT)]
+        #[qproperty(i32, curl_poses, READ = curl_poses, CONSTANT)]
         type Logo = super::LogoRust;
 
-        /// The height of the H in the units of the drawing.
+        /// The height of the capitals in the units of the drawing.
         fn height(self: &Logo) -> f64;
 
-        /// The colour of the flame.
-        fn flame_color(self: &Logo) -> QString;
+        /// The radius of the ball that is the O, in the same units.
+        fn ball_radius(self: &Logo) -> f64;
 
-        /// The width of the name for an H of `pixels`, in the units of the drawing.
+        /// The colour of the eye.
+        fn eye_color(self: &Logo) -> QString;
+
+        /// The width of the name for capitals of `pixels`, in the units of the drawing.
         #[qinvokable]
         fn width(self: &Logo, pixels: f64) -> f64;
 
-        /// Where the middle of its arch is, in the same units.
+        /// Where the middle of its ball is, in the same units.
         #[qinvokable]
         fn middle(self: &Logo, pixels: f64) -> f64;
 
-        /// The SVG path data of a part of the logo for an H of `pixels`.
+        /// The SVG path data of its letters.
         #[qinvokable]
-        #[cxx_name = "path"]
-        fn logo_path(self: &Logo, pixels: f64, part: &QString) -> QString;
+        fn letters(self: &Logo, pixels: f64) -> QString;
 
-        /// That of its flame as it stands (`crate::logo::Flame`).
+        /// That of its ball and of the eye in it, `shut` from 0 to 1 (`crate::logo`).
         #[qinvokable]
-        fn flame(self: &Logo, pixels: f64, low: f64, life: f64, time: f64) -> QString;
+        fn ball(self: &Logo, pixels: f64, shut: f64) -> QString;
+        #[qinvokable]
+        fn eye(self: &Logo, pixels: f64, shut: f64) -> QString;
+
+        /// Those of the woodlouse as it walks, for `time` seconds.
+        #[qinvokable]
+        fn walking(self: &Logo, shut: f64) -> QString;
+        #[qinvokable]
+        fn walking_eye(self: &Logo, shut: f64) -> QString;
+        #[qinvokable]
+        fn legs(self: &Logo, time: f64) -> QString;
+        fn antennae(self: &Logo) -> QString;
+
+        /// The widths of the strokes of its legs and antennae.
+        fn leg_width(self: &Logo) -> f64;
+        fn antenna_width(self: &Logo) -> f64;
+
+        /// That of a pose in which it rolls up, from 1 to `curlPoses`.
+        #[qinvokable]
+        fn curl(self: &Logo, pose: i32) -> QString;
+        fn curl_poses(self: &Logo) -> i32;
     }
 }
 
 pub use ffi::{ButtonLabels, ControllerButton, Direction};
 
+use std::fmt;
+
 use cxx_qt_lib::QString;
 
 use crate::{glyphs, icons, logo};
+
+// By number: cxx-qt derives nothing for its enums.
+impl fmt::Debug for ControllerButton {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "ControllerButton({})", self.repr)
+    }
+}
+
+impl fmt::Debug for Direction {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "Direction({})", self.repr)
+    }
+}
 
 #[derive(Default)]
 pub struct IconsRust;
@@ -187,8 +233,12 @@ impl ffi::Logo {
         logo::HEIGHT
     }
 
-    fn flame_color(&self) -> QString {
-        logo::flame_color().map(QString::from).unwrap_or_default()
+    fn ball_radius(&self) -> f64 {
+        logo::BALL_RADIUS
+    }
+
+    fn eye_color(&self) -> QString {
+        data(logo::eye_color())
     }
 
     fn width(&self, pixels: f64) -> f64 {
@@ -199,15 +249,53 @@ impl ffi::Logo {
         logo::middle(logo::Size::of(pixels)).unwrap_or_default()
     }
 
-    fn logo_path(&self, pixels: f64, part: &QString) -> QString {
-        logo::path(logo::Size::of(pixels), &part.to_string())
-            .map(QString::from)
-            .unwrap_or_default()
+    fn letters(&self, pixels: f64) -> QString {
+        data(logo::letters(logo::Size::of(pixels)))
     }
 
-    fn flame(&self, pixels: f64, low: f64, life: f64, time: f64) -> QString {
-        logo::flame(logo::Size::of(pixels), logo::Flame { low, life, time })
-            .map(QString::from)
-            .unwrap_or_default()
+    fn ball(&self, pixels: f64, shut: f64) -> QString {
+        data(logo::ball(logo::Size::of(pixels), shut))
     }
+
+    fn eye(&self, pixels: f64, shut: f64) -> QString {
+        data(logo::eye(logo::Size::of(pixels), shut))
+    }
+
+    fn walking(&self, shut: f64) -> QString {
+        data(logo::walking(shut))
+    }
+
+    fn walking_eye(&self, shut: f64) -> QString {
+        data(logo::walking_eye(shut))
+    }
+
+    fn legs(&self, time: f64) -> QString {
+        data(logo::legs(time))
+    }
+
+    fn antennae(&self) -> QString {
+        data(logo::antennae())
+    }
+
+    fn leg_width(&self) -> f64 {
+        logo::stroke_width("legs").unwrap_or_default()
+    }
+
+    fn antenna_width(&self) -> f64 {
+        logo::stroke_width("antennae").unwrap_or_default()
+    }
+
+    fn curl(&self, pose: i32) -> QString {
+        data(usize::try_from(pose).ok().and_then(logo::curl))
+    }
+
+    fn curl_poses(&self) -> i32 {
+        i32::try_from(logo::curl_poses()).unwrap_or_default()
+    }
+}
+
+/// Empty for a part that the files do not have.
+fn data(path: Option<impl AsRef<str>>) -> QString {
+    path.map(|path| QString::from(path.as_ref()))
+        .unwrap_or_default()
 }

@@ -1,5 +1,6 @@
-//! A white fullscreen window, drawn by the processor, which is one text field or closes at a tap.
+//! A fullscreen window, drawn by the processor, which is white and one text field, or plays videos.
 
+use std::collections::VecDeque;
 use std::fs::File;
 use std::io::Write as _;
 use std::os::fd::AsFd as _;
@@ -9,6 +10,7 @@ use rustix::fs::MemfdFlags;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{
     wl_buffer::WlBuffer,
+    wl_callback::{self, WlCallback},
     wl_compositor::WlCompositor,
     wl_keyboard::{self, KeyState, WlKeyboard},
     wl_registry::WlRegistry,
@@ -32,6 +34,8 @@ use wayland_protocols::xdg::shell::client::{
 
 const BYTES_PER_PIXEL: i32 = 4;
 
+const WHITE: u32 = 0x00FF_FFFF;
+
 /// The code of the Enter key in a `wl_keyboard`.
 const ENTER: u32 = 28;
 
@@ -39,8 +43,9 @@ const ENTER: u32 = 28;
 pub enum Input<'a> {
     /// Text, in one field; the function is called with what is typed.
     Text(&'a mut dyn FnMut(&str) -> Result<()>),
-    /// One tap of a finger, which closes the window.
-    Tap,
+    /// A video, played at once. A tap of a finger plays the one that the function gives, and
+    /// closes the window once it gives none.
+    Videos(Vec<u32>, &'a mut dyn FnMut() -> Result<Option<Vec<u32>>>),
 }
 
 struct Window {
@@ -55,6 +60,10 @@ struct Window {
     committed: String,
     /// What was typed and not yet told, Enter as a new line.
     typed: String,
+    /// The colour of the picture, and those of the frames to show after it.
+    colour: u32,
+    frames: VecDeque<u32>,
+    tapped: bool,
     closed: bool,
 }
 
@@ -81,13 +90,19 @@ pub fn show(mut input: Input<'_>, shown: impl FnOnce() -> Result<()>) -> Result<
     surface.commit();
 
     let mut window = Window {
-        awaits_touch: matches!(input, Input::Tap),
+        awaits_touch: matches!(input, Input::Videos(..)),
         shm: globals.bind(&handle, 1..=1, ())?,
         surface,
         size: (1280, 720),
         configured: Ok(false),
         committed: String::new(),
         typed: String::new(),
+        colour: WHITE,
+        frames: match &mut input {
+            Input::Videos(first, _) => std::mem::take(first).into(),
+            Input::Text(_) => VecDeque::new(),
+        },
+        tapped: false,
         closed: false,
     };
     while !std::mem::replace(&mut window.configured, Ok(false))? {
@@ -104,18 +119,34 @@ pub fn show(mut input: Input<'_>, shown: impl FnOnce() -> Result<()>) -> Result<
         {
             typed(&text)?;
         }
+        if std::mem::take(&mut window.tapped)
+            && let Input::Videos(_, next) = &mut input
+        {
+            match next()? {
+                Some(frames) => {
+                    window.frames = frames.into();
+                    window.draw(&handle)?;
+                }
+                None => window.closed = true,
+            }
+        }
     }
     Ok(())
 }
 
 impl Window {
-    fn draw(&self, handle: &QueueHandle<Self>) -> Result<()> {
+    /// Draws the next frame, and asks to be told when to draw the one after it.
+    fn draw(&mut self, handle: &QueueHandle<Self>) -> Result<()> {
+        if let Some(colour) = self.frames.pop_front() {
+            self.colour = colour;
+        }
         let (width, height) = self.size;
         let length = width
             .checked_mul(height * BYTES_PER_PIXEL)
             .ok_or_else(|| anyhow!("a window of {width}x{height}"))?;
         let mut pixels = File::from(rustix::fs::memfd_create("picture", MemfdFlags::CLOEXEC)?);
-        pixels.write_all(&vec![0xFF; usize::try_from(length)?])?;
+        let size = usize::try_from(length / BYTES_PER_PIXEL)?;
+        pixels.write_all(&self.colour.to_le_bytes().repeat(size))?;
         let pool = self.shm.create_pool(pixels.as_fd(), length, handle, ());
         let stride = width * BYTES_PER_PIXEL;
         let format = wl_shm::Format::Xrgb8888;
@@ -123,6 +154,9 @@ impl Window {
         pool.destroy();
         self.surface.attach(Some(&buffer), 0, 0);
         self.surface.damage_buffer(0, 0, width, height);
+        if !self.frames.is_empty() {
+            self.surface.frame(handle, ());
+        }
         self.surface.commit();
         Ok(())
     }
@@ -193,7 +227,24 @@ impl Dispatch<WlTouch, ()> for Window {
         _: &QueueHandle<Self>,
     ) {
         if let wl_touch::Event::Up { .. } = event {
-            window.closed = true;
+            window.tapped = true;
+        }
+    }
+}
+
+impl Dispatch<WlCallback, ()> for Window {
+    fn event(
+        window: &mut Self,
+        _: &WlCallback,
+        event: wl_callback::Event,
+        (): &(),
+        _: &Connection,
+        handle: &QueueHandle<Self>,
+    ) {
+        if let wl_callback::Event::Done { .. } = event
+            && let Err(error) = window.draw(handle)
+        {
+            window.configured = Err(error);
         }
     }
 }

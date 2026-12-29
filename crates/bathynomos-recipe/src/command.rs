@@ -255,9 +255,10 @@ impl Recipe {
                 }
                 Part::Setting(setting) => {
                     let value = settings?.get(*setting);
-                    text.push_str(match self.words.get(setting) {
-                        Some(words) => words.by_value.get(value).unwrap_or(&words.other),
-                        None => value,
+                    text.push_str(match (self.words.get(setting), setting) {
+                        (Some(words), Setting::Language) => words.word_for_language(value),
+                        (Some(words), _) => words.word(value),
+                        (None, _) => value,
                     });
                 }
             }

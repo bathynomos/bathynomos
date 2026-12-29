@@ -16,7 +16,9 @@ Row {
         UpDown,
         Action,
         Menu,
-        Home
+        Home,
+        // L2 and R2.
+        Jump
     }
 
     required property Metrics metrics
@@ -52,6 +54,12 @@ Row {
         }
     }
 
+    function glyphs(button): list<string> {
+        if (button === HintBar.Jump)
+            return [Controller.L2Button, Controller.R2Button].map(trigger => ControllerGlyphs.glyph(trigger, buttonLabels));
+        return [glyph(button)];
+    }
+
     anchors.bottom: parent.bottom
     anchors.bottomMargin: metrics.marginBottom
     spacing: metrics.hintGap
@@ -79,16 +87,24 @@ Row {
                 onTapped: point => root.backTapped(point.id)
             }
 
-            ButtonGlyph {
-                name: root.glyph(hint.modelData.button)
-                size: root.metrics.glyphSize
-                color: Tokens.textPrimary
+            Repeater {
+                model: root.glyphs(hint.modelData.button)
+
+                delegate: ButtonGlyph {
+                    required property string modelData
+
+                    name: modelData
+                    size: root.metrics.glyphSize
+                    color: Tokens.textPrimary
+                }
             }
 
             UiText {
                 anchors.verticalCenter: parent.verticalCenter
                 metrics: root.metrics
                 textStyle: UiText.Label
+                width: Math.min(implicitWidth, root.metrics.hintLabelWidth)
+                elide: Text.ElideRight
                 text: hint.modelData.label
             }
         }

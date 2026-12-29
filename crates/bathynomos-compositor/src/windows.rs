@@ -2,12 +2,13 @@
 //!
 //! Who a toplevel belongs to comes from its client's security context: a
 //! client outside any context is the shell; a client in a context with
-//! sandbox engine `org.bathynomos`, or `org.bathynomos.app` for an app, and an
-//! instance id is that game; any other client is never shown.
+//! sandbox engine `org.bathynomos`, `org.bathynomos.app` for an app or
+//! `org.bathynomos.pointer` for a program with a pointer, and an instance id is
+//! that game; any other client is never shown.
 
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use smithay::backend::renderer::element::Id;
 use smithay::backend::renderer::utils::with_renderer_surface_state;
@@ -25,11 +26,12 @@ use smithay::wayland::security_context::SecurityContext;
 use smithay::wayland::shell::xdg::ToplevelSurface;
 
 use crate::game_protocol;
+use crate::input::keyboard_focus::KeyboardFocus;
 use crate::input::{
-    ButtonLabels, ConfirmChoice, ConfirmPlace, ControllerFocus, InputSource, ShellInput, UiAction,
+    Appearance, ConfirmChoice, ConfirmPlace, ControllerFocus, InputSource, ShellInput, UiAction,
     monotonic_ms,
 };
-use crate::layout::{self, Entry, Fit, Layer, Placement, Role};
+use crate::layout::{self, Arrangement, Entry, Fit, Layer, Placement, Role};
 use crate::popups::Popup;
 use crate::retained::ToplevelId;
 use crate::shell_protocol::{self, ShellRole};
@@ -40,12 +42,32 @@ use crate::state::{Bathynomos, ClientState, logical_size};
 const GAME_SANDBOX_ENGINE: &str = "org.bathynomos";
 /// The same for apps, which are games but for what [`crate::activity`] says.
 const APP_SANDBOX_ENGINE: &str = "org.bathynomos.app";
+/// The same for programs with a pointer, which are games but for what
+/// [`crate::input::pointer`] says.
+const POINTER_SANDBOX_ENGINE: &str = "org.bathynomos.pointer";
+
+/// How long a program with a pointer is without a window before home takes its place: more
+/// than it takes to open the next page of an installer.
+const WINDOWLESS: Duration = Duration::from_secs(1);
+
+/// What a program is, beyond a game.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Program {
+    #[default]
+    Game,
+    App,
+    /// Played with a pointer, which a controller moves.
+    WithPointer,
+}
 
 /// Who a client is, from its security context.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClientKind {
     Shell,
-    Game { instance_id: String, is_app: bool },
+    Game {
+        instance_id: String,
+        program: Program,
+    },
     Untrusted,
 }
 
@@ -54,15 +76,16 @@ impl ClientKind {
         let Some(context) = context else {
             return ClientKind::Shell;
         };
-        let is_app = match context.sandbox_engine.as_deref() {
-            Some(GAME_SANDBOX_ENGINE) => false,
-            Some(APP_SANDBOX_ENGINE) => true,
+        let program = match context.sandbox_engine.as_deref() {
+            Some(GAME_SANDBOX_ENGINE) => Program::Game,
+            Some(APP_SANDBOX_ENGINE) => Program::App,
+            Some(POINTER_SANDBOX_ENGINE) => Program::WithPointer,
             _ => return ClientKind::Untrusted,
         };
         match &context.instance_id {
             Some(instance_id) if !instance_id.is_empty() => ClientKind::Game {
                 instance_id: instance_id.clone(),
-                is_app,
+                program,
             },
             _ => ClientKind::Untrusted,
         }
@@ -155,8 +178,11 @@ impl Toplevel {
 /// A connected game, by instance id.
 #[derive(Debug, Default)]
 pub struct Game {
+    program: Program,
     connections: usize,
     mapped: bool,
+    /// When its last window closed, until another is mapped.
+    windowless_since: Option<Instant>,
     /// The most lines of an output that its clients are told of.
     display_height: Option<u32>,
     /// It has drawn a picture that no output has shown.
@@ -198,6 +224,9 @@ impl Bathynomos {
         removed.popups.iter().for_each(Popup::dismiss);
         self.leave_all_outputs(&removed.surfaces);
         self.arrange();
+        if removed.mapped {
+            self.window_closed(&removed.kind);
+        }
     }
 
     /// Follows a request of the client to be fullscreen, on `output` if it
@@ -264,13 +293,15 @@ impl Bathynomos {
         }
         self.toplevels[index].mapped = mapped;
         self.toplevels[index].fade_in = None;
+        let kind = self.toplevels[index].kind.clone();
         if mapped {
-            let kind = self.toplevels[index].kind.clone();
             self.raise_mapped(index);
             if let ClientKind::Game { instance_id, .. } = kind {
                 self.game_toplevel_mapped(&instance_id);
             }
             self.fade_in_first_home();
+        } else {
+            self.window_closed(&kind);
         }
         self.arrange();
     }
@@ -458,12 +489,11 @@ impl Bathynomos {
         }
     }
 
-    pub fn game_connected(&mut self, instance_id: &str) {
+    pub fn game_connected(&mut self, instance_id: &str, program: Program) {
         let games = self.games.len();
-        self.games
-            .entry(instance_id.to_owned())
-            .or_default()
-            .connections += 1;
+        let game = self.games.entry(instance_id.to_owned()).or_default();
+        game.program = program;
+        game.connections += 1;
         if self.games.len() != games {
             self.games_changed();
         }
@@ -480,15 +510,62 @@ impl Bathynomos {
             return;
         }
         self.games.remove(instance_id);
+        self.arrangements.remove(instance_id);
         self.games_changed();
+        self.game_gone(instance_id);
+    }
+
+    fn game_gone(&mut self, instance_id: &str) {
         tracing::info!(instance_id, "game gone");
         shell_protocol::send_game_gone(self, instance_id);
         let request = self.stage.game_gone(instance_id, Instant::now());
         self.foreground_requested(request);
     }
 
+    /// A window of a client of this `kind` closed. A program with a pointer that has none
+    /// left for [`WINDOWLESS`] is gone until it maps one: it may work on for long, or its
+    /// background processes stay connected, with nothing to show.
+    fn window_closed(&mut self, kind: &ClientKind) {
+        let ClientKind::Game { instance_id, .. } = kind else {
+            return;
+        };
+        let has_window = (self.toplevels.iter()).any(|t| t.mapped && t.kind == *kind);
+        let Some(game) = self
+            .games
+            .get_mut(instance_id)
+            .filter(|game| game.program == Program::WithPointer && !has_window)
+        else {
+            return;
+        };
+        let closed = Instant::now();
+        game.windowless_since = Some(closed);
+        let instance_id = instance_id.clone();
+        let timer =
+            self.loop_handle
+                .insert_source(Timer::from_duration(WINDOWLESS), move |_, _, state| {
+                    state.bathynomos.still_windowless(&instance_id, closed);
+                    TimeoutAction::Drop
+                });
+        if let Err(error) = timer {
+            tracing::error!(%error, "cannot time the next window of a program");
+        }
+    }
+
+    fn still_windowless(&mut self, instance_id: &str, since: Instant) {
+        if let Some(game) = self
+            .games
+            .get_mut(instance_id)
+            .filter(|game| game.windowless_since == Some(since))
+        {
+            game.windowless_since = None;
+            game.mapped = false;
+            self.game_gone(instance_id);
+        }
+    }
+
     fn game_toplevel_mapped(&mut self, instance_id: &str) {
         let game = self.games.entry(instance_id.to_owned()).or_default();
+        game.windowless_since = None;
         if game.mapped {
             return;
         }
@@ -497,6 +574,34 @@ impl Bathynomos {
         shell_protocol::send_game_mapped(self, instance_id);
         let request = self.stage.game_mapped(instance_id, Instant::now());
         self.foreground_requested(request);
+    }
+
+    /// Arranges the two screens of the game `instance_id`, connected or yet to
+    /// connect.
+    pub fn set_arrangement(&mut self, instance_id: String, arrangement: Arrangement) {
+        tracing::info!(instance_id, ?arrangement, "screens arranged");
+        self.arrangements.insert(instance_id, arrangement);
+        self.arrange();
+    }
+
+    /// Forgets the arrangements of the games that have not connected: without
+    /// the shell that would have started them, they never will.
+    pub fn forget_absent_games(&mut self) {
+        let games = &self.games;
+        self.arrangements.retain(|id, _| games.contains_key(id));
+    }
+
+    fn arrangement(&self, instance_id: &str) -> Arrangement {
+        self.arrangements
+            .get(instance_id)
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// The screen of the game `instance_id` that the primary output shows.
+    pub fn main_screen(&self, instance_id: &str) -> u32 {
+        self.arrangement(instance_id)
+            .main_screen(self.layout_outputs().count())
     }
 
     /// Shows the game `instance_id` outputs of at most `height` lines from now on.
@@ -699,6 +804,7 @@ impl Bathynomos {
             ClientKind::Game { instance_id, .. } => Role::Game {
                 instance_id: instance_id.clone(),
                 screen: game_protocol::screen(surface),
+                arrangement: self.arrangement(instance_id),
             },
             ClientKind::Untrusted => Role::Hidden,
         }
@@ -815,10 +921,39 @@ impl Bathynomos {
             self.shell_bound(),
             now,
         );
-        if index < layers.len() {
-            layers.swap_remove(index)
-        } else {
-            Vec::new()
+        if index >= layers.len() {
+            return Vec::new();
+        }
+        let mut layers = layers.swap_remove(index);
+        if index == 0 {
+            self.add_cursor(&mut layers);
+        }
+        layers
+    }
+
+    /// Puts the picture of the pointer just above the windows of the program
+    /// in front.
+    fn add_cursor(&self, layers: &mut Vec<Layer>) {
+        let Some(cursor) = self.cursor() else {
+            return;
+        };
+        let program = layers.iter().rposition(|layer| match layer {
+            Layer::Window { window, .. } => self.toplevels[*window].kind != ClientKind::Shell,
+            Layer::Retained { .. } | Layer::Dim { .. } | Layer::Cursor(_) => false,
+        });
+        if let Some(program) = program {
+            layers.insert(program + 1, Layer::Cursor(cursor));
+        }
+    }
+
+    /// Whether the program in front, if any, has a pointer.
+    fn foreground_has_pointer(&self) -> bool {
+        match self.stage.foreground() {
+            Foreground::Game(instance_id) => self
+                .games
+                .get(instance_id)
+                .is_some_and(|game| game.program == Program::WithPointer),
+            Foreground::Home => false,
         }
     }
 
@@ -834,13 +969,12 @@ impl Bathynomos {
         let focus = self
             .focus_target(&entries, &foreground)
             .filter(|_| !withheld);
+        self.keyboard_focus = focus.and_then(|index| self.keyboard_focus_on(index, &entries));
+        let active_program = (self.keyboard_focus.as_ref()).and_then(KeyboardFocus::program);
 
         for (toplevel, entry) in self.toplevels.iter_mut().zip(&entries) {
-            let dual = match &entry.role {
-                Role::Game { instance_id, .. } => layout::is_dual_screen(&entries, instance_id),
-                _ => false,
-            };
-            toplevel.placement = layout::place(&entry.role, &sizes, dual);
+            let arrangement = layout::dual_arrangement(&entries, &entry.role);
+            toplevel.placement = layout::place(&entry.role, &sizes, arrangement);
         }
 
         for (index, toplevel) in self.toplevels.iter().enumerate() {
@@ -874,7 +1008,7 @@ impl Bathynomos {
                         };
                         state.states.set(xdg_toplevel::State::Fullscreen);
                     }
-                    if focus == Some(index) {
+                    if focus == Some(index) || active_program == Some(surface.wl_surface()) {
                         state.states.set(xdg_toplevel::State::Activated);
                     } else {
                         state.states.unset(xdg_toplevel::State::Activated);
@@ -896,6 +1030,7 @@ impl Bathynomos {
         for index in 0..self.toplevels.len() {
             self.send_surface_outputs(index);
         }
+        game_protocol::send_main_screens(self);
 
         let overlay = entries
             .iter()
@@ -908,30 +1043,50 @@ impl Bathynomos {
             self.start_dim_timer();
         }
 
-        self.keyboard_focus = focus
-            .and_then(|i| self.toplevels.get(i))
-            .and_then(|t| t.surface().cloned());
-
         let keyboard_shown =
             layout::shown_keyboard(&entries, &foreground, self.shell_bound()).is_some();
         let controller_focus =
             if overlay_mapped || keyboard_shown || foreground == Foreground::Home || withheld {
                 ControllerFocus::Shell
+            } else if self.foreground_has_pointer() {
+                ControllerFocus::Pointer
             } else {
                 ControllerFocus::Game
             };
         if self.controller_focus != controller_focus {
             self.controller_focus = controller_focus;
             self.inputplumber.set_focus(controller_focus);
-            if controller_focus == ControllerFocus::Game {
+            if controller_focus != ControllerFocus::Shell {
                 self.release_shell_actions();
             }
         }
         self.queue_redraw_all();
     }
 
+    /// The focus of the toplevel at `index`. The program that the shell takes it
+    /// from keeps it as far as it knows, while it has a window.
+    fn keyboard_focus_on(&self, index: usize, entries: &[Entry]) -> Option<KeyboardFocus> {
+        let toplevel = &self.toplevels[index];
+        let surface = toplevel.surface()?.clone();
+        if toplevel.kind != ClientKind::Shell {
+            return Some(KeyboardFocus::Program(surface));
+        }
+        let program = self
+            .keyboard_focus
+            .as_ref()
+            .and_then(KeyboardFocus::program);
+        let behind = (self.toplevels.iter().zip(entries))
+            .filter(|(_, entry)| entry.mapped)
+            .find_map(|(toplevel, _)| toplevel.surface().filter(|s| Some(*s) == program));
+        Some(KeyboardFocus::Shell {
+            surface,
+            behind: behind.cloned(),
+        })
+    }
+
     /// The toplevel with keyboard focus: the topmost overlay while one is
-    /// mapped, else the foreground's toplevel on the primary output.
+    /// mapped, else the home of the primary output, or screen 0 of the game in
+    /// front, wherever it is.
     fn focus_target(&self, entries: &[Entry], foreground: &Foreground) -> Option<usize> {
         let shell_bound = self.shell_bound();
         let topmost = |matches: &dyn Fn(&Role) -> bool| {
@@ -947,7 +1102,7 @@ impl Bathynomos {
             }
             Foreground::Home => None,
             Foreground::Game(instance_id) => topmost(
-                &|r| matches!(r, Role::Game { instance_id: id, screen: 0 } if id == instance_id),
+                &|r| matches!(r, Role::Game { instance_id: id, screen: 0, .. } if id == instance_id),
             ),
         }
     }
@@ -986,7 +1141,7 @@ impl Bathynomos {
     /// press did. Controllers holding the same action count as one: the shell
     /// sees the first press and the last release. `source` is the controller
     /// the input comes from, when it comes from one: before an input that
-    /// reaches it, the shell is told of that controller's labels, of the
+    /// reaches it, the shell is told of what that controller looks like, of the
     /// button that confirms on it, and of the controller itself, each if it is
     /// not the one before.
     pub fn shell_input(&mut self, input: ShellInput, source: Option<InputSource>) {
@@ -1029,26 +1184,26 @@ impl Bathynomos {
         }
         let mut controller = None;
         if let Some(source) = source {
-            self.set_button_labels(source.labels);
+            self.hint_for(&source.appearance);
             controller = self.controller_used(&source.device);
         }
         shell_protocol::send_input(self, input, controller);
     }
 
-    /// The hints are now for a controller with `labels`.
-    pub fn set_button_labels(&mut self, labels: ButtonLabels) {
-        if labels == self.button_labels {
+    /// The hints are now for a controller that looks like `appearance`.
+    pub fn hint_for(&mut self, appearance: &Appearance) {
+        if *appearance == self.hinted {
             return;
         }
         let confirm = self.confirm_place();
-        self.button_labels = labels;
+        self.hinted = appearance.clone();
         self.send_confirm_place_after(confirm);
-        shell_protocol::send_button_labels(self);
+        shell_protocol::send_appearance(self);
     }
 
     /// The button that confirms on the controller the hints are for.
     pub fn confirm_place(&self) -> ConfirmPlace {
-        self.confirm.place(self.button_labels)
+        self.confirm.place(self.hinted.labels)
     }
 
     pub fn set_confirm(&mut self, choice: ConfirmChoice) {
@@ -1095,7 +1250,10 @@ impl Bathynomos {
     ) -> impl Iterator<Item = &'a Toplevel> {
         layers.iter().filter_map(|layer| match layer {
             Layer::Window { window, alpha, .. } if *alpha > 0.0 => self.toplevels.get(*window),
-            Layer::Window { .. } | Layer::Retained { .. } | Layer::Dim { .. } => None,
+            Layer::Window { .. }
+            | Layer::Retained { .. }
+            | Layer::Dim { .. }
+            | Layer::Cursor(_) => None,
         })
     }
 

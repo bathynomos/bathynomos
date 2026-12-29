@@ -2,10 +2,11 @@
 //!
 //! The bridge writes each composite device's `InterceptMode` from the
 //! controller focus and the raw input stream, loads the device profile that
-//! holds the buttons games see while a game has focus (ADR 0034), lets games
-//! make the device vibrate or not, and turns the `InputEvent` signals of its
-//! D-Bus targets into [`ControllerEvent`]s on the main loop, each with the
-//! button labels of its device. A composite
+//! holds the buttons games see while a game has focus (ADR 0034), or that moves
+//! the pointer of a program that has one (ADR 0056), lets games make the device
+//! vibrate or not, and turns the `InputEvent` signals of its D-Bus targets into
+//! [`ControllerEvent`]s on the main loop, each with the button labels of its
+//! device. A composite
 //! device is a controller once the manager's `GamepadOrder` lists it, which
 //! InputPlumber does when the device's first gamepad target is attached, with
 //! its name, connection and driver device from udev; the bridge writes
@@ -34,7 +35,7 @@
 //! follows its bus name, rediscovers devices through its object manager and
 //! applies the current mode to every device as soon as it appears.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -52,7 +53,7 @@ use zbus::{
 };
 
 use crate::input::actions::{Decoder, GUIDE_EVENT};
-use crate::input::buttons::{self, GameButtons, Profile};
+use crate::input::buttons::{self, GameButtons, Layout, Profile};
 use crate::input::controllers::ControllerInfo;
 use crate::input::raw::{RawDecoder, RawEvent};
 use crate::input::sources::{self, Facts};
@@ -60,6 +61,7 @@ use crate::input::{
     ButtonLabels, ConfirmChoice, ControllerEvent, ControllerFocus, InputSource, ShellInput,
     monotonic_ms,
 };
+use crate::protocols::bathynomos_shell::bathynomos_shell_v1::BathynomosShellV1;
 
 const BUS_NAME: &str = "org.shadowblip.InputPlumber";
 const MANAGER_PATH: &str = "/org/shadowblip/InputPlumber";
@@ -70,6 +72,7 @@ const DBUS_DEVICE: &str = "org.shadowblip.Input.DBusDevice";
 const DEBUG_DEVICE: &str = "org.shadowblip.Input.Debug";
 const FORCE_FEEDBACK: &str = "org.shadowblip.Output.ForceFeedback";
 const OBJECT_MANAGER: &str = "org.freedesktop.DBus.ObjectManager";
+const PEER: &str = "org.freedesktop.DBus.Peer";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
 const DBUS_DEVICES: &str = "DbusDevices";
 const SOURCE_DEVICE_PATHS: &str = "SourceDevicePaths";
@@ -96,6 +99,14 @@ const BUS_RETRY_DELAY: Duration = Duration::from_secs(5);
 /// read and replaced.
 const METHOD_TIMEOUT: Duration = Duration::from_secs(2);
 
+/// Longest wait for the reply to a ping. The shell may wait for two in a row
+/// before it opens the power menu, once the power key has been held for three
+/// seconds, and logind powers off after five.
+const PING_TIMEOUT: Duration = Duration::from_millis(750);
+
+/// How long the motors turn when the shell asks for it.
+const VIBRATION: Duration = Duration::from_millis(500);
+
 /// Delay before a listing of the devices, a read of the gamepad order or a
 /// change of a device's setup that failed is made again.
 const RETRY_DELAY: Duration = Duration::from_secs(1);
@@ -114,10 +125,9 @@ const MODE_GAMEPAD_ONLY: u32 = 3;
 /// The mode of a device: the controller under test keeps its gamepad
 /// events from the shell whatever the focus is (ADR 0023).
 fn mode_for(focus: ControllerFocus, is_tested: bool) -> u32 {
-    if is_tested || focus == ControllerFocus::Game {
-        MODE_PASS
-    } else {
-        MODE_GAMEPAD_ONLY
+    match focus {
+        ControllerFocus::Shell if !is_tested => MODE_GAMEPAD_ONLY,
+        ControllerFocus::Shell | ControllerFocus::Game | ControllerFocus::Pointer => MODE_PASS,
     }
 }
 
@@ -126,8 +136,8 @@ fn mode_for(focus: ControllerFocus, is_tested: bool) -> u32 {
 struct Setup {
     /// Its `InterceptMode`.
     mode: u32,
-    /// What its buttons are seen as.
-    buttons: GameButtons,
+    /// What it does in the program in front.
+    layout: Layout,
     /// Whether games may make it vibrate; none when it cannot.
     vibration: Option<bool>,
 }
@@ -143,6 +153,8 @@ enum Command {
     SetVibration(bool),
     /// Turn the motors of every controller off.
     StopVibration,
+    /// Have this composite device vibrate for a moment.
+    Vibrate(String),
     /// Choose the button that confirms.
     SetConfirm(ConfirmChoice),
     /// Have InputPlumber create the virtual gamepads of these composite
@@ -154,6 +166,9 @@ enum Command {
         stream: u64,
     },
     StopInput,
+    /// Tell the main loop once every input that InputPlumber has sent by now
+    /// was told.
+    Sync(BathynomosShellV1),
 }
 
 /// What the bridge tells the main loop.
@@ -167,6 +182,9 @@ pub enum Event {
         removed: Vec<String>,
         added: Vec<ControllerInfo>,
     },
+    /// The motors of a composite device, which may not be a controller, came
+    /// or went.
+    Vibration { device: String, available: bool },
     /// An input of a controller or of a system key.
     Input(ControllerEvent),
     /// A change in the raw input of the controller under test.
@@ -179,6 +197,8 @@ pub enum Event {
     InputFailed { stream: u64 },
     /// InputPlumber did not take the order of [`InputPlumber::set_order`].
     OrderFailed,
+    /// Answers [`InputPlumber::sync`].
+    Synced(BathynomosShellV1),
 }
 
 /// Handle to the bridge thread. Dropping it stops the thread.
@@ -241,6 +261,11 @@ impl InputPlumber {
         self.send(Command::StopVibration);
     }
 
+    /// Has the composite device at `path` vibrate for a moment, if it can.
+    pub fn vibrate(&mut self, path: String) {
+        self.send(Command::Vibrate(path));
+    }
+
     /// Chooses the button that confirms, from the next press on.
     pub fn set_confirm(&mut self, choice: ConfirmChoice) {
         self.send(Command::SetConfirm(choice));
@@ -267,6 +292,12 @@ impl InputPlumber {
     /// again as the focus requires.
     pub fn stop_input(&mut self) {
         self.send(Command::StopInput);
+    }
+
+    /// Has the bridge send [`Event::Synced`] with `shell` after every input that
+    /// InputPlumber has sent by now, or once InputPlumber is late to answer.
+    pub fn sync(&mut self, shell: BathynomosShellV1) {
+        self.send(Command::Sync(shell));
     }
 
     fn send(&self, command: Command) {
@@ -311,6 +342,7 @@ async fn run(
         stream: None,
         stopping: HashSet::new(),
         queued_order: None,
+        syncs: VecDeque::new(),
         owner: None,
         listed_at: Sequence::default(),
         ended: HashMap::new(),
@@ -348,16 +380,23 @@ async fn run(
 }
 
 async fn connect() -> zbus::Result<Connection> {
-    zbus::connection::Builder::system().build().await
+    within_timeout(zbus::connection::Builder::system().build()).await
 }
 
 /// Waits for the outcome of method calls, for [`METHOD_TIMEOUT`] at most.
 async fn within_timeout<T, E: From<std::io::Error>>(
     outcome: impl Future<Output = Result<T, E>>,
 ) -> Result<T, E> {
+    within(METHOD_TIMEOUT, outcome).await
+}
+
+async fn within<T, E: From<std::io::Error>>(
+    timeout: Duration,
+    outcome: impl Future<Output = Result<T, E>>,
+) -> Result<T, E> {
     outcome
         .or(async {
-            async_io::Timer::after(METHOD_TIMEOUT).await;
+            async_io::Timer::after(timeout).await;
             Err(std::io::Error::from(std::io::ErrorKind::TimedOut).into())
         })
         .await
@@ -421,7 +460,7 @@ struct Device {
 struct SetupFailure {
     setup: Setup,
     mode_refused: bool,
-    buttons_refused: bool,
+    layout_refused: bool,
     vibration_refused: bool,
 }
 
@@ -431,9 +470,9 @@ struct LoadedProfile {
     /// The profile InputPlumber gave the device, read when the bridge first
     /// replaces it.
     base: Option<Profile>,
-    /// The buttons of the profile the device has; none when it is not known,
+    /// The layout of the profile the device has; none when it is not known,
     /// after an earlier compositor or a load that failed.
-    buttons: Option<GameButtons>,
+    layout: Option<Layout>,
 }
 
 /// The result of a method call, reported to the signal loop.
@@ -444,12 +483,17 @@ enum Completion {
         device: u64,
         setup: Setup,
         mode_written: zbus::Result<()>,
-        buttons_changed: anyhow::Result<()>,
+        layout_changed: anyhow::Result<()>,
         vibration_set: zbus::Result<()>,
         loaded: Box<LoadedProfile>,
     },
     /// The motors of a device were asked to stop.
     VibrationStopped {
+        path: OwnedObjectPath,
+        result: zbus::Result<()>,
+    },
+    /// A device was asked to vibrate, then to stop.
+    Vibrated {
         path: OwnedObjectPath,
         result: zbus::Result<()>,
     },
@@ -483,6 +527,11 @@ enum Completion {
         device: OwnedObjectPath,
         candidate: String,
         targets: zbus::Result<Vec<OwnedObjectPath>>,
+    },
+    /// The InputPlumber `owner` answered a ping, or is late to.
+    Pinged {
+        owner: String,
+        result: zbus::Result<()>,
     },
     /// A listing of the objects of the InputPlumber `owner`.
     Listed {
@@ -541,32 +590,46 @@ impl Calls {
             let change_input = async {
                 let body = (COMPOSITE_DEVICE, "InterceptMode", Variant::from(setup.mode));
                 let write_mode = call(&connection, path.as_str(), PROPERTIES, "Set", &body);
-                let change_buttons = within_timeout(change_buttons(
-                    &connection,
-                    &path,
-                    setup.buttons,
-                    &mut loaded,
-                ));
+                let change_layout =
+                    within_timeout(change_layout(&connection, &path, setup.layout, &mut loaded));
                 if setup.mode == MODE_PASS {
-                    let buttons_changed = change_buttons.await;
-                    (write_mode.await, buttons_changed)
+                    let layout_changed = change_layout.await;
+                    (write_mode.await, layout_changed)
                 } else {
                     match write_mode.await {
-                        Ok(reply) => (Ok(reply), change_buttons.await),
+                        Ok(reply) => (Ok(reply), change_layout.await),
                         Err(error) => (Err(error), Ok(())),
                     }
                 }
             };
-            let ((mode_written, buttons_changed), vibration_set) =
+            let ((mode_written, layout_changed), vibration_set) =
                 future::zip(change_input, set_vibration).await;
             Completion::SetUp {
                 path,
                 device,
                 setup,
                 mode_written: mode_written.map(drop),
-                buttons_changed,
+                layout_changed,
                 vibration_set,
                 loaded: Box::new(loaded),
+            }
+        });
+    }
+
+    /// Asks the InputPlumber `owner` for an answer, which it gives after the
+    /// signals it has sent.
+    fn ping(&self, owner: &str) {
+        let connection = self.connection.clone();
+        let owner = owner.to_owned();
+        self.spawn(async move {
+            let result = within(
+                PING_TIMEOUT,
+                call(&connection, MANAGER_OBJECT, PEER, "Ping", &()),
+            )
+            .await;
+            Completion::Pinged {
+                owner,
+                result: result.map(drop),
             }
         });
     }
@@ -578,6 +641,26 @@ impl Calls {
         self.spawn(async move {
             let result = stop_motors(&connection, &path).await;
             Completion::VibrationStopped { path, result }
+        });
+    }
+
+    /// Turns the motors of the device at `path` on for [`VIBRATION`].
+    fn vibrate(&self, path: &OwnedObjectPath) {
+        let connection = self.connection.clone();
+        let path = path.clone();
+        self.spawn(async move {
+            let started = call(
+                &connection,
+                path.as_str(),
+                FORCE_FEEDBACK,
+                "Rumble",
+                &(1.0_f64,),
+            )
+            .await;
+            async_io::Timer::after(VIBRATION).await;
+            let stopped = stop_motors(&connection, &path).await;
+            let result = started.and(stopped);
+            Completion::Vibrated { path, result }
         });
     }
 
@@ -778,15 +861,15 @@ impl Calls {
     }
 }
 
-/// Loads the device profile under which a device's buttons are seen as
-/// `buttons`, unless it is `loaded`, which follows what the device has.
-async fn change_buttons(
+/// Loads the device profile under which a device does what `layout` says,
+/// unless it is `loaded`, which follows what the device has.
+async fn change_layout(
     connection: &Connection,
     path: &OwnedObjectPath,
-    buttons: GameButtons,
+    layout: Layout,
     loaded: &mut LoadedProfile,
 ) -> anyhow::Result<()> {
-    if loaded.buttons == Some(buttons) {
+    if loaded.layout == Some(layout) {
         return Ok(());
     }
     let device = Proxy::new(connection, BUS_NAME, path, COMPOSITE_DEVICE).await?;
@@ -797,10 +880,10 @@ async fn change_buttons(
             Profile::parse(&profile)?
         }
     };
-    let profile = loaded.base.insert(base).with_buttons(&buttons)?;
-    loaded.buttons = None;
+    let profile = loaded.base.insert(base).with_layout(layout)?;
+    loaded.layout = None;
     let () = device.call("LoadProfileFromYaml", &(profile,)).await?;
-    loaded.buttons = Some(buttons);
+    loaded.layout = Some(layout);
     Ok(())
 }
 
@@ -975,6 +1058,8 @@ struct Bridge {
     /// manager does not suspend a device while a stop of its debug target
     /// is under way.
     queued_order: Option<Vec<String>>,
+    /// Who waits for [`Event::Synced`], in the order of their requests.
+    syncs: VecDeque<BathynomosShellV1>,
     /// Unique bus name of the running InputPlumber, if any.
     owner: Option<String>,
     /// Where the reply to the device listing came in the messages received.
@@ -1088,16 +1173,28 @@ impl Bridge {
                     self.forget_all();
                     self.owner = None;
                 }
-                Wake::Signal(Some(Ok(message))) => self.signal(&calls, &message),
-                Wake::Signal(Some(Err(error))) => {
-                    tracing::debug!(%error, "unreadable InputPlumber signal");
+                Wake::Signal(Some(signal)) => self.received(&calls, signal),
+                Wake::Done(Ok(completion)) => {
+                    // The signals received before the answer come first.
+                    if matches!(completion, Completion::Pinged { .. }) {
+                        while let Some(Some(signal)) = future::poll_once(signals.next()).await {
+                            self.received(&calls, signal);
+                        }
+                    }
+                    self.completed(&calls, completion);
                 }
-                Wake::Done(Ok(completion)) => self.completed(&calls, completion),
                 Wake::Done(Err(_)) => {
                     return Err(anyhow!("the channel of call results closed"));
                 }
                 Wake::Due => self.act_on_due(&calls),
             }
+        }
+    }
+
+    fn received(&mut self, calls: &Calls, signal: zbus::Result<Message>) {
+        match signal {
+            Ok(message) => self.signal(calls, &message),
+            Err(error) => tracing::debug!(%error, "unreadable InputPlumber signal"),
         }
     }
 
@@ -1181,7 +1278,13 @@ impl Bridge {
                 Some(Some(Command::StartInput { stream, .. })) => {
                     self.send(Event::InputFailed { stream });
                 }
-                Some(Some(Command::SetOrder(_) | Command::StopInput | Command::StopVibration)) => {}
+                Some(Some(Command::Sync(shell))) => self.send(Event::Synced(shell)),
+                Some(Some(
+                    Command::SetOrder(_)
+                    | Command::StopInput
+                    | Command::StopVibration
+                    | Command::Vibrate(_),
+                )) => {}
                 Some(None) => return false,
                 None => return true,
             }
@@ -1212,12 +1315,32 @@ impl Bridge {
                     }
                 }
             }
-            Command::SetConfirm(choice) => self.confirm = choice,
+            Command::Vibrate(device) => {
+                let device = self.vibrating.iter().find(|path| path.as_str() == device);
+                if let Some(path) = device
+                    && self.vibration
+                {
+                    calls.vibrate(path);
+                }
+            }
+            Command::SetConfirm(choice) => {
+                self.confirm = choice;
+                if self.focus == ControllerFocus::Pointer {
+                    self.apply_setups(calls);
+                }
+            }
             Command::SetOrder(order) => {
                 self.queued_order = Some(order);
                 self.write_queued_order(calls);
             }
             Command::StartInput { device, stream } => self.start_input(calls, &device, stream),
+            Command::Sync(shell) => match &self.owner {
+                Some(owner) => {
+                    calls.ping(owner);
+                    self.syncs.push_back(shell);
+                }
+                None => self.send(Event::Synced(shell)),
+            },
             Command::StopInput => {
                 if self.end_stream(calls).is_some() {
                     self.apply_setups(calls);
@@ -1227,19 +1350,21 @@ impl Bridge {
     }
 
     /// What the device at `path` is to do: only a game sees other buttons
-    /// than those pressed.
+    /// than those pressed, and only a program with a pointer has it moved.
     fn setup_for(&self, path: &OwnedObjectPath, device: &Device) -> Setup {
         let is_tested = self
             .stream
             .as_ref()
             .is_some_and(|stream| stream.device == *path);
-        let buttons = match self.focus {
-            ControllerFocus::Game => self.game_buttons.get(&device.facts.labels).copied(),
+        let labels = device.facts.appearance.labels;
+        let layout = match self.focus {
+            ControllerFocus::Game => (self.game_buttons.get(&labels).copied()).map(Layout::Gamepad),
+            ControllerFocus::Pointer => Some(Layout::Pointer(self.confirm.place(labels))),
             ControllerFocus::Shell => None,
         };
         Setup {
             mode: mode_for(self.focus, is_tested),
-            buttons: buttons.unwrap_or_default(),
+            layout: layout.unwrap_or_default(),
             vibration: self.vibrating.contains(path).then_some(self.vibration),
         }
     }
@@ -1370,6 +1495,10 @@ impl Bridge {
         }
         self.listed_at = objects.listed_at;
         self.vibrating = objects.vibrating.into_iter().collect();
+        // A compositor that went during a vibration left it on.
+        for path in &self.vibrating {
+            calls.stop_vibration(path);
+        }
         self.gamepad_order = None;
         objects
             .devices
@@ -1399,7 +1528,7 @@ impl Bridge {
                 device,
                 setup,
                 mode_written,
-                buttons_changed,
+                layout_changed,
                 vibration_set,
                 loaded,
             } => {
@@ -1408,15 +1537,20 @@ impl Bridge {
                     device,
                     setup,
                     mode_written,
-                    buttons_changed,
+                    layout_changed,
                     vibration_set,
                 );
-                self.follow_buttons(&path, device, *loaded);
+                self.follow_layout(&path, device, *loaded);
                 self.set_up_next(calls, &path, device);
             }
             Completion::VibrationStopped { path, result } => {
                 if let Err(error) = result {
                     tracing::warn!(device = path.as_str(), %error, "cannot stop the vibration");
+                }
+            }
+            Completion::Vibrated { path, result } => {
+                if let Err(error) = result {
+                    tracing::warn!(device = path.as_str(), %error, "cannot make it vibrate");
                 }
             }
             Completion::OrderWritten { result } => {
@@ -1431,6 +1565,17 @@ impl Bridge {
                 }
                 self.stopping.remove(&target);
                 self.write_queued_order(calls);
+            }
+            Completion::Pinged { owner, result } => {
+                if self.owner.as_ref() != Some(&owner) {
+                    return;
+                }
+                if let Err(error) = result {
+                    tracing::warn!(%error, "InputPlumber does not answer");
+                }
+                if let Some(shell) = self.syncs.pop_front() {
+                    self.send(Event::Synced(shell));
+                }
             }
             Completion::DebugCreated { stream, result } => {
                 let current = self.stream.as_mut().filter(|current| current.id == stream);
@@ -1572,7 +1717,7 @@ impl Bridge {
         id: u64,
         setup: Setup,
         mode_written: zbus::Result<()>,
-        buttons_changed: anyhow::Result<()>,
+        layout_changed: anyhow::Result<()>,
         vibration_set: zbus::Result<()>,
     ) {
         let Some(device) = self.device_mut(path, id) else {
@@ -1581,12 +1726,11 @@ impl Bridge {
         let refused = SetupFailure {
             setup,
             mode_refused: mode_written.is_err(),
-            buttons_refused: buttons_changed.is_err(),
+            layout_refused: layout_changed.is_err(),
             vibration_refused: vibration_set.is_err(),
         };
-        let failure =
-            (refused.mode_refused || refused.buttons_refused || refused.vibration_refused)
-                .then_some(refused);
+        let failure = (refused.mode_refused || refused.layout_refused || refused.vibration_refused)
+            .then_some(refused);
         if failure.is_some() {
             device.retry_setup_at = Some(Instant::now() + RETRY_DELAY);
             if device.failure == failure {
@@ -1608,10 +1752,10 @@ impl Bridge {
                 "cannot set the intercept mode"
             ),
         }
-        if let Err(error) = buttons_changed {
+        if let Err(error) = layout_changed {
             tracing::error!(
                 device = path.as_str(),
-                "cannot change the buttons of a controller: {error:#}"
+                "cannot change what a controller does in programs: {error:#}"
             );
         }
         if let Err(error) = vibration_set {
@@ -1626,11 +1770,11 @@ impl Bridge {
     /// Takes the profile a change of a device ended with. InputPlumber
     /// releases nothing on the D-Bus target when it loads one, so the buttons
     /// that may have moved are forgotten here.
-    fn follow_buttons(&mut self, path: &OwnedObjectPath, id: u64, loaded: LoadedProfile) {
+    fn follow_layout(&mut self, path: &OwnedObjectPath, id: u64, loaded: LoadedProfile) {
         let Some(device) = self.devices.get_mut(path).filter(|d| d.id == id) else {
             return;
         };
-        let is_unchanged = device.loaded.buttons == loaded.buttons;
+        let is_unchanged = device.loaded.layout == loaded.layout;
         device.loaded = loaded;
         if is_unchanged {
             return;
@@ -1736,6 +1880,10 @@ impl Bridge {
         };
         if interfaces.contains_key(FORCE_FEEDBACK) {
             self.vibrating.insert(path.clone());
+            self.send(Event::Vibration {
+                device: path.to_string(),
+                available: true,
+            });
             self.apply_setup(calls, &path);
         }
         let listed = message.recv_position() < self.listed_at && self.devices.contains_key(&path);
@@ -1761,6 +1909,10 @@ impl Bridge {
         }
         if has(FORCE_FEEDBACK) {
             self.vibrating.remove(&path);
+            self.send(Event::Vibration {
+                device: path.to_string(),
+                available: false,
+            });
         }
         if has(COMPOSITE_DEVICE) {
             if message.recv_position() > self.listed_at
@@ -2009,11 +2161,11 @@ impl Bridge {
             .find(|(_, device)| device.targets.contains(&target));
         let source = owner.map(|(path, device)| InputSource {
             device: path.to_string(),
-            labels: device.facts.labels,
+            appearance: device.facts.appearance.clone(),
         });
         let labels = source
             .as_ref()
-            .map_or_else(ButtonLabels::default, |source| source.labels);
+            .map_or_else(ButtonLabels::default, |source| source.appearance.labels);
         let confirm = self.confirm.place(labels);
         if let Some(input) = self
             .decoder
@@ -2030,10 +2182,10 @@ impl Bridge {
         properties: &HashMap<String, OwnedVariant>,
     ) {
         let name = properties.get(NAME).and_then(string);
-        let has_game_profile = properties
+        let has_program_profile = properties
             .get(PROFILE_NAME)
             .and_then(string)
-            .is_some_and(|name| buttons::is_game_profile(&name));
+            .is_some_and(|name| buttons::is_program_profile(&name));
         let targets = properties
             .get(DBUS_DEVICES)
             .map(object_paths)
@@ -2060,7 +2212,7 @@ impl Bridge {
             queued_setup: None,
             loaded: LoadedProfile {
                 base: None,
-                buttons: (!has_game_profile).then(GameButtons::default),
+                layout: (!has_program_profile).then(Layout::default),
             },
             retry_setup_at: None,
             failure: None,
@@ -2142,6 +2294,9 @@ impl Bridge {
         for input in self.decoder.forget_all(monotonic_ms()) {
             self.send_input(input, None);
         }
+        for shell in std::mem::take(&mut self.syncs) {
+            self.send(Event::Synced(shell));
+        }
     }
 
     /// Takes the manager's `GamepadOrder`: every known device it lists is a
@@ -2175,7 +2330,10 @@ impl Bridge {
         added.sort_by_key(|(_, device)| device.id);
         let added: Vec<(OwnedObjectPath, ControllerInfo)> = added
             .into_iter()
-            .map(|(path, device)| (path.clone(), controller_info(path, device)))
+            .map(|(path, device)| {
+                let vibrates = self.vibrating.contains(path);
+                (path.clone(), controller_info(path, device, vibrates))
+            })
             .collect();
         if removed.is_empty() && added.is_empty() {
             return;
@@ -2248,7 +2406,7 @@ fn creation_order(a: &OwnedObjectPath, b: &OwnedObjectPath) -> std::cmp::Orderin
 }
 
 /// What the main loop is told of a new controller.
-fn controller_info(path: &OwnedObjectPath, device: &Device) -> ControllerInfo {
+fn controller_info(path: &OwnedObjectPath, device: &Device, vibrates: bool) -> ControllerInfo {
     ControllerInfo {
         path: path.to_string(),
         name: device
@@ -2258,8 +2416,9 @@ fn controller_info(path: &OwnedObjectPath, device: &Device) -> ControllerInfo {
             .or_else(|| device.name.clone())
             .unwrap_or_default(),
         connection: device.facts.connection,
-        labels: device.facts.labels,
+        appearance: device.facts.appearance.clone(),
         syspath: device.facts.syspath.clone(),
+        vibrates,
     }
 }
 
@@ -2284,9 +2443,15 @@ fn set_sources(path: &OwnedObjectPath, device: &mut Device, sources: &[String]) 
     device.sources_generation += 1;
     device.sources_read = true;
     let facts = sources::lookup(sources);
-    let labels_changed = facts.labels != device.facts.labels;
-    if labels_changed {
-        tracing::info!(device = path.as_str(), labels = ?facts.labels, "controller labels");
+    let appearance = &facts.appearance;
+    let labels_changed = appearance.labels != device.facts.appearance.labels;
+    if *appearance != device.facts.appearance {
+        tracing::info!(
+            device = path.as_str(),
+            labels = ?appearance.labels,
+            sheet = appearance.sheet,
+            "controller labels"
+        );
     }
     device.facts = facts;
     labels_changed
@@ -2386,6 +2551,7 @@ mod tests {
     #[test]
     fn the_focus_decides_the_mode_of_a_controller_not_under_test() {
         assert_eq!(mode_for(ControllerFocus::Game, false), MODE_PASS);
+        assert_eq!(mode_for(ControllerFocus::Pointer, false), MODE_PASS);
         assert_eq!(mode_for(ControllerFocus::Shell, false), MODE_GAMEPAD_ONLY);
     }
 

@@ -104,8 +104,16 @@ unverified = [
 
 [data]
 # What the core changes for the games that need it, and the words and letters of
-# the console's own dialogs.
+# the console's own dialogs, in each of its languages that the letters can write:
+# not Chinese, Japanese and Korean.
 "assets/compat.ini" = "PPSSPP/compat.ini"
+"assets/lang/de_DE.ini" = "PPSSPP/lang/de_DE.ini"
 "assets/lang/en_US.ini" = "PPSSPP/lang/en_US.ini"
+"assets/lang/es_ES.ini" = "PPSSPP/lang/es_ES.ini"
+"assets/lang/fr_FR.ini" = "PPSSPP/lang/fr_FR.ini"
+"assets/lang/it_IT.ini" = "PPSSPP/lang/it_IT.ini"
+"assets/lang/nl_NL.ini" = "PPSSPP/lang/nl_NL.ini"
+"assets/lang/pt_PT.ini" = "PPSSPP/lang/pt_PT.ini"
+"assets/lang/ru_RU.ini" = "PPSSPP/lang/ru_RU.ini"
 "build/ppge_atlas.meta" = "PPSSPP/ppge_atlas.meta"
 "build/ppge_atlas.zim" = "PPSSPP/ppge_atlas.zim"

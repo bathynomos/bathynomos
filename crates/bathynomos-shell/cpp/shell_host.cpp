@@ -8,6 +8,8 @@
 #include "bathynomos-shell/src/bridge/host.cxx.h"
 #include "bathynomos-shell/src/bridge/input.cxx.h"
 
+#include "bathynomos-design/interface_locale.h"
+
 #include <QtCore/QLocale>
 #include <QtCore/QLoggingCategory>
 #include <QtCore/QPointer>
@@ -17,6 +19,7 @@
 #include <QtGui/QSurfaceFormat>
 #include <QtQml/QQmlError>
 #include <QtQuick/QQuickItem>
+#include <qpa/qwindowsysteminterface.h>
 #include <QtWaylandClient/QWaylandClientExtensionTemplate>
 #include <QtWaylandClient/private/qwaylandscreen_p.h>
 #include <QtWaylandClient/private/qwaylandwindow_p.h>
@@ -62,6 +65,11 @@ static_assert(static_cast<std::uint32_t>(SystemKey::Power) == Protocol::system_k
 static_assert(static_cast<std::uint32_t>(SystemKey::Mute) == Protocol::system_key_mute);
 static_assert(static_cast<std::uint32_t>(SystemKey::BrightnessUp) == Protocol::system_key_brightness_up);
 static_assert(static_cast<std::uint32_t>(SystemKey::BrightnessDown) == Protocol::system_key_brightness_down);
+static_assert(static_cast<std::uint32_t>(Shell::ScreenLayout::AutomaticLayout) == Protocol::screen_layout_automatic);
+static_assert(static_cast<std::uint32_t>(Shell::ScreenLayout::SideBySide) == Protocol::screen_layout_side_by_side);
+static_assert(static_cast<std::uint32_t>(Shell::ScreenLayout::Stacked) == Protocol::screen_layout_stacked);
+static_assert(static_cast<std::uint32_t>(Shell::ScreenLayout::LargeAndSmall) == Protocol::screen_layout_large_and_small);
+static_assert(static_cast<std::uint32_t>(Shell::ScreenLayout::OneScreen) == Protocol::screen_layout_single);
 static_assert(static_cast<std::uint32_t>(Shell::ConfirmChoice::FollowsController) == Protocol::confirm_choice_follow);
 static_assert(static_cast<std::uint32_t>(Shell::ConfirmChoice::AlwaysBottom) == Protocol::confirm_choice_bottom);
 static_assert(static_cast<std::uint32_t>(Controller::ButtonLabels::Position) == Protocol::button_labels_position);
@@ -262,6 +270,12 @@ public:
         configure_outputs(serial, words(enabled), primary);
     }
 
+    void setGameScreens(const QString &instance, Shell::ScreenLayout layout,
+                        std::uint32_t firstTogether, std::uint32_t firstApart)
+    {
+        set_game_screens(instance, static_cast<std::uint32_t>(layout), firstTogether, firstApart);
+    }
+
     void setGameButtons(Controller::ButtonLabels labels, const QList<std::uint32_t> &buttons)
     {
         set_game_buttons(static_cast<std::uint32_t>(labels), words(buttons));
@@ -398,6 +412,11 @@ protected:
         m_host.m_controller.setButtonLabels(static_cast<Controller::ButtonLabels>(labels));
     }
 
+    void bathynomos_shell_v1_controller_sheet(const QString &name) override
+    {
+        m_host.m_controller.controllerSheet(name);
+    }
+
     void bathynomos_shell_v1_game_mapped(const QString &instance_id) override
     {
         m_host.m_controller.gameMapped(instance_id);
@@ -430,6 +449,16 @@ protected:
     void bathynomos_shell_v1_system_key(std::uint32_t key, std::uint32_t state, std::uint32_t time) override
     {
         m_host.m_controller.systemKey(static_cast<SystemKey>(key), state == state_pressed, time);
+    }
+
+    // The keys and touches read before this event wait in Qt's own queue, which
+    // is emptied first, and not from inside the dispatch of Wayland events.
+    void bathynomos_shell_v1_input_synced() override
+    {
+        QMetaObject::invokeMethod(&m_host, [this] {
+            QWindowSystemInterface::flushWindowSystemEvents();
+            m_host.m_controller.inputSynced();
+        }, Qt::QueuedConnection);
     }
 
 private:
@@ -652,6 +681,12 @@ bool ShellHost::bind()
                 m_protocol->configureOutputs(serial, enabled, primary);
             },
             Qt::QueuedConnection);
+    connect(&m_controller, &ShellController::gameScreensRequested, this,
+            [this](const QString &instance, Shell::ScreenLayout layout, std::uint32_t firstTogether,
+                   std::uint32_t firstApart) {
+                m_protocol->setGameScreens(instance, layout, firstTogether, firstApart);
+            },
+            Qt::QueuedConnection);
     connect(&m_controller, &ShellController::libraryOpened, this, &ShellHost::open,
             Qt::QueuedConnection);
     connect(&m_controller, &ShellController::startFailed, this, &ShellHost::fail);
@@ -667,6 +702,8 @@ bool ShellHost::bind()
     connect(&m_controller, &ShellController::builtInKeyboardsOffChanged, this,
             [this] { m_protocol->turn_off_built_in_keyboards(m_controller.builtInKeyboardsOff()); },
             Qt::QueuedConnection);
+    connect(&m_controller, &ShellController::inputSyncRequested, this,
+            [this] { m_protocol->sync_input(); }, Qt::QueuedConnection);
     connect(&m_controller, &ShellController::vibrationStopRequested, this,
             [this] { m_protocol->stop_vibration(); }, Qt::QueuedConnection);
     connect(&m_controller, &ShellController::playerOrderRequested, this,
@@ -737,7 +774,7 @@ void ShellHost::open()
     }
     // The menu window leaves once its panel has slid out, the no-controller
     // window once its card has faded out, and the notice window once its last
-    // notice, the level indicator or the flame of a sleep has.
+    // notice, the level indicator or the eye around a sleep has.
     connect(m_menu.rootObject(), SIGNAL(dismissed()), this, SLOT(hideMenu()));
     connect(m_noController.rootObject(), SIGNAL(dismissed()), this, SLOT(hideNoController()));
     connect(m_notices.rootObject(), SIGNAL(cleared()), this, SLOT(hideNotices()));
@@ -827,7 +864,7 @@ bool ShellHost::isDue(const HomeWindow &window, const QString &output) const
 void ShellHost::applyLanguage()
 {
     const QString locale = m_controller.locale();
-    QLocale::setDefault(QLocale(locale));
+    setLocale(QLocale(locale));
     const auto translation = m_controller.translation();
     if (!m_translator.load(translation.data(), static_cast<int>(translation.size()))) {
         qCCritical(lcHost) << "the translation for" << locale << "cannot be read";

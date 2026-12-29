@@ -23,7 +23,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0017](0017-shell-restart-and-output-power.md) | Retained frames across shell restarts, output power from the shell | accepted, amended by 0026 |
 | [0018](0018-game-library.md) | Game library: one database, games by id, titles from an open catalog, packages for art | accepted, amended by 0021, 0029, 0031, 0055 and 0057 |
 | [0019](0019-usr-image-and-state-partition.md) | The image carries /usr; state lives on a root partition created at first boot | accepted, amended, also by 0027 |
-| [0020](0020-offline-first-and-player-engines.md) | Offline first, online as a bonus; player engines in developer mode | accepted, amended by 0041, 0047, 0051, 0053, 0056, 0070 and 0083 |
+| [0020](0020-offline-first-and-player-engines.md) | Offline first, online as a bonus; player engines in developer mode | accepted, amended by 0041, 0047, 0051, 0053, 0056, 0070, 0073 and 0083 |
 | [0021](0021-game-visuals.md) | Game visuals: the package's cover, then an image beside the game, then a plain tile | accepted |
 | [0022](0022-libretro-cores.md) | One libretro core per system, built by BathynomOS from pinned sources | accepted, amended, also by 0039 and 0048 |
 | [0023](0023-controllers-in-the-shell-protocol.md) | Controllers, player order and raw input in the shell protocol | accepted, amended by 0047, extended by 0058 |
@@ -32,7 +32,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0026](0026-display-switching-without-dialogs.md) | Display switching without dialogs | accepted, amended by 0047 |
 | [0027](0027-verified-system-in-two-slots.md) | The system is a verified image in one of two fixed slots | accepted |
 | [0028](0028-updates-and-installation-by-systemd.md) | systemd-sysupdate and systemd-repart write the disk, the shell drives them | accepted, extended by 0049, 0060 and 0061, amended by 0057, completed by 0100 |
-| [0029](0029-player-profiles.md) | Player profiles: saves in a directory per profile, play history in the library database | accepted, amended by 0041 and 0046 |
+| [0029](0029-player-profiles.md) | Player profiles: saves in a directory per profile, play history in the library database | accepted, amended by 0041, 0046 and 0073 |
 | [0030](0030-interface-translations.md) | Interface translations with Qt Linguist, following the system locale | accepted |
 | [0031](0031-games-of-several-files.md) | Games of several files: a directory per game, one id over its data, copies that resume | accepted, amended by 0041, 0051, 0054 and 0055 |
 | [0032](0032-windows-games-through-proton.md) | Windows games run in Proton, drawn straight on the compositor | accepted, amended by 0048 and 0056 |
@@ -49,7 +49,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0043](0043-cores-that-draw-with-vulkan.md) | Cores may draw with Vulkan, and the host copies their picture into its own texture | accepted, amended by 0081 |
 | [0044](0044-confirm-follows-the-controller.md) | Confirm is the button the controller's maker uses, unless the player keeps the bottom one | accepted |
 | [0045](0045-one-kernel-with-a-tracked-series.md) | One kernel for every machine, Arch's with a short tracked series of patches | accepted, amended by 0050 and 0069 |
-| [0046](0046-saves-and-profiles-across-consoles.md) | Saves and profiles that another console recognises | accepted, amended by 0070 |
+| [0046](0046-saves-and-profiles-across-consoles.md) | Saves and profiles that another console recognises | accepted, amended by 0070, 0073 and 0104 |
 | [0047](0047-a-phone-as-second-screen.md) | A phone, a tablet or a laptop as the second screen | accepted, amended by 0053 and 0070 |
 | [0048](0048-what-a-machine-can-run.md) | What a machine can run is read from its drivers, then measured in play | accepted, amended by 0080 and 0081 |
 | [0049](0049-updates-over-the-network.md) | Updates over the network come from the latest release, by the path of the USB drive | accepted, extended by 0060 |
@@ -59,7 +59,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0053](0053-catalogues-for-every-player.md) | Catalogues are open to every player, player engines stay in developer mode | accepted |
 | [0054](0054-installers-of-windows-games.md) | Installers of Windows games: run without a display, into the game's own layer | accepted, completed by 0055, amended by 0056 |
 | [0055](0055-updates-and-add-ons-of-imported-games.md) | Updates and add-ons of imported games: a new state of the game beside the previous one | accepted |
-| [0056](0056-a-pointer-moved-by-the-controller.md) | A pointer moved by the controller, for installers that ask | accepted, not built |
+| [0056](0056-a-pointer-moved-by-the-controller.md) | A pointer moved by the controller, for installers that ask | accepted |
 | [0057](0057-games-on-a-second-drive.md) | Games on a second drive, which BathynomOS prepares and udisks2 mounts; saves stay on the console | accepted |
 | [0058](0058-home-by-touch.md) | An app opened by touch, and a built-in keyboard that turns off when it is folded back | accepted |
 | [0059](0059-arm-machines-from-device-trees.md) | The ARM machines are found in Linux's device trees | accepted, no machine tried |
@@ -74,16 +74,21 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0068](0068-the-wifi-firmware-of-a-chromebook.md) | The Wi-Fi of a Snapdragon 7c Chromebook takes its firmware from ChromeOS | accepted, not tried on a machine |
 | [0069](0069-a-family-with-a-kernel-of-its-own.md) | A family of machines can have its own kernel, in an image of its own | proposed |
 | [0070](0070-one-home-of-paired-devices.md) | One home of paired devices, and one keeper for each thing they share | accepted, not built |
-| [0071](0071-the-controls-a-machine-has.md) | The controls of a machine come from a sheet of data | accepted, not built |
+| [0071](0071-the-controls-a-machine-has.md) | The controls of a machine come from a sheet of data | accepted |
 | [0072](0072-keeping-every-part-current.md) | Every part is listed, and what depends on BathynomOS is tried against it | accepted |
+| [0073](0073-what-a-player-engine-may-declare.md) | What a player engine may declare | accepted |
 | [0074](0074-the-sources-of-what-the-images-contain.md) | The sources of everything in the images are published in a container registry | accepted |
 | [0080](0080-the-open-driver-for-nvidia-cards.md) | NVIDIA's cards are drawn by the open driver, from Turing on | accepted |
 | [0081](0081-a-machine-with-two-gpus.md) | On a machine with two GPUs, each game takes the one that suits it | accepted |
 | [0082](0082-how-a-chromebook-starts.md) | A Chromebook with a Snapdragon 7c starts through U-Boot | accepted, completed by 0097, not tried on a machine |
-| [0083](0083-the-network-of-a-program.md) | The network of a program is its own, joined to the console's by pasta | accepted |
+| [0083](0083-the-network-of-a-program.md) | The network of a program is its own, joined to the console's by pasta | accepted, amended |
 | [0090](0090-achievements.md) | Achievements: a record of BathynomOS's own, filled by RetroAchievements in its casual mode | accepted |
+| [0093](0093-the-protocol-between-devices.md) | The devices of a home speak QUIC with raw keys, and meet by six digits | accepted |
 | [0095](0095-boot-loaders-of-single-board-computers.md) | The boot loaders of single-board computers come from a table | accepted, not tried on a board |
 | [0096](0096-arm-laptops-with-uefi.md) | The kernel image gives an ARM laptop its device tree | accepted, not tried on a machine |
 | [0097](0097-one-partition-for-several-chromebooks.md) | One partition starts the Chromebooks of several processors | accepted, not tried on a machine |
 | [0098](0098-memory-for-the-game-first.md) | The memory goes to the game first: compressed swap | accepted |
+| [0099](0099-layouts-of-their-own-for-small-screens.md) | Small screens have layouts of their own, at a scale that follows the real size of the panel | accepted |
 | [0100](0100-the-factory-reset-through-u-boot.md) | On a machine started by U-Boot, the system saves the EFI variables | accepted, not tried on a machine |
+| [0103](0103-a-sleeping-console-looks-at-its-battery.md) | A sleeping console wakes to look at its battery | accepted, not tried on a machine |
+| [0104](0104-what-a-console-keeps-of-its-home.md) | What a console keeps of its home, and what it takes from it | accepted |

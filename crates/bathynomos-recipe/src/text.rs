@@ -2,13 +2,13 @@
 
 use std::collections::BTreeMap;
 
-use bathynomos_games::{TITLE_LIMIT, is_bidi_format};
+use bathynomos_games::{TITLE_LIMIT, in_language, is_bidi_format};
 use serde::{Deserialize, Serialize};
 
 const ENGLISH: &str = "en";
 
 /// A text a recipe gives in one language, or in several by their codes.
-#[derive(Clone, PartialEq, Eq, Debug, Deserialize, Serialize)]
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize, Serialize, Hash)]
 #[serde(untagged, expecting = "a text, or a table of texts by language")]
 pub enum Text {
     One(String),
@@ -16,12 +16,11 @@ pub enum Text {
 }
 
 impl Text {
-    /// The text in the language with the code `language`, else in English.
+    /// The text for the language with the code `language`, else in English.
     pub fn in_language(&self, language: &str) -> &str {
         match self {
             Self::One(text) => text,
-            Self::ByLanguage(texts) => texts
-                .get(language)
+            Self::ByLanguage(texts) => in_language(texts, language)
                 .or_else(|| texts.get(ENGLISH))
                 .map_or("", String::as_str),
         }
@@ -116,6 +115,9 @@ mod tests {
         let text = by_language(&[("en", "Jump"), ("fr", "Sauter")]);
         assert_eq!(text.in_language("fr"), "Sauter");
         assert_eq!(text.in_language("de"), "Jump");
+        assert_eq!(text.in_language("fr-CA"), "Sauter");
+        let brazilian = by_language(&[("en", "Jump"), ("pt-BR", "Pular")]);
+        assert_eq!(brazilian.in_language("pt"), "Pular");
         assert_eq!(Text::One("Jump".into()).in_language("fr"), "Jump");
     }
 

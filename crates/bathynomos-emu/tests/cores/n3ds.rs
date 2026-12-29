@@ -140,6 +140,16 @@ fn pixels((width, height): (u32, u32)) -> impl Iterator<Item = (u32, u32)> {
 /// The title: an application (0x00040000) with a number of its own.
 const PROGRAM_ID: u64 = 0x0004_0000_0FF3_FF00;
 
+/// The numbers of its update and of its add-on.
+const UPDATE_ID: u64 = 0x0004_000E_0FF3_FF00;
+const ADD_ON_ID: u64 = 0x0004_008C_0FF3_FF00;
+
+/// The name that the library gives to its update.
+const UPDATE_FILE: &str = "0004000e0ff3ff00.cia";
+
+/// What comes before the files in the data of a title: hashes, which stay empty.
+const DATA_HEADER: usize = 0x1000;
+
 /// Size of a memory page, and of each of the program's three segments.
 const PAGE: usize = 0x1000;
 
@@ -559,17 +569,160 @@ const DIVISION: [u32; 16] = [
     0x3EAA_AAAB, // 03c
 ];
 
+/// Reads the language in the console's settings, and nothing else of them. The program ends as
+/// a game does if it is number 0, or as one that crashes.
+#[rustfmt::skip]
+const LANGUAGE: [u32; 19] = [
+    0xE28F_5028, // 560 adr r5, cfg
+    0xEBFF_FF65, // 564 bl service
+    0xE1A0_1000, // 568 mov r1, r0
+    0xE24D_D008, // 56c sub sp, sp, #8
+    0xE58B_D010, // 570 str sp, [r11, #16]                     ; the buffer of the answer
+    0xE28F_0020, // 574 adr r0, setting
+    0xEBFF_FF78, // 578 bl call                                ; GetConfig(1 byte, language)
+    0xE350_0000, // 57c cmp r0, #0
+    0x05DD_0000, // 580 ldrbeq r0, [sp]
+    0x0350_0000, // 584 cmpeq r0, #0                           ; the number of the language
+    0x1F00_003C, // 588 svcne 0x3c                             ; Break
+    0xEF00_0003, // 58c svc 0x03                               ; ExitProcess
+    0x3A67_6663, // 590 cfg: .ascii "cfg:u\0\0\0"
+    0x0000_0075, // 594
+    0x0000_0005, // 598 .word 5
+    0x0001_0082, // 59c setting: .word 0x00010082, 1, 0xa0002, 1 << 4 | 0xc
+    0x0000_0001, // 5a0
+    0x000A_0002, // 5a4
+    0x0000_001C, // 5a8
+];
+
+/// The game, which ends as `LANGUAGE` says for the language `number`.
+fn speaking(number: u8) -> Vec<u8> {
+    const COMPARISON: usize = 9;
+    let mut code = LANGUAGE;
+    code[COMPARISON] |= u32::from(number);
+    continuing(&code)
+}
+
 /// The game, which runs `DIVISION` once it has painted.
 fn dividing() -> Vec<u8> {
+    continuing(&DIVISION)
+}
+
+/// The game, which runs `code` once it has painted.
+fn continuing(code: &[u32]) -> Vec<u8> {
     let end = PROGRAM.len() * 4;
     // The processor counts from two instructions further.
     let branch = 0xEA00_0000 | ((end - LOOP_END - 8) / 4) as u32;
     let mut image = ending(branch);
-    write_words(
-        &mut image[FILE_SYSTEM + FILE_SYSTEM_HEADER + end..],
-        &DIVISION,
-    );
+    write_words(&mut image[FILE_SYSTEM + FILE_SYSTEM_HEADER + end..], code);
     image
+}
+
+/// Reads the add-on of the game once, at its first `paint`, and shows its first word as the
+/// colour of the upper half of the upper screen.
+#[rustfmt::skip]
+const ADD_ON: [u32; 42] = [
+    0xE92D_4030, // 560 add_on: push {r4, r5, lr}
+    0xE24F_5F61, // 564 adr r5, fs
+    0xEBFF_FF64, // 568 bl service
+    0xE28F_1070, // 56c adr r1, title
+    0xE58B_1028, // 570 str r1, [r11, #40]
+    0xE59F_1064, // 574 ldr r1, descriptor
+    0xE58B_102C, // 578 str r1, [r11, #44]
+    0xE28F_1070, // 57c adr r1, romfs
+    0xE58B_1030, // 580 str r1, [r11, #48]
+    0xE1A0_1000, // 584 mov r1, r0
+    0xE28F_0028, // 588 adr r0, open
+    0xEBFF_FF73, // 58c bl call                                ; OpenFileDirectly
+    0xE350_0000, // 590 cmp r0, #0
+    0x1A00_0005, // 594 bne none
+    0xE59B_500C, // 598 ldr r5, [r11, #12]
+    0xE24D_D008, // 59c sub sp, sp, #8
+    0xE24F_0F52, // 5a0 adr r0, read
+    0xEBFF_FF66, // 5a4 bl file                                ; Read(0, 4 bytes)
+    0xE59D_7000, // 5a8 ldr r7, [sp]
+    0xE28D_D008, // 5ac add sp, sp, #8
+    0xE8BD_4030, // 5b0 none: pop {r4, r5, lr}
+    0xEAFF_FF1F, // 5b4 b paint
+    0x0803_0204, // 5b8 open: .word 0x08030204, 0, 0x2345678a, 2, 16, 2, 20, 1, 0, 16 << 14 | 2 << 10 | 2
+    0x0000_0000, // 5bc
+    0x2345_678A, // 5c0
+    0x0000_0002, // 5c4
+    0x0000_0010, // 5c8
+    0x0000_0002, // 5cc
+    0x0000_0014, // 5d0
+    0x0000_0001, // 5d4
+    0x0000_0000, // 5d8
+    0x0004_0802, // 5dc
+    0x0005_0002, // 5e0 descriptor: .word 20 << 14 | 2
+    0x0FF3_FF00, // 5e4 title: .word 0x0ff3ff00, 0x0004008c, 1, 0 ; on the SD card
+    0x0004_008C, // 5e8
+    0x0000_0001, // 5ec
+    0x0000_0000, // 5f0
+    0x0000_0000, // 5f4 romfs: .word 0, 0, 0, 0, 0             ; the data of content 0
+    0x0000_0000, // 5f8
+    0x0000_0000, // 5fc
+    0x0000_0000, // 600
+    0x0000_0000, // 604
+];
+
+/// Where the program paints for the first time, and the same with `ADD_ON` before.
+const FIRST_PAINT: usize = 0x190;
+const READ_ADD_ON: u32 = 0xEB00_00F2;
+
+/// Where the program sets the colour of the upper half of the lower screen, and the same
+/// with cyan.
+const LOWER_COLOUR: usize = 0x2D0;
+const LOWER_CYAN: u32 = 0xB3E0_24FF;
+
+/// The game, which reads its add-on.
+fn with_add_on() -> Vec<u8> {
+    let mut image = cxi();
+    let program = &mut image[FILE_SYSTEM + FILE_SYSTEM_HEADER..];
+    write_words(&mut program[FIRST_PAINT..], &[READ_ADD_ON]);
+    write_words(&mut program[PROGRAM.len() * 4..], &ADD_ON);
+    image
+}
+
+/// An update of the game, which paints the lower screen in another colour.
+fn update() -> Vec<u8> {
+    let mut image = with_add_on();
+    write_long(&mut image[0x108..], UPDATE_ID);
+    write_long(&mut image[0x118..], UPDATE_ID);
+    let program = &mut image[FILE_SYSTEM + FILE_SYSTEM_HEADER..];
+    write_words(&mut program[LOWER_COLOUR..], &[LOWER_CYAN]);
+    title(bathynomos_test_n3ds::UPDATE, &image)
+}
+
+/// An add-on of the game, whose data starts with a colour.
+fn add_on() -> Vec<u8> {
+    let data = EXTENDED_HEADER;
+    let mut image = vec![0; data + DATA_HEADER + MEDIA_UNIT];
+    let units = |bytes: usize| (bytes / MEDIA_UNIT) as u32;
+    let size = units(image.len());
+    image[0x100..0x104].copy_from_slice(b"NCCH");
+    write_words(&mut image[0x104..], &[size]);
+    write_long(&mut image[0x108..], ADD_ON_ID);
+    image[0x112] = 2;
+    write_long(&mut image[0x118..], ADD_ON_ID);
+    image[0x18C] = 1;
+    image[0x18D] = 1; // data alone
+    image[0x18F] = 0b100; // no encryption
+    write_words(&mut image[0x1B0..], &[units(data), size - units(data)]);
+    write_words(&mut image[data + DATA_HEADER..], &[0xFFFF_FFFF]);
+    title(bathynomos_test_n3ds::ADD_ON, &image)
+}
+
+fn title(kind: u32, content: &[u8]) -> Vec<u8> {
+    bathynomos_test_n3ds::Title {
+        kind,
+        game: PROGRAM_ID as u32,
+        version: 1 << 10,
+        contents: &[(0, content)],
+        absent: &[],
+        name: None,
+        encrypted: false,
+    }
+    .build()
 }
 
 /// The game without its program.
@@ -845,20 +998,96 @@ fn wait_for(session: &Session, game: &Game, saved: bool, two_outputs: bool) -> a
 
 /// Starts the game host on the file as the shell does, which knows nothing of the GPU.
 fn start_game(session: &Session, content: &[u8]) -> anyhow::Result<Game> {
-    start_game_with(session, content, "unknown")
+    start_game_with(session, content, &[], "unknown", "en")
 }
 
-fn start_game_with(session: &Session, content: &[u8], gpu_power: &str) -> anyhow::Result<Game> {
+/// The same, with `titles` beside the file.
+fn start_game_with(
+    session: &Session,
+    content: &[u8],
+    titles: &[(&str, &[u8])],
+    gpu_power: &str,
+    language: &str,
+) -> anyhow::Result<Game> {
     let mut arguments = manifest_arguments(CORE)?;
-    arguments.extend(["--gpu-power", gpu_power].map(str::to_owned));
-    session.start_game(&Launch {
+    arguments.extend(["--gpu-power", gpu_power, "--language", language].map(str::to_owned));
+    let launch = Launch {
         core: &core_library(CORE)?,
         system: "3ds",
         file_name: FILE_NAME,
         content,
         options: &arguments.iter().map(String::as_str).collect::<Vec<_>>(),
         cache: None,
-    })
+    };
+    session.start_game_with(&launch, titles)
+}
+
+/// The save is that of the game, with the update and without.
+#[test]
+fn an_updated_3ds_game_finds_its_save() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let session = Session::start()?;
+    let save = session.save_dir()?.join("core").join(SAVE_FILE);
+    let mut game = start_game(&session, &cxi())?;
+    game.connect()?;
+    wait_for(&session, &game, false, false)?;
+    wait_until(
+        || std::fs::read(&save).is_ok_and(|file| file == SIGNATURE),
+        "the save file",
+    )?;
+    game.signal(Signal::TERM)?;
+    ensure!(game.exit_code()? == 0, "log:\n{}", game.log());
+
+    let update = update();
+    let titles = [(UPDATE_FILE, &update[..])];
+    let mut updated = start_game_with(&session, &cxi(), &titles, "unknown", "en")?;
+    updated.connect()?;
+    let (half, height) = (harness::OUTPUT_SIZE.0 / 2, harness::OUTPUT_SIZE.1);
+    let top = |colour, other, height: u32| move |_, y| if y < height / 2 { colour } else { other };
+    session
+        .capture_until(|frame| {
+            shows_screen(frame, (0, half, height), UPPER, top(GREEN, BLUE, UPPER.1))
+                && shows_screen(
+                    frame,
+                    (half, half, height),
+                    LOWER,
+                    top(CYAN, MAGENTA, LOWER.1),
+                )
+        })
+        .with_context(|| format!("log:\n{}", updated.log()))?;
+    updated.signal(Signal::TERM)?;
+    ensure!(updated.exit_code()? == 0, "log:\n{}", updated.log());
+
+    let game = start_game(&session, &cxi())?;
+    game.connect()?;
+    wait_for(&session, &game, true, false)
+}
+
+/// The titles in the directory of the game, as the library puts them there, are used without
+/// being installed.
+#[test]
+fn a_3ds_game_has_the_update_and_the_add_on_beside_it() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let shown = |game, titles: &[(&str, Vec<u8>)]| {
+        let mut machine = Machine::load_beside(CORE, FILE_NAME, game, titles)?;
+        machine.run(START_FRAMES)?;
+        let (width, pixels) = machine.drawn()?.context("the core drew nothing")?;
+        let colour = |screen: Rect| pixels[(screen.y * width + screen.x) as usize];
+        let screens = manifest_screens(CORE)?.into_iter().map(colour);
+        anyhow::Ok(screens.collect::<Vec<_>>())
+    };
+    let update = (UPDATE_FILE, update());
+    let add_on = ("0004008c0ff3ff00.cia", add_on());
+
+    let alone = shown(with_add_on(), &[])?;
+    ensure!(alone[0] != WHITE && alone[1] == YELLOW, "{alone:x?}");
+    let updated = shown(cxi(), std::slice::from_ref(&update))?;
+    ensure!(updated[0] != WHITE && updated[1] == CYAN, "{updated:x?}");
+    let added = shown(with_add_on(), std::slice::from_ref(&add_on))?;
+    ensure!(added == [WHITE, YELLOW], "{added:x?}");
+    let both = shown(cxi(), &[update, add_on])?;
+    ensure!(both == [WHITE, CYAN], "{both:x?}");
+    Ok(())
 }
 
 #[test]
@@ -893,6 +1122,19 @@ fn a_3ds_game_rounds_as_it_asks() -> anyhow::Result<()> {
     let mut game = start_game(&session, &dividing())?;
     let status = game.wait_own_exit()?;
     ensure!(status.success(), "{status}; log:\n{}", game.log());
+    Ok(())
+}
+
+#[test]
+fn a_3ds_game_is_told_the_language_of_the_player() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let session = Session::start()?;
+    // The console does not speak Polish.
+    for (code, language) in [("fr", 2), ("ru", 10), ("pl", 1)] {
+        let mut game = start_game_with(&session, &speaking(language), &[], "unknown", code)?;
+        let status = game.wait_own_exit()?;
+        ensure!(status.success(), "{code}: {status}; log:\n{}", game.log());
+    }
     Ok(())
 }
 
@@ -957,7 +1199,7 @@ fn azahar_runs_a_3ds_game_on_one_and_two_outputs() -> anyhow::Result<()> {
     first.signal(Signal::TERM)?;
     ensure!(first.exit_code()? == 0, "log:\n{}", first.log());
 
-    let mut second = start_game_with(&session, &content, GPU_POWER)?;
+    let mut second = start_game_with(&session, &content, &[], GPU_POWER, "en")?;
     second.connect()?;
     for (game, scale) in [(&first, 1.0), (&second, 2.0)] {
         ensure!(

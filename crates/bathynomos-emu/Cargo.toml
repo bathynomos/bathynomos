@@ -15,6 +15,7 @@ crc32fast = "1"
 evdev = "0.13"
 glow = "0.18"
 bathynomos-achievements = { path = "../bathynomos-achievements" }
+bathynomos-container = { path = "../bathynomos-container" }
 bathynomos-engine = { path = "../bathynomos-engine" }
 bathynomos-rcheevos = { path = "../bathynomos-rcheevos" }
 inotify = { version = "0.11", default-features = false }
@@ -42,7 +43,9 @@ crc32fast = "1"
 [dev-dependencies]
 futures-util = { version = "0.3", default-features = false }
 bathynomos-games = { path = "../bathynomos-games" }
+bathynomos-test-dreamcast = { path = "../bathynomos-test-dreamcast" }
 bathynomos-test-gamecube-wii = { path = "../bathynomos-test-gamecube-wii" }
+bathynomos-test-n3ds = { path = "../bathynomos-test-n3ds" }
 bathynomos-test-pipewire = { path = "../bathynomos-test-pipewire" }
 bathynomos-test-ps1 = { path = "../bathynomos-test-ps1" }
 bathynomos-test-psp = { path = "../bathynomos-test-psp" }

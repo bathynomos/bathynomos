@@ -8,7 +8,8 @@ use std::time::{Duration, Instant, SystemTime};
 use bathynomos_achievements::talk::{self, SignedIn, Unlock};
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_library::{
-    AchievementCount, AchievementProgress, AchievementState, Error, Interrupt, Library, Place,
+    AchievementCount, AchievementProgress, AchievementState, Error, GameTypes, Interrupt, Library,
+    Place,
 };
 use rusqlite::Connection;
 use sha2::Digest as _;
@@ -47,7 +48,7 @@ impl Console {
             .library
             .scan(
                 &[drive.path().to_owned()],
-                &[SystemId::Gba],
+                &GameTypes::known(&[SystemId::Gba]),
                 &interrupt,
                 |_| {},
             )?
@@ -420,7 +421,7 @@ fn a_list_that_changes_keeps_the_unlocks() -> TestResult {
     let ada = console.player("ada")?;
     console.store(&ada, "ada", "da", &[1, 2], &[])?;
     console.unlock(&ada, "ada", "a", &[(1, 2_000), (2, 2_100)])?;
-    assert_eq!(console.watched(&ada, "a")?, []);
+    assert!(console.watched(&ada, "a")?.is_empty());
 
     console.store(&ada, "ada", "da", &[3, 2], &[])?;
     assert_eq!(
@@ -727,41 +728,20 @@ fn a_damaged_value_costs_no_more_than_its_row() -> TestResult {
 }
 
 #[test]
-fn the_database_of_an_earlier_version_gets_the_tables() -> TestResult {
+fn a_profile_whose_id_changes_keeps_its_achievements() -> TestResult {
     let console = Console::new()?;
-    let profile = console.library.create_profile("cat")?.id;
-    let console = console.reopen_after(
-        "DROP TABLE achievement_digests;
-         DROP TABLE achievements;
-         DROP TABLE achievement_conditions;
-         DROP TABLE achievement_accounts;
-         DROP TABLE achievement_lists;
-         DROP TABLE achievement_unlocks;
-         DROP TABLE achievement_progress;
-         PRAGMA user_version = 4;",
-    )?;
-    assert_eq!(console.library.games_without_achievement_digest()?.len(), 3);
-    assert!(
-        console
-            .library
-            .sign_in_achievements(&profile, &signed_in("ada"))?
+    let ada = console.player("ada")?;
+    console.store(&ada, "ada", "da", &[1, 2], &[])?;
+    console.unlock(&ada, "ada", "a", &[(1, 2_000)])?;
+    let new = console.library.separate_profile(&ada)?.ok_or("no new id")?;
+    assert!(console.library.achievement_account(&ada)?.is_none());
+    assert!(console.library.achievement_account(&new)?.is_some());
+    assert_eq!(
+        console.states(&new, "a")?,
+        [(1, unlocked_at(2_000)), (2, LOCKED)]
     );
-    Ok(())
-}
-
-#[test]
-fn what_an_earlier_version_left_of_a_removed_profile_is_deleted() -> TestResult {
-    let console = Console::new()?;
-    let (ada, alan) = (console.player("ada")?, console.player("alan")?);
-    for (profile, user) in [(ada, "ada"), (alan, "alan")] {
-        console.store(&profile, user, "da", &[1], &[1])?;
-    }
-    let console = console.reopen_after(&format!("DELETE FROM profiles WHERE id = '{alan}'"))?;
-    assert_eq!(console.library.profiles()?.len(), 1);
-    assert_eq!(console.rows("achievement_accounts")?, 1);
-    assert_eq!(console.rows("achievement_unlocks")?, 1);
-    assert_eq!(console.watched(&ada, "a")?, []);
-    assert_eq!(console.states(&ada, "a")?, [(1, ELSEWHERE)]);
+    assert_eq!(console.waiting(&new)?, [1]);
+    assert_eq!(console.watched(&new, "a")?, [2]);
     Ok(())
 }
 

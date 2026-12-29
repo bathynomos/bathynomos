@@ -69,9 +69,13 @@ impl Bathynomos {
             Event::Controllers { removed, added } => {
                 let deltas = self.controllers.update(&removed, added);
                 self.apply(deltas);
-                if let Some(labels) = self.controllers.expected_labels() {
-                    self.set_button_labels(labels);
+                if let Some(expected) = self.controllers.expected_appearance().cloned() {
+                    self.hint_for(&expected);
                 }
+            }
+            Event::Vibration { device, available } => {
+                let deltas = self.controllers.set_vibrates(&device, available);
+                self.apply(deltas);
             }
             Event::Input(event) => {
                 self.shell_input(event.input, event.source);
@@ -92,6 +96,7 @@ impl Bathynomos {
                 }
             }
             Event::OrderFailed => self.controllers.order_failed(),
+            Event::Synced(shell) => shell.input_synced(),
         }
     }
 
@@ -168,6 +173,13 @@ impl Bathynomos {
                         controller.player(number);
                     }
                 }
+                Delta::Vibration(id) => {
+                    if let Some(info) = self.controllers.info(id)
+                        && let Some(controller) = self.controller_objects.get(&id)
+                    {
+                        controller.vibration(info.vibrates.into());
+                    }
+                }
                 Delta::Active(id) => {
                     if let Some(controller) = self.controller_objects.get(&id) {
                         controller.active();
@@ -184,7 +196,7 @@ impl Bathynomos {
     }
 
     /// Creates the object of controller `id` for `shell` and sends its
-    /// name, connection, device and labels.
+    /// name, connection, device, labels and motors.
     fn create_controller(
         &mut self,
         shell: &BathynomosShellV1,
@@ -204,7 +216,10 @@ impl Bathynomos {
         controller.name(info.name.clone());
         controller.connection(protocol_connection(info.connection));
         controller.device(info.syspath.clone());
-        controller.button_labels(protocol_labels(info.labels));
+        controller.button_labels(protocol_labels(info.appearance.labels));
+        if info.vibrates {
+            controller.vibration(1);
+        }
         self.controller_objects.insert(id, controller.clone());
         Some(controller)
     }
@@ -225,7 +240,7 @@ impl Bathynomos {
         }
         let (device, labels) = match self.controllers.info(id) {
             Some(info) if self.shell.is_some() && self.games.is_empty() => {
-                (info.path.clone(), info.labels)
+                (info.path.clone(), info.appearance.labels)
             }
             _ => {
                 input.ended();
@@ -242,6 +257,16 @@ impl Bathynomos {
             controller: id,
             object: input,
         });
+    }
+
+    /// The shell asked for controller `id` to vibrate. The motors are a game's
+    /// while one is connected.
+    fn vibrate(&mut self, id: ControllerId) {
+        if self.games.is_empty()
+            && let Some(info) = self.controllers.info(id)
+        {
+            self.inputplumber.vibrate(info.path.clone());
+        }
     }
 
     /// Ends the raw input stream, telling the shell if `notify`; the
@@ -300,6 +325,7 @@ impl Dispatch<BathynomosControllerV1, ControllerData> for State {
                 let input = data_init.init(input, ());
                 state.bathynomos.start_input(controller, data.id, input);
             }
+            bathynomos_controller_v1::Request::Vibrate => state.bathynomos.vibrate(data.id),
         }
     }
 

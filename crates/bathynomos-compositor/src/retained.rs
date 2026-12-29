@@ -99,7 +99,7 @@ impl State {
         let sizes = self.bathynomos.output_sizes();
         let outputs: Vec<Output> = self.bathynomos.layout_outputs().cloned().collect();
         let role = self.bathynomos.role(toplevel);
-        let Some((output, placement)) = layout::place(&role, &sizes, false)
+        let Some((output, placement)) = layout::place(&role, &sizes, None)
             .and_then(|p| outputs.get(p.output).map(|o| (o.clone(), p)))
         else {
             return;

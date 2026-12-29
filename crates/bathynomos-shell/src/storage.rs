@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_channel::{Receiver, Sender};
-use bathynomos_games::{GameId, ProfileId, SystemId};
+use bathynomos_games::{GameId, ProfileId};
 use bathynomos_library::{Game, GamesDrive, GamesDriveId, Library, Place, Usage};
 use bathynomos_system::{bus, system_units};
 use tracing::{error, info};
@@ -76,8 +76,6 @@ type OpenDrive = fn(&GamesDriveId, &Path) -> io::Result<File>;
 /// What the commands work with.
 pub struct Storage {
     pub library: Arc<Library>,
-    /// The systems whose games the console runs.
-    pub systems: Arc<[SystemId]>,
     /// Keeps the file systems of a disk from being mounted while it is erased.
     pub holds: Sender<Hold>,
     /// Opens the root directory of a drive, unless another is at the path.
@@ -130,10 +128,9 @@ where
             .await;
         }
         Command::Connect { id, at } => {
-            let systems = Arc::clone(&storage.systems);
             let open = storage.open_drive;
             off_thread(library, report, move |library, report| {
-                connect(library, open, &systems, id, &at, report);
+                connect(library, open, id, &at, report);
             })
             .await;
         }
@@ -216,7 +213,6 @@ fn delete_save(library: &Library, profile: ProfileId, game: GameId, report: &imp
 fn connect(
     library: &Library,
     open: OpenDrive,
-    systems: &[SystemId],
     id: GamesDriveId,
     at: &Path,
     report: &impl Fn(Report),
@@ -229,7 +225,7 @@ fn connect(
     match connected {
         Ok(Some(mut games)) => {
             info!(drive = %id, "drive for games connected");
-            games.retain(|game| game.place == Place::Drive(id) && systems.contains(&game.system));
+            games.retain(|game| game.place == Place::Drive(id));
             report(Report::Drive(DriveReport::Connected { id, games }));
         }
         Ok(None) => {}
@@ -285,7 +281,6 @@ mod tests {
         let reader = Path::new(bathynomos_library::DISC_READER);
         Ok(Storage {
             library: Arc::new(Library::open(dir, &catalog, reader)?),
-            systems: [SystemId::Gba].into(),
             holds: async_channel::unbounded().0,
             open_drive: |_, path| File::open(path),
         })
@@ -307,7 +302,9 @@ mod tests {
         let library = &storage.library;
         let profile = library.create_profile("")?.id;
         let game = GameId::from_digest([1; 32]);
-        let save = library.create_save_dir(&profile, &game)?.ok_or("no save")?;
+        let save = library
+            .create_save_dir(&profile, &game, None)?
+            .ok_or("no save")?;
         fs::write(save.join("save.0"), [0; 100])?;
         let measure = |command| match run(&storage, command).as_slice() {
             [Report::Measured(Some(usage))] => Ok(usage.clone()),

@@ -2,10 +2,15 @@
 # merge waits for is in image.yml.
 name: CI
 
-# Main itself gets no run: the queue tested the very commit that it moves to.
+# Main itself gets no run, for the queue tested the very commit that it moves to, unless
+# the toolchain changes: only a run of main saves the compiled dependencies for the others.
 on:
   pull_request:
   merge_group:
+  push:
+    branches: [main]
+    paths:
+      - rust-toolchain.toml
   # The night's run also saves the caches that the day's runs use.
   schedule:
     - cron: "17 4 * * *"
@@ -89,7 +94,7 @@ jobs:
     needs: scope
     if: ${{ needs.scope.outputs.code == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 40
     permissions:
       contents: read
       pull-requests: read
@@ -146,7 +151,7 @@ jobs:
       save-cache: true
 
   games-systemd:
-    name: Game units under a systemd user manager
+    name: User units under a systemd user manager
     needs: scope
     if: ${{ needs.scope.outputs.code == 'true' }}
     # PrivatePIDs= needs systemd 257 or later.
@@ -158,18 +163,20 @@ jobs:
         uses: ./.github/actions/toolchain
       - uses: ./.github/actions/packages
         with:
-          # The archive tools are those of the image, which unpack downloads.
-          packages: libssl-dev dbus-user-session libarchive-tools squashfs-tools
-      - run: cargo clippy --package bathynomos-games --test systemd --locked -- -D warnings
+          # The init and the archive tools are those of the image: they start the engines of
+          # players and unpack downloads.
+          packages: libssl-dev catatonit dbus-user-session libarchive-tools squashfs-tools
+      - run: cargo clippy --package bathynomos-games --package bathynomos-sync --test systemd --locked -- -D warnings
       - name: Build the checks
         run: |
           executable=$(cargo test --package bathynomos-games --test systemd --locked --no-run --message-format=json \
             | jq --raw-output 'select(.profile.test and .target.name == "systemd") | .executable')
           # Game units cannot execute from /home, which their sandbox replaces.
           sudo install -D --mode=0755 "$executable" /usr/local/libexec/bathynomos-games-systemd
-          cargo build --package bathynomos-native --locked
-          sudo install -D --mode=0755 --target-directory=/usr/bin target/debug/bathynomos-native
+          cargo build --package bathynomos-engine-init --package bathynomos-native --locked
+          sudo install -D --mode=0755 --target-directory=/usr/bin target/debug/bathynomos-engine-init target/debug/bathynomos-native
           sudo install -D --mode=0644 image/native/engine.toml /usr/share/bathynomos/engines/native.toml
+          sudo install -D --mode=0644 --target-directory=/usr/lib/bathynomos image/mkosi.extra/usr/lib/bathynomos/program-resolv.conf
       - name: Start a user service manager
         run: |
           # Ubuntu confines unprivileged user namespaces, which PrivateUsers= needs.
@@ -186,11 +193,30 @@ jobs:
           # Stands for /var/lib/bathynomos, which game units see empty but for their own files.
           sudo install -d --owner="$USER" /var/lib/bathynomos-games-check
           /usr/local/libexec/bathynomos-games-systemd level2 /var/lib/bathynomos-games-check
-      - name: Show the journal of the game units
+      - name: Check the unit of bathynomos-sync
+        run: |
+          executable=$(cargo test --package bathynomos-sync --test systemd --locked --no-run --message-format=json \
+            | jq --raw-output 'select(.profile.test and .target.name == "systemd") | .executable')
+          # The sandbox shows /usr/lib and one program.
+          sudo install -D --mode=0755 "$executable" /usr/lib/bathynomos/sync-check
+          cargo build --package bathynomos-sync --locked
+          sudo install -D --mode=0755 --target-directory=/usr/bin target/debug/bathynomos-sync
+          units=image/mkosi.extra/usr/lib/systemd/user
+          sudo install -D --mode=0644 --target-directory=/usr/lib/systemd/user "$units"/bathynomos-sync.*
+          # Here the loader of programs is a link to /lib, which the image does not need.
+          printf '[Service]\nBindReadOnlyPaths=/lib\n' \
+            | sudo install -D --mode=0644 /dev/stdin /etc/systemd/user/bathynomos-sync.service.d/loader.conf
+          echo library | sudo install -D --mode=0644 /dev/stdin /var/lib/bathynomos/library
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          systemctl --user daemon-reload
+          systemctl --user start bathynomos-sync.socket
+          /usr/lib/bathynomos/sync-check
+      - name: Show the journal of the units
         if: failure()
         run: |
           systemctl --version
-          journalctl --user --no-pager --since=-30min --unit='bathynomos-game-*' --unit='bathynomos-install-*'
+          journalctl --user --no-pager --since=-30min --unit='bathynomos-game-*' --unit='bathynomos-install-*' --unit='bathynomos-sync.*'
 
   dependencies:
     name: Dependency policy

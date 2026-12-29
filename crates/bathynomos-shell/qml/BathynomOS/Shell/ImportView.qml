@@ -21,7 +21,7 @@ Item {
     readonly property bool needsDrive: [Shell.ImportNoDrive, Shell.ImportUnreadable, Shell.ImportNothingFound].includes(step)
     // What the end of an import lists: nothing after a removal, where only
     // the drive matters.
-    readonly property bool listsEnd: step === Shell.ImportDone && (shell.importAlready > 0 || shell.importFailures > 0)
+    readonly property bool listsEnd: step === Shell.ImportDone && (shell.importHeld > 0 || shell.importAlready > 0 || shell.importFailures > 0)
     readonly property bool makesRoom: step === Shell.ImportStorageFull && shell.importManagesStorage
     //: %L1 is how many of the %Ln games are on the console.
     readonly property string partlyImported: qsTr("%L1 of %Ln games were imported.", "", shell.importGames).arg(shell.importImported)
@@ -29,6 +29,8 @@ Item {
     // The page of a recipe, or the list of what can be supplied for one of its
     // files, which show over the step.
     readonly property bool onRecipe: [Shell.ImportRecipe, Shell.ImportRecipeFile].includes(step)
+
+    readonly property bool onDestination: step === Shell.ImportDestination
 
     //: Closes a screen that has nothing more to do.
     readonly property string finish: qsTr("OK")
@@ -66,15 +68,27 @@ Item {
         switch (step) {
         case Shell.ImportSeveralDrives:
             return accept(qsTr("Choose"));
+        case Shell.ImportBathynomosApps:
+            return shell.importPrograms.length > 0 ? accept(qsTr("Choose")) : [back];
         case Shell.ImportChoose:
             if (shell.importFocus >= shell.importFound)
                 return accept(qsTr("Choose"));
             if (shell.importFocus < 0)
                 return accept(shell.importSelected > 0 ? qsTr("Import %Ln games", "", shell.importSelected) : qsTr("Import games"));
-            //: Whether the focused game is among those to import.
-            return accept(shell.importIncluded[shell.importFocus] ? qsTr("Exclude") : qsTr("Include"));
+            {
+                //: Whether the focused game is among those to import.
+                const include = accept(shell.importIncluded[shell.importFocus] ? qsTr("Exclude") : qsTr("Include"));
+                const destination = {
+                    button: HintBar.Menu,
+                    //: What a button does: says which game of the console an update or an add-on is for.
+                    label: qsTr("Choose its game")
+                };
+                return shell.foundMayGoIntoAGame ? [destination, ...include] : include;
+            }
         case Shell.ImportCopy:
             return accept(qsTr("Stop importing"));
+        case Shell.ImportDestination:
+            return accept(qsTr("Choose"));
         case Shell.ImportRecipe:
         case Shell.ImportRecipeFile:
             return accept(recipePage.acceptHint);
@@ -109,13 +123,17 @@ Item {
             return qsTr("Choose a USB drive");
         case Shell.ImportChoose:
             if (shell.importFound === 0)
-                return qsTr("Games and apps to install");
+                return shell.importPrograms.length > 0 ? qsTr("Games and apps to install") : qsTr("Catalogues");
             return shell.importNew === 0 ? qsTr("No new games") : qsTr("%Ln new games", "", shell.importNew);
+        case Shell.ImportBathynomosApps:
+            return Strings.bathynomosApps;
         case Shell.ImportCopy:
             return qsTr("Importing games");
         case Shell.ImportDone:
             if (shell.importLostDrive)
                 return qsTr("The drive for games was removed");
+            if (shell.importUpdated > 0)
+                return qsTr("%Ln games updated", "", shell.importUpdated);
             return shell.importImported === 0 ? qsTr("No games imported") : qsTr("%Ln games imported", "", shell.importImported);
         case Shell.ImportDriveRemoved:
             return qsTr("The USB drive was removed");
@@ -147,8 +165,12 @@ Item {
                 const choose = shell.importDrive !== "" ? qsTr("On the USB drive “%1”. Choose the games to import.").arg(shell.importDrive) : qsTr("Choose the games to import from the USB drive.");
                 const known = shell.importFreeBytes >= 0 && shell.importFits;
                 //: %1 is a size, such as "1.3 GB".
-                return known ? choose + "\n" + qsTr("Free space after import: %1").arg(Strings.size(shell.importFreeBytes - shell.importSelectedBytes)) : choose;
+                return known ? choose + "\n" + qsTr("Free space after import: %1").arg(Strings.size(shell.importFreeBytes - shell.importNeededBytes)) : choose;
             }
+        case Shell.ImportBathynomosApps:
+            if (shell.importPrograms.length === 0)
+                return qsTr("Made by BathynomOS. Connect the console to a network, then open this page again to see them.");
+            return qsTr("Made by BathynomOS. They are downloaded when you install them; you can also bring them on a USB drive.");
         case Shell.ImportCopy:
             if (shell.importsToDrive)
                 return qsTr("Keep both drives connected until the end. You can go back home and play while games are copied.");
@@ -156,7 +178,9 @@ Item {
         case Shell.ImportDone:
             if (shell.importLostDrive)
                 return partlyImported + " " + qsTr("Connect it again to import the rest.");
-            return shell.importImported > 0 ? qsTr("They are at the front of home. You can unplug the USB drive.", "", shell.importImported) : qsTr("You can unplug the USB drive.");
+            if (shell.importHeld > 0)
+                return qsTr("Keep the USB drive connected for the games that wait for you.");
+            return shell.importImported > 0 && shell.importUpdated === 0 ? qsTr("They are at the front of home. You can unplug the USB drive.", "", shell.importImported) : qsTr("You can unplug the USB drive.");
         case Shell.ImportDriveRemoved:
             return partlyImported + " " + qsTr("Plug the drive back in to import the rest.");
         case Shell.ImportStorageFull:
@@ -170,7 +194,7 @@ Item {
         id: stage
 
         anchors.fill: parent
-        visible: root.step !== Shell.ImportHelp && !root.onRecipe
+        visible: root.step !== Shell.ImportHelp && !root.onRecipe && !root.onDestination
         shell: root.shell
         metrics: root.metrics
         active: root.active && visible
@@ -184,7 +208,7 @@ Item {
             const exclude = qsTr("Not enough space: %1 needed, %2 free. Exclude some games.");
             //: %1 and %2 are sizes, such as "1.3 GB".
             const remove = qsTr("Not enough space: %1 needed, %2 free. Exclude some games, or remove others to make room.");
-            return (root.shell.importManagesStorage ? remove : exclude).arg(Strings.size(root.shell.importSelectedBytes)).arg(Strings.size(root.shell.importFreeBytes));
+            return (root.shell.importManagesStorage ? remove : exclude).arg(Strings.size(root.shell.importNeededBytes)).arg(Strings.size(root.shell.importFreeBytes));
         }
         action: root.needsDrive ? qsTr("How to prepare the drive") : root.ended && !root.listsEnd && !root.makesRoom ? root.finish : ""
         actionFocused: root.showsFocus
@@ -203,6 +227,7 @@ Item {
                 case Shell.ImportSeveralDrives:
                     return drives;
                 case Shell.ImportChoose:
+                case Shell.ImportBathynomosApps:
                     return choice;
                 case Shell.ImportCopy:
                     return copy;
@@ -232,13 +257,23 @@ Item {
         active: root.active && visible
     }
 
+    DestinationPage {
+        anchors.fill: parent
+        visible: root.onDestination
+        shell: root.shell
+        metrics: root.metrics
+        showsFocus: root.showsFocus
+        active: root.active && visible
+    }
+
     Component {
         id: reading
 
         Item {
             Column {
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width
+                x: root.metrics.stageControlInset
+                y: root.metrics.stageControlY(parent.height, height)
+                width: parent.width - 2 * x
                 spacing: root.metrics.space3
 
                 ProgressBar {
@@ -266,7 +301,7 @@ Item {
 
         Item {
             Column {
-                anchors.verticalCenter: parent.verticalCenter
+                y: root.metrics.stageControlY(parent.height, height)
                 width: parent.width
 
                 Repeater {
@@ -304,8 +339,9 @@ Item {
 
         Item {
             Column {
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width
+                x: root.metrics.stageControlInset
+                y: root.metrics.stageControlY(parent.height, height)
+                width: parent.width - 2 * x
                 spacing: root.metrics.space3
 
                 Row {
@@ -313,6 +349,8 @@ Item {
 
                     // Its scan does not change while a game is copied.
                     readonly property int game: root.shell.importCopying
+                    readonly property int into: root.shell.importGoesInto[game] ?? -1
+                    readonly property int beside: root.shell.foundWith(game)
 
                     width: parent.width
                     spacing: root.metrics.space4
@@ -322,7 +360,7 @@ Item {
                         height: root.metrics.panelArt
                         metrics: root.metrics
                         name: title.text
-                        cover: root.shell.foundCover(subject.game)
+                        cover: subject.into >= 0 ? root.shell.titleCover(subject.into) : root.shell.foundCover(subject.beside >= 0 ? subject.beside : subject.game)
                         coverSize: width
                         showsTitle: false
                     }
@@ -417,7 +455,7 @@ Item {
 
         Item {
             Column {
-                anchors.verticalCenter: parent.verticalCenter
+                y: root.metrics.stageControlY(parent.height, height)
                 width: parent.width
                 spacing: root.metrics.space4
 
@@ -430,8 +468,9 @@ Item {
                 }
 
                 PillButton {
+                    x: root.metrics.stageControlInset
                     minWidth: root.metrics.buttonStackWidth
-                    width: Math.min(implicitWidth, parent.width)
+                    width: Math.min(implicitWidth, parent.width - 2 * x)
                     metrics: root.metrics
                     focused: root.showsFocus && !root.shell.importStorageFocused
                     text: root.finish
@@ -447,7 +486,7 @@ Item {
             id: summary
 
             readonly property int failures: root.shell.importFailures
-            readonly property real aboveList: home.height + root.metrics.space4 + (already.visible ? already.height : 0) + (failures > 0 ? heading.height + root.metrics.space4 + root.metrics.space2 : 0)
+            readonly property real aboveList: home.height + root.metrics.space4 + (held.visible ? held.height : 0) + (already.visible ? already.height : 0) + (failures > 0 ? heading.height + root.metrics.space4 + root.metrics.space2 : 0)
             // Whole rows only.
             readonly property int lines: Math.max(1, Math.floor((height - aboveList) / ruler.implicitHeight))
 
@@ -461,7 +500,7 @@ Item {
                 return {
                     //: A file inside another: %1 is its name, %2 the archive's.
                     text: inside !== "" ? Strings.filled(qsTr("%1 in %2"), [inside, file]) : file,
-                    value: Strings.importFailure(root.shell.failureReason(index))
+                    value: Strings.importFailure(root.shell.failureReason(index), root.shell.failureGame(index))
                 };
             }
 
@@ -479,24 +518,38 @@ Item {
             }
 
             Item {
-                anchors.verticalCenter: parent.verticalCenter
+                y: root.metrics.stageControlY(parent.height, height)
                 width: parent.width
                 height: summary.aboveList + list.height
 
                 PillButton {
                     id: home
 
+                    x: root.metrics.stageControlInset
                     minWidth: root.metrics.buttonStackWidth
-                    width: Math.min(implicitWidth, parent.width)
+                    width: Math.min(implicitWidth, parent.width - 2 * x)
                     metrics: root.metrics
                     focused: root.showsFocus
                     text: root.finish
                 }
 
                 MenuRow {
-                    id: already
+                    id: held
 
                     y: home.height + root.metrics.space4
+                    width: parent.width
+                    visible: root.shell.importHeld > 0
+                    metrics: root.metrics
+                    //: Of games that couldn't be installed without the player: the page of the downloads has them.
+                    text: qsTr("Waiting for you in Downloads")
+                    value: Strings.gameCount(root.shell.importHeld)
+                    cycles: false
+                }
+
+                MenuRow {
+                    id: already
+
+                    y: home.height + root.metrics.space4 + (held.visible ? held.height : 0)
                     width: parent.width
                     visible: root.shell.importAlready > 0
                     metrics: root.metrics
@@ -544,7 +597,7 @@ Item {
 
                 ScrollIndicator {
                     anchors.left: list.right
-                    anchors.leftMargin: root.metrics.space4
+                    anchors.leftMargin: root.metrics.scrollIndicatorGap
                     y: list.y
                     height: list.height
                     metrics: root.metrics

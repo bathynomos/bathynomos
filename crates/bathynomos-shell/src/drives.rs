@@ -85,6 +85,8 @@ pub struct Drive {
     pub size: u64,
     /// Where its file systems are mounted; none when it cannot be read.
     pub mounts: Vec<PathBuf>,
+    /// The names of those that have one, by where they are mounted.
+    pub labels: BTreeMap<PathBuf, String>,
     /// Whether it was plugged in while the shell ran, rather than found.
     pub plugged_in: bool,
 }
@@ -616,6 +618,7 @@ impl Devices {
         for (path, filesystems) in self.removable() {
             let mut mounts = Vec::new();
             let mut label = None;
+            let mut labels = BTreeMap::new();
             let mut waits = false;
             let mut plugged_in = true;
             for filesystem in &filesystems {
@@ -626,10 +629,12 @@ impl Devices {
                 match self.mounts.get(filesystem) {
                     Some(Mount::At(at)) => {
                         mounts.push(at.clone());
-                        label = label.or_else(|| {
-                            let block = object?.block.as_ref()?;
-                            Some(block.label.clone()).filter(|label| !label.is_empty())
-                        });
+                        let block = object.and_then(|object| object.block.as_ref());
+                        let named = block.filter(|block| !block.label.is_empty());
+                        if let Some(block) = named {
+                            label.get_or_insert_with(|| block.label.clone());
+                            labels.insert(at.clone(), block.label.clone());
+                        }
                     }
                     Some(Mount::Asked(_)) | None => waits = true,
                     Some(Mount::Failed | Mount::Ejected) => {}
@@ -650,6 +655,7 @@ impl Devices {
                 label,
                 size,
                 mounts,
+                labels,
                 plugged_in,
             });
         }
@@ -1047,6 +1053,7 @@ mod tests {
             label: Some("GAMES".into()),
             size: 64,
             mounts: vec!["/run/media/games".into()],
+            labels: [("/run/media/games".into(), "GAMES".into())].into(),
             plugged_in: false,
         };
         assert_eq!(reports.recv_timeout(TIMEOUT)?, std::slice::from_ref(&games));

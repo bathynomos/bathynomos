@@ -17,7 +17,7 @@ How BathynomOS looks, sounds and responds. The shell (`bathynomos-shell`) implem
 | [inventory.md](inventory.md) | Every visible and audible moment, with its template and the document that specifies it |
 | [lifecycle.md](lifecycle.md) | Boot, first boot, sleep, idle, power menu, update, factory reset, installation, failure screens |
 | [feedback.md](feedback.md) | Notices, volume and brightness, battery, controllers, Bluetooth, network, displays, USB drives, storage |
-| [content.md](content.md) | Game options, sort and filter, game details, profiles, import, removal, Settings pages, networks, About |
+| [content.md](content.md) | The page of a game, sort and filter, updates and add-ons, profiles, import, removal, Settings pages, networks, About |
 | [technical-needs.md](technical-needs.md) | What the shell needs from the compositor, the game host, the system image and services, and the library, with the current state of each |
 | [review-checklist.md](review-checklist.md) | The review list every design change is checked against |
 
@@ -28,7 +28,7 @@ Mockups are drawn with the [gallery](charter.md#the-gallery), at 1920x1080 and 1
 Each needs a decision outside the shell before the feature it blocks:
 
 1. **Button glyphs.** Hints show Kenney Input Prompts glyphs for the active controller's family ([interaction.md](interaction.md#button-glyphs)). Decided in [ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md): the compositor sends `bathynomos_shell_v1.button_labels` for the controller last used; position glyphs are used for `position` (unknown controllers).
-2. **Two-screen layout choice**. [`bathynomos-game-v1`](../../protocols/wayland/bathynomos-game-v1.xml) fixes side by side on a single output. The layouts in [multi-screen.md](multi-screen.md#one-output) need a request through which the shell asks the compositor for a layout. It will also carry the [swap of the two screens](multi-screen.md#swap-screens) ([ADR 0047](../adr/0047-a-phone-as-second-screen.md#swapping-the-two-screens)).
+2. **Two-screen layout choice**. Decided in [ADR 0047](../adr/0047-a-phone-as-second-screen.md#swapping-the-two-screens): `set_game_screens` of [`bathynomos-shell-v1`](../../protocols/wayland/bathynomos-shell-v1.xml) carries the layout of [multi-screen.md](multi-screen.md#one-output) and which screen is first, for one output and for several. The compositor applies it, and the rows Layout and Swap screens of quick access choose.
 3. **Game picture settings**. Decided in [ADR 0016](../adr/0016-game-host-draws-around-the-picture.md): `bathynomos-emu` draws the bars and the blurred fill inside its own frame; the shell passes the settings when it starts the game and, for an open game, through properties of [`org.bathynomos.Game1`](../../protocols/dbus/org.bathynomos.Game1.xml). The compositor draws no blur.
 4. **Primary output choice**. Decided in [ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md), amended by [ADR 0026](../adr/0026-display-switching-without-dialogs.md): the shell owns the setting and sends the enabled outputs and the primary together in `bathynomos_shell_v1.configure_outputs`.
 5. **Idle blanking of secondary outputs**. Decided in [ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md): the compositor provides `ext-idle-notify-v1`, which the timers over an app use ([ADR 0041](../adr/0041-recipes.md#dimming-and-sleep)). The controllers of a game are to count too; implemented.

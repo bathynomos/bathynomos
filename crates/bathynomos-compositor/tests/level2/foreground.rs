@@ -70,8 +70,12 @@ fn home_cross_fades_to_a_game_and_back() -> anyhow::Result<()> {
     );
     game.client
         .wait_toplevel(&window, "the game to be suspended again", |t| {
-            t.is_suspended() && !t.is_activated()
+            t.is_suspended()
         })?;
+    ensure!(
+        game.client.toplevel(&window).is_activated(),
+        "the game was told that it is behind home"
+    );
     shell.wait_toplevel(&home, "home to be activated", |t| t.is_activated())?;
     capture_centre(&compositor, OUTPUT, opaque(HOME), 0)?;
     Ok(())
@@ -138,16 +142,16 @@ fn an_overlay_dims_the_foreground_game() -> anyhow::Result<()> {
     shell.wait_toplevel(&overlay, "the overlay to be activated", |t| {
         t.is_activated()
     })?;
-    game.client
-        .wait_toplevel(&window, "the game to lose focus", |t| !t.is_activated())?;
+    game.client.roundtrip()?;
+    ensure!(
+        game.client.toplevel(&window).is_activated(),
+        "the game was told of the overlay"
+    );
 
     shell.unmap(&overlay)?;
     compositor.wait_log("dimming fade ended dimmed=false")?;
     capture_centre(&compositor, OUTPUT, opaque(GAME_A), 0)?;
-    game.client
-        .wait_toplevel(&window, "the game to be activated again", |t| {
-            t.is_activated()
-        })
+    Ok(())
 }
 
 #[test]
@@ -248,6 +252,7 @@ fn a_restarted_shell_recovers_the_game_in_the_foreground() -> anyhow::Result<()>
                 },
                 ShellEvent::PrimaryOutput(OUTPUT.to_owned()),
                 ShellEvent::ConfirmButton(ConfirmPlace::Bottom),
+                ShellEvent::ControllerSheet(String::new()),
                 ShellEvent::ButtonLabels(ButtonLabels::Position),
                 ShellEvent::ControllersDone,
                 ShellEvent::Posture(Posture::Unknown),

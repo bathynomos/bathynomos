@@ -14,7 +14,9 @@ tests on both sides keep provider and consumers in agreement.
 | [`engine-manifest.md`](engine-manifest.md) | image (`/usr/share/bathynomos/engines/`) | `bathynomos-shell` | files, systemd units | One game |
 | [`recipe.md`](recipe.md) | authors of recipes | `bathynomos-library` | `.bathynomos-recipe` files | Developer mode and polish |
 | [`recipe-index.md`](recipe-index.md) | publishers of recipes | `bathynomos-recipe` | `index.toml` files | Developer mode and polish |
+| [`controller-sheet.md`](controller-sheet.md) | image (`/usr/share/bathynomos/controllers/`) | `bathynomos-shell` | files | Library and import |
 | [`engine-input.md`](engine-input.md) | InputPlumber, configured by the image; `bathynomos-compositor` for touch | engines | evdev, Wayland (`wl_touch`) | One game |
+| [`sync-link.md`](sync-link.md) | `bathynomos-shell` | `bathynomos-sync` | private Unix socket, descriptors | Local sync |
 
 Standard interfaces used instead of private ones:
 
@@ -42,8 +44,9 @@ Standard interfaces used instead of private ones:
 Compositor obligations that follow from these contracts:
 
 - A client's security context is recorded when it connects; globals check it
-  in `can_view`. Clients whose context lacks sandbox engine `org.bathynomos`, or
-  `org.bathynomos.app`, or an instance id get no `bathynomos_game_v1`, and their toplevels are not shown.
+  in `can_view`. Clients whose context lacks sandbox engine `org.bathynomos`,
+  `org.bathynomos.app` or `org.bathynomos.pointer`, or an instance id get no
+  `bathynomos_game_v1`, and their toplevels are not shown.
 - A game that is not the foreground receives no frame callbacks and no
   focus, and its toplevels carry the `suspended` state. A frozen game reads
   nothing, so the compositor sends it only what it cannot avoid (configure

@@ -8,11 +8,13 @@ import BathynomOS.Shell
 // widest, and the level indicator, which replaces them while it shows. The
 // window never takes focus. A notice that goes fades out, as the indicator
 // does; once nothing shows, `cleared` lets the host hide the window. Around a
-// sleep, the flame covers everything here: this layer is the topmost.
+// sleep, the ball covers everything here: this layer is the topmost.
 Item {
     id: root
 
     required property ShellController shell
+    // Of the panel it is on, in millimetres; 0 on an external screen.
+    property real panelHeight: Panels.height(Screen.name, shell.builtInPanels)
 
     signal cleared
 
@@ -58,7 +60,7 @@ Item {
     }
 
     function clearIfEmpty() {
-        if (shown.count === 0 && list.slots === 0 && indicator.opacity === 0 && !flame.visible && flame.phase === Shell.FlameOut)
+        if (shown.count === 0 && list.slots === 0 && indicator.opacity === 0 && !eye.visible && eye.phase === Shell.EyeAway)
             root.cleared();
     }
 
@@ -142,7 +144,9 @@ Item {
     Metrics {
         id: metrics
 
+        viewWidth: root.width
         viewHeight: root.height
+        panelHeight: root.panelHeight
         uiScale: root.shell.uiScale
     }
 
@@ -157,8 +161,8 @@ Item {
         // the delegate of a removed notice once its transition has ended.
         property int slots: 0
 
-        // Left of quick access while it is open.
-        readonly property real rightEdge: root.width - (root.shell.screen === Shell.QuickAccess ? metrics.overlayPanelWidth + metrics.space4 : metrics.marginX)
+        // Left of quick access while it is open in a panel.
+        readonly property real rightEdge: root.width - (root.shell.screen === Shell.QuickAccess && !metrics.narrow ? metrics.overlayPanelWidth + metrics.space4 : metrics.marginX)
 
         x: rightEdge - width
         y: metrics.marginTop
@@ -218,9 +222,16 @@ Item {
                 case Shell.GameBeyondConsole:
                 case Shell.ControllerDisconnected:
                     return "game-controller";
+                case Shell.HomeDeviceAdded:
+                case Shell.HomeDeviceRemoved:
+                case Shell.TakenOutOfHome:
+                case Shell.HomeNotChanged:
+                case Shell.SaveOnItsWay:
+                    return "devices";
                 case Shell.NetworkNeedsAccount:
                 case Shell.NetworkTooOld:
                 case Shell.WifiBlocked:
+                case Shell.WifiLacksFiles:
                     return "wifi-high";
                 case Shell.NotSavedStorageFull:
                 case Shell.StorageAlmostFull:
@@ -239,6 +250,7 @@ Item {
                 case Shell.GamesToImport:
                 case Shell.ProgramFound:
                 case Shell.ProgramsToInstall:
+                case Shell.CataloguesToAdd:
                 case Shell.RecipeBusy:
                 case Shell.RecipeUnreadable:
                 case Shell.RecipeLacksDownload:
@@ -248,7 +260,14 @@ Item {
                 case Shell.RecipeOtherKind:
                 case Shell.RecipeOpen:
                 case Shell.RecipeNoRoom:
+                case Shell.RecipeOutdated:
+                case Shell.RecipeWithdrawn:
                 case Shell.NothingToSupply:
+                case Shell.CatalogueUnanswered:
+                case Shell.RecipeNotGiven:
+                case Shell.RecipeTooRecent:
+                case Shell.RecipeNotDownloaded:
+                case Shell.CatalogueNotAdded:
                 case Shell.BeingInstalled:
                 case Shell.BeingMoved:
                 case Shell.GameMoved:
@@ -257,14 +276,26 @@ Item {
                 case Shell.DriveRemoved:
                 case Shell.RemovedDuringImport:
                 case Shell.ImportFinished:
+                case Shell.GamesUpdated:
                 case Shell.TransferAdded:
                 case Shell.NotEnoughSpace:
+                case Shell.EngineRefused:
+                case Shell.NoFileChosen:
+                case Shell.FilesImported:
+                case Shell.FilesInterrupted:
+                case Shell.EngineTakesGamesOf:
+                case Shell.EngineReady:
+                case Shell.EngineNotAdded:
+                case Shell.EngineDriveRemoved:
                 case Shell.NothingSelected:
                 case Shell.WaitForImport:
                 case Shell.WaitForUpdate:
                 case Shell.WaitForInstallation:
+                case Shell.WaitForEngine:
                 case Shell.UpdateFound:
                 case Shell.UpdateOnline:
+                case Shell.AppUpdate:
+                case Shell.AppUpdates:
                 case Shell.UpdateReady:
                     return "download-simple";
                 case Shell.ConnectToUpdate:
@@ -385,12 +416,12 @@ Item {
         }
     }
 
-    SleepFlame {
-        id: flame
+    SleepEye {
+        id: eye
 
         anchors.fill: parent
         metrics: metrics
-        phase: root.shell.flamePhase
+        phase: root.shell.eyePhase
         onPhaseChanged: root.clearIfEmpty()
         onVisibleChanged: root.clearIfEmpty()
     }

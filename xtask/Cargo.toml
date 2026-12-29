@@ -13,6 +13,7 @@ base64.workspace = true
 clap.workspace = true
 dtoolkit = "0.6"
 goblin = { version = "0.10", default-features = false, features = ["std", "elf32", "elf64", "endian_fd", "pe32", "pe64"] }
+bathynomos-components = { path = "../crates/bathynomos-components" }
 bathynomos-games = { path = "../crates/bathynomos-games" }
 bathynomos-library = { path = "../crates/bathynomos-library" }
 bathynomos-linguist = { path = "../crates/bathynomos-linguist" }
@@ -21,9 +22,11 @@ bathynomos-test-inputplumber = { path = "../crates/bathynomos-test-inputplumber"
 bathynomos-test-localed = { path = "../crates/bathynomos-test-localed" }
 bathynomos-test-networkmanager = { path = "../crates/bathynomos-test-networkmanager" }
 bathynomos-test-timedated = { path = "../crates/bathynomos-test-timedated" }
+bathynomos-test-endurance = { path = "../crates/bathynomos-test-endurance" }
 bathynomos-test-ps1 = { path = "../crates/bathynomos-test-ps1" }
 bathynomos-test-psp = { path = "../crates/bathynomos-test-psp" }
 bathynomos-test-save = { path = "../crates/bathynomos-test-save" }
+bathynomos-test-dreamcast = { path = "../crates/bathynomos-test-dreamcast" }
 bathynomos-test-gamecube-wii = { path = "../crates/bathynomos-test-gamecube-wii" }
 bathynomos-test-sega-8-bit = { path = "../crates/bathynomos-test-sega-8-bit" }
 bathynomos-test-sysupdate = { path = "../crates/bathynomos-test-sysupdate" }

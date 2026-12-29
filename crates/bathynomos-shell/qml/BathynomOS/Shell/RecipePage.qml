@@ -27,10 +27,17 @@ Item {
     // What the program is and what it can do.
     function facts(): string {
         const can = [];
+        if (recipe.ofBathynomos)
+            can.push(qsTr("Made by BathynomOS."));
+        else if (recipe.catalogue !== "")
+            //: %1 is the name of a catalogue of games and apps, or its address.
+            can.push(qsTr("From %1, not checked by BathynomOS.").arg(recipe.catalogue));
+        else
+            can.push(qsTr("From a USB drive, not checked by BathynomOS."));
         if (recipe.older)
             can.push(qsTr("The console has a newer version."));
         if (recipe.network)
-            can.push(qsTr("Uses the network."));
+            can.push(Strings.usesNetwork);
         if (recipe.drives)
             can.push(qsTr("Can read everything on the USB drives you connect."));
         if (recipe.playerName)
@@ -40,14 +47,14 @@ Item {
         //: %1 is the version of a game, as its makers write it.
         const game = qsTr("Game · version %1");
         const version = (recipe.app ? app : game).arg(recipe.version);
-        return can.length > 0 ? `${version}\n${can.join(" ")}` : version;
+        return `${version}\n${can.join(" ")}`;
     }
 
     // Who made the program, and under which licence.
     function credits(): list<string> {
         const facts = [];
         //: %1 is the name of a licence, such as "GPL-3.0-or-later".
-        facts.push(recipe.licence !== "" ? qsTr("Licence: %1").arg(recipe.licence) : qsTr("Several licences"));
+        facts.push(recipe.licence !== "" ? qsTr("Licence: %1").arg(recipe.licence) : Strings.severalLicences);
         if (recipe.build === Shell.RebuiltBuild)
             //: %1 is the name of who built a program that others wrote.
             facts.push(qsTr("Built by %1, not by the project that makes it.").arg(recipe.builder));
@@ -94,7 +101,7 @@ Item {
         shell: root.shell
         metrics: root.metrics
         active: root.active
-        titleLines: 3
+        titleLines: root.metrics.narrow ? 2 : 3
         title: root.choosing ? root.recipe.choosing : root.recipe.title ?? ""
         body: {
             if (root.recipe.title === undefined)
@@ -105,7 +112,7 @@ Item {
         warning: root.choosing ? "" : root.recipe.said ?? ""
 
         Loader {
-            anchors.verticalCenter: parent.verticalCenter
+            y: root.metrics.stageControlY(parent.height, height)
             width: parent.width
             height: Math.min(implicitHeight, parent.height)
             sourceComponent: root.choosing ? supplies : page
@@ -134,7 +141,7 @@ Item {
                     ...root.shell.recipeFiles.map((file, i) => ({
                                 top: header.height + i * ruler.implicitHeight,
                                 bottom: header.height + (i + 1) * ruler.implicitHeight,
-                                stop: i === 0 ? 0 : header.height + i * ruler.implicitHeight
+                                stop: i === 0 ? section.y : header.height + i * ruler.implicitHeight
                             }))
                 ]
 
@@ -147,8 +154,9 @@ Item {
                     PillButton {
                         id: button
 
+                        x: root.metrics.stageControlInset
                         minWidth: root.metrics.buttonStackWidth
-                        width: Math.min(implicitWidth, parent.width)
+                        width: Math.min(implicitWidth, parent.width - 2 * x)
                         metrics: root.metrics
                         held: root.refusal !== ""
                         focused: root.showsFocus && root.shell.recipeFocus === 0
@@ -239,7 +247,7 @@ Item {
 
             ScrollIndicator {
                 anchors.left: list.right
-                anchors.leftMargin: root.metrics.space4
+                anchors.leftMargin: root.metrics.scrollIndicatorGap
                 height: list.height
                 metrics: root.metrics
                 total: list.contentHeight
@@ -273,7 +281,7 @@ Item {
 
             ScrollIndicator {
                 anchors.left: list.right
-                anchors.leftMargin: root.metrics.space4
+                anchors.leftMargin: root.metrics.scrollIndicatorGap
                 height: list.height
                 metrics: root.metrics
                 total: list.contentHeight

@@ -15,6 +15,7 @@ use super::controllers::Ports;
 use super::core::{c_str, current_framebuffer, proc_address, set_rumble_state};
 use super::drive::DiskControl;
 use super::hardware::HardwareRequest;
+use super::language::Language;
 use super::{Frontend, Geometry, PixelFormat, TARGET_SAMPLE_RATE, Timing, ffi};
 
 /// The name a console's own settings hold for its owner, for the cores whose
@@ -66,6 +67,7 @@ pub struct Environment {
     pub(super) memory_blocks_changed: bool,
     save_directory: CString,
     system_directory: CString,
+    language: Language,
     /// What the manifest sets: option key to value.
     overrides: HashMap<CString, CString>,
     /// An override changed since the core last asked whether one did.
@@ -98,12 +100,18 @@ impl Environment {
             memory_blocks_changed: false,
             save_directory,
             system_directory,
+            language: Language::default(),
             overrides: overrides.into_iter().map(|o| (o.key, o.value)).collect(),
             overrides_changed: false,
             declared: HashMap::new(),
             reported: HashSet::new(),
             message: None,
         }
+    }
+
+    /// The same, for a player who speaks `language`.
+    pub fn in_language(self, language: Language) -> Environment {
+        Environment { language, ..self }
     }
 
     /// Changes an option in play: the core takes the value when it next asks whether one
@@ -204,7 +212,7 @@ impl Environment {
             }
             ffi::ENVIRONMENT_GET_LANGUAGE => {
                 // SAFETY: the command takes `unsigned *`.
-                unsafe { write(data.cast::<c_uint>(), ffi::LANGUAGE_ENGLISH) };
+                unsafe { write(data.cast::<c_uint>(), self.language.as_raw()) };
                 true
             }
             ffi::ENVIRONMENT_SET_MESSAGE | ffi::ENVIRONMENT_SET_MESSAGE_EXT => {
@@ -678,6 +686,25 @@ mod tests {
         assert!(answered);
         // SAFETY: the answer is null or a static NUL-terminated string.
         assert_eq!(unsafe { c_str(name) }, Some(PLAYER_NAME));
+    }
+
+    #[test]
+    fn a_core_is_told_the_language_of_the_player_or_english() {
+        for (code, language) in [
+            ("fr", ffi::LANGUAGE_FRENCH),
+            ("en", ffi::LANGUAGE_ENGLISH),
+            ("pl", ffi::LANGUAGE_ENGLISH),
+        ] {
+            let mut environment =
+                Environment::new(CString::default(), CString::default(), Vec::new())
+                    .in_language(code.into());
+            let mut told = c_uint::MAX;
+            // SAFETY: the command takes an `unsigned *`.
+            let answered = unsafe {
+                environment.handle(ffi::ENVIRONMENT_GET_LANGUAGE, (&raw mut told).cast(), None)
+            };
+            assert_eq!((answered, told), (true, language), "{code}");
+        }
     }
 
     #[test]

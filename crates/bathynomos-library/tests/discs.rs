@@ -7,16 +7,17 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 
 use bathynomos_games::SystemId;
-use bathynomos_library::{DriveContents, Interrupt, Library, Place, Reason};
+use bathynomos_library::{DriveContents, GameTypes, Interrupt, Library, Place, Reason};
 use flate2::Compression;
 use flate2::write::DeflateEncoder;
 use sha1::{Digest as _, Sha1};
 
 mod image;
 
+use image::iso::{SECTORS, VOLUME};
 use image::{
-    GAMECUBE, Mark, RAW_SECTOR, SECTOR, SECTORS, TRACK, VOLUME, cd_chd, chd, iso, nintendo,
-    playstation, raw, zip,
+    GAMECUBE, Mark, RAW_SECTOR, SECTOR, TRACK, cd_chd, chd, dreamcast, iso, nintendo, playstation,
+    raw, with_subchannels, zip,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -78,7 +79,12 @@ fn found(
     }
     let library = open(&data, &catalog)?;
     let contents = library
-        .scan(&[drive], systems, &Interrupt::new(), |_| {})?
+        .scan(
+            &[drive],
+            &GameTypes::known(systems),
+            &Interrupt::new(),
+            |_| {},
+        )?
         .ok_or("interrupted")?;
     let report = library.import(&contents.games, Place::Console, &Interrupt::new(), |_| {});
     assert_eq!(report.not_imported.len(), 0);
@@ -89,7 +95,13 @@ fn found(
 const WII: Mark = (0x18, [0x5D, 0x1C, 0x9E, 0xA3]);
 
 /// The consoles whose games are on discs.
-const ALL: &[SystemId] = &[SystemId::Ps1, SystemId::Psp, SystemId::Gc, SystemId::Wii];
+const ALL: &[SystemId] = &[
+    SystemId::Ps1,
+    SystemId::Psp,
+    SystemId::Gc,
+    SystemId::Wii,
+    SystemId::Dc,
+];
 
 #[track_caller]
 fn assert_system(files: &[(&str, &[u8])], system: Option<SystemId>) -> TestResult {
@@ -199,6 +211,74 @@ fn a_disc_of_the_gamecube_or_the_wii_is_known_in_every_kind_of_file() -> TestRes
     Ok(())
 }
 
+#[test]
+fn a_disc_of_the_dreamcast_is_known_in_every_kind_of_file() -> TestResult {
+    let game = raw(&dreamcast(1), 1);
+    let first = raw(&iso("", None), 1);
+    let music = vec![0; 4 * RAW_SECTOR];
+    let gdi = b"3\r\n1 0 4 2352 1.bin 0\r\n2 21 0 2352 2.raw 0\r\n\
+        3 45000 4 2352 \"track 3.bin\" 0\r\n";
+    let cue = b"REM SINGLE-DENSITY AREA\n\
+        FILE 1.bin BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n\
+        FILE 2.raw BINARY\n  TRACK 02 AUDIO\n    INDEX 01 00:00:01\n\
+        REM HIGH-DENSITY AREA\n\
+        FILE \"track 3.bin\" BINARY\n  TRACK 03 MODE1/2352\n    INDEX 01 00:00:00\n";
+    let tracks: [(&str, &[u8]); 3] = [("1.bin", &first), ("2.raw", &music), ("track 3.bin", &game)];
+    for sheet in [("disc.gdi", &gdi[..]), ("disc.cue", cue)] {
+        let files = [&[sheet], &tracks[..]].concat();
+        assert_system(&files, Some(SystemId::Dc))?;
+        assert_system(&[("disc.zip", &zip(&files)?)], Some(SystemId::Dc))?;
+    }
+
+    let track = |number: u32, kind: &str, frames: usize| {
+        format!(
+            "TRACK:{number} TYPE:{kind} SUBTYPE:NONE FRAMES:{frames} PAD:0 PREGAP:0 \
+             PGTYPE:MODE1 PGSUB:NONE POSTGAP:0"
+        )
+    };
+    let size = SECTORS;
+    let mut padded = first.clone();
+    padded.resize(size.next_multiple_of(4) * RAW_SECTOR, 0);
+    let file = chd(
+        &with_subchannels(&[&padded[..], &music, &game].concat(), RAW_SECTOR),
+        RAW_SECTOR + 96,
+        b"CHGD",
+        &[
+            &track(1, "MODE1_RAW", size),
+            &track(2, "AUDIO", 4),
+            &track(3, "MODE1_RAW", size),
+        ],
+    );
+    assert_system(&[("disc.chd", &file)], Some(SystemId::Dc))?;
+    let cdi = [&game[..], &[0x06, 0, 0, 0x80], &[1, 0, 0, 0]].concat();
+    assert_system(&[("disc.cdi", &cdi)], Some(SystemId::Dc))?;
+    assert_system(
+        &[("disc.zip", &zip(&[("disc.cdi", &cdi)])?)],
+        Some(SystemId::Dc),
+    )?;
+    // Past what is unpacked of an archive, the end of the file is not looked at.
+    let large = [vec![0; 16 << 20], cdi.clone()].concat();
+    assert_system(
+        &[("disc.zip", &zip(&[("disc.cdi", &large)])?)],
+        Some(SystemId::Dc),
+    )?;
+    for damaged in [&cdi[..cdi.len() - 1], &cdi[..4], b"any"] {
+        assert_system(&[("disc.cdi", damaged)], None)?;
+    }
+    // A place in its file that no file has.
+    let far = format!(
+        "3\n1 0 4 2352 3.bin 0\n2 21 0 2352 3.bin 0\n3 45000 4 2048 3.bin {}",
+        u64::MAX
+    );
+    assert_system(&[("disc.gdi", far.as_bytes()), ("3.bin", &game)], None)
+}
+
+#[test]
+fn a_gdi_sheet_without_a_disc_of_the_dreamcast_is_refused() -> TestResult {
+    let sheet = b"3\n1 0 4 2048 3.bin 0\n2 9 0 2352 3.bin 0\n3 45000 4 2048 3.bin 0\n";
+    assert_system(&[("disc.gdi", sheet), ("3.bin", &psp())], None)
+}
+
 /// A `.wbfs` file that holds the start of a disc.
 fn wbfs(disc: &[u8]) -> Vec<u8> {
     let mut file = b"WBFS\0\0\0\x04\x09".to_vec();
@@ -269,7 +349,7 @@ fn a_chd_file_is_for_the_console_of_its_disc() -> TestResult {
     let data = TRACK.replace("MODE2_RAW", "MODE1");
     let file = cd_chd(&psp(), SECTOR, &data);
     assert_system(&[("disc.chd", &file)], Some(SystemId::Psp))?;
-    let file = chd(&psp(), SECTOR, b"DVD ", "");
+    let file = chd(&psp(), SECTOR, b"DVD ", &[""]);
     assert_system(&[("disc.chd", &file)], Some(SystemId::Psp))
 }
 
@@ -345,7 +425,7 @@ fn a_disc_is_known_in_an_archive_unless_it_is_a_chd_file() -> TestResult {
     for (name, bytes, system) in [
         ("disc.iso", &image, Some(SystemId::Psp)),
         ("disc.cso", &cso(&image)?, Some(SystemId::Psp)),
-        ("disc.chd", &chd(&image, SECTOR, b"DVD ", ""), None),
+        ("disc.chd", &chd(&image, SECTOR, b"DVD ", &[""]), None),
     ] {
         assert_system(&[("a.zip", &zip(&[(name, bytes)])?)], system)?;
     }
@@ -397,7 +477,7 @@ fn discs_survive_a_lost_database() -> TestResult {
     }
     let library = open(&data, &catalog)?;
     let contents = library
-        .scan(&[drive], ALL, &Interrupt::new(), |_| {})?
+        .scan(&[drive], &GameTypes::known(ALL), &Interrupt::new(), |_| {})?
         .ok_or("interrupted")?;
     library.import(&contents.games, Place::Console, &Interrupt::new(), |_| {});
     // Those added within one second have no order of their own.
@@ -427,7 +507,7 @@ fn a_disc_is_known_whatever_its_file_is_called() -> TestResult {
     fs::create_dir(&drive)?;
     fs::write(drive.join(OsStr::from_bytes(b"\xE9t\xE9.iso")), psp())?;
     let contents = open(&data, &catalog)?
-        .scan(&[drive], ALL, &Interrupt::new(), |_| {})?
+        .scan(&[drive], &GameTypes::known(ALL), &Interrupt::new(), |_| {})?
         .ok_or("interrupted")?;
     assert_eq!(contents.games.len(), 1);
     Ok(())
@@ -472,7 +552,7 @@ fn a_chd_file_that_needs_another_is_not_recognised() -> TestResult {
 
 #[test]
 fn a_disc_of_a_console_without_an_engine_is_passed_over() -> TestResult {
-    let file = chd(&psp(), SECTOR, b"DVD ", "");
+    let file = chd(&psp(), SECTOR, b"DVD ", &[""]);
     let (contents, _) = found(&[("disc.chd", &file)], &[SystemId::Ps1])?;
     assert!(contents.games.is_empty() && contents.refused.is_empty());
     Ok(())

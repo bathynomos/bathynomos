@@ -17,6 +17,9 @@ use super::{
 /// The focus or a value moves with one sound at most in this long while a
 /// direction is held.
 const MOVE_SOUND_INTERVAL_MS: u64 = 50;
+/// The sound of a console that is on plays this long at most after its first
+/// screen shows.
+const BOOT_SOUND_WAIT_MS: u64 = 2000;
 
 /// What the sound of a press depends on: what is in front, and its focus.
 pub(super) struct Scene {
@@ -31,6 +34,7 @@ pub(super) struct Scene {
     zones: Option<(usize, Option<usize>)>,
     editor: Option<Editor>,
     add: Option<Add>,
+    catalogues: super::catalogues::Scene,
     import: ImportScene,
     profiles: ProfilesScene,
     who_plays: Option<(usize, usize)>,
@@ -70,7 +74,7 @@ impl Scene {
         matches!(self.screen, Screen::QuickAccess { .. })
     }
 
-    /// Whether a panel is over home: the options of a game, or "Sort and filter".
+    /// Whether the page of a game is over home, or "Sort and filter".
     fn panel(&self) -> bool {
         matches!(
             self.screen,
@@ -88,6 +92,18 @@ impl Scene {
             Screen::Launching(_)
                 | Screen::QuickAccess {
                     over: MenuOver::Launching(_),
+                    ..
+                }
+        )
+    }
+
+    /// Whether a game is in front, or under quick access.
+    fn in_game(&self) -> bool {
+        matches!(
+            self.screen,
+            Screen::Playing
+                | Screen::QuickAccess {
+                    over: MenuOver::Game,
                     ..
                 }
         )
@@ -112,6 +128,7 @@ impl Scene {
             || self.zones != before.zones
             || self.editor != before.editor
             || self.add != before.add
+            || self.catalogues != before.catalogues
             || self.import != before.import
             || self.profiles != before.profiles
             || self.who_plays != before.who_plays
@@ -150,6 +167,7 @@ impl Shell {
                 .map(|lists| (lists.region(), lists.city())),
             editor: self.editor,
             add: self.add,
+            catalogues: self.catalogues_scene(),
             import: ImportScene {
                 step: self.import.step(),
                 drive: self.import.focused_drive(),
@@ -213,7 +231,10 @@ impl Shell {
                     || effects.iter().any(|effect| {
                         matches!(
                             effect,
-                            Effect::SetVolume(_) | Effect::SetBrightness(_) | Effect::StoreSettings
+                            Effect::SetVolume(_)
+                                | Effect::SetBrightness(_)
+                                | Effect::StoreSettings
+                                | Effect::ScrollText { .. }
                         )
                     });
                 changed.then(|| self.move_sound(repeat)).flatten()
@@ -226,7 +247,9 @@ impl Shell {
     pub(super) fn home_answer(&self, before: &Scene, effects: &[Effect]) -> Option<Sound> {
         let after = self.scene();
         Self::layer_answer(before, &after, effects).or_else(|| {
-            if before.closed_a_panel(&after) {
+            if before.in_game() && after.screen == Screen::HOME {
+                Some(Sound::Home)
+            } else if before.closed_a_panel(&after) {
                 Some(Sound::PanelClose)
             } else {
                 // Over a launch, HOME only closes the layers in front of it.
@@ -254,7 +277,28 @@ impl Shell {
         .then_some(Sound::PanelOpen)
     }
 
-    /// The sound of the button that opens the options panel of a game and
+    /// The first screen shows.
+    pub(super) fn wait_for_boot_sound(&mut self) {
+        if self.powered_on {
+            self.boot_sound_until_ms = Some(self.now_ms + BOOT_SOUND_WAIT_MS);
+        }
+    }
+
+    /// The sound of the console that is on, once its first screen shows and an
+    /// output can play it, unless another came first.
+    pub(super) fn boot_sound(&mut self) {
+        let Some(until) = self.boot_sound_until_ms else {
+            return;
+        };
+        if self.sound.is_some() || self.now_ms >= until {
+            self.boot_sound_until_ms = None;
+        } else if self.volume.is_some() {
+            self.boot_sound_until_ms = None;
+            self.sound = Some(Sound::Boot);
+        }
+    }
+
+    /// The sound of the button that opens the page of a game and
     /// closes it.
     pub(super) fn options_answer(&self, before: &Scene) -> Option<Sound> {
         match (before.panel(), self.scene().panel()) {

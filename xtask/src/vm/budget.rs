@@ -20,6 +20,11 @@ use super::scenario::{
 /// `MESSAGE_ID` of the entry the service manager logs about what a stopped unit used.
 const UNIT_RESOURCES_MESSAGE_ID: &str = "ae8f7b866b0347b9af31fe1c80b127c0";
 
+/// User unit of the tests of the machine, which come before the shell on the self-test drive,
+/// and what it logs once their first screen shows.
+const SELF_TEST_UNIT: &str = "bathynomos-self-test.service";
+const FIRST_TEST_SHOWN: &str = "first test shown";
+
 /// The highest memory use a scenario allows, in MiB. A file counts for the unit that read it
 /// first: the libraries do for the compositor and the shell.
 struct Memory {
@@ -32,20 +37,20 @@ impl Memory {
     fn of(scenario: Scenario) -> Self {
         let one_screen = Self {
             compositor: 400,
-            shell: 624,
+            shell: 560,
             // The game for the Game Boy Advance.
             game: 112,
         };
         match scenario {
             Scenario::TwoScreens => Self {
                 compositor: 432,
-                shell: 768,
-                game: 288,
+                shell: 736,
+                game: 320,
             },
             // Each unplug shows the dialog about the controller over the game: a second window,
             // which the processor draws here and which stays ready for the next time.
             Scenario::InputPlumberKilled => Self {
-                shell: 640,
+                shell: one_screen.shell + 64,
                 ..one_screen
             },
             Scenario::TwoDiscs => Self {
@@ -57,9 +62,16 @@ impl Memory {
                 game: 768,
                 ..one_screen
             },
+            // As above, and one shell opens what the others open in separate boots: an app, games
+            // of several systems, the removal of the app. `endurance` judges apart what it holds
+            // at rest, round after round.
+            Scenario::Endurance => Self {
+                shell: one_screen.shell + 64,
+                game: 768,
+                ..one_screen
+            },
             // Its game draws in 3D without a GPU, on more processors, each with memory of its own.
             Scenario::MachineFit => Self {
-                shell: 704,
                 game: 320,
                 ..one_screen
             },
@@ -69,10 +81,12 @@ impl Memory {
                 game: 1344,
                 ..one_screen
             },
-            // On an output of four times the pixels.
+            // On an output of four times the pixels. The player also answers a game that
+            // installs: quick access and the on-screen keyboard are each a window more, of about
+            // 190 MiB there, which stays ready for the next time.
             Scenario::WindowsGame => Self {
                 compositor: 512,
-                shell: 1024,
+                shell: 1536,
                 game: 960,
             },
             _ => one_screen,
@@ -80,7 +94,7 @@ impl Memory {
     }
 }
 
-/// From the start of the kernel to the shell's first screen. Startup varies more than memory
+/// From the start of the kernel to the first screen. Startup varies more than memory
 /// with the load of the host, and the slowest case has two displays drawn by the processor.
 const FIRST_SCREEN: Duration = Duration::from_secs(40);
 
@@ -89,7 +103,8 @@ const FIRST_SCREEN: Duration = Duration::from_secs(40);
 /// makes none for the run that ended in the restart, and the last one may be too small.
 #[derive(Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Usage {
-    /// From the start of the kernel to the shell's first screen, in the last boot.
+    /// From the start of the kernel to the first screen, of the shell or of the tests of the
+    /// machine, in the last boot.
     pub first_screen_ms: Option<u64>,
     pub compositor_bytes: Option<u64>,
     pub shell_bytes: Option<u64>,
@@ -105,19 +120,23 @@ impl Usage {
         }
     }
 
-    /// Takes note of `entry` if the user manager reports one of these figures in it.
+    /// Takes note of `entry` if the user manager, or the tests of the machine, report one of
+    /// these figures in it.
     pub fn record(&mut self, entry: &Entry) {
+        let number = |field| entry.text(field)?.parse::<u64>().ok();
+        if entry.text("_SYSTEMD_USER_UNIT") == Some(SELF_TEST_UNIT)
+            && entry.text("MESSAGE") == Some(FIRST_TEST_SHOWN)
+        {
+            self.shows_first_screen(number("__MONOTONIC_TIMESTAMP"));
+        }
         let Some(unit) = entry.text("USER_UNIT") else {
             return;
         };
-        let number = |field| entry.text(field)?.parse::<u64>().ok();
         match entry.text("MESSAGE_ID") {
             Some(UNIT_STARTED_MESSAGE_ID)
                 if unit == SHELL_UNIT && entry.text("JOB_RESULT") == Some("done") =>
             {
-                self.first_screen_ms = self
-                    .first_screen_ms
-                    .or_else(|| Some(number("__MONOTONIC_TIMESTAMP")? / 1000));
+                self.shows_first_screen(number("__MONOTONIC_TIMESTAMP"));
             }
             Some(UNIT_RESOURCES_MESSAGE_ID) => {
                 let highest = match unit {
@@ -130,6 +149,11 @@ impl Usage {
             }
             _ => {}
         }
+    }
+
+    /// A screen shows, `since_start` in microseconds: only the first of a boot counts.
+    fn shows_first_screen(&mut self, since_start: Option<u64>) {
+        self.first_screen_ms = self.first_screen_ms.or(since_start.map(|us| us / 1000));
     }
 
     /// Fails if a figure is over its limit, or is missing though its program ran and never
@@ -258,6 +282,23 @@ mod tests {
         usage.record(&resources(SHELL_UNIT, 200));
         assert_eq!(usage.shell_bytes, Some(300 << 20));
         assert_eq!(usage.first_screen_ms, None);
+    }
+
+    #[test]
+    fn the_tests_of_the_machine_have_the_first_screen_of_their_drive() {
+        let shown = |seconds: u64| {
+            entry(&[
+                ("_SYSTEMD_USER_UNIT", SELF_TEST_UNIT),
+                ("MESSAGE", FIRST_TEST_SHOWN),
+                ("__MONOTONIC_TIMESTAMP", &(seconds * 1_000_000).to_string()),
+            ])
+        };
+        let passed = usage(&[shown(9), shell_started(250)]);
+        assert_eq!(passed.first_screen_ms, Some(9000));
+        let late = usage(&[shown(41), shell_started(250), resources(SHELL_UNIT, 1)]);
+        let once = events(1, 0);
+        let error = late.check(Scenario::SelfTest, &events(0, 0), &once, false, true);
+        assert!(error.is_err());
     }
 
     #[test]

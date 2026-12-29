@@ -7,8 +7,8 @@ use std::sync::LazyLock;
 
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_library::{
-    DriveContents, Game, ImportEnd, ImportEvent, ImportReport, Interrupt, Interruption, Library,
-    Place, Reason,
+    DriveContents, Game, GameTypes, ImportEnd, ImportEvent, ImportReport, Interrupt, Interruption,
+    Library, Place, Reason,
 };
 use rusqlite::Connection;
 use sha1::Sha1;
@@ -18,7 +18,9 @@ use tempfile::TempDir;
 mod image;
 mod program;
 
-use image::{GAMECUBE, RAW_SECTOR, SECTOR, TRACK, cd_chd, iso, nintendo, playstation, raw, zip};
+use image::{
+    GAMECUBE, RAW_SECTOR, SECTOR, TRACK, cd_chd, dreamcast, iso, nintendo, playstation, raw, zip,
+};
 use program::program;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -27,7 +29,7 @@ static ONE: LazyLock<Vec<u8>> = LazyLock::new(|| chd(1));
 static TWO: LazyLock<Vec<u8>> = LazyLock::new(|| chd(2));
 static THREE: LazyLock<Vec<u8>> = LazyLock::new(|| chd(3));
 /// The consoles that have an engine.
-const SYSTEMS: [SystemId; 3] = [SystemId::Ps1, SystemId::Gc, SystemId::Wii];
+const SYSTEMS: [SystemId; 4] = [SystemId::Ps1, SystemId::Gc, SystemId::Wii, SystemId::Dc];
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x40\0\0\0\x40\x08\x06\0\0\0\0\0\0\0\
                      \0\0\0\0IDAT\0\0\0\0";
 
@@ -103,7 +105,12 @@ impl Console {
     fn scan(&self) -> Result<DriveContents, Box<dyn std::error::Error>> {
         Ok(self
             .library
-            .scan(&[self.drive()], &SYSTEMS, &Interrupt::new(), |_| {})?
+            .scan(
+                &[self.drive()],
+                &GameTypes::known(&SYSTEMS),
+                &Interrupt::new(),
+                |_| {},
+            )?
             .ok_or("scan interrupted")?)
     }
 
@@ -131,7 +138,7 @@ impl Console {
         let profile = self.library.create_profile("1")?.id;
         let dir = self
             .library
-            .create_save_dir(&profile, &game)?
+            .create_save_dir(&profile, &game, None)?
             .ok_or("no such profile")?;
         fs::write(dir.join("save.0"), b"progress")?;
         Ok(profile)
@@ -380,6 +387,33 @@ fn the_discs_of_a_gamecube_game_are_one_game() -> TestResult {
             .content
             .ends_with("content/game.m3u")
     );
+    Ok(())
+}
+
+#[test]
+fn the_discs_of_a_dreamcast_game_are_one_game() -> TestResult {
+    let first = raw(&iso("", None), 1);
+    let [one, two] = [0, 1].map(|number| raw(&dreamcast(number), 1));
+    let music = vec![0; RAW_SECTOR];
+    let [sheet_one, sheet_two] = ["a", "b"].map(|disc| {
+        format!(
+            "3\n1 0 4 2352 {disc}1.bin 0\n2 9 0 2352 {disc}2.raw 0\n3 45000 4 2352 {disc}3.bin 0\n"
+        )
+    });
+    let console = Console::with(&[
+        ("Quest (Disc 1).gdi", sheet_one.as_bytes()),
+        ("a1.bin", &first),
+        ("a2.raw", &music),
+        ("a3.bin", &one),
+        ("Quest (Disc 2).gdi", sheet_two.as_bytes()),
+        ("b1.bin", &first),
+        ("b2.raw", &music),
+        ("b3.bin", &two),
+    ])?;
+    console.import()?;
+    let game = console.only_game()?;
+    assert_eq!(game.system, SystemId::Dc);
+    assert_eq!(game.id, id(&[&first, &music, &one, &first, &music, &two]));
     Ok(())
 }
 
@@ -688,7 +722,7 @@ fn numbered_discs_of_a_console_that_does_not_change_them_stay_apart() -> TestRes
         .library
         .scan(
             &[console.drive()],
-            &[SystemId::Ps1, SystemId::Psp],
+            &GameTypes::known(&[SystemId::Ps1, SystemId::Psp]),
             &Interrupt::new(),
             |_| {},
         )?
@@ -777,7 +811,12 @@ fn scan_with_windows(console: &Console) -> Result<DriveContents, Box<dyn std::er
     let systems = &[SystemId::Ps1, SystemId::Pc];
     Ok(console
         .library
-        .scan(&[console.drive()], systems, &Interrupt::new(), |_| {})?
+        .scan(
+            &[console.drive()],
+            &GameTypes::known(systems),
+            &Interrupt::new(),
+            |_| {},
+        )?
         .ok_or("scan interrupted")?)
 }
 

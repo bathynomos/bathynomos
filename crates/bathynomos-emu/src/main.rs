@@ -46,7 +46,7 @@ use crate::audio::Audio;
 use crate::input::{Button, Gamepads, Layout, Position, Side};
 use crate::levels::{CONSOLE_SIZE, Level, Shown, Size, Start};
 use crate::libretro::{
-    Controller, Core, CoreLibrary, Environment, Geometry, Memory, OptionOverride,
+    Controller, Core, CoreLibrary, Environment, Geometry, Language, Memory, OptionOverride,
 };
 use crate::multitap::Multitaps;
 use crate::players::Joining;
@@ -89,6 +89,11 @@ struct Cli {
     /// empty one.
     #[arg(long, value_name = "DIR")]
     system_dir: Option<PathBuf>,
+
+    /// The language of the player, as a code such as `fr`, for a console that has a
+    /// language of its own; English if it does not have this one.
+    #[arg(long, value_name = "CODE", default_value = "en")]
+    language: Language,
 
     /// How the game's pixels are drawn.
     #[arg(long, value_enum, default_value_t)]
@@ -253,7 +258,10 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
     let (save_changes, save_changed) = calloop::channel::channel();
     let saves = SaveDirectory::open(&cli.save_dir, save_changes)
         .context("cannot open the save directory")
-        .status(Exit::SaveFailed.status())?;
+        .map_err(|error| Failure {
+            status: Exit::of_unopened_save(&error).status(),
+            error,
+        })?;
     let save_directory = directory_string(&save::core_directory(&cli.save_dir))
         .context("the save directory")
         .status(STATUS_FAILURE)?;
@@ -281,7 +289,7 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
     }
     let mut library = CoreLibrary::open(
         &cli.core,
-        Environment::new(save_directory, system_directory, options),
+        Environment::new(save_directory, system_directory, options).in_language(cli.language),
     )
     .status(STATUS_FAILURE)?;
     let (name, needs) = library.system_info();

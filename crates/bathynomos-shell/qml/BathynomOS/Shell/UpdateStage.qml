@@ -118,7 +118,12 @@ StageTemplate {
         }
     }
     warning: {
-        if (step !== Shell.UpdateStageReady || shell.suspendedGame < 0)
+        if (step !== Shell.UpdateStageReady)
+            return "";
+        if (shell.sessionInstaller.title !== undefined)
+            //: %1 is the title of a game that asks questions before it installs.
+            return qsTr("Restarting stops installing %1.").arg(shell.sessionInstaller.title);
+        if (shell.suspendedGame < 0)
             return "";
         const name = shell.titleName(shell.suspendedGame);
         if (shell.titleIsApp(shell.suspendedGame))
@@ -129,8 +134,9 @@ StageTemplate {
     }
 
     Column {
-        anchors.verticalCenter: parent.verticalCenter
-        width: parent.width
+        x: root.metrics.stageControlInset
+        y: root.metrics.stageControlY(parent.height, height)
+        width: parent.width - 2 * x
         spacing: root.metrics.space3
 
         Row {

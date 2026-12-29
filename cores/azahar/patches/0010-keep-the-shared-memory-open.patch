@@ -1,0 +1,28 @@
+Keep the memory shared with the driver open, on OpenGL ES
+
+Vertices, uniforms and tables are written into memory that the graphics driver
+shares. The core keeps it open when the driver allows it, but looked only for
+the name that the extension has on desktop OpenGL. On OpenGL ES it opened and
+closed it for each write, several times for a draw.
+
+diff --git a/src/video_core/renderer_opengl/gl_stream_buffer.cpp b/src/video_core/renderer_opengl/gl_stream_buffer.cpp
+index aac24a4..7bf2f46 100644
+--- a/src/video_core/renderer_opengl/gl_stream_buffer.cpp
++++ b/src/video_core/renderer_opengl/gl_stream_buffer.cpp
+@@ -24,12 +24,14 @@ OGLStreamBuffer::OGLStreamBuffer(Driver& driver, GLenum target, GLsizeiptr size,
+         allocate_size *= 2;
+     }
+ 
+-    if (GLAD_GL_ARB_buffer_storage) {
++    if (driver.HasArbBufferStorage() || driver.HasExtBufferStorage()) {
+         persistent = true;
+         coherent = prefer_coherent;
+         GLbitfield flags =
+             GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | (coherent ? GL_MAP_COHERENT_BIT : 0);
+-        glBufferStorage(gl_target, allocate_size, nullptr, flags);
++        const auto buffer_storage =
++            driver.HasArbBufferStorage() ? glBufferStorage : glBufferStorageEXT;
++        buffer_storage(gl_target, allocate_size, nullptr, flags);
+         mapped_ptr = static_cast<u8*>(glMapBufferRange(
+             gl_target, 0, buffer_size, flags | (coherent ? 0 : GL_MAP_FLUSH_EXPLICIT_BIT)));
+     } else {

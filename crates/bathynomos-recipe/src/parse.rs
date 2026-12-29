@@ -4,17 +4,14 @@
 use std::collections::{BTreeMap, HashSet};
 use std::num::NonZeroU64;
 
-use bathynomos_games::{Position, is_storable};
+use bathynomos_games::{ENGINE_ID_LIMIT, Position, is_storable, read_toml};
 use serde::Deserialize;
-use serde::de::Error as _;
-use toml_parser::Source;
-use toml_parser::lexer::{Token, TokenKind};
 
 use crate::command::{Part, Setting, Template};
 use crate::text::line_fault;
 use crate::{
-    Action, ArchiveFormat, Build, Content, Download, Kind, Layer, LayerPath, Licence, Marks,
-    Offered, Place, PlayerFile, Publisher, RECIPE, Recipe, Shared, Text, Words,
+    Action, ArchiveFormat, Build, Content, Download, EngineRecipe, Kind, Layer, LayerPath, Licence,
+    Marks, Offered, Place, PlayerFile, Publisher, RECIPE, Recipe, Shared, Text, Words,
 };
 
 /// The newest format of a recipe this version reads, with every one before it.
@@ -24,8 +21,8 @@ const TOUCH_FORMAT: i64 = 2;
 
 const ID_LIMIT: usize = 64;
 
-/// Most inline tables in one another; the formats have two.
-const NESTING_LIMIT: usize = 2;
+/// The type of the recipe of an engine.
+pub(crate) const ENGINE: &str = "engine";
 
 /// Most buttons that an action presses together.
 const COMBINATION_LIMIT: usize = 4;
@@ -39,6 +36,9 @@ pub enum RecipeError {
     Syntax(&'static str, String),
     #[error("{0}")]
     Invalid(String),
+    /// It passes itself off as BathynomOS's.
+    #[error("{0}")]
+    NotBathynomos(String),
 }
 
 /// Most downloads of a recipe, and most files that it asks of the player.
@@ -96,9 +96,24 @@ struct Raw {
     saves: RawSaves,
 }
 
+/// All that the recipe of an engine has beside its format and its type.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawEngine {
+    id: String,
+    revision: NonZeroU64,
+    title: String,
+    version: String,
+    licence: String,
+    sources: String,
+    build: RawBuild,
+    builder: Option<String>,
+    download: Vec<RawDownload>,
+}
+
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub(crate) enum RawKind {
+enum RawKind {
     Game,
     App,
 }
@@ -196,7 +211,7 @@ struct RawSaves {
 }
 
 impl Recipe {
-    /// Reads the text of a `recipe.toml`.
+    /// Reads the text of the `recipe.toml` of a game or an app.
     pub fn parse(text: &str) -> Result<Self> {
         let (format, table) = table(RECIPE, FORMAT, text)?;
         need(
@@ -209,37 +224,27 @@ impl Recipe {
     }
 }
 
-/// Reads a TOML text from anywhere. The parser limits the inline tables in one another, and
-/// the parts of a key, but not what they make together: a few kilobytes can nest thousands of
-/// tables, too deep for the stack of a thread. It also goes on after a bracket that closes
-/// nothing, with the tables still open.
-pub fn read_toml(text: &str) -> std::result::Result<toml::Table, toml::de::Error> {
-    let mut open = Vec::new();
-    let mut tables = 0;
-    let refused = |token: &Token, reason| {
-        let line = 1 + text[..token.span().start()].matches('\n').count();
-        toml::de::Error::custom(format!("line {line}: {reason}"))
-    };
-    for token in Source::new(text).lex() {
-        let opening = match token.kind() {
-            bracket @ (TokenKind::LeftCurlyBracket | TokenKind::LeftSquareBracket) => {
-                open.push(bracket);
-                tables += usize::from(bracket == TokenKind::LeftCurlyBracket);
-                if tables > NESTING_LIMIT {
-                    return Err(refused(&token, "too many tables in one another"));
-                }
-                continue;
-            }
-            TokenKind::RightCurlyBracket => TokenKind::LeftCurlyBracket,
-            TokenKind::RightSquareBracket => TokenKind::LeftSquareBracket,
-            _ => continue,
-        };
-        if open.pop() != Some(opening) {
-            return Err(refused(&token, "a bracket closes nothing"));
-        }
-        tables -= usize::from(opening == TokenKind::LeftCurlyBracket);
+impl EngineRecipe {
+    /// Reads the text of the `recipe.toml` of an engine.
+    pub fn parse(text: &str) -> Result<Self> {
+        let (_, mut table) = table(RECIPE, FORMAT, text)?;
+        let kind = table.remove("type");
+        need(names_engine(kind.as_ref()), || {
+            format!("the type is not {ENGINE:?}")
+        })?;
+        RawEngine::deserialize(table)
+            .map_err(|error| RecipeError::Syntax(RECIPE, error.to_string()))?
+            .check()
     }
-    toml::from_str(text)
+}
+
+/// Whether the text of a `recipe.toml` gives the type of an engine, whatever else it says.
+pub fn is_of_an_engine(text: &str) -> bool {
+    read_toml(text).is_ok_and(|table| names_engine(table.get("type")))
+}
+
+fn names_engine(kind: Option<&toml::Value>) -> bool {
+    kind.and_then(toml::Value::as_str) == Some(ENGINE)
 }
 
 /// The format of the file `name`, at most `newest`, and what its text says beside it.
@@ -266,11 +271,10 @@ impl Raw {
             !is_app || (self.marks.is_none() && self.action.is_empty()),
             || "marks and actions are for games".into(),
         )?;
-        let downloads = numbered("download", self.download, RawDownload::check)?;
-        need(!downloads.is_empty(), || "there is no download".into())?;
+        let downloads = downloads(self.download)?;
         let files = numbered("file", self.file, RawFile::check)?;
-        need(downloads.len().max(files.len()) <= PARTS_LIMIT, || {
-            format!("there are over {PARTS_LIMIT} downloads or files")
+        need(files.len() <= PARTS_LIMIT, || {
+            format!("there are over {PARTS_LIMIT} files")
         })?;
         unique(files.iter().map(|file| &file.id), "two files have the id")?;
         apart(
@@ -279,10 +283,6 @@ impl Raw {
                 .flat_map(places)
                 .map(|place| format!("{}/{}", place.layer.as_str(), place.path.to_lowercase())),
             "two of the player's files go to",
-        )?;
-        apart(
-            downloads.iter().filter_map(single_file),
-            "two downloads bring the file",
         )?;
 
         let has_app_image = downloads.iter().any(Download::is_app_image);
@@ -356,6 +356,21 @@ impl Raw {
     }
 }
 
+impl RawEngine {
+    fn check(self) -> Result<EngineRecipe> {
+        Ok(EngineRecipe {
+            id: engine_id("id", self.id)?,
+            revision: self.revision.get(),
+            title: line("title", self.title)?,
+            version: line("version", self.version)?,
+            licence: licence("licence", &self.licence)?,
+            sources: https("sources", self.sources)?,
+            build: build(self.build, self.builder)?,
+            downloads: downloads(self.download)?,
+        })
+    }
+}
+
 impl Recipe {
     /// Whether a file at `path` would be in the directory of the shared data, which only the
     /// program fills, or in its way.
@@ -385,6 +400,19 @@ fn places(file: &PlayerFile) -> Vec<LayerPath> {
             .collect(),
         (Some(Place::At(place) | Place::In(place)), _) => vec![place.clone()],
     }
+}
+
+fn downloads(raw: Vec<RawDownload>) -> Result<Vec<Download>> {
+    let downloads = numbered("download", raw, RawDownload::check)?;
+    need(!downloads.is_empty(), || "there is no download".into())?;
+    need(downloads.len() <= PARTS_LIMIT, || {
+        format!("there are over {PARTS_LIMIT} downloads")
+    })?;
+    apart(
+        downloads.iter().filter_map(single_file),
+        "two downloads bring the file",
+    )?;
+    Ok(downloads)
 }
 
 /// Where a download of one file goes in the directory of the program.
@@ -442,12 +470,20 @@ fn apart(paths: impl IntoIterator<Item = String>, message: &str) -> Result<()> {
 }
 
 pub(crate) fn id(at: &str, id: String) -> Result<String> {
-    let valid = (1..=ID_LIMIT).contains(&id.len())
+    id_within(ID_LIMIT, at, id)
+}
+
+pub(crate) fn engine_id(at: &str, id: String) -> Result<String> {
+    id_within(ENGINE_ID_LIMIT, at, id)
+}
+
+fn id_within(limit: usize, at: &str, id: String) -> Result<String> {
+    let valid = (1..=limit).contains(&id.len())
         && id
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
     need(valid, || {
-        format!("{at} is not 1 to {ID_LIMIT} lowercase letters, digits and hyphens: {id:?}")
+        format!("{at} is not 1 to {limit} lowercase letters, digits and hyphens: {id:?}")
     })?;
     Ok(id)
 }
@@ -743,21 +779,13 @@ fn words(
     is_app: bool,
 ) -> Result<BTreeMap<Setting, Words>> {
     raw.into_iter()
-        .map(|(name, mut by_value)| {
+        .map(|(name, by_value)| {
             let setting = Setting::parse(&name)
                 .filter(|&setting| setting != Setting::Player && (is_app || !setting.is_for_apps()))
                 .ok_or_else(|| invalid(format!("there is no setting {name:?} to translate")))?;
-            let other = by_value.remove("other").ok_or_else(|| {
-                invalid(format!("settings.{name} lacks other, for any other value"))
-            })?;
-            need(
-                !by_value
-                    .values()
-                    .chain([&other])
-                    .any(|word| word.contains('\0')),
-                || format!("settings.{name} has a null character"),
-            )?;
-            Ok((setting, Words { by_value, other }))
+            let words = Words::try_from(by_value)
+                .map_err(|error| invalid(format!("settings.{name} {error}")))?;
+            Ok((setting, words))
         })
         .collect()
 }

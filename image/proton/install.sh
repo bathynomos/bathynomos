@@ -2,7 +2,7 @@
 # Installs Proton, which runs Windows games (ADR 0037), into the image, from the
 # package that CachyOS publishes. Called by third-party.sh.
 #
-# The package, the module of Wine built from its sources and the licence texts
+# The package, the modules of Wine built from its sources and the licence texts
 # stay in the build directory. CachyOS keeps only the current version in its
 # repository, and older ones in its archive. Raise the version together with the
 # snapshot of mkosi.conf, which the package must have been built against.
@@ -44,7 +44,9 @@ fi
 # - xalia, which plays launchers with a controller under X11 only;
 # - winetricks with its tools, which downloads what it installs, and zenity,
 #   whose dialog would show before the game;
-# - Steam Audio, for the spatial sound that Proton leaves off.
+# - Steam Audio, for the spatial sound that Proton leaves off;
+# - lsteamclient, which joins a game to a running Steam client: it is built from Valve's
+#   SDK, whose licence does not let BathynomOS distribute it (ADR 0039).
 proton="$DESTDIR/usr/lib/bathynomos/proton"
 source=usr/share/steam/compatibilitytools.d/proton-cachyos-native
 mkdir -p "$proton"
@@ -55,6 +57,7 @@ bsdtar --extract --file "$package" --directory "$proton" --strip-components 5 \
     --exclude "$source/files/lib/wine/dxvk-low-latency" \
     --exclude "$source/files/lib/wine/vkd3d-low-latency" \
     --exclude "$source/files/lib/wine/discord-rpc-bridge" \
+    --exclude "$source/*/lsteamclient.*" \
     --exclude "$source/files/lib/x86_64-linux-gnu/libVkLayer_*" \
     --exclude "$source/files/lib/x86_64-linux-gnu/libdxvk_nvapi_vkreflex_layer.so" \
     --exclude "$source/files/lib/x86_64-linux-gnu/libphonon.so" \
@@ -68,7 +71,7 @@ bsdtar --extract --file "$package" --directory "$proton" --strip-components 5 \
     --exclude "$source/protonfixes/winetricks" \
     "$source"
 
-# Wine's driver host with the patches of BathynomOS, in place of the package's. Built
+# The modules of Wine with the patches of BathynomOS, in place of the package's. Built
 # again for each package, and so for each snapshot.
 wine="$downloads/wine-$({ echo "$wine_commit"; cat image/proton/wine.sh image/proton/patches/*; } | sha256sum | cut -c 1-16)"
 if [ ! -d "$wine" ]; then
@@ -76,13 +79,20 @@ if [ ! -d "$wine" ]; then
     image/proton/wine.sh "$commit" "$wine_commit" "$wine.part"
     mv "$wine.part" "$wine"
 fi
-install --mode=0644 "$wine/ntoskrnl.exe" "$proton/files/lib/wine/x86_64-windows/ntoskrnl.exe"
+install --mode=0755 --target-directory="$proton/files/lib/wine/x86_64-unix" "$wine"/x86_64-unix/*
+for architecture in i386-windows x86_64-windows; do
+    install --mode=0644 --target-directory="$proton/files/lib/wine/$architecture" \
+        "$wine/$architecture"/*
+done
 
 # The package's own texts leave out several components.
 texts="$downloads/licenses-$(sha256sum image/proton/licenses.sh | cut -c 1-16)"
 if [ ! -d "$texts" ]; then
     rm -rf "$texts.part"
-    image/proton/licenses.sh "$tag" "$commit" "$texts.part"
+    mono=$(basename "$proton"/files/share/wine/mono/wine-mono-*)
+    gecko=$(basename "$proton"/files/share/wine/gecko/wine-gecko-*-x86_64 -x86_64)
+    image/proton/licenses.sh "$tag" "$commit" "${mono#wine-mono-}" "${gecko#wine-gecko-}" \
+        "$texts.part"
     mv "$texts.part" "$texts"
 fi
 licenses="$DESTDIR/usr/share/licenses/proton"

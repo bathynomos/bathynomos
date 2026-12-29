@@ -29,8 +29,9 @@ impl Arrangement {
 
     /// The one that players of a language know, by its code or its locale.
     pub fn of_locale(locale: &str) -> Self {
-        match locale {
-            "fr" | "fr_FR" => Self::Azerty,
+        match locale.split(['_', '-']).next() {
+            Some("fr") => Self::Azerty,
+            Some("cs" | "de") => Self::Qwertz,
             _ => Self::Qwerty,
         }
     }
@@ -48,6 +49,12 @@ impl Arrangement {
             Self::Azerty => "AZERTY",
             Self::Qwertz => "QWERTZ",
         }
+    }
+
+    /// The letters of each row, without the signs beside them.
+    pub fn letters(self) -> [String; 3] {
+        self.rows()
+            .map(|row| row.chars().filter(char::is_ascii_alphabetic).collect())
     }
 
     /// The rows of letters. They hold the same characters in every
@@ -210,15 +217,21 @@ pub(super) fn at(keys: &[Placed], (row, column): (u8, u8)) -> Option<usize> {
 /// The accented forms of a letter in lower case.
 pub(super) fn forms(letter: char) -> &'static str {
     match letter {
-        'a' => "àâäáãåæ",
-        'c' => "ç",
-        'e' => "éèêë",
-        'i' => "îïíì",
-        'n' => "ñ",
+        'a' => "àâäáãåæą",
+        'c' => "çćč",
+        'd' => "ď",
+        'e' => "éèêëęě",
+        'g' => "ğ",
+        'i' => "îïíìı",
+        'l' => "ł",
+        'n' => "ñńň",
         'o' => "ôöóòõøœ",
-        's' => "ß",
-        'u' => "ùûüú",
+        'r' => "ř",
+        's' => "ßśšş",
+        't' => "ť",
+        'u' => "ùûüúů",
         'y' => "ÿý",
+        'z' => "źżž",
         _ => "",
     }
 }
@@ -239,6 +252,11 @@ pub(super) fn capital(c: char) -> char {
     // Unicode writes it "SS", which is not one character.
     if c == 'ß' {
         return 'ẞ';
+    }
+    // Unicode writes it "I", which the key of "i" types already. The other i of
+    // Turkish is this one in capitals.
+    if c == 'ı' {
+        return 'İ';
     }
     let mut capital = c.to_uppercase();
     match (capital.next(), capital.next()) {

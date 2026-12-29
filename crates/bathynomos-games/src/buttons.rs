@@ -44,6 +44,34 @@ impl Position {
     ];
 }
 
+/// A button on the back of a controller. No console's own controller has one:
+/// it repeats one of the console's, and takes nothing from the button that has
+/// it (ADR 0071).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BackButton {
+    L4,
+    R4,
+    L5,
+    R5,
+}
+
+impl BackButton {
+    pub const ALL: [Self; 4] = [Self::L4, Self::R4, Self::L5, Self::R5];
+}
+
+/// A button of the player's controller.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum PadButton {
+    Front(Position),
+    Back(BackButton),
+}
+
+/// The button of the console that each button on the back repeats; one that is
+/// not there does nothing.
+pub type BackButtons = BTreeMap<BackButton, GameButton>;
+
 /// A button of a console's own controller, by the mark on it.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -165,7 +193,7 @@ pub enum ButtonLayout {
 
 /// Where each button of a console is on the player's controller; no two are at
 /// one place.
-#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ButtonPlaces(BTreeMap<GameButton, Position>);
 
@@ -204,20 +232,28 @@ impl ButtonPlaces {
     }
 }
 
-/// What a game sees for each button of the player's controller, in the order of
-/// [`Position::ALL`]; none for a button that does nothing in the game.
+/// What a game sees for each button of the player's controller; none for a
+/// button that does nothing in the game.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct SeenButtons(pub [Option<Position>; Position::ALL.len()]);
+pub struct SeenButtons {
+    /// In the order of [`Position::ALL`].
+    pub front: [Option<Position>; Position::ALL.len()],
+    /// In the order of [`BackButton::ALL`].
+    pub back: [Option<Position>; BackButton::ALL.len()],
+}
 
 impl Default for SeenButtons {
-    /// Every button as itself.
+    /// Every button as itself, and nothing for those on the back.
     fn default() -> Self {
-        Self(Position::ALL.map(Some))
+        Self {
+            front: Position::ALL.map(Some),
+            back: [None; BackButton::ALL.len()],
+        }
     }
 }
 
 /// The places of a console's buttons, as its engine's manifest gives them.
-#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConsoleButtons {
     /// Where the engine reads each button.
@@ -298,13 +334,17 @@ impl ConsoleButtons {
     }
 
     /// What the game sees for each button of a controller with the console's
-    /// buttons at `places`. A button with none of them on it stays itself,
-    /// unless the game would take it for one of the console's.
-    pub fn seen(&self, places: &ButtonPlaces) -> SeenButtons {
-        SeenButtons(Position::ALL.map(|position| match places.at(position) {
-            Some(button) => self.original.get(button),
-            None => (!self.original().any(|(_, place)| place == position)).then_some(position),
-        }))
+    /// buttons at `places` and `back` on its back. A button with none of them
+    /// on it stays itself, unless the game would take it for one of the
+    /// console's.
+    pub fn seen(&self, places: &ButtonPlaces, back: &BackButtons) -> SeenButtons {
+        SeenButtons {
+            front: Position::ALL.map(|position| match places.at(position) {
+                Some(button) => self.original.get(button),
+                None => (!self.original().any(|(_, place)| place == position)).then_some(position),
+            }),
+            back: BackButton::ALL.map(|button| self.original.get(*back.get(&button)?)),
+        }
     }
 }
 
@@ -327,14 +367,14 @@ mod tests {
     }
 
     fn seen(console: &ConsoleButtons, layout: ButtonLayout, marks: ButtonMarks) -> SeenButtons {
-        console.seen(&console.places(layout, marks))
+        console.seen(&console.places(layout, marks), &BackButtons::new())
     }
 
     /// The buttons that change, with what the game sees for them.
     fn changes(seen: SeenButtons) -> Vec<(Position, Option<Position>)> {
         Position::ALL
             .into_iter()
-            .zip(seen.0)
+            .zip(seen.front)
             .filter(|&(position, seen)| seen != Some(position))
             .collect()
     }
@@ -454,15 +494,31 @@ mod tests {
         let mut places = console.places(ButtonLayout::Original, ButtonMarks::Xbox);
         places.put(GameButton::A, South);
         assert_eq!(
-            changes(console.seen(&places)),
+            changes(console.seen(&places, &BackButtons::new())),
             [(South, Some(East)), (East, Some(South))]
         );
         places.put(GameButton::A, R1);
         assert_eq!(
-            changes(console.seen(&places)),
+            changes(console.seen(&places, &BackButtons::new())),
             [(South, None), (East, Some(South)), (R1, Some(East))]
         );
         assert!(console.accepts(&places));
+        Ok(())
+    }
+
+    #[test]
+    fn a_button_on_the_back_repeats_one_wherever_it_is() -> TestResult {
+        let console = console(NES)?;
+        let back = BackButtons::from([
+            (BackButton::R4, GameButton::A),
+            (BackButton::L5, GameButton::Y),
+        ]);
+        for marks in ButtonMarks::ALL {
+            let places = console.places(ButtonLayout::Matching, marks);
+            let seen = console.seen(&places, &back);
+            assert_eq!(seen.back, [None, Some(East), None, None]);
+            assert_eq!(seen.front, console.seen(&places, &BackButtons::new()).front);
+        }
         Ok(())
     }
 

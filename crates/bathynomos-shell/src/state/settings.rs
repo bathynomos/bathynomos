@@ -7,6 +7,7 @@ use bathynomos_games::{ButtonLayout, Picture, Surround};
 use bathynomos_library::GamesDriveId;
 
 use super::games_drives::DriveFocus;
+use super::my_devices::DevicesPlace;
 use super::update::{UpdateButton, UpdateStep};
 use super::{Direction, Edited, step_in};
 use crate::language::Language;
@@ -33,6 +34,8 @@ pub(super) struct Conditions {
     pub(super) wired: bool,
     /// Whether there is a Wi-Fi adapter.
     pub(super) wifi: bool,
+    /// Whether that of the machine is missing for want of its files.
+    pub(super) wifi_lacks_files: bool,
     /// How many networks are listed; none while Wi-Fi is off.
     pub(super) networks: Option<usize>,
     /// Whether there is a radio that airplane mode turns off.
@@ -40,6 +43,8 @@ pub(super) struct Conditions {
     /// Whether there is a Bluetooth adapter.
     pub(super) bluetooth: bool,
     pub(super) airplane_mode: bool,
+    /// Whether something keeps the devices of the home.
+    pub(super) home_devices: bool,
     /// How many controllers are connected otherwise than as a paired device.
     pub(super) controllers: usize,
     /// Whether the machine has a built-in keyboard and tells when it is
@@ -57,6 +62,8 @@ pub(super) struct Conditions {
     pub(super) games: bool,
     /// Whether there are saves of games that are not on the console.
     pub(super) kept_saves: bool,
+    /// Whether this console carries saves for the others of the home.
+    pub(super) carried_saves: bool,
     /// Whether new games can go elsewhere than on the console.
     pub(super) places: bool,
     /// How many drives keep games.
@@ -65,9 +72,10 @@ pub(super) struct Conditions {
     pub(super) disks: usize,
     /// Whether the charge of the battery can be limited.
     pub(super) charge_limit: bool,
+    pub(super) developer_mode: bool,
 }
 
-/// A section of the navigation column, in its order.
+/// A section, in the order of the tabs.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Section {
     #[default]
@@ -97,7 +105,12 @@ impl Section {
     pub(super) fn shown(conditions: Conditions) -> Vec<Self> {
         Self::ALL
             .into_iter()
-            .filter(|&section| section != Self::Network || conditions.wired || conditions.radio)
+            .filter(|&section| {
+                section != Self::Network
+                    || conditions.wired
+                    || conditions.radio
+                    || conditions.wifi_lacks_files
+            })
             .collect()
     }
 
@@ -131,12 +144,15 @@ impl Section {
                 SettingsRow::AirplaneMode => conditions.radio,
                 SettingsRow::Bluetooth => conditions.bluetooth && conditions.airplane_mode,
                 SettingsRow::WiredConnection => conditions.wired,
-                SettingsRow::Wifi => conditions.wifi,
+                SettingsRow::Wifi => conditions.wifi || conditions.wifi_lacks_files,
+                SettingsRow::MyDevices => conditions.home_devices,
                 SettingsRow::OtherNetwork => conditions.networks.is_some(),
                 SettingsRow::LookForUpdates => conditions.wired || conditions.wifi,
                 SettingsRow::KeptSaves => conditions.kept_saves,
+                SettingsRow::CarriedSaves => conditions.carried_saves,
                 SettingsRow::NewGamesPlace => conditions.places,
                 SettingsRow::ChargeLimit => conditions.charge_limit,
+                SettingsRow::Engines => conditions.developer_mode,
                 _ => true,
             })
             .collect();
@@ -155,7 +171,7 @@ impl Section {
     }
 }
 
-/// A row of the content column, in the order of its section.
+/// A row, in the order of its section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SettingsRow {
     InterfaceSize,
@@ -197,8 +213,10 @@ pub enum SettingsRow {
     Bluetooth,
     /// Shows with a port for a network cable.
     WiredConnection,
-    /// Shows with a Wi-Fi adapter.
+    /// Shows with a Wi-Fi adapter, or one that lacks its files.
     Wifi,
+    /// Opens the page of the devices of the home; shows once something keeps them.
+    MyDevices,
     /// One of those listed, by its place.
     Network(usize),
     /// Joins a network that does not show its name.
@@ -209,6 +227,8 @@ pub enum SettingsRow {
     Saves,
     /// Those of the games that are not on the console; shows while there are any.
     KeptSaves,
+    /// Those that this console carries for the others of the home; shows while there are any.
+    CarriedSaves,
     SystemData,
     FreeSpace,
     /// Shows while a drive for games is connected.
@@ -231,6 +251,9 @@ pub enum SettingsRow {
     /// Shows with the hardware for a network.
     LookForUpdates,
     About,
+    DeveloperMode,
+    /// Those that the player brings; shows in developer mode.
+    Engines,
     FactoryReset,
 }
 
@@ -257,6 +280,8 @@ pub enum RowKind {
     PlayerOrder,
     /// A opens the page that pairs, unless Bluetooth is off.
     Pairing,
+    /// A opens the page of the devices of the home.
+    MyDevices,
     /// A opens the list of the games.
     StorageGames,
     /// A opens the list of the saves without a game.
@@ -265,11 +290,13 @@ pub enum RowKind {
     GamesDrive,
     /// A asks to erase the disk for games.
     Disk,
+    /// A opens the list of the engines that the player brings.
+    Engines,
     /// It never takes the focus.
     ReadOnly,
 }
 
-/// A page opened from a row, in place of the content column.
+/// A page opened from a row, in place of the rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Page {
     /// The languages, one of which is chosen.
@@ -286,7 +313,7 @@ pub enum Page {
 impl SettingsRow {
     /// But for the networks, the controllers, the devices, the headphones, the drives and the
     /// disks.
-    const ALL: [Self; 40] = [
+    const ALL: [Self; 44] = [
         Self::InterfaceSize,
         Self::ReducedMotion,
         Self::ScreenOff,
@@ -309,10 +336,12 @@ impl SettingsRow {
         Self::Bluetooth,
         Self::WiredConnection,
         Self::Wifi,
+        Self::MyDevices,
         Self::OtherNetwork,
         Self::GamesOnConsole,
         Self::Saves,
         Self::KeptSaves,
+        Self::CarriedSaves,
         Self::SystemData,
         Self::FreeSpace,
         Self::NewGamesPlace,
@@ -326,6 +355,8 @@ impl SettingsRow {
         Self::SystemUpdate,
         Self::LookForUpdates,
         Self::About,
+        Self::DeveloperMode,
+        Self::Engines,
         Self::FactoryReset,
     ];
 
@@ -356,10 +387,12 @@ impl SettingsRow {
             | Self::WiredConnection
             | Self::Wifi
             | Self::Network(_)
-            | Self::OtherNetwork => Section::Network,
+            | Self::OtherNetwork
+            | Self::MyDevices => Section::Network,
             Self::GamesOnConsole
             | Self::Saves
             | Self::KeptSaves
+            | Self::CarriedSaves
             | Self::SystemData
             | Self::FreeSpace
             | Self::NewGamesPlace
@@ -375,6 +408,8 @@ impl SettingsRow {
             | Self::SystemUpdate
             | Self::LookForUpdates
             | Self::About
+            | Self::DeveloperMode
+            | Self::Engines
             | Self::FactoryReset => Section::System,
         }
     }
@@ -404,17 +439,22 @@ impl SettingsRow {
             | Self::Wifi
             | Self::ChargeLimit
             | Self::ReducedMotion
-            | Self::LookForUpdates => RowKind::Toggle,
+            | Self::LookForUpdates
+            | Self::DeveloperMode => RowKind::Toggle,
             Self::Controller(_) | Self::Device(_) | Self::Headphones(_) => RowKind::Device,
             Self::PlayerOrder => RowKind::PlayerOrder,
             Self::PairHeadphones | Self::PairController => RowKind::Pairing,
             Self::Network(_) => RowKind::Network,
             Self::OtherNetwork => RowKind::OtherNetwork,
+            Self::MyDevices => RowKind::MyDevices,
             Self::GamesOnConsole => RowKind::StorageGames,
             Self::KeptSaves => RowKind::KeptSaves,
             Self::GamesDrive(_) => RowKind::GamesDrive,
             Self::Disk(_) => RowKind::Disk,
-            Self::Saves | Self::SystemData | Self::FreeSpace => RowKind::ReadOnly,
+            Self::Engines => RowKind::Engines,
+            Self::Saves | Self::CarriedSaves | Self::SystemData | Self::FreeSpace => {
+                RowKind::ReadOnly
+            }
             Self::Language => RowKind::Page(Page::Language),
             Self::PhysicalKeyboard => RowKind::Page(Page::PhysicalKeyboard),
             Self::TimeZone => RowKind::TimeZones,
@@ -430,8 +470,8 @@ impl Preferences {
     /// Moves the value of `row` one on or one back, past its last value to
     /// the first, and switches a toggle. The displays keep the Screen row's,
     /// the sound server the volume, NetworkManager those of the network,
-    /// airplane mode has parts of its own, those of the keyboard layout and of
-    /// the time format are at first the language's, the drives give the places
+    /// airplane mode has parts of its own, developer mode asks first, those of the keyboard
+    /// layout and of the time format are at first the language's, the drives give the places
     /// of new games, and UPower keeps the limit of the charge.
     pub(super) fn change(&mut self, row: SettingsRow, forward: bool) {
         match row {
@@ -483,9 +523,11 @@ impl Preferences {
             | SettingsRow::Wifi
             | SettingsRow::Network(_)
             | SettingsRow::OtherNetwork
+            | SettingsRow::MyDevices
             | SettingsRow::GamesOnConsole
             | SettingsRow::Saves
             | SettingsRow::KeptSaves
+            | SettingsRow::CarriedSaves
             | SettingsRow::SystemData
             | SettingsRow::FreeSpace
             | SettingsRow::NewGamesPlace
@@ -500,6 +542,8 @@ impl Preferences {
             | SettingsRow::ChargeLimit
             | SettingsRow::SystemUpdate
             | SettingsRow::About
+            | SettingsRow::DeveloperMode
+            | SettingsRow::Engines
             | SettingsRow::FactoryReset => {}
         }
     }
@@ -523,8 +567,10 @@ pub(super) fn cycle<T: Copy + PartialEq>(value: &mut T, values: &[T], forward: b
 /// Where the focus is.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub enum Place {
+    /// On no row: the section has none that takes the focus, or was not shown
+    /// yet.
     #[default]
-    Sections,
+    NoRow,
     Rows,
     /// On the page of the focused network, on one of its rows.
     Network(NetworkRow),
@@ -539,6 +585,8 @@ pub enum Place {
     /// On the page that pairs, in place of the whole screen;
     /// [`super::Shell::focused_found`] tells where.
     Pairing,
+    /// On the page of the devices of the home, or on one that it opens.
+    MyDevices(DevicesPlace),
     /// On the list of the games on the console, on one of them.
     StorageGames(usize),
     /// On the list of the saves without a game, on one of its rows.
@@ -548,6 +596,17 @@ pub enum Place {
         id: GamesDriveId,
         focus: DriveFocus,
     },
+    /// On the list of the engines that the player brings: 0 is the row that adds
+    /// one, and they follow.
+    Engines(usize),
+    /// On the list of the engines on the USB drives, on one of them if there are
+    /// any.
+    AddEngine(usize),
+    /// On the page of the engine at this place, on one of its rows.
+    Engine(usize, EngineRow),
+    /// On the page that imports the files of an engine, on one of its rows:
+    /// [`super::Shell::file_browser`] tells what they are.
+    EngineFiles(usize),
     /// On the page of the languages, on one of them.
     Language(Language),
     /// On the list of the layouts of a physical keyboard.
@@ -559,10 +618,52 @@ pub enum Place {
         step: UpdateStep,
         focus: UpdateButton,
     },
-    /// On the page, which takes no focus.
-    About,
+    /// On the page, on one of the rows that open another one.
+    About(AboutRow),
+    /// On the text of the legal notices.
+    LegalNotices,
+    /// On the list of what the console is made of, on one component.
+    Licences(usize),
+    /// On the text of its licences.
+    LicenceText(usize),
     /// On the stage, in place of the whole screen, which explains the reset.
     FactoryReset(ResetButton),
+}
+
+impl Place {
+    /// Whether the tabs of the sections show over it: a stage hides them, and
+    /// L1 and R1 are buttons to try in the test of a controller.
+    pub(super) fn has_tabs(self) -> bool {
+        !matches!(
+            self,
+            Self::ControllerTest
+                | Self::PlayerOrder
+                | Self::Pairing
+                | Self::MyDevices(DevicesPlace::Adding(_))
+                | Self::UpdateStage { .. }
+                | Self::FactoryReset(_)
+        )
+    }
+}
+
+/// The rows of the page of an engine that take the focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum EngineRow {
+    /// Opens the page that imports the files that it needs.
+    ImportFiles,
+    /// Asks to confirm.
+    Remove,
+}
+
+/// The rows of About that open a page, in their order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AboutRow {
+    LegalNotices,
+    Licences,
+}
+
+impl AboutRow {
+    pub const ALL: [Self; 2] = [Self::LegalNotices, Self::Licences];
 }
 
 /// The rows of a network's page, in their order.
@@ -648,7 +749,7 @@ impl SettingsScreen {
             Page::Language => Place::Language(language),
             Page::PhysicalKeyboard => Place::PhysicalKeyboard(keyboard),
             Page::DateAndTime => Place::DateAndTime(CLOCK_ROWS[0]),
-            Page::About => Place::About,
+            Page::About => Place::About(AboutRow::ALL[0]),
             Page::FactoryReset => Place::FactoryReset(ResetButton::Back),
         };
     }
@@ -675,17 +776,25 @@ impl SettingsScreen {
             Place::FactoryReset(button) => {
                 step_in(&ResetButton::ALL, Some(button), direction).map(Place::FactoryReset)
             }
-            Place::Sections
+            Place::NoRow
             | Place::Rows
             | Place::Controller(_)
             | Place::ControllerTest
             | Place::PlayerOrder
             | Place::Pairing
+            | Place::MyDevices(_)
             | Place::StorageGames(_)
             | Place::KeptSaves(_)
             | Place::GamesDrive { .. }
+            | Place::Engines(_)
+            | Place::AddEngine(_)
+            | Place::Engine(..)
+            | Place::EngineFiles(_)
             | Place::UpdateStage { .. }
-            | Place::About => None,
+            | Place::About(_)
+            | Place::LegalNotices
+            | Place::Licences(_)
+            | Place::LicenceText(_) => None,
         };
         moved.inspect(|&place| self.place = place).is_some()
     }
@@ -708,21 +817,22 @@ impl SettingsScreen {
     }
 
     /// Keeps the row that has the focus: neither a row that shows again nor a
-    /// new first row takes it back. Without any row to focus, it goes back to the
-    /// sections.
+    /// new first row takes it back. A section that gets its first row to focus
+    /// gives it the focus.
     pub(super) fn settle_row(&mut self, conditions: Conditions) {
         match self.row(conditions) {
-            Some(row)
-                if self.place != Place::Sections || self.focused.contains_key(&self.section) =>
-            {
+            Some(row) => {
                 self.focus(row);
+                if self.place == Place::NoRow {
+                    self.place = Place::Rows;
+                }
             }
-            None if self.place == Place::Rows => self.place = Place::Sections,
-            _ => {}
+            None if self.place == Place::Rows => self.place = Place::NoRow,
+            None => {}
         }
     }
 
-    /// Moves up or down the navigation column; false at an end.
+    /// Moves to the section before or after; false at an end.
     pub(super) fn move_section(&mut self, direction: Direction, conditions: Conditions) -> bool {
         step_in(&Section::shown(conditions), Some(self.section), direction)
             .inspect(|&section| self.section = section)
@@ -753,7 +863,7 @@ impl SettingsScreen {
                 .or(shown.last())
         {
             self.section = section;
-            self.place = Place::Sections;
+            self.place = Place::NoRow;
         }
     }
 
@@ -825,10 +935,12 @@ mod tests {
         screen_filled: false,
         wired: true,
         wifi: true,
+        wifi_lacks_files: false,
         networks: Some(0),
         radio: true,
         bluetooth: true,
         airplane_mode: true,
+        home_devices: true,
         controllers: 0,
         foldable_keyboard: true,
         keyboard: true,
@@ -837,10 +949,12 @@ mod tests {
         headphones: 0,
         games: true,
         kept_saves: true,
+        carried_saves: true,
         places: true,
         drives: 0,
         disks: 0,
         charge_limit: true,
+        developer_mode: true,
     };
     const FEW: Conditions = Conditions {
         screen_choice: false,
@@ -850,10 +964,12 @@ mod tests {
         screen_filled: false,
         wired: false,
         wifi: false,
+        wifi_lacks_files: false,
         networks: None,
         radio: false,
         bluetooth: false,
         airplane_mode: false,
+        home_devices: false,
         controllers: 0,
         foldable_keyboard: false,
         keyboard: false,
@@ -862,10 +978,12 @@ mod tests {
         headphones: 0,
         games: false,
         kept_saves: false,
+        carried_saves: false,
         places: false,
         drives: 0,
         disks: 0,
         charge_limit: false,
+        developer_mode: false,
     };
 
     #[test]

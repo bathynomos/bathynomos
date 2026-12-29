@@ -51,6 +51,7 @@ pub fn run() -> Result<()> {
     write_sega_8_bit_games(&build_dir)?;
     write_gamecube_and_wii_games(&build_dir)?;
     write_games_for_a_machine(&build_dir)?;
+    write_dreamcast_game(&build_dir)?;
     let cover = build_dir.join("bathynomos-test.png");
     cover::write(&cover)?;
     println!("test cover: {}", cover.display());
@@ -146,6 +147,14 @@ fn write_games_for_a_machine(build_dir: &Path) -> Result<()> {
     Ok(())
 }
 
+fn write_dreamcast_game(build_dir: &Path) -> Result<()> {
+    let path = build_dir.join("dreamcast.chd");
+    fs::write(&path, bathynomos_test_dreamcast::Game::new().disc())
+        .with_context(|| format!("failed to write {}", path.display()))?;
+    println!("test disc: {}", path.display());
+    Ok(())
+}
+
 /// Builds the Game Boy Advance ROM.
 fn build_one_screen(source: &Path, build_dir: &Path) -> Result<()> {
     let elf = build_dir.join("bathynomos-test.elf");
@@ -236,7 +245,7 @@ mod tests {
     use std::slice;
 
     use bathynomos_games::SystemId;
-    use bathynomos_library::{DISC_READER, Interrupt, Library, Place, Reason};
+    use bathynomos_library::{DISC_READER, GameTypes, Interrupt, Library, Place, Reason};
 
     use super::*;
 
@@ -255,7 +264,7 @@ mod tests {
         let contents = library
             .scan(
                 slice::from_ref(&drive),
-                &[SystemId::Gba],
+                &GameTypes::known(&[SystemId::Gba]),
                 &interrupt,
                 |_| {},
             )?

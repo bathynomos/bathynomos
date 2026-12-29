@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_library::{
-    DISC_READER, Error, Game, GamesDrive, GamesDriveId, ImportEnd, ImportReport, Interrupt,
-    Interruption, Library, MoveEnd, Place, Reason,
+    DISC_READER, Error, Game, GameTypes, GamesDrive, GamesDriveId, ImportEnd, ImportReport,
+    Interrupt, Interruption, Library, MoveEnd, Place, Reason,
 };
 use rusqlite::Connection;
 use tempfile::TempDir;
@@ -75,7 +75,12 @@ impl Console {
         let interrupt = Interrupt::new();
         let found = self
             .library
-            .scan(&[self.path("usb")], SYSTEMS, &interrupt, |_| {})?
+            .scan(
+                &[self.path("usb")],
+                &GameTypes::known(SYSTEMS),
+                &interrupt,
+                |_| {},
+            )?
             .ok_or("scan interrupted")?;
         Ok(self.library.import(&found.games, place, &interrupt, |_| {}))
     }
@@ -226,7 +231,7 @@ fn a_game_is_removed_from_its_drive_once_that_is_there() -> TestResult {
     let game = console.game_at(console.drive()?, "a")?;
     let save = console
         .library
-        .create_save_dir(&console.player, &game.id)?
+        .create_save_dir(&console.player, &game.id, None)?
         .ok_or("no such profile")?;
     fs::write(save.join("save.0"), b"level 2")?;
 
@@ -334,7 +339,7 @@ fn a_drive_whose_directories_lead_elsewhere_costs_the_console_nothing() -> TestR
     let game = console.game_at(Place::Console, "a")?;
     let save = console
         .library
-        .create_save_dir(&console.player, &game.id)?
+        .create_save_dir(&console.player, &game.id, None)?
         .ok_or("no such profile")?
         .join("save.0");
     fs::write(&save, b"level 2")?;
@@ -447,7 +452,12 @@ fn an_import_to_a_drive_that_went_ends_as_its_removal() -> TestResult {
     let interrupt = Interrupt::new();
     let found = console
         .library
-        .scan(&[console.path("usb")], SYSTEMS, &interrupt, |_| {})?
+        .scan(
+            &[console.path("usb")],
+            &GameTypes::known(SYSTEMS),
+            &interrupt,
+            |_| {},
+        )?
         .ok_or("scan interrupted")?;
     let report = console
         .library
@@ -552,7 +562,7 @@ fn a_game_moves_whole_to_a_drive_and_back() -> TestResult {
         told.push((copied, total));
     });
     let moved = console.game("a")?;
-    assert_eq!(end, MoveEnd::Moved(moved.clone()));
+    assert_eq!(end, MoveEnd::Moved(Box::new(moved.clone())));
     assert_eq!(moved.place, console.drive()?);
     let (copied, total) = *told.last().ok_or("no progress")?;
     assert_eq!(copied, total);
@@ -584,7 +594,7 @@ fn a_game_moves_whole_to_a_drive_and_back() -> TestResult {
 
     let end = library.move_game(&game.id, Place::Console, &interrupt, |_, _| {});
     let back = console.game("a")?;
-    assert_eq!(end, MoveEnd::Moved(back.clone()));
+    assert_eq!(end, MoveEnd::Moved(Box::new(back.clone())));
     assert_eq!(back, game, "as it was");
     assert_eq!(fs::read(back.cover.as_ref().ok_or("no cover")?)?, PNG);
     assert_eq!(console.dirs("drive")?, []);

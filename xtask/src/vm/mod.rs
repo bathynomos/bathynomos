@@ -1,6 +1,7 @@
 //! `cargo xtask vm`: boots the disk image in QEMU and checks a scenario.
 
 mod budget;
+mod endurance;
 mod film;
 mod games_drive;
 mod guest;
@@ -26,7 +27,7 @@ use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::thread::sleep;
+use std::thread::{self, sleep};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
@@ -35,17 +36,19 @@ use serde::Serialize;
 use serde_json::json;
 
 use self::budget::Usage;
+use self::endurance::Endurance;
 use self::film::Film;
 use self::games_drive::GamesDrive;
 use self::output::Output;
 use self::picture::{Content, Picture};
 use self::power::PowerCuts;
-use self::qemu::{ARM64_FLASH_SIZE, Accel, Firmware};
+use self::qemu::{ARM64_FLASH_SIZE, Accel, Firmware, SharedNetwork};
 use self::qmp::Qmp;
 use self::receiver::{Excerpt, JournalFiles, JournalReceiver};
 use self::release::Release;
 use self::scenario::{
-    Boot, CompositorRun, CoreDump, Machine, Observations, Request, Scenario, TouchTarget, Verdict,
+    Boot, CompositorRun, CoreDump, HOME_CONSOLES, Machine, Observations, Request, Scenario,
+    TouchTarget, Verdict,
 };
 use self::sound::Sound;
 use self::television::Television;
@@ -71,6 +74,9 @@ const QUIT_TIMEOUT: Duration = Duration::from_secs(10);
 /// Runs in a row in which an update completes before its power is cut that show that the
 /// cuts do not work.
 const MAX_RUNS_WITHOUT_CUT: u32 = 5;
+
+/// What the endurance scenario takes besides its length, most of it for its last round.
+const ENDURANCE_MARGIN: Duration = Duration::from_secs(40 * 60);
 
 /// Longest wait for the guest to see the keyboard plugged in.
 const KEYBOARD_TIMEOUT: Duration = Duration::from_secs(20);
@@ -142,8 +148,15 @@ pub struct Args {
         value_parser = clap::value_parser!(u32).range(1..)
     )]
     cuts: u32,
+    /// Seconds that the endurance scenario plays, rounded up to a whole round.
+    #[arg(long, value_name = "SECS", default_value_t = 5 * 3600)]
+    length: u64,
+    /// Results of an earlier run of the endurance scenario, on the same image, to go on from: its
+    /// disk and its samples.
+    #[arg(long, value_name = "DIR")]
+    after: Option<PathBuf>,
     /// Seconds to wait for the scenario, and again after each power cut [default: 120 with
-    /// KVM, 600 without]
+    /// KVM, 600 without, and the length of the endurance scenario with 40 minutes to spare]
     #[arg(long, value_name = "SECS")]
     timeout: Option<u64>,
     /// Results directory, followed by the number of the run for the power cuts scenario
@@ -185,6 +198,11 @@ impl ResultsDir {
 
     fn disk(&self) -> PathBuf {
         self.0.join("disk.qcow2")
+    }
+
+    /// What the endurance scenario measured, in the runs before on the same disk too.
+    fn samples(&self) -> PathBuf {
+        self.0.join(bathynomos_test_endurance::SAMPLES)
     }
 
     fn vars(&self) -> PathBuf {
@@ -427,6 +445,9 @@ struct Summary<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     sound: Option<&'a Sound>,
     usage: &'a Usage,
+    /// How what the console uses changed over hours.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    endurance: Option<&'a Endurance>,
     /// Tells a slow runner from a slow BathynomOS: those of CI are not all the same.
     host_processor: Option<&'a str>,
     passed: bool,
@@ -451,15 +472,57 @@ pub fn run(args: &Args) -> Result<()> {
     });
     let results = std::path::absolute(&results)
         .with_context(|| format!("invalid results path {}", results.display()))?;
-    if args.scenario != Scenario::PowerCuts {
-        return run_once(args, &ResultsDir::new(results), 0).map(drop);
+    match args.scenario {
+        Scenario::PowerCuts => run_power_cuts(args, &results),
+        Scenario::MyDevices => run_home(args, &results),
+        _ => run_once(args, &ResultsDir::new(results), 0, None).map(drop),
     }
+}
+
+/// Boots the image on consoles of one network, at the same time. Each has its own results, named
+/// after `results` and its number.
+fn run_home(args: &Args, results: &Path) -> Result<()> {
+    let directory = PathBuf::from(format!("{}-network", results.display()));
+    recreate_dir(&directory)?;
+    let steps = directory.join(qemu::STEPS);
+    fs::create_dir(&steps).with_context(|| format!("failed to create {}", steps.display()))?;
+    let networks: Vec<_> = (1..=HOME_CONSOLES)
+        .map(|console| SharedNetwork {
+            console,
+            consoles: HOME_CONSOLES,
+            directory: directory.clone(),
+        })
+        .collect();
+    let failures: Vec<String> = thread::scope(|scope| {
+        let consoles: Vec<_> = networks
+            .iter()
+            .map(|network| {
+                let results =
+                    ResultsDir::new(format!("{}-{}", results.display(), network.console).into());
+                scope.spawn(move || run_once(args, &results, 0, Some(network)))
+            })
+            .collect();
+        (1..)
+            .zip(consoles)
+            .filter_map(|(console, run)| match run.join() {
+                Ok(Ok(_)) => None,
+                Ok(Err(err)) => Some(format!("console {console}: {err:#}")),
+                Err(_) => Some(format!("console {console}: its thread panicked")),
+            })
+            .collect()
+    });
+    ensure!(failures.is_empty(), "{}", failures.join("\n"));
+    Ok(())
+}
+
+/// Boots the image until the updates of `args` lost their power as many times as asked.
+fn run_power_cuts(args: &Args, results: &Path) -> Result<()> {
     let mut left = args.cuts;
     let mut round = 1;
     let mut without_cut = 0;
     while left > 0 {
         let results = ResultsDir::new(format!("{}-{round}", results.display()).into());
-        let done = run_once(args, &results, left)?;
+        let done = run_once(args, &results, left, None)?;
         results.remove_drives()?;
         left -= done;
         round += 1;
@@ -472,8 +535,13 @@ pub fn run(args: &Args) -> Result<()> {
 }
 
 /// Boots the image once and decides the scenario, with at most `cuts` power cuts. Returns
-/// how many there were.
-fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
+/// how many there were. The other consoles of `shared` boot meanwhile.
+fn run_once(
+    args: &Args,
+    results: &ResultsDir,
+    cuts: u32,
+    shared: Option<&SharedNetwork>,
+) -> Result<u32> {
     let root = repo_root();
     let twin = args
         .twin
@@ -555,6 +623,27 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         }
         None => {}
     }
+    ensure!(
+        args.after.is_none() || args.scenario == Scenario::Endurance,
+        "the {} scenario starts from a new disk",
+        args.scenario
+    );
+    if args.scenario == Scenario::Endurance {
+        endurance::check_length(Duration::from_secs(args.length))?;
+    }
+    let earlier = args.after.clone().map(ResultsDir::new);
+    for file in earlier
+        .iter()
+        .flat_map(|earlier| [earlier.disk(), earlier.samples()])
+    {
+        let place = fs::canonicalize(&file)
+            .with_context(|| format!("failed to find {}", file.display()))?;
+        ensure!(
+            !fs::canonicalize(&results.0).is_ok_and(|results| place.starts_with(results)),
+            "{} would be wiped before it is read: give this run other results",
+            file.display()
+        );
+    }
     if args.update.is_some() != args.scenario.updates() {
         bail!(
             "the {} scenario {} --update",
@@ -582,6 +671,11 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
     let (default_timeout, shutdown_timeout) = match accel {
         Accel::Kvm => (120, 60),
         Accel::Tcg => (600, 180),
+    };
+    let default_timeout = if args.scenario == Scenario::Endurance {
+        args.length + ENDURANCE_MARGIN.as_secs()
+    } else {
+        default_timeout
     };
     let timeout = Duration::from_secs(args.timeout.unwrap_or(default_timeout));
 
@@ -616,13 +710,17 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
     } else {
         &image
     };
-    run_command(
-        Command::new("qemu-img")
-            .args(["create", "-q", "-f", "qcow2", "-F", "raw", "-b"])
-            .arg(disk_content)
-            .arg(results.disk())
-            .arg(DISK_SIZE),
-    )?;
+    if let Some(earlier) = &earlier {
+        go_on_from(earlier, disk_content, results)?;
+    } else {
+        run_command(
+            Command::new("qemu-img")
+                .args(["create", "-q", "-f", "qcow2", "-F", "raw", "-b"])
+                .arg(disk_content)
+                .arg(results.disk())
+                .arg(DISK_SIZE),
+        )?;
+    }
     if args.scenario == Scenario::DamagedSystem {
         damage_system(&image, &results.disk())?;
     }
@@ -637,12 +735,14 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         }
         Some(drive) if args.scenario == Scenario::SelfTest => self_test::make(&image, drive)?,
         Some(drive) if args.scenario.imports() => {
-            let games = payload
-                .as_ref()
-                .map(|payload| payload.join(guest::games_folder(args.scenario)));
-            make_usb_drive(drive, games.as_deref())?;
+            let folders = guest::drive_folders(args.scenario);
+            let games: Vec<PathBuf> = payload
+                .iter()
+                .flat_map(|payload| folders.iter().map(|folder| payload.join(folder)))
+                .collect();
+            make_usb_drive(drive, &games)?;
         }
-        Some(drive) => make_usb_drive(drive, args.update.as_deref())?,
+        Some(drive) => make_usb_drive(drive, args.update.as_slice())?,
         None => {}
     }
 
@@ -658,15 +758,30 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
     let mut journal_files =
         JournalFiles::create(&results.journal_export(), &results.journal_text())?;
 
-    let release = match &args.update {
-        Some(update) if args.scenario == Scenario::OnlineUpdate => {
-            Some(Release::publish(update, &results.release_identity())?)
-        }
+    let published = match args.scenario {
+        Scenario::OnlineUpdate => args.update.clone(),
+        Scenario::BathynomosApp => payload
+            .as_ref()
+            .map(|payload| payload.join(guest::BATHYNOMOS_APPS_RELEASE)),
+        Scenario::Catalogue => payload
+            .as_ref()
+            .map(|payload| payload.join(guest::CATALOGUE_SERVER)),
         _ => None,
     };
+    // The download that the scenario pauses, and cuts with a restart.
+    let in_parts = (args.scenario == Scenario::Catalogue).then_some(guest::CATALOGUE_DOWNLOAD_NAME);
+    let release = published
+        .map(|files| Release::publish(&files, &results.release_identity(), in_parts))
+        .transpose()?;
     let mut credentials = guest::credentials(args.scenario, machine, journal.port());
     if let Some(release) = &release {
-        credentials.extend(guest::release_credentials(&release.certificate));
+        guest::trust_release(&mut credentials, &release.certificate);
+    }
+    if args.scenario == Scenario::Endurance {
+        credentials.push(guest::length_credential(Duration::from_secs(args.length)));
+    }
+    if let Some(network) = shared {
+        credentials.extend(guest::console_credentials(network.console));
     }
     let bluetooth = match &payload {
         Some(payload) if args.scenario == Scenario::Wireless => {
@@ -689,6 +804,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         bluetooth: bluetooth.as_ref().map(|devices| devices.adapter.as_path()),
         cable: args.scenario.has_a_cable() || release.is_some(),
         release: release.as_ref().map(|release| release.command.as_str()),
+        shared,
         keyboard,
         touch_screen: touch_screen.is_some(),
         dmi: twin.as_ref().and_then(|twin| twin.dmi.as_ref()),
@@ -700,6 +816,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         television: television.map(|(head, _)| head),
         films: args.scenario.films(),
         restarts: args.scenario.restarts(),
+        sleeps: args.scenario.empties_battery(),
     });
     let log_path = results.qemu_log();
     let log = File::create(&log_path)
@@ -827,7 +944,12 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
             if let Some(film) = &film {
                 film.power_off();
             }
-            let result = plugged.and_then(|()| power_off(&mut vm, &mut qmp, shutdown_timeout));
+            let result = plugged.and_then(|()| {
+                if !args.scenario.empties_battery() {
+                    hold_power_key(&mut qmp)?;
+                }
+                wait_power_off(&mut vm, &mut qmp, shutdown_timeout)
+            });
             if result.is_err() {
                 // QEMU completes the sound file on the way out.
                 let _ = qmp.execute("quit", None);
@@ -854,6 +976,8 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
         .scenario
         .plays_recording()
         .then(|| Sound::read(&results.sound()));
+    let endurance = (args.scenario == Scenario::Endurance)
+        .then(|| Endurance::read(&results.guest(), &results.samples()));
     let powered_off = matches!(power_off, Some(Ok(())));
     if !matches!(verdict, Verdict::Passed)
         && let Some(Err(err)) = &power_off
@@ -888,7 +1012,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
                 (args.scenario == Scenario::SelfTest)
                     .then(|| {
                         let dmi = twin.as_ref().and_then(|twin| twin.dmi.as_ref());
-                        check_self_test(results, drive, dmi).err()
+                        check_self_test(results, drive, dmi, touch_screen.is_some()).err()
                     })
                     .flatten()
                     .map(|err| format!("{err:#}"))
@@ -898,6 +1022,13 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
                 check_played(args.scenario, results, &observations.play, sound)
                     .err()
                     .map(|err| format!("{err:#}"))
+            })
+            .or_else(|| {
+                let endurance = endurance.as_ref()?;
+                match endurance {
+                    Ok(endurance) => endurance.check().err().map(|err| format!("{err:#}")),
+                    Err(err) => Some(format!("{err:#}")),
+                }
             })
             .or_else(|| {
                 (args.scenario == Scenario::Wireless)
@@ -941,6 +1072,7 @@ fn run_once(args: &Args, results: &ResultsDir, cuts: u32) -> Result<u32> {
             .then_some(&observations.play),
         sound: sound.as_ref().and_then(|sound| sound.as_ref().ok()),
         usage: &observations.usage,
+        endurance: endurance.as_ref().and_then(|read| read.as_ref().ok()),
         host_processor: processor.as_deref(),
         passed: failure.is_none(),
         failure,
@@ -1112,17 +1244,19 @@ fn plug_keyboard(
     }
 }
 
-/// Has the guest power off, so that it exports its results, and fails if QEMU ends in any
-/// other way or not within `timeout`.
-///
-/// The power key is held as a user would: logind leaves the short press to the
-/// shell and powers off on the long press whatever the session does.
-fn power_off(vm: &mut Vm, qmp: &mut Qmp, timeout: Duration) -> Result<()> {
-    let hold_power_key = json!({
+/// Holds the power key as a user would: logind leaves the short press to the shell and powers off
+/// on the long press whatever the session does.
+fn hold_power_key(qmp: &mut Qmp) -> Result<()> {
+    let hold = json!({
         "keys": [{ "type": "qcode", "data": "power" }],
         "hold-time": POWER_KEY_HOLD.as_millis() as u64,
     });
-    qmp.execute("send-key", Some(hold_power_key))?;
+    qmp.execute("send-key", Some(hold)).map(drop)
+}
+
+/// Waits until the guest has powered off, with its results exported, and fails if QEMU ends in
+/// any other way or not within `timeout`.
+fn wait_power_off(vm: &mut Vm, qmp: &mut Qmp, timeout: Duration) -> Result<()> {
     qmp.wait_power_off(timeout)?;
     let status = vm.wait_exit(QUIT_TIMEOUT)?.context("QEMU did not exit")?;
     ensure!(status.success(), "QEMU exited with {status}");
@@ -1146,11 +1280,16 @@ fn check_played(
     }
 }
 
-/// Checks that the self-test `drive` holds the report of a machine with this identity, whose
-/// internal disk it left as it was.
-fn check_self_test(results: &ResultsDir, drive: &Path, dmi: Option<&Dmi>) -> Result<()> {
+/// Checks that the self-test `drive` holds the report of a machine with this identity, and with
+/// a touch screen or not, whose internal disk it left as it was.
+fn check_self_test(
+    results: &ResultsDir,
+    drive: &Path,
+    dmi: Option<&Dmi>,
+    touch_screen: bool,
+) -> Result<()> {
     self_test::copy_reports(drive, &results.reports())?;
-    report::check(&results.reports(), dmi)?;
+    report::check(&results.reports(), dmi, touch_screen)?;
     report::check_firmware(&results.vars())?;
     run_command(
         Command::new("qemu-img")
@@ -1238,6 +1377,9 @@ fn report(summary: &Summary<'_>, excerpt: &Excerpt, results: &Path) -> Result<()
         println!("compositor {}: dumped core", core_dump.pid);
     }
     println!("{}", summary.usage);
+    if let Some(endurance) = summary.endurance {
+        println!("{endurance}");
+    }
     println!("journal: {}", results.join(summary.journal_text).display());
     for screenshot in &summary.screenshots {
         println!("screenshot: {}", results.join(screenshot).display());
@@ -1324,16 +1466,34 @@ fn decompressed_size(file: &Path) -> Result<u64> {
     Ok(size)
 }
 
-/// Creates a FAT file system in the file `drive`, holding the files of `content`.
-fn make_usb_drive(drive: &Path, content: Option<&Path>) -> Result<()> {
+/// Gives `results` the samples of an `earlier` run and its disk, over the same `image`.
+fn go_on_from(earlier: &ResultsDir, image: &Path, results: &ResultsDir) -> Result<()> {
+    for (from, to) in [
+        (earlier.samples(), results.samples()),
+        (earlier.disk(), results.disk()),
+    ] {
+        fs::copy(&from, &to)
+            .with_context(|| format!("failed to copy {} to {}", from.display(), to.display()))?;
+    }
+    // The image may be elsewhere than it was.
+    run_command(
+        Command::new("qemu-img")
+            .args(["rebase", "-u", "-f", "qcow2", "-F", "raw", "-b"])
+            .arg(image)
+            .arg(results.disk()),
+    )
+}
+
+/// Creates a FAT file system in the file `drive`, holding the files of the directories `content`.
+fn make_usb_drive(drive: &Path, content: &[PathBuf]) -> Result<()> {
     let mut files = Vec::new();
     let mut size = 0;
-    if let Some(dir) = content {
+    for dir in content {
         let context = || format!("failed to list {}", dir.display());
         for entry in fs::read_dir(dir).with_context(context)? {
             files.push(entry.with_context(context)?.path());
         }
-        size = dir_size(dir)?;
+        size += dir_size(dir)?;
     }
     run_command(
         Command::new("mkfs.fat")

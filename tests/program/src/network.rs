@@ -1,4 +1,5 @@
-//! What a program with a network reaches, and what it does not.
+//! What a program with a network reaches and what it does not, and that one without reaches
+//! nothing.
 
 use std::env;
 use std::io::Read as _;
@@ -10,7 +11,7 @@ use std::time::Duration;
 use anyhow::{Context, Result, ensure};
 
 /// A server of the harness on the network of the console, which says [`GREETING`].
-const SERVER: (Ipv4Addr, u16) = (Ipv4Addr::new(10, 0, 2, 100), 80);
+pub const SERVER: (Ipv4Addr, u16) = (Ipv4Addr::new(10, 0, 2, 100), 80);
 const GREETING: &str = "reached\n";
 
 /// The router of the console's network, at the port where `tests/gamepad` listens on the
@@ -52,7 +53,15 @@ pub fn check() -> Result<()> {
     Ok(())
 }
 
-fn connect(server: (Ipv4Addr, u16)) -> std::io::Result<TcpStream> {
+/// Checks that the network of the console is out of reach.
+pub fn check_absent() -> Result<()> {
+    for server in [SERVER, (RESOLVER, 53)] {
+        ensure!(connect(server).is_err(), "{server:?} is in reach");
+    }
+    Ok(())
+}
+
+pub fn connect(server: (Ipv4Addr, u16)) -> std::io::Result<TcpStream> {
     let stream = TcpStream::connect_timeout(&SocketAddr::from(server), PATIENCE)?;
     stream.set_read_timeout(Some(PATIENCE))?;
     Ok(stream)

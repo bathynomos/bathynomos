@@ -6,6 +6,7 @@ exec = [
     "--save-dir", "{save_dir}",
     "--achievements", "{achievements}",
     "--system-dir", "/usr/share/bathynomos/cores/ppsspp",
+    "--language", "{language}",
     "--picture", "{picture}",
     "--surround", "{surround}",
     "--fill-screen", "{fill_screen}",

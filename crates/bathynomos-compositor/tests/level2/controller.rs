@@ -4,14 +4,17 @@
 use std::time::{Duration, Instant};
 
 use anyhow::ensure;
+use rustix::process::Signal;
 use tempfile::TempDir;
 
-use crate::client::{Action, ButtonLabels, Client, ConfirmChoice, Role, ShellEvent, WindowSpec};
+use crate::client::{
+    Action, ButtonLabels, Client, ConfirmChoice, ControllerEvent, Role, ShellEvent, WindowSpec,
+};
 use crate::expected::opaque;
 use crate::harness::Compositor;
 use crate::scenario::{
-    GAME_A, Game, capture_centre, connect_game, foreground_game, return_home, show_home,
-    show_overlay, start_shell,
+    GAME_A, Game, capture_centre, connect_game, connect_with_pointer, foreground_game, return_home,
+    show_home, show_overlay, start_shell,
 };
 use bathynomos_test_inputplumber::{DEFAULT_PROFILE, FakeInputPlumber, ProfileLoad, SystemBus};
 
@@ -25,8 +28,9 @@ const GAME_MODE: u32 = 1;
 /// `GAME_MODE` to `SHELL_MODE` (ADR 0011).
 const REASSERT_DELAY: Duration = Duration::from_millis(500);
 
-/// The buttons of `set_game_buttons` with south and east exchanged.
-const SOUTH_AND_EAST_EXCHANGED: [u32; 12] = [1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+/// The buttons of `set_game_buttons` with south and east exchanged, and R4,
+/// on the back, as south.
+const SOUTH_AND_EAST_EXCHANGED: [u32; 16] = [1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 12, 12];
 
 /// A compositor on a private system bus with a fake InputPlumber and one
 /// controller.
@@ -191,6 +195,49 @@ fn actions_reach_the_shell_only_while_it_has_focus() -> anyhow::Result<()> {
             == 2
     })?;
     shell.unmap(&overlay)
+}
+
+#[test]
+fn a_release_that_waits_reaches_the_shell_before_the_answer_to_its_sync() -> anyhow::Result<()> {
+    let rig = Rig::start()?;
+    let mut shell = start_shell(&rig.compositor)?;
+    show_home(&mut shell)?;
+    rig.wait_mode(SHELL_MODE)?;
+
+    for round in 1..=20 {
+        rig.emit("ui_right", 1.0)?;
+        shell.wait_for("the press", |state| {
+            state.shell_events.last() == Some(&pressed(Action::Right))
+        })?;
+        rig.compositor.signal(Signal::STOP)?;
+        shell.sync_input()?;
+        rig.emit("ui_right", 0.0)?;
+        rig.compositor.signal(Signal::CONT)?;
+        shell.wait_for("the answer", |state| {
+            state.shell_events.last() == Some(&ShellEvent::InputSynced)
+        })?;
+        ensure!(
+            count(&shell, &released(Action::Right)) == round,
+            "the shell was answered before the release: {:?}",
+            shell.state.shell_events
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_sync_is_answered_without_inputplumber() -> anyhow::Result<()> {
+    let mut rig = Rig::start()?;
+    let mut shell = start_shell(&rig.compositor)?;
+    show_home(&mut shell)?;
+    rig.wait_mode(SHELL_MODE)?;
+    rig.emit("ui_right", 1.0)?;
+    shell.wait_shell_event("the press", |event| *event == pressed(Action::Right))?;
+
+    rig.plumber.stop();
+    shell.wait_shell_event("the release", |event| *event == released(Action::Right))?;
+    shell.sync_input()?;
+    shell.wait_shell_event("the answer", |event| *event == ShellEvent::InputSynced)
 }
 
 #[test]
@@ -503,9 +550,10 @@ fn quick_during_a_game_reaches_the_shell_and_leaves_the_game_mode() -> anyhow::R
 }
 
 /// The fake's controllers have no source devices, so their labels are
-/// unknown: the shell is told `position` on bind and nothing more when
-/// their input reaches it. Reading `BATHYNOMOS_BUTTON_LABELS` from udev needs
-/// real devices and is verified at level 3 with the controller twin.
+/// unknown and no sheet describes them: the shell is told so on bind and
+/// nothing more when their input reaches it. Reading `BATHYNOMOS_BUTTON_LABELS`
+/// from udev needs real devices and is verified at level 3 with the controller
+/// twin; `BATHYNOMOS_CONTROLLER_SHEET` is unverified on a machine that has one.
 #[test]
 fn a_controller_of_unknown_labels_keeps_position_glyphs() -> anyhow::Result<()> {
     let rig = Rig::start()?;
@@ -513,6 +561,12 @@ fn a_controller_of_unknown_labels_keeps_position_glyphs() -> anyhow::Result<()> 
     show_home(&mut shell)?;
     rig.wait_mode(SHELL_MODE)?;
     let position = ShellEvent::ButtonLabels(ButtonLabels::Position);
+    let no_sheet = ShellEvent::ControllerSheet(String::new());
+    ensure!(
+        count(&shell, &no_sheet) == 1,
+        "the shell was not told once on bind that there is no sheet: {:?}",
+        shell.state.shell_events
+    );
     ensure!(
         count(&shell, &position) == 1,
         "the shell was not told position labels once on bind: {:?}",
@@ -614,7 +668,9 @@ fn a_game_sees_other_buttons_only_while_it_has_focus() -> anyhow::Result<()> {
         "events reached the game before its buttons did: {in_game:?}"
     );
     ensure!(
-        in_game.yaml.contains("name: LeftTop") && in_game.yaml.contains("button: South"),
+        ["name: LeftTop", "button: South", "button: RightPaddle1"]
+            .iter()
+            .all(|line| in_game.yaml.contains(line)),
         "the buttons did not join the profile: {in_game:?}"
     );
 
@@ -697,6 +753,47 @@ fn the_shell_turns_off_the_motors_a_frozen_game_left_on() -> anyhow::Result<()> 
     rig.plumber.wait_vibration(rig.controller, true)?;
     rig.plumber.turn_motors_on(rig.controller);
     shell.stop_vibration()?;
+    rig.plumber.wait_motors_off(rig.controller)
+}
+
+#[test]
+fn the_shell_makes_a_controller_vibrate_for_a_moment() -> anyhow::Result<()> {
+    let rig = Rig::start()?;
+    let mut shell = start_shell(&rig.compositor)?;
+    show_home(&mut shell)?;
+    rig.wait_mode(SHELL_MODE)?;
+    rig.plumber.add_motors(rig.controller)?;
+    let told = ShellEvent::Controller {
+        id: 0,
+        event: ControllerEvent::Vibration(true),
+    };
+    shell.wait_shell_event("the motors", |event| *event == told)?;
+    shell.set_vibration(false)?;
+    rig.plumber.wait_vibration(rig.controller, false)?;
+    shell.vibrate(0)?;
+    shell.set_vibration(true)?;
+    rig.plumber.wait_vibration(rig.controller, true)?;
+
+    shell.vibrate(0)?;
+    rig.plumber.wait_rumbles(rig.controller, 1)?;
+    rig.plumber.wait_motors_off(rig.controller)?;
+
+    let _game = connect_game(&mut shell, "game-a")?;
+    shell.vibrate(0)?;
+    // Commands reach InputPlumber in order.
+    shell.stop_vibration()?;
+    shell.set_vibration(false)?;
+    rig.plumber.wait_vibration(rig.controller, false)?;
+    let rumbles = rig.plumber.rumbles(rig.controller);
+    ensure!(rumbles == 1, "the motors turned {rumbles} times");
+    Ok(())
+}
+
+#[test]
+fn motors_that_an_earlier_compositor_left_on_are_turned_off() -> anyhow::Result<()> {
+    let mut rig = Rig::start()?;
+    rig.plumber.add_motors(rig.controller)?;
+    rig.plumber.restart()?;
     rig.plumber.wait_motors_off(rig.controller)
 }
 
@@ -804,6 +901,41 @@ fn a_button_held_while_the_buttons_change_is_released() -> anyhow::Result<()> {
     shell.wait_shell_event("the end of accept", |event| {
         *event == released(Action::Accept)
     })
+}
+
+#[test]
+fn controllers_move_the_pointer_of_the_program_that_has_one() -> anyhow::Result<()> {
+    let rig = Rig::start()?;
+    let mut shell = start_shell(&rig.compositor)?;
+    show_home(&mut shell)?;
+    shell.set_game_buttons(ButtonLabels::Position, &SOUTH_AND_EAST_EXCHANGED)?;
+    let mut program = connect_with_pointer(&mut shell, "program")?;
+    program.client.show(WindowSpec::opaque(GAME_A))?;
+    foreground_game(&mut shell, "program")?;
+    rig.wait_mode(GAME_MODE)?;
+    let in_program = rig.plumber.wait_profile_load(rig.controller, 1)?;
+    ensure!(
+        in_program.yaml.contains("speed_pps") && !in_program.yaml.contains("button: East"),
+        "the stick does not move the pointer: {in_program:?}"
+    );
+
+    let overlay = show_overlay(&mut shell)?;
+    let covered = rig.plumber.wait_profile_load(rig.controller, 2)?;
+    ensure!(
+        covered
+            == ProfileLoad {
+                yaml: DEFAULT_PROFILE.to_owned(),
+                mode: SHELL_MODE,
+            },
+        "the stick still moves the pointer: {covered:?}"
+    );
+    shell.unmap(&overlay)?;
+    let uncovered = rig.plumber.wait_profile_load(rig.controller, 3)?;
+    ensure!(
+        uncovered == in_program,
+        "the pointer did not come back: {uncovered:?}"
+    );
+    Ok(())
 }
 
 #[test]

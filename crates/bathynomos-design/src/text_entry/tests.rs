@@ -212,7 +212,7 @@ fn a_key_changes_the_arrangement_and_keeps_the_text() {
 #[test]
 fn a_letter_tells_that_it_has_forms() {
     let mut entry = text();
-    for (key, forms) in [('g', false), ('e', true), ('-', false)] {
+    for (key, forms) in [('h', false), ('e', true), ('-', false)] {
         entry.focus_on(Key::Char(key));
         assert_eq!(entry.focus_has_forms(), forms, "{key}");
     }
@@ -263,6 +263,9 @@ fn the_arrangement_is_that_of_the_locale() {
         ("en_GB", Arrangement::Qwerty),
         ("fr_FR", Arrangement::Azerty),
         ("fr", Arrangement::Azerty),
+        ("de_DE", Arrangement::Qwertz),
+        ("cs", Arrangement::Qwertz),
+        ("zh_TW", Arrangement::Qwerty),
     ] {
         assert_eq!(Arrangement::of_locale(locale), expected, "{locale}");
     }
@@ -427,7 +430,7 @@ fn a_letter_held_by_a_finger_opens_its_variants_and_lifting_takes_one() {
     let expected = Variants {
         row: 0,
         column: 2,
-        forms: "eéèêë".chars().collect(),
+        forms: "eéèêëęě".chars().collect(),
         chosen: 0,
     };
     assert_eq!(entry.variants(), Some(&expected));
@@ -470,7 +473,7 @@ fn the_variants_take_the_case_of_the_letter_typed() {
     entry.touch_key(0, 1, Key::Char('s'));
     assert_eq!(entry.shift(), Shift::Off);
     entry.tick(400);
-    assert_eq!(entry.forms().as_deref(), Some("Sẞ"));
+    assert_eq!(entry.forms().as_deref(), Some("SẞŚŠŞ"));
     entry.lift(410, 1);
     assert_eq!(entry.text(), "S");
 }
@@ -594,13 +597,13 @@ fn only_variants_that_the_text_accepts_show() {
         ..TEXT
     };
     assert_eq!(open(bytes(3)), ("abe".to_owned(), None));
-    assert_eq!(open(bytes(4)).1.as_deref(), Some("eéèêë"));
+    assert_eq!(open(bytes(4)).1.as_deref(), Some("eéèêëęě"));
     // The text is full, but the letter leaves its place.
     let full = Request {
         max: Limit::Chars(1),
         ..TEXT
     };
-    assert_eq!(open(full).1.as_deref(), Some("eéèêë"));
+    assert_eq!(open(full).1.as_deref(), Some("eéèêëęě"));
 }
 
 // Shift and the pages.
@@ -1201,7 +1204,7 @@ fn a_form_takes_the_place_of_its_letter_in_a_program() {
     keyboard.touch_key(0, 0, Key::Shift);
     keyboard.touch_key(0, 0, Key::Char('e'));
     keyboard.tick(REPEAT_DELAY_MS);
-    assert_eq!(keyboard.forms().as_deref(), Some("EÉÈÊË"));
+    assert_eq!(keyboard.forms().as_deref(), Some("EÉÈÊËĘĚ"));
     keyboard.press(500, Button::Move(Direction::Right));
     keyboard.press(500, Button::Accept);
     assert_eq!(sent(&mut keyboard), "E⌫É");

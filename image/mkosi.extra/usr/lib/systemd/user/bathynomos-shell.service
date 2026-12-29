@@ -6,6 +6,9 @@ Description=BathynomOS shell
 # while systemd aborts a hung compositor.
 Requires=bathynomos-compositor.service
 After=bathynomos-compositor.service
+# Listens for nobody but the shell, whose connection starts the program (ADR 0070).
+Wants=bathynomos-sync.socket
+After=bathynomos-sync.socket
 PartOf=bathynomos-session.target
 # The interval holds as many starts that hang until their timeout.
 StartLimitIntervalSec=150
@@ -24,7 +27,13 @@ TimeoutStartFailureMode=kill
 # Qt keeps a second graphics context for each window, only to draw the
 # decorations, which no window has.
 Environment=QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+# To wake the console from its sleep and look at its battery (ADR 0103). The
+# player's service manager has it, and keeps it from its units unless they ask.
+AmbientCapabilities=CAP_WAKE_ALARM
 ExecStart=/usr/bin/bathynomos-shell
+# Tells the first start from a restart, which has no sound.
+RuntimeDirectory=bathynomos-shell
+RuntimeDirectoryPreserve=yes
 Restart=on-failure
 # Only a failure past the start limit counts as one for OnFailure=.
 RestartMode=direct

@@ -12,7 +12,7 @@ RowFrame {
     // The name of its group, over the first row of one.
     property string header: ""
     readonly property bool finished: transfer.group === Shell.FinishedGroup
-    readonly property bool installs: transfer.state === Shell.TransferInstalling
+    readonly property bool installs: transfer.state === Shell.TransferInstalling || transfer.state === Shell.TransferOpening
     // Whether the bar shows.
     readonly property bool begun: !finished && (installs || transfer.copied > 0 || transfer.group === Shell.CurrentGroup)
 
@@ -92,7 +92,7 @@ RowFrame {
         }
 
         UiText {
-            anchors.top: title.bottom
+            y: root.metrics.bodyLine
             width: parent.width
             metrics: root.metrics
             textStyle: UiText.Caption

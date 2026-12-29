@@ -84,9 +84,34 @@ impl Console {
         self.start(player)
     }
 
-    /// Runs the installer `script`, made with the tool `kind`, and returns the
-    /// engine's exit status. What it leaves is in `staging`.
+    /// Runs the installer `script`, made with the tool `kind`, unattended, and
+    /// returns the engine's exit status. What it leaves is in `staging`.
     pub fn install(&mut self, kind: &str, script: &str) -> anyhow::Result<Option<i32>> {
+        self.install_on(None, kind, script)
+    }
+
+    /// The same over the game in `setup`, which it updates.
+    pub fn update(&mut self, display: Option<&str>, script: &str) -> anyhow::Result<Option<i32>> {
+        self.run_installer(display, "inno", script, Some("setup"))
+    }
+
+    /// The same, on a `display` if there is one.
+    pub fn install_on(
+        &mut self,
+        display: Option<&str>,
+        kind: &str,
+        script: &str,
+    ) -> anyhow::Result<Option<i32>> {
+        self.run_installer(display, kind, script, None)
+    }
+
+    fn run_installer(
+        &mut self,
+        display: Option<&str>,
+        kind: &str,
+        script: &str,
+        game: Option<&str>,
+    ) -> anyhow::Result<Option<i32>> {
         self.units += 1;
         let runtime = self.path(format!("unit-{}", self.units));
         for directory in [&runtime, &self.path("drive"), &self.path("staging")] {
@@ -94,15 +119,23 @@ impl Console {
         }
         let installer = self.path("drive/setup quest.exe");
         fs::write(&installer, format!("MZ=\n{script}"))?;
-        let status = Command::new(env!("CARGO_BIN_EXE_bathynomos-pc"))
-            .args(["install", "--kind", kind, "--proton"])
+        let mut engine = Command::new(env!("CARGO_BIN_EXE_bathynomos-pc"));
+        match display {
+            Some(display) => engine.env("WAYLAND_DISPLAY", display),
+            None => engine.env_remove("WAYLAND_DISPLAY"),
+        };
+        engine.arg("install");
+        if let Some(game) = game {
+            engine.arg("--content-dir").arg(self.path(game));
+        }
+        let status = engine
+            .args(["--kind", kind, "--proton"])
             .arg(self.path("proton"))
             .arg("--staging-dir")
             .arg(self.path("staging"))
             .arg(installer)
             .env("RUNTIME_DIRECTORY", &runtime)
             .env("CACHE_DIRECTORY", self.path("cache"))
-            .env("WAYLAND_DISPLAY", "a compositor out of reach")
             .env("BATHYNOMOS_TEST_LOG", self.path("log"))
             .env_remove("JOURNAL_STREAM")
             .status()?;
@@ -116,7 +149,12 @@ impl Console {
 
     /// Starts `program` of what an installer left.
     pub fn start_installed(&mut self, program: &str, player: &str) -> anyhow::Result<Game> {
-        self.start_in("staging/setup", program, player, true)
+        self.start_of("staging/setup", program, player)
+    }
+
+    /// Starts `program` of what an installer wrote in the directory `setup`.
+    pub fn start_of(&mut self, setup: &str, program: &str, player: &str) -> anyhow::Result<Game> {
+        self.start_in(setup, program, player, true)
     }
 
     fn start_in(

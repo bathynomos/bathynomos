@@ -35,6 +35,8 @@ pub enum Request {
     Remove(ProfileId),
     /// Never while a game's unit is alive.
     MakeCurrent(ProfileId),
+    /// Another console changed what the library holds of the players.
+    ReadAgain,
 }
 
 /// What became of a [`Request`].
@@ -55,6 +57,8 @@ pub enum Report {
         player: Option<Player>,
     },
     MadeCurrent(Player),
+    /// Every profile, and the history of the current one.
+    ReadAgain(Vec<Profile>, Player),
     /// The library is as it was.
     Failed(Request),
 }
@@ -121,6 +125,10 @@ impl Request {
                 known(profile, library.remove_profile(&profile)?)?;
                 Ok(Report::Removed { profile, player })
             }
+            Self::ReadAgain => {
+                let (profiles, player) = open(library)?;
+                Ok(Report::ReadAgain(profiles, player))
+            }
             Self::MakeCurrent(profile) => {
                 let player = player(library, profile)?;
                 known(profile, library.set_current_profile(&profile)?)?;
@@ -138,7 +146,7 @@ pub(crate) mod tests {
 
     use bathynomos_design::text_entry;
     use bathynomos_games::SystemId;
-    use bathynomos_library::{Interrupt, MAX_PROFILE_NAME, MAX_PROFILES, ProfileName};
+    use bathynomos_library::{GameTypes, Interrupt, MAX_PROFILE_NAME, MAX_PROFILES, ProfileName};
 
     use super::*;
     use crate::settings::Settings;
@@ -182,7 +190,12 @@ pub(crate) mod tests {
         std::fs::write(drive.join("Game.gba"), "a game")?;
         let interrupt = Interrupt::new();
         let found = library
-            .scan(&[drive], &[SystemId::Gba], &interrupt, |_| {})?
+            .scan(
+                &[drive],
+                &GameTypes::known(&[SystemId::Gba]),
+                &interrupt,
+                |_| {},
+            )?
             .ok_or("interrupted")?;
         let games: Vec<_> = found.new_games().cloned().collect();
         let report = library.import(

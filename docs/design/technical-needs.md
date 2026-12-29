@@ -34,7 +34,7 @@ A request through which the shell sets the order of the players after the player
 
 ### Controller family
 
-The family of the active controller, so that hints show the matching button glyphs ([interaction.md](interaction.md#button-glyphs)). State: `bathynomos_shell_v1.button_labels`, from the udev property `BATHYNOMOS_BUTTON_LABELS` that the image's hwdb sets ([ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md)). `controller_sheet`, from `BATHYNOMOS_CONTROLLER_SHEET`, will name the sheet of its machine in the same way ([ADR 0071](../adr/0071-the-controls-a-machine-has.md)). The controller scenario checks it with a wired Xbox 360 controller; the other controllers are unverified. To check among them: a controller that InputPlumber reads through hidraw, whose udev record InputPlumber removes and adds again while it takes the controller, so that a lookup in between would find no labels.
+The family of the active controller, so that hints show the matching button glyphs ([interaction.md](interaction.md#button-glyphs)). State: `bathynomos_shell_v1.button_labels`, from the udev property `BATHYNOMOS_BUTTON_LABELS` that the image's hwdb sets ([ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md)). `controller_sheet`, from `BATHYNOMOS_CONTROLLER_SHEET`, names the sheet of its machine in the same way ([ADR 0071](../adr/0071-the-controls-a-machine-has.md)). The controller scenario checks it with a wired Xbox 360 controller; the other controllers are unverified. To check among them: a controller that InputPlumber reads through hidraw, whose udev record InputPlumber removes and adds again while it takes the controller, so that a lookup in between would find no labels.
 
 ### Confirm button
 
@@ -62,7 +62,7 @@ The compositor's `built_in` flag of the output a game is on, given to the game h
 
 ### Screen layout request
 
-A request through which the shell asks for a layout of a two-screen game on one output ([multi-screen.md](multi-screen.md#one-output)). State: [`bathynomos-game-v1`](../../protocols/wayland/bathynomos-game-v1.xml) fixes side by side; [open question 2](README.md#open-questions).
+A request through which the shell arranges a two-screen game ([multi-screen.md](multi-screen.md#one-output)). State: `set_game_screens` of [`bathynomos-shell-v1`](../../protocols/wayland/bathynomos-shell-v1.xml), implemented in the compositor and sent by the shell.
 
 ### Idle signal during play
 
@@ -88,7 +88,7 @@ The game host draws the picture, its rendering, the fill of the bars and "Fill t
 
 ### Date and size of a save
 
-Game details tells when a game's save was last written, and its size ([content.md](content.md#game-details)). The save directory belongs to the engine, and the shell never reads inside it ([engine-manifest.md](../../protocols/engine-manifest.md#saves)), so the engine has to state both, for a game that is not running too. State: to design; the Save row is absent until then.
+The page of a game may tell when its save was last written, and its size ([content.md](content.md#game-page)). The save directory belongs to the engine, and the shell never reads inside it ([engine-manifest.md](../../protocols/engine-manifest.md#saves)), so the engine has to state both, for a game that is not running too. State: to design; the page says nothing of it until then.
 
 ### Save failure report
 
@@ -130,7 +130,7 @@ WirePlumber keeps one level per output device, and PipeWire's default sink chang
 
 ### Battery thresholds
 
-UPower's `WarningLevel` thresholds are set in `/usr/lib/bathynomos/UPower.conf`, which a drop-in of its service names: low 15 %, critical 5 %, action 2 % with `CriticalPowerAction=PowerOff`; the shell never compares percentages itself ([feedback.md](feedback.md#battery)). State: in the image; the shell follows the display device, tested against a stand-in UPower; unverified with a real battery, since the VM twins have none.
+UPower's `WarningLevel` thresholds are set in `/usr/lib/bathynomos/UPower.conf`, which a drop-in of its service names: low 15 %, critical 5 %, action 2 % with `CriticalPowerAction=PowerOff`; the shell never compares percentages itself ([feedback.md](feedback.md#battery)). State: in the image; the shell follows the display device, tested against a stand-in UPower; the VM scenario `empty-battery` proves the critical and action levels with the kernel's simulated battery. Unverified with a real battery.
 
 ### Charge limit
 
@@ -148,7 +148,7 @@ While the console is connected, systemd-timesyncd keeps the clock ([content.md](
 
 ### Interface language
 
-The interface language is the system locale: the shell sets it through localed (`SetLocale`) and keeps no copy in its own settings; `bathynomos-recovery` reads it the same way ([content.md](content.md#language-and-region), [lifecycle.md](lifecycle.md#first-boot)). State: decided by [ADR 0015](../adr/0015-text-is-a-client-surface.md) and [ADR 0030](../adr/0030-interface-translations.md). The shell reads the locale from localed and changes language as soon as it changes, in English and French; the image has the locales of both and the localed polkit rule, and the level 3 services scenario changes the language from the session. The first boot and Settings set it, and `bathynomos-recovery` reads it once, as it starts. Until one is chosen, the firmware's language stands for it; unverified on real firmware.
+The interface language is the system locale: the shell sets it through localed (`SetLocale`) and keeps no copy in its own settings; `bathynomos-recovery` reads it the same way ([content.md](content.md#language-and-region), [lifecycle.md](lifecycle.md#first-boot)). State: decided by [ADR 0015](../adr/0015-text-is-a-client-surface.md) and [ADR 0030](../adr/0030-interface-translations.md). The shell reads the locale from localed and changes language as soon as it changes; the image has the locale of each language and the localed polkit rule, and the level 3 services scenario changes the language from the session. The first boot and Settings set it, and `bathynomos-recovery` reads it once, as it starts. Until one is chosen, the firmware's language stands for it; unverified on real firmware.
 
 ### Bluetooth
 

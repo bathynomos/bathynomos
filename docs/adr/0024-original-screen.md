@@ -54,7 +54,7 @@ A Game Boy Color plays the games of both consoles, so both have its screen; thos
 
 No shader under a free licence has the colours of the Game Gear's screen, as far as is known (unverified), so they stay as the game gives them.
 
-Later rows: PSP (its colour shader and grid), Nintendo 64, GameCube and Wii (television, composite). A system without a row draws "Original screen" as "Soft".
+Later rows: PSP (its colour shader and grid), Nintendo 64, Dreamcast, GameCube and Wii (television, composite). A system without a row draws "Original screen" as "Soft".
 
 The colorburst phase from one line to the next is the console's: a PlayStation line lasts 3413 clocks of 1/15 of a cycle, 227 8/15 cycles. Its interlaced pictures of 480 lines are drawn as pictures of 480 lines, whose scanlines a television did not show; their look is unverified.
 

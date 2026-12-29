@@ -4,7 +4,6 @@
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use anyhow::{Context as _, bail, ensure};
@@ -22,7 +21,7 @@ use crate::machine::Machine;
 use crate::support::harness::{self, Frame, Game as Running, Launch, Session, wait_until};
 use crate::support::kept::{Run, read_kept_save};
 use crate::video::layout;
-use crate::{Played, SERIAL, core_library, game_loaded_field, manifest_arguments};
+use crate::{Played, SERIAL, core_library, game_loaded_field, manifest_arguments, run_alone};
 
 pub const CORE: &str = "dolphin";
 const FILE_NAME: &str = "game.iso";
@@ -590,23 +589,6 @@ fn joining_a_wii_game() -> anyhow::Result<()> {
     WII.check_joining()
 }
 
-/// Runs the test `name` in a process of its own, as each game has one: the core stays loaded
-/// in this one, with the controllers of the last game.
-fn run_alone(name: &str) -> anyhow::Result<()> {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let output = Command::new(std::env::current_exe()?)
-        .args(["--exact", "--ignored", name])
-        .output()?;
-    let report = String::from_utf8_lossy(&output.stdout);
-    ensure!(
-        output.status.success() && report.contains("1 passed"),
-        "{}\n{report}{}",
-        output.status,
-        String::from_utf8_lossy(&output.stderr)
-    );
-    Ok(())
-}
-
 #[test]
 fn gamecube_controls() -> anyhow::Result<()> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
@@ -674,6 +656,48 @@ fn a_stick_moves_the_pointer_of_a_wii() -> anyhow::Result<()> {
         ensure!(
             rested == Some(after),
             "{after:?} is at {rested:?} in the end"
+        );
+    }
+    Ok(())
+}
+
+/// The number that the game finds for the language of a player who speaks that of `code`.
+fn language_told(console: &Console, region: Region, code: &str) -> anyhow::Result<u8> {
+    let game = Game {
+        region,
+        tells_language: true,
+        ..Game::new(console.game)
+    };
+    let mut machine = Machine::load_in_language(console.played(), FILE_NAME, game.disc(), code)?;
+    // Red, as the game has no save yet, with the number in its green.
+    let screen = run_until(&mut machine, |screen| {
+        [screen.top[0], screen.top[2]] == [FIRST[0], FIRST[2]]
+    })?;
+    Ok(screen.top[1])
+}
+
+/// Each console has the language of the player if the region of the disc does, else English,
+/// and Japanese for a disc of Japan. A GameCube numbers English 0, a Wii 1.
+#[test]
+fn games_are_told_the_language_of_the_player() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    use Region::{America, Europe};
+    for (console, region, code, language) in [
+        (&GAMECUBE, Europe, "fr", 2),
+        (&GAMECUBE, Europe, "nl", 5),
+        (&GAMECUBE, Europe, "ja", 0),
+        (&GAMECUBE, America, "fr", 0),
+        (&WII, Europe, "de", 2),
+        (&WII, Europe, "pl", 1),
+        (&WII, America, "fr", 3),
+        (&WII, America, "de", 1),
+    ] {
+        let told = language_told(console, region, code)
+            .with_context(|| format!("{:?} {region:?} {code}", console.system))?;
+        ensure!(
+            told == language,
+            "{:?} {region:?} {code}: {told}",
+            console.system
         );
     }
     Ok(())
@@ -778,7 +802,7 @@ impl TwoDiscs {
             };
             game.disc()
         });
-        let mut machine = Machine::load_set(GAMECUBE.played(), &discs, first, Vec::new())?;
+        let mut machine = Machine::load_set(GAMECUBE.played(), "iso", &discs, first, Vec::new())?;
         let changer = Changer::new(Set::default(), discs::status(&mut machine.core));
         Ok(TwoDiscs { machine, changer })
     }
@@ -828,7 +852,7 @@ fn a_gamecube_disc_that_is_gone_gives_way_to_the_one_before() -> anyhow::Result<
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let mut game = TwoDiscs::start(1)?;
     game.run_until_disc(0)?;
-    fs::remove_file(Machine::disc_of_set(game.machine.save_directory(), 2))?;
+    fs::remove_file(game.machine.save_directory().join("2.iso"))?;
     game.changer.choose(2);
     game.run_until_disc(NO_DISC)?;
     game.run_until_disc(0)?;

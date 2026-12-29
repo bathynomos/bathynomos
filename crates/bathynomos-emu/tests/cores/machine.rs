@@ -3,7 +3,7 @@
 use std::ffi::c_uint;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, ensure};
+use anyhow::{Context as _, bail, ensure};
 
 use crate::games::Rgb;
 use crate::graphics::Graphics;
@@ -12,7 +12,7 @@ use crate::libretro::{
     self, CoreLibrary, DEVICE_ANALOG, DEVICE_ID_ANALOG_X, DEVICE_ID_ANALOG_Y,
     DEVICE_ID_JOYPAD_MASK, DEVICE_INDEX_ANALOG_BUTTON, DEVICE_INDEX_ANALOG_LEFT,
     DEVICE_INDEX_ANALOG_RIGHT, DEVICE_JOYPAD, Environment, Frame, Frontend, Geometry,
-    HardwareFrame, OptionOverride, RumbleEffect, Timing,
+    HardwareFrame, Language, OptionOverride, RumbleEffect, Timing,
 };
 use crate::players::Joining;
 use crate::{Played, built_directory, core_library, manifest_values};
@@ -103,6 +103,23 @@ impl Frontend for Player {
     fn powered_off(&mut self) {}
 }
 
+/// What BathynomOS chooses for a game as it starts.
+#[derive(Default)]
+struct Choices<'a> {
+    /// The option that sets the level of the picture.
+    level: Option<&'a str>,
+    language: Language,
+}
+
+impl<'a> Choices<'a> {
+    fn at_level(level: &'a str) -> Choices<'a> {
+        Choices {
+            level: Some(level),
+            ..Choices::default()
+        }
+    }
+}
+
 /// A core running a game.
 // Fields drop in order: the core goes before the context it draws with.
 pub struct Machine {
@@ -126,12 +143,52 @@ impl Machine {
         rom: Vec<u8>,
         pads: Vec<Mapper>,
     ) -> anyhow::Result<Machine> {
-        Self::load_with(played.into(), file_name, rom, pads, None)
+        Self::load_with(played.into(), file_name, rom, pads, Choices::default())
     }
 
-    /// Loads a game of several `discs`, with the disc `first`, counted from 1, in the drive.
+    /// The same without a controller, with `files` in the directory of the game.
+    pub fn load_beside<'a>(
+        played: impl Into<Played<'a>>,
+        file_name: &str,
+        rom: Vec<u8>,
+        files: &[(&str, Vec<u8>)],
+    ) -> anyhow::Result<Machine> {
+        let directory = tempfile::tempdir()?;
+        let content = directory.path().join(file_name);
+        std::fs::write(&content, &rom)?;
+        for (name, file) in files {
+            std::fs::write(directory.path().join(name), file)?;
+        }
+        Self::start(
+            played.into(),
+            directory,
+            &content,
+            Some(rom),
+            None,
+            Vec::new(),
+            Choices::default(),
+        )
+    }
+
+    /// The same without a controller, for a player who speaks the language of this code.
+    pub fn load_in_language<'a>(
+        played: impl Into<Played<'a>>,
+        file_name: &str,
+        rom: Vec<u8>,
+        code: &str,
+    ) -> anyhow::Result<Machine> {
+        let choices = Choices {
+            language: code.into(),
+            ..Choices::default()
+        };
+        Self::load_with(played.into(), file_name, rom, Vec::new(), choices)
+    }
+
+    /// Loads a game of several `discs`, files of the type `extension`, with the disc `first`,
+    /// counted from 1, in the drive.
     pub fn load_set<'a>(
         played: impl Into<Played<'a>>,
+        extension: &str,
         discs: &[Vec<u8>],
         first: u32,
         pads: Vec<Mapper>,
@@ -139,31 +196,39 @@ impl Machine {
         let directory = tempfile::tempdir()?;
         let mut list = String::new();
         for (number, disc) in (1..).zip(discs) {
-            std::fs::write(Self::disc_of_set(directory.path(), number), disc)?;
-            list += &format!("{number}.iso\n");
+            let name = format!("{number}.{extension}");
+            std::fs::write(directory.path().join(&name), disc)?;
+            list += &format!("{name}\n");
         }
         let content = directory.path().join("game.m3u");
         std::fs::write(&content, list)?;
-        Self::start(played.into(), directory, &content, None, first, pads, None)
+        let first = (first > 1).then(|| {
+            let path = directory.path().join(format!("{first}.{extension}"));
+            (first, path)
+        });
+        Self::start(
+            played.into(),
+            directory,
+            &content,
+            None,
+            first,
+            pads,
+            Choices::default(),
+        )
     }
 
-    /// The file of the disc `number` of a game of several.
-    pub fn disc_of_set(directory: &Path, number: u32) -> PathBuf {
-        directory.join(format!("{number}.iso"))
-    }
-
-    /// The same, at the level that sets `level`.
+    /// The same, with what BathynomOS chooses.
     fn load_with(
         played: Played<'_>,
         file_name: &str,
         rom: Vec<u8>,
         pads: Vec<Mapper>,
-        level: Option<&str>,
+        choices: Choices<'_>,
     ) -> anyhow::Result<Machine> {
         let directory = tempfile::tempdir()?;
         let content = directory.path().join(file_name);
         std::fs::write(&content, &rom)?;
-        Self::start(played, directory, &content, Some(rom), 1, pads, level)
+        Self::start(played, directory, &content, Some(rom), None, pads, choices)
     }
 
     fn start(
@@ -171,15 +236,15 @@ impl Machine {
         directory: tempfile::TempDir,
         content: &Path,
         data: Option<Vec<u8>>,
-        disc: u32,
+        disc: Option<(u32, PathBuf)>,
         pads: Vec<Mapper>,
-        level: Option<&str>,
+        choices: Choices<'_>,
     ) -> anyhow::Result<Machine> {
         let c_path = |path: &Path| std::ffi::CString::new(path.as_os_str().as_encoded_bytes());
         let options = manifest_values(played, "--option")?
             .iter()
             .map(String::as_str)
-            .chain(level)
+            .chain(choices.level)
             .map(|option| option.parse::<OptionOverride>())
             .collect::<Result<_, _>>()
             .map_err(anyhow::Error::msg)?;
@@ -187,10 +252,10 @@ impl Machine {
             Some(system) => built_directory(&system)?,
             None => directory.path().to_owned(),
         };
-        let environment = Environment::new(c_path(directory.path())?, c_path(&system)?, options);
+        let environment = Environment::new(c_path(directory.path())?, c_path(&system)?, options)
+            .in_language(choices.language);
         let mut library = CoreLibrary::open(&core_library(played.core)?, environment)?;
-        if disc > 1 {
-            let path = Self::disc_of_set(directory.path(), disc);
+        if let Some((disc, path)) = disc {
             ensure!(library.start_with_disc(disc, &path), "the core refused");
         }
         let mut core = library.load(content, data)?;
@@ -230,8 +295,13 @@ impl Machine {
         for level in &levels {
             let (scale, option) = level.split_once(':').context("a level without a scale")?;
             let scale: u32 = scale.parse()?;
-            let mut machine =
-                Self::load_with(played, file_name, rom.to_vec(), Vec::new(), Some(option))?;
+            let mut machine = Self::load_with(
+                played,
+                file_name,
+                rom.to_vec(),
+                Vec::new(),
+                Choices::at_level(option),
+            )?;
             let (geometry, _) = machine.core.av_info();
             ensure!(
                 (geometry.width, geometry.height) == (size.0 * scale, size.1 * scale),
@@ -256,8 +326,14 @@ impl Machine {
             .rev()
             .map(|level| level.split_once(':').context("a level without a scale"));
         let (_, richest) = levels.next().context("no levels")??;
-        let mut machine =
-            Self::load_with(played, file_name, rom.to_vec(), Vec::new(), Some(richest))?;
+        let mut machine = Self::load_with(
+            played,
+            file_name,
+            rom.to_vec(),
+            Vec::new(),
+            Choices::at_level(richest),
+        )?;
+        machine.run_until_drawn()?;
         machine.run(30)?;
         for level in levels {
             let (scale, option) = level?;
@@ -291,6 +367,19 @@ impl Machine {
             }
         }
         Ok(())
+    }
+
+    /// Runs the game until the core draws, after the time its console takes to start.
+    fn run_until_drawn(&mut self) -> anyhow::Result<()> {
+        const LIMIT: usize = 600;
+
+        for _ in 0..LIMIT {
+            self.run(1)?;
+            if self.frame.is_some() {
+                return Ok(());
+            }
+        }
+        bail!("the core drew nothing within {LIMIT} frames")
     }
 
     /// The width of the picture the core last drew with the GPU, and its

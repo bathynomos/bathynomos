@@ -7,9 +7,10 @@ use std::time::{Duration, SystemTime};
 
 use bathynomos_games::{GameId, SystemId};
 use bathynomos_library::{
-    DISC_READER, DriveContents, Game, ImportEnd, ImportEvent, ImportReport, Interrupt,
+    DISC_READER, DriveContents, Game, GameTypes, ImportEnd, ImportEvent, ImportReport, Interrupt,
     Interruption, Library, Place, Reason,
 };
+use bathynomos_test_n3ds::{Title, UPDATE};
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
@@ -18,7 +19,7 @@ use zip::write::SimpleFileOptions;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-const SYSTEMS: &[SystemId] = &[SystemId::Gba, SystemId::Ps1];
+const SYSTEMS: &[SystemId] = &[SystemId::Gba, SystemId::Ps1, SystemId::N3ds];
 
 const SHEET: &str = "FILE \"Game (Track 1).bin\" BINARY\r\n  TRACK 01 MODE2/2352\r\n    INDEX 01 00:00:00\r\n\
                      FILE \"Game (Track 2).bin\" BINARY\r\n  TRACK 02 AUDIO\r\n";
@@ -106,7 +107,7 @@ impl Console {
             .library
             .scan(
                 std::slice::from_ref(&self.drive),
-                SYSTEMS,
+                &GameTypes::known(SYSTEMS),
                 &Interrupt::new(),
                 |_| {},
             )?
@@ -451,6 +452,35 @@ fn a_sheet_with_text_that_is_not_utf8_is_read() -> TestResult {
     assert_eq!(found.games.len(), 1);
     assert_eq!(found.refused.len(), 1);
     assert_eq!(found.refused[0].reason, Reason::NotRecognised);
+    Ok(())
+}
+
+#[test]
+fn a_copy_goes_on_after_an_update_went_into_another_game() -> TestResult {
+    let console = Console::with_disc()?;
+    console.cut_short(SHEET.len() + ONE.len(), Interruption::DriveRemoved)?;
+    let (disc, away) = (console.drive.join("Disc"), console.data.join("away"));
+    fs::rename(&disc, &away)?;
+    let game = 0x0ff3_ff00;
+    let content = bathynomos_test_n3ds::program(game);
+    console.put("Quest.cxi", &content)?;
+    assert_eq!(console.import()?.imported.len(), 1);
+    let update = Title {
+        kind: UPDATE,
+        game,
+        version: 1,
+        contents: &[(0, &content)],
+        absent: &[],
+        name: None,
+        encrypted: false,
+    };
+    console.put("Quest.cia", &update.build())?;
+    assert_eq!(console.import()?.updated.len(), 1);
+
+    fs::rename(&away, &disc)?;
+    let (report, kept) = console.resume()?;
+    assert_eq!(report.imported, [disc_id()]);
+    assert_eq!(kept, (SHEET.len() + ONE.len()) as u64);
     Ok(())
 }
 

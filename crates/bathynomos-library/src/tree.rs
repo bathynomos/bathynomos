@@ -147,7 +147,7 @@ pub(crate) fn settle(root: &Path) -> Result<Contents> {
 /// Whether a link to `target`, `depth` directories below a root, stays below that root
 /// whatever the other links there are, if they all do. Past a name, `..` leaves the
 /// directory that a link of that name leads to, which can be any.
-fn stays_within(target: &Path, depth: usize) -> bool {
+pub(crate) fn stays_within(target: &Path, depth: usize) -> bool {
     let mut up = 0;
     let mut named = false;
     for component in target.components() {
@@ -233,6 +233,11 @@ pub(crate) fn put(from: &Path, root: &Path, path: &str) -> Result<()> {
 /// Gives a file of the recipe or of the player the mode of what is installed.
 pub(crate) fn set_file_mode(path: &Path, is_program: bool) -> Result<()> {
     set_mode(path, if is_program { PROGRAM } else { FILE })
+}
+
+/// Gives a directory the mode of what is installed.
+pub(crate) fn set_directory_mode(path: &Path) -> Result<()> {
+    set_mode(path, DIRECTORY)
 }
 
 enum Kind {

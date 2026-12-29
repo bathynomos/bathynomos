@@ -9,8 +9,8 @@ use std::time::{Duration, SystemTime};
 
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_library::{
-    Candidate, DISC_READER, DriveContents, ImportEnd, ImportEvent, ImportReport, Interrupt,
-    Interruption, Library, Place, Play, Reason,
+    Candidate, DISC_READER, DriveContents, GameTypes, ImportEnd, ImportEvent, ImportReport,
+    Interrupt, Interruption, Library, Place, Play, Reason,
 };
 use seccompiler::{
     BpfProgram, SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition, SeccompFilter,
@@ -88,7 +88,7 @@ impl Console {
             .library
             .scan(
                 std::slice::from_ref(&self.drive),
-                SYSTEMS,
+                &GameTypes::known(SYSTEMS),
                 &Interrupt::new(),
                 |_| {},
             )?
@@ -224,7 +224,7 @@ fn scan_finds_games_anywhere_and_lists_them_by_title() -> TestResult {
         .library
         .scan(
             std::slice::from_ref(&console.drive),
-            SYSTEMS,
+            &GameTypes::known(SYSTEMS),
             &Interrupt::new(),
             |n| checked = n,
         )?
@@ -245,7 +245,7 @@ fn scan_of_a_missing_drive_fails() -> TestResult {
             .library
             .scan(
                 &[console.drive.join("absent")],
-                SYSTEMS,
+                &GameTypes::known(SYSTEMS),
                 &Interrupt::new(),
                 |_| {}
             )
@@ -262,7 +262,12 @@ fn every_file_system_of_a_drive_is_searched() -> TestResult {
     let mounts = ["first", "absent", "second"].map(|mount| console.drive.join(mount));
     let contents = console
         .library
-        .scan(&mounts, SYSTEMS, &Interrupt::new(), |_| {})?
+        .scan(
+            &mounts,
+            &GameTypes::known(SYSTEMS),
+            &Interrupt::new(),
+            |_| {},
+        )?
         .ok_or("scan interrupted")?;
     let titles: Vec<_> = contents.games.iter().map(Candidate::title).collect();
     assert_eq!(titles, ["a", "b"]);
@@ -313,7 +318,7 @@ fn scan_offers_only_the_systems_given() -> TestResult {
         .library
         .scan(
             std::slice::from_ref(&console.drive),
-            &[SystemId::Nes],
+            &GameTypes::known(&[SystemId::Nes]),
             &Interrupt::new(),
             |_| {},
         )?
@@ -348,6 +353,9 @@ fn import_copies_games_and_names_them_from_the_catalog() -> TestResult {
                 ImportEvent::Copying { index, .. } => format!("copying {index}"),
                 ImportEvent::Progress { copied, total, .. } => format!("{copied}/{total}"),
                 ImportEvent::Imported(game) => format!("imported {}", game.id),
+                ImportEvent::Held { hold, .. } => format!("held {hold:?}"),
+                ImportEvent::Updating(id) | ImportEvent::Left(id) => format!("changes {id}"),
+                ImportEvent::Updated(game) => format!("updated {}", game.title),
             });
         },
     );
@@ -1219,7 +1227,7 @@ fn a_damaged_database_is_set_aside_and_its_readable_rows_kept() -> TestResult {
     let id = id_of(b"a");
     console
         .library
-        .create_save_dir(&console.player, &id)?
+        .create_save_dir(&console.player, &id, None)?
         .ok_or("no profile")?;
     let mut expected = BTreeMap::new();
     for (index, (damage, titles, favourite)) in damages.iter().enumerate() {
@@ -1863,7 +1871,7 @@ fn an_interrupted_scan_returns_nothing() -> TestResult {
     interrupt.drive_removed();
     let contents = console.library.scan(
         std::slice::from_ref(&console.drive),
-        SYSTEMS,
+        &GameTypes::known(SYSTEMS),
         &interrupt,
         |_| {},
     )?;
@@ -1947,7 +1955,9 @@ fn a_scan_that_cannot_read_a_drive_reported_removed_returns_nothing() -> TestRes
     let interrupt = Interrupt::new();
     let gone = [console.drive.join("gone")];
     let contents = removed_late(&interrupt, || {
-        console.library.scan(&gone, SYSTEMS, &interrupt, |_| {})
+        console
+            .library
+            .scan(&gone, &GameTypes::known(SYSTEMS), &interrupt, |_| {})
     })?;
     assert_eq!(contents, None);
     Ok(())
@@ -1983,14 +1993,16 @@ fn a_scan_that_loses_an_archive_to_a_removal_returns_nothing() -> TestResult {
     let interrupt = Interrupt::new();
     let drive = std::slice::from_ref(&console.drive);
     let contents = removed_late(&interrupt, || {
-        console.library.scan(drive, SYSTEMS, &interrupt, |files| {
-            // The other one is listed, and not read yet.
-            if files == 1 {
-                for path in &paths {
-                    let _ = fs::remove_file(path);
+        console
+            .library
+            .scan(drive, &GameTypes::known(SYSTEMS), &interrupt, |files| {
+                // The other one is listed, and not read yet.
+                if files == 1 {
+                    for path in &paths {
+                        let _ = fs::remove_file(path);
+                    }
                 }
-            }
-        })
+            })
     })?;
     assert_eq!(contents, None);
     Ok(())

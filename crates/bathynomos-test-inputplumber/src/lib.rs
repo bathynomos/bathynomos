@@ -295,6 +295,8 @@ pub struct ProfileLoad {
 struct Motors {
     enabled: bool,
     turning: bool,
+    /// How many times a client asked them to turn.
+    rumbles: usize,
 }
 
 /// A debug target the manager created.
@@ -552,6 +554,13 @@ impl ForceFeedback {
             motors.enabled = enabled;
         }
         Ok(())
+    }
+
+    fn rumble(&self, value: f64) {
+        if let Some(motors) = self.shared.lock().motors.get_mut(&self.index) {
+            motors.turning = motors.enabled && value > 0.0;
+            motors.rumbles += 1;
+        }
     }
 
     fn stop(&self) {
@@ -1201,6 +1210,7 @@ impl FakeInputPlumber {
             Motors {
                 enabled: true,
                 turning: true,
+                rumbles: 0,
             },
         );
         serve_motors(self.connection()?, index, &self.shared)
@@ -1242,6 +1252,26 @@ impl FakeInputPlumber {
             },
             &format!("the motors of controller {index} to stop"),
         )
+    }
+
+    /// Waits until a client asked the motors of the controller to turn this many
+    /// times.
+    pub fn wait_rumbles(&self, index: u32, rumbles: usize) -> anyhow::Result<()> {
+        self.wait_until(
+            |state| {
+                state
+                    .motors
+                    .get(&index)
+                    .is_some_and(|motors| motors.rumbles >= rumbles)
+            },
+            &format!("the motors of controller {index} to turn {rumbles} times"),
+        )
+    }
+
+    /// How many times a client asked the motors of the controller to turn.
+    pub fn rumbles(&self, index: u32) -> usize {
+        let state = self.shared.lock();
+        state.motors.get(&index).map_or(0, |motors| motors.rumbles)
     }
 
     /// A client other than the compositor writes `GamepadOrder`.
@@ -1677,7 +1707,7 @@ impl FakeInputPlumber {
     /// Drops the connection: the controllers go back to mode `0` and to
     /// their first profile, games may use their motors, and no debug target
     /// survives.
-    fn stop(&mut self) {
+    pub fn stop(&mut self) {
         self.connection = None;
         {
             let mut state = self.shared.lock();

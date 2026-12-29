@@ -8,6 +8,7 @@ use std::time::Duration;
 use anyhow::ensure;
 
 use crate::support::harness::{self, EXTERNAL, EXTERNAL_SIZE, Frame, Game, Session};
+use crate::support::shell::ScreenLayout;
 use crate::test_core::{TALL_CONTENT, TALL_GPU_CONTENT, TestGames as _};
 use crate::{BLACK, BLUE, GREEN, RED, SERIAL, WHITE, runs_on, settled_states};
 
@@ -180,6 +181,39 @@ fn a_second_output_is_added_and_removed_during_a_two_screen_game() -> anyhow::Re
         session.capture_until(side_by_side)?;
         wait_running(&session, harness::OUTPUT, RIGHT_HALF)?;
     }
+    ensure!(client.state()? == "running", "log:\n{}", game.log());
+    Ok(())
+}
+
+/// The game follows the screen of the primary output, whichever it is, and
+/// goes on when the other is hidden.
+#[test]
+fn a_game_whose_screens_are_swapped_keeps_running() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let session = Session::start()?;
+    let game = launch(&session, TALL_CONTENT, "sharp")?;
+    let client = game.connect()?;
+    session.capture_until(side_by_side)?;
+
+    game.arrange(ScreenLayout::Single, 1, 1)?;
+    wait_running(&session, harness::OUTPUT, WHOLE)?;
+    client.pause()?;
+    game.arrange(ScreenLayout::Automatic, 1, 1)?;
+    session.capture_until(|frame| {
+        LEFT_HALF.shows_screen_1(frame) && RIGHT_HALF.shows_screen_0(frame)
+    })?;
+    client.resume()?;
+    wait_running(&session, harness::OUTPUT, LEFT_HALF)?;
+
+    session.connect_external()?;
+    game.spread_over(harness::OUTPUT, EXTERNAL)?;
+    wait_running(&session, harness::OUTPUT, WHOLE)?;
+    session.capture_output_until(EXTERNAL, |frame| WHOLE_EXTERNAL.shows_screen_0(frame))?;
+    for _ in 0..3 {
+        game.arrange(ScreenLayout::Automatic, 0, 0)?;
+        game.arrange(ScreenLayout::Automatic, 0, 1)?;
+    }
+    wait_running(&session, harness::OUTPUT, WHOLE)?;
     ensure!(client.state()? == "running", "log:\n{}", game.log());
     Ok(())
 }

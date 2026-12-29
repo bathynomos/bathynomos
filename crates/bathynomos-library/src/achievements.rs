@@ -17,9 +17,8 @@ use bathynomos_achievements::talk::{self, SignedIn};
 use bathynomos_achievements::watch::{WatchList, Watched};
 use bathynomos_games::{GameId, ProfileId};
 use rusqlite::{Connection, OptionalExtension, Row, Statement, named_params, params};
-use tracing::{error, warn};
+use tracing::warn;
 
-use crate::database;
 use crate::library::{
     Error, Game, IN_LIBRARY, Library, Result, decoded, from_unix_seconds, unix_seconds,
 };
@@ -539,35 +538,6 @@ impl Library {
             count_of_row,
         )?)
     }
-
-    /// Deletes the accounts and the unlocks of profiles that are not on the console, which an
-    /// earlier version leaves when it removes one. Those of a profile that could not be
-    /// recovered yet stay. A failure is logged and does not keep the library from opening.
-    /// The database of a newer version is left to it.
-    pub(crate) fn delete_stray_achievements(&self) -> Result<()> {
-        let mut db = self.db();
-        if database::is_of_newer_version(&db)? {
-            return Ok(());
-        }
-        let mut delete = || -> Result<()> {
-            let transaction = db.transaction()?;
-            for table in PROFILE_TABLES {
-                transaction.execute(
-                    &format!(
-                        "DELETE FROM {table} WHERE profile NOT IN
-                             (SELECT id FROM profiles UNION SELECT profile FROM plays)"
-                    ),
-                    [],
-                )?;
-            }
-            delete_unused_conditions(&transaction)?;
-            Ok(transaction.commit()?)
-        };
-        if let Err(error) = delete() {
-            error!(%error, "cannot delete the achievements of removed profiles");
-        }
-        Ok(())
-    }
 }
 
 /// The tables with rows of a profile.
@@ -590,6 +560,17 @@ pub(crate) fn delete_profile(db: &Connection, profile: &ProfileId) -> rusqlite::
         )?;
     }
     delete_unused_conditions(db)
+}
+
+/// Gives all that is recorded of the profile `from` to `to`.
+pub(crate) fn move_profile(db: &Connection, from: &str, to: &str) -> rusqlite::Result<()> {
+    for table in PROFILE_TABLES {
+        db.execute(
+            &format!("UPDATE {table} SET profile = ?2 WHERE profile = ?1"),
+            [from, to],
+        )?;
+    }
+    Ok(())
 }
 
 /// Deletes the account of a profile, and which lists it got. False when it had no account.

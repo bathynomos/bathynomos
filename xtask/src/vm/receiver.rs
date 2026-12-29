@@ -327,7 +327,7 @@ mod tests {
             line(&[
                 ("SYSLOG_IDENTIFIER", "bathynomos-compositor"),
                 ("_PID", "812"),
-                ("_COMM", "bathynomos-composit"),
+                ("_COMM", "bathynomos-comp"),
                 ("MESSAGE", "first-frame output=Virtual-1 1280x800"),
             ])
             .as_deref(),

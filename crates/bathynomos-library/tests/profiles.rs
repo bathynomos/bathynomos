@@ -1,5 +1,6 @@
 //! Profiles, their play history and their saves, against real files.
 
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::fs;
 use std::os::unix::fs::symlink;
@@ -8,8 +9,8 @@ use std::time::{Duration, SystemTime};
 
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_library::{
-    Error, Interrupt, Library, MAX_PROFILE_NAME, MAX_PROFILES, Place, Play, Profile, ProfileName,
-    Save,
+    Error, GameTypes, Interrupt, Library, MAX_PROFILE_NAME, MAX_PROFILES, Place, Play, Profile,
+    ProfileName, Save,
 };
 use tempfile::TempDir;
 
@@ -41,7 +42,7 @@ impl Console {
             .library
             .scan(
                 &[drive.path().to_owned()],
-                &[SystemId::Gba],
+                &GameTypes::known(&[SystemId::Gba]),
                 &interrupt,
                 |_| {},
             )?
@@ -87,7 +88,7 @@ impl Console {
     fn save(&self, profile: &ProfileId, game: &str, bytes: &[u8]) -> TestResult {
         let dir = self
             .library
-            .create_save_dir(profile, &id_of(game))?
+            .create_save_dir(profile, &id_of(game), None)?
             .ok_or("no such profile")?;
         assert_eq!(dir, self.save_dir(profile, game));
         fs::write(dir.join("save.0"), bytes)?;
@@ -352,7 +353,7 @@ fn a_save_is_listed_with_its_profile_title_size_and_date() -> TestResult {
     // Started, but nothing written yet.
     console
         .library
-        .create_save_dir(&ada, &id_of("b"))?
+        .create_save_dir(&ada, &id_of("b"), None)?
         .ok_or("no such profile")?;
     fs::create_dir(console.save_dir(&ada, "b").join("core"))?;
 
@@ -367,6 +368,7 @@ fn a_save_is_listed_with_its_profile_title_size_and_date() -> TestResult {
             installed: true,
             size: 7,
             written: fs::metadata(console.save_dir(&alan, "a").join("save.0"))?.modified()?,
+            arrived: BTreeSet::new(),
         }
     );
     assert_eq!((saves[1].profile, saves[1].size), (ada, 8 + link.len()));
@@ -375,7 +377,7 @@ fn a_save_is_listed_with_its_profile_title_size_and_date() -> TestResult {
     assert_eq!(console.saves()?[1].written, at(200));
 
     // Creating the directory again leaves the save as it is.
-    console.library.create_save_dir(&ada, &id_of("a"))?;
+    console.library.create_save_dir(&ada, &id_of("a"), None)?;
     assert_eq!(fs::read(dir.join("save.0"))?, b"12345");
     Ok(())
 }
@@ -498,6 +500,68 @@ fn deleting_a_save_leaves_the_others_and_the_history() -> TestResult {
 }
 
 #[test]
+fn each_engine_keeps_its_own_save_of_a_game() -> TestResult {
+    let console = Console::new(&["a"])?;
+    let ada = console.profile("Ada")?;
+    console.save(&ada, "a", b"1")?;
+    let of_player = |engine| {
+        let dir = console
+            .library
+            .create_save_dir(&ada, &id_of("a"), Some(engine))?;
+        dir.ok_or_else(|| Box::<dyn std::error::Error>::from("no such profile"))
+    };
+    let (one, other) = (of_player("one-runner")?, of_player("other-runner")?);
+    assert!(
+        fs::read_dir(&one)?.next().is_none(),
+        "it is not BathynomOS's"
+    );
+    fs::write(one.join("state"), b"22")?;
+    fs::write(other.join("state"), b"333")?;
+    let sizes: Vec<_> = console.saves()?.iter().map(|save| save.size).collect();
+    assert_eq!(sizes, [6], "one save to the player");
+    let unknown = console
+        .saves_dir()
+        .join(ada.to_string())
+        .join(format!("{}.of a later version", id_of("a")));
+    fs::create_dir(&unknown)?;
+    fs::write(unknown.join("state"), b"4444")?;
+
+    assert!(console.library.remove(&id_of("a"), |_| {})?);
+    assert!(console.library.delete_save(&ada, &id_of("a"))?);
+    for dir in [&console.save_dir(&ada, "a"), &one, &other] {
+        assert!(!dir.exists(), "{}", dir.display());
+    }
+    assert!(unknown.exists(), "not one that this version writes");
+    assert!(console.removed_is_empty()?);
+    Ok(())
+}
+
+#[test]
+fn a_save_that_one_engine_keeps_from_being_deleted_stays_whole() -> TestResult {
+    let console = Console::new(&["a"])?;
+    let ada = console.profile("Ada")?;
+    let mut dirs = Vec::new();
+    for engine in [None, Some("one-runner"), Some("other-runner")] {
+        let dir = console.library.create_save_dir(&ada, &id_of("a"), engine)?;
+        let dir = dir.ok_or("no such profile")?;
+        fs::write(dir.join("state"), b"1")?;
+        dirs.push(dir);
+    }
+    assert!(console.library.remove(&id_of("a"), |_| {})?);
+    // Whatever the order of the directories, one of them is moved before another fails.
+    for dir in &dirs {
+        let name = dir.file_name().ok_or("no name")?.to_string_lossy();
+        let in_the_way = console.saves_dir().join(format!(".removed/{ada}-{name}"));
+        fs::write(&in_the_way, b"")?;
+        assert!(console.library.delete_save(&ada, &id_of("a")).is_err());
+        assert!(dirs.iter().all(|dir| dir.join("state").exists()), "{name}");
+        fs::remove_file(in_the_way)?;
+        assert!(console.removed_is_empty()?);
+    }
+    Ok(())
+}
+
+#[test]
 fn opening_completes_the_deletion_of_a_save() -> TestResult {
     let mut console = Console::new(&["a"])?;
     let ada = console.profile("Ada")?;
@@ -537,7 +601,10 @@ fn removing_a_profile_deletes_its_saves_and_history_only() -> TestResult {
     assert_eq!(console.current()?, Some(ada), "another profile was removed");
     assert!(!console.library.remove_profile(&alan)?);
     assert!(!console.library.set_current_profile(&alan)?);
-    assert_eq!(console.library.create_save_dir(&alan, &id_of("a"))?, None);
+    assert_eq!(
+        console.library.create_save_dir(&alan, &id_of("a"), None)?,
+        None
+    );
     assert!(!console.saves_dir().join(alan.to_string()).exists());
 
     assert!(console.library.remove_profile(&ada)?);

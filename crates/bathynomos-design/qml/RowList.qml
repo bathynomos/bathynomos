@@ -3,16 +3,18 @@ import BathynomOS.Design
 
 // The rows of a list, one under the other at their own heights, each at the
 // `top` of its place. When they do not fit they scroll by whole rows, the
-// focused one with one row of context on each side. The scroll stops for each
-// row at the `stop` of its place: its top, or that of the header above it. The last
-// stop may leave room under the last row, which a Flickable would take back when its
-// size changes.
+// focused one with one row of context on each side when there is room. The scroll
+// stops for each row at the `stop` of its place: its top, or that of the header above
+// it. The last stop may leave room under the last row, which a Flickable would take
+// back when its size changes.
 Item {
     id: root
 
     default property alias content: column.data
     required property Metrics metrics
     required property int focusIndex
+    // The first row that takes the focus: those before it show with it.
+    property int firstFocus: 0
     // The rows, in order; one may have a `gapAbove`, a `headerHeight` and a `footerHeight`.
     readonly property var items: Array.from(column.children).filter(item => !(item instanceof Repeater))
     // A `{ top, bottom, stop }` for each row.
@@ -36,12 +38,18 @@ Item {
     property real scroll: target
     readonly property real contentHeight: listEnd()
 
+    // Where a row of `items` goes.
+    function topOf(item) {
+        return places[items.indexOf(item)]?.top ?? 0;
+    }
+
     function listEnd() {
         return places.length > 0 ? places[places.length - 1].bottom + endRoom : 0;
     }
 
     function followFocus() {
         const last = places.length - 1;
+        // The first stop from which the list shows down to `end`.
         const stopFor = end => (places.find(place => place.stop >= end - height) ?? places[last]).stop;
         const furthest = last < 0 ? 0 : stopFor(listEnd());
         if (focusIndex < 0 || focusIndex > last) {
@@ -49,8 +57,11 @@ Item {
             return;
         }
         const below = focusIndex < last ? places[focusIndex + 1].bottom : listEnd();
-        const above = places[Math.max(0, focusIndex - 1)].stop;
-        target = Math.min(Math.max(target, stopFor(below)), furthest, above);
+        const above = places[focusIndex > firstFocus ? focusIndex - 1 : 0].stop;
+        const withContext = Math.min(Math.max(target, stopFor(below)), furthest, above);
+        // A row higher than the list shows from its start.
+        const whole = Math.min(stopFor(places[focusIndex].bottom), places[focusIndex].stop);
+        target = Math.max(withContext, whole);
     }
 
     onFocusIndexChanged: followFocus()

@@ -38,6 +38,9 @@ const ROOT: &str = "/org/freedesktop";
 const MANAGER_PATH: &str = "/org/freedesktop/NetworkManager";
 const WIFI_DEVICE: &str = "/org/freedesktop/NetworkManager/Devices/2";
 const WIRED_DEVICE: &str = "/org/freedesktop/NetworkManager/Devices/3";
+/// The frequencies of the access points, in megahertz.
+const LOW_BAND: u32 = 2412;
+const HIGH_BAND: u32 = 5180;
 const VOLATILE: u32 = 0x4;
 const IN_MEMORY: u32 = 0x1;
 
@@ -91,8 +94,9 @@ fn no_path() -> OwnedObjectPath {
 impl FakeNetworkManager {
     /// Starts NetworkManager with a Wi-Fi adapter and a wired port without a cable.
     pub fn start(address: &str) -> Result<FakeNetworkManager> {
-        let device = |kind: u32, state: u32| {
+        let device = |name: &str, kind: u32, state: u32| {
             properties(vec![
+                ("Interface", name.into()),
                 ("DeviceType", kind.into()),
                 ("State", state.into()),
                 ("ActiveConnection", no_path().into()),
@@ -109,7 +113,7 @@ impl FakeNetworkManager {
             (
                 WIFI_DEVICE,
                 vec![
-                    (DEVICE, device(2, 30)?),
+                    (DEVICE, device("wlan0", 2, 30)?),
                     (
                         WIRELESS,
                         properties(vec![("AccessPoints", access_points.into())])?,
@@ -119,7 +123,7 @@ impl FakeNetworkManager {
             (
                 WIRED_DEVICE,
                 vec![
-                    (DEVICE, device(1, 20)?),
+                    (DEVICE, device("eth0", 1, 20)?),
                     (WIRED, properties(vec![("Carrier", false.into())])?),
                 ],
             ),
@@ -212,7 +216,7 @@ impl FakeNetworkManager {
                 let ssids = options.remove("ssids").map(Vec::<Vec<u8>>::try_from);
                 for ssid in ssids.transpose()?.unwrap_or_default() {
                     if let Some(security) = world.hidden.get(&ssid).copied() {
-                        self.add_access_point(world, &ssid, 60, security)?;
+                        self.add_access_point(world, &ssid, 60, security, HIGH_BAND)?;
                     }
                 }
                 self.set(world, WIFI_DEVICE, WIRELESS, "LastScan", 1_i64.into())
@@ -273,7 +277,7 @@ impl FakeNetworkManager {
                 self.set(world, &path, PROFILE, "Flags", 0_u32.into())
             }
             "Update2" => {
-                let (mut settings, _, _): (Settings, u32, Properties) = body.deserialize()?;
+                let (mut settings, storage, _): (Settings, u32, Properties) = body.deserialize()?;
                 let Some(former) = world.settings.get_mut(&path) else {
                     return self.unknown(call);
                 };
@@ -285,6 +289,14 @@ impl FakeNetworkManager {
                 }
                 *former = settings;
                 self.reply(call, &())?;
+                // To disk, in memory, or where it was.
+                let unsaved = match storage & 3 {
+                    1 => 0,
+                    2 => IN_MEMORY,
+                    _ => flags(world, &path) & IN_MEMORY,
+                };
+                let flags = flags(world, &path) & !IN_MEMORY | unsaved;
+                self.set(world, &path, PROFILE, "Flags", flags.into())?;
                 self.emit(&path, PROFILE, "Updated", &())
             }
             "Delete" => {
@@ -431,6 +443,10 @@ impl FakeNetworkManager {
             .and_then(|security| <&str>::try_from(security.get("psk")?).ok());
         let reason = match world.outcomes.get(&ssid) {
             Some(Outcome::Works(expected)) if *expected == password => {
+                if device == WIFI_DEVICE {
+                    let access_point = chosen(world, settings, &ssid).into();
+                    self.set(world, device, WIRELESS, "ActiveAccessPoint", access_point)?;
+                }
                 self.set(world, device, DEVICE, "State", 100_u32.into())?;
                 self.emit(active, ACTIVE, "StateChanged", &(2_u32, 1_u32))?;
                 return self.set(world, active, ACTIVE, "State", 2_u32.into());
@@ -464,7 +480,36 @@ impl FakeNetworkManager {
 
     /// Puts an access point in range, with these RSN security flags.
     pub fn access_point(&self, ssid: &str, strength: u8, security: u32) -> Result<OwnedObjectPath> {
-        self.add_access_point(&mut self.world(), ssid.as_bytes(), strength, security)
+        self.add_access_point(
+            &mut self.world(),
+            ssid.as_bytes(),
+            strength,
+            security,
+            HIGH_BAND,
+        )
+    }
+
+    /// Puts one in range that works at 2.4 GHz; the others work at 5 GHz.
+    pub fn low_band_access_point(
+        &self,
+        ssid: &str,
+        strength: u8,
+        security: u32,
+    ) -> Result<OwnedObjectPath> {
+        self.add_access_point(
+            &mut self.world(),
+            ssid.as_bytes(),
+            strength,
+            security,
+            LOW_BAND,
+        )
+    }
+
+    /// Whether the access point in use works at 2.4 GHz.
+    pub fn on_low_band(&self) -> bool {
+        let world = self.world();
+        property::<OwnedObjectPath>(&world, WIFI_DEVICE, WIRELESS, "ActiveAccessPoint")
+            .is_some_and(|it| frequency(&world, &it) == LOW_BAND)
     }
 
     /// Puts a network in range that only a search by its name finds.
@@ -488,8 +533,10 @@ impl FakeNetworkManager {
         ssid: &[u8],
         strength: u8,
         security: u32,
+        frequency: u32,
     ) -> Result<OwnedObjectPath> {
         let access_point = properties(vec![
+            ("Frequency", frequency.into()),
             ("Ssid", ssid.to_vec().into()),
             ("Strength", strength.into()),
             ("Mode", 2_u32.into()),
@@ -580,6 +627,17 @@ impl FakeNetworkManager {
         self.set(world, MANAGER_PATH, MANAGER, name, on.into())
     }
 
+    /// Turns Wi-Fi on or off, as another client would.
+    pub fn set_wifi(&self, on: bool) -> Result<()> {
+        let world = &mut *self.world();
+        self.set(world, MANAGER_PATH, MANAGER, "WirelessEnabled", on.into())
+    }
+
+    /// Whether Wi-Fi is on.
+    pub fn wifi(&self) -> Result<bool> {
+        property(&self.world(), MANAGER_PATH, MANAGER, "WirelessEnabled").context("no Wi-Fi")
+    }
+
     /// Plugs a cable, which connects if a profile says so.
     pub fn plug_cable(&self) -> Result<()> {
         let world = &mut *self.world();
@@ -658,6 +716,23 @@ fn flags(world: &World, profile: &str) -> u32 {
 
 fn access_points(world: &World) -> Vec<OwnedObjectPath> {
     property(world, WIFI_DEVICE, WIRELESS, "AccessPoints").unwrap_or_default()
+}
+
+fn frequency(world: &World, access_point: &str) -> u32 {
+    property(world, access_point, ACCESS_POINT, "Frequency").unwrap_or_default()
+}
+
+/// The access point that a connection takes, at 5 GHz unless its settings ask for 2.4 GHz.
+fn chosen(world: &World, settings: &Settings, ssid: &[u8]) -> OwnedObjectPath {
+    let low_band = settings
+        .get("802-11-wireless")
+        .is_some_and(|wireless| wireless.contains_key("band"));
+    access_points(world)
+        .into_iter()
+        .filter(|it| property::<Vec<u8>>(world, it, ACCESS_POINT, "Ssid").as_deref() == Some(ssid))
+        .filter(|it| !low_band || frequency(world, it) == LOW_BAND)
+        .max_by_key(|it| frequency(world, it))
+        .unwrap_or_default()
 }
 
 fn active(world: &World, device: &str) -> Option<OwnedObjectPath> {

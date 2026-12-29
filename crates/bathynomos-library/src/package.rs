@@ -19,7 +19,7 @@ use zip::result::ZipError;
 
 use crate::cover::{ArtFormat, COVER_LIMIT, Cover, Images};
 use crate::files::{At, Found, Names};
-use crate::format::{self, FileType};
+use crate::format::{self, FileType, GameTypes};
 use crate::title;
 
 /// Name of the manifest inside a package.
@@ -29,7 +29,7 @@ const MANIFEST: &str = "bathynomos.toml";
 const FORMAT: u32 = 1;
 
 /// Largest manifest read, in bytes.
-const MANIFEST_LIMIT: u64 = 64 * 1024;
+pub(crate) const MANIFEST_LIMIT: u64 = 64 * 1024;
 
 /// Largest central directory read: the ZIP reader keeps every entry of it in memory, so
 /// an archive declaring more is refused before it is parsed.
@@ -107,23 +107,26 @@ pub(crate) fn open(path: &Path) -> Result<Archive, PackageError> {
     ZipArchive::with_config(config, file).map_err(from_zip)
 }
 
-/// Reads and checks a package's manifest. `systems` are the systems this console runs.
+/// The text of the manifest `name` at the root of an archive.
+pub(crate) fn read_manifest(archive: &mut Archive, name: &str) -> Result<String, PackageError> {
+    let entry = archive.by_name(name).map_err(from_zip)?;
+    if entry.size() > MANIFEST_LIMIT {
+        return Err(PackageError::Damaged);
+    }
+    let mut text = String::new();
+    entry
+        .take(MANIFEST_LIMIT)
+        .read_to_string(&mut text)
+        .map_err(from_io)?;
+    Ok(text)
+}
+
+/// Reads and checks a package's manifest. `types` are the games this console takes.
 pub(crate) fn read_package(
     archive: &mut Archive,
-    systems: &[SystemId],
+    types: &GameTypes,
 ) -> Result<Package, PackageError> {
-    let text = {
-        let entry = archive.by_name(MANIFEST).map_err(from_zip)?;
-        if entry.size() > MANIFEST_LIMIT {
-            return Err(PackageError::Damaged);
-        }
-        let mut text = String::new();
-        entry
-            .take(MANIFEST_LIMIT)
-            .read_to_string(&mut text)
-            .map_err(from_io)?;
-        text
-    };
+    let text = read_manifest(archive, MANIFEST)?;
     let mut table = bathynomos_recipe::read_toml(&text).map_err(|_| PackageError::Damaged)?;
     match table
         .remove("format")
@@ -148,14 +151,14 @@ pub(crate) fn read_package(
         .system
         .parse()
         .map_err(|_| PackageError::NotRecognised)?;
-    if !systems.contains(&system) {
+    if !types.include(system) {
         return Err(PackageError::NotRecognised);
     }
 
     let index = archive
         .index_for_name(&manifest.game)
         .ok_or(PackageError::Damaged)?;
-    let game = entry(archive, index)?;
+    let game = entry(archive, index, types)?;
     if !game.kind.may_be_for(&[system]) {
         return Err(PackageError::NotRecognised);
     }
@@ -184,14 +187,11 @@ pub(crate) fn read_package(
     })
 }
 
-/// The game files of a ZIP archive that is not a package, for `systems`, and the images it
+/// The game files of a ZIP archive that is not a package, among `types`, and the images it
 /// holds. Entries under a system folder (`__MACOSX/`, hidden folders) or with a system name
 /// are skipped, as on the drive itself. Also whether the drive gave every entry: one that
 /// it failed to read is left out.
-pub(crate) fn games(
-    archive: &mut Archive,
-    systems: &[SystemId],
-) -> (Vec<Entry>, Images<usize>, bool) {
+pub(crate) fn games(archive: &mut Archive, types: &GameTypes) -> (Vec<Entry>, Images<usize>, bool) {
     let mut images = Images::default();
     let mut read = true;
     let mut games = Vec::new();
@@ -211,8 +211,8 @@ pub(crate) fn games(
         }
         let size = file.size();
         drop(file);
-        match format::file_type(&name) {
-            Some(kind) if kind.may_be_for(systems) => games.push(Entry {
+        match types.file_type(&name) {
+            Some(kind) if types.may_hold(&kind) => games.push(Entry {
                 index,
                 name,
                 kind,
@@ -261,11 +261,11 @@ pub(crate) fn is_package(archive: &Archive) -> bool {
 }
 
 /// The game file at `index`: a readable file entry whose name is a game file's.
-fn entry(archive: &mut Archive, index: usize) -> Result<Entry, PackageError> {
+fn entry(archive: &mut Archive, index: usize, types: &GameTypes) -> Result<Entry, PackageError> {
     let file = archive.by_index_raw(index).map_err(from_zip)?;
     check_readable(&file)?;
     let name = file.name().map_err(from_zip)?.into_owned();
-    let kind = format::file_type(&name).ok_or(PackageError::NotRecognised)?;
+    let kind = types.file_type(&name).ok_or(PackageError::NotRecognised)?;
     Ok(Entry {
         index,
         kind,

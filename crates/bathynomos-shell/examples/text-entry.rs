@@ -7,13 +7,14 @@ use std::collections::HashMap;
 use std::time::SystemTime;
 
 use anyhow::{Context, anyhow};
+use bathynomos_components::{LIST, TEXTS_DIR};
 use bathynomos_design::avatars;
 use bathynomos_design::text_entry::{Charset, Kind, Limit, Request};
 use bathynomos_games::ProfileId;
 use bathynomos_library::{Profile, ProfileName};
 use bathynomos_shell::audio;
 use bathynomos_shell::bridge::host::Host;
-use bathynomos_shell::controller::{Services, ShellController};
+use bathynomos_shell::controller::{Installed, Services, ShellController};
 use bathynomos_shell::covers::Covers;
 use bathynomos_shell::input::now_ms;
 use bathynomos_shell::language::Language;
@@ -28,6 +29,11 @@ use cxx_qt_lib::QGuiApplication;
 const AVATARS: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../bathynomos-design/assets/avatars"
+);
+/// The sheets of the controls of machines.
+const CONTROLLERS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../image/mkosi.extra/usr/share/bathynomos/controllers"
 );
 
 #[derive(Debug, Parser)]
@@ -128,7 +134,10 @@ fn main() -> anyhow::Result<()> {
         language,
         charge_limit,
         clock,
+        catalogues: async_channel::unbounded().0,
+        home_devices: async_channel::unbounded().0,
         importer,
+        engines: async_channel::unbounded().0,
         storage,
         transfers,
         recipes: async_channel::unbounded().0,
@@ -140,7 +149,13 @@ fn main() -> anyhow::Result<()> {
 
     bathynomos_shell::bridge::init();
     let mut app = QGuiApplication::new();
-    let controller = ShellController::create(shell, services, AVATARS.into());
+    let installed = Installed {
+        avatars: AVATARS.into(),
+        controllers: CONTROLLERS.into(),
+        components: LIST.into(),
+        licences: TEXTS_DIR.into(),
+    };
+    let controller = ShellController::create(shell, services, installed);
     let mut host = Host::bind(controller, Covers::default())?;
     host.load()?;
     // The state is past its first screen already: only the views are left to

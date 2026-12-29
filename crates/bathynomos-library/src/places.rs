@@ -4,6 +4,7 @@
 //! ```text
 //! <drive>/games/<game id>/   as on the console, but for the cover
 //! <drive>/incoming/          copies in progress and removals
+//! <drive>/transfers/         what is downloaded for it
 //! ```
 //!
 //! A drive holds games and nothing else: the records, the covers and the saves of its games
@@ -116,6 +117,10 @@ impl Root {
     pub(crate) fn incoming_dir(&self) -> PathBuf {
         self.path.join("incoming")
     }
+
+    pub(crate) fn transfers_dir(&self) -> PathBuf {
+        self.path.join("transfers")
+    }
 }
 
 /// A drive that is connected.
@@ -222,6 +227,7 @@ impl Library {
         for entry in fs::read_dir(dirs.incoming_dir())? {
             remove_tree(&entry?.path())?;
         }
+        self.clear_downloads(&dirs)?;
         self.reconcile_drive(id, &dirs)?;
         let path = path.to_owned();
         lock(&self.drives).insert(*id, Mounted { path, root });
@@ -304,6 +310,11 @@ impl Library {
     /// left as it is.
     fn reconcile_drive(&self, id: &GamesDriveId, root: &Root) -> Result<()> {
         for game in self.games_of_drive(id)? {
+            if let Some(recorded) = self.game(&game)?
+                && let Err(error) = self.record_state(&recorded, root)
+            {
+                warn!(%game, %error, "cannot complete an interrupted change");
+            }
             if !self.is_whole(&game, root)? {
                 info!(%game, drive = %id, "the files of a game are gone from its drive");
                 self.delete_cover(&game);

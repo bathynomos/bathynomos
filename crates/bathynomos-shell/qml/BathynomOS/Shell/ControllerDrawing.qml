@@ -5,8 +5,8 @@ import QtQuick.Shapes
 import BathynomOS.Design
 import BathynomOS.Shell
 
-// The controller last used, one button lit. The drawing keeps the units of its
-// file and is scaled as a whole.
+// The controller last used, one button lit. The drawing keeps its own units
+// and is scaled as a whole.
 Item {
     id: root
 
@@ -14,9 +14,8 @@ Item {
     required property var drawing
     // The Controller.ControllerButton to light; -1 for none.
     required property int litButton
-    // Whether the signs on the face buttons are known.
-    required property bool showsSigns
-    // In the units of the drawing, whose own strokes are of several widths.
+    // In the units of the drawing; the strokes of the files are of several
+    // widths.
     readonly property real strokeWidth: 5
     readonly property real factor: width / drawing.width
 
@@ -60,7 +59,7 @@ Item {
                 // What a lit button keeps in sight: its sign, or its top.
                 readonly property bool isOnButton: isSign || modelData.fill === Shell.CapTone || modelData.fill === Shell.NoTone
 
-                visible: root.showsSigns || !isSign || modelData.button < 0
+                visible: root.drawing.signs || !isSign || modelData.button < 0
                 preferredRendererType: Shape.CurveRenderer
 
                 ShapePath {

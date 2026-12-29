@@ -22,6 +22,8 @@ pub const SEARCH_MS: u64 = 10_000;
 pub(super) struct Networks {
     /// None while nothing can be told of them.
     state: Option<State>,
+    /// Whether the Wi-Fi of the machine lacks the files that only ChromeOS has.
+    pub(super) lacks_files: bool,
     /// While the section shows Wi-Fi networks.
     list: Option<List>,
     /// The network whose row had the focus when the list closed.
@@ -129,6 +131,8 @@ pub enum Standing {
     OutOfRange,
     Connecting,
     Connected,
+    /// The console is on it, but nothing the network sends comes through.
+    Silent,
     /// It asks for a user account, which the console cannot give.
     NeedsAccount,
     /// Its protection is too old for the console to join it.
@@ -233,6 +237,7 @@ impl Networks {
             (Security::Outdated, _) => Standing::TooOld,
             (_, Some(Link::Connected)) => Standing::Connected,
             (_, Some(Link::Connecting)) => Standing::Connecting,
+            (_, Some(Link::Silent)) => Standing::Silent,
             _ if !network.known => Standing::New,
             _ if network.signal.is_none() => Standing::OutOfRange,
             _ => Standing::Known,
@@ -282,7 +287,7 @@ impl Shell {
     }
 
     /// Whether the console is on a network, by cable or Wi-Fi.
-    pub(super) fn connected(&self) -> bool {
+    pub fn connected(&self) -> bool {
         self.wifi_connected() || self.wired().1
     }
 
@@ -297,6 +302,17 @@ impl Shell {
         self.networks
             .wifi()
             .is_some_and(|wifi| wifi.hardware_blocked)
+    }
+
+    /// Whether the console has no Wi-Fi because that of the machine lacks the files that only
+    /// ChromeOS has. Another adapter does without them.
+    pub fn wifi_lacks_files(&self) -> bool {
+        self.networks.lacks_files
+            && self
+                .networks
+                .state
+                .as_ref()
+                .is_some_and(|state| state.wifi.is_none())
     }
 
     /// Whether the wired connection is on, and whether a cable connects the
@@ -658,8 +674,12 @@ impl Shell {
             .collect()
     }
 
-    /// Switches Wi-Fi, unless a switch of the device keeps it off.
+    /// Switches Wi-Fi, unless it lacks its files or a switch of the device keeps it off.
     pub(super) fn switch_wifi(&mut self) -> Vec<Effect> {
+        if self.wifi_lacks_files() {
+            self.notify(NoticeKind::WifiLacksFiles, Subject::Console);
+            return Vec::new();
+        }
         if self.wifi_blocked() {
             self.notify(NoticeKind::WifiBlocked, Subject::Console);
             return Vec::new();

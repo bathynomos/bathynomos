@@ -27,6 +27,7 @@ use crate::environment::{Environment, Preparation};
 use crate::gpu::Usage;
 use crate::layers::{Content, Layers, PLAYER_LAYERS};
 use crate::proton::{Proton, Server, ServerWatch};
+use crate::registry::{Changes, settle_player};
 use crate::{Run, Vulkan};
 
 /// Time Proton may take to prepare the environment, beyond the unit's
@@ -202,7 +203,10 @@ pub fn run(run: &Run) -> Result<Exit, Failure> {
 
 impl Game {
     fn new(run: &Run) -> Result<Game, Failure> {
-        let saves = Saves::open(&run.save_dir, PLAYER_LAYERS).status(Exit::SaveFailed.status())?;
+        let saves = Saves::open(&run.save_dir, PLAYER_LAYERS).map_err(|error| Failure {
+            status: Exit::of_unopened_save(&error).status(),
+            error,
+        })?;
         let cache = cache_directory()
             .context("CACHE_DIRECTORY is not set")
             .status(Exit::FAILURE)?;
@@ -261,14 +265,23 @@ impl Game {
         } else {
             Content::Files(&self.content_dir)
         };
-        let layers = Layers::mount(
-            &self.environment,
-            content,
-            &self.saves,
-            &self.scratch,
-            &self.cache,
-        )
-        .map_err(|error| Failure {
+        if self.installed {
+            let changes = Changes::of_game(&self.content_dir).status(Exit::FAILURE)?;
+            settle_player(&self.saves, &changes).map_err(|error| Failure {
+                status: Exit::of_unopened_save(&error).status(),
+                error,
+            })?;
+        }
+        let mount = || {
+            Layers::mount(
+                &self.environment,
+                content,
+                &self.saves,
+                &self.scratch,
+                &self.cache,
+            )
+        };
+        let layers = mount().map_err(|error| Failure {
             status: match SaveError::of(&error) {
                 SaveError::NoSpace => Exit::SaveFailed.status(),
                 SaveError::Failed => Exit::FAILURE,

@@ -1,11 +1,11 @@
 //! Games on discs: one disc, or a set of several
 //! ([ADR 0031](../../../docs/adr/0031-games-of-several-files.md)).
 //!
-//! A disc is a `.cue` sheet with its tracks, an image in one file, or a `.wbfs` cut into parts;
-//! a `.sbi` file of the same name comes with a disc of the PlayStation when there is one. A set is
-//! a `.m3u` that lists its discs, or discs of one folder whose names differ only by "(Disc 1)",
-//! "(Disc 2)". Either way the import writes the list the engine opens, so that it always reads
-//! the same plain one.
+//! A disc is a `.cue` or `.gdi` sheet with its tracks, an image in one file, or a `.wbfs` cut
+//! into parts; a `.sbi` file of the same name comes with a disc of the PlayStation when there is
+//! one. A set is a `.m3u` that lists its discs, or discs of one folder whose names differ only by
+//! "(Disc 1)", "(Disc 2)". Either way the import writes the list the engine opens, so that it
+//! always reads the same plain one.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -18,10 +18,11 @@ use crate::cue;
 use crate::disc::{self, Container, Image};
 use crate::files::{self, At, Folder, Found, GameFile};
 use crate::format::{self, System};
+use crate::gdi;
 use crate::package::PackageError;
 
 /// The consoles that have games of several discs, whose engines change them.
-pub(crate) const SYSTEMS: [SystemId; 2] = [SystemId::Ps1, SystemId::Gc];
+pub(crate) const SYSTEMS: [SystemId; 3] = [SystemId::Ps1, SystemId::Gc, SystemId::Dc];
 
 /// The extension of a list of discs.
 pub(crate) const LIST_EXTENSION: &str = "m3u";
@@ -33,7 +34,7 @@ const LIST_NAME: &str = "game.m3u";
 const LIST_LIMIT: u64 = 64 * 1024;
 
 /// Most discs a set has.
-const DISC_LIMIT: usize = 99;
+const DISC_LIMIT: usize = bathynomos_games::DISC_LIMIT as usize;
 
 /// The console and the files of the disc whose image or sheet, `entry`, is at `path`: that
 /// one first.
@@ -45,7 +46,8 @@ pub(crate) fn of_disc(
 ) -> Result<(SystemId, Vec<GameFile>), PackageError> {
     let mut files = match image {
         Image::Cue => cue::files(path, folder)?,
-        Image::Iso | Image::Cso | Image::Chd | Image::Nintendo(_) => vec![GameFile {
+        Image::Gdi => gdi::files(path, folder)?,
+        Image::Iso | Image::Cso | Image::Chd | Image::Cdi | Image::Nintendo(_) => vec![GameFile {
             path: path.to_owned(),
             found: entry.clone(),
             data: true,
@@ -109,6 +111,15 @@ pub(crate) fn of_list(
     name: &str,
     folder: &mut dyn Folder,
 ) -> Result<(SystemId, Vec<GameFile>), PackageError> {
+    let (system, discs) = discs_of_list(name, folder)?;
+    Ok((system, gather(name, discs)?))
+}
+
+/// The console and the files of each disc that the list `name` gives.
+pub(crate) fn discs_of_list(
+    name: &str,
+    folder: &mut dyn Folder,
+) -> Result<(SystemId, Vec<Vec<GameFile>>), PackageError> {
     let names = listed(name, folder)?;
     let distinct: HashSet<_> = names.iter().collect();
     if names.len() > DISC_LIMIT || distinct.len() < names.len() {
@@ -128,7 +139,7 @@ pub(crate) fn of_list(
         discs.push(files);
     }
     let console = console.ok_or(PackageError::NotRecognised)?;
-    Ok((console, gather(name, discs)?))
+    Ok((console, discs))
 }
 
 /// The files of a set that came without a list, from those of each disc in order.

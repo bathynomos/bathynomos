@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use bathynomos_library::{GamesDrive, GamesDriveId, Place as GamesPlace, Transfer};
 
 use super::settings::{Place, SettingsRow};
+use super::transfers::InstallerDrive;
 use super::{Confirm, Direction, Disk, Effect, NoticeKind, Shell, Subject, step_in};
 use crate::drives::{GamesDrives, GamesPartition};
 use crate::storage::{Command, DriveReport};
@@ -183,14 +184,15 @@ impl Shell {
             .collect()
     }
 
-    /// The connected places where `game` can move: none while it is open, or while a transfer
-    /// brings its files.
+    /// The connected places where `game` can move: none while it is open or changes, or while
+    /// a transfer brings its files.
     pub(super) fn places_to_move(&self, game: usize) -> Vec<GamesPlace> {
         let Some(title) = self.library.get(game).filter(|_| self.is_removable(game)) else {
             return Vec::new();
         };
         let mut entries = self.transfers.entries().iter();
-        if entries.any(|entry| entry.program == Some(title.id)) {
+        let is_changing = self.transfers.is_changing(&title.id);
+        if is_changing || entries.any(|entry| entry.program == Some(title.id)) {
             return Vec::new();
         }
         let mut places = self.places();
@@ -211,11 +213,6 @@ impl Shell {
             GamesPlace::Drive(id) => Some(id),
         };
         vec![Effect::StoreSettings]
-    }
-
-    /// Bytes that games may still take where the new ones go, once known.
-    pub fn free_for_games(&self) -> Option<u64> {
-        self.free_in(self.new_games_place())
     }
 
     /// Bytes that games may still take in `place`, once known.
@@ -268,16 +265,15 @@ impl Shell {
     pub(super) fn games_in(&self, place: GamesPlace) -> Vec<usize> {
         let mut games: Vec<_> = self
             .library
-            .rows()
-            .iter()
-            .copied()
+            .kept()
+            .into_iter()
             .filter(|&game| {
                 self.library
                     .get(game)
                     .is_some_and(|game| game.place == place)
             })
             .collect();
-        games.sort_by_key(|&game| Reverse(self.library.get(game).map(|game| game.size)));
+        games.sort_by_key(|&game| Reverse(self.size_taken(game)));
         games
     }
 
@@ -361,7 +357,7 @@ impl Shell {
             self.notify(kind, Subject::Game(game));
             return Vec::new();
         }
-        if self.import.copies_to(place) || self.transfers.use_now(place) {
+        if self.import_writes_to(place) || self.transfers.use_now(place) {
             return self.ask_to_wait();
         }
         let partition = self.drives.partition(id);
@@ -478,7 +474,7 @@ impl Shell {
     }
 
     /// The drive went: its games stay, but the one that runs from it ends, and so does
-    /// an import that copies to it.
+    /// an import that copies to it and a game that installs on it.
     fn drive_out_of_reach(&mut self, id: GamesDriveId) -> Vec<Effect> {
         let place = GamesPlace::Drive(id);
         let playing = self
@@ -500,6 +496,7 @@ impl Shell {
             self.import.place_goes();
             effects.push(Effect::ImportPlaceGone);
         }
+        effects.extend(self.installer_drive_gone(InstallerDrive::To(id)));
         effects.extend(self.look_again());
         effects
     }
@@ -550,9 +547,8 @@ impl Shell {
                 self.drives.known = drives;
                 let forgotten: Vec<_> = self
                     .library
-                    .rows()
-                    .iter()
-                    .copied()
+                    .kept()
+                    .into_iter()
                     .filter(
                         |&game| match self.library.get(game).map(|game| game.place) {
                             Some(GamesPlace::Drive(id)) => self.drives.known(id).is_none(),
@@ -645,6 +641,7 @@ impl Shell {
             effects.push(Effect::StoreSettings);
         }
         effects.push(Effect::ReadFreeSpace);
+        effects.extend(self.measure_storage());
         effects.extend(self.change_transfers(|transfers| transfers.drive_back(id)));
         effects.extend(self.look_again());
         effects

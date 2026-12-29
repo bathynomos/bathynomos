@@ -1,6 +1,7 @@
 //! Guest configuration passed to systemd through SMBIOS credentials.
 
 use std::fmt::Write as _;
+use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -58,6 +59,8 @@ ExecStop=-/usr/bin/cp --recursive --no-preserve=ownership /var/lib/systemd/cored
 /// reports a frame that did not reach its output: the interrupts and the time of each CPU, its
 /// timers and what it runs, and the blocked tasks. The interrupts are read again a second after
 /// the rest: next to the timers due, they tell whether a CPU still takes its timer interrupt.
+/// Without huge pages, as every unit here that follows the journal: it would bring them back for
+/// journald, whose unit says what they cost, and which nothing follows on a player's console.
 pub const LATE_FRAMES_SERVICE: &str = "bathynomos-vm-late-frames.service";
 
 const LATE_FRAMES_SERVICE_UNIT: &str = "\
@@ -67,8 +70,9 @@ Description=Report the state of the kernel when a frame is late
 ConditionPathExists=!/etc/initrd-release
 
 [Service]
+MemoryTHP=disable
 ExecStart=/usr/bin/sh -c '\
-journalctl --follow --lines=0 --output=cat _COMM=bathynomos-composit | \
+journalctl --follow --lines=0 --output=cat _COMM=bathynomos-comp | \
 while read -r line; do \
 case \"$$line\" in *\"has not reached its output\"*) \
 cat /proc/interrupts /proc/stat; \
@@ -143,9 +147,13 @@ pub const GAMES_CHECK_BINARY: &str = "bathynomos-games-systemd";
 
 /// The Windows test game, which it expects there too.
 const WINDOWS_GAME: &str = "windows/BathynomOS Test/bathynomos-test.exe";
+const WINDOWS_MENUS: &str = "windows/menus.exe";
 
-/// The installer of that game, which the Windows game scenario expects.
+/// The installer of that game, which the Windows game scenario expects, its patch, and the one
+/// that asks a question.
 const WINDOWS_INSTALLER: &str = "windows-installer/BathynomOS Test Setup.msi";
+const WINDOWS_PATCH: &str = "windows-installer/BathynomOS Test Patch.msi";
+const ASKING_INSTALLER: &str = "windows-installer/BathynomOS Asking Setup.msi";
 
 /// The driver those scenarios expect besides: Vulkan on the processor, for Direct3D, from the
 /// same Arch snapshot as the image, which has drivers for graphics processors only.
@@ -172,6 +180,7 @@ const DAMAGED_PACKAGE: &str = "import/damaged.bathynomos";
 const TWO_SCREEN_TEST_ROM: &str = "two-screens/bathynomos-test.nds";
 const FIRST_TEST_DISC: &str = "two-discs/bathynomos-test (Disc 1).chd";
 const SECOND_TEST_DISC: &str = "two-discs/bathynomos-test (Disc 2).chd";
+const DREAMCAST_DISC: &str = "several-consoles/Dreamcast.chd";
 const GAME_GEAR_ROM: &str = "several-consoles/Game Gear.gg";
 const GAMECUBE_DISC: &str = "several-consoles/GameCube.iso";
 const MASTER_SYSTEM_ROM: &str = "several-consoles/Master System.sms";
@@ -185,13 +194,36 @@ const RECIPE: &str = "native-game/test-program.bathynomos-recipe";
 const RECIPE_DOWNLOAD: &str = "native-game/bathynomos-test-program.tar.gz";
 const PLAYERS_FILE: &str = "native-game/original.dat";
 
-/// The drive of the touch app scenario: its recipe, and what the recipe downloads.
+/// The drive of the touch app scenario: its recipe, what the recipe downloads, and the video
+/// that the app plays from it.
 const APP_RECIPE: &str = "touch-app/test-app.bathynomos-recipe";
 const APP_DOWNLOAD: &str = "touch-app/bathynomos-test-program.tar.gz";
+const APP_VIDEO: &str = "touch-app/drive.video";
+
+/// The payload of the scenario that installs one of BathynomOS's own apps: what stands for the list
+/// of the image, and the release with a newer one.
+const BATHYNOMOS_APPS: &str = "bathynomos-app/image";
+pub const BATHYNOMOS_APPS_RELEASE: &str = "bathynomos-app/release";
+const BATHYNOMOS_APPS_LIST: &str = "bathynomos-app/image/index.toml";
+const BATHYNOMOS_APPS_NEWER_LIST: &str = "bathynomos-app/release/index.toml";
+const BATHYNOMOS_APPS_DOWNLOAD: &str = "bathynomos-app/release/bathynomos-test-program.tar.gz";
+
+/// The payload of the scenario that adds a catalogue: the drive with its address, and the files
+/// of its server.
+pub const CATALOGUE_SERVER: &str = "catalogue/server";
+const CATALOGUE_ADDRESS: &str = "catalogue/drive/test.bathynomos-source";
+const CATALOGUE_INDEX: &str = "catalogue/server/index.toml";
+const CATALOGUE_DOWNLOAD: &str = "catalogue/server/bathynomos-test-program.tar.gz";
+/// The drive of the player engine scenario: the engine, a game that only it runs, and the file
+/// that it needs, which is the last one by name.
+const PLAYER_ENGINE: &str = "player-engine/engine.bathynomos-engine";
+const GAME_OF_ENGINE: &str = "player-engine/game.htst";
+const FILE_OF_ENGINE: &str = "player-engine/original.dat";
+pub const CATALOGUE_DOWNLOAD_NAME: &str = "bathynomos-test-program.tar.gz";
 
 /// Folders of the payload that hold the games to import, and those of the import, two
-/// screens, two discs, several consoles, machine fit, Windows game, native game and touch app
-/// scenarios.
+/// screens, two discs, several consoles, machine fit, Windows game, native game, touch app,
+/// catalogue and player engine scenarios.
 const PAYLOAD_GAMES: &str = "games";
 const PAYLOAD_IMPORT: &str = "import";
 const PAYLOAD_TWO_SCREENS: &str = "two-screens";
@@ -201,6 +233,8 @@ const PAYLOAD_MACHINE_FIT: &str = "machine-fit";
 const PAYLOAD_WINDOWS_INSTALLER: &str = "windows-installer";
 const PAYLOAD_NATIVE_GAME: &str = "native-game";
 const PAYLOAD_TOUCH_APP: &str = "touch-app";
+const PAYLOAD_CATALOGUE: &str = "catalogue/drive";
+const PAYLOAD_PLAYER_ENGINE: &str = "player-engine";
 
 /// Files the wireless scenario expects in the payload besides the access point's tools and
 /// settings: the checks, built like the gamepad, and for the host the Bluetooth devices with
@@ -216,7 +250,12 @@ pub const PLAY_SECONDS: u32 = 600;
 /// payload.
 pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
     match scenario {
-        Scenario::Games => &[GAMES_CHECK_BINARY, WINDOWS_GAME, VULKAN_DRIVER],
+        Scenario::Games => &[
+            GAMES_CHECK_BINARY,
+            WINDOWS_GAME,
+            WINDOWS_MENUS,
+            VULKAN_DRIVER,
+        ],
         Scenario::Controller => &[GAMEPAD_BINARY, GAMEPAD_RECORDING],
         Scenario::Update
         | Scenario::OnlineUpdate
@@ -231,6 +270,7 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             RADIOS_BLUETOOTH,
             RADIOS_BUMBLE,
             "radios/hostapd.conf",
+            "radios/hostapd-5ghz.conf",
             "radios/udhcpd.conf",
             "radios/dnsd.conf",
             "radios/hostapd",
@@ -242,9 +282,9 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         | Scenario::RoundTrips
         | Scenario::ShellKilled
         | Scenario::Profiles
-        | Scenario::InputPlumberKilled => {
-            &[GAMEPAD_BINARY, PLAY_RECORDING, LIBRARY_BINARY, TEST_ROM]
-        }
+        | Scenario::MyDevices
+        | Scenario::InputPlumberKilled
+        | Scenario::EmptyBattery => &[GAMEPAD_BINARY, PLAY_RECORDING, LIBRARY_BINARY, TEST_ROM],
         Scenario::TwoScreens => &[
             GAMEPAD_BINARY,
             PLAY_RECORDING,
@@ -264,6 +304,8 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             GAMEPAD_BINARY,
             PLAY_RECORDING,
             WINDOWS_INSTALLER,
+            WINDOWS_PATCH,
+            ASKING_INSTALLER,
             VULKAN_DRIVER,
         ],
         Scenario::NativeGame => &[
@@ -273,10 +315,43 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             RECIPE_DOWNLOAD,
             PLAYERS_FILE,
         ],
-        Scenario::TouchApp => &[GAMEPAD_BINARY, APP_RECIPE, APP_DOWNLOAD],
+        Scenario::TouchApp => &[GAMEPAD_BINARY, APP_RECIPE, APP_DOWNLOAD, APP_VIDEO],
+        Scenario::Endurance => &[
+            GAMEPAD_BINARY,
+            PLAY_RECORDING,
+            TEST_ROM,
+            GAME_GEAR_ROM,
+            GAMECUBE_DISC,
+            MASTER_SYSTEM_ROM,
+            WII_DISC,
+            APP_RECIPE,
+            APP_DOWNLOAD,
+        ],
+        Scenario::BathynomosApp => &[
+            GAMEPAD_BINARY,
+            PLAY_RECORDING,
+            BATHYNOMOS_APPS_LIST,
+            BATHYNOMOS_APPS_NEWER_LIST,
+            BATHYNOMOS_APPS_DOWNLOAD,
+        ],
+        Scenario::Catalogue => &[
+            GAMEPAD_BINARY,
+            PLAY_RECORDING,
+            CATALOGUE_ADDRESS,
+            CATALOGUE_INDEX,
+            CATALOGUE_DOWNLOAD,
+        ],
+        Scenario::PlayerEngine => &[
+            GAMEPAD_BINARY,
+            PLAY_RECORDING,
+            PLAYER_ENGINE,
+            GAME_OF_ENGINE,
+            FILE_OF_ENGINE,
+        ],
         Scenario::TwoDiscs => &[GAMEPAD_BINARY, FIRST_TEST_DISC, SECOND_TEST_DISC],
         Scenario::SeveralConsoles => &[
             GAMEPAD_BINARY,
+            DREAMCAST_DISC,
             GAME_GEAR_ROM,
             GAMECUBE_DISC,
             MASTER_SYSTEM_ROM,
@@ -298,6 +373,14 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
     }
 }
 
+/// The folders of the payload whose content is on the USB drive of `scenario`, which imports it.
+pub fn drive_folders(scenario: Scenario) -> Vec<&'static str> {
+    match scenario {
+        Scenario::Endurance => vec![PAYLOAD_GAMES, PAYLOAD_SEVERAL_CONSOLES, PAYLOAD_TOUCH_APP],
+        _ => vec![games_folder(scenario)],
+    }
+}
+
 /// The folder of the payload that holds the games `scenario` imports.
 pub fn games_folder(scenario: Scenario) -> &'static str {
     match scenario {
@@ -308,9 +391,22 @@ pub fn games_folder(scenario: Scenario) -> &'static str {
         Scenario::WindowsGame => PAYLOAD_WINDOWS_INSTALLER,
         Scenario::NativeGame => PAYLOAD_NATIVE_GAME,
         Scenario::TouchApp => PAYLOAD_TOUCH_APP,
+        Scenario::Catalogue => PAYLOAD_CATALOGUE,
+        Scenario::PlayerEngine => PAYLOAD_PLAYER_ENGINE,
         Scenario::Import => PAYLOAD_IMPORT,
         _ => PAYLOAD_GAMES,
     }
+}
+
+/// tmpfiles.d lines that have the shell take the list of the payload for that of the image.
+fn bathynomos_apps_tmpfiles() -> String {
+    let drop_in = format!(
+        "[Service]\nExecStart=\nExecStart=/usr/bin/bathynomos-shell --bathynomos-apps /run/payload/{BATHYNOMOS_APPS}\n"
+    );
+    file(
+        &format!("{RUNTIME_USER_UNITS}/{SHELL_UNIT}.d/50-vm.conf"),
+        &drop_in,
+    )
 }
 
 const PAYLOAD_MOUNT_UNIT: &str = "\
@@ -472,7 +568,11 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         Scenario::GamesDrive => format!("games-drive /run/payload/{PLAY_RECORDING}"),
         Scenario::WindowsGame => format!("windows-game /run/payload/{PLAY_RECORDING}"),
         Scenario::NativeGame => format!("native-game /run/payload/{PLAY_RECORDING}"),
+        Scenario::EmptyBattery => format!("drain-battery /run/payload/{PLAY_RECORDING}"),
         Scenario::TouchApp => "touch-app".to_owned(),
+        Scenario::BathynomosApp => format!("bathynomos-app /run/payload/{PLAY_RECORDING}"),
+        Scenario::Catalogue => format!("catalogue /run/payload/{PLAY_RECORDING}"),
+        Scenario::PlayerEngine => format!("player-engine /run/payload/{PLAY_RECORDING}"),
         Scenario::TwoDiscs => "two-discs".to_owned(),
         Scenario::SeveralConsoles => {
             let names = CONSOLES.map(|console| console.first_picture);
@@ -480,6 +580,12 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         }
         Scenario::MachineFit => "machine-fit".to_owned(),
         Scenario::Profiles => format!("profiles /run/payload/{PLAY_RECORDING}"),
+        Scenario::MyDevices => {
+            format!("my-devices /run/payload/{PLAY_RECORDING} --console ${{{CONSOLE_VARIABLE}}}")
+        }
+        Scenario::Endurance => {
+            format!("endurance /run/payload/{PLAY_RECORDING} --seconds ${{{LENGTH_VARIABLE}}}")
+        }
         Scenario::Update | Scenario::Rollback => "update --pictured".to_owned(),
         Scenario::OnlineUpdate => "update --online --pictured".to_owned(),
         // A picture would need the connection to QEMU that an armed cut holds.
@@ -494,6 +600,7 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         _ => format!("replay /run/payload/{GAMEPAD_RECORDING}"),
     };
     let (condition, before) = match scenario {
+        Scenario::Endurance => (String::new(), BRIEF_SLEEP.to_owned()),
         Scenario::Update | Scenario::OnlineUpdate | Scenario::PowerCuts => {
             (format!("ConditionPathExists=!{ON_TRIAL}\n"), String::new())
         }
@@ -514,11 +621,98 @@ Before=bathynomos-session.service user@1000.service
 
 [Service]
 Type=exec
+MemoryTHP=disable
 ExecStartPre=/usr/bin/modprobe --all usbip-vudc vhci-hcd libcomposite usb_f_fs
 {before}ExecStart=/run/payload/{GAMEPAD_BINARY} {options}{mode}
 ExecStop=/run/payload/{GAMEPAD_BINARY} unplug
 ",
         scenario
+    )
+}
+
+/// System unit of the empty battery scenario: a battery in use, before anything looks for one. It
+/// is the kernel's simulated one, whose charge is a parameter of its module.
+const BATTERY_SERVICE: &str = "bathynomos-vm-battery.service";
+
+const BATTERY_UNIT: &str = "\
+[Unit]
+Description=Battery in use (VM empty battery scenario)
+ConditionPathExists=!/etc/initrd-release
+Before=bathynomos-session.service upower.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/modprobe test_power ac_online=off usb_online=off battery_status=discharging
+";
+
+/// System unit of the same scenario, which the sleep brings along: the battery is found empty when
+/// the machine wakes, before any program knows that it did.
+const EMPTY_BATTERY_SERVICE: &str = "bathynomos-vm-empty-battery.service";
+
+const EMPTY_BATTERY_UNIT: &str = "\
+[Unit]
+Description=Battery that sleep has emptied (VM empty battery scenario)
+DefaultDependencies=no
+After=systemd-suspend.service
+Before=suspend.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/sh -c 'echo 1 > /sys/module/test_power/parameters/battery_capacity'
+";
+
+/// The environment variable of [`GAMEPAD_UNIT`] that tells how long the endurance scenario lasts.
+const LENGTH_VARIABLE: &str = "BATHYNOMOS_VM_SECONDS";
+
+/// The one that tells which console of the my devices scenario this is.
+const CONSOLE_VARIABLE: &str = "BATHYNOMOS_VM_CONSOLE";
+
+/// Where the drives of its consoles tell each other how far they are.
+const STEPS_MOUNT_UNIT: &str = "\
+[Unit]
+Description=BathynomOS VM steps of the other consoles
+ConditionPathExists=!/etc/initrd-release
+Wants=modprobe@9pnet_virtio.service
+After=modprobe@9pnet_virtio.service
+
+[Mount]
+What=bathynomos-steps
+Where=/run/steps
+Type=9p
+Options=rw,trans=virtio,version=9p2000.L,msize=262144,cache=none
+";
+
+/// What makes this machine the `console` of its number in the my devices scenario.
+pub fn console_credentials(console: u32) -> [Credential; 2] {
+    [
+        Credential::new("systemd.extra-unit.run-steps.mount", STEPS_MOUNT_UNIT),
+        Credential::new(
+            format!("systemd.unit-dropin.{GAMEPAD_UNIT}"),
+            format!(
+                "[Unit]\nRequiresMountsFor=/run/steps\n\
+                 [Service]\nEnvironment={CONSOLE_VARIABLE}={console}\n"
+            ),
+        ),
+    ]
+}
+
+/// Has the kernel stop a sleep once every program is frozen, wait a second and wake up, which it
+/// counts as a sleep. The virtual graphics card loses its pictures in a real one, which only the
+/// empty battery scenario has, with its screens off. The clock of the watchdogs, which a real
+/// sleep stops, runs on: the five seconds that the kernel waits by itself would end the shell.
+const BRIEF_SLEEP: &str = "\
+ExecStartPre=/usr/bin/sh -c 'echo freezer > /sys/power/pm_test'
+ExecStartPre=/usr/bin/sh -c 'echo 1 > /sys/module/suspend/parameters/pm_test_delay'
+";
+
+/// What makes the endurance scenario last `length`.
+pub fn length_credential(length: Duration) -> Credential {
+    Credential::new(
+        format!("systemd.unit-dropin.{GAMEPAD_UNIT}"),
+        format!(
+            "[Service]\nEnvironment={LENGTH_VARIABLE}={}\n",
+            length.as_secs()
+        ),
     )
 }
 
@@ -668,8 +862,8 @@ ExecStart=/usr/bin/test -e /sys/block/dm-0/slaves/vda{verity} -a -e /sys/block/d
     )
 }
 
-/// System unit of the wireless scenario: an access point on the second of two simulated
-/// Wi-Fi radios, in a network namespace of its own, so that the console reaches it only
+/// System unit of the wireless scenario: an access point on the second and third of three
+/// simulated Wi-Fi radios, in a network namespace of its own, so that the console reaches it only
 /// over the air. It gives addresses, and the time under the name of the console's server.
 const ACCESS_POINT_SERVICE: &str = "bathynomos-vm-access-point.service";
 
@@ -682,21 +876,25 @@ RequiresMountsFor=/run/payload
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/usr/bin/modprobe mac80211_hwsim radios=2
+ExecStart=/usr/bin/modprobe mac80211_hwsim radios=3
 ExecStart=/usr/bin/ip netns add bathynomos-vm-air
 ExecStart=/run/payload/radios/iw phy phy1 set netns name bathynomos-vm-air
+ExecStart=/run/payload/radios/iw phy phy2 set netns name bathynomos-vm-air
+# The kernel doubts a neighbour that gave no sign for this long, in milliseconds, instead of
+# half a minute.
+ExecStart=/usr/bin/sh -c 'echo 5000 > /proc/sys/net/ipv4/neigh/wlan0/base_reachable_time_ms'
 ExecStart=/usr/bin/ip -n bathynomos-vm-air link add br0 type bridge
 ExecStart=/usr/bin/ip -n bathynomos-vm-air address add 10.90.0.1/24 dev br0
 ExecStart=/usr/bin/ip -n bathynomos-vm-air link set br0 up
 # It gives the time that the clock has now, an hour ahead, whatever the checks do to the
 # clock after.
 ExecStart=/usr/bin/sh -c 'ip netns exec bathynomos-vm-air /run/payload/radios/bathynomos-test-radios time-server &'
-# hostapd derives the addresses of its three networks from this one, which NetworkManager
+# hostapd derives the addresses of its four networks at 2.4 GHz from this one, which NetworkManager
 # may have changed.
 ExecStart=/usr/bin/ip -n bathynomos-vm-air link set wlan1 address 02:00:00:00:01:00
 # NetworkManager turns every radio of the machine off with the Wi-Fi, this one too.
 ExecStart=/usr/bin/sh -c 'until systemctl --quiet is-active NetworkManager.service && [ \"$$(busctl get-property org.freedesktop.NetworkManager /org/freedesktop/NetworkManager org.freedesktop.NetworkManager WirelessEnabled)\" = \"b true\" ]; do sleep 0.2; done'
-ExecStart=/usr/bin/ip netns exec bathynomos-vm-air /run/payload/radios/hostapd -B /run/payload/radios/hostapd.conf
+ExecStart=/usr/bin/ip netns exec bathynomos-vm-air /run/payload/radios/hostapd -B /run/payload/radios/hostapd.conf /run/payload/radios/hostapd-5ghz.conf
 ExecStart=/usr/bin/ip netns exec bathynomos-vm-air /run/payload/radios/busybox udhcpd /run/payload/radios/udhcpd.conf
 ExecStart=/usr/bin/ip netns exec bathynomos-vm-air /run/payload/radios/busybox dnsd -d -c /run/payload/radios/dnsd.conf
 ";
@@ -722,6 +920,39 @@ Description=Restart NetworkManager (VM wireless scenario)
 Type=oneshot
 ExecStart=/usr/bin/rm /run/bathynomos/vm-restart-network
 ExecStart=/usr/bin/systemctl restart NetworkManager.service
+";
+
+/// System units of the wireless scenario: have the access points do what the player's session
+/// writes to a file. `lose` makes the console take a wrong counter for the reference of its
+/// keys, as a faulty driver does, and drop all that follows until it has new ones. `router-off`
+/// leaves the access points without a router behind them, until `router-on`.
+const AIR: &str = "bathynomos-vm-air";
+
+const AIR_PATH_UNIT: &str = "\
+[Unit]
+Description=Wait for a request to the access points (VM wireless scenario)
+ConditionPathExists=!/etc/initrd-release
+
+[Path]
+PathExists=/run/bathynomos/vm-air
+";
+
+const AIR_SERVICE_UNIT: &str = "\
+[Unit]
+Description=Access points at fault (VM wireless scenario)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/sh -ec '\
+    request=$$(cat /run/bathynomos/vm-air); \
+    rm /run/bathynomos/vm-air; \
+    count() { for key in /sys/kernel/debug/ieee80211/phy[12]/keys/*; do if [ -e $$key/station ]; then echo $$1 > $$key/tx_spec; fi; done; }; \
+    case $$request in \
+        lose) count ffffffffff; sleep 2; count 1;; \
+        router-off) ip -n bathynomos-vm-air address del 10.90.0.1/24 dev br0;; \
+        router-on) ip -n bathynomos-vm-air address add 10.90.0.1/24 dev br0;; \
+        *) exit 1;; \
+    esac'
 ";
 
 /// System unit of the wireless scenario: the Bluetooth adapter that `bluetooth.py` emulates on
@@ -832,7 +1063,7 @@ ExecStart=/usr/bin/sh -c '. /usr/lib/os-release; set -- /boot/FSCK*; if [ -e \"$
     )
 }
 
-/// System unit of the online update scenario: adds the server of the harness to the hosts
+/// System unit of the scenarios with a release online: adds the server of the harness to the hosts
 /// and its certificate to the authorities of the image, whose own files stay as they are.
 const RELEASE_SERVICE: &str = "bathynomos-vm-release.service";
 const RELEASE_CERTIFICATE: &str = "/run/bathynomos-vm-release.crt";
@@ -856,7 +1087,7 @@ fn release_unit() -> String {
     format!(
         "\
 [Unit]
-Description=Answer for the server of the releases (VM online update scenario)
+Description=Answer for the server of the releases (VM scenarios with a release online)
 ConditionPathExists=!/etc/initrd-release
 After=systemd-tmpfiles-setup.service
 Before=display-manager.service
@@ -941,7 +1172,7 @@ Requisite=bathynomos-compositor.service
 [Service]
 Type=oneshot
 SyslogIdentifier={GAMES_CHECK_IDENTIFIER}
-ExecStart={GAMES_CHECK_PATH} run --windows-game \"/run/payload/{WINDOWS_GAME}\" /var/lib/bathynomos
+ExecStart={GAMES_CHECK_PATH} run --windows-game \"/run/payload/{WINDOWS_GAME}\" --windows-menus /run/payload/{WINDOWS_MENUS} /var/lib/bathynomos
 "
     )
 }
@@ -1204,6 +1435,11 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
                 format!("systemd.extra-unit.{NETWORK_RESTART}.service"),
                 NETWORK_RESTART_SERVICE_UNIT,
             ),
+            Credential::new(format!("systemd.extra-unit.{AIR}.path"), AIR_PATH_UNIT),
+            Credential::new(
+                format!("systemd.extra-unit.{AIR}.service"),
+                AIR_SERVICE_UNIT,
+            ),
             Credential::new(
                 "systemd.unit-dropin.NetworkManager.service",
                 LATE_NETWORK_DROPIN,
@@ -1227,31 +1463,62 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
                 gamepad_unit(scenario, machine),
             ),
         ]),
+        Scenario::Endurance => credentials.extend([
+            Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
+            Credential::new(
+                format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
+                gamepad_unit(scenario, machine),
+            ),
+            Credential::new("tmpfiles.extra", home_network_tmpfiles()),
+        ]),
         Scenario::Play
         | Scenario::TwoScreens
         | Scenario::RoundTrips
         | Scenario::ShellKilled
         | Scenario::Profiles
-        | Scenario::InputPlumberKilled => credentials.extend([
-            Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
-            Credential::new(
-                format!("systemd.extra-unit.{LIBRARY_SERVICE}"),
-                library_unit(scenario),
-            ),
-            Credential::new(
-                format!("systemd.extra-unit.{SAVES_SERVICE}"),
-                SAVES_SERVICE_UNIT,
-            ),
-            Credential::new(
-                format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
-                gamepad_unit(scenario, machine),
-            ),
-        ]),
+        | Scenario::MyDevices
+        | Scenario::InputPlumberKilled
+        | Scenario::EmptyBattery => {
+            credentials.extend([
+                Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
+                Credential::new(
+                    format!("systemd.extra-unit.{LIBRARY_SERVICE}"),
+                    library_unit(scenario),
+                ),
+                Credential::new(
+                    format!("systemd.extra-unit.{SAVES_SERVICE}"),
+                    SAVES_SERVICE_UNIT,
+                ),
+                Credential::new(
+                    format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
+                    gamepad_unit(scenario, machine),
+                ),
+            ]);
+            if scenario.empties_battery() {
+                credentials.extend([
+                    Credential::new(
+                        format!("systemd.extra-unit.{BATTERY_SERVICE}"),
+                        BATTERY_UNIT,
+                    ),
+                    Credential::new(
+                        format!("systemd.extra-unit.{EMPTY_BATTERY_SERVICE}"),
+                        EMPTY_BATTERY_UNIT,
+                    ),
+                    Credential::new(
+                        "systemd.unit-dropin.suspend.target",
+                        format!("[Unit]\nWants={EMPTY_BATTERY_SERVICE}\n"),
+                    ),
+                ]);
+            }
+        }
         Scenario::Import
         | Scenario::GamesDrive
         | Scenario::WindowsGame
         | Scenario::NativeGame
-        | Scenario::TouchApp => {
+        | Scenario::TouchApp
+        | Scenario::BathynomosApp
+        | Scenario::Catalogue
+        | Scenario::PlayerEngine => {
             credentials.extend([
                 Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
                 Credential::new(
@@ -1263,17 +1530,23 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
                     gamepad_unit(scenario, machine),
                 ),
             ]);
-            if scenario == Scenario::NativeGame {
-                credentials.push(Credential::new("tmpfiles.extra", home_network_tmpfiles()));
+            if scenario.has_a_cable() {
+                add_tmpfiles(&mut credentials, &home_network_tmpfiles());
             }
             if scenario == Scenario::WindowsGame {
-                credentials.extend([
-                    Credential::new(
-                        format!("systemd.extra-unit.{VULKAN_SERVICE}"),
-                        vulkan_service_unit(),
-                    ),
-                    Credential::new("tmpfiles.extra", vulkan_manifest_tmpfiles()),
-                ]);
+                add_tmpfiles(&mut credentials, &vulkan_manifest_tmpfiles());
+                credentials.push(Credential::new(
+                    format!("systemd.extra-unit.{VULKAN_SERVICE}"),
+                    vulkan_service_unit(),
+                ));
+            }
+            if scenario == Scenario::BathynomosApp {
+                add_tmpfiles(&mut credentials, &bathynomos_apps_tmpfiles());
+                // The shell finds the list there as it starts.
+                credentials.push(Credential::new(
+                    "systemd.unit-dropin.bathynomos-session.service",
+                    "[Unit]\nRequiresMountsFor=/run/payload\n",
+                ));
             }
         }
         Scenario::InitrdFailure | Scenario::SystemFailure => credentials.push(Credential::new(
@@ -1320,27 +1593,29 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
             format!("systemd.unit-dropin.{CONFIRM_UNIT}~60-vm-emulated"),
             EMULATED_CONFIRMATION_LIMIT,
         ));
-        let limits = emulated_limits_tmpfiles();
-        match credentials
-            .iter_mut()
-            .find(|credential| credential.name == "tmpfiles.extra")
-        {
-            Some(tmpfiles) => tmpfiles.value.push_str(&limits),
-            None => credentials.push(Credential::new("tmpfiles.extra", limits)),
-        }
+        add_tmpfiles(&mut credentials, &emulated_limits_tmpfiles());
     }
     credentials
 }
 
-/// What makes the guest take the server with `certificate` for the one of the releases.
-pub fn release_credentials(certificate: &str) -> [Credential; 2] {
-    [
-        Credential::new(
-            format!("systemd.extra-unit.{RELEASE_SERVICE}"),
-            release_unit(),
-        ),
-        Credential::new("tmpfiles.extra", file(RELEASE_CERTIFICATE, certificate)),
-    ]
+/// Makes the guest take the server with `certificate` for the one of the releases.
+pub fn trust_release(credentials: &mut Vec<Credential>, certificate: &str) {
+    credentials.push(Credential::new(
+        format!("systemd.extra-unit.{RELEASE_SERVICE}"),
+        release_unit(),
+    ));
+    add_tmpfiles(credentials, &file(RELEASE_CERTIFICATE, certificate));
+}
+
+/// Adds tmpfiles.d lines to the one credential that holds them.
+fn add_tmpfiles(credentials: &mut Vec<Credential>, lines: &str) {
+    match credentials
+        .iter_mut()
+        .find(|credential| credential.name == "tmpfiles.extra")
+    {
+        Some(tmpfiles) => tmpfiles.value.push_str(lines),
+        None => credentials.push(Credential::new("tmpfiles.extra", lines)),
+    }
 }
 
 /// Extra kernel command line arguments, handed to systemd-stub. `serial_port` takes the
@@ -1398,14 +1673,15 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
         | Scenario::Install
         | Scenario::TwoDiscs
         | Scenario::SeveralConsoles
-        | Scenario::MachineFit => {
+        | Scenario::MachineFit
+        | Scenario::Endurance => {
             let _ = write!(cmdline, " systemd.wants={GAMEPAD_UNIT}");
         }
         Scenario::Wireless => {
             let _ = write!(
                 cmdline,
                 " systemd.wants={ACCESS_POINT_SERVICE} systemd.wants={ADAPTER_SERVICE} \
-                 systemd.wants={NETWORK_RESTART}.path"
+                 systemd.wants={NETWORK_RESTART}.path systemd.wants={AIR}.path"
             );
         }
         Scenario::Play
@@ -1413,24 +1689,35 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
         | Scenario::RoundTrips
         | Scenario::ShellKilled
         | Scenario::Profiles
-        | Scenario::InputPlumberKilled => {
+        | Scenario::MyDevices
+        | Scenario::InputPlumberKilled
+        | Scenario::EmptyBattery => {
             let _ = write!(
                 cmdline,
                 " systemd.wants={LIBRARY_SERVICE} systemd.wants={SAVES_SERVICE} \
                  systemd.wants={GAMEPAD_UNIT}"
             );
+            if scenario.empties_battery() {
+                let _ = write!(cmdline, " systemd.wants={BATTERY_SERVICE}");
+            }
         }
         Scenario::Import
         | Scenario::GamesDrive
         | Scenario::WindowsGame
         | Scenario::NativeGame
-        | Scenario::TouchApp => {
+        | Scenario::TouchApp
+        | Scenario::BathynomosApp
+        | Scenario::Catalogue
+        | Scenario::PlayerEngine => {
             let _ = write!(
                 cmdline,
                 " systemd.wants={SAVES_SERVICE} systemd.wants={GAMEPAD_UNIT}"
             );
             if scenario == Scenario::WindowsGame {
                 let _ = write!(cmdline, " systemd.wants={VULKAN_SERVICE}");
+            }
+            if matches!(scenario, Scenario::BathynomosApp | Scenario::Catalogue) {
+                let _ = write!(cmdline, " systemd.wants={RELEASE_SERVICE}");
             }
         }
         Scenario::Boot
@@ -1734,6 +2021,7 @@ mod tests {
             (Scenario::TwoScreens, TWO_SCREEN_TEST_ROM),
             (Scenario::TwoDiscs, FIRST_TEST_DISC),
             (Scenario::TwoDiscs, SECOND_TEST_DISC),
+            (Scenario::SeveralConsoles, DREAMCAST_DISC),
             (Scenario::SeveralConsoles, GAME_GEAR_ROM),
             (Scenario::SeveralConsoles, GAMECUBE_DISC),
             (Scenario::SeveralConsoles, MASTER_SYSTEM_ROM),
@@ -1741,15 +2029,34 @@ mod tests {
             (Scenario::MachineFit, HEAVY_GAME),
             (Scenario::MachineFit, REFUSED_GAME),
             (Scenario::WindowsGame, WINDOWS_INSTALLER),
+            (Scenario::WindowsGame, WINDOWS_PATCH),
+            (Scenario::WindowsGame, ASKING_INSTALLER),
             (Scenario::NativeGame, RECIPE),
             (Scenario::NativeGame, RECIPE_DOWNLOAD),
             (Scenario::NativeGame, PLAYERS_FILE),
             (Scenario::TouchApp, APP_RECIPE),
             (Scenario::TouchApp, APP_DOWNLOAD),
+            (Scenario::TouchApp, APP_VIDEO),
+            (Scenario::Endurance, TEST_ROM),
+            (Scenario::Endurance, WII_DISC),
+            (Scenario::Endurance, APP_RECIPE),
+            (Scenario::PlayerEngine, PLAYER_ENGINE),
+            (Scenario::PlayerEngine, GAME_OF_ENGINE),
+            (Scenario::PlayerEngine, FILE_OF_ENGINE),
         ] {
             assert!(payload_files(scenario).contains(&game));
-            assert!(game.starts_with(&format!("{}/", games_folder(scenario))));
+            assert!(
+                drive_folders(scenario)
+                    .iter()
+                    .any(|folder| game.starts_with(&format!("{folder}/")))
+            );
         }
+        assert!(
+            [PLAYER_ENGINE, GAME_OF_ENGINE]
+                .iter()
+                .all(|other| *other < FILE_OF_ENGINE)
+        );
+        assert!(CATALOGUE_DOWNLOAD.ends_with(&format!("/{CATALOGUE_DOWNLOAD_NAME}")));
         for scenario in [Scenario::Play, Scenario::TwoScreens] {
             assert!(library_unit(scenario).contains(&format!(
                 "ExecStart=/run/payload/{LIBRARY_BINARY} /run/payload/{}\n",

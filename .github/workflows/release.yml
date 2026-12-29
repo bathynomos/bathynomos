@@ -115,12 +115,14 @@ jobs:
     needs: prepare
     uses: ./.github/workflows/image.yml
     permissions:
+      actions: read
       contents: read
       pull-requests: read
       # For its jobs that report on main, which a release does not run.
       issues: write
     with:
       version: ${{ needs.prepare.outputs.version }}
+      new-kernel: ${{ needs.prepare.outputs.rehearsal == 'false' }}
 
   arm64:
     name: arm64

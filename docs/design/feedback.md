@@ -46,7 +46,7 @@ A notice is shown during play when it concerns the play itself; housekeeping is 
 
 | Shown during play (silent) | Deferred to the next time home or quick access appears | Dropped during play |
 |---|---|---|
-| Level indicator, battery low and almost empty, controller connected, disconnected and low battery, audio output changed, display changed, USB drive connected, save failed | Storage almost full, storage full, an update online (until home appears, [lifecycle.md](lifecycle.md#update)) | Charging, battery charged |
+| Level indicator, battery low and almost empty, controller connected, disconnected and low battery, audio output changed, display changed, USB drive connected, save failed | Storage almost full, storage full, an update online of the system or of games and apps (until home appears, [lifecycle.md](lifecycle.md#update)) | Charging, battery charged |
 
 A deferred notice is dropped if its condition no longer holds when it would show. Deferred notices show once, in event order, after the quick access slide or the home transition ends.
 
@@ -134,7 +134,7 @@ Low and critical each show once per discharge; charging resets them. A shell tha
 3. At zero, or on "Sleep" or "Power off": the shell requests sleep from logind, or power off where sleep is unavailable; when sleep starts, the layers close as [Closing layers](navigation.md#navigation-stack) states. If logind refuses, the dialog stays and the notice "The console couldn't go to sleep" or "The console couldn't power off" shows ([lifecycle.md](lifecycle.md#sleep-and-wake)); the count, which stands still until logind answers, starts again. On waking, if the battery is still critical and discharging, the dialog opens again with a new count. During a write there is no count.
 4. Charger connected while the dialog is open: the dialog closes and the "Charging" notice shows; the place under the dialog shows, focus as it was, without waiting for the answer to a request that the dialog made, and a game in the foreground resumes, unless no controller is left: the [no-controller state](#no-controller) then opens and keeps it paused.
 5. Once the dialog is closed without sleeping, it does not return during this discharge; the per-percent notice replaces it.
-6. At UPower's action level (2 %), UPower powers off through logind (`CriticalPowerAction=PowerOff`), during a write too. The shell holds a logind delay inhibitor (`shutdown:sleep`) for the whole session; on `PrepareForShutdown(true)` or `PrepareForSleep(true)` it pauses a running game (save written, 2 s at most), then releases the lock. The power-off sequence is in [lifecycle.md](lifecycle.md#power-off-and-restart).
+6. At UPower's action level (2 %), UPower powers off through logind (`CriticalPowerAction=PowerOff`), during a write too. The shell holds a logind delay inhibitor (`shutdown:sleep`) for the whole session; on `PrepareForShutdown(true)` or `PrepareForSleep(true)` it pauses a running game (save written, 2 s at most), then releases the lock. The power-off sequence is in [lifecycle.md](lifecycle.md#power-off-and-restart). Asleep, the console wakes by itself to come to this level ([Battery during sleep](lifecycle.md#battery-during-sleep)).
 
 Sound: `error` when the dialog opens.
 
@@ -237,7 +237,7 @@ A controller paired with the console, then with another device, no longer knows 
 
 ### Names and screens
 
-Device names are shown as the device reports them; they name the player's hardware, not a game platform, and are the one place a brand may appear outside the game's details. Two screens: the stage is on the primary output; the secondary shows its companion. Sound: `accept` on A; `error` on failure.
+Device names are shown as the device reports them; they name the player's hardware, not a game platform, and are the one place a brand may appear outside the page of a game. Two screens: the stage is on the primary output; the secondary shows its companion. Sound: `accept` on A; `error` on failure.
 
 ## Network
 

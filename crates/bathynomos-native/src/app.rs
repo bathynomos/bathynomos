@@ -2,7 +2,7 @@
 //! their end, and its control.
 
 use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitStatus;
 use std::rc::Rc;
 use std::time::Duration;
@@ -13,7 +13,7 @@ use bathynomos_engine::control::{Command, Request};
 use bathynomos_engine::unit::{cache_directory, notify_stopping, runtime_directory};
 use bathynomos_program::child::signal_all;
 use bathynomos_program::layers::{Mounts, Saves};
-use bathynomos_program::{Exit, Failure, Session, StatusContext as _, namespace};
+use bathynomos_program::{Exit, Failure, Session, StatusContext as _, namespace, network};
 use bathynomos_recipe::{Kind, Recipe};
 use calloop::channel::Channel;
 use calloop::generic::Generic;
@@ -26,7 +26,7 @@ use rustix::process::{self, WaitOptions, waitpid};
 use crate::compositor::Compositor;
 use crate::layers::{Installed, PLAYER_LAYERS, SETUP};
 use crate::link::{self, Link, Said};
-use crate::{Run, network, program};
+use crate::{Run, program};
 
 /// Time an app has to be ready for a pause, within the 2 s that the shell gives
 /// `Pause()`.
@@ -59,16 +59,15 @@ pub fn run(run: &Run) -> Result<Exit, Failure> {
 
     let recipe = program::read_recipe(&run.recipe).status(Exit::CONTENT)?;
     // Kept until the engine ends.
-    let _network = recipe.network.then(network::join).and_then(|joined| {
-        joined
-            .inspect_err(|error| tracing::error!("no network: {error:#}"))
-            .ok()
-    });
+    let _network = recipe.network.then(network::join).flatten();
     // While the process has a single thread.
     namespace::enter().status(Exit::FAILURE)?;
     tracing::info!(id = recipe.id, revision = recipe.revision, "starting");
     let compositor = Compositor::connect().status(Exit::WaylandLost.status())?;
-    let saves = Saves::open(&run.save_dir, PLAYER_LAYERS).status(Exit::SaveFailed.status())?;
+    let saves = Saves::open(&run.save_dir, PLAYER_LAYERS).map_err(|error| Failure {
+        status: Exit::of_unopened_save(&error).status(),
+        error,
+    })?;
     let installed = Installed::open(&run.content_dir, &[SETUP, "files"]).status(Exit::CONTENT)?;
 
     let (requests, receiver) = calloop::channel::channel();
@@ -131,12 +130,9 @@ impl App {
                     .into_iter()
                     .try_for_each(|directory| self.mounts.hide(directory))
             })
-            .and_then(|()| {
-                if recipe.network {
-                    self.mounts
-                        .bind(Path::new("/dev/null"), &network::socket()?)?;
-                }
-                Ok(())
+            .and_then(|()| match recipe.network {
+                true => network::hide(&mut self.mounts),
+                false => Ok(()),
             })
             .map_err(|error| Failure {
                 status: match SaveError::of(&error) {

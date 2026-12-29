@@ -9,7 +9,7 @@ use crate::svg::attribute;
 /// Phosphor names and their files, in the style that
 /// `docs/design/design-system.md` gives each: fill, or bold for a glyph that
 /// is only lines. An icon in both styles names its other one.
-const ICONS: [(&str, &str); 58] = [
+const ICONS: [(&str, &str); 63] = [
     (
         "airplane",
         include_str!("../assets/phosphor/airplane-fill.svg"),
@@ -62,6 +62,7 @@ const ICONS: [(&str, &str); 58] = [
         "battery-medium",
         include_str!("../assets/phosphor/battery-medium-fill.svg"),
     ),
+    ("books", include_str!("../assets/phosphor/books-fill.svg")),
     (
         "caret-left",
         include_str!("../assets/phosphor/caret-left-bold.svg"),
@@ -82,6 +83,14 @@ const ICONS: [(&str, &str); 58] = [
     (
         "circle-notch",
         include_str!("../assets/phosphor/circle-notch-bold.svg"),
+    ),
+    (
+        "clock-counter-clockwise",
+        include_str!("../assets/phosphor/clock-counter-clockwise-bold.svg"),
+    ),
+    (
+        "columns",
+        include_str!("../assets/phosphor/columns-bold.svg"),
     ),
     (
         "device-tablet",
@@ -105,6 +114,11 @@ const ICONS: [(&str, &str); 58] = [
         "eye-slash",
         include_str!("../assets/phosphor/eye-slash-fill.svg"),
     ),
+    ("file", include_str!("../assets/phosphor/file-fill.svg")),
+    (
+        "folder",
+        include_str!("../assets/phosphor/folder-simple-fill.svg"),
+    ),
     (
         "game-controller",
         include_str!("../assets/phosphor/game-controller-fill.svg"),
@@ -123,7 +137,6 @@ const ICONS: [(&str, &str); 58] = [
         include_str!("../assets/phosphor/headphones-fill.svg"),
     ),
     ("house", include_str!("../assets/phosphor/house-fill.svg")),
-    ("info", include_str!("../assets/phosphor/info-fill.svg")),
     (
         "keyboard",
         include_str!("../assets/phosphor/keyboard-fill.svg"),
@@ -163,6 +176,7 @@ const ICONS: [(&str, &str); 58] = [
     ),
     ("star", include_str!("../assets/phosphor/star-fill.svg")),
     ("sun", include_str!("../assets/phosphor/sun-fill.svg")),
+    ("swap", include_str!("../assets/phosphor/swap-fill.svg")),
     ("trash", include_str!("../assets/phosphor/trash-fill.svg")),
     ("usb", include_str!("../assets/phosphor/usb-fill.svg")),
     ("user", include_str!("../assets/phosphor/user-fill.svg")),

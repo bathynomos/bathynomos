@@ -5,12 +5,15 @@ use std::collections::VecDeque;
 
 use bathynomos_design::sounds::Sound;
 use bathynomos_games::{Exit, SaveError};
-use bathynomos_library::TransferId;
+use bathynomos_library::{Reason, TransferId};
 
 use super::displays::DisplayName;
 use super::recipe::RecipeRefusal;
 use super::sound_output::SoundOutput;
+use crate::catalogues::NoRecipe;
 use crate::drives::DriveId;
+use crate::home_devices::{DeviceId, News};
+use crate::player_engines::Failure;
 
 /// How long an info notice of one part shows.
 pub const INFO_MS: u64 = 3000;
@@ -48,6 +51,10 @@ pub enum NoticeKind {
     DisplayLost,
     /// The game ended because its save could not be written.
     SaveFailed,
+    /// The game did not start because its save cannot be read.
+    SaveUnreadable,
+    /// The game did not start because the storage is full.
+    NoRoomToStart,
     /// The game's save could not be written; the game goes on.
     NotSaved(SaveError),
     /// The game the player closed could not write its save.
@@ -70,6 +77,10 @@ pub enum NoticeKind {
     CloseFailed,
     /// The game could not be deleted from the console.
     NotRemoved,
+    /// The game could not go back to its previous version: it is as it was.
+    NotWentBack,
+    /// The previous version of the game could not be deleted.
+    PreviousNotDeleted,
     /// A save could not be deleted.
     SaveNotDeleted,
     /// The game was closed because its drive was removed.
@@ -120,6 +131,9 @@ pub enum NoticeKind {
     ProgramFound(String),
     /// It holds none, but this many programs that recipes install.
     ProgramsToInstall(usize),
+    /// It holds none of these, but the addresses of this many catalogues that the console
+    /// lacks.
+    CataloguesToAdd(usize),
     /// A USB drive connected holds no game.
     NoGamesFound,
     DriveUnreadable,
@@ -134,12 +148,44 @@ pub enum NoticeKind {
         imported: usize,
         not_imported: usize,
     },
+    /// An import ended that only added to games of the console.
+    GamesUpdated {
+        updated: usize,
+        not_imported: usize,
+    },
     /// The games chosen do not fit on the console.
     NotEnoughSpace,
+    /// The engine cannot be added, for this reason.
+    EngineRefused(Reason),
+    /// The engine of this name was added.
+    EngineReady(String),
+    EngineNotAdded(String, Failure),
+    EngineNotRemoved(String),
+    /// No file is chosen for the engine.
+    NoFileChosen,
+    /// The files that an engine needs were copied, or not.
+    FilesImported {
+        imported: usize,
+        not_imported: usize,
+    },
+    /// The drive that held them was removed.
+    FilesInterrupted {
+        imported: usize,
+    },
+    /// The engine takes the same games as the one of this name, which is installed.
+    EngineTakesGamesOf(String),
     /// No game is chosen.
     NothingSelected,
     /// The program of a recipe cannot be installed.
     CannotInstall(RecipeRefusal),
+    /// The recipe of a program that a catalogue offers did not come.
+    NoRecipe(NoRecipe),
+    /// The console could not keep the catalogue that the player added.
+    CatalogueNotAdded,
+    /// Something happened to the devices of the home.
+    HomeDevices(News),
+    /// The launch waits for a save that comes from the console of this name.
+    SaveOnItsWay(String),
     /// Neither the drive nor the library has what the recipe asks for.
     NothingToSupply,
     /// The game does not open while another version takes its place.
@@ -166,6 +212,8 @@ pub enum NoticeKind {
     WaitForUpdate,
     /// Nor while the system is installed.
     WaitForInstallation,
+    /// Nor while an engine is added or removed.
+    WaitForEngine,
     /// The battery is too low to start an update.
     ConnectToUpdate,
     /// Nor an installation.
@@ -174,6 +222,10 @@ pub enum NoticeKind {
     UpdateFound(String),
     /// This newer version is online.
     UpdateOnline(String),
+    /// The list that this program came from offers a newer version of it.
+    AppUpdate(String),
+    /// The same for this many programs.
+    AppUpdates(usize),
     /// A USB drive connected holds an update that its signature does not
     /// match.
     UpdateDamaged,
@@ -191,6 +243,8 @@ pub enum NoticeKind {
     NetworkTooOld,
     /// A switch of the device keeps Wi-Fi off.
     WifiBlocked,
+    /// The Wi-Fi of the machine lacks its files.
+    WifiLacksFiles,
     /// Airplane mode keeps Bluetooth off: no controller can be paired.
     BluetoothOff,
     /// Bluetooth cannot go off: the player acts through it.
@@ -234,7 +288,9 @@ impl NoticeKind {
     fn is_import_result(&self) -> bool {
         matches!(
             self,
-            Self::ImportFinished { .. } | Self::RemovedDuringImport { .. }
+            Self::ImportFinished { .. }
+                | Self::GamesUpdated { .. }
+                | Self::RemovedDuringImport { .. }
         )
     }
 
@@ -245,15 +301,28 @@ impl NoticeKind {
             | Self::GamesToImport(_)
             | Self::ProgramFound(_)
             | Self::ProgramsToInstall(_)
+            | Self::CataloguesToAdd(_)
             | Self::NoGamesFound
             | Self::DriveRemoved
             | Self::RemovedDuringImport { .. }
             | Self::ImportFinished { .. }
+            | Self::GamesUpdated { .. }
             | Self::TransferAdded(_)
             | Self::GameMoved(_)
             | Self::NotEnoughSpace
             | Self::NothingSelected
+            | Self::EngineRefused(_)
+            | Self::EngineTakesGamesOf(_)
+            | Self::NoFileChosen
+            | Self::FilesImported { .. }
+            | Self::FilesInterrupted { .. }
+            | Self::EngineReady(_)
+            | Self::EngineNotAdded(..)
             | Self::CannotInstall(_)
+            | Self::NoRecipe(_)
+            | Self::CatalogueNotAdded
+            | Self::HomeDevices(_)
+            | Self::SaveOnItsWay(_)
             | Self::NothingToSupply
             | Self::BeingInstalled
             | Self::BeingMoved
@@ -261,10 +330,13 @@ impl NoticeKind {
             | Self::WaitForImport
             | Self::WaitForUpdate
             | Self::WaitForInstallation
+            | Self::WaitForEngine
             | Self::ConnectToUpdate
             | Self::ConnectToInstall
             | Self::UpdateFound(_)
             | Self::UpdateOnline(_)
+            | Self::AppUpdate(_)
+            | Self::AppUpdates(_)
             | Self::UpdateReady
             | Self::Updated(_)
             | Self::ControllerConnected
@@ -273,6 +345,7 @@ impl NoticeKind {
             | Self::NetworkNeedsAccount
             | Self::NetworkTooOld
             | Self::WifiBlocked
+            | Self::WifiLacksFiles
             | Self::GameBeyondConsole
             | Self::BluetoothOff
             | Self::BluetoothNeeded
@@ -302,6 +375,8 @@ impl NoticeKind {
             Self::Crashed
             | Self::DisplayLost
             | Self::SaveFailed
+            | Self::SaveUnreadable
+            | Self::NoRoomToStart
             | Self::NotSaved(_)
             | Self::ClosedUnsaved
             | Self::CrashedUnsaved
@@ -312,12 +387,15 @@ impl NoticeKind {
             | Self::Unresponsive
             | Self::CloseFailed
             | Self::NotRemoved
+            | Self::NotWentBack
+            | Self::PreviousNotDeleted
             | Self::SaveNotDeleted
             | Self::DriveRemovedInGame
             | Self::DriveNotPrepared
             | Self::DriveNotEjected
             | Self::DriveNotForgotten
             | Self::ChargeLimitUnchanged
+            | Self::EngineNotRemoved(_)
             | Self::DiscNotChanged
             | Self::SleepFailed
             | Self::RestartFailed
@@ -356,7 +434,13 @@ impl NoticeKind {
             | Self::NotEnoughSpace
             | Self::NothingSelected
             | Self::GameBeyondConsole
+            | Self::EngineRefused(_)
+            | Self::EngineTakesGamesOf(_)
+            | Self::NoFileChosen
+            | Self::EngineReady(_)
             | Self::CannotInstall(_)
+            | Self::NoRecipe(_)
+            | Self::CatalogueNotAdded
             | Self::NothingToSupply
             | Self::BeingInstalled
             | Self::BeingMoved
@@ -364,6 +448,7 @@ impl NoticeKind {
             | Self::WaitForImport
             | Self::WaitForUpdate
             | Self::WaitForInstallation
+            | Self::WaitForEngine
             | Self::ConnectToUpdate
             | Self::ConnectToInstall
             | Self::Updated(_)
@@ -389,6 +474,7 @@ impl NoticeKind {
             Exit::Normal => None,
             Exit::DisplayLost => Some(Self::DisplayLost),
             Exit::SaveFailed => Some(Self::SaveFailed),
+            Exit::SaveUnreadable => Some(Self::SaveUnreadable),
             Exit::ContentUnreadable => Some(Self::ContentUnreadable),
             Exit::GpuFailed => Some(Self::DisplayFailed),
             Exit::Crashed(_) => Some(Self::Crashed),
@@ -397,7 +483,11 @@ impl NoticeKind {
 
     /// The notice for a game that ended before showing its first frame.
     pub fn of_start(exit: Option<Exit>) -> Self {
-        exit.and_then(Self::of).unwrap_or(Self::StartFailed)
+        match exit {
+            // A game that never showed had no progress to lose.
+            Some(Exit::SaveFailed) => Self::NoRoomToStart,
+            exit => exit.and_then(Self::of).unwrap_or(Self::StartFailed),
+        }
     }
 }
 
@@ -419,12 +509,22 @@ pub enum Subject {
     /// The drives that keep games.
     GamesDrives,
     Transfer(TransferId),
+    /// The catalogues.
+    Catalogue,
+    /// The engines that the player brings.
+    Engines,
+    /// The devices of the home.
+    HomeDevices,
+    /// One of them.
+    HomeDevice(DeviceId),
     /// The players.
     Profiles,
     /// The update of the system.
     Update,
     /// The update that is online.
     UpdateOnline,
+    /// The updates of games and apps.
+    AppUpdates,
     /// The installation of the system.
     Installation,
     /// The update that a USB drive holds.
@@ -500,10 +600,24 @@ impl Notices {
         }
     }
 
+    /// Whether there is a notice about `subject`, shown or waiting.
+    pub fn has(&self, subject: Subject) -> bool {
+        let shown = self.shown.iter().map(|notice| notice.subject);
+        let mut all = shown.chain(self.waiting.iter().map(|waiting| waiting.subject));
+        all.any(|other| other == subject)
+    }
+
     /// Withdraws the notice about `subject`, shown or waiting.
     pub fn remove(&mut self, subject: Subject) {
-        self.shown.retain(|notice| notice.subject != subject);
-        self.waiting.retain(|waiting| waiting.subject != subject);
+        self.remove_if(subject, |_| true);
+    }
+
+    /// The same, if it says what `is_over` tells.
+    pub fn remove_if(&mut self, subject: Subject, is_over: impl Fn(&NoticeKind) -> bool) {
+        self.shown
+            .retain(|notice| notice.subject != subject || !is_over(&notice.kind));
+        self.waiting
+            .retain(|waiting| waiting.subject != subject || !is_over(&waiting.kind));
     }
 
     /// Hides or shows them all: hidden, they keep the time they have left, and
@@ -512,7 +626,8 @@ impl Notices {
         if hidden {
             self.hidden_since_ms.get_or_insert(now_ms);
         } else if let Some(since_ms) = self.hidden_since_ms.take() {
-            self.hidden_ms += now_ms - since_ms;
+            // A `Tick` that waited for the inputs before it may be earlier than the last one.
+            self.hidden_ms += now_ms.saturating_sub(since_ms);
         }
     }
 
@@ -880,6 +995,14 @@ mod tests {
         assert_eq!(
             NoticeKind::of_start(Some(Exit::GpuFailed)),
             NoticeKind::DisplayFailed
+        );
+        assert_eq!(
+            NoticeKind::of_start(Some(Exit::SaveUnreadable)),
+            NoticeKind::SaveUnreadable
+        );
+        assert_eq!(
+            NoticeKind::of_start(Some(Exit::SaveFailed)),
+            NoticeKind::NoRoomToStart
         );
     }
 }

@@ -70,6 +70,17 @@ pub struct Stick {
     pub y: i16,
 }
 
+impl Stick {
+    fn further(self, other: Stick) -> Stick {
+        let push = |stick: Stick| f64::from(stick.x).hypot(f64::from(stick.y));
+        if push(other) > push(self) {
+            other
+        } else {
+            self
+        }
+    }
+}
+
 /// State of one RetroPad.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Pad {
@@ -101,6 +112,20 @@ impl Pad {
             id::R2 => self.triggers[1],
             0..16 if self.buttons >> button & 1 == 1 => i16::MAX,
             _ => 0,
+        }
+    }
+
+    /// Both pads as one, each stick and trigger being the one pushed furthest.
+    pub fn with(self, other: &Pad) -> Pad {
+        Pad {
+            buttons: self.buttons | other.buttons,
+            held: self.held | other.held,
+            left: self.left.further(other.left),
+            right: self.right.further(other.right),
+            triggers: [
+                self.triggers[0].max(other.triggers[0]),
+                self.triggers[1].max(other.triggers[1]),
+            ],
         }
     }
 }
@@ -377,6 +402,24 @@ mod tests {
     use super::*;
 
     const SIGNED: (i32, i32) = (-32768, 32767);
+
+    #[test]
+    fn two_pads_as_one_hold_both_and_keep_the_stick_pushed_furthest() {
+        let first = Pad {
+            held: 1 << 14,
+            right: Stick { x: 200, y: -100 },
+            ..Pad::default()
+        };
+        let second = Pad {
+            held: 1 << 15,
+            right: Stick { x: -30000, y: 5 },
+            ..Pad::default()
+        };
+        for both in [first.with(&second), second.with(&first)] {
+            assert_eq!(both.held, 0b11 << 14);
+            assert_eq!(both.right, second.right);
+        }
+    }
 
     fn info(value: i32, (min, max): (i32, i32)) -> AbsInfo {
         AbsInfo::new(value, min, max, 0, 0, 0)

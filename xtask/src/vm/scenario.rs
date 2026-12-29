@@ -134,6 +134,13 @@ const ROLLED_BACK: &str = "the update did not start";
 const ENGINE_IDENTIFIER: &str = "bathynomos-emu";
 const WINDOWS_ENGINE_IDENTIFIER: &str = "bathynomos-pc";
 const NATIVE_ENGINE_IDENTIFIER: &str = "bathynomos-native";
+/// What an engine of the player says bears the name of the first program of its unit. The test
+/// engine says the same as BathynomOS's own.
+const PLAYER_ENGINE_IDENTIFIER: &str = "catatonit";
+/// The shell's `MESSAGE` when its alarm woke the console to look at its battery.
+const WOKEN_FOR_BATTERY: &str = "woken to look at the battery";
+/// The compositor's `MESSAGE` when the shell lights an output or turns it off, to its `F_LEVEL`.
+const OUTPUT_LEVEL_REQUESTED: &str = "output level requested";
 const GAME_LAUNCHED: &str = "game launched";
 const GAME_RESUMED: &str = "game resumed";
 const ENGINE_STARTING: &str = "starting";
@@ -146,6 +153,11 @@ pub const GAME_UNIT_PREFIX: &str = "bathynomos-game-";
 
 /// `MESSAGE_ID` of logind's entry about the power key held past its long press.
 const POWER_KEY_LONG_PRESS_MESSAGE_ID: &str = "3e0117101eb243c1b9a50db3494ab10b";
+
+/// `MESSAGE_ID` of logind's entry as it accepts a request, whose `ACTION` is [`POWER_OFF`] or
+/// another, such as a sleep.
+const REQUEST_MESSAGE_ID: &str = "9e7066279dc8403da79ce4b1a69064b2";
+const POWER_OFF: &str = "poweroff";
 
 const LOGIND_UNIT: &str = "systemd-logind.service";
 
@@ -160,12 +172,23 @@ pub const ROUND_TRIPS: u32 = 50;
 /// first, then quick access over it, then home.
 pub const GAME_PICTURE: &str = "game";
 const ROUND_TRIP_PICTURES: [&str; 3] = [GAME_PICTURE, "quick-access", "home"];
+/// The same in the Windows game scenario, after the downloads, where a game waits for an answer,
+/// and what it asks. The picture of the word typed there differs by that word only.
+const WINDOWS_GAME_PICTURES: [&str; 6] = [
+    "downloads",
+    "question-offered",
+    "question",
+    GAME_PICTURE,
+    "quick-access",
+    "home",
+];
 /// Names of pictures it asks for in the import scenario: the games to choose from, then home.
 /// The picture of what became of them differs from the first by a few words only.
 pub const HOME_IMPORTED_PICTURE: &str = "home-imported";
 const IMPORT_PICTURES: [&str; 3] = ["import", HOME_IMPORTED_PICTURE, "game-to-remove"];
 /// The pictures it asks for in the games drive scenario that show each another screen: the
-/// question before the drive is erased, then as in the import scenario, and the options of the game before it moves.
+/// question before the drive is erased, then as in the import scenario, and the page of the game
+/// before it moves.
 const GAMES_DRIVE_PICTURES: [&str; 4] = [
     "drive-to-erase",
     "import",
@@ -173,9 +196,15 @@ const GAMES_DRIVE_PICTURES: [&str; 4] = [
     "game-to-move",
 ];
 /// The pictures it asks for in the two screens scenario, with a button held: before the
-/// television is unplugged, while it is, and once it is plugged in again.
+/// television is unplugged, while it is, once it is plugged in again, and with the screens swapped.
 pub const PANEL_ALONE_PICTURE: &str = "panel-alone";
-const TWO_SCREENS_PICTURES: [&str; 3] = ["both-outputs", PANEL_ALONE_PICTURE, "both-outputs-again"];
+pub const SWAPPED_PICTURE: &str = "swapped";
+const TWO_SCREENS_PICTURES: [&str; 4] = [
+    "both-outputs",
+    PANEL_ALONE_PICTURE,
+    "both-outputs-again",
+    SWAPPED_PICTURE,
+];
 /// The pictures it asks for in the two discs scenario: the games to choose from, the game with
 /// its first disc, the choice of the disc over it, then the game with the second.
 pub const FIRST_DISC_PICTURE: &str = "first-disc";
@@ -203,7 +232,13 @@ pub struct Console {
 pub const PICTURE_LINES: [usize; 2] = [2, 98];
 
 /// The consoles, in the order of the titles of their games, which is that of home.
-pub const CONSOLES: [Console; 4] = [
+pub const CONSOLES: [Console; 5] = [
+    Console {
+        first_picture: "dreamcast",
+        again_picture: "dreamcast-again",
+        colours: bathynomos_test_dreamcast::TOP_COLOURS,
+        lines: [2, 25],
+    },
     Console {
         first_picture: "game-gear",
         again_picture: "game-gear-again",
@@ -229,7 +264,7 @@ pub const CONSOLES: [Console; 4] = [
         lines: [2, 25],
     },
 ];
-const SEVERAL_CONSOLES_PICTURES: [&str; 9] = [
+const SEVERAL_CONSOLES_PICTURES: [&str; 11] = [
     "import",
     CONSOLES[0].first_picture,
     CONSOLES[0].again_picture,
@@ -239,12 +274,21 @@ const SEVERAL_CONSOLES_PICTURES: [&str; 9] = [
     CONSOLES[2].again_picture,
     CONSOLES[3].first_picture,
     CONSOLES[3].again_picture,
+    CONSOLES[4].first_picture,
+    CONSOLES[4].again_picture,
 ];
 
 /// The pictures it asks for in the scenario of a game that fits the machine: the games to choose
 /// from, home once the console refused to start one, then the details of the game it does not keep
 /// up with.
 const MACHINE_FIT_PICTURES: [&str; 3] = ["import", "refused", "too-slow"];
+
+/// The consoles of the my devices scenario.
+pub const HOME_CONSOLES: u32 = 3;
+
+/// The picture that each console asks for in the my devices scenario. The lists that it shows next
+/// differ from it by their words only.
+const MY_DEVICES_PICTURES: [&str; 1] = ["digits"];
 
 /// The pictures it asks for in the profiles scenario that show each another screen.
 const PROFILES_PICTURES: [&str; 3] = ["profile-pictures", "name-by-touch", "who-plays-first"];
@@ -259,12 +303,35 @@ const NATIVE_GAME_PICTURES: [&str; 6] = [
     "who-plays-first",
     "program-keyboard",
 ];
+/// Those of the scenario that installs one of BathynomOS's own apps. The list of these differs from
+/// the page of one by a few words and a button only.
+const BATHYNOMOS_APP_PICTURES: [&str; 2] = ["recipe", "home-installed"];
+/// Those of the scenario that adds a catalogue. The catalogues of the drive and the page of one
+/// differ from the page of its app by a few words and a button only, and the paused downloads
+/// by too little of the screen to tell them apart.
+const CATALOGUE_PICTURES: [&str; 4] = [
+    "catalogue-address",
+    "add-catalogue",
+    "recipe",
+    "home-installed",
+];
 
-/// That of the app in the touch app scenario.
-pub const APP_PICTURE: &str = "app";
+/// Those of the app in the touch app scenario, once it has played the video of each source.
+pub const SERVER_VIDEO_PICTURE: &str = "server-video";
+pub const DRIVE_VIDEO_PICTURE: &str = "drive-video";
 
 /// The pictures it asks for in the touch app scenario that show each another screen.
-const TOUCH_APP_PICTURES: [&str; 4] = ["recipe", "home-installed", "no-controller", APP_PICTURE];
+const TOUCH_APP_PICTURES: [&str; 5] = [
+    "recipe",
+    "home-installed",
+    "no-controller",
+    SERVER_VIDEO_PICTURE,
+    DRIVE_VIDEO_PICTURE,
+];
+/// The pictures it asks for in the player engine scenario that show each another screen: the
+/// question of developer mode, the files of the drive, then home. Those of the engines and of the
+/// games of the drive are lists too, which differ from the files by their words only.
+const PLAYER_ENGINE_PICTURES: [&str; 3] = ["developer-mode", "engine-files", "home-imported"];
 
 /// What the compositor logs when InputPlumber announces a controller, and when it
 /// cannot take a controller's input away from games.
@@ -348,8 +415,8 @@ pub enum Scenario {
     /// boot past its choice of the language.
     Install,
     /// The compositor boots as in `boot` from the self-test drive, on a machine whose internal
-    /// disk holds the same version. The drive then holds a report on the machine and its
-    /// start, and the disk is as it was.
+    /// disk holds the same version, once its tests have waited in vain for a player. The drive
+    /// then holds a report on the machine and its start, and the disk is as it was.
     SelfTest,
     /// With a gamepad, the player has the console erase everything from Settings while an
     /// update is being written; the same version then boots as in `boot`, without the
@@ -395,7 +462,8 @@ pub enum Scenario {
     /// As `play`, but the game has two screens, and the player first has the console use both
     /// the television and its own panel, from the menu. After ten minutes on both, the
     /// television is unplugged during play, then plugged in again: the same game carries on,
-    /// on the panel alone, then on both.
+    /// on the panel alone, then on both. The player then swaps its screens from the menu, and
+    /// swaps them back.
     TwoScreens,
     /// As `play`, but instead of playing, the player goes from the game to home and back
     /// fifty times, then plays on; the same game process carries on throughout. The first
@@ -448,12 +516,42 @@ pub enum Scenario {
     NativeGame,
     /// On a console without games or a keyboard, the player installs with the gamepad an app used
     /// by touch, from the recipe of a USB drive, and unplugs the gamepad. A finger then opens the
-    /// app from home, and quits it.
+    /// app from home. It plays a video from a server that a cable leads to, at a tap one from the
+    /// drive, and quits at the next.
     TouchApp,
+    /// For hours, with the gamepad, the player plays the games of several consoles that a USB drive
+    /// brought, uses an app, removes it and installs it again, puts the console to sleep and
+    /// leaves it alone. No program may fail or crash, and what the console uses may not grow
+    /// ([`super::endurance`]). It can go on from an earlier run.
+    Endurance,
+    /// On a console without games, the player opens the apps that BathynomOS offers. The image ships
+    /// their list, whose one recipe has nothing left to download; a server that a cable leads to
+    /// has a newer list with another recipe, which the console installs from there and plays.
+    BathynomosApp,
+    /// On a console without games, a USB drive has the address of a catalogue, whose server a
+    /// cable leads to. The player looks for it by its address typed with the controller, adds it
+    /// from the drive and installs the app that it offers. Its download, which the server gives a
+    /// part at a time, is paused and resumed, then cut by a restart, after which it ends by
+    /// itself, and the player plays.
+    Catalogue,
+    /// As `import`, with a game of a system that BathynomOS does not know: in Settings, the player
+    /// first turns on developer mode, adds the engine of the USB drive that runs it, and imports a
+    /// file that the engine needs. The engine knows nothing of BathynomOS, and must not reach the
+    /// network that a cable brings. The game is left for home and played on before it is closed.
+    PlayerEngine,
+    /// Three consoles on one network, on which nothing of them listens at first. With a gamepad on
+    /// each, the players add the second to the first, then the third, comparing the digits that
+    /// both show, and say that they are one player. That one then plays the same game for a while
+    /// on each console in turn, and each start must find the save of the one before.
+    MyDevices,
     /// As `play`, but InputPlumber is killed during play: the game carries on, InputPlumber
     /// comes back with the gamepad, and the player plays on. The game then waits each time the
     /// gamepad is unplugged, and goes on once it is back; last, a trip to home and back.
     InputPlumberKilled,
+    /// As `play`, on a console that runs on its battery, whose charge falls to the level at which
+    /// the console warns, and sleeps by itself when nobody answers. Asleep, it loses what is
+    /// left: it wakes by itself with its screens off, powers off, and the game writes its save.
+    EmptyBattery,
 }
 
 impl fmt::Display for Scenario {
@@ -480,13 +578,23 @@ impl Scenario {
                 | Self::MachineFit
                 | Self::Profiles
                 | Self::NativeGame
+                | Self::BathynomosApp
+                | Self::Catalogue
+                | Self::PlayerEngine
                 | Self::InputPlumberKilled
+                | Self::EmptyBattery
         )
+    }
+
+    /// Whether the console sleeps on its battery until that is empty, and then powers off by
+    /// itself.
+    pub fn empties_battery(self) -> bool {
+        self == Self::EmptyBattery
     }
 
     /// Whether the player starts a game, or an app.
     pub fn launches_a_program(self) -> bool {
-        self.plays() || self == Self::TouchApp
+        self.plays() || matches!(self, Self::TouchApp | Self::Endurance | Self::MyDevices)
     }
 
     /// Times the game is started, in the last boot of a scenario that restarts the console; every
@@ -505,13 +613,22 @@ impl Scenario {
     fn starts_before_restart(self) -> usize {
         match self {
             Self::MachineFit => 2,
+            // Its app is still downloading then.
+            Self::Catalogue => 0,
             _ => 1,
         }
     }
 
     /// Whether its game uses too little for systemd to say how much ([`super::budget`]).
     pub fn plays_small_program(self) -> bool {
-        matches!(self, Self::NativeGame | Self::TouchApp)
+        matches!(
+            self,
+            Self::NativeGame
+                | Self::TouchApp
+                | Self::BathynomosApp
+                | Self::Catalogue
+                | Self::PlayerEngine
+        )
     }
 
     /// Whether the machine has a keyboard from the start; without one, the shell misses a
@@ -522,7 +639,16 @@ impl Scenario {
 
     /// Whether a cable leads to a network.
     pub fn has_a_cable(self) -> bool {
-        matches!(self, Self::Wireless | Self::NativeGame)
+        matches!(
+            self,
+            Self::Wireless
+                | Self::NativeGame
+                | Self::TouchApp
+                | Self::Endurance
+                | Self::BathynomosApp
+                | Self::Catalogue
+                | Self::PlayerEngine
+        )
     }
 
     /// Whether a finger touches the screen.
@@ -533,14 +659,15 @@ impl Scenario {
     /// Whether the game it plays is given a recording, and keeps in its save and in its sound
     /// what it saw of it.
     pub fn plays_recording(self) -> bool {
-        self.plays()
-            && !matches!(
-                self,
-                Self::TwoDiscs | Self::SeveralConsoles | Self::MachineFit
-            )
+        self == Self::MyDevices
+            || self.plays()
+                && !matches!(
+                    self,
+                    Self::TwoDiscs | Self::SeveralConsoles | Self::MachineFit
+                )
     }
 
-    /// Whether the player imports the games of a USB drive.
+    /// Whether the player installs what a USB drive leads to.
     pub fn imports(self) -> bool {
         matches!(
             self,
@@ -552,13 +679,17 @@ impl Scenario {
                 | Self::WindowsGame
                 | Self::NativeGame
                 | Self::TouchApp
+                | Self::Endurance
+                | Self::Catalogue
+                | Self::PlayerEngine
         )
     }
 
     /// Names of the pictures taken during the scenario that show each another screen.
     pub fn pictures(self) -> &'static [&'static str] {
         match self {
-            Self::RoundTrips | Self::WindowsGame => &ROUND_TRIP_PICTURES,
+            Self::RoundTrips => &ROUND_TRIP_PICTURES,
+            Self::WindowsGame => &WINDOWS_GAME_PICTURES,
             Self::Import => &IMPORT_PICTURES,
             Self::GamesDrive => &GAMES_DRIVE_PICTURES,
             Self::TwoScreens => &TWO_SCREENS_PICTURES,
@@ -568,6 +699,10 @@ impl Scenario {
             Self::Profiles => &PROFILES_PICTURES,
             Self::NativeGame => &NATIVE_GAME_PICTURES,
             Self::TouchApp => &TOUCH_APP_PICTURES,
+            Self::BathynomosApp => &BATHYNOMOS_APP_PICTURES,
+            Self::Catalogue => &CATALOGUE_PICTURES,
+            Self::PlayerEngine => &PLAYER_ENGINE_PICTURES,
+            Self::MyDevices => &MY_DEVICES_PICTURES,
             _ => &[],
         }
     }
@@ -607,11 +742,16 @@ impl Scenario {
         matches!(self, Self::Install | Self::SelfTest)
     }
 
-    /// Whether it plays a game, restarts the console and plays that game again.
+    /// Whether the gamepad restarts the console, and a game is played after that.
     pub fn plays_after_restart(self) -> bool {
         matches!(
             self,
-            Self::Import | Self::GamesDrive | Self::MachineFit | Self::WindowsGame
+            Self::Import
+                | Self::GamesDrive
+                | Self::MachineFit
+                | Self::WindowsGame
+                | Self::PlayerEngine
+                | Self::Catalogue
         )
     }
 
@@ -735,6 +875,8 @@ pub struct Observations {
     /// program.
     pub overdue_inhibitor: Option<String>,
     pub usage: Usage,
+    /// The first program of the system or of the player that failed or dumped core.
+    pub fault: Option<String>,
     /// Boot ids seen, in order.
     boot_ids: Vec<String>,
 }
@@ -757,12 +899,16 @@ pub struct Play {
     pub games_resumed: u32,
     /// Game host processes that started, in order.
     pub engines: Vec<u32>,
-    /// Game host processes that wrote their save and exited before the power key was
-    /// held, then after it.
+    /// Game host processes that wrote their save and exited before the power off began, then
+    /// after it.
     pub exits_in_play: Vec<u32>,
     pub exits_at_power_off: Vec<u32>,
-    /// logind saw the power key held past its long press.
+    /// logind saw the power key held past its long press, or a program asked it to power off.
     pub power_off: bool,
+    /// The console woke from sleep to look at its battery.
+    pub woken_for_battery: bool,
+    /// It lit a picture after that.
+    pub lit_for_battery: bool,
     /// A game unit failed.
     pub game_unit_failed: bool,
 }
@@ -778,12 +924,15 @@ impl Play {
             match message {
                 Some(GAME_LAUNCHED) => self.games_launched += 1,
                 Some(GAME_RESUMED) => self.games_resumed += 1,
+                Some(WOKEN_FOR_BATTERY) => self.woken_for_battery = true,
                 _ => return false,
             }
         } else if is_game(unit)
             && let Some(exiting) = match identifier {
                 Some(ENGINE_IDENTIFIER) => Some(ENGINE_EXITING),
-                Some(WINDOWS_ENGINE_IDENTIFIER | NATIVE_ENGINE_IDENTIFIER) => Some(PROGRAM_EXITING),
+                Some(
+                    WINDOWS_ENGINE_IDENTIFIER | NATIVE_ENGINE_IDENTIFIER | PLAYER_ENGINE_IDENTIFIER,
+                ) => Some(PROGRAM_EXITING),
                 _ => None,
             }
         {
@@ -796,7 +945,14 @@ impl Play {
                 Some(message) if message == exiting => self.exits_in_play.extend(pid),
                 _ => return false,
             }
-        } else if message_id == Some(POWER_KEY_LONG_PRESS_MESSAGE_ID) {
+        } else if self.woken_for_battery
+            && identifier == Some(COMPOSITOR_IDENTIFIER)
+            && message == Some(OUTPUT_LEVEL_REQUESTED)
+        {
+            self.lit_for_battery |= entry.text("F_LEVEL") != Some("0.0");
+        } else if message_id == Some(POWER_KEY_LONG_PRESS_MESSAGE_ID)
+            || message_id == Some(REQUEST_MESSAGE_ID) && entry.text("ACTION") == Some(POWER_OFF)
+        {
             self.power_off = true;
         } else if is_game(entry.text("USER_UNIT")) && message_id == Some(UNIT_FAILED_MESSAGE_ID) {
             self.game_unit_failed = true;
@@ -807,10 +963,14 @@ impl Play {
     }
 
     /// Fails on what must not happen during play, in which the game is started `starts` times:
-    /// a failed game unit, a last game host that exited, or more game hosts than starts.
+    /// a failed game unit, a last game host that exited, more game hosts than starts, or a picture
+    /// while the console looks at its battery.
     fn failure(&self, starts: usize) -> Option<String> {
         if self.game_unit_failed {
             return Some("a game unit failed".to_owned());
+        }
+        if self.lit_for_battery {
+            return Some("a screen lit as the console looked at its battery".to_owned());
         }
         if let Some(pid) = self.exits_in_play.get(starts - 1) {
             return Some(format!("game host {pid} exited during play"));
@@ -824,13 +984,13 @@ impl Play {
     }
 
     /// Checks, once the guest powered off, that each of `starts` game hosts wrote its save and
-    /// exited, the last one after the power key was held.
+    /// exited, the last one after the power off began.
     pub fn check_power_off(&self, starts: usize) -> Option<String> {
         if let Some(failure) = self.failure(starts) {
             return Some(failure);
         }
         if !self.power_off {
-            return Some("logind did not report the power key's long press".to_owned());
+            return Some("logind did not report that the console powers off".to_owned());
         }
         match (self.engines.as_slice(), self.exits_at_power_off.as_slice()) {
             ([closed @ .., engine], [exited])
@@ -1018,6 +1178,9 @@ impl Observations {
             };
         }
         self.usage.record(entry);
+        if self.fault.is_none() {
+            self.fault = fault(entry);
+        }
         if self.play.record(entry) {
             return;
         }
@@ -1253,15 +1416,19 @@ fn boot_and_unit(
 ///   drive is done and the game was resumed as often as the scenario goes home; the shell
 ///   starts twice in shell killed, and the television is the primary output again in two
 ///   screens. They fail if the drive or a game unit fails, or the game host exits during play.
+///   Empty battery passes the same way, once the console woke to look at its battery.
 ///   Profiles and several consoles pass the same way, with more starts of a game and an exit
 ///   after each but the last.
-/// - Import, machine fit and Windows game pass once the gamepad's drive closed the game and
-///   restarted the guest, and the second boot passes as Play does. They fail in the first boot if
-///   a game unit fails, the game is launched more often than the scenario starts it, or the
-///   session fails as in Play. Machine fit starts the game twice in the first boot, and four
-///   times in the second, with an exit after each of the first three.
+/// - Import, machine fit, Windows game and player engine pass once the gamepad's drive closed
+///   the game and restarted the guest, and the second boot passes as Play does. They fail in the
+///   first boot if a game unit fails, the game is launched more often than the scenario starts
+///   it, or the session fails as in Play. Machine fit starts the game twice in the first boot,
+///   and four times in the second, with an exit after each of the first three.
 /// - Touch app passes once the session is up, the drive is done and the one app launched has
 ///   exited. It fails if the drive or a game unit fails, or if an app is launched again.
+/// - My devices is decided as touch app on each of its consoles, whose drives wait for each other.
+/// - Endurance passes once the session is up, the drive is done and every program launched has
+///   exited. It fails if any program or unit of the console fails.
 /// - No session passes once the sentence shows, after the restarts that the session is
 ///   allowed.
 ///
@@ -1311,7 +1478,7 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                 failed @ Verdict::Failed(_) => failed,
             }
         }
-        Scenario::TouchApp => {
+        Scenario::TouchApp | Scenario::MyDevices => {
             if observations.gamepad.failed {
                 return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
             }
@@ -1320,13 +1487,29 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                 return Verdict::Failed("a game unit failed".to_owned());
             }
             if play.games_launched > 1 {
-                return Verdict::Failed("an app was launched more than once".to_owned());
+                return Verdict::Failed("a program was launched more than once".to_owned());
             }
             match session(machine, observations, &complete, 1) {
                 Verdict::Passed
                     if !observations.gamepad.done
                         || play.games_launched != 1
                         || play.engines.len() != 1
+                        || play.exits_in_play != play.engines =>
+                {
+                    Verdict::Pending
+                }
+                verdict => verdict,
+            }
+        }
+        Scenario::Endurance => {
+            if let Some(fault) = &observations.fault {
+                return Verdict::Failed(fault.clone());
+            }
+            let play = &observations.play;
+            match session(machine, observations, &complete, 1) {
+                Verdict::Passed
+                    if !observations.gamepad.done
+                        || play.games_launched != play.engines.len()
                         || play.exits_in_play != play.engines =>
                 {
                     Verdict::Pending
@@ -1435,7 +1618,11 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
         | Scenario::MachineFit
         | Scenario::Profiles
         | Scenario::NativeGame
-        | Scenario::InputPlumberKilled => {
+        | Scenario::BathynomosApp
+        | Scenario::Catalogue
+        | Scenario::PlayerEngine
+        | Scenario::InputPlumberKilled
+        | Scenario::EmptyBattery => {
             if observations.gamepad.failed {
                 return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
             }
@@ -1481,6 +1668,7 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                         && play.games_launched == starts
                         && play.engines.len() == starts
                         && play.games_resumed >= resumed
+                        && play.woken_for_battery == scenario.empties_battery()
                     {
                         Verdict::Passed
                     } else {
@@ -2191,6 +2379,19 @@ fn unit_end(unit: &str, entry: &Entry) -> Option<bool> {
     match entry.text("MESSAGE_ID")? {
         UNIT_STARTED_MESSAGE_ID => Some(entry.text("JOB_RESULT")? == "done"),
         UNIT_FAILED_MESSAGE_ID => Some(false),
+        _ => None,
+    }
+}
+
+/// The failure of a unit, one that is started again included, or the crash of a program, that an
+/// entry reports.
+fn fault(entry: &Entry) -> Option<String> {
+    match entry.text("MESSAGE_ID")? {
+        UNIT_FAILED_MESSAGE_ID | UNIT_RESTART_MESSAGE_ID => {
+            let unit = entry.text("UNIT").or_else(|| entry.text("USER_UNIT"))?;
+            Some(format!("{unit} failed"))
+        }
+        COREDUMP_MESSAGE_ID => Some(format!("{} dumped core", entry.text("COREDUMP_EXE")?)),
         _ => None,
     }
 }
@@ -3797,6 +3998,31 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_battery_passes_once_the_console_woke_to_look_at_it() {
+        let woken = logged(SHELL_UNIT, SHELL_IDENTIFIER, "700", WOKEN_FOR_BATTERY);
+        let requested = |action| entry(&[("MESSAGE_ID", REQUEST_MESSAGE_ID), ("ACTION", action)]);
+        let mut entries = played(vec![gamepad_done(), requested("suspend")]);
+        assert_eq!(verdict(Scenario::EmptyBattery, &entries), Verdict::Pending);
+        entries.push(woken);
+        assert_eq!(verdict(Scenario::EmptyBattery, &entries), Verdict::Passed);
+
+        assert!(observe(&entries).play.check_power_off(1).is_some());
+        entries.extend([requested(POWER_OFF), engine(ENGINE_EXITING)]);
+        assert_eq!(verdict(Scenario::EmptyBattery, &entries), Verdict::Passed);
+        assert_eq!(observe(&entries).play.check_power_off(1), None);
+
+        for (level, lit) in [("0.0", false), ("1.0", true)] {
+            entries.push(entry(&[
+                ("SYSLOG_IDENTIFIER", COMPOSITOR_IDENTIFIER),
+                ("MESSAGE", OUTPUT_LEVEL_REQUESTED),
+                ("F_LEVEL", level),
+            ]));
+            let failure = observe(&entries).play.check_power_off(1);
+            assert_eq!(failure.is_some(), lit, "at the level {level}");
+        }
+    }
+
+    #[test]
     fn the_game_host_must_write_its_save_at_power_off() {
         let at_power_off = observe(&played(vec![
             gamepad_done(),
@@ -3845,6 +4071,11 @@ mod tests {
             (
                 Scenario::WindowsGame,
                 WINDOWS_ENGINE_IDENTIFIER,
+                PROGRAM_EXITING,
+            ),
+            (
+                Scenario::PlayerEngine,
+                PLAYER_ENGINE_IDENTIFIER,
                 PROGRAM_EXITING,
             ),
         ] {
@@ -3934,6 +4165,45 @@ mod tests {
             verdict(Scenario::TouchApp, &entries),
             Verdict::Failed(failure) if failure.contains("more than once")
         ));
+    }
+
+    #[test]
+    fn hours_of_play_end_with_every_program_closed_and_none_failed() {
+        let emulated = |message| logged(GAME_UNIT, ENGINE_IDENTIFIER, "1200", message);
+        let app = |message| logged(GAME_UNIT, NATIVE_ENGINE_IDENTIFIER, "1300", message);
+        let mut entries = after_boot(vec![
+            launched(),
+            app(ENGINE_STARTING),
+            app(PROGRAM_EXITING),
+            launched(),
+            emulated(ENGINE_STARTING),
+            gamepad_done(),
+        ]);
+        assert_eq!(verdict(Scenario::Endurance, &entries), Verdict::Pending);
+        entries.push(emulated(ENGINE_EXITING));
+        assert_eq!(verdict(Scenario::Endurance, &entries), Verdict::Passed);
+
+        let of_the_system = entry(&[
+            ("_SYSTEMD_UNIT", "init.scope"),
+            ("UNIT", "bluetooth.service"),
+            ("MESSAGE_ID", UNIT_FAILED_MESSAGE_ID),
+        ]);
+        for (fault, reason) in [
+            (of_the_system, "bluetooth.service failed".to_owned()),
+            (shell_failed(), format!("{SHELL_UNIT} failed")),
+            (shell_restarted(), format!("{SHELL_UNIT} failed")),
+            (
+                core_dump("/usr/bin/bathynomos-emu", "1200"),
+                "/usr/bin/bathynomos-emu dumped core".to_owned(),
+            ),
+        ] {
+            let mut entries = entries.clone();
+            entries.push(fault);
+            assert_eq!(
+                verdict(Scenario::Endurance, &entries),
+                Verdict::Failed(reason)
+            );
+        }
     }
 
     #[test]

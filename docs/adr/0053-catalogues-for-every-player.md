@@ -1,6 +1,6 @@
 # 0053: Catalogues are open to every player, player engines stay in developer mode
 
-Status: accepted (2026-12-24). Amends [0041](0041-recipes.md), which kept every recipe in developer mode, [0020](0020-offline-first-and-player-engines.md), under which unreviewed code runs only there, and [0047](0047-a-phone-as-second-screen.md), whose page acts on the game in front only. Extends [0051](0051-one-place-to-add-games-and-apps.md), whose page holds the catalogues. Nothing of it is built: it is part of "Developer mode and polish".
+Status: accepted (2026-12-24). Amends [0041](0041-recipes.md), which kept every recipe in developer mode, [0020](0020-offline-first-and-player-engines.md), under which unreviewed code runs only there, and [0047](0047-a-phone-as-second-screen.md), whose page acts on the game in front only. Extends [0051](0051-one-place-to-add-games-and-apps.md), whose page holds the catalogues. Catalogues are built, by address and from a drive; the phone is not, and player engines wait for developer mode. Part of "Developer mode and polish".
 
 ## Context
 0041 calls a source what the player reads as a catalogue: a list of recipes that someone publishes and the player adds. It put all of them in developer mode and left opening them to every player as a decision of its own.
@@ -16,9 +16,9 @@ Developer mode was never a protection: 0020 calls it a rule of the shell, on a c
 - **Recipes of `type = "engine"` stay in developer mode**, with the `.bathynomos-engine` archives and the files imported for an engine. While it is off, a catalogue neither lists nor counts its engines, and none is installed, looked up or announced for an update, whatever it came from. The type in `recipe.toml` decides, and a recipe whose index says another is refused. They open the player's own files with a program that BathynomOS does not know, which is where 0020 sees the risk of leading to a circumvention.
 
 ### What protects the player
-- **One warning, when a catalogue is added.** The dialog shows its name and its address, and says that BathynomOS does not check what it offers, that its publisher answers for it, that what it installs is kept apart from the rest of the console, and that the console will look there for updates while that search is on. "Cancel" has the focus.
+- **One warning, when a catalogue is added.** The dialog shows its name and its address, and says that BathynomOS does not check what it offers, and that what it installs is kept apart from the rest of the console. "Cancel" has the focus.
 - **A recipe on a drive belongs to no catalogue**: the dialog of its installation gives the same warning each time.
-- **Who publishes it stays visible**: the dialog of an installation and the details of a game or an app say "From <catalogue>, not checked by BathynomOS". The rest of 0041's dialog does not change: network, drives, licence, who built it. The tile on home has no mark.
+- **Who publishes it stays visible**: the page of a recipe says "From <catalogue>, not checked by BathynomOS", and the page of a game or an app names the catalogue as its origin. The rest of 0041's dialog does not change: network, drives, licence, who built it. The tile on home has no mark.
 - **The sandbox now protects every player**, not only those who asked for risk. What 0020 and 0041 leave unverified about it becomes a condition: no recipe is offered before the scenario shows that a game reads no other game's save, and none with a network before the microphone, the console's own services and the address filter are proven as 0020 asks.
 - **Removing a catalogue** keeps what it installed, without updates, as in 0041.
 
@@ -26,7 +26,7 @@ Developer mode was never a protection: 0020 calls it a rule of the shell, on a c
 All of these end at the same dialog, and nothing is added before it.
 
 - **A short address.** The player types `example.org`, without `https://`. An address without a path is looked for at `/.well-known/bathynomos/`, one with a path where it says. Redirections are followed, over `https` only; when they lead to another host, the dialog shows both addresses. The one kept, and recorded as the origin of 0041, is the one the player gave. A wrong address says that no catalogue was found there, and keeps what was typed.
-- **A USB drive.** A `.bathynomos-source` file is offered when the drive is plugged in: its notice reads "USB drive connected · a catalogue to add", and the drive's page has a row for it. Without a network the catalogue is added by its address, and its name and content show at the first connection: until then the dialog and the page have the address alone. A name that [0052](0052-bathynomos-own-apps.md) refuses then keeps the content hidden, and the page says why.
+- **A USB drive.** A `.bathynomos-source` file is offered when the drive is plugged in: its notice reads "USB drive connected · 1 catalogue to add", and the drive's page has a row for it. Without a network the catalogue is added by its address, and its name and content show at the first connection: until then the dialog and the page have the address alone. A name that [0052](0052-bathynomos-own-apps.md) refuses then keeps the content hidden, and the page says why.
 - **A phone**, once "Companion screen" brings its link: the page "Add a catalogue" shows a QR code, and a phone the player added can send an address to the field. The player reads it on the console and confirms with a controller, because the page of [0047](0047-a-phone-as-second-screen.md) could be changed by someone who controls the network. It is the one thing that page sends outside a game, only while this one is open.
 
 ## Risks

@@ -71,22 +71,26 @@ fn the_list_of_bathynomos_apps_has_a_number() -> TestResult {
 
 #[test]
 fn a_recipe_of_an_unknown_type_is_left_out() -> TestResult {
-    for (index, id, kind) in [
-        (CATALOGUE, "example-quest", "game"),
-        (OWN, "bathynomos-films", "app"),
-    ] {
+    // The recipe of an engine comes from a drive only.
+    for (other, (index, id, kind)) in ["store", "engine"].into_iter().flat_map(|other| {
+        [
+            (CATALOGUE, "example-quest", "game"),
+            (OWN, "bathynomos-films", "app"),
+        ]
+        .map(|listed| (other, listed))
+    }) {
         let recipe = index.split_once("[[recipe]]").map(|(_, recipe)| recipe);
         let unknown = changed(
             recipe.ok_or("a recipe")?,
             &format!("\"{kind}\""),
-            "\"store\"",
+            &format!("\"{other}\""),
         );
-        let unknown = changed(&unknown, &format!("\"{id}\""), &format!("\"{id}-store\""));
+        let unknown = changed(&unknown, &format!("\"{id}\""), &format!("\"{id}-{other}\""));
         let read = Index::parse(&format!("{index}\n[[recipe]]{unknown}"))?;
         let ids: Vec<_> = read.recipes.iter().map(|recipe| &recipe.id).collect();
         assert_eq!(ids, [id]);
 
-        let twice = unknown.replace(&format!("{id}-store"), id);
+        let twice = unknown.replace(&format!("{id}-{other}"), id);
         let twice = Index::parse(&format!("{index}\n[[recipe]]{twice}"));
         assert!(matches!(twice, Err(RecipeError::Invalid(_))));
     }
@@ -103,7 +107,11 @@ fn a_recipe_of_an_unknown_type_is_left_out() -> TestResult {
     ] {
         let unknown = changed(index, &format!("\"{kind}\""), "\"store\"");
         let refused = Index::parse(&unknown.replacen(from, to, 1));
-        assert!(matches!(refused, Err(RecipeError::Invalid(_))), "{to:?}");
+        let refused = matches!(
+            refused,
+            Err(RecipeError::Invalid(_) | RecipeError::NotBathynomos(_))
+        );
+        assert!(refused, "{to:?}");
     }
     Ok(())
 }
@@ -113,13 +121,17 @@ fn only_bathynomos_list_bears_its_name() {
     for (index, from, to) in [
         (OWN, "number = 7\n", ""),
         (OWN, "\"bathynomos-films\"", "\"example-films\""),
-        (OWN, "type = \"app\"", "type = \"game\""),
         (CATALOGUE, "\"example-quest\"", "\"bathynomos-quest\""),
         (CATALOGUE, "Example recipes", "The BATHYNOMOS recipes"),
     ] {
         let refused = Index::parse(&changed(index, from, to));
-        assert!(matches!(refused, Err(RecipeError::Invalid(_))), "{to:?}");
+        assert!(
+            matches!(refused, Err(RecipeError::NotBathynomos(_))),
+            "{to:?}"
+        );
     }
+    let game = changed(OWN, "type = \"app\"", "type = \"game\"");
+    assert!(matches!(Index::parse(&game), Err(RecipeError::Invalid(_))));
 }
 
 #[test]

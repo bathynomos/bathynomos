@@ -4,7 +4,7 @@ use std::ffi::c_uint;
 use std::time::{Duration, Instant, SystemTime};
 
 use bathynomos_engine::control::{Command, Publisher, Request, State, Status};
-use bathynomos_engine::{ControllerHints, DiscStatus, Picture, PictureSettings};
+use bathynomos_engine::{ControllerHints, DiscStatus, Picture, PictureSettings, SaveError};
 use calloop::{LoopSignal, PostAction};
 
 use crate::achievements::Achievements;
@@ -17,11 +17,8 @@ use crate::pacing::Pacing;
 use crate::players::Joining;
 use crate::save::{Media, Saves};
 use crate::touch::TouchScreen;
-use crate::video::{CoreContext, Screens, TOUCH_SCREEN};
+use crate::video::{CoreContext, Pace, Screens, TOUCH_SCREEN};
 use crate::wayland::{Event, Touch, Wayland};
-
-/// The player who holds the stylus: consoles with a touch screen have one.
-const STYLUS_PORT: usize = 0;
 
 /// How the process ends; the statuses of `protocols/engine-manifest.md`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -33,13 +30,24 @@ pub enum Exit {
     Gpu,
     /// The compositor connection broke; the save is written.
     WaylandLost,
-    /// The game ended and its save could not be written.
+    /// The game ended and its save could not be written, or it did not start
+    /// because the storage is full.
     SaveFailed,
+    /// The game did not start because its save cannot be read or kept safe.
+    SaveUnreadable,
 }
 
 impl Exit {
     pub const FAILURE: u8 = 1;
     pub const CONTENT: u8 = 2;
+
+    /// The end of a game whose save could not be opened.
+    pub fn of_unopened_save(error: &anyhow::Error) -> Exit {
+        match SaveError::of(error) {
+            SaveError::NoSpace => Exit::SaveFailed,
+            SaveError::Failed => Exit::SaveUnreadable,
+        }
+    }
 
     pub fn status(self) -> u8 {
         match self {
@@ -47,6 +55,7 @@ impl Exit {
             Exit::Gpu => 4,
             Exit::WaylandLost => 6,
             Exit::SaveFailed => 7,
+            Exit::SaveUnreadable => 8,
         }
     }
 }
@@ -116,7 +125,7 @@ impl Host {
             && touch_screen.has_stylus()
         {
             self.gamepads.poll();
-            touch_screen.move_stylus(self.gamepads.pad(STYLUS_PORT), period);
+            touch_screen.move_stylus(&self.gamepads.every_pad(), period);
         }
     }
 
@@ -181,12 +190,10 @@ impl Frontend for Host {
             return 0;
         };
         let pad = self.gamepads.pad(port);
-        let stylus_has_stick = |port| {
-            port == STYLUS_PORT
-                && self
-                    .touch_screen
-                    .as_ref()
-                    .is_some_and(TouchScreen::takes_stick)
+        let stylus_has_stick = || {
+            self.touch_screen
+                .as_ref()
+                .is_some_and(TouchScreen::takes_stick)
         };
         // The low byte is the device type; the rest names a subclass.
         match device & 0xff {
@@ -200,7 +207,7 @@ impl Frontend for Host {
                         return u16::try_from(id).map_or(0, |button| pad.travel(button));
                     }
                     libretro::DEVICE_INDEX_ANALOG_LEFT => pad.left,
-                    libretro::DEVICE_INDEX_ANALOG_RIGHT if stylus_has_stick(port) => return 0,
+                    libretro::DEVICE_INDEX_ANALOG_RIGHT if stylus_has_stick() => return 0,
                     libretro::DEVICE_INDEX_ANALOG_RIGHT => pad.right,
                     _ => return 0,
                 };
@@ -311,8 +318,11 @@ pub struct App {
     /// Time the game ran before the current run.
     played: Duration,
     running_since: Option<Instant>,
-    /// A frame callback has been requested and not delivered yet.
-    callback_pending: bool,
+    /// The turn of the frame callback that has been requested and not
+    /// delivered yet.
+    callback: Option<u32>,
+    /// The turn of the last one requested.
+    last_turn: u32,
     exit: Option<Exit>,
     publisher: Publisher,
     placement: Placement,
@@ -361,7 +371,8 @@ impl App {
             state: State::Running,
             played: Duration::ZERO,
             running_since: None,
-            callback_pending: false,
+            callback: None,
+            last_turn: 0,
             exit: None,
             publisher,
             controller: ControllerHints::default(),
@@ -447,9 +458,17 @@ impl App {
                     // Drawn on the new screen with the next frame.
                     Placement::Placed => redraw = true,
                 },
-                Event::FrameDone => {
-                    self.callback_pending = false;
-                    self.display_frame();
+                Event::FrameDone { turn } => {
+                    if self.callback == Some(turn) {
+                        self.callback = None;
+                        self.display_frame();
+                    }
+                }
+                Event::MainScreenChanged => {
+                    // The callback of the other screen may never come.
+                    if self.callback.take().is_some() && self.state == State::Running {
+                        self.present_again();
+                    }
                 }
                 Event::Touch(touch) => self.host.touch(touch),
             }
@@ -689,7 +708,7 @@ impl App {
         tracing::info!("resumed");
         // A callback still in flight from before the pause drives the next
         // frame; otherwise nothing would.
-        if !self.callback_pending {
+        if self.callback.is_none() {
             self.display_frame();
         }
     }
@@ -800,7 +819,7 @@ impl App {
         if self.state == State::Paused {
             self.host.screens.frame_stays();
         }
-        let paced = self.state == State::Running && !self.callback_pending;
+        let paced = self.state == State::Running && self.callback.is_none();
         self.present(paced);
     }
 
@@ -821,12 +840,21 @@ impl App {
             self.host.screens.settle(|toplevel| events.screen(toplevel));
         }
         let mark = self.host.touch_screen.as_ref().and_then(TouchScreen::mark);
+        let pace = paced.then(|| Pace {
+            screen: self.wayland.events.main_screen(),
+            turn: self.last_turn.wrapping_add(1),
+        });
         match self
             .host
             .screens
-            .present(&self.wayland.handle(), paced, mark)
+            .present(&self.wayland.handle(), pace, mark)
         {
-            Ok(()) => self.callback_pending |= paced,
+            Ok(()) => {
+                if let Some(Pace { turn, .. }) = pace {
+                    self.callback = Some(turn);
+                    self.last_turn = turn;
+                }
+            }
             Err(error) => {
                 // A swap fails when the connection broke under it, or when
                 // the GPU did.

@@ -2,6 +2,8 @@
 
 use std::process::ExitCode;
 
+use bathynomos_engine::SaveError;
+
 /// The end of a program that was started.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Exit {
@@ -9,8 +11,11 @@ pub enum Exit {
     Ended,
     /// The compositor is gone.
     WaylandLost,
-    /// The program ended and its files may not be on the storage.
+    /// The program ended and its files may not be on the storage, or it did not
+    /// start because the storage is full.
     SaveFailed,
+    /// The program did not start because its save cannot be read or kept safe.
+    SaveUnreadable,
     /// A crash ended the program.
     Crashed,
 }
@@ -19,12 +24,21 @@ impl Exit {
     pub const FAILURE: u8 = 1;
     pub const CONTENT: u8 = 2;
 
+    /// The end of a program whose save could not be opened.
+    pub fn of_unopened_save(error: &anyhow::Error) -> Exit {
+        match SaveError::of(error) {
+            SaveError::NoSpace => Exit::SaveFailed,
+            SaveError::Failed => Exit::SaveUnreadable,
+        }
+    }
+
     pub fn status(self) -> u8 {
         match self {
             Exit::Ended => 0,
             Exit::Crashed => 3,
             Exit::WaylandLost => 6,
             Exit::SaveFailed => 7,
+            Exit::SaveUnreadable => 8,
         }
     }
 }

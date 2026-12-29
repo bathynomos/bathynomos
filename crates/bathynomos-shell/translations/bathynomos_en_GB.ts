@@ -12,6 +12,26 @@
     </message>
 </context>
 <context>
+    <name>CataloguesView</name>
+    <message numerus="yes">
+        <source>%Ln games and apps</source>
+        <translation>
+            <numerusform>%Ln game or app</numerusform>
+            <numerusform>%Ln games and apps</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>EnginePages</name>
+    <message numerus="yes">
+        <source>Import %Ln files</source>
+        <translation>
+            <numerusform>Import %Ln file</numerusform>
+            <numerusform>Import %Ln files</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>FirstBootView</name>
     <message numerus="yes">
         <source>Import %Ln games</source>
@@ -77,6 +97,13 @@
             <numerusform>They are at the front of home. You can unplug the USB drive.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%Ln games updated</source>
+        <translation>
+            <numerusform>%Ln game updated</numerusform>
+            <numerusform>%Ln games updated</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>ResetDialog</name>
@@ -107,6 +134,13 @@
 </context>
 <context>
     <name>SettingsView</name>
+    <message numerus="yes">
+        <source>%Ln devices</source>
+        <translation>
+            <numerusform>%Ln device</numerusform>
+            <numerusform>%Ln devices</numerusform>
+        </translation>
+    </message>
     <message numerus="yes">
         <source>%1 · %Ln games</source>
         <extracomment>%1 is the size of the games, such as &quot;42 GB&quot;.</extracomment>
@@ -172,6 +206,13 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>%Ln catalogues to add</source>
+        <translation>
+            <numerusform>%Ln catalogue to add</numerusform>
+            <numerusform>%Ln catalogues to add</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>At least %Ln characters</source>
         <translation>
             <numerusform>At least %Ln character</numerusform>
@@ -213,6 +254,58 @@
         <translation>
             <numerusform>%Ln game imported · %L1 not imported</numerusform>
             <numerusform>%Ln games imported · %L1 not imported</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Updates available for %Ln games and apps on the page “Add”</source>
+        <extracomment>“Add” is the title of the page that brings games to the console.</extracomment>
+        <translation>
+            <numerusform>Update available for %Ln game or app on the page “Add”</numerusform>
+            <numerusform>Updates available for %Ln games and apps on the page “Add”</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported</source>
+        <translation>
+            <numerusform>%Ln file imported</numerusform>
+            <numerusform>%Ln files imported</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files not imported</source>
+        <translation>
+            <numerusform>%Ln file not imported</numerusform>
+            <numerusform>%Ln files not imported</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported · %L1 not imported</source>
+        <extracomment>%Ln files are on the console; %L1 others are not.</extracomment>
+        <translation>
+            <numerusform>%Ln file imported · %L1 not imported</numerusform>
+            <numerusform>%Ln files imported · %L1 not imported</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>USB drive removed · %Ln files imported</source>
+        <translation>
+            <numerusform>USB drive removed · %Ln file imported</numerusform>
+            <numerusform>USB drive removed · %Ln files imported</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln games updated</source>
+        <translation>
+            <numerusform>%Ln game updated</numerusform>
+            <numerusform>%Ln games updated</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln games updated · %L1 not imported</source>
+        <extracomment>%Ln games of the console were updated; %L1 files were not imported.</extracomment>
+        <translation>
+            <numerusform>%Ln game updated · %L1 not imported</numerusform>
+            <numerusform>%Ln games updated · %L1 not imported</numerusform>
         </translation>
     </message>
 </context>

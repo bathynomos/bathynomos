@@ -16,6 +16,7 @@ mod controls;
 #[path = "../../src/discs.rs"]
 mod discs;
 mod dolphin;
+mod flycast;
 mod game_boy;
 mod games;
 mod graphics;
@@ -80,6 +81,7 @@ mod input {
 mod support;
 
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Mutex;
 
 use anyhow::{Context, ensure};
@@ -294,6 +296,23 @@ fn manifest_arguments<'a>(played: impl Into<Played<'a>>) -> anyhow::Result<Vec<S
         arguments.extend([flag.to_owned(), value]);
     }
     Ok(arguments)
+}
+
+/// Runs the test `name` in a process of its own, as each game has one: the core stays loaded
+/// in this one, with the controllers of the last game.
+fn run_alone(name: &str) -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let output = Command::new(std::env::current_exe()?)
+        .args(["--exact", "--ignored", name])
+        .output()?;
+    let report = String::from_utf8_lossy(&output.stdout);
+    ensure!(
+        output.status.success() && report.contains("1 passed"),
+        "{}\n{report}{}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(())
 }
 
 /// Where the core's engine manifest says the screens of a console with two of

@@ -1,9 +1,15 @@
 //! The game files BathynomOS recognises, by system.
 
-use bathynomos_games::SystemId;
+use std::borrow::Cow;
+
+use bathynomos_games::{Engines, PlayerEngine, SystemId};
 
 use crate::disc::{Container, Image};
 use crate::discs;
+use crate::installers;
+use crate::player_engines::ENGINE_EXTENSION;
+use crate::recipe::RECIPE_EXTENSION;
+use crate::windows;
 
 /// File extensions of raw game files, lowercase, and what says the system of such a game.
 /// Extensions that say neither the system nor how the file is laid out (`bin`) are not
@@ -24,8 +30,14 @@ const TYPES: &[FileType] = &[
     FileType::n3ds_title("cci"),
     FileType::n3ds_title("cxi"),
     FileType::n3ds_title("3dsx"),
+    FileType {
+        extension: Cow::Borrowed("cia"),
+        system: System::N3dsInstallable,
+    },
     FileType::disc("chd", Image::Chd),
     FileType::disc("cue", Image::Cue),
+    FileType::disc("gdi", Image::Gdi),
+    FileType::disc("cdi", Image::Cdi),
     FileType::disc("cso", Image::Cso),
     FileType::disc("iso", Image::Iso),
     FileType::disc("gcm", Image::Nintendo(Container::Plain)),
@@ -35,15 +47,15 @@ const TYPES: &[FileType] = &[
     FileType::disc("wia", Image::Nintendo(Container::Rvz)),
     FileType::disc("rvz", Image::Nintendo(Container::Rvz)),
     FileType {
-        extension: discs::LIST_EXTENSION,
+        extension: Cow::Borrowed(discs::LIST_EXTENSION),
         system: System::Set,
     },
 ];
 
 /// A type of game file, by its extension.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct FileType {
-    extension: &'static str,
+    extension: Cow<'static, str>,
     pub system: System,
 }
 
@@ -55,6 +67,9 @@ pub(crate) enum System {
     /// Its extension, for the Nintendo 3DS. Its headers say whether its console's keys
     /// protect it.
     N3dsTitle,
+    /// Its extension, for a title that a Nintendo 3DS installs: a game, or what goes with
+    /// one.
+    N3dsInstallable,
     /// The disc it holds.
     InDisc(Image),
     /// The discs it lists.
@@ -64,42 +79,48 @@ pub(crate) enum System {
 impl FileType {
     const fn of(extension: &'static str, system: SystemId) -> Self {
         Self {
-            extension,
+            extension: Cow::Borrowed(extension),
             system: System::Of(system),
         }
     }
 
     const fn n3ds_title(extension: &'static str) -> Self {
         Self {
-            extension,
+            extension: Cow::Borrowed(extension),
             system: System::N3dsTitle,
         }
     }
 
     const fn disc(extension: &'static str, image: Image) -> Self {
         Self {
-            extension,
+            extension: Cow::Borrowed(extension),
             system: System::InDisc(image),
         }
     }
 
     /// Whether such a file may hold a game for one of `systems`.
-    pub(crate) fn may_be_for(self, systems: &[SystemId]) -> bool {
+    pub(crate) fn may_be_for(&self, systems: &[SystemId]) -> bool {
         match self.system {
             System::Of(system) => systems.contains(&system),
-            System::N3dsTitle => systems.contains(&SystemId::N3ds),
+            System::N3dsTitle | System::N3dsInstallable => systems.contains(&SystemId::N3ds),
             System::InDisc(image) => image.systems().iter().any(|one| systems.contains(one)),
             System::Set => discs::SYSTEMS.iter().any(|one| systems.contains(one)),
         }
     }
 
-    pub(crate) fn format(self, system: SystemId) -> GameFormat {
+    pub(crate) fn format(&self, system: SystemId) -> GameFormat {
         GameFormat {
             system,
-            extension: self.extension,
+            extension: self.extension.clone(),
         }
     }
 }
+
+/// The game in a title that a Nintendo 3DS installs, as the library keeps it.
+pub(crate) const N3DS_PROGRAM: GameFormat = GameFormat {
+    system: SystemId::N3ds,
+    extension: Cow::Borrowed("cxi"),
+};
 
 /// Extension of BathynomOS game packages.
 pub const PACKAGE_EXTENSION: &str = "bathynomos";
@@ -108,10 +129,10 @@ pub const PACKAGE_EXTENSION: &str = "bathynomos";
 pub(crate) const ZIP_EXTENSION: &str = "zip";
 
 /// A recognised game file: its system and its extension as written in the table.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct GameFormat {
     pub system: SystemId,
-    pub extension: &'static str,
+    pub extension: Cow<'static, str>,
 }
 
 impl GameFormat {
@@ -119,23 +140,94 @@ impl GameFormat {
     pub(crate) fn set(system: SystemId) -> Self {
         Self {
             system,
-            extension: discs::LIST_EXTENSION,
+            extension: Cow::Borrowed(discs::LIST_EXTENSION),
         }
     }
 
-    pub(crate) fn is_set(self) -> bool {
+    pub(crate) fn is_set(&self) -> bool {
         self.extension == discs::LIST_EXTENSION
     }
 }
 
-/// The type of a game file from its name (a file name, or a ZIP entry name with `/` or
-/// `\` separators), whatever the case of its extension.
+/// The games that the console takes: those of its engines' systems.
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub struct GameTypes {
+    systems: Vec<SystemId>,
+    /// The files of the systems that player engines declare.
+    declared: Vec<FileType>,
+}
+
+impl GameTypes {
+    /// The games that `engines` run.
+    pub fn of(engines: &Engines) -> Self {
+        let declared = engines
+            .player_engines()
+            .engines()
+            .iter()
+            .filter_map(|engine| engine.player())
+            .flat_map(PlayerEngine::systems)
+            .flat_map(|console| {
+                console.extensions.iter().map(|extension| FileType {
+                    extension: Cow::Owned(extension.clone()),
+                    system: System::Of(console.system),
+                })
+            });
+        Self {
+            systems: engines.systems().collect(),
+            declared: declared.collect(),
+        }
+    }
+
+    /// The games of `systems`, which BathynomOS knows.
+    pub fn known(systems: &[SystemId]) -> Self {
+        Self {
+            systems: systems.to_vec(),
+            declared: Vec::new(),
+        }
+    }
+
+    /// Whether these games include those of `system`.
+    pub fn include(&self, system: SystemId) -> bool {
+        self.systems.contains(&system)
+    }
+
+    /// The type of a game file from its name, one that BathynomOS knows or that an engine
+    /// declares.
+    pub(crate) fn file_type(&self, name: &str) -> Option<FileType> {
+        file_type(name).or_else(|| {
+            let extension = extension_of(name)?;
+            self.declared
+                .iter()
+                .find(|declared| declared.extension == extension)
+                .cloned()
+        })
+    }
+
+    /// Whether a file of type `kind` may hold one of these games.
+    pub(crate) fn may_hold(&self, kind: &FileType) -> bool {
+        kind.may_be_for(&self.systems)
+    }
+
+    /// The extensions of the raw files of these games, for the import help. Packages
+    /// (`.bathynomos`) and ZIP archives are not included.
+    pub fn extensions(&self) -> Vec<&str> {
+        TYPES
+            .iter()
+            .chain(&self.declared)
+            .filter(|kind| self.may_hold(kind))
+            .map(|kind| kind.extension.as_ref())
+            .collect()
+    }
+}
+
+/// The type of a game file of a system that BathynomOS knows, from its name (a file name, or a
+/// ZIP entry name with `/` or `\` separators), whatever the case of its extension.
 pub(crate) fn file_type(name: &str) -> Option<FileType> {
     let extension = extension_of(name)?;
     TYPES
         .iter()
         .find(|known| known.extension == extension)
-        .copied()
+        .cloned()
 }
 
 /// Whether a folder or file name on a drive, or a component of a ZIP entry name, is
@@ -170,13 +262,29 @@ pub(crate) fn extension_of(name: &str) -> Option<String> {
     (!stem.is_empty()).then(|| extension.to_ascii_lowercase())
 }
 
-/// The extensions of raw game files for `systems`, in the order of the table, for the
-/// import help. Packages (`.bathynomos`) and ZIP archives are not included.
-pub fn extensions(systems: &[SystemId]) -> Vec<&'static str> {
+/// Extensions with a use beside those of raw game files: archives, the parts of a disc,
+/// installers and covers.
+const OTHER_EXTENSIONS: [&str; 11] = [
+    PACKAGE_EXTENSION,
+    RECIPE_EXTENSION,
+    ENGINE_EXTENSION,
+    ZIP_EXTENSION,
+    installers::PART,
+    installers::PACKAGE,
+    installers::PACKAGE_ARCHIVE,
+    windows::PROGRAM_EXTENSION,
+    "png",
+    "jpg",
+    "jpeg",
+];
+
+/// Every extension that BathynomOS has a use for, which a player engine cannot take for the games
+/// of a system it declares.
+pub fn known_extensions() -> Vec<&'static str> {
     TYPES
         .iter()
-        .filter(|kind| kind.may_be_for(systems))
-        .map(|kind| kind.extension)
+        .map(|kind| kind.extension.as_ref())
+        .chain(OTHER_EXTENSIONS)
         .collect()
 }
 
@@ -187,22 +295,22 @@ mod tests {
     #[test]
     fn every_extension_is_lowercase_and_unique() {
         for (index, FileType { extension, .. }) in TYPES.iter().enumerate() {
-            assert_eq!(*extension, extension.to_ascii_lowercase());
+            assert_eq!(extension, &extension.to_ascii_lowercase());
             assert!(
                 TYPES[index + 1..]
                     .iter()
                     .all(|other| other.extension != *extension),
                 "{extension}"
             );
-            assert_ne!(*extension, PACKAGE_EXTENSION);
-            assert_ne!(*extension, ZIP_EXTENSION);
+            assert_ne!(extension, PACKAGE_EXTENSION);
+            assert_ne!(extension, ZIP_EXTENSION);
         }
     }
 
     fn system(name: &str) -> Option<SystemId> {
         match file_type(name)?.system {
             System::Of(system) => Some(system),
-            System::N3dsTitle => Some(SystemId::N3ds),
+            System::N3dsTitle | System::N3dsInstallable => Some(SystemId::N3ds),
             System::InDisc(_) | System::Set => None,
         }
     }
@@ -211,7 +319,10 @@ mod tests {
     fn a_file_type_ignores_case_and_folders() {
         assert_eq!(system("a/Game.SFC"), Some(SystemId::Snes));
         assert_eq!(system("a\\b\\game.gen"), Some(SystemId::Md));
-        assert_eq!(file_type("x.Gba").map(|kind| kind.extension), Some("gba"));
+        assert_eq!(
+            file_type("x.Gba").map(|kind| kind.extension),
+            Some("gba".into())
+        );
         assert_eq!(system("GAME.NDS"), Some(SystemId::Nds));
         assert_eq!(system("Game.3DSX"), Some(SystemId::N3ds));
         assert_eq!(system("game.bin"), None);
@@ -240,6 +351,11 @@ mod tests {
         assert_eq!(stem("roms\\Zelda (USA).sfc"), "Zelda (USA)");
         assert_eq!(stem("noext"), "noext");
         assert_eq!(stem(".hidden"), ".hidden");
+    }
+
+    fn extensions(systems: &[SystemId]) -> Vec<String> {
+        let types = GameTypes::known(systems);
+        types.extensions().into_iter().map(Into::into).collect()
     }
 
     #[test]

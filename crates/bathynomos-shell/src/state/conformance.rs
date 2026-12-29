@@ -21,12 +21,12 @@
 //! in any number: the combinations of a session, the order of the recent
 //! row and the focus have no practical bound. The displays, which change the
 //! rows of quick access, home's system row with the Settings screen it
-//! opens, the USB drives with the page "Add" and the Import screen, those
-//! that hold an update with the System update stage, home's profile button
-//! with the Profiles screen, the options of a game, the first boot, the
-//! installer, a critical battery, the idle timers, over Profiles and "Who's
-//! playing?" too, and the controllers that go and come back each have walks of
-//! their own.
+//! opens, the USB drives with the page "Add" and the Import screen, the list
+//! of BathynomOS's own apps, the catalogues, the drives that hold an update with the System update
+//! stage, home's profile button with the Profiles screen, the options of a
+//! game, the versions of a Windows game, the first boot, the installer, a critical battery, the idle timers,
+//! over Profiles and "Who's playing?" too, and the controllers that go and come
+//! back each have walks of their own.
 //!
 //! What the graph has and the shell does not is told apart by its kind:
 //! elements in [`GAPS`], buttons in [`BUTTON_GAPS`]; whole nodes, such as the
@@ -42,11 +42,13 @@ use std::time::{Duration, SystemTime};
 
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{Key, Placed};
-use bathynomos_games::Exit;
+use bathynomos_games::{Engine, Exit, Position};
 use bathynomos_library::{
-    Candidate, Carrier, DriveContents, GameFiles, GamesDrive, GamesDriveId, Hold, ImportEnd,
-    ImportReport, Interruption, KnownProgram, MAX_PROFILES, Need, Place as GamesPlace, Prospect,
-    STORAGE_RESERVE, Save, Transfer, TransferFailure, TransferProgress, Usage,
+    Addition, Additions, Answer, Candidate, Carrier, Catalogue, CatalogueAddress, DriveContents,
+    DriveEntry, DriveFolder, EngineFiles, FoundEngine, FoundRecipe, GameFiles, GamesDrive,
+    GamesDriveId, Hold, ImportEnd, ImportReport, Interruption, KnownProgram, MAX_PROFILES, Need,
+    Place as GamesPlace, PreviousVersion, Prospect, RecipeOrigin, STORAGE_RESERVE, Save, Transfer,
+    TransferFailure, TransferProgress, Usage,
 };
 use bathynomos_wireless::bluetooth::{Adapter, DeviceId, Kind};
 use bathynomos_wireless::network::{
@@ -54,18 +56,27 @@ use bathynomos_wireless::network::{
     Wired, WiredLink,
 };
 
+use super::catalogues::{CatalogueRow, ShelfRow, offered};
+use super::destination::DestinationPage;
+use super::options::PreviousRow;
 use super::settings::{CLOCK_ROWS, physical_keyboards};
-use super::tests::{KEYBOARD, opening_for};
-use super::transfers::{Entry as TransferEntry, Phase};
+use super::tests::{KEYBOARD, components, opening_for};
+use super::transfers::{Entry as TransferEntry, Order, Phase};
 use super::*;
+use crate::catalogues::{self, NoCatalogue, NoRecipe};
 use crate::clock::{City, Region, time_zones};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
-use crate::importer::tests::{Finding, found};
-use crate::importer::{Found, Report};
+use crate::importer::tests::{Finding, found, found_folders};
+use crate::importer::{self, Found, Report, VersionCommand};
+use crate::installers;
+use crate::library::InstalledEngine;
 use crate::library::tests::{
-    library, library_of_apps, library_of_two_platforms, library_with_buttons,
+    game, library, library_for_windows, library_of_apps, library_of_two_platforms,
+    library_with_buttons,
 };
 use crate::moves::NotMoved;
+use crate::player_engines;
+use crate::player_engines::tests::with_engine;
 use crate::profiles::Player;
 use crate::profiles::tests::{players, profile};
 use crate::recipes::tests::with_recipes;
@@ -79,7 +90,16 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 97] = [
+const IMPLEMENTED: [&str; 121] = [
+    DEVELOPER_MODE,
+    ENGINES,
+    ADD_ENGINES,
+    ADD_ENGINE,
+    STOP_ENGINE,
+    ENGINE_PAGE,
+    ENGINE_FILES,
+    STOP_FILES,
+    REMOVE_ENGINE,
     CONTROLLER_PAGE,
     HEADPHONES_PAGE,
     CONTROLLER_TEST,
@@ -93,10 +113,22 @@ const IMPLEMENTED: [&str; 97] = [
     JOINING,
     JOIN_FAILED,
     ABOUT,
+    LEGAL_NOTICES,
+    LICENCES,
+    LICENCE_TEXT,
     ADD,
+    BATHYNOMOS_APPS,
+    CATALOGUES,
+    ASKING_CATALOGUE,
+    ADD_CATALOGUE,
+    NO_CATALOGUE,
+    CATALOGUE_REFUSED,
+    CATALOGUE,
+    REMOVE_CATALOGUE,
     DOWNLOADS,
     TRANSFER_OPTIONS,
     REMOVE_TRANSFER,
+    OPEN_INSTALLER,
     ADD_PROFILE,
     LANGUAGE,
     PHYSICAL_KEYBOARD,
@@ -120,12 +152,15 @@ const IMPLEMENTED: [&str; 97] = [
     FIRST_BOOT_PROFILE,
     FIRST_BOOT_GAMES,
     GAME_BUTTONS,
-    GAME_DETAILS,
-    GAME_OPTIONS,
+    GAME_ADDITIONS,
+    GO_BACK,
+    DELETE_PREVIOUS,
+    GAME_PAGE,
     "Quick access",
     HOME_LIBRARY,
     HOME_RECENT,
     IMPORT_CHOOSE,
+    DESTINATION,
     IMPORT_COPY,
     IMPORT_DONE,
     IMPORT_DRIVE_REMOVED,
@@ -181,26 +216,14 @@ const IMPLEMENTED: [&str; 97] = [
 /// Elements of the implemented nodes that the shell does not show yet: a
 /// node and the `on` value of its actions. One that shows fails the walk
 /// until it leaves this list.
-const GAPS: [(&str, &str); 7] = [
-    ("Quick access", "row:Layout"),
+const GAPS: [(&str, &str); 4] = [
     (SETTINGS, "row:Button layout"),
     (SETTINGS, "row:Screen arrangement"),
     (SETTINGS, "row:How to prepare a USB drive"),
     (SETTINGS, "row:Import games"),
-    (ABOUT, "row:Legal notices"),
-    (ABOUT, "row:Open-source licences"),
 ];
 /// Buttons of the implemented nodes that the shell does not take yet.
-const BUTTON_GAPS: [(&str, &str); 8] = [
-    (LANGUAGE, "L2"),
-    (LANGUAGE, "R2"),
-    (IMPORT_DONE, "L2"),
-    (IMPORT_DONE, "R2"),
-    (FIRST_BOOT_LANGUAGE, "L2"),
-    (FIRST_BOOT_LANGUAGE, "R2"),
-    (INSTALLER_LANGUAGE, "L2"),
-    (INSTALLER_LANGUAGE, "R2"),
-];
+const BUTTON_GAPS: [(&str, &str); 2] = [(IMPORT_DONE, "L2"), (IMPORT_DONE, "R2")];
 
 /// Where a walk starts: the inputs that lead there from home, the node they
 /// end on and whether a game is open then.
@@ -259,7 +282,8 @@ struct Plan {
     /// back.
     players: bool,
     /// Whether the console has a port for a cable, which has an update to offer
-    /// if the drives do, or else a Wi-Fi adapter too, with networks in range.
+    /// if the drives do and whose Wi-Fi lacks its files, or else a Wi-Fi adapter too, with
+    /// networks in range.
     networks: bool,
     /// Whether a cable connects the console, and the network's time comes and
     /// goes.
@@ -269,6 +293,8 @@ struct Plan {
     bluetooth: bool,
     /// Whether the games are of several discs.
     discs: bool,
+    /// Whether they are of two screens.
+    two_screens: bool,
     /// Whether the console lacks what its games need.
     beyond: bool,
     /// Whether there are saves: of the first game, and of one that is not on
@@ -286,6 +312,19 @@ struct Plan {
     downloads: bool,
     /// Whether the USB drives hold recipes.
     recipes: bool,
+    /// Whether the console has a list of BathynomOS's own apps.
+    bathynomos_apps: bool,
+    /// Whether it has a catalogue, and a network that leads to others, or drives with the
+    /// address of one.
+    catalogues: bool,
+    /// Whether they hold an engine for developer mode.
+    engines: bool,
+    /// Whether the only USB drive holds a game that asks questions before it installs,
+    /// which waits in the list of transfers.
+    installers: bool,
+    /// Whether they are Windows games, the first with an update, and what the USB drives
+    /// hold may go into them.
+    additions: bool,
 }
 
 const INSTALLER: Plan = Plan {
@@ -311,13 +350,19 @@ const INSTALLER: Plan = Plan {
     network_time: false,
     bluetooth: false,
     discs: false,
+    two_screens: false,
     beyond: false,
     saves: false,
     games_drive: false,
     programs: false,
     sorting: false,
+    bathynomos_apps: false,
+    catalogues: false,
     downloads: false,
     recipes: false,
+    engines: false,
+    installers: false,
+    additions: false,
     updates: false,
     timers: ATTENDED,
     controllers: false,
@@ -326,7 +371,192 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 52] = [
+const PLANS: [Plan; 59] = [
+    // Over developer mode and the engine of a drive, added and not.
+    Plan {
+        games: 1,
+        first_boot: None,
+        installer: None,
+        starts: &[
+            Start {
+                path: &SETTINGS_SYSTEM,
+                node: SETTINGS,
+                game_open: false,
+            },
+            Start {
+                path: &ENGINE_FOUND,
+                node: ADD_ENGINES,
+                game_open: false,
+            },
+            Start {
+                path: &ENGINE_SHOWN,
+                node: ENGINE_PAGE,
+                game_open: false,
+            },
+            Start {
+                path: &FILE_CHOSEN,
+                node: ENGINE_FILES,
+                game_open: false,
+            },
+        ],
+        depth: 4,
+        displays: false,
+        can_sleep: true,
+        power_key_held: true,
+        system_row: true,
+        drives: true,
+        profiles: 1,
+        profile_button: false,
+        options: false,
+        battery: false,
+        updates: false,
+        timers: ATTENDED,
+        controllers: false,
+        players: false,
+        networks: false,
+        network_time: false,
+        bluetooth: false,
+        discs: false,
+        two_screens: false,
+        saves: false,
+        beyond: false,
+        downloads: false,
+        recipes: false,
+        engines: true,
+        installers: false,
+        additions: false,
+        games_drive: false,
+        bathynomos_apps: false,
+        catalogues: false,
+        programs: false,
+        sorting: false,
+    },
+    Plan {
+        games: 1,
+        installer: None,
+        starts: &[
+            Start {
+                path: &INSTALLER_ASKS,
+                node: DOWNLOADS,
+                game_open: false,
+            },
+            Start {
+                path: &INSTALLER_IN_FRONT,
+                node: "Playing",
+                game_open: true,
+            },
+            Start {
+                path: &INSTALLER_SUSPENDED,
+                node: DOWNLOADS,
+                game_open: true,
+            },
+        ],
+        depth: 5,
+        displays: false,
+        power_key_held: false,
+        system_row: true,
+        drives: true,
+        installers: true,
+        additions: false,
+        ..INSTALLER
+    },
+    // The updates of a game: their page, and the game that a find goes into.
+    Plan {
+        games: 2,
+        installer: None,
+        starts: &[
+            Start {
+                path: &ADDITIONS,
+                node: GAME_ADDITIONS,
+                game_open: false,
+            },
+            Start {
+                path: &ADDITIONS_SUSPENDED,
+                node: GAME_ADDITIONS,
+                game_open: true,
+            },
+            Start {
+                path: &IMPORT_CHOOSES,
+                node: IMPORT_CHOOSE,
+                game_open: false,
+            },
+        ],
+        depth: 4,
+        displays: false,
+        power_key_held: false,
+        system_row: true,
+        drives: true,
+        options: true,
+        additions: true,
+        ..INSTALLER
+    },
+    Plan {
+        games: 1,
+        installer: None,
+        starts: &[
+            Start {
+                path: &CATALOGUES_OPEN,
+                node: CATALOGUES,
+                game_open: false,
+            },
+            Start {
+                path: &CATALOGUE_REMOVED,
+                node: REMOVE_CATALOGUE,
+                game_open: false,
+            },
+        ],
+        depth: 5,
+        displays: false,
+        power_key_held: false,
+        system_row: true,
+        catalogues: true,
+        ..INSTALLER
+    },
+    Plan {
+        games: 1,
+        installer: None,
+        starts: &[
+            Start {
+                path: &SOURCE_FOUND,
+                node: IMPORT_CHOOSE,
+                game_open: false,
+            },
+            Start {
+                path: &SOURCE_ADDED,
+                node: CATALOGUES,
+                game_open: false,
+            },
+        ],
+        depth: 5,
+        displays: false,
+        power_key_held: false,
+        system_row: true,
+        drives: true,
+        catalogues: true,
+        ..INSTALLER
+    },
+    Plan {
+        games: 1,
+        installer: None,
+        starts: &[
+            Start {
+                path: &BATHYNOMOS_APPS_OPEN,
+                node: BATHYNOMOS_APPS,
+                game_open: false,
+            },
+            Start {
+                path: &BATHYNOMOS_APP_READ,
+                node: RECIPE,
+                game_open: false,
+            },
+        ],
+        depth: 5,
+        displays: false,
+        power_key_held: false,
+        system_row: true,
+        bathynomos_apps: true,
+        ..INSTALLER
+    },
     Plan {
         games: 1,
         installer: None,
@@ -352,6 +582,7 @@ const PLANS: [Plan; 52] = [
         system_row: true,
         drives: true,
         recipes: true,
+        engines: false,
         ..INSTALLER
     },
     Plan {
@@ -409,13 +640,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: ROW_SLOTS + 1,
@@ -457,13 +694,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -495,13 +738,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // The power key opens the power menu instead.
     Plan {
@@ -534,13 +783,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // The power key held opens it where a press asks for sleep.
     Plan {
@@ -573,13 +828,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -615,13 +876,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -650,13 +917,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -694,11 +967,17 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
+        engines: false,
+        installers: false,
+        additions: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -733,11 +1012,17 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
+        engines: false,
+        installers: false,
+        additions: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -775,11 +1060,17 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
+        engines: false,
+        installers: false,
+        additions: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -814,13 +1105,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -871,13 +1168,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Over an update online, beside those of the drives.
     Plan {
@@ -919,11 +1222,17 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
     },
@@ -934,22 +1243,22 @@ const PLANS: [Plan; 52] = [
         starts: &[
             Start {
                 path: &OPTIONS,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: false,
             },
             Start {
                 path: &OPTIONS_SUSPENDED,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: true,
             },
             Start {
                 path: &OPTIONS_OTHER_SUSPENDED,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: true,
             },
             Start {
                 path: &LIBRARY_OPTIONS_SUSPENDED,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: true,
             },
         ],
@@ -968,11 +1277,17 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
+        engines: false,
+        installers: false,
+        additions: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -988,22 +1303,22 @@ const PLANS: [Plan; 52] = [
         starts: &[
             Start {
                 path: &OPTIONS,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: false,
             },
             Start {
                 path: &OPTIONS_SUSPENDED_BY_ONE,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: true,
             },
             Start {
                 path: &OPTIONS_OTHER_SUSPENDED_BY_ONE,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: true,
             },
             Start {
                 path: &OPTIONS_PROFILE_WAITING,
-                node: GAME_OPTIONS,
+                node: GAME_PAGE,
                 game_open: false,
             },
         ],
@@ -1025,13 +1340,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // The console left alone, where it can sleep and where it cannot.
     Plan {
@@ -1057,13 +1378,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -1088,13 +1415,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Asleep before its screen turns off.
     Plan {
@@ -1120,13 +1453,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -1162,13 +1501,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 0,
@@ -1197,13 +1542,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // A name to type, and the pictures.
     Plan {
@@ -1233,13 +1584,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Resumed: the steps before were not shown in this boot.
     Plan {
@@ -1269,13 +1626,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // The only controller goes and comes back, where the console can sleep and
     // where it cannot.
@@ -1302,13 +1665,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -1333,13 +1702,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // A critical battery: where the console can sleep, where it cannot, during
     // a write, and in the first boot.
@@ -1373,13 +1748,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -1411,13 +1792,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -1446,13 +1833,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -1481,13 +1874,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 1,
@@ -1516,13 +1915,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // One too low for an update and for an installation.
     Plan {
@@ -1548,11 +1953,17 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
+        engines: false,
+        installers: false,
+        additions: false,
         updates: true,
         timers: ATTENDED,
         controllers: false,
@@ -1590,13 +2001,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // The discs of the game in front.
     Plan {
@@ -1627,12 +2044,60 @@ const PLANS: [Plan; 52] = [
         games_drive: false,
         bluetooth: false,
         discs: true,
+        two_screens: false,
         beyond: false,
         saves: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
+    },
+    // The two screens of the game in front, on one display and on two.
+    Plan {
+        games: 1,
+        first_boot: None,
+        installer: None,
+        starts: &[Start {
+            path: &PLAYED,
+            node: "Playing",
+            game_open: true,
+        }],
+        depth: 6,
+        displays: true,
+        can_sleep: false,
+        power_key_held: false,
+        system_row: false,
+        drives: false,
+        profiles: 1,
+        profile_button: false,
+        options: false,
+        battery: false,
+        updates: false,
+        timers: ATTENDED,
+        controllers: false,
+        players: false,
+        networks: false,
+        network_time: false,
+        games_drive: false,
+        bluetooth: false,
+        discs: false,
+        two_screens: true,
+        beyond: false,
+        saves: false,
+        downloads: false,
+        recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
+        programs: false,
+        sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // An app that asks for the keyboard.
     Plan {
@@ -1661,10 +2126,16 @@ const PLANS: [Plan; 52] = [
         networks: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         programs: true,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         network_time: false,
         saves: false,
         beyond: false,
@@ -1705,13 +2176,19 @@ const PLANS: [Plan; 52] = [
         saves: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         network_time: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
         programs: false,
         sorting: true,
+        bathynomos_apps: false,
+        catalogues: false,
         games_drive: false,
+        additions: false,
     },
     // On a console that lacks what its games need.
     Plan {
@@ -1743,14 +2220,20 @@ const PLANS: [Plan; 52] = [
         networks: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: true,
         network_time: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Over the networks, one to join, one known and one the console cannot
     // join, beside one that does not show its name.
@@ -1780,11 +2263,17 @@ const PLANS: [Plan; 52] = [
         networks: true,
         network_time: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
+        engines: false,
+        installers: false,
+        additions: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -1824,11 +2313,17 @@ const PLANS: [Plan; 52] = [
         networks: false,
         network_time: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
+        engines: false,
+        installers: false,
+        additions: false,
         bluetooth: true,
         programs: false,
         sorting: false,
@@ -1867,11 +2362,17 @@ const PLANS: [Plan; 52] = [
         networks: false,
         network_time: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
+        engines: false,
+        installers: false,
+        additions: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -1904,13 +2405,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         games_drive: false,
         beyond: false,
         saves: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Over the clock, which the network's time sets.
     Plan {
@@ -1940,13 +2447,19 @@ const PLANS: [Plan; 52] = [
         network_time: true,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         games_drive: false,
         beyond: false,
         saves: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 0,
@@ -1975,13 +2488,19 @@ const PLANS: [Plan; 52] = [
         network_time: true,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         games_drive: false,
         beyond: false,
         saves: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Over airplane mode, with both radios.
     Plan {
@@ -2011,13 +2530,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: true,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Over what fills the storage, with a game open and without one.
     Plan {
@@ -2054,13 +2579,19 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         saves: true,
         beyond: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Drives for games, one of which comes and goes with a game open or without,
     // from its row in Settings, then from the tile of its game.
@@ -2099,12 +2630,18 @@ const PLANS: [Plan; 52] = [
         beyond: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         saves: false,
         games_drive: true,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     Plan {
         games: 2,
@@ -2137,12 +2674,18 @@ const PLANS: [Plan; 52] = [
         beyond: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         saves: false,
         games_drive: true,
         downloads: false,
         recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
         programs: false,
         sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
     },
     // Profiles, a change of profile that waits and "Who's playing?", left
     // alone.
@@ -2183,11 +2726,17 @@ const PLANS: [Plan; 52] = [
         network_time: false,
         bluetooth: false,
         discs: false,
+        two_screens: false,
         beyond: false,
         saves: false,
         games_drive: false,
         downloads: false,
         recipes: false,
+        bathynomos_apps: false,
+        catalogues: false,
+        engines: false,
+        installers: false,
+        additions: false,
         timers: DEFAULT_TIMERS,
         controllers: false,
         players: false,
@@ -2281,26 +2830,19 @@ const SETTINGS_OPEN: [Symbol; 3] = [
     Symbol::A,
 ];
 /// Its rows of Language and region.
-const SETTINGS_REGION: [Symbol; SETTINGS_OPEN.len() + 5] = then(
+const SETTINGS_REGION: [Symbol; SETTINGS_OPEN.len() + 4] = then(
     SETTINGS_OPEN,
-    [
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::A,
-    ],
+    [Symbol::R1, Symbol::R1, Symbol::R1, Symbol::R1],
 );
 /// The page of the clock, on a console with a network.
-const SETTINGS_CLOCK: [Symbol; SETTINGS_OPEN.len() + 11] = then(
+const SETTINGS_CLOCK: [Symbol; SETTINGS_OPEN.len() + 10] = then(
     SETTINGS_OPEN,
     [
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::A,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
@@ -2309,49 +2851,75 @@ const SETTINGS_CLOCK: [Symbol; SETTINGS_OPEN.len() + 11] = then(
     ],
 );
 /// Its rows of Controllers.
-const SETTINGS_CONTROLLERS: [Symbol; SETTINGS_OPEN.len() + 3] = then(
-    SETTINGS_OPEN,
-    [
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::A,
-    ],
-);
+const SETTINGS_CONTROLLERS: [Symbol; SETTINGS_OPEN.len() + 2] =
+    then(SETTINGS_OPEN, [Symbol::R1, Symbol::R1]);
 /// Its rows of Sound, on the one that pairs headphones.
-const SETTINGS_SOUND: [Symbol; SETTINGS_OPEN.len() + 3] = then(
-    SETTINGS_OPEN,
-    [
-        Symbol::Move(Direction::Down),
-        Symbol::A,
-        Symbol::Move(Direction::Down),
-    ],
-);
+const SETTINGS_SOUND: [Symbol; SETTINGS_OPEN.len() + 2] =
+    then(SETTINGS_OPEN, [Symbol::R1, Symbol::Move(Direction::Down)]);
 const SETTINGS_CONTROLLERS_SUSPENDED: [Symbol; SUSPENDED.len() + SETTINGS_CONTROLLERS.len()] =
     then(SUSPENDED, SETTINGS_CONTROLLERS);
 /// Its rows of Network.
-const SETTINGS_NETWORK: [Symbol; SETTINGS_OPEN.len() + 4] = then(
-    SETTINGS_OPEN,
-    [
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::A,
-    ],
-);
+const SETTINGS_NETWORK: [Symbol; SETTINGS_OPEN.len() + 3] =
+    then(SETTINGS_OPEN, [Symbol::R1, Symbol::R1, Symbol::R1]);
 /// Its rows of Storage, on a console without a network.
-const SETTINGS_STORAGE: [Symbol; SETTINGS_OPEN.len() + 4] = then(
-    SETTINGS_OPEN,
-    [
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::A,
-    ],
-);
+const SETTINGS_STORAGE: [Symbol; SETTINGS_OPEN.len() + 3] =
+    then(SETTINGS_OPEN, [Symbol::R1, Symbol::R1, Symbol::R1]);
 const SETTINGS_STORAGE_SUSPENDED: [Symbol; SUSPENDED.len() + SETTINGS_STORAGE.len()] =
     then(SUSPENDED, SETTINGS_STORAGE);
 const SETTINGS_SUSPENDED: [Symbol; SUSPENDED.len() + SETTINGS_OPEN.len()] =
     then(SUSPENDED, SETTINGS_OPEN);
+/// Its rows of System, on a console without a network, on the one of developer mode.
+const SETTINGS_SYSTEM: [Symbol; SETTINGS_OPEN.len() + 7] = then(
+    SETTINGS_OPEN,
+    [
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::Move(Direction::Down),
+        Symbol::Move(Direction::Down),
+    ],
+);
+/// The engine of a drive, on the page that adds it.
+const ENGINE_FOUND: [Symbol; SETTINGS_SYSTEM.len() + 8] = then(
+    SETTINGS_SYSTEM,
+    [
+        Symbol::A,
+        Symbol::Move(Direction::Right),
+        Symbol::A,
+        Symbol::Move(Direction::Down),
+        Symbol::A,
+        Symbol::A,
+        Symbol::Plug,
+        Symbol::Scanned(Scanned::Games),
+    ],
+);
+/// Its own page, once it is added.
+const ENGINE_SHOWN: [Symbol; ENGINE_FOUND.len() + 7] = then(
+    ENGINE_FOUND,
+    [
+        Symbol::A,
+        Symbol::Move(Direction::Right),
+        Symbol::A,
+        Symbol::EngineAdded,
+        Symbol::B,
+        Symbol::Move(Direction::Down),
+        Symbol::A,
+    ],
+);
+/// The page that imports the files that it needs, with one chosen.
+const FILE_CHOSEN: [Symbol; ENGINE_SHOWN.len() + 6] = then(
+    ENGINE_SHOWN,
+    [
+        Symbol::A,
+        Symbol::FolderRead,
+        Symbol::Move(Direction::Down),
+        Symbol::A,
+        Symbol::Move(Direction::Up),
+        Symbol::Move(Direction::Up),
+    ],
+);
 /// The page of the downloads, opened from the page "Add".
 const TRANSFERS_OPEN: [Symbol; 3] = [Symbol::Move(Direction::Down), Symbol::A, Symbol::A];
 /// The dialog that removes the first of two downloads, which received something:
@@ -2363,6 +2931,72 @@ const DOWNLOAD_REMOVED: [Symbol; TRANSFERS_OPEN.len() + 5] = then(
         Symbol::Options,
         Symbol::Move(Direction::Down),
         Symbol::Move(Direction::Down),
+        Symbol::A,
+    ],
+);
+/// BathynomOS's own apps, opened from the page "Add".
+const BATHYNOMOS_APPS_OPEN: [Symbol; 4] = [
+    Symbol::Move(Direction::Down),
+    Symbol::A,
+    Symbol::Move(Direction::Down),
+    Symbol::A,
+];
+/// The catalogues, opened from the page "Add".
+const CATALOGUES_OPEN: [Symbol; 4] = BATHYNOMOS_APPS_OPEN;
+/// The dialog that removes the only one.
+const CATALOGUE_REMOVED: [Symbol; CATALOGUES_OPEN.len() + 4] = then(
+    CATALOGUES_OPEN,
+    [
+        Symbol::A,
+        Symbol::Move(Direction::Down),
+        Symbol::Move(Direction::Down),
+        Symbol::A,
+    ],
+);
+/// The page of a drive that holds nothing but the address of a catalogue.
+const SOURCE_FOUND: [Symbol; IMPORT_OPEN.len() + 2] =
+    then(IMPORT_OPEN, [Symbol::Plug, Symbol::Scanned(Scanned::Games)]);
+/// The list with that catalogue, added without a network.
+const SOURCE_ADDED: [Symbol; SOURCE_FOUND.len() + 4] = then(
+    SOURCE_FOUND,
+    [
+        Symbol::A,
+        Symbol::A,
+        Symbol::Move(Direction::Right),
+        Symbol::A,
+    ],
+);
+/// The page of the first of BathynomOS's apps.
+const BATHYNOMOS_APP_READ: [Symbol; BATHYNOMOS_APPS_OPEN.len() + 2] =
+    then(BATHYNOMOS_APPS_OPEN, [Symbol::A, Symbol::Looked]);
+/// The page of the downloads, once the drive of a game that asks questions is read.
+const INSTALLER_ASKS: [Symbol; 6] = [
+    Symbol::Plug,
+    Symbol::Scanned(Scanned::Games),
+    Symbol::Move(Direction::Down),
+    Symbol::A,
+    Symbol::Move(Direction::Up),
+    Symbol::A,
+];
+/// Its questions, which the player answers.
+const INSTALLER_IN_FRONT: [Symbol; INSTALLER_ASKS.len() + 5] = then(
+    INSTALLER_ASKS,
+    [
+        Symbol::A,
+        Symbol::Move(Direction::Right),
+        Symbol::A,
+        Symbol::Started,
+        Symbol::Mapped,
+    ],
+);
+/// The page again, with the questions behind home.
+const INSTALLER_SUSPENDED: [Symbol; INSTALLER_IN_FRONT.len() + 5] = then(
+    INSTALLER_IN_FRONT,
+    [
+        Symbol::Home,
+        Symbol::Move(Direction::Down),
+        Symbol::A,
+        Symbol::Move(Direction::Up),
         Symbol::A,
     ],
 );
@@ -2411,6 +3045,8 @@ const OTHER_FILES: [Symbol; PROGRAM_REPLACED.len() + 10] = then(
 /// Import, opened from the page "Add".
 const IMPORT_OPEN: [Symbol; 3] = [Symbol::Move(Direction::Down), Symbol::A, Symbol::A];
 /// The copy of the games of a drive, but for one that does not fit.
+const IMPORT_CHOOSES: [Symbol; IMPORT_OPEN.len() + 2] =
+    then(IMPORT_OPEN, [Symbol::Plug, Symbol::Scanned(Scanned::Games)]);
 const IMPORT_COPIES: [Symbol; IMPORT_OPEN.len() + COPY.len()] = then(IMPORT_OPEN, COPY);
 const IMPORT_SUSPENDED: [Symbol; SUSPENDED.len() + IMPORT_COPIES.len()] =
     then(SUSPENDED, IMPORT_COPIES);
@@ -2424,15 +3060,14 @@ const COPY: [Symbol; 7] = [
     Symbol::A,
 ];
 /// The stage of the update, which waits for a drive.
-const UPDATE_AWAITED: [Symbol; SETTINGS_OPEN.len() + 7] = then(
+const UPDATE_AWAITED: [Symbol; SETTINGS_OPEN.len() + 6] = then(
     SETTINGS_OPEN,
     [
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::A,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
         Symbol::A,
     ],
 );
@@ -2442,16 +3077,15 @@ const UPDATE_WAITS: [Symbol; UPDATE_APPLIES.len() + 1] =
     then(UPDATE_APPLIES, [Symbol::UpdateReady]);
 /// The stage of the update on a console with a port for a cable, which has one
 /// more section.
-const UPDATE_WITH_PORT: [Symbol; SETTINGS_OPEN.len() + 8] = then(
+const UPDATE_WITH_PORT: [Symbol; SETTINGS_OPEN.len() + 7] = then(
     SETTINGS_OPEN,
     [
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::Move(Direction::Down),
-        Symbol::A,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
+        Symbol::R1,
         Symbol::A,
     ],
 );
@@ -2468,6 +3102,17 @@ const PICTURES: usize = 2;
 
 /// The options of the first game of the row, then of the second.
 const OPTIONS: [Symbol; 1] = [Symbol::Options];
+const ADDITIONS: [Symbol; 3] = [Symbol::Options, Symbol::Move(Direction::Right), Symbol::A];
+/// Close is before Updates.
+const ADDITIONS_SUSPENDED: [Symbol; SUSPENDED.len() + 4] = then(
+    SUSPENDED,
+    [
+        Symbol::Options,
+        Symbol::Move(Direction::Right),
+        Symbol::Move(Direction::Right),
+        Symbol::A,
+    ],
+);
 const OPTIONS_SUSPENDED: [Symbol; SUSPENDED.len() + 1] = then(SUSPENDED, OPTIONS);
 const OPTIONS_OTHER_SUSPENDED: [Symbol; SUSPENDED.len() + 2] =
     then(SUSPENDED, [Symbol::Move(Direction::Right), Symbol::Options]);
@@ -2549,6 +3194,8 @@ const HOME_LIBRARY: &str = "Home Library";
 const LAUNCHING: &str = "Launching";
 const LAUNCHING_SPINNER: &str = "Launching (spinner)";
 const CONFIRM_SWITCH: &str = "Confirm (switch)";
+const CHOOSE_SAVE: &str = "Choose a save";
+const WENT_FURTHER: &str = "Went further";
 const CONFIRM_CLOSE: &str = "Confirm (close)";
 const CHANGE_DISC: &str = "Change disc";
 const POWER_MENU: &str = "Power menu";
@@ -2558,13 +3205,17 @@ const BOOT: &str = "Boot";
 const SHUTTING_DOWN: &str = "Shutting down";
 const NO_CONTROLLER: &str = "No-controller state";
 const SETTINGS: &str = "Settings";
-const GAME_OPTIONS: &str = "Game options";
+const GAME_PAGE: &str = "Game page";
 const SORTING: &str = "Sort and filter";
-const GAME_DETAILS: &str = "Game details";
+const GAME_ADDITIONS: &str = "Updates and add-ons";
+const GO_BACK: &str = "Go back to the previous version";
+const DELETE_PREVIOUS: &str = "Delete the previous version";
 const REMOVE_GAME: &str = "Remove game";
 const STORAGE_GAMES: &str = "Storage games";
 const STORAGE_SAVES: &str = "Storage saves";
 const DELETE_SAVE: &str = "Delete save";
+const EARLIER_SAVES: &str = "Earlier saves";
+const RETURN_TO_SAVE: &str = "Return to a save";
 /// The drive for games that the console knows, its disk, and the one that a disk
 /// becomes.
 const KNOWN_DRIVE: GamesDriveId = GamesDriveId::from_bytes([1; 16]);
@@ -2577,6 +3228,11 @@ const GAME_BUTTONS: &str = "Game buttons";
 const CHOOSE_BUTTON: &str = "Choose a button";
 const IDLE: &str = "Idle";
 const ABOUT: &str = "About";
+const LEGAL_NOTICES: &str = "Legal notices";
+const LICENCES: &str = "Licences";
+const LICENCE_TEXT: &str = "Licence text";
+/// What the console is made of; two of a letter.
+const COMPONENTS: [&str; 3] = ["curl", "Qt", "qtbase"];
 const RESET: &str = "Factory reset (explain)";
 const CONFIRM_RESET: &str = "Factory reset (confirm)";
 const LANGUAGE: &str = "Language page";
@@ -2609,7 +3265,18 @@ const ABOUT_DRIVES: [&str; 5] = [
 /// What the rows of the devices, and of the networks, open.
 const OPENED_BY_DEVICES: [&str; 3] = [CONTROLLER_PAGE, HEADPHONES_PAGE, PAIRING];
 const OPENED_BY_NETWORKS: [&str; 4] = [NETWORK_PAGE, JOINING, JOIN_FAILED, TEXT_ENTRY];
+const DEVELOPER_MODE: &str = "Turn on developer mode";
+const ENGINES: &str = "Engines";
+const ADD_ENGINES: &str = "Add an engine";
+const ADD_ENGINE: &str = "Add engine";
+const STOP_ENGINE: &str = "Stop adding engine";
+const ENGINE_PAGE: &str = "Engine page";
+const ENGINE_FILES: &str = "Engine files";
+const STOP_FILES: &str = "Stop importing files";
+const REMOVE_ENGINE: &str = "Remove engine";
 const NETWORK_PAGE: &str = "Network page";
+const REMOVE_DEVICE: &str = "Remove device";
+const STOP_SHARING: &str = "Stop sharing";
 const FORGET_NETWORK: &str = "Forget network";
 const JOINING: &str = "Joining network";
 const JOIN_FAILED: &str = "Join failed";
@@ -2637,11 +3304,21 @@ const INSTALLER_INSTALLING: &str = "Installer: Installing";
 const INSTALLER_DONE: &str = "Installer: Done";
 const INSTALLER_FAILED: &str = "Installer: Failed";
 const ADD: &str = "Add";
+const BATHYNOMOS_APPS: &str = "BathynomOS apps";
+const CATALOGUES: &str = "Catalogues";
+const ASKING_CATALOGUE: &str = "Looking for a catalogue";
+const ADD_CATALOGUE: &str = "Add catalogue";
+const NO_CATALOGUE: &str = "No catalogue found";
+const CATALOGUE_REFUSED: &str = "Catalogue refused";
+const CATALOGUE: &str = "Catalogue";
+const REMOVE_CATALOGUE: &str = "Remove catalogue";
 const DOWNLOADS: &str = "Downloads";
 const TRANSFER_OPTIONS: &str = "Transfer options";
 const REMOVE_TRANSFER: &str = "Remove transfer";
+const OPEN_INSTALLER: &str = "Open installer";
 const IMPORT_READING: &str = "Import: Reading";
 const IMPORT_CHOOSE: &str = "Import: Choose";
+const DESTINATION: &str = "Game of a find";
 const IMPORT_COPY: &str = "Import: Copy";
 const IMPORT_DONE: &str = "Import: Done";
 const IMPORT_DRIVE_REMOVED: &str = "Import: Drive removed";
@@ -2962,8 +3639,8 @@ struct Element {
     /// What the graph calls the elements that behave alike, such as the
     /// `value` of `row:value`.
     class: Option<&'static str>,
-    /// Whether it is one level into its node, where B goes back out.
-    inner: bool,
+    /// How many levels into its node it is; B goes back out of each.
+    level: usize,
     /// Whether it holds the current value of its node.
     current: bool,
     /// Whether a fresh entry that is not by position starts on it.
@@ -2983,7 +3660,7 @@ impl Element {
             kind,
             name: None,
             class: None,
-            inner: false,
+            level: 0,
             current: false,
             starts: false,
             asks_for: None,
@@ -3046,31 +3723,10 @@ impl Element {
         Self::listed("choice", id, current)
     }
 
-    fn section(section: Section) -> Self {
-        Self {
-            class: Some("section"),
-            ..Self::named(
-                "row",
-                match section {
-                    Section::Display => "Display",
-                    Section::Sound => "Sound",
-                    Section::Controllers => "Controllers",
-                    Section::Network => "Network",
-                    Section::Storage => "Storage",
-                    Section::Region => "Language and region",
-                    Section::System => "System",
-                },
-            )
-        }
-    }
-
     /// The row of a network, which keeps its name wherever it is listed.
     fn network(shell: &Shell, index: usize) -> Self {
         let network = shell.networks().nth(index).map(|(network, _)| &network.id);
-        Self {
-            inner: true,
-            ..Self::listed("network", network, false)
-        }
+        Self::listed("network", network, false)
     }
 
     /// The row of a device paired, which keeps its name wherever it is listed.
@@ -3079,10 +3735,7 @@ impl Element {
             Some(Kind::Audio) => "audio-device",
             _ => "controller",
         };
-        Self {
-            inner: true,
-            ..Self::listed(class, device.map(|device| &device.id), false)
-        }
+        Self::listed(class, device.map(|device| &device.id), false)
     }
 
     fn found(device: &bluetooth::Device) -> Self {
@@ -3100,15 +3753,12 @@ impl Element {
             SettingsRow::Network(index) => return Self::network(shell, index),
             SettingsRow::Controller(index) => {
                 let controller = shell.unpaired_controllers().nth(index);
-                return Self {
-                    inner: true,
-                    ..Self::listed("controller", controller.map(|it| it.id), false)
-                };
+                return Self::listed("controller", controller.map(|it| it.id), false);
             }
             SettingsRow::GamesDrive(index) => {
                 let id = shell.games_drives().get(index).map(|drive| drive.id);
                 return Self {
-                    inner: true,
+                    level: 1,
                     ..Self::listed("games-drive", id, false)
                 };
             }
@@ -3116,7 +3766,7 @@ impl Element {
                 let disks = shell.preparable_disks();
                 let name = disks.get(index).map(|disk| &disk.name);
                 return Self {
-                    inner: true,
+                    level: 1,
                     ..Self::listed("disk", name, false)
                 };
             }
@@ -3128,6 +3778,8 @@ impl Element {
         }
         Self {
             class: match row.kind() {
+                // It asks first.
+                RowKind::Toggle if row == SettingsRow::DeveloperMode => None,
                 RowKind::Value => Some("value"),
                 RowKind::Toggle => Some("toggle"),
                 RowKind::Network => Some("network"),
@@ -3138,13 +3790,14 @@ impl Element {
                 | RowKind::Device
                 | RowKind::PlayerOrder
                 | RowKind::Pairing
+                | RowKind::MyDevices
                 | RowKind::StorageGames
                 | RowKind::KeptSaves
                 | RowKind::GamesDrive
                 | RowKind::Disk
+                | RowKind::Engines
                 | RowKind::ReadOnly => None,
             },
-            inner: true,
             ..Self::named(
                 "row",
                 match row {
@@ -3173,9 +3826,11 @@ impl Element {
                     SettingsRow::Wifi => "Wi-Fi",
                     SettingsRow::Network(_) => "network",
                     SettingsRow::OtherNetwork => "Other network",
+                    SettingsRow::MyDevices => "My devices",
                     SettingsRow::GamesOnConsole => "Games on the console",
                     SettingsRow::Saves => "Saves",
                     SettingsRow::KeptSaves => "Saves without a game",
+                    SettingsRow::CarriedSaves => "Saves from your other devices",
                     SettingsRow::SystemData => "System and other data",
                     SettingsRow::FreeSpace => "Free space",
                     SettingsRow::NewGamesPlace => "New games go to",
@@ -3192,6 +3847,8 @@ impl Element {
                     SettingsRow::SystemUpdate => "System update",
                     SettingsRow::LookForUpdates => "Look for updates",
                     SettingsRow::About => "About",
+                    SettingsRow::DeveloperMode => "Developer mode",
+                    SettingsRow::Engines => "Engines",
                     SettingsRow::FactoryReset => "Factory reset",
                 },
             )
@@ -3236,14 +3893,25 @@ fn view(shell: &Shell) -> View {
     let dialog = |dialog: &Dialog| {
         let (node, confirm) = match dialog.confirm {
             Confirm::Switch { .. } => (CONFIRM_SWITCH, "Close and play"),
+            Confirm::ChooseSave { .. } => (CHOOSE_SAVE, ""),
+            Confirm::WentFurther { .. } => (WENT_FURTHER, ""),
             Confirm::Close => (CONFIRM_CLOSE, "Close game"),
             Confirm::RemoveGame { .. } => (REMOVE_GAME, "Remove"),
-            Confirm::DeleteSave => (DELETE_SAVE, "Delete"),
+            Confirm::DeleteSave { .. } => (DELETE_SAVE, "Delete"),
+            Confirm::ReturnToSave => (RETURN_TO_SAVE, "Use this save"),
+            Confirm::GoBack { .. } => (GO_BACK, "Go back"),
+            Confirm::DeletePrevious { .. } => (DELETE_PREVIOUS, "Delete"),
             Confirm::ForgetDrive { .. } => (FORGET_DRIVE, "Forget"),
             Confirm::PrepareDrive => (ERASE_DRIVE, "Erase"),
             Confirm::StopImport => (STOP_IMPORTING, "Stop"),
             Confirm::ReplaceProgram => (REPLACE_PROGRAM, "Install"),
             Confirm::RemoveTransfer => (REMOVE_TRANSFER, "Remove"),
+            Confirm::AskingCatalogue => (ASKING_CATALOGUE, ""),
+            Confirm::AddCatalogue => (ADD_CATALOGUE, "Add"),
+            Confirm::NoCatalogue => (NO_CATALOGUE, "Try again"),
+            Confirm::CatalogueRefused => (CATALOGUE_REFUSED, ""),
+            Confirm::RemoveCatalogue => (REMOVE_CATALOGUE, "Remove"),
+            Confirm::OpenInstaller => (OPEN_INSTALLER, "Install"),
             Confirm::SwitchProfile { .. } => (CONFIRM_SWITCH_PROFILE, "Close and switch"),
             Confirm::RemoveProfile => (REMOVE_PROFILE, "Delete"),
             Confirm::Erase => (CONFIRM_RESET, "Erase"),
@@ -3252,12 +3920,22 @@ fn view(shell: &Shell) -> View {
             Confirm::Joining => (JOINING, ""),
             Confirm::JoinFailed => (JOIN_FAILED, "Try again"),
             Confirm::ForgetDevice => (FORGET_DEVICE, "Forget"),
+            Confirm::RemoveDevice => (REMOVE_DEVICE, "Remove"),
+            Confirm::LeaveDevices => (STOP_SHARING, "Stop sharing"),
             Confirm::CompareCode => (COMPARE_CODE, "Pair"),
             Confirm::TypeCode => (TYPE_CODE, ""),
+            Confirm::DeveloperMode => (DEVELOPER_MODE, "Turn on"),
+            Confirm::AddEngine => (ADD_ENGINE, "Add"),
+            Confirm::StopEngine => (STOP_ENGINE, "Stop"),
+            Confirm::StopFiles => (STOP_FILES, "Stop"),
+            Confirm::RemoveEngine => (REMOVE_ENGINE, "Remove"),
         };
         let button = |button: &DialogButton| {
             let name = match button {
                 DialogButton::Confirm => confirm,
+                DialogButton::Everywhere => "Delete everywhere",
+                DialogButton::Save(place) => return Element::listed("save", place, false),
+                DialogButton::GoOnHere => "Continue here",
                 DialogButton::Cancel if dialog.confirm == Confirm::JoinFailed => "Cancel",
                 DialogButton::Cancel => "Cancel",
             };
@@ -3396,7 +4074,7 @@ fn view(shell: &Shell) -> View {
             View {
                 node: match spinner {
                     Spinner::Waiting { .. } => LAUNCHING,
-                    Spinner::Shown => LAUNCHING_SPINNER,
+                    Spinner::Shown { .. } => LAUNCHING_SPINNER,
                 },
                 elements: vec![Element::game(*game)],
                 focus: elements.get(focus).cloned(),
@@ -3419,6 +4097,8 @@ fn view(shell: &Shell) -> View {
                     class: Some("toggle"),
                     ..Element::named("row", "Airplane mode")
                 },
+                MenuEntry::Layout => Element::named("row", "Layout"),
+                MenuEntry::SwapScreens => Element::named("entry", "Swap screens"),
                 MenuEntry::Keyboard => Element::named("entry", "Keyboard"),
                 MenuEntry::ChangeDisc => Element::named("entry", "Change disc"),
                 MenuEntry::CloseGame => Element::named("entry", "Close game"),
@@ -3472,34 +4152,34 @@ fn critical_view(shell: &Shell, dialog: CriticalDialog) -> View {
     }
 }
 
-/// The options panel, or a page over it.
+/// The page of a game, or one over it.
 fn options_view(shell: &Shell, options: &Options) -> View {
     match options.page {
-        Some(GamePage::Details) => {
-            let remove = shell
-                .is_removable(options.game)
-                .then(|| Element::named("row", "Remove game"));
+        Some(GamePage::Additions(page)) => {
+            let row = |row: &PreviousRow| {
+                let name = match row {
+                    PreviousRow::GoBack => "Go back to it",
+                    PreviousRow::Delete => "Delete it",
+                };
+                Element::named("row", name)
+            };
+            let rows = shell.previous_rows(options.game);
             return View {
-                node: GAME_DETAILS,
-                elements: remove.iter().cloned().collect(),
-                focus: remove,
+                node: GAME_ADDITIONS,
+                elements: rows.iter().map(row).collect(),
+                focus: rows.contains(&page.focus).then(|| row(&page.focus)),
             };
         }
         Some(GamePage::Buttons(ButtonsPage {
-            focus: ButtonsFocus::Button(position),
+            focus: ButtonsFocus::Button(button),
             choice: Some(choice),
         })) => {
-            let places = shell.placed_buttons();
-            let choices: Vec<_> = places.iter().flat_map(ButtonPlaces::iter).collect();
-            let row =
-                |&(button, place): &_| Element::listed("game-button", button, place == position);
+            let does = shell.does(button);
+            let row = |of| Element::listed("game-button", of, of == does);
             return View {
                 node: CHOOSE_BUTTON,
-                elements: choices.iter().map(row).collect(),
-                focus: choices
-                    .iter()
-                    .find(|(button, _)| *button == choice.focus)
-                    .map(row),
+                elements: shell.button_choices(button).into_iter().map(row).collect(),
+                focus: Some(row(choice.focus)),
             };
         }
         Some(GamePage::Buttons(page)) => {
@@ -3508,11 +4188,10 @@ fn options_view(shell: &Shell, options: &Options) -> View {
                     class: Some("value"),
                     ..Element::named("row", "Button layout")
                 },
-                ButtonsFocus::Button(position) => {
-                    Element::listed("controller-button", position, false)
-                }
+                ButtonsFocus::Button(button) => Element::listed("controller-button", button, false),
             };
-            let buttons = ButtonsPage::positions().map(|(it, _)| ButtonsFocus::Button(it));
+            let buttons = shell.drawing().callouts.buttons();
+            let buttons = buttons.map(|(it, _)| ButtonsFocus::Button(it));
             return View {
                 node: GAME_BUTTONS,
                 elements: std::iter::once(ButtonsFocus::Layout)
@@ -3522,20 +4201,32 @@ fn options_view(shell: &Shell, options: &Options) -> View {
                 focus: Some(element(page.focus)),
             };
         }
+        Some(GamePage::EarlierSaves(number)) => {
+            let element = |number: u64| Element::listed("save", number, false);
+            let saves = shell.earlier_saves(options.game).iter();
+            return View {
+                node: EARLIER_SAVES,
+                elements: saves.map(|save| element(save.number)).collect(),
+                focus: Some(element(number)),
+            };
+        }
         None => {}
     }
     let entry = |entry| {
         let name = match entry {
-            GameOption::Play if shell.suspended_game() == Some(options.game) => "Resume",
-            GameOption::Play => "Play",
+            GameOption::Play if shell.suspended_game() == Some(options.game) => {
+                return Element::named("button", "Resume");
+            }
+            GameOption::Play => return Element::named("button", "Play"),
             GameOption::Favourite => {
                 return Element {
                     class: Some("toggle"),
                     ..Element::named("row", "Favourite")
                 };
             }
-            GameOption::Details => "Game details",
             GameOption::Buttons => "Buttons",
+            GameOption::EarlierSaves => "Earlier saves",
+            GameOption::Additions => "Updates",
             GameOption::Move(_) => "Move",
             GameOption::Close => "Close game",
             GameOption::Remove => "Remove game",
@@ -3543,7 +4234,7 @@ fn options_view(shell: &Shell, options: &Options) -> View {
         Element::named("entry", name)
     };
     View {
-        node: GAME_OPTIONS,
+        node: GAME_PAGE,
         elements: shell.option_entries().into_iter().map(entry).collect(),
         focus: Some(entry(options.focus)),
     }
@@ -3565,6 +4256,44 @@ fn sorting_element(shell: &Shell, row: SortingRow) -> Element {
 
 /// The Settings screen, with the rows of every section: the screen shows
 /// those of one at a time.
+/// The section of Settings on the side `direction` of the one that shows.
+fn section_after_move(shell: &Shell, direction: Direction) -> Option<Section> {
+    let sections = Section::shown(shell.conditions());
+    let shown = shell.settings_screen().section();
+    let at = sections.iter().position(|&section| section == shown)?;
+    let beside = match direction {
+        Direction::Left => at.checked_sub(1)?,
+        _ => at + 1,
+    };
+    sections.get(beside).copied()
+}
+
+/// The rows of the page that imports files for an engine.
+fn engine_files(shell: &Shell) -> Vec<Element> {
+    let drives = shell.drive_roots();
+    let several = drives.count() > 1;
+    let Some(browser) = shell.file_browser().filter(|it| it.level() > 0) else {
+        return shell
+            .drive_roots()
+            .map(|(drive, _)| Element::listed("drive", drive.id, false))
+            .collect();
+    };
+    let import = Element {
+        id: format!("row:Import files of {:?}", browser.folder()),
+        ..Element::named("row", "Import files")
+    };
+    let level = browser.level() - usize::from(!several);
+    let entries = browser.entries().iter();
+    let entries = entries.map(|entry| {
+        let class = if entry.folder { "folder" } else { "file" };
+        Element::listed(class, &entry.path, false)
+    });
+    std::iter::once(import)
+        .chain(entries)
+        .map(|element| Element { level, ..element })
+        .collect()
+}
+
 fn settings_view(shell: &Shell) -> View {
     if let Some(view) = clock_view(shell) {
         return view;
@@ -3597,9 +4326,35 @@ fn settings_view(shell: &Shell) -> View {
                 focus: Some(Element::edited(focused)),
             };
         }
-        Place::About => {
+        Place::About(focused) => {
+            let row = |row| {
+                let name = match row {
+                    AboutRow::LegalNotices => "Legal notices",
+                    AboutRow::Licences => "Open-source licences",
+                };
+                Element::named("row", name)
+            };
             return View {
                 node: ABOUT,
+                elements: AboutRow::ALL.into_iter().map(row).collect(),
+                focus: Some(row(focused)),
+            };
+        }
+        Place::Licences(focused) => {
+            let row = |component| Element::listed("component", component, false);
+            return View {
+                node: LICENCES,
+                elements: (0..COMPONENTS.len()).map(row).collect(),
+                focus: Some(row(focused)),
+            };
+        }
+        place @ (Place::LegalNotices | Place::LicenceText(_)) => {
+            return View {
+                node: if place == Place::LegalNotices {
+                    LEGAL_NOTICES
+                } else {
+                    LICENCE_TEXT
+                },
                 elements: Vec::new(),
                 focus: None,
             };
@@ -3698,6 +4453,65 @@ fn settings_view(shell: &Shell) -> View {
                 focus: Some(row(&focus)),
             };
         }
+        Place::MyDevices(place) => {
+            return View {
+                node: match place {
+                    DevicesPlace::List(_) => "My devices",
+                    DevicesPlace::Device(..) => "Home device",
+                    DevicesPlace::Removing(..) => "Devices it added",
+                    DevicesPlace::Adding(_) => "Add a console",
+                    DevicesPlace::Player(..) => "Unknown player",
+                },
+                elements: Vec::new(),
+                focus: None,
+            };
+        }
+        Place::Engines(focused) => {
+            let engines = shell.library.installed_engines().iter();
+            let engines = engines.map(|engine| Element::listed("engine", &engine.id, false));
+            let add = Element::named("row", "Add an engine");
+            let shared = shell.library.shared_systems().iter();
+            let choices = shared.map(|shared| Element::listed("value", shared.system, false));
+            let elements: Vec<_> = std::iter::once(add).chain(engines).chain(choices).collect();
+            return View {
+                node: ENGINES,
+                focus: elements.get(focused).cloned(),
+                elements,
+            };
+        }
+        Place::AddEngine(focused) => {
+            let elements: Vec<_> = shell
+                .engines_found()
+                .map(|(drive, found)| Element::listed("engine-file", (drive, &found.path), false))
+                .collect();
+            return View {
+                node: ADD_ENGINES,
+                focus: elements.get(focused).cloned(),
+                elements,
+            };
+        }
+        Place::Engine(_, focused) => {
+            let row = |row| {
+                let name = match row {
+                    EngineRow::ImportFiles => "Import files",
+                    EngineRow::Remove => "Remove this engine",
+                };
+                Element::named("row", name)
+            };
+            return View {
+                node: ENGINE_PAGE,
+                elements: shell.engine_rows().iter().copied().map(row).collect(),
+                focus: Some(row(focused)),
+            };
+        }
+        Place::EngineFiles(focused) => {
+            let elements = engine_files(shell);
+            return View {
+                node: ENGINE_FILES,
+                focus: elements.get(focused).cloned(),
+                elements,
+            };
+        }
         Place::Pairing => {
             let elements: Vec<_> = shell
                 .found_devices()
@@ -3735,21 +4549,15 @@ fn settings_view(shell: &Shell) -> View {
                 focus: buttons.contains(&focus).then(|| button(&focus)),
             };
         }
-        Place::Sections => Some(Element::section(screen.section())),
+        Place::NoRow => None,
         Place::Rows => shell.settings_row().map(|row| Element::setting(shell, row)),
     };
-    let sections = Section::shown(shell.conditions());
-    let rows = sections
-        .iter()
+    let rows = Section::shown(shell.conditions())
+        .into_iter()
         .flat_map(|section| section.focusable_rows(shell.conditions()));
     View {
         node: SETTINGS,
-        elements: sections
-            .iter()
-            .copied()
-            .map(Element::section)
-            .chain(rows.map(|row| Element::setting(shell, row)))
-            .collect(),
+        elements: rows.map(|row| Element::setting(shell, row)).collect(),
         focus,
     }
 }
@@ -3988,32 +4796,41 @@ fn asked_storage(entry: &TransferEntry, action: Option<TransferAction>) -> Optio
     })
 }
 
+/// The options of a transfer, while they are open.
+fn transfer_options_view(shell: &Shell) -> Option<View> {
+    let (entry, focus) = shell.transfer_options()?;
+    let option = |action| Element {
+        asks_for: asked_storage(entry, Some(action)),
+        ..Element::named(
+            "entry",
+            match (action, entry.transfer.hold) {
+                (TransferAction::Pause, _) => "Pause",
+                (TransferAction::GoOn, Some(Hold::Failed(_))) => "Try again",
+                (TransferAction::GoOn, Some(Hold::Needs(_))) => "Continue",
+                (TransferAction::GoOn, _) => "Resume",
+                (TransferAction::Open, _) if entry.phase == Phase::Open => "Resume",
+                (TransferAction::Open, Some(Hold::Needs(_))) => "Answer",
+                (TransferAction::Open, _) => "Open",
+                (TransferAction::FreeSpace, _) => "Free up space",
+                (TransferAction::PutFirst, _) => "Do this one first",
+                (TransferAction::PauseAll, _) => "Pause all",
+                (TransferAction::ResumeAll, _) => "Resume all",
+                (TransferAction::Remove, _) => "Remove",
+            },
+        )
+    };
+    let actions = shell.transfer_actions(entry).into_iter();
+    Some(View {
+        node: TRANSFER_OPTIONS,
+        elements: actions.map(option).collect(),
+        focus: Some(option(focus)),
+    })
+}
+
 /// The page "Add", or the page of the downloads.
 fn add_view(shell: &Shell) -> View {
-    if let Some((entry, focus)) = shell.transfer_options() {
-        let option = |action| Element {
-            asks_for: asked_storage(entry, Some(action)),
-            ..Element::named(
-                "entry",
-                match (action, entry.transfer.hold) {
-                    (TransferAction::Pause, _) => "Pause",
-                    (TransferAction::GoOn, Some(Hold::Failed(_))) => "Try again",
-                    (TransferAction::GoOn, Some(Hold::Needs(_))) => "Continue",
-                    (TransferAction::GoOn, _) => "Resume",
-                    (TransferAction::FreeSpace, _) => "Free up space",
-                    (TransferAction::PutFirst, _) => "Do this one first",
-                    (TransferAction::PauseAll, _) => "Pause all",
-                    (TransferAction::ResumeAll, _) => "Resume all",
-                    (TransferAction::Remove, _) => "Remove",
-                },
-            )
-        };
-        let actions = shell.transfer_actions(entry).into_iter();
-        return View {
-            node: TRANSFER_OPTIONS,
-            elements: actions.map(option).collect(),
-            focus: Some(option(focus)),
-        };
+    if let Some(options) = transfer_options_view(shell) {
+        return options;
     }
     if shell.transfers_open() {
         let entry = |listed| match listed {
@@ -4038,6 +4855,25 @@ fn add_view(shell: &Shell) -> View {
             focus: Some(shell.listed_focus().map_or_else(add, entry)),
         };
     }
+    if let Some(focus) = shell.catalogue_focus() {
+        let programs = shell.catalogue().map_or(&[][..], offered);
+        let row = |row| match row {
+            CatalogueRow::Program(place) => Element::listed("program", place, false),
+            CatalogueRow::Remove => Element::named("row", "Remove catalogue"),
+        };
+        return View {
+            node: CATALOGUE,
+            elements: (0..programs.len())
+                .map(CatalogueRow::Program)
+                .chain([CatalogueRow::Remove])
+                .map(row)
+                .collect(),
+            focus: Some(row(focus)),
+        };
+    }
+    if shell.catalogues_open() {
+        return catalogues_view(shell);
+    }
     let new_games = shell.import().copying().is_none() && shell.import().new_games() > 0;
     let on_downloads = shell.is_downloading() && !new_games;
     let row = |row: &AddRow| match row {
@@ -4045,6 +4881,8 @@ fn add_view(shell: &Shell) -> View {
             starts: on_downloads,
             ..Element::named("row", "Downloads")
         },
+        AddRow::BathynomosApps => Element::named("row", "BathynomOS apps"),
+        AddRow::Catalogues => Element::named("row", "Catalogues"),
         AddRow::UsbDrive => Element {
             starts: !on_downloads,
             ..Element::named("row", "USB drive")
@@ -4052,8 +4890,37 @@ fn add_view(shell: &Shell) -> View {
     };
     View {
         node: ADD,
-        elements: AddRow::ALL.iter().map(row).collect(),
+        elements: shell.add_rows().iter().map(row).collect(),
         focus: shell.add_focus().as_ref().map(row),
+    }
+}
+
+fn catalogues_view(shell: &Shell) -> View {
+    let all = shell.catalogues();
+    let sources = shell.offered_catalogues();
+    // The one chosen on the page of the drive under the list.
+    let import = shell.import();
+    let chosen = import.focused_source().and_then(|position| {
+        let found = import.found()?;
+        found.contents.catalogues.iter().nth(position)
+    });
+    let listed = |class, address: &CatalogueAddress| {
+        Element::listed(class, address, chosen == Some(address))
+    };
+    let row = |row| match row {
+        ShelfRow::Catalogue(place) => listed("catalogue", &all[place].address),
+        ShelfRow::Offered(place) => listed("source", sources[place]),
+        ShelfRow::Add => Element::named("row", "Add a catalogue"),
+    };
+    View {
+        node: CATALOGUES,
+        elements: (0..all.len())
+            .map(ShelfRow::Catalogue)
+            .chain((0..sources.len()).map(ShelfRow::Offered))
+            .chain([ShelfRow::Add])
+            .map(row)
+            .collect(),
+        focus: shell.shelf_row().map(row),
     }
 }
 
@@ -4087,9 +4954,24 @@ fn import_view(shell: &Shell) -> View {
                 .found()
                 .map_or(0, |found| found.contents.recipes.len());
             let recipes = (0..recipes).map(|recipe| Element::listed("recipe", recipe, false));
-            let elements = button.into_iter().chain(manage_storage());
-            (IMPORT_CHOOSE, elements.chain(rows).chain(recipes).collect())
+            let sources = import
+                .found()
+                .map_or(0, |found| found.contents.catalogues.len());
+            let sources = (0..sources).map(|source| Element::listed("source", source, false));
+            let elements = button.into_iter().chain(manage_storage()).chain(rows);
+            (
+                IMPORT_CHOOSE,
+                elements.chain(recipes).chain(sources).collect(),
+            )
         }
+        Some(ImportStep::BathynomosApps) => {
+            let apps = import
+                .found()
+                .map_or(0, |found| found.contents.recipes.len());
+            let apps = (0..apps).map(|app| Element::listed("recipe", app, false));
+            (BATHYNOMOS_APPS, apps.collect())
+        }
+        Some(ImportStep::Destination) => return destination_view(import),
         Some(ImportStep::Recipe | ImportStep::RecipeFile) => return recipe_view(import),
         Some(ImportStep::Copy) => (
             IMPORT_COPY,
@@ -4115,16 +4997,36 @@ fn import_view(shell: &Shell) -> View {
     } else if import.step() == Some(ImportStep::StorageFull) {
         elements.len().checked_sub(1)
     } else {
-        let games = import.found().map_or(0, |found| found.contents.games.len());
+        let (games, recipes) = import.found().map_or((0, 0), |found| {
+            (found.contents.games.len(), found.contents.recipes.len())
+        });
         let before = usize::from(games > 0) + usize::from(manages);
         let recipe = import.focused_recipe().map(|recipe| games + recipe);
-        let listed = import.focused_game().or(recipe);
+        let source = import
+            .focused_source()
+            .map(|source| games + recipes + source);
+        let listed = import.focused_game().or(recipe).or(source);
         import.focused_drive().or(listed.map(|row| before + row))
     }
     .unwrap_or(0);
     View {
         node,
         focus: elements.get(focus).cloned(),
+        elements,
+    }
+}
+
+/// The list of the games that a find may go into.
+fn destination_view(import: &Import) -> View {
+    let page = import.destination();
+    let goes_into = page.and_then(|page| import.goes_into(page.find()));
+    let games = page.map_or(&[][..], DestinationPage::games).iter();
+    let elements: Vec<_> = games
+        .map(|&game| Element::listed("game", game, game == goes_into))
+        .collect();
+    View {
+        node: DESTINATION,
+        focus: page.and_then(|page| elements.get(page.focus()).cloned()),
         elements,
     }
 }
@@ -4192,7 +5094,7 @@ fn home_elements(shell: &Shell) -> (&'static str, Vec<Element>, usize) {
             };
             elements.extend(
                 ["Add", "Settings", "Power", "Profile"].map(|button| Element {
-                    inner: true,
+                    level: 1,
                     ..Element::named("button", button)
                 }),
             );
@@ -4265,6 +5167,9 @@ enum Entered {
     Moved,
     /// The node on top did not change, but for the tab it shows.
     Tab,
+    /// Settings, on the section before or after: its row focused last has the
+    /// focus.
+    Section,
     /// The node on top did not change: the row of the controller that pressed
     /// A has the focus and shows that it responds.
     Checked,
@@ -4309,10 +5214,10 @@ struct Expect<'a> {
     behind_home: bool,
     /// The focused element.
     focus: Option<&'a Element>,
-    /// The game of the options panel or of the focused tile.
+    /// The game of the page or of the focused tile.
     game: Option<usize>,
-    /// The game open, playing or suspended.
-    open: Option<usize>,
+    /// The program open, playing or suspended.
+    open: Option<Program>,
     /// Whether the unit of `game` runs and is closing.
     closing: bool,
     /// Whether the buttons of `game` can be moved.
@@ -4326,12 +5231,18 @@ struct Expect<'a> {
     /// Whether there are saves of games that are not on the console.
     orphan_saves: bool,
     games_drives: GamesDriveConditions,
-    /// Whether the section of Settings shown has a row that takes the focus.
-    focusable_section: bool,
+    /// Whether Settings shows a section before the one in front, and after it.
+    section_before: bool,
+    section_after: bool,
     /// Whether the open game has several discs.
     discs: bool,
+    /// Whether it has two screens, and whether they share one display.
+    two_screens: bool,
+    screens_together: bool,
     /// Whether it is an app that asks for the keyboard.
     programs: bool,
+    /// Whether it is a Windows game.
+    for_windows: bool,
     /// Whether the keyboard is open over it.
     program_keyboard: bool,
     /// Whether a keyboard that can drive the interface is there.
@@ -4364,8 +5275,10 @@ struct Expect<'a> {
     /// Whether a drive holds games.
     drive_with_games: bool,
     copying: bool,
+    bathynomos_apps_offered: bool,
     downloads: DownloadConditions,
     recipe: RecipeConditions,
+    engines: EngineConditions,
     /// Whether a connected drive holds an update.
     update_found: bool,
     updating: bool,
@@ -4378,6 +5291,12 @@ struct Expect<'a> {
     update_stopped: bool,
     /// The games included, and whether they fit.
     selection: (usize, bool),
+    /// Whether something was added to `game`.
+    has_additions: bool,
+    /// Whether it can go back to its previous version.
+    can_go_back: bool,
+    /// Whether the focused game of the drive may go into one of the console.
+    may_go_into_a_game: bool,
     /// The profiles of the console.
     profiles: usize,
     /// Whether the focused profile is the current one and a game's unit is
@@ -4388,6 +5307,14 @@ struct Expect<'a> {
     /// Whether text entry asks for the password or the name of a network.
     text_for_network: bool,
     network_time: bool,
+    /// Or for the address of a catalogue.
+    text_for_catalogue: bool,
+    catalogues_added: bool,
+    source_offered: bool,
+    connected: bool,
+    /// Whether the recipe of the focused program of a catalogue is there: it comes from the
+    /// server each time.
+    recipe_kept: bool,
     networks: NetworkConditions,
     bluetooth: BluetoothConditions,
     controllers: ControllerConditions,
@@ -4410,6 +5337,12 @@ struct DownloadConditions {
     failed: bool,
     received: bool,
     recipe_connected: bool,
+    /// Whether its installer can be opened, to answer it or after a failure, and
+    /// whether it is, behind home.
+    asks: bool,
+    not_installed: bool,
+    installing: bool,
+    open: bool,
     /// Whether one is copied from a drive.
     reads_drive: bool,
 }
@@ -4420,10 +5353,29 @@ struct DownloadConditions {
 struct RecipeConditions {
     games_found: bool,
     recipes_found: bool,
+    sources_found: bool,
     installable: bool,
     known: bool,
     asks: bool,
     offered: bool,
+}
+
+/// What it asks of the engines that the player brings.
+#[derive(Clone, Copy)]
+struct EngineConditions {
+    developer_mode: bool,
+    installed: bool,
+    on_drive: bool,
+    under_way: bool,
+    /// Whether the focused one is being copied.
+    copied: bool,
+    /// Whether nothing keeps the focused one as it is.
+    free: bool,
+    takes_files: bool,
+    files_chosen: bool,
+    shares: bool,
+    folder_shown: bool,
+    folder_read: bool,
 }
 
 /// What the graph asks of the controllers.
@@ -4516,6 +5468,11 @@ impl Expect<'_> {
         self.stack.iter().any(|entry| entry.node == id)
     }
 
+    /// Whether what is open is a game that asks questions before it installs.
+    fn installer_open(&self) -> bool {
+        matches!(self.open, Some(Program::Installer(_)))
+    }
+
     /// Whether the conditions of a `when` hold.
     fn holds(&self, when: &[Condition]) -> Result<bool, String> {
         for condition in when {
@@ -4528,26 +5485,42 @@ impl Expect<'_> {
 
     fn condition(&self, name: &str) -> Result<bool, String> {
         Ok(match name {
+            // No walk has something that keeps the devices of a home.
+            "home-devices"
+            | "home-devices-listed"
+            | "text-for-device-address"
+            | "went-further"
+            | "save-on-its-way"
+            | "earlier-saves" => false,
             "first-boot" => self.phase() == FIRST_BOOT_PHASE,
             "installer" => self.phase() == INSTALLER_PHASE,
             "no-internal-drive" => self.disks == 0,
             // The walks change no disk.
             "chosen-drive-gone" => false,
             "text-for-network" => self.text_for_network,
+            "text-for-catalogue" => self.text_for_catalogue,
+            "catalogues-added" => self.catalogues_added,
+            "source-offered" => self.source_offered,
+            "connected" => self.connected,
+            "program-recipe-kept" => self.recipe_kept,
             "several-profiles" => self.profiles > 1,
             "profiles-full" => self.profiles == MAX_PROFILES,
             "profile-current" => self.focus.is_some_and(|focus| focus.current),
             "profile-in-game" => self.profile_in_game,
             "profile-waiting" => self.profile_waiting,
             "drive-with-games" => self.drive_with_games,
-            // The languages fit on a screen.
             "long-list" => false,
             "no-controller" => self.alone,
             "critical-battery-open" => self.on_stack(BATTERY_CRITICAL),
             "write-in-progress" => {
-                self.copying || self.updating || self.installing || self.downloads.reads_drive
+                self.copying
+                    || self.updating
+                    || self.installing
+                    || self.downloads.reads_drive
+                    || self.engines.under_way
             }
             "copy-running" => self.copying,
+            "bathynomos-apps-offered" => self.bathynomos_apps_offered,
             "transfers-listed" => self.copying || self.downloads.listed,
             "downloads-listed" => self.downloads.listed,
             "no-downloads" => !self.copying && !self.downloads.listed && self.games == 0,
@@ -4563,11 +5536,27 @@ impl Expect<'_> {
             "recipe-connected" => self.downloads.recipe_connected,
             "games-found" => self.recipe.games_found,
             "recipes-found" => self.recipe.recipes_found,
+            "sources-found" => self.recipe.sources_found,
             "recipe-installable" => self.recipe.installable,
             "program-known" => self.recipe.known,
             "files-asked" => self.recipe.asks,
             "supplies-offered" => self.recipe.offered,
+            "developer-mode" => self.engines.developer_mode,
+            "engine-installed" => self.engines.installed,
+            "system-shared" => self.engines.shares,
+            "engine-on-drive" => self.engines.on_drive,
+            "engine-under-way" => self.engines.under_way,
+            "engine-copied" => self.engines.copied,
+            "engine-free" => self.engines.free,
+            "engine-takes-files" => self.engines.takes_files,
+            "files-chosen" => self.engines.files_chosen,
+            "folder-shown" => self.engines.folder_shown,
+            "folder-read" => self.engines.folder_read,
             "download-failed" => self.downloads.failed,
+            "download-asks" => self.downloads.asks,
+            "download-not-installed" => self.downloads.not_installed,
+            "download-installing" => self.downloads.installing,
+            "download-open" => self.downloads.open,
             "download-received" => self.downloads.received,
             "update-found" => self.update_found,
             // Each of the drives left holds one.
@@ -4580,6 +5569,7 @@ impl Expect<'_> {
                 .stack
                 .iter()
                 .any(|entry| entry.node.starts_with("Import: ")),
+            "catalogues-on-stack" => self.stack.iter().any(|entry| entry.node == CATALOGUES),
             "drive-mounted" => self.drives > 0,
             "several-drives" => self.drives.max(self.disks) > 1,
             "read-drive" => self.read_drive,
@@ -4603,9 +5593,14 @@ impl Expect<'_> {
             "playing" => self.top() == self.graph.playing,
             "game-open" => self.open.is_some(),
             "game-in-front" => self.open.is_some() && self.on_stack(&self.graph.playing),
-            "game-suspended" => self.open.is_some() && self.open == self.game,
-            "other-game-suspended" => self.open.is_some() && self.open != self.game,
+            "game-suspended" => self.open.is_some() && self.open == self.game.map(Program::Game),
+            "other-game-suspended" => {
+                self.open.is_some() && self.open != self.game.map(Program::Game)
+            }
             "game-closing" => self.closing,
+            "additions-listed" => self.has_additions,
+            "previous-version" => self.can_go_back,
+            "destinations-offered" => self.may_go_into_a_game,
             "buttons-placed" => self.buttons_placed,
             "game-runs" => self.runs,
             "values-changed" => self.values_changed,
@@ -4613,7 +5608,10 @@ impl Expect<'_> {
             "tab-sorted" => self.tab_sorted,
             "screen-choice" => self.external,
             "several-discs" => self.discs,
-            "takes-keyboard" | "asks-for-keyboard" => self.programs,
+            "two-screens" => self.two_screens,
+            "two-screens-one-output" => self.two_screens && self.screens_together,
+            "takes-keyboard" => self.programs || self.for_windows || self.installer_open(),
+            "asks-for-keyboard" => self.programs,
             "program-keyboard-open" => self.program_keyboard,
             "keyboard-listed" => self.keyboard,
             // The walks open no app used by touch.
@@ -4643,7 +5641,8 @@ impl Expect<'_> {
             "network-secured" => self.networks.secured,
             "network-connected" => self.networks.connected,
             "network-name-missing" => self.networks.name_missing,
-            "section-has-focusable-row" => self.focusable_section,
+            "section-before" => self.section_before,
+            "section-after" => self.section_after,
             _ => return Err(format!("the condition `{name}` is not walked yet")),
         })
     }
@@ -4651,11 +5650,10 @@ impl Expect<'_> {
     /// Whether `view`, the node on top, shows the elements the graph names:
     /// each named element of its actions while one of them holds, and no
     /// other, unless A acts on the whole node. A pending request holds the
-    /// choices, and a section may have nothing to choose: they still show.
+    /// choices: they still show.
     fn check_elements(&self, view: &View) -> Result<(), String> {
         let shown = Expect {
             pending: false,
-            focusable_section: true,
             ..*self
         };
         let node = self.graph.node(view.node)?;
@@ -4757,7 +5755,7 @@ impl Expect<'_> {
     }
 
     /// A button that acts on the focused element, or on the whole node: its
-    /// action leads to its target, or into the section; with none, nothing
+    /// action leads to its target; with none, nothing
     /// changes.
     fn press(&self, button: &str) -> Result<Outcome, String> {
         let node = self.graph.node(self.top())?;
@@ -4772,10 +5770,17 @@ impl Expect<'_> {
             return Ok(self.same());
         };
         Ok(match edge.target.as_deref() {
+            Some(target) if ["L1", "R1"].contains(&button) => Outcome {
+                entered: Entered::Section,
+                ..self.open(edge, target)
+            },
             Some(target) => self.open(edge, target),
-            None if edge.on.as_deref() == Some("row:section") => self.moved(),
             None if ["L1", "R1"].contains(&button) => Outcome {
-                entered: Entered::Tab,
+                entered: if self.top() == SETTINGS {
+                    Entered::Section
+                } else {
+                    Entered::Tab
+                },
                 ..self.same()
             },
             None if edge.on.as_deref() == Some("row:controller") => Outcome {
@@ -4791,7 +5796,7 @@ impl Expect<'_> {
         if self.waits(node) {
             return Ok(self.same());
         }
-        if node.back_inner && self.focus.is_some_and(|focus| focus.inner) {
+        if node.back_inner && self.focus.is_some_and(|focus| focus.level > 0) {
             return Ok(self.moved());
         }
         match node.back.as_str() {
@@ -4985,7 +5990,8 @@ impl Expect<'_> {
             format!("the graph has no event {name:?} on `{}`", self.top())
         };
         match (happening, symbol) {
-            (Happening::Press, Symbol::A | Symbol::OtherA) => self.press("A"),
+            // The press that asked for a recipe acts once it is there.
+            (Happening::Press, Symbol::A | Symbol::OtherA | Symbol::RecipeGiven) => self.press("A"),
             (Happening::Press, Symbol::B) => self.back(),
             (Happening::Press, Symbol::Home) => self.home(),
             (Happening::Press, Symbol::Hold | Symbol::Quick) => self.menu(),
@@ -5128,7 +6134,17 @@ fn check_fresh(rule: &str, view: &View, asked: Option<&str>) -> Result<(), Strin
         row.map(|element| element.id.as_str())
     } else if rule == "asked-or-first" {
         asked.or(view.elements.first().map(|first| first.id.as_str()))
-    } else if rule == "primary-action" {
+    } else if rule == "chosen-source" {
+        let chosen = view.elements.iter().find(|element| element.current);
+        chosen
+            .or(view.elements.first())
+            .map(|element| element.id.as_str())
+    } else if rule == "first-listed" {
+        let listed = view.elements.iter().find(|element| element.class.is_some());
+        listed
+            .or(view.elements.first())
+            .map(|element| element.id.as_str())
+    } else if rule == "primary-action" || rule == "primary-or-first" {
         let buttons = || {
             view.elements
                 .iter()
@@ -5138,6 +6154,7 @@ fn check_fresh(rule: &str, view: &View, asked: Option<&str>) -> Result<(), Strin
         named("Import <n> games")
             .or(named("Go to home"))
             .or(buttons().next())
+            .or(view.elements.first().filter(|_| rule == "primary-or-first"))
             .map(|button| button.id.as_str())
     } else if rule == "safe-choice" {
         let offers_sleep = view
@@ -5204,9 +6221,8 @@ fn check_return(
                 {
                     // Another primary action may show: it takes the focus of the
                     // one before.
-                    let follows = *primary
-                        && fresh == "primary-action"
-                        && check_fresh(fresh, view, None).is_ok();
+                    let is_primary = matches!(fresh, "primary-action" | "primary-or-first");
+                    let follows = *primary && is_primary && check_fresh(fresh, view, None).is_ok();
                     if focus == Some(id) || follows {
                         Ok(())
                     } else {
@@ -5228,8 +6244,9 @@ fn check_return(
 
 /// Whether focus went one level into the node, or back out.
 fn check_moved(before: &View, after: &View) -> Result<(), String> {
-    let inner = |view: &View| view.focus.as_ref().map(|focus| focus.inner);
-    if inner(after).is_some_and(|after| Some(!after) == inner(before)) {
+    let level = |view: &View| view.focus.as_ref().map(|focus| focus.level);
+    let across = |(before, after): (usize, usize)| before.abs_diff(after) == 1;
+    if level(before).zip(level(after)).is_some_and(across) {
         Ok(())
     } else {
         Err(format!(
@@ -5268,6 +6285,9 @@ enum Question {
     Clock,
     /// The time zone set, which timedated reports.
     TimeZone(String),
+    Components,
+    /// The page of text scrolled to one of its ends.
+    TextScrolled(TextEnds),
 }
 
 /// What the outside world knows of the game unit, as far as the walk
@@ -5285,6 +6305,8 @@ struct World {
     requested: Option<Option<String>>,
     /// Whether the games are of several discs.
     discs: bool,
+    /// Whether they are of two screens.
+    two_screens: bool,
     /// Whether they are apps that ask for the keyboard.
     programs: bool,
     /// Whether the walk marks favourites and arranges the library.
@@ -5294,6 +6316,8 @@ struct World {
     /// Whether an external display is connected beside the console's panel;
     /// none on a console whose displays stay as they are.
     external: Option<bool>,
+    /// Whether an installer lost its window in front, with no press since.
+    installer_comes_back: bool,
     /// The configuration of the displays the shell asked for, and the
     /// compositor has not answered yet.
     configured: Option<(u32, Configuration)>,
@@ -5319,6 +6343,8 @@ struct World {
     battery_answered: bool,
     /// Whether each drive holds an update.
     updates: bool,
+    /// Whether the only drive holds a game that asks questions before it installs.
+    installers: bool,
     /// Whether an update is looked for online.
     looks_online: bool,
     /// Where the update applied comes from.
@@ -5353,8 +6379,33 @@ struct World {
     looking: Option<Look>,
     /// The recipe whose program was asked for, until its transfer is added.
     asked: Option<Find>,
+    /// The address whose server is asked for a catalogue.
+    asking: Option<CatalogueAddress>,
+    /// The program of a catalogue whose recipe is on its way, by its id.
+    opening: Option<(ScanId, String)>,
+    /// The Windows games that something was added to, with whether each still has its
+    /// previous version; none on a console without such games.
+    added: Option<BTreeMap<GameId, bool>>,
     /// On a console with a drive for games.
     places: Option<Places>,
+    /// The engines of the player, where the drives hold one.
+    engines: Option<Engines>,
+}
+
+/// What the console did with the engine of the drives.
+#[derive(Debug, Clone, Copy, Default, Hash)]
+struct Engines {
+    installed: bool,
+    /// The drive that it is copied from.
+    copying: Option<DriveId>,
+    /// The drive that the files for it are copied from.
+    supplying: Option<DriveId>,
+}
+
+impl Engines {
+    fn at_work(self) -> bool {
+        self.copying.is_some() || self.supplying.is_some()
+    }
 }
 
 /// The drives for games of the walk, and those that could be.
@@ -5389,8 +6440,19 @@ struct WalkedDrive {
     id: DriveId,
     /// What the last scan of it gave; none until it ends.
     scanned: Option<Scanned>,
+    /// What the one before gave, until then.
+    before: Option<Scanned>,
     /// Whether it was connected after the removal that the screen tells of.
     returned: bool,
+}
+
+impl WalkedDrive {
+    /// What the last scan that read it gave.
+    fn last_scanned(&self) -> Option<Scanned> {
+        self.scanned
+            .or(self.before)
+            .filter(|&scanned| scanned != Scanned::Unreadable)
+    }
 }
 
 /// What a scan gives.
@@ -5415,7 +6477,7 @@ impl Scanned {
 #[derive(Debug, Clone, Hash)]
 struct Unit {
     name: String,
-    game: usize,
+    program: Program,
     started: bool,
     toplevel: Toplevel,
     /// Whether the game's launch is over, in front or behind home.
@@ -5436,9 +6498,18 @@ impl Unit {
         self.stop_requested || self.failed
     }
 
+    /// Whether the shell knows of a window of the unit.
+    fn shows(&self) -> bool {
+        self.started && self.toplevel == Toplevel::Mapped
+    }
+
+    fn is_installer(&self) -> bool {
+        matches!(self.program, Program::Installer(_))
+    }
+
     /// Whether a failed stop leaves a game to resume: one the player closed.
     fn resumable(&self) -> bool {
-        self.launched && !self.failed && self.toplevel == Toplevel::Mapped
+        !self.is_installer() && self.launched && !self.failed && self.toplevel == Toplevel::Mapped
     }
 }
 
@@ -5450,25 +6521,28 @@ enum Toplevel {
 }
 
 impl World {
+    fn start(&mut self, program: Program) {
+        self.second = !self.second;
+        self.unit = Some(Unit {
+            name: format!("bathynomos-game-{}.service", u8::from(self.second)),
+            program,
+            started: false,
+            toplevel: Toplevel::Unmapped,
+            launched: false,
+            stop_requested: false,
+            failed: false,
+            killed: false,
+            controlled: false,
+            paused: false,
+            controlled_twice: false,
+        });
+    }
+
     fn apply(&mut self, effects: &[Effect]) {
         for effect in effects {
             match effect {
-                Effect::StartGame { game } => {
-                    self.second = !self.second;
-                    self.unit = Some(Unit {
-                        name: format!("bathynomos-game-{}.service", u8::from(self.second)),
-                        game: *game,
-                        started: false,
-                        toplevel: Toplevel::Unmapped,
-                        launched: false,
-                        stop_requested: false,
-                        failed: false,
-                        killed: false,
-                        controlled: false,
-                        paused: false,
-                        controlled_twice: false,
-                    });
-                }
+                Effect::StartGame { game } => self.start(Program::Game(*game)),
+                Effect::Transfer(Order::Open(id)) => self.start(Program::Installer(*id)),
                 Effect::StopGame => {
                     if let Some(unit) = &mut self.unit {
                         unit.stop_requested = true;
@@ -5520,14 +6594,29 @@ impl World {
                 Effect::Recipe(recipes::Command::Ask { find, .. }) => {
                     self.asked = Some(find.clone());
                 }
+                Effect::Catalogue(catalogues::Command::Ask(address)) => {
+                    self.asking = Some(address.clone());
+                }
+                Effect::Catalogue(catalogues::Command::StopAsking) => self.asking = None,
+                Effect::Catalogue(catalogues::Command::Open { listed, scan, .. }) => {
+                    self.opening = Some((*scan, listed.id.clone()));
+                }
                 Effect::ReadTimeZones => self.question = Some(Question::TimeZones),
                 Effect::ReadClock => self.question = Some(Question::Clock),
+                Effect::ReadComponents => self.question = Some(Question::Components),
+                Effect::ScrollText { forward, .. } => {
+                    self.question = Some(Question::TextScrolled(TextEnds {
+                        start: !forward,
+                        end: *forward,
+                    }));
+                }
                 Effect::SetClock(ClockCommand::SetTimeZone(id)) => {
                     self.question = Some(Question::TimeZone(id.clone()));
                 }
                 Effect::ScanDrive { drive, .. } => {
                     for connected in self.drives.iter_mut().flatten() {
                         if connected.id == *drive {
+                            connected.before = connected.last_scanned();
                             connected.scanned = None;
                         }
                     }
@@ -5537,13 +6626,13 @@ impl World {
         }
     }
 
-    /// The game open: its unit runs, it has a toplevel to show, and it is
-    /// not closing.
-    fn open(&self) -> Option<usize> {
+    /// The program open: its unit runs, it has a toplevel to show, and it is
+    /// not closing. An installer goes on without one.
+    fn open(&self) -> Option<Program> {
         self.unit
             .as_ref()
-            .filter(|unit| unit.started && unit.toplevel == Toplevel::Mapped && !unit.closing())
-            .map(|unit| unit.game)
+            .filter(|unit| (unit.shows() || unit.is_installer()) && !unit.closing())
+            .map(|unit| unit.program)
     }
 }
 
@@ -5653,6 +6742,17 @@ enum Symbol {
     Looked,
     /// The transfer of the program asked for is added.
     ProgramAsked,
+    /// What the server of the catalogue that the player adds answers.
+    CatalogueFound,
+    CatalogueMissing,
+    CatalogueRefused,
+    /// The recipe of the program chosen comes, or not.
+    RecipeGiven,
+    RecipeMissing,
+    /// The engine being copied is installed, or the files for it are copied.
+    EngineAdded,
+    /// The folder of a drive that the player opened is read.
+    FolderRead,
 }
 
 impl Symbol {
@@ -5676,7 +6776,7 @@ impl Symbol {
     }
 }
 
-const SYMBOLS: [Symbol; 72] = [
+const SYMBOLS: [Symbol; 79] = [
     Symbol::A,
     Symbol::OtherA,
     Symbol::B,
@@ -5749,6 +6849,13 @@ const SYMBOLS: [Symbol; 72] = [
     Symbol::TransferDone,
     Symbol::Looked,
     Symbol::ProgramAsked,
+    Symbol::CatalogueFound,
+    Symbol::CatalogueMissing,
+    Symbol::CatalogueRefused,
+    Symbol::RecipeGiven,
+    Symbol::RecipeMissing,
+    Symbol::EngineAdded,
+    Symbol::FolderRead,
 ];
 
 /// What a symbol is in the graph.
@@ -5786,6 +6893,8 @@ struct State {
     found: Arc<Found>,
     /// The transfers of the programs that the walk asks for, before they are.
     asked: Arc<[Transfer]>,
+    /// What the server of a catalogue answers.
+    answer: Arc<Answer>,
     /// Drives connected so far.
     connections: u32,
     /// The profile current in the library.
@@ -5821,6 +6930,11 @@ impl State {
             Origin::Drive(drive) => self.place(drive).map(Origin::Drive),
             Origin::Online => Some(origin),
         });
+        if let Some(engines) = &mut world.engines {
+            for drive in [&mut engines.copying, &mut engines.supplying] {
+                *drive = drive.and_then(|drive| self.place(drive));
+            }
+        }
         let removed = self.on_stack(IMPORT_DRIVE_REMOVED);
         for (id, drive) in (0..).map(DriveId).zip(world.drives.iter_mut().flatten()) {
             drive.id = id;
@@ -5853,6 +6967,9 @@ impl State {
             library,
             // The same all along a walk.
             platform_order: _,
+            narrow: _,
+            // They tell where the buttons of the open game are, not where anything leads.
+            open_buttons: _,
             home,
             screen,
             asked_text,
@@ -5870,9 +6987,17 @@ impl State {
             // Only what a physical keyboard types depends on it, which no node shows.
             language_read: _,
             add,
+            // Their focus is read below.
+            catalogues: _,
+            // None is told of in the walks.
+            my_devices: _,
             transfers,
+            additions,
+            // The lists fit on their page.
+            addition_lines: _,
             // No program is installed.
             refused_files: _,
+            session_uses_network: _,
             // They tell the time left, and which run an event comes from.
             transfer_runs: _,
             next_run: _,
@@ -5881,7 +7006,12 @@ impl State {
             who_plays,
             // They tell where buttons are, not where anything leads.
             game_layouts: _,
+            engine_choices,
+            // They tell where the screens of a game are.
+            game_screens: _,
+            portrait: _,
             marks: _,
+            machine: _,
             confirms_right: _,
             // The world tells what of it the screens show.
             update: _,
@@ -5900,7 +7030,8 @@ impl State {
             // False once `feed` returns: the scene shows at once.
             scene_awaited: _,
             // At rest once `handle` of a sleep or a wake returns.
-            sleep_flame: _,
+            sleep_eye: _,
+            battery_check,
             // The same all along a walk.
             sleep_available: _,
             volume: _,
@@ -5943,10 +7074,14 @@ impl State {
             first_screen: _,
             resume_due,
             now_ms: _,
+            // They lead to requests and a notice alone.
+            app_updates: _,
             // Leads nowhere.
             sound_output: _,
             sound: _,
             move_sound_ms: _,
+            powered_on: _,
+            boot_sound_until_ms: _,
             element_pressed: _,
             // It follows the page that tests.
             test: _,
@@ -5962,10 +7097,27 @@ impl State {
             storage,
             // The world keeps what they are.
             drives: _,
+            // The world tells what becomes of them.
+            systems_due: _,
+            engine_work: _,
+            // Its hash is below.
+            file_browser: _,
+            // Only what is being read counts, not how many times something was.
+            last_listing: _,
+            // Those of the open dialog: no walk awaits the save of another device.
+            home_saves: _,
+            earlier_saves: _,
+            // The same once read.
+            components: _,
+            text_ends,
         } = &self.shell;
         let mut hasher = DefaultHasher::new();
         radios.hash(&mut hasher);
         network_time.hash(&mut hasher);
+        engine_choices.get(&SystemId::Gba).hash(&mut hasher);
+        if self.shell.text_in_front() {
+            text_ends.hash(&mut hasher);
+        }
         // The order of the games' last plays, not their times.
         library.rows().hash(&mut hasher);
         let mut played: Vec<_> = library
@@ -6032,7 +7184,8 @@ impl State {
             over: MenuOver::Launching(launch),
             ..
         } = &mut screen
-            && let Spinner::Waiting { at } = &mut launch.spinner
+            && let Spinner::Waiting { at } | Spinner::Shown { long_at: Some(at) } =
+                &mut launch.spinner
         {
             *at = 0;
         }
@@ -6053,13 +7206,10 @@ impl State {
             ..
         } = &mut screen
             && let Some(GamePage::Buttons(page)) = &mut options.page
-            && let ButtonsFocus::Button(position) = &mut page.focus
+            && let ButtonsFocus::Button(button) = &mut page.focus
         {
-            button_does_something = self
-                .shell
-                .placed_buttons()
-                .is_some_and(|places| places.at(*position).is_some());
-            *position = Position::South;
+            button_does_something = self.shell.does(*button).is_some();
+            *button = PadButton::Front(Position::South);
         }
         let mut session = session.clone();
         if let Some(session) = &mut session {
@@ -6094,6 +7244,7 @@ impl State {
             pairing.hash_place(self.now, &mut hasher);
         }
         preferences.airplane.hash(&mut hasher);
+        preferences.developer_mode.hash(&mut hasher);
         let choices = (
             (language, chosen_language),
             preferences.ui_scale,
@@ -6119,6 +7270,7 @@ impl State {
         (foreground, recovering, recovered, awaited).hash(&mut hasher);
         (menu_until, menu_mapped, controllers, held).hash(&mut hasher);
         (spinner_shown.map(|shown| shown.game), sleep, resume_due).hash(&mut hasher);
+        battery_check.hash(&mut hasher);
         (idle.light, idle.sleep_requested).hash(&mut hasher);
         (no_controller.is_open(), no_controller.is_listening()).hash(&mut hasher);
         (no_controller.in_grace(), no_controller.prompt()).hash(&mut hasher);
@@ -6132,6 +7284,21 @@ impl State {
         (pending.map(|pending| pending.asked), release_due).hash(&mut hasher);
         (displays.mode(), displays.mode_in_effect()).hash(&mut hasher);
         add.hash(&mut hasher);
+        let addresses = self.shell.catalogues().iter().map(|one| &one.address);
+        addresses.collect::<Vec<_>>().hash(&mut hasher);
+        let adding = self.shell.adding().map(std::mem::discriminant);
+        (self.shell.catalogues_open(), adding).hash(&mut hasher);
+        (self.shell.shelf_row(), self.shell.catalogue_focus()).hash(&mut hasher);
+        self.shell
+            .file_browser()
+            .map(|browser| {
+                let chosen =
+                    (0..browser.entries().len()).filter(|&entry| browser.has_chosen(entry));
+                let drive = browser.drive().and_then(|drive| self.place(drive));
+                let reading = matches!(browser.listing(), Listing::Reading(_));
+                (browser.level(), drive, reading, chosen.collect::<Vec<_>>())
+            })
+            .hash(&mut hasher);
         transfers.hash(&mut hasher);
         // The world tells the rest of the import.
         let read = self.read_drive().and_then(|drive| self.place(drive));
@@ -6143,8 +7310,10 @@ impl State {
         )
             .hash(&mut hasher);
         for game in 0..self.found.contents.games.len() {
-            import.is_included(game).hash(&mut hasher);
+            (import.is_included(game), import.goes_into(game)).hash(&mut hasher);
         }
+        import.destination().hash(&mut hasher);
+        additions.as_ref().map(|(game, _)| game).hash(&mut hasher);
         displays.next_deadline_ms().is_some().hash(&mut hasher);
         displays.memory().hash(&mut hasher);
         (self.world_key(), &stack, self.behind_home, &self.asleep).hash(&mut hasher);
@@ -6196,24 +7365,37 @@ impl State {
             },
             _ => self.shell.focused_game(),
         };
+        let previous = game.and_then(|game| {
+            let added = self.world.added.as_ref()?;
+            added.get(&self.shell.library.get(game)?.id).copied()
+        });
+        let is_open = game.is_some_and(|game| {
+            let unit = self.world.unit.as_ref();
+            unit.is_some_and(|unit| unit.program == Program::Game(game))
+        });
         Expect {
             graph,
+            has_additions: previous.is_some(),
+            can_go_back: previous == Some(true) && !is_open,
+            may_go_into_a_game: self.world.added.is_some()
+                && import
+                    .focused_game()
+                    .and_then(|game| import.games().get(game))
+                    .is_some_and(|find| !find.already_on_console()),
             stack: &self.stack,
             behind_home: self.behind_home,
             focus: view.focus.as_ref(),
             game,
             open: self.world.open(),
-            closing: self
-                .world
-                .unit
-                .as_ref()
-                .is_some_and(|unit| unit.closing() && game.is_none_or(|game| game == unit.game)),
+            closing: self.world.unit.as_ref().is_some_and(|unit| {
+                unit.closing() && game.is_none_or(|game| Program::Game(game) == unit.program)
+            }),
             runs: game.is_none_or(|game| self.shell.runs(game)),
             buttons_placed: game.is_some_and(|game| self.shell.library.buttons(game).is_some()),
             values_changed: if self.shell.sorting().is_some() {
                 self.shell.sorting_rows().contains(&SortingRow::Reset)
             } else {
-                game.is_some_and(|game| self.shell.layout_choice(game) != LayoutChoice::Console)
+                game.is_some_and(|game| self.shell.resets_buttons(game))
             },
             tab_sorted: self.shell.sorting_offered(),
             games: self.shell.library.len(),
@@ -6228,9 +7410,13 @@ impl State {
                 can_move: game.is_some_and(|game| self.can_move(game)),
                 disk: !self.shell.preparable_disks().is_empty(),
             },
-            focusable_section: self.shell.settings_row().is_some(),
+            section_before: self.section_beside(Direction::Left),
+            section_after: self.section_beside(Direction::Right),
             discs: self.world.discs,
+            two_screens: self.world.two_screens,
+            screens_together: self.shell.displays.enabled().len() < 2,
             programs: self.world.programs,
+            for_windows: self.world.added.is_some(),
             program_keyboard: self.shell.program_keyboard().is_some(),
             keyboard: self.shell.no_controller.has_keyboard(),
             external: self.world.external == Some(true),
@@ -6250,15 +7436,12 @@ impl State {
                 .first_drive()
                 .is_some_and(|drive| Some(drive) == self.read_drive()),
             read_network: self.offered() == Some(Origin::Online),
-            drive_with_games: self
-                .world
-                .drives
-                .iter()
-                .flatten()
-                .any(|drive| drive.scanned == Some(Scanned::Games)),
+            drive_with_games: self.has_games(),
             copying: self.world.copying.is_some(),
+            bathynomos_apps_offered: import.has_bathynomos_apps(),
             downloads: self.download_conditions(),
             recipe: self.recipe_conditions(),
+            engines: self.engine_conditions(),
             update_found: self.world.updates
                 && self
                     .world
@@ -6286,11 +7469,18 @@ impl State {
                     .focused()
                     .is_some_and(|profile| profile.id == self.current),
             profile_waiting: self.shell.profiles().waiting().is_some(),
-            text_for_network: self
+            text_for_network: self.shell.text_entry().is_some_and(|(subject, _)| {
+                ![TextSubject::Name, TextSubject::CatalogueAddress].contains(&subject)
+            }),
+            text_for_catalogue: self
                 .shell
                 .text_entry()
-                .is_some_and(|(subject, _)| subject != TextSubject::Name),
+                .is_some_and(|(subject, _)| subject == TextSubject::CatalogueAddress),
             network_time: self.world.network_time == Some(true),
+            catalogues_added: !self.shell.catalogues().is_empty(),
+            source_offered: !self.shell.offered_catalogues().is_empty(),
+            connected: self.shell.connected(),
+            recipe_kept: false,
             networks: self.network_conditions(),
             bluetooth: BluetoothConditions {
                 adapter: self.shell.has_bluetooth(),
@@ -6326,12 +7516,26 @@ impl State {
             installed: self.shell.library.position(&game).is_some(),
             size: 1,
             written: SystemTime::UNIX_EPOCH,
+            arrived: BTreeSet::new(),
         };
         Usage {
             saves: self.world.saves.iter().map(save).collect(),
+            previous: HashMap::new(),
             free: STORAGE_RESERVE,
             total: 2 * STORAGE_RESERVE,
         }
+    }
+
+    /// Whether a drive that was read holds games.
+    fn has_games(&self) -> bool {
+        let mut drives = self.world.drives.iter().flatten();
+        drives.any(|drive| drive.scanned == Some(Scanned::Games))
+    }
+
+    /// Whether a drive had games when it was last read.
+    fn had_games(&self) -> bool {
+        let mut drives = self.world.drives.iter().flatten();
+        drives.any(|drive| drive.last_scanned() == Some(Scanned::Games))
     }
 
     fn download_conditions(&self) -> DownloadConditions {
@@ -6342,26 +7546,35 @@ impl State {
         let transfers = self.shell.transfers();
         let row = self.shell.recent();
         let hold = entry.and_then(|entry| entry.transfer.hold);
+        let installs = self.world.installers && entry.is_some();
+        let shown = self.world.open().is_some_and(|program| {
+            entry.is_some_and(|entry| program == Program::Installer(entry.transfer.id))
+        }) && self.world.unit.as_ref().is_some_and(Unit::shows);
+        let closed = installs
+            && entry.is_some_and(|entry| entry.phase == Phase::Waiting)
+            && self.had_games();
         DownloadConditions {
             listed: !transfers.entries().is_empty(),
             comes: (row.filled().iter()).any(|slot| matches!(slot, Slot::Transfer(_))),
             several: transfers.entries().len() > 1,
             any_pausable: transfers.can_pause_all(),
             any_paused: transfers.can_resume_all(),
-            lacks_room: hold == Some(Hold::Failed(TransferFailure::NotEnoughSpace)),
+            lacks_room: hold == Some(Hold::Failed(TransferFailure::NotEnoughSpace))
+                && (closed || !installs),
             can_go_first: entry.is_some_and(|entry| transfers.can_go_first(entry)),
             pausable: entry.is_some_and(Transfers::can_pause),
             paused: hold == Some(Hold::Paused),
-            needs_player: matches!(hold, Some(Hold::Needs(_))),
-            failed: matches!(hold, Some(Hold::Failed(_))),
+            needs_player: matches!(hold, Some(Hold::Needs(_))) && !installs,
+            failed: matches!(hold, Some(Hold::Failed(_))) && !installs,
+            asks: closed && matches!(hold, Some(Hold::Needs(_))),
+            not_installed: closed && matches!(hold, Some(Hold::Failed(_))),
+            installing: installs
+                && !shown
+                && entry
+                    .is_some_and(|entry| matches!(entry.phase, Phase::Open | Phase::Installing)),
+            open: shown,
             received: entry.is_some_and(|entry| entry.transfer.progress.received > 0),
-            recipe_connected: hold == Some(Hold::Needs(Need::OtherFiles))
-                && self
-                    .world
-                    .drives
-                    .iter()
-                    .flatten()
-                    .any(|drive| drive.scanned == Some(Scanned::Games)),
+            recipe_connected: hold == Some(Hold::Needs(Need::OtherFiles)) && self.has_games(),
             reads_drive: transfers.blocks_power(),
         }
     }
@@ -6373,7 +7586,12 @@ impl State {
         let found = import.found();
         RecipeConditions {
             games_found: found.is_some_and(|found| !found.contents.games.is_empty()),
-            recipes_found: found.is_some_and(|found| !found.contents.recipes.is_empty()),
+            recipes_found: found.is_some_and(|found| !found.contents.recipes.is_empty())
+                || self
+                    .shell
+                    .catalogue()
+                    .is_some_and(|catalogue| !offered(catalogue).is_empty()),
+            sources_found: found.is_some_and(|found| !found.contents.catalogues.is_empty()),
             installable: self.shell.recipe_refusal().is_none(),
             // The program of the second recipe is on the console.
             known: looked && page.is_some_and(|page| page.find().position == 1),
@@ -6387,13 +7605,55 @@ impl State {
         }
     }
 
+    fn engine_conditions(&self) -> EngineConditions {
+        let focused = self.shell.focused_file();
+        let id = match focused {
+            Some((_, found)) => found.engine.as_ref().ok().map(Engine::id),
+            None => self.shell.shown_engine().map(|engine| engine.id.as_str()),
+        };
+        EngineConditions {
+            developer_mode: self.shell.preferences().developer_mode,
+            installed: !self.shell.library.installed_engines().is_empty(),
+            on_drive: self.shell.engines_found().next().is_some(),
+            under_way: self.world.engines.is_some_and(Engines::at_work),
+            copied: focused.is_some_and(|(drive, _)| {
+                self.world
+                    .engines
+                    .is_some_and(|it| it.copying == Some(drive))
+            }) || self.shell.file_browser().is_some()
+                && self.world.engines.is_some_and(|it| it.supplying.is_some()),
+            takes_files: self
+                .shell
+                .shown_engine()
+                .is_some_and(InstalledEngine::takes_files),
+            shares: !self.shell.library.shared_systems().is_empty(),
+            folder_shown: self
+                .shell
+                .file_browser()
+                .is_some_and(|browser| browser.level() > 0),
+            folder_read: self
+                .shell
+                .file_browser()
+                .is_some_and(|browser| !browser.entries().is_empty()),
+            files_chosen: self
+                .shell
+                .file_browser()
+                .is_some_and(|browser| browser.chosen().next().is_some()),
+            free: !self.shell.writing()
+                && focused.is_none_or(|(_, found)| self.shell.conflicts_with(found).is_none())
+                && id.is_some_and(|id| self.shell.engine_held_by(id).is_none()),
+        }
+    }
+
     fn network_conditions(&self) -> NetworkConditions {
         let focused = self.shell.focused_network();
         let standing = focused.map(|(_, standing)| standing);
         NetworkConditions {
             listed: self.shell.networks().next().is_some(),
             blocked: match self.shell.settings_row() {
-                Some(SettingsRow::Wifi) => self.shell.wifi_blocked(),
+                Some(SettingsRow::Wifi) => {
+                    self.shell.wifi_blocked() || self.shell.wifi_lacks_files()
+                }
                 Some(SettingsRow::Bluetooth) => {
                     self.shell.bluetooth_wanted() && self.shell.needs_bluetooth()
                 }
@@ -6406,6 +7666,14 @@ impl State {
             connected: standing == Some(Standing::Connected),
             name_missing: self.shell.join_error() == Some(JoinError::NameNotFound),
         }
+    }
+
+    /// Whether Settings has a section on the side `direction` of the one it
+    /// shows.
+    fn section_beside(&self, direction: Direction) -> bool {
+        self.shell.settings_open()
+            && !self.shell.makes_room()
+            && section_after_move(&self.shell, direction).is_some()
     }
 
     fn confirmed(&self) -> bool {
@@ -6446,6 +7714,9 @@ impl State {
         if self.on_stack(IMPORT_STORAGE_FULL) {
             return self.shell.import().outcome().map(|ended| ended.drive());
         }
+        if self.on_stack(OPEN_INSTALLER) {
+            return self.first_drive();
+        }
         let read = self.shell.import().drive().map(|drive| drive.id);
         read.or(self.world.copying)
     }
@@ -6479,6 +7750,7 @@ impl State {
             Some(SettingsRow::Wifi) => self.shell.wifi_on(),
             Some(SettingsRow::AirplaneMode) => self.shell.airplane_mode(),
             Some(SettingsRow::Bluetooth) => self.shell.bluetooth_wanted(),
+            Some(SettingsRow::DeveloperMode) => preferences.developer_mode,
             _ => false,
         }
     }
@@ -6490,6 +7762,8 @@ impl State {
         if let Input::Display(DisplayEvent::Configured { configuration, .. }) = &input {
             self.world.panel = configuration.enabled.contains(&PANEL.id);
         }
+        // The last game removed closes the page that made room at once.
+        let made_room = self.shell.makes_room();
         let effects = self.shell.handle(self.now, input);
         self.world.apply(&effects);
         if effects.contains(&Effect::StartImport) {
@@ -6521,13 +7795,17 @@ impl State {
                     play,
                 });
             } else if let Effect::RemoveGame(game) = effect {
-                self.world.room_made |= self.shell.import().step().is_some();
+                self.world.room_made |= made_room;
                 self.handle(Input::Import(Report::Removed {
                     id: *game,
                     kept: None,
                 }));
             } else if let Effect::MoveGame { game, .. } = effect {
                 self.handle(Input::NotMoved(*game, NotMoved::NoRoom));
+            } else if let Effect::Version(command) = effect {
+                if let Some(report) = self.version_answer(*command) {
+                    self.handle(Input::Import(report));
+                }
             } else if let Effect::Storage(command) = effect {
                 self.storage_command(command.clone());
             } else if let Effect::ChangeDisc(place) = effect {
@@ -6542,8 +7820,14 @@ impl State {
                 }));
             }
         }
+        for effect in &effects {
+            self.engine_effect(effect);
+        }
         if self.shell.import().recipe().is_none() {
             self.world.looking = None;
+        }
+        if self.shell.opening_program().is_none() {
+            self.world.opening = None;
         }
         if let Some(foreground) = self.world.requested.take() {
             self.report_foreground(foreground);
@@ -6572,8 +7856,78 @@ impl State {
                     command: ClockCommand::SetTimeZone(id),
                     taken: true,
                 },
+                Question::Components => Input::Components(components(&COMPONENTS)),
+                Question::TextScrolled(ends) => Input::TextScrolled(ends),
             });
         }
+    }
+
+    /// The console does at once what `effect` asks of the engines of the player,
+    /// but for a copy, which goes on until a symbol ends it.
+    fn engine_effect(&mut self, effect: &Effect) {
+        let copied = self.shell.copied_engine().map(|(drive, _)| drive);
+        let supplied = self.shell.files_to_supply().map(|(drive, ..)| drive);
+        let Some(engines) = &mut self.world.engines else {
+            return;
+        };
+        match effect {
+            Effect::StoreSettings => self.report_engines(),
+            Effect::AddEngine => engines.copying = copied,
+            Effect::SupplyEngine => engines.supplying = supplied,
+            Effect::StopEngine if engines.supplying.is_some() => {
+                self.files_supplied(ImportEnd::Interrupted(Interruption::Stopped));
+            }
+            Effect::StopEngine => self.engine_copied(Err(player_engines::Failure::Interrupted(
+                Interruption::Stopped,
+            ))),
+            Effect::RemoveEngine(_) => {
+                engines.installed = false;
+                self.report_engines();
+                let removed = player_engines::Report::Removed { gone: true };
+                self.handle(Input::PlayerEngine(removed));
+            }
+            _ => {}
+        }
+    }
+
+    /// The copy of the files for an engine ends.
+    fn files_supplied(&mut self, end: ImportEnd) {
+        if let Some(engines) = &mut self.world.engines {
+            engines.supplying = None;
+        }
+        let copied = usize::from(end == ImportEnd::Completed);
+        self.handle(Input::PlayerEngine(player_engines::Report::Supplied(
+            EngineFiles {
+                end,
+                copied,
+                not_copied: Vec::new(),
+            },
+        )));
+    }
+
+    /// The copy of an engine ends.
+    fn engine_copied(&mut self, result: Result<(), player_engines::Failure>) {
+        if let Some(engines) = &mut self.world.engines {
+            engines.copying = None;
+            engines.installed |= result.is_ok();
+        }
+        self.report_engines();
+        self.handle(Input::PlayerEngine(player_engines::Report::Installed(
+            result,
+        )));
+    }
+
+    /// The engines in use follow developer mode and what is installed.
+    fn report_engines(&mut self) {
+        let found = self.found.contents.engines.first();
+        let installed = found
+            .and_then(|found| found.engine.as_ref().ok())
+            .filter(|_| self.shell.preferences().developer_mode)
+            .filter(|_| self.world.engines.is_some_and(|it| it.installed));
+        let systems = Systems::known(&SystemId::ALL)
+            .with_installed(installed.cloned())
+            .sharing(SystemId::Gba);
+        self.handle(Input::Systems(systems));
     }
 
     /// BlueZ carries `command` out. A pairing asks at once for a code, if it
@@ -6814,6 +8168,28 @@ impl State {
         row.is_some_and(|row| row + 1 >= LIST_ROWS)
     }
 
+    /// Whether the focus would go past English and the language under it, the two that
+    /// the walk speaks.
+    fn leaves_walked_languages(&self, direction: Direction) -> bool {
+        let focused = match (
+            self.shell.settings_screen().place(),
+            self.shell.first_boot(),
+            self.shell.installer().and_then(Installer::focus),
+        ) {
+            (Place::Language(focused), ..) => focused,
+            (_, Some(first_boot), _) if first_boot.step() == Step::Language => {
+                first_boot.language()
+            }
+            (.., Some(installer::Element::Language(focused))) => focused,
+            _ => return false,
+        };
+        match direction {
+            Direction::Up => focused == Language::default(),
+            Direction::Down => focused != Language::default(),
+            Direction::Left | Direction::Right => false,
+        }
+    }
+
     /// Whether R2 stays among the few cities of [`SMALL_REGION`].
     fn jumps_in_small_region(&self) -> bool {
         self.shell
@@ -6858,6 +8234,10 @@ impl State {
                 self.profile_change = Some(ProfileChange::MadeCurrent);
                 ProfileReport::MadeCurrent(self.make_current(chosen))
             }
+            ProfileRequest::ReadAgain => {
+                let listed = self.shell.profiles().listed().cloned().collect();
+                ProfileReport::ReadAgain(listed, self.make_current(self.current))
+            }
         }
     }
 
@@ -6867,6 +8247,50 @@ impl State {
             profile,
             history: self.histories.get(&profile).cloned().unwrap_or_default(),
         }
+    }
+
+    /// What the library answers about the versions of a Windows game.
+    fn version_answer(&mut self, command: VersionCommand) -> Option<Report> {
+        let added = self.world.added.as_mut()?;
+        Some(match command {
+            VersionCommand::Read(id) => {
+                let additions = match added.get(&id) {
+                    None => Additions::default(),
+                    Some(&has_previous) => Additions {
+                        version: None,
+                        added: vec![Addition {
+                            name: "Update".into(),
+                            kind: None,
+                            version: None,
+                            added: SystemTime::UNIX_EPOCH,
+                        }],
+                        previous: has_previous.then_some(PreviousVersion {
+                            version: None,
+                            size: 1,
+                        }),
+                    },
+                };
+                Report::Additions {
+                    id,
+                    additions: Some(additions),
+                }
+            }
+            VersionCommand::GoBack(id) => {
+                added.remove(&id);
+                let game = self.shell.library.position(&id);
+                let game = game.and_then(|game| self.shell.library.get(game));
+                Report::WentBack {
+                    id,
+                    game: game.cloned(),
+                }
+            }
+            VersionCommand::DeletePrevious(id) => {
+                if let Some(has_previous) = added.get_mut(&id) {
+                    *has_previous = false;
+                }
+                Report::PreviousDeleted { id, deleted: true }
+            }
+        })
     }
 
     /// The external display connects or disconnects: the compositor says so,
@@ -6886,7 +8310,8 @@ impl State {
             id: drive.id,
             label: None,
             size: 0,
-            mounts: vec!["/run/media/drive".into()],
+            mounts: vec![format!("/run/media/{}", drive.id.0).into()],
+            labels: BTreeMap::new(),
             plugged_in: true,
         });
         let drives = drives.collect();
@@ -7027,15 +8452,15 @@ impl State {
             });
         }
         let connected = places.known.contains(&(KNOWN_DRIVE, true));
-        let on_drive = |game| {
-            let game = self.shell.library.get(game);
+        let on_drive = |program: Program| {
+            let game = program.game().and_then(|game| self.shell.library.get(game));
             game.is_some_and(|game| game.place == GamesPlace::Drive(KNOWN_DRIVE))
         };
         let mut happening = Happening::Unseen;
         if let Some(unit) = &mut self.world.unit
             && gone
             && connected
-            && on_drive(unit.game)
+            && on_drive(unit.program)
         {
             if !unit.closing() {
                 happening = failed;
@@ -7051,6 +8476,7 @@ impl State {
         let drives = self.world.drives.as_mut()?;
         let drive = drives.iter_mut().find(|drive| drive.scanned.is_none())?;
         drive.scanned = Some(scanned);
+        drive.before = None;
         let id = drive.id;
         let returned = drive.returned;
         let happening = if self.on_stack(IMPORT_READING) && self.read_drive() == Some(id) {
@@ -7063,6 +8489,7 @@ impl State {
         let found = match scanned {
             Scanned::Games => Some(Arc::clone(&self.found)),
             Scanned::Empty => Some(Arc::new(Found {
+                place: self.found.place,
                 scan: ScanId(0),
                 contents: DriveContents::default(),
             })),
@@ -7083,6 +8510,7 @@ impl State {
         self.handle(Input::Import(Report::Finished(ImportReport {
             end,
             imported: Vec::new(),
+            updated: Vec::new(),
             already_on_console: 0,
             not_imported: Vec::new(),
         })));
@@ -7126,7 +8554,8 @@ impl State {
             .filter(|session| session.shown)
             .and_then(|session| {
                 let library = &self.shell.library;
-                Some((library.get(session.game)?.id, library.play(session.game)))
+                let game = session.program.game()?;
+                Some((library.get(game)?.id, library.play(game)))
             })
         {
             self.sessions += 1;
@@ -7152,6 +8581,18 @@ impl State {
     /// once the shell also knows the unit. A game being stopped never comes
     /// to the front, nor one whose launch was cancelled and stop failed.
     fn launched(&mut self) -> Happening {
+        if let Some(Program::Installer(_)) = self.world.open() {
+            let Some(unit) = self.world.unit.as_mut().filter(|unit| unit.shows()) else {
+                return Happening::Unseen;
+            };
+            unit.launched = true;
+            let comes_back = std::mem::take(&mut self.world.installer_comes_back);
+            return if comes_back || self.shows_transfers() {
+                Happening::Event(&["installer-shown"])
+            } else {
+                Happening::Unseen
+            };
+        }
         if self.launching() && self.world.open().is_some() {
             if let Some(unit) = &mut self.world.unit {
                 unit.launched = true;
@@ -7162,8 +8603,32 @@ impl State {
         }
     }
 
+    /// Whether the page of the downloads is the screen, under quick access or not, with no
+    /// dialog of its own.
+    fn shows_transfers(&self) -> bool {
+        let over = self
+            .stack
+            .iter()
+            .skip_while(|entry| entry.node != DOWNLOADS);
+        let mut over = over.map(|entry| entry.node.as_str()).peekable();
+        over.peek().is_some()
+            && over.all(|node| {
+                ![REMOVE_TRANSFER, OPEN_INSTALLER, CONFIRM_CLOSE].contains(&node)
+                    && !node.starts_with("Import: ")
+            })
+    }
+
     fn launching(&self) -> bool {
         self.on_stack(LAUNCHING) || self.on_stack(LAUNCHING_SPINNER)
+    }
+
+    /// Whether the program is in front, or will be once the console wakes.
+    fn plays(&self) -> bool {
+        let shown =
+            |happening: &Happening| matches!(happening, Happening::Event(["installer-shown"]));
+        let hidden = |unit: &Unit| unit.is_installer() && unit.toplevel == Toplevel::Gone;
+        (self.on_stack("Playing") || self.asleep.iter().any(shown))
+            && !self.world.unit.as_ref().is_some_and(hidden)
     }
 
     /// What the end of the game is to the graph, `in_front` being its event
@@ -7171,7 +8636,7 @@ impl State {
     fn game_end(&self, in_front: &'static str) -> Happening {
         if self.launching() {
             Happening::GameEnd("game-failed")
-        } else if self.on_stack("Playing") {
+        } else if self.plays() {
             Happening::GameEnd(in_front)
         } else if self.shell.screen == Screen::ShuttingDown {
             Happening::Unseen
@@ -7212,12 +8677,13 @@ impl State {
         let idle = !asleep && self.shell.idle.is_idle();
         // The keys of text entry have tests of their own.
         let typing = self.shell.is_typing();
+        self.world.installer_comes_back &= !symbol.is_button() || asleep || idle;
         match symbol {
             Symbol::A | Symbol::Move(_) if typing || node == PROGRAM_KEYBOARD => return None,
             Symbol::A
                 if !self.world.sorting
                     && self.shell.options().is_some_and(|it| {
-                        node == GAME_OPTIONS && it.focus == GameOption::Favourite
+                        node == GAME_PAGE && it.focus == GameOption::Favourite
                     }) =>
             {
                 return None;
@@ -7236,7 +8702,14 @@ impl State {
             }
             Symbol::Text if asleep || idle || !typing => return None,
             Symbol::Text => {
-                for character in "password".chars() {
+                let (subject, entry) = self.shell.text_entry()?;
+                let typed = match subject {
+                    // Another try keeps it.
+                    TextSubject::CatalogueAddress if !entry.text().is_empty() => "",
+                    TextSubject::CatalogueAddress => OTHER_CATALOGUE,
+                    _ => "password",
+                };
+                for character in typed.chars() {
                     self.handle(Input::Typing(text_entry::Input::Typed(character)));
                 }
                 self.handle(Input::Typing(text_entry::Input::Done));
@@ -7291,14 +8764,22 @@ impl State {
                 wifi.connection = None;
                 self.world.finding = None;
                 let offers = self.offered() == Some(Origin::Online);
+                // The name of a player and the address of a catalogue stay.
+                let types_another = self
+                    .shell
+                    .text_entry()
+                    .is_some_and(|(subject, _)| !subject.is_about_network());
                 self.report_networks();
                 return Some(if offers && !self.shell.connected() {
                     Happening::Event(&["network-lost"])
+                } else if types_another {
+                    Happening::OpenersGone(&[NETWORK_PAGE, JOINING, JOIN_FAILED])
                 } else {
                     Happening::OpenersGone(&OPENED_BY_NETWORKS)
                 });
             }
             Symbol::Move(Direction::Down) if self.at_last_row() => return None,
+            Symbol::Move(direction) if self.leaves_walked_languages(direction) => return None,
             // Too many states for the walk over the networks: two others switch it.
             Symbol::A
                 if self.world.network.is_some()
@@ -7438,12 +8919,13 @@ impl State {
                     || self.world.copying.is_some()
                     || self.world.updating.is_some()
                     || self.shell.transfers().blocks_power()
+                    || self.world.engines.is_some_and(Engines::at_work)
                 {
                     return None;
                 }
                 self.world.request = None;
                 self.handle(Input::GoingToSleep);
-                self.wait_for_the_flame();
+                self.wait_for_the_eye();
                 return Some(Happening::Event(&["prepare-for-sleep"]));
             }
             Symbol::Refused => {
@@ -7495,6 +8977,8 @@ impl State {
             | Symbol::OnlineAnswer
             | Symbol::Installed
             | Symbol::InstallFailed
+            | Symbol::EngineAdded
+            | Symbol::FolderRead
                 if asleep || self.shell.screen == Screen::ShuttingDown =>
             {
                 return None;
@@ -7502,8 +8986,9 @@ impl State {
             Symbol::Plug => {
                 let returned = self.on_stack(IMPORT_DRIVE_REMOVED);
                 let downloads = self.offered() == Some(Origin::Online);
+                let most = if self.world.installers { 1 } else { DRIVES };
                 let drives = self.world.drives.as_mut()?;
-                if drives.len() == DRIVES {
+                if drives.len() == most {
                     return None;
                 }
                 let first = drives.is_empty();
@@ -7511,6 +8996,7 @@ impl State {
                 drives.push(WalkedDrive {
                     id: DriveId(self.connections),
                     scanned: None,
+                    before: None,
                     returned,
                 });
                 self.report_drives();
@@ -7525,6 +9011,7 @@ impl State {
             Symbol::Unplug => {
                 let gone = self.first_drive()?;
                 let read = self.read_drive() == Some(gone);
+                let installs = matches!(self.world.open(), Some(Program::Installer(_)));
                 let drives = self.world.drives.as_mut()?;
                 drives.remove(0);
                 if read {
@@ -7541,10 +9028,28 @@ impl State {
                 if copied {
                     self.copy_ends(ImportEnd::Interrupted(Interruption::DriveRemoved));
                 }
+                if self
+                    .world
+                    .engines
+                    .is_some_and(|it| it.copying == Some(gone))
+                {
+                    self.engine_copied(Err(player_engines::Failure::Interrupted(
+                        Interruption::DriveRemoved,
+                    )));
+                }
+                if self
+                    .world
+                    .engines
+                    .is_some_and(|it| it.supplying == Some(gone))
+                {
+                    self.files_supplied(ImportEnd::Interrupted(Interruption::DriveRemoved));
+                }
                 if self.world.updating == Some(Origin::Drive(gone)) {
                     self.update_ends(updates::Report::Stopped(Failure::NotWritten));
                 }
-                return Some(if copied && !self.on_stack(IMPORT_COPY) {
+                return Some(if installs && self.plays() {
+                    self.game_end("game-failed")
+                } else if copied && !self.on_stack(IMPORT_COPY) {
                     Happening::Event(&["copy-drive-removed"])
                 } else {
                     Happening::Event(&["drive-removed"])
@@ -7594,6 +9099,27 @@ impl State {
                     Happening::Unseen
                 });
             }
+            Symbol::TransferNeeds | Symbol::TransferFailed | Symbol::TransferDone
+                if self.world.installers =>
+            {
+                // What the library makes of an installer that ended.
+                let entry = self.shell.transfers().entries().first()?;
+                let (id, phase) = (entry.transfer.id, entry.phase);
+                if self.world.unit.is_some() {
+                    return None;
+                }
+                let event = match (symbol, phase) {
+                    (Symbol::TransferNeeds, Phase::Open) => Event::Stopped(TransferStopped::Closed),
+                    (Symbol::TransferFailed, Phase::Open | Phase::Installing) => {
+                        Event::Stopped(TransferStopped::Failed(TransferFailure::NotInstalled))
+                    }
+                    (Symbol::TransferDone, Phase::Installing) => Event::Done,
+                    _ => return None,
+                };
+                let run = self.shell.transfer_run(id)?;
+                self.handle(Input::Transfer(id, run, event));
+                return Some(Happening::Unseen);
+            }
             Symbol::Received
             | Symbol::Installing
             | Symbol::TransferNeeds
@@ -7629,6 +9155,7 @@ impl State {
                 let prospect = Prospect {
                     known: (look.find.position == 1).then(|| KnownProgram {
                         kind: bathynomos_recipe::Kind::App,
+                        origin: RecipeOrigin::Drive,
                         revision: 1,
                         installed: true,
                         files: BTreeMap::new(),
@@ -7645,10 +9172,12 @@ impl State {
                 let mut asked = self.asked.iter();
                 let transfer = asked.find(|transfer| listed.get(transfer.id).is_none())?;
                 let found = find.recipe()?;
+                let recipe = &found.recipe;
                 let subject = recipes::Subject {
-                    id: found.recipe.id.clone(),
-                    revision: found.recipe.revision,
+                    id: recipe.id.clone(),
+                    revision: recipe.revision,
                     digest: found.digest,
+                    origin: found.origin.clone(),
                     files: BTreeMap::new(),
                     brought: 0,
                     replaces: None,
@@ -7664,6 +9193,85 @@ impl State {
                 } else {
                     Happening::Unseen
                 });
+            }
+            Symbol::CatalogueFound | Symbol::CatalogueMissing | Symbol::CatalogueRefused => {
+                let address = self.world.asking.take()?;
+                let (answer, event) = match symbol {
+                    Symbol::CatalogueFound => (Ok(Arc::clone(&self.answer)), &["catalogue-found"]),
+                    Symbol::CatalogueMissing => {
+                        (Err(NoCatalogue::Unanswered), &["catalogue-missing"])
+                    }
+                    _ => (Err(NoCatalogue::NotBathynomos), &["catalogue-refused"]),
+                };
+                let report = catalogues::Report::Answered(address, answer);
+                self.handle(Input::Catalogue(report));
+                return Some(Happening::Event(event));
+            }
+            Symbol::RecipeGiven | Symbol::RecipeMissing => {
+                let (scan, id) = self.world.opening.take()?;
+                let (found, happening) = if symbol == Symbol::RecipeGiven {
+                    let mut recipes = self.found.contents.recipes.iter();
+                    let recipe = recipes.find(|found| found.recipe.id == id)?;
+                    let found = Found {
+                        place: importer::Place::Catalogue,
+                        scan,
+                        contents: DriveContents {
+                            recipes: vec![recipe.clone()],
+                            ..DriveContents::default()
+                        },
+                    };
+                    (Ok(Arc::new(found)), Happening::Press)
+                } else {
+                    let event = Happening::Event(&["recipe-missing"]);
+                    (Err(NoRecipe::Unanswered), event)
+                };
+                self.handle(Input::Catalogue(catalogues::Report::Opened(scan, found)));
+                // It opens no page under a menu.
+                return Some(if node == CATALOGUE {
+                    happening
+                } else {
+                    Happening::Unseen
+                });
+            }
+            Symbol::FolderRead => {
+                let browser = self.shell.file_browser()?;
+                let Listing::Reading(id) = *browser.listing() else {
+                    return None;
+                };
+                let entry = |name, folder| {
+                    Some(DriveEntry {
+                        path: browser.folder()?.join(name),
+                        folder,
+                        size: 1,
+                    })
+                };
+                let read = DriveFolder {
+                    entries: vec![entry("folder", true)?, entry("file", false)?],
+                    cut: false,
+                };
+                self.handle(Input::PlayerEngine(player_engines::Report::Listed(
+                    id,
+                    Some(read),
+                )));
+                return Some(Happening::Event(&["folder-read"]));
+            }
+            Symbol::EngineAdded => {
+                let engines = self.world.engines?;
+                if engines.supplying.is_some() {
+                    self.files_supplied(ImportEnd::Completed);
+                    return Some(Happening::Event(if self.on_stack(STOP_FILES) {
+                        &["engine-files-imported"]
+                    } else {
+                        &["notice"]
+                    }));
+                }
+                engines.copying?;
+                self.engine_copied(Ok(()));
+                return Some(Happening::Event(if self.on_stack(STOP_ENGINE) {
+                    &["engine-added"]
+                } else {
+                    &["notice"]
+                }));
             }
             Symbol::Installed | Symbol::InstallFailed => {
                 if !self.shell.installing() {
@@ -7795,7 +9403,7 @@ impl State {
                     return None;
                 }
                 self.handle(Input::Woke);
-                self.wait_for_the_flame();
+                self.wait_for_the_eye();
                 self.asks_again();
                 // The press that woke the console is past.
                 self.now += WAKE_SWALLOW_MS;
@@ -7856,11 +9464,12 @@ impl State {
         {
             return Some(&["countdown-end"]);
         }
-        if shell
-            .current_launch()
-            .is_some_and(|launch| matches!(launch.spinner, Spinner::Waiting { at } if at <= now_ms))
-        {
-            return Some(&["one-second"]);
+        match shell.current_launch().map(|launch| launch.spinner) {
+            Some(Spinner::Waiting { at }) if at <= now_ms => return Some(&["one-second"]),
+            Some(Spinner::Shown { long_at: Some(at) }) if at <= now_ms => {
+                return Some(&["thirty-seconds"]);
+            }
+            _ => {}
         }
         shell
             .session
@@ -7871,8 +9480,8 @@ impl State {
             .then_some(&["game-failed"])
     }
 
-    fn wait_for_the_flame(&mut self) {
-        while let Some(due) = self.shell.sleep_flame.next_deadline_ms() {
+    fn wait_for_the_eye(&mut self) {
+        while let Some(due) = self.shell.sleep_eye.next_deadline_ms() {
             self.now = due;
             self.handle(Input::Tick);
         }
@@ -7891,12 +9500,19 @@ impl State {
         let shutting_down = self.shell.screen == Screen::ShuttingDown;
         let failed = self.game_end("game-failed");
         let exited = self.game_end("game-exited");
+        let in_front = self.plays();
+        let hidden = if in_front {
+            Happening::GameEnd("installer-hidden")
+        } else {
+            Happening::Unseen
+        };
         let current = self.world.unit.as_mut()?;
         let unit = current.clone();
         // The game that starts once this one has ended fails if its drive went meanwhile.
         let next_away = matches!(
             self.shell.session.as_ref().and_then(|session| session.stopping),
-            Some(AfterStop::Start { game, .. }) if self.shell.missing_drive(game).is_some()
+            Some(AfterStop::Start { program: Program::Game(game), .. })
+                if self.shell.missing_drive(game).is_some()
         );
         let ended = |happening| {
             if !unit.closing() {
@@ -7928,7 +9544,10 @@ impl State {
                 }
                 Some(launched)
             }
-            Symbol::Mapped if unit.toplevel == Toplevel::Unmapped => {
+            Symbol::Mapped
+                if unit.toplevel == Toplevel::Unmapped
+                    || unit.is_installer() && unit.toplevel == Toplevel::Gone =>
+            {
                 current.toplevel = Toplevel::Mapped;
                 let launched = self.launched();
                 self.handle(Input::GameMapped(unit.name));
@@ -7936,18 +9555,29 @@ impl State {
             }
             Symbol::StartFailed if !unit.started && unit.toplevel == Toplevel::Unmapped => {
                 self.world.unit = None;
-                self.handle(Input::GameStartFailed(None));
+                self.handle(if unit.is_installer() {
+                    Input::InstallerEnded
+                } else {
+                    Input::GameStartFailed(None)
+                });
                 Some(unless_closing(failed))
             }
             Symbol::Exited if unit.started => {
                 let happening = ended(exited);
-                self.unit_ended(unit, Input::GameExited(Exit::Normal));
+                let report = if unit.is_installer() {
+                    Input::InstallerEnded
+                } else {
+                    Input::GameExited(Exit::Normal)
+                };
+                self.unit_ended(unit, report);
                 Some(happening)
             }
             Symbol::ToplevelGone if unit.started && unit.toplevel == Toplevel::Mapped => {
                 current.toplevel = Toplevel::Gone;
-                current.failed |= !unit.stop_requested;
-                let happening = unless_closing(failed);
+                // An installer goes on without a window.
+                current.failed |= !unit.stop_requested && !unit.is_installer();
+                let happening = unless_closing(if unit.is_installer() { hidden } else { failed });
+                self.world.installer_comes_back |= unit.is_installer() && in_front;
                 self.toplevel_gone(unit.name);
                 Some(happening)
             }
@@ -7959,7 +9589,12 @@ impl State {
             }
             Symbol::Lost if unit.started => {
                 let happening = ended(failed);
-                self.unit_ended(unit, Input::GameLost);
+                let report = if unit.is_installer() {
+                    Input::InstallerEnded
+                } else {
+                    Input::GameLost
+                };
+                self.unit_ended(unit, report);
                 Some(happening)
             }
             Symbol::ControlFailed if unit.controlled => {
@@ -8109,6 +9744,7 @@ fn networks() -> Result<wireless::State, String> {
         wifi: Some(Wifi {
             enabled: true,
             hardware_blocked: false,
+            ready: true,
             networks: vec![
                 network("Known", Security::Passphrase, true)?,
                 network("New", Security::Passphrase, false)?,
@@ -8123,6 +9759,30 @@ fn networks() -> Result<wireless::State, String> {
             link: WiredLink::Unplugged,
         }),
     })
+}
+
+/// Where the catalogue of the console is, and one that the player adds.
+const CATALOGUE_THERE: &str = "example.org/games";
+const OTHER_CATALOGUE: &str = "example.net/games";
+
+/// The index of a catalogue that offers the recipes of `found`.
+fn answer(found: &Found) -> Result<Arc<Answer>, String> {
+    let mut index = String::from("format = 1\nname = \"Example\"\n");
+    for FoundRecipe { recipe, .. } in &found.contents.recipes {
+        let kind = match recipe.kind {
+            bathynomos_recipe::Kind::Game => "game",
+            bathynomos_recipe::Kind::App => "app",
+        };
+        index += &format!(
+            "[[recipe]]\nid = \"{id}\"\ntitle = \"{id}\"\ntype = \"{kind}\"\nrevision = {}\n\
+             file = \"{id}.bathynomos-recipe\"\nsize = 1\nsha256 = \"{:064}\"\n",
+            recipe.revision,
+            0,
+            id = recipe.id,
+        );
+    }
+    let answer = Answer::new(index.into_bytes(), None).map_err(|error| error.to_string())?;
+    Ok(Arc::new(answer))
 }
 
 /// The result of a walk.
@@ -8209,9 +9869,11 @@ fn walk(
         settings.preferences.screen_off,
         settings.preferences.sleep_after_on_tv,
     ) = plan.timers;
-    let mut library = if plan.options {
+    let mut library = if plan.additions {
+        library_for_windows(plan.games).map_err(|error| error.to_string())?
+    } else if plan.options {
         library_with_buttons(plan.games).map_err(|error| error.to_string())?
-    } else if plan.sorting {
+    } else if plan.sorting || plan.two_screens {
         library_of_two_platforms(plan.games).map_err(|error| error.to_string())?
     } else if plan.programs {
         library_of_apps(plan.games).map_err(|error| error.to_string())?
@@ -8278,6 +9940,12 @@ fn walk(
         (STORAGE_RESERVE + needed - 1).cast_signed(),
     )]);
     shell.handle(0, Input::Import(free));
+    if plan.bathynomos_apps {
+        shell.handle(
+            0,
+            Input::Import(Report::BathynomosApps(Some(Arc::clone(found)))),
+        );
+    }
     if plan.downloads {
         let kept = transfers::tests::asked(&[Carrier::Network; 2]);
         let kept = kept.map_err(|error| error.to_string())?;
@@ -8333,17 +10001,31 @@ fn walk(
     } else {
         Vec::new()
     };
-    let asked = if plan.recipes {
+    let asked = if plan.recipes || plan.bathynomos_apps || plan.catalogues {
         // One for each recipe, and one more to take the place of either.
         transfers::tests::asked(&[Carrier::Drive; 3]).map_err(|error| error.to_string())?
     } else {
         Vec::new()
     };
+    if plan.installers {
+        let installer = found.contents.games.first().ok_or("no installer")?;
+        let kept = transfers::tests::asked(&[Carrier::Drive]);
+        let kept = kept.map_err(|error| error.to_string())?;
+        let waits = kept.into_iter().map(|transfer| Transfer {
+            subject: installers::tests::subject(installer),
+            hold: Some(Hold::Needs(Need::Answer)),
+            ..transfer
+        });
+        shell.handle(0, Input::Transfers(waits.collect()));
+    }
     if let Some(state) = &network {
         shell.handle(
             0,
             Input::Network(wireless::Event::State(Some(state.clone()))),
         );
+    }
+    if plan.networks && plan.updates {
+        shell.handle(0, Input::WifiLacksFiles(true));
     }
     if plan.network_time {
         let wired = wireless::State {
@@ -8365,6 +10047,23 @@ fn walk(
         });
         shell.handle(0, Input::Bluetooth(bluetooth::Event::Paired(paired.into())));
     }
+    let answer = answer(found)?;
+    if plan.catalogues && !plan.drives {
+        let connected = wireless::State {
+            wifi: None,
+            wired: Some(Wired {
+                enabled: true,
+                link: WiredLink::Connected,
+            }),
+        };
+        shell.handle(0, Input::Network(wireless::Event::State(Some(connected))));
+        let added = Catalogue {
+            address: CatalogueAddress::parse(CATALOGUE_THERE).ok_or("no address")?,
+            index: Some(answer.index.clone()),
+        };
+        let all = catalogues::Report::All(vec![added]);
+        shell.handle(0, Input::Catalogue(all));
+    }
     // The first A is no longer swallowed, and no controller is waited for.
     let now = shell.accept_from_ms.unwrap_or_default() + GRACE_MS;
     shell.handle(now, Input::Tick);
@@ -8374,17 +10073,19 @@ fn walk(
             focus: Focused::of(&first),
             ..Entry::new(first.node)
         }],
-        shell,
-        zones: zones.clone(),
-        now,
-        sessions: 0,
         world: World {
+            added: plan
+                .additions
+                .then(|| shell.library.get(0).map(|game| (game.id, true)))
+                .map(|updated| updated.into_iter().collect()),
             discs: plan.discs,
+            two_screens: plan.two_screens,
             programs: plan.programs,
             sorting: plan.sorting,
             external: plan.displays.then_some(false),
             panel: plan.displays,
             can_sleep: plan.can_sleep,
+            installer_comes_back: false,
             power_key_held: plan.power_key_held,
             system_row: plan.system_row,
             profile_button: plan.profile_button,
@@ -8392,6 +10093,7 @@ fn walk(
             options: plan.options,
             battery_critical: plan.battery.then_some(false),
             updates: plan.updates,
+            installers: plan.installers,
             looks_online: false,
             controller: plan.controllers.then_some(Some(CONTROLLERS[0])),
             players: plan.players.then_some(true),
@@ -8404,12 +10106,18 @@ fn walk(
             }),
             saves,
             places,
+            engines: plan.engines.then(Engines::default),
             ..World::default()
         },
+        shell,
+        zones: zones.clone(),
+        now,
+        sessions: 0,
         behind_home: false,
         asleep: Vec::new(),
         found: Arc::clone(found),
         asked: asked.into(),
+        answer,
         connections: 0,
         current: profile(0).id,
         histories: (0..plan.profiles)
@@ -8560,7 +10268,10 @@ fn asks_about_drives(shell: &Shell) -> bool {
         shell.settings_dialog().or(home),
         Some(
             Confirm::RemoveGame { .. }
+                | Confirm::ReturnToSave
                 | Confirm::Switch { .. }
+                | Confirm::ChooseSave { .. }
+                | Confirm::WentFurther { .. }
                 | Confirm::ForgetDrive { .. }
                 | Confirm::PrepareDrive
         )
@@ -8591,7 +10302,7 @@ fn check_running(state: &State, symbol: Symbol) -> Result<(), String> {
         && state.shell.critical_dialog.is_none()
         && !state.world.lost
         && controllers.is_driven();
-    if state.world.open().is_some() && unit.paused == runs {
+    if state.world.open().is_some() && unit.shows() && unit.paused == runs {
         return Err(format!("the game paused: {}, wrongly", unit.paused));
     }
     Ok(())
@@ -8620,6 +10331,7 @@ fn step(
         drives: next.world.drives.as_ref().map_or(0, Vec::len),
         ..state.expect(graph, before)
     };
+    expect.recipe_kept = symbol == Symbol::RecipeGiven;
     if symbol == Symbol::OtherA {
         expect.presser = CONTROLLERS[1];
     }
@@ -8693,14 +10405,53 @@ fn step(
     if state.shell.bluetooth_wanted() && !next.shell.bluetooth_wanted() {
         later.push(Happening::OpenersGone(&OPENED_BY_DEVICES));
     }
+    // The engine that a dialog is about is not on a drive any more.
+    let file = |(drive, found): (_, &FoundEngine)| (drive, found.path.clone());
+    let asked = state.shell.focused_file().map(file);
+    if asked.is_some_and(|asked| !next.shell.engines_found().map(file).any(|it| it == asked)) {
+        later.push(Happening::OpenersGone(&[ADD_ENGINE, STOP_ENGINE]));
+    }
+    // The copy that a dialog would stop ended with its drive.
+    let supplying = |shell: &Shell| shell.files_to_supply().is_some();
+    if symbol == Symbol::Unplug && supplying(&state.shell) && !supplying(&next.shell) {
+        later.push(Happening::OpenersGone(&[STOP_FILES]));
+    }
     let gives_way = |shell: &Shell| shell.writing() && !shell.request_pending();
     if gives_way(&next.shell) && !gives_way(&state.shell) && state.on_stack(POWER_MENU) {
         later.push(Happening::Event(&["write-started"]));
+    }
+    // The console has the catalogue of the address typed.
+    if symbol == Symbol::Text && next.shell.catalogue().is_some() {
+        later.push(Happening::Event(&["catalogue-known"]));
+    }
+    // What was typed is no address: no server is asked.
+    if state.on_stack(TEXT_ENTRY) && matches!(next.shell.adding(), Some(Adding::Failed(..))) {
+        later.push(Happening::Event(&["catalogue-missing"]));
+    }
+    if symbol == Symbol::Unplug
+        && matches!(state.world.open(), Some(Program::Installer(_)))
+        && !state.on_stack("Playing")
+    {
+        later.push(Happening::GameEnd("suspended-game-ended"));
     }
     // What is open over a transfer that ended closes.
     let ended = |listed| !next.shell.listed().contains(&listed);
     if state.shell.listed_focus().is_some_and(ended) {
         later.push(Happening::OpenersGone(&[TRANSFER_OPTIONS, REMOVE_TRANSFER]));
+    }
+    // So do the options of one that has none left.
+    let options = state.shell.transfer_options();
+    if !symbol.is_button()
+        && let Some((entry, _)) = options
+        && let Some(entry) = next.shell.transfers().get(entry.transfer.id)
+        && next.shell.transfer_actions(entry).is_empty()
+    {
+        later.push(Happening::OpenersGone(&[TRANSFER_OPTIONS]));
+    }
+    // The page of a drive that is gone leaves the stack under the catalogues that it opened.
+    if next.shell.catalogues_open() && next.shell.import().drive().is_none() {
+        let is_import = |entry: &Entry| entry.node.starts_with("Import: ");
+        outcome.stack.retain(|entry| !is_import(entry));
     }
     let pending = next.shell.request_pending();
     let follow = |outcome: Outcome, happening| -> Result<Outcome, String> {
@@ -8783,6 +10534,12 @@ fn step(
             root.cleared = false;
         }
     }
+    if symbol == Symbol::FolderRead {
+        // Its focus goes to what it holds.
+        for entry in stack.iter_mut().filter(|entry| entry.node == ENGINE_FILES) {
+            entry.cleared = true;
+        }
+    }
     if [Symbol::Adapter, Symbol::SecondPlayer, Symbol::GamesDrive].contains(&symbol) {
         // The rows that go with it give the focus to others, which keep it.
         let rows = settings_view(&next.shell).elements;
@@ -8810,6 +10567,17 @@ fn step(
                 .take_if(|focus| tiles.iter().all(|tile| tile.id != focus.id));
         }
     }
+    if symbol == Symbol::Unplug
+        && let Some(options) = transfer_options_view(&next.shell)
+        && let Some(entry) = stack
+            .iter_mut()
+            .find(|entry| entry.node == TRANSFER_OPTIONS)
+    {
+        // So does the entry that needs the drive.
+        entry
+            .focus
+            .take_if(|focus| options.elements.iter().all(|entry| entry.id != focus.id));
+    }
     if symbol == Symbol::Paired
         && let Some(settings) = stack.iter_mut().find(|entry| entry.node == SETTINGS)
     {
@@ -8826,6 +10594,15 @@ fn step(
             ..settings_view(&next.shell)
         });
     }
+    if state.shell.catalogues().len() != next.shell.catalogues().len()
+        || symbol == Symbol::Text && after.node == CATALOGUE
+    {
+        // The row of the catalogue added or typed takes the focus, or the one that comes
+        // in the place of a catalogue removed.
+        for entry in stack.iter_mut().filter(|entry| entry.node == CATALOGUES) {
+            entry.focus = Focused::of(&catalogues_view(&next.shell));
+        }
+    }
     let top = stack
         .last_mut()
         .filter(|top| top.node == after.node)
@@ -8836,8 +10613,9 @@ fn step(
             )
         })?;
     // Quick access that loses its focused entry with the game shows as if
-    // opened anew.
-    let gone_fresh = matches!(happening, Happening::GameEnd(_)) && after.node == graph.quick_access;
+    // opened anew, and so do the files of a drive that gives way to another.
+    let gone_fresh = matches!(happening, Happening::GameEnd(_)) && after.node == graph.quick_access
+        || symbol == Symbol::Unplug && after.node == ENGINE_FILES;
     if symbol == Symbol::Joined && after.node == SETTINGS {
         // The row of the network joined takes the focus.
         let joined = next
@@ -8872,6 +10650,30 @@ fn step(
         ),
         Entered::Moved => check_moved(before, &after),
         Entered::Tab => check_tab(before, &after),
+        // On the row focused last there, which the stack does not keep.
+        Entered::Section => {
+            let direction = if symbol == Symbol::L1 {
+                Direction::Left
+            } else {
+                Direction::Right
+            };
+            let section = next.shell.settings_screen().section();
+            let expected = section_after_move(&state.shell, direction)
+                .unwrap_or_else(|| state.shell.settings_screen().section());
+            if section != expected {
+                Err(format!("{section:?} shows, not {expected:?}"))
+            } else {
+                let rows = section.focusable_rows(next.shell.conditions());
+                let mut rows = rows.iter().map(|&row| Element::setting(&next.shell, row));
+                let holds = match &after.focus {
+                    Some(focus) => rows.any(|row| row == *focus),
+                    None => rows.next().is_none(),
+                };
+                holds
+                    .then_some(())
+                    .ok_or_else(|| format!("focus on {:?} in {section:?}", after.focus))
+            }
+        }
         Entered::Checked => {
             let row = Element::controller(expect.presser);
             if after.focus.as_ref() == Some(&row) && next.confirmed() {
@@ -8923,7 +10725,24 @@ fn the_shell_follows_the_navigation_graph() -> Result<(), Error> {
         Finding::on_console("Known"),
     ];
     let recipes = with_recipes(&*found(&[Finding::new("New")])?)?;
+    let source = Arc::new(Found {
+        place: importer::Place::Drive(DriveId(0)),
+        scan: ScanId(0),
+        contents: DriveContents {
+            catalogues: CatalogueAddress::parse(OTHER_CATALOGUE)
+                .into_iter()
+                .collect(),
+            ..DriveContents::default()
+        },
+    });
+    let bathynomos_apps = with_recipes(&Found {
+        place: importer::Place::BathynomosApps,
+        scan: ScanId(0),
+        contents: DriveContents::default(),
+    })?;
     let found = found(&drive)?;
+    let engines = with_engine(&found)?;
+    let folders = found_folders(&[("New", None), ("Update", Some(game(1)?.id))])?;
     let mut reached = BTreeSet::new();
     let mut failures = Vec::new();
     for (node, on) in GAPS {
@@ -8965,7 +10784,19 @@ fn the_shell_follows_the_navigation_graph() -> Result<(), Error> {
                     });
                     plans
                         .map(|(at, plan)| {
-                            let found = if plan.recipes { &recipes } else { &found };
+                            let found = if plan.catalogues && plan.drives {
+                                &source
+                            } else if plan.bathynomos_apps || plan.catalogues {
+                                &bathynomos_apps
+                            } else if plan.recipes {
+                                &recipes
+                            } else if plan.engines {
+                                &engines
+                            } else if plan.additions {
+                                &folders
+                            } else {
+                                &found
+                            };
                             (at, walk(&graph, &zones, plan, found))
                         })
                         .collect::<Vec<_>>()
@@ -8994,7 +10825,6 @@ fn the_shell_follows_the_navigation_graph() -> Result<(), Error> {
         graph.nodes.len(),
         reached.iter().copied().collect::<Vec<_>>().join(", ")
     );
-    assert_eq!(reached, BTreeSet::from(IMPLEMENTED));
     assert!(
         failures.is_empty(),
         "{} departures from the graph, the first:\n{}",
@@ -9006,5 +10836,6 @@ fn the_shell_follows_the_navigation_graph() -> Result<(), Error> {
             .collect::<Vec<_>>()
             .join("\n")
     );
+    assert_eq!(reached, BTreeSet::from(IMPLEMENTED));
     Ok(())
 }

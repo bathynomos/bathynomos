@@ -29,8 +29,9 @@ pub enum Edited {
 }
 
 impl Edited {
-    fn fields(self) -> &'static [Field] {
+    fn fields(self, year_first: bool) -> &'static [Field] {
         match self {
+            Self::Date if year_first => &[Field::Year, Field::Month, Field::Day],
             Self::Date => &[Field::Day, Field::Month, Field::Year],
             Self::Time => &[Field::Hour, Field::Minute],
         }
@@ -75,19 +76,22 @@ pub struct Editor {
     pub field: Field,
     pub date: Date,
     pub time: Time,
+    /// Whether the year of the date comes first, before the month and the day.
+    pub year_first: bool,
 }
 
 impl Editor {
-    pub(super) fn new(edited: Edited, date: Date, time: Time) -> Self {
+    pub(super) fn new(edited: Edited, date: Date, time: Time, year_first: bool) -> Self {
         Self {
             edited,
-            field: edited.fields()[0],
+            field: edited.fields(year_first)[0],
             date: Date {
                 year: date.year.clamp(*YEARS.start(), *YEARS.end()),
                 ..date
             }
             .clamped(),
             time,
+            year_first,
         }
     }
 
@@ -97,7 +101,7 @@ impl Editor {
         let up = direction == Direction::Up;
         match direction {
             Direction::Left | Direction::Right => {
-                let fields = self.edited.fields();
+                let fields = self.edited.fields(self.year_first);
                 let along = match direction {
                     Direction::Left => Direction::Up,
                     _ => Direction::Down,
@@ -231,8 +235,11 @@ impl ZoneLists {
     /// Goes to the first city of the letter before or after, and returns it;
     /// none at an end, or without a region open.
     pub(super) fn jump(&mut self, forward: bool) -> Option<String> {
-        let names = self.cities().iter().map(|city| city.name.as_str());
-        let (place, letter) = first_of_letter(names, self.city?, forward)?;
+        let letters = self
+            .cities()
+            .iter()
+            .map(|city| Some(city.letter.clone()).filter(|letter| !letter.is_empty()));
+        let (place, letter) = first_of_letter(letters, self.city?, forward)?;
         self.city = Some(place);
         Some(letter)
     }
@@ -281,9 +288,25 @@ mod tests {
     }
 
     #[test]
+    fn a_date_starts_with_the_field_that_the_language_puts_first() {
+        for (year_first, order) in [
+            (false, [Field::Day, Field::Month, Field::Year]),
+            (true, [Field::Year, Field::Month, Field::Day]),
+        ] {
+            let mut editor = Editor::new(Edited::Date, DATE, TIME, year_first);
+            assert_eq!(editor.field, order[0]);
+            for field in &order[1..] {
+                assert!(editor.act(Direction::Right));
+                assert_eq!(editor.field, *field);
+            }
+            assert!(!editor.act(Direction::Right));
+        }
+    }
+
+    #[test]
     fn a_date_never_leaves_the_calendar() {
         use Direction::{Down, Right, Up};
-        let mut editor = Editor::new(Edited::Date, DATE, TIME);
+        let mut editor = Editor::new(Edited::Date, DATE, TIME, false);
         assert!(act(&mut editor, &[Up]));
         assert_eq!(editor.date.day, 1, "past the end of January");
         assert!(act(&mut editor, &[Down, Right, Up]));
@@ -300,7 +323,7 @@ mod tests {
     #[test]
     fn a_time_wraps_around() {
         use Direction::{Left, Right, Up};
-        let mut editor = Editor::new(Edited::Time, DATE, TIME);
+        let mut editor = Editor::new(Edited::Time, DATE, TIME, false);
         assert!(!editor.act(Left));
         assert!(act(&mut editor, &[Up, Right, Up]));
         assert_eq!(editor.time, Time { hour: 0, minute: 0 });
@@ -311,7 +334,7 @@ mod tests {
     #[test]
     fn a_clock_that_lost_its_date_starts_in_the_range() {
         let date = Date { year: 1970, ..DATE };
-        assert_eq!(Editor::new(Edited::Date, date, TIME).date.year, 2000);
+        assert_eq!(Editor::new(Edited::Date, date, TIME, false).date.year, 2000);
     }
 
     #[test]
@@ -368,13 +391,13 @@ mod tests {
     #[test]
     fn a_date_past_the_range_or_the_month_starts_within_them() {
         let date = Date { year: 2150, ..DATE };
-        assert_eq!(Editor::new(Edited::Date, date, TIME).date.year, 2099);
+        assert_eq!(Editor::new(Edited::Date, date, TIME, false).date.year, 2099);
         let leap_day = Date {
             year: 2028,
             month: 2,
             day: 29,
         };
-        let mut editor = Editor::new(Edited::Date, leap_day, TIME);
+        let mut editor = Editor::new(Edited::Date, leap_day, TIME, false);
         assert!(act(
             &mut editor,
             &[Direction::Right, Direction::Right, Direction::Up]

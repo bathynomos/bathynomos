@@ -416,8 +416,8 @@ impl Shell {
     /// be removed, nor the one whose game's unit is alive.
     pub fn profile_rows(&self) -> Vec<ProfileRow> {
         let focused = self.profiles.focused().map(|profile| profile.id);
-        let in_game =
-            focused == self.profiles.current() && (self.session.is_some() || self.recovering);
+        let in_game = focused == self.profiles.current()
+            && (self.session_game().is_some() || self.recovering);
         let mut rows = vec![ProfileRow::Name, ProfileRow::Picture];
         if self.profiles.several() && !in_game {
             rows.push(ProfileRow::Remove);
@@ -732,7 +732,7 @@ impl Shell {
     /// game's unit is left: its end calls this again.
     pub(super) fn change_profile(&mut self) -> Vec<Effect> {
         match self.profiles.chosen {
-            Some(choice) if self.session.is_none() && !self.profiles.changing => {
+            Some(choice) if self.session_game().is_none() && !self.profiles.changing => {
                 self.profiles.changing = true;
                 vec![Effect::Profile(Request::MakeCurrent(choice.profile))]
             }
@@ -745,7 +745,7 @@ impl Shell {
             Report::Added(profile) => {
                 self.profiles.adding = None;
                 let added = Tile::Profile(profile.id);
-                self.profiles.list.push(profile);
+                self.list_profile(profile);
                 if self.profiles_open() && self.profiles.place == ProfilesPlace::New {
                     self.profiles.place = ProfilesPlace::Profiles;
                     self.profiles.tile = added;
@@ -782,7 +782,26 @@ impl Shell {
                 effects
             }
             Report::MadeCurrent(player) => self.made_current(player),
+            Report::ReadAgain(profiles, player) => {
+                for profile in profiles {
+                    self.list_profile(profile);
+                }
+                if self.profiles.current == Some(player.profile) {
+                    self.player_changed(player)
+                } else {
+                    Vec::new()
+                }
+            }
             Report::Failed(request) => self.profile_failed(request),
+        }
+    }
+
+    /// Adds a profile, or shows it as it is now.
+    fn list_profile(&mut self, profile: Profile) {
+        let mut listed = self.profiles.list.iter_mut();
+        match listed.find(|listed| listed.id == profile.id) {
+            Some(listed) => *listed = profile,
+            None => self.profiles.list.push(profile),
         }
     }
 
@@ -814,7 +833,6 @@ impl Shell {
                 },
                 _ => Screen::HOME,
             };
-            self.forget_gone_entry();
         }
         effects
     }
@@ -838,6 +856,8 @@ impl Shell {
                 profiles.chosen.take_if(|choice| choice.profile == profile);
                 NoticeKind::ProfileNotChanged
             }
+            // It goes on as it was.
+            Request::ReadAgain => return Vec::new(),
         };
         self.notify(kind, Subject::Profiles);
         if !self.profiles.settled() {

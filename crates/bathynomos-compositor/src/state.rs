@@ -15,7 +15,6 @@ use smithay::reexports::calloop::{LoopHandle, LoopSignal, RegistrationToken};
 use smithay::reexports::wayland_server::backend::{
     ClientData, ClientId, DisconnectReason, GlobalId,
 };
-use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Display, DisplayHandle};
 use smithay::utils::{Clock, Logical, Monotonic, Point, SERIAL_COUNTER, Size};
 use smithay::wayland::compositor::{CompositorClientState, CompositorState};
@@ -33,12 +32,15 @@ use crate::backend::{Backend, RenderOutcome};
 use crate::controller_protocol::InputStream;
 use crate::decoration_protocol;
 use crate::displays::{DisplayId, Displays};
+use crate::game_protocol::GameObject;
 use crate::input::controllers::{ControllerId, Registry};
 use crate::input::inputplumber::{Event, InputPlumber};
+use crate::input::keyboard_focus::{KeyboardFocus, ProgramKeyboard};
 use crate::input::keyboards::Keyboards;
+use crate::input::pointer::Pointer;
 use crate::input::touch::Touch;
-use crate::input::{ButtonLabels, ConfirmChoice, ControllerFocus, UiAction};
-use crate::layout::Layer;
+use crate::input::{Appearance, ConfirmChoice, ControllerFocus, UiAction};
+use crate::layout::{Arrangement, Layer};
 use crate::output_level::{OutputLevel, RESTORE_FADE};
 use crate::protocols::bathynomos_shell::bathynomos_controller_v1::BathynomosControllerV1;
 use crate::protocols::bathynomos_shell::bathynomos_display_v1::BathynomosDisplayV1;
@@ -92,6 +94,10 @@ pub struct Bathynomos {
     pub seat: Seat<State>,
     pub toplevels: Vec<Toplevel>,
     pub games: HashMap<String, Game>,
+    /// How the player arranged the screens of a game, by its instance id.
+    pub arrangements: HashMap<String, Arrangement>,
+    /// The `bathynomos_game_v1` objects of the games.
+    pub game_objects: Vec<GameObject>,
     pub stage: Stage,
     /// Ends the running transition when its time is up.
     pub transition_timer: Option<RegistrationToken>,
@@ -99,18 +105,21 @@ pub struct Bathynomos {
     pub dim_timer: Option<RegistrationToken>,
     /// The shell's `bathynomos_shell_v1` object, while it exists.
     pub shell: Option<BathynomosShellV1>,
-    /// The surface that should have keyboard focus; applied after each
-    /// dispatch, since the seat needs the whole state to move focus.
-    pub keyboard_focus: Option<WlSurface>,
+    /// What should have keyboard focus; applied after each dispatch, since the
+    /// seat needs the whole state to move focus.
+    pub keyboard_focus: Option<KeyboardFocus>,
+    /// The keyboards of the program that has the focus, as far as it knows.
+    pub program_keyboards: Vec<ProgramKeyboard>,
     pub touch: Touch,
+    pub pointer: Pointer,
     pub controller_focus: ControllerFocus,
     pub activity: Activity,
     /// Controller actions forwarded pressed to the shell and not released,
     /// with the number of controllers holding each.
     pub shell_pressed: HashMap<UiAction, u32>,
-    /// The labels of the controller whose input was last forwarded to the
-    /// shell: what the shell was told last, or is told on bind.
-    pub button_labels: ButtonLabels,
+    /// The appearance of the controller whose input was last forwarded to
+    /// the shell: what the shell was told last, or is told on bind.
+    pub hinted: Appearance,
     pub confirm: ConfirmChoice,
     pub inputplumber: InputPlumber,
     /// The controllers InputPlumber presents as gamepads, and their player
@@ -284,16 +293,20 @@ impl Bathynomos {
             seat,
             toplevels: Vec::new(),
             games: HashMap::new(),
+            arrangements: HashMap::new(),
+            game_objects: Vec::new(),
             stage: Stage::new(Instant::now()),
             transition_timer: None,
             dim_timer: None,
             shell: None,
             keyboard_focus: None,
+            program_keyboards: Vec::new(),
             touch: Touch::default(),
+            pointer: Pointer::default(),
             controller_focus,
             activity,
             shell_pressed: HashMap::new(),
-            button_labels: ButtonLabels::Position,
+            hinted: Appearance::default(),
             confirm: ConfirmChoice::default(),
             inputplumber,
             controllers: Registry::default(),
@@ -336,7 +349,10 @@ impl Bathynomos {
     /// socket of a security context.
     pub fn insert_client(&mut self, stream: UnixStream, kind: ClientKind) {
         let game = match &kind {
-            ClientKind::Game { instance_id, .. } => Some(instance_id.clone()),
+            ClientKind::Game {
+                instance_id,
+                program,
+            } => Some((instance_id.clone(), *program)),
             ClientKind::Shell | ClientKind::Untrusted => None,
         };
         let data = ClientState {
@@ -348,8 +364,8 @@ impl Bathynomos {
             tracing::warn!(%error, "rejected a client");
             return;
         }
-        if let Some(instance_id) = game {
-            self.game_connected(&instance_id);
+        if let Some((instance_id, program)) = game {
+            self.game_connected(&instance_id, program);
         }
     }
 
@@ -585,7 +601,12 @@ impl Bathynomos {
     fn send_frame_callbacks(&self, output: &Output, layers: &[Layer]) {
         let time = self.clock.now();
         let throttle = Some(refresh_interval(output));
-        for (tree, _) in self.visible_toplevels(layers).flat_map(Toplevel::trees) {
+        let windows = self.visible_toplevels(layers).flat_map(Toplevel::trees);
+        let cursors = layers.iter().filter_map(|layer| match layer {
+            Layer::Cursor(cursor) => Some(cursor.surface.clone()),
+            Layer::Window { .. } | Layer::Retained { .. } | Layer::Dim { .. } => None,
+        });
+        for tree in windows.map(|(tree, _)| tree).chain(cursors) {
             send_frames_surface_tree(&tree, output, time, throttle, |_, _| Some(output.clone()));
         }
     }
@@ -623,7 +644,7 @@ impl Bathynomos {
     }
 
     /// Records that a watchdog ping is due. It goes out after the dispatch,
-    /// or once no output is stalled any more.
+    /// or once no output is stalled any more and a connected display is lit.
     pub fn watchdog_ping_due(&mut self) {
         if let Some(output) = self.stalled_output() {
             tracing::error!(
@@ -939,10 +960,10 @@ impl State {
     /// Runs after every dispatch of the event loop: moves keyboard focus
     /// where the layout put it, cancels the touches it took a toplevel away
     /// from, tells the shell of the keyboards, of the posture and of a touch
-    /// screen on the primary output, forgets the surfaces of clients that are
-    /// gone, sends the events queued for clients, and pings the watchdog if a
-    /// ping is due. Runs once before the first dispatch too, for what was asked
-    /// for by then.
+    /// screen on the primary output, has the pointer follow what is under it,
+    /// forgets the surfaces of clients that are gone, sends the events queued
+    /// for clients, and pings the watchdog if a ping is due. Runs once before
+    /// the first dispatch too, for what was asked for by then.
     pub fn after_dispatch(&mut self) {
         self.bathynomos.forget_dead_surfaces();
         self.bathynomos.follow_app();
@@ -958,6 +979,7 @@ impl State {
         self.cancel_misplaced_touches();
         self.bathynomos.follow_keyboards();
         self.bathynomos.follow_primary_touch();
+        self.follow_pointer();
         let backend = &self.backend;
         self.bathynomos
             .retain_frames_held(|id| backend.holds_snapshot(id));
@@ -965,8 +987,8 @@ impl State {
         self.backend
             .retain_snapshots(|id| bathynomos.wants_snapshot(id));
         self.flush_clients();
-        let stalled = self.bathynomos.stalled_output().is_some();
-        self.bathynomos.service.ping_if_due(stalled);
+        let stuck = self.bathynomos.stalled_output().is_some() || self.is_dark();
+        self.bathynomos.service.ping_if_due(stuck);
         // Idle callbacks run at the end of a dispatch, once the loop has
         // woken up. Those asked for while events are dispatched have run by
         // now; one asked for since then would wait for the next event.

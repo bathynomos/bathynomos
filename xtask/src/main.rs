@@ -11,6 +11,7 @@ mod image;
 mod installer;
 mod licenses;
 mod machines;
+mod pacman;
 mod parts;
 mod release;
 mod self_test;
@@ -22,6 +23,7 @@ mod test_windows_game;
 mod text_entry;
 mod translations;
 mod update;
+mod video;
 mod vm;
 
 use std::io;

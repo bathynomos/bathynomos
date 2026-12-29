@@ -3,7 +3,9 @@
 
 mod crates;
 pub mod files;
+mod html;
 mod kbuild;
+mod list;
 pub mod notice;
 pub mod rule;
 
@@ -20,31 +22,37 @@ use crates::Graph;
 use files::{copy, files_under};
 
 /// BathynomOS's own programs in the image.
-const PROGRAMS: [&str; 10] = [
+const PROGRAMS: [&str; 13] = [
     "bathynomos-app-network",
     "bathynomos-compositor",
     "bathynomos-disc",
     "bathynomos-emu",
+    "bathynomos-engine-init",
     "bathynomos-machine",
     "bathynomos-native",
     "bathynomos-pc",
     "bathynomos-recovery",
     "bathynomos-report",
+    "bathynomos-self-test",
     "bathynomos-shell",
+    "bathynomos-sync",
 ];
 
 /// The packages that build them.
-const PACKAGES: [&str; 10] = [
+const PACKAGES: [&str; 13] = [
     "bathynomos-app-network",
     "bathynomos-compositor",
     "bathynomos-emu",
+    "bathynomos-engine-init",
     "bathynomos-library",
     "bathynomos-machine",
     "bathynomos-native",
     "bathynomos-pc",
     "bathynomos-recovery",
     "bathynomos-report",
+    "bathynomos-self-test",
     "bathynomos-shell",
+    "bathynomos-sync",
 ];
 
 /// Where the image installs licence texts and notices.
@@ -73,6 +81,12 @@ enum Command {
         /// The image's tree [default: only check].
         #[arg(long, value_name = "DIR")]
         destdir: Option<PathBuf>,
+    },
+    /// The list of every component of an image, once all are installed.
+    List {
+        /// The image's tree.
+        #[arg(long, value_name = "DIR")]
+        root: PathBuf,
     },
     /// U-Boot, with the device trees that come with it.
     UBoot {
@@ -111,9 +125,16 @@ pub fn run(args: &Args) -> Result<()> {
             let graph = Graph::load(source, &["inputplumber"], &texts)?;
             println!("{} crates checked", graph.crates.len());
             if let Some(destdir) = destdir {
-                graph.install(&destdir.join(LICENSES_DIR))?;
+                graph.install(&destdir.join(LICENSES_DIR), "inputplumber")?;
             }
             Ok(())
+        }
+        Command::List { root } => {
+            let components = list::components(root, &list::others(&repo_root())?)?;
+            println!("{} components", components.len());
+            let list = root.join(bathynomos_components::LIST.trim_start_matches('/'));
+            bathynomos_components::write(components, &list)
+                .with_context(|| format!("failed to write {}", list.display()))
         }
         Command::UBoot {
             source,
@@ -175,6 +196,8 @@ fn bathynomos(destdir: Option<&Path>) -> Result<()> {
     let root = repo_root();
     let graph = Graph::load(&root, &PACKAGES, &root.join("image/licenses"))?;
     println!("{} crates checked", graph.crates.len());
+    let others = list::others(&root)?;
+    println!("{} other components checked", others.len());
     let sources = tagged_sources(&root, &graph.own)?;
     let notices = notice::collect(&root, &sources)?;
     for source in &sources {
@@ -189,7 +212,7 @@ fn bathynomos(destdir: Option<&Path>) -> Result<()> {
     };
     check_programs(&destdir.join("usr/bin"))?;
     let licenses = destdir.join(LICENSES_DIR);
-    graph.install(&licenses)?;
+    graph.install(&licenses, "bathynomos")?;
 
     let bathynomos = licenses.join("bathynomos");
     for file in files_under(&root.join("LICENSES"))? {

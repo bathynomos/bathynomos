@@ -21,8 +21,8 @@ use wayland_client::backend::protocol::ProtocolError;
 use wayland_client::backend::{ReadEventsGuard, WaylandError};
 use wayland_client::globals::{GlobalList, GlobalListContents, registry_queue_init};
 use wayland_client::protocol::{
-    wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_registry, wl_seat, wl_shm,
-    wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface, wl_touch,
+    wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_registry,
+    wl_seat, wl_shm, wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface, wl_touch,
 };
 use wayland_client::{
     Connection, Dispatch, DispatchError, EventQueue, Proxy, QueueHandle, WEnum, backend::ObjectId,
@@ -55,7 +55,7 @@ use crate::protocols::bathynomos_shell::{
 pub use crate::protocols::bathynomos_shell::bathynomos_controller_input_v1::{Axis, Button};
 pub use crate::protocols::bathynomos_shell::bathynomos_controller_v1::ConnectionType;
 pub use crate::protocols::bathynomos_shell::bathynomos_shell_v1::{
-    Action, ButtonLabels, ConfirmChoice, ConfirmPlace, Posture, Role, SystemKey,
+    Action, ButtonLabels, ConfirmChoice, ConfirmPlace, Posture, Role, ScreenLayout, SystemKey,
 };
 
 /// What the shell has been told, in arrival order.
@@ -79,6 +79,7 @@ pub enum ShellEvent {
     RetainedFrame(String),
     ConfirmButton(ConfirmPlace),
     ButtonLabels(ButtonLabels),
+    ControllerSheet(String),
     Foreground(String),
     GameMapped(String),
     GameGone(String),
@@ -109,6 +110,7 @@ pub enum ShellEvent {
     PrimaryTouch {
         present: bool,
     },
+    InputSynced,
 }
 
 /// What a controller object has been told.
@@ -120,6 +122,7 @@ pub enum ControllerEvent {
     Connection(ConnectionType),
     Device(String),
     ButtonLabels(ButtonLabels),
+    Vibration(bool),
     Player(u32),
     Active,
     Removed,
@@ -223,6 +226,27 @@ pub enum TouchEvent {
     Cancel,
 }
 
+/// An event of `wl_pointer`, with positions relative to the surface under it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PointerEvent {
+    Enter {
+        surface: ObjectId,
+        x: f64,
+        y: f64,
+    },
+    Leave(ObjectId),
+    Motion {
+        x: f64,
+        y: f64,
+    },
+    /// A button, by its evdev code.
+    Button {
+        code: u32,
+        pressed: bool,
+    },
+    Frame,
+}
+
 /// A global that appeared, by interface, or was withdrawn.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GlobalEvent {
@@ -249,6 +273,8 @@ pub struct ClientState {
     game_frames: Vec<u32>,
     /// The display a game is told it is shown on.
     pub display_size: Option<(u32, u32)>,
+    /// The main screens the game was told, oldest first.
+    pub main_screens: Vec<u32>,
     /// Toplevels created with `Client::create_window`, in creation order.
     pub toplevels: Vec<ToplevelInfo>,
     popups: Vec<PopupInfo>,
@@ -270,6 +296,10 @@ pub struct ClientState {
     pub keymap: String,
     /// `wl_touch` events, in arrival order.
     pub touch_events: Vec<TouchEvent>,
+    /// `wl_pointer` events, in arrival order.
+    pointer_events: Vec<PointerEvent>,
+    /// The serial of the last `wl_pointer.enter`.
+    pointer_enter: u32,
     /// Events of the text input and the input method, in arrival order.
     pub text_events: Vec<TextEvent>,
     /// Whether the player is idle, for the notification last asked for.
@@ -425,6 +455,7 @@ pub struct Client {
     outputs: Vec<(u32, wl_output::WlOutput)>,
     keyboard: Option<wl_keyboard::WlKeyboard>,
     touch: Option<wl_touch::WlTouch>,
+    pointer: Option<wl_pointer::WlPointer>,
     input: Option<bathynomos_controller_input_v1::BathynomosControllerInputV1>,
     syncs: u64,
 }
@@ -459,6 +490,7 @@ impl Client {
             outputs: Vec::new(),
             keyboard: None,
             touch: None,
+            pointer: None,
             input: None,
             syncs: 0,
         })
@@ -562,6 +594,56 @@ impl Client {
         self.roundtrip()
     }
 
+    /// Binds the seat and its pointer, which must have the capability.
+    pub fn bind_pointer(&mut self) -> anyhow::Result<()> {
+        let qh = self.queue.handle();
+        let seat: wl_seat::WlSeat = self.globals_list.bind(&qh, 1..=7, ())?;
+        self.pointer = Some(seat.get_pointer(&qh, ()));
+        self.roundtrip()
+    }
+
+    /// The `wl_pointer` events received since the last call, once the
+    /// compositor has processed everything sent so far.
+    pub fn take_pointer_events(&mut self) -> anyhow::Result<Vec<PointerEvent>> {
+        self.roundtrip()?;
+        Ok(std::mem::take(&mut self.state.pointer_events))
+    }
+
+    /// Has the pointer, which is on a window of the client, look like a
+    /// `width` by `height` rectangle whose `hotspot` is where it points.
+    pub fn show_cursor(
+        &mut self,
+        (width, height): (i32, i32),
+        hotspot: (i32, i32),
+        rgb: [u8; 3],
+    ) -> anyhow::Result<wl_surface::WlSurface> {
+        let surface = self.create_surface();
+        self.pointer
+            .as_ref()
+            .context("no pointer is bound")?
+            .set_cursor(
+                self.state.pointer_enter,
+                Some(&surface),
+                hotspot.0,
+                hotspot.1,
+            );
+        let buffer = self.buffer(width, height, Fill::Opaque(rgb))?;
+        surface.attach(Some(&buffer), 0, 0);
+        surface.damage_buffer(0, 0, width, height);
+        surface.commit();
+        self.roundtrip()?;
+        Ok(surface)
+    }
+
+    /// Hides the pointer while it is on a window of the client.
+    pub fn hide_cursor(&mut self) -> anyhow::Result<()> {
+        self.pointer
+            .as_ref()
+            .context("no pointer is bound")?
+            .set_cursor(self.state.pointer_enter, None, 0, 0);
+        self.roundtrip()
+    }
+
     /// Asks to be told, in `is_idle`, that no input came for `timeout_ms`.
     pub fn notify_idle(&mut self, timeout_ms: u32) -> anyhow::Result<()> {
         let qh = self.queue.handle();
@@ -655,6 +737,20 @@ impl Client {
         Ok(())
     }
 
+    /// Arranges the screens of the game `instance_id`.
+    pub fn set_game_screens(
+        &mut self,
+        instance_id: &str,
+        layout: ScreenLayout,
+        first_together: u32,
+        first_apart: u32,
+    ) -> anyhow::Result<()> {
+        self.shell()?
+            .set_game_screens(instance_id.to_owned(), layout, first_together, first_apart);
+        self.connection.flush()?;
+        Ok(())
+    }
+
     pub fn set_confirm_button(&mut self, choice: ConfirmChoice) -> anyhow::Result<()> {
         self.shell()?.set_confirm_button(choice);
         self.connection.flush()?;
@@ -688,6 +784,13 @@ impl Client {
         Ok(())
     }
 
+    /// Asks for the input that the compositor has yet to send.
+    pub fn sync_input(&mut self) -> anyhow::Result<()> {
+        self.shell()?.sync_input();
+        self.connection.flush()?;
+        Ok(())
+    }
+
     pub fn turn_off_built_in_keyboards(&mut self, off: bool) -> anyhow::Result<()> {
         self.shell()?.turn_off_built_in_keyboards(off.into());
         self.roundtrip()
@@ -698,6 +801,12 @@ impl Client {
         self.shell()?.stop_vibration();
         self.connection.flush()?;
         Ok(())
+    }
+
+    /// Makes controller `id` vibrate for a moment.
+    pub fn vibrate(&mut self, id: u32) -> anyhow::Result<()> {
+        self.controller(id)?.vibrate();
+        self.roundtrip()
     }
 
     /// The object of the controller `id`.
@@ -1599,6 +1708,7 @@ impl Dispatch<bathynomos_game_v1::BathynomosGameV1, ()> for ClientState {
             bathynomos_game_v1::Event::DisplaySize { width, height } => {
                 state.display_size = Some((width, height));
             }
+            bathynomos_game_v1::Event::MainScreen { screen } => state.main_screens.push(screen),
         }
     }
 }
@@ -1758,6 +1868,43 @@ impl Dispatch<wl_touch::WlTouch, ()> for ClientState {
             wl_touch::Event::Cancel => TouchEvent::Cancel,
             _ => return,
         });
+    }
+}
+
+impl Dispatch<wl_pointer::WlPointer, ()> for ClientState {
+    fn event(
+        state: &mut Self,
+        _: &wl_pointer::WlPointer,
+        event: wl_pointer::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        let event = match event {
+            wl_pointer::Event::Enter {
+                serial,
+                surface,
+                surface_x: x,
+                surface_y: y,
+            } => {
+                state.pointer_enter = serial;
+                let surface = surface.id();
+                PointerEvent::Enter { surface, x, y }
+            }
+            wl_pointer::Event::Leave { surface, .. } => PointerEvent::Leave(surface.id()),
+            wl_pointer::Event::Motion {
+                surface_x: x,
+                surface_y: y,
+                ..
+            } => PointerEvent::Motion { x, y },
+            wl_pointer::Event::Button { button, state, .. } => PointerEvent::Button {
+                code: button,
+                pressed: state == WEnum::Value(wl_pointer::ButtonState::Pressed),
+            },
+            wl_pointer::Event::Frame => PointerEvent::Frame,
+            _ => return,
+        };
+        state.pointer_events.push(event);
     }
 }
 
@@ -1948,6 +2095,9 @@ impl Dispatch<bathynomos_shell_v1::BathynomosShellV1, ()> for ClientState {
             bathynomos_shell_v1::Event::ButtonLabels {
                 labels: WEnum::Value(labels),
             } => ShellEvent::ButtonLabels(labels),
+            bathynomos_shell_v1::Event::ControllerSheet { name } => {
+                ShellEvent::ControllerSheet(name)
+            }
             bathynomos_shell_v1::Event::ConfirmButton {
                 place: WEnum::Value(place),
             } => ShellEvent::ConfirmButton(place),
@@ -2011,6 +2161,7 @@ impl Dispatch<bathynomos_shell_v1::BathynomosShellV1, ()> for ClientState {
             bathynomos_shell_v1::Event::PrimaryTouch { present } => ShellEvent::PrimaryTouch {
                 present: present != 0,
             },
+            bathynomos_shell_v1::Event::InputSynced => ShellEvent::InputSynced,
             _ => return,
         };
         state.shell_events.push(event);
@@ -2079,6 +2230,9 @@ impl Dispatch<bathynomos_controller_v1::BathynomosControllerV1, ()> for ClientSt
             bathynomos_controller_v1::Event::ButtonLabels {
                 labels: WEnum::Value(labels),
             } => ControllerEvent::ButtonLabels(labels),
+            bathynomos_controller_v1::Event::Vibration { available } => {
+                ControllerEvent::Vibration(available != 0)
+            }
             bathynomos_controller_v1::Event::Player { number } => ControllerEvent::Player(number),
             bathynomos_controller_v1::Event::Active => ControllerEvent::Active,
             bathynomos_controller_v1::Event::Removed => ControllerEvent::Removed,

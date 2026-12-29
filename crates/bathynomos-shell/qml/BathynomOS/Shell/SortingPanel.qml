@@ -39,7 +39,7 @@ SidePanel {
             return qsTr("Never played");
         case Shell.PlatformRow:
             //: The games of every platform.
-            return value.platform < 0 ? qsTr("All", "platforms") : Strings.platform(value.platform);
+            return value.platform < 0 ? qsTr("All", "platforms") : Strings.platform(value.platform, value.platformName);
         default:
             //: Puts back the order and the filters of the library.
             return qsTr("Reset");

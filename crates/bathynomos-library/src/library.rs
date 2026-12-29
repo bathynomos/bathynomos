@@ -11,50 +11,59 @@
 //! <data>/library/games/<game id>/content/setup/  what a program prepared of the player's
 //!                                                 files
 //! <data>/library/games/<game id>/setup/  what the installer of a game wrote, instead
+//! <data>/library/games/<game id>/additions.toml, previous/  what was added to a
+//!                                 game, as `crate::additions` describes
 //! <data>/library/games/<game id>/cover.<png|jpg>
 //! <data>/library/games/<game id>/sha1  SHA-1 of a game file the catalog did not know
 //! <data>/library/covers/<game id>.<png|jpg>  of a game on a drive
 //! <data>/library/incoming/       imports in progress and removals
 //! <data>/saves/                  the saves, as `crate::saves` describes
+//! <data>/home/                   what is shared with other consoles, as `crate::home` describes
 //! ```
 //!
 //! A directory under `games/` is always a whole game. An import writes the game's row,
 //! not installed, then moves the synced directory into `games/`, then marks the row
 //! installed; a removal moves the directory out to `incoming/` and deletes it before
 //! marking the row removed. [`Library::open`] completes either after a crash. A game
-//! completed by a set of discs, or a program that a recipe updates, swaps its directory in
-//! one step, with its row in the same transaction. Rows are never deleted: a removed game
-//! keeps its title, which names its saves, and its favourites and play times, which come
-//! back if it is imported again, as its saves do.
+//! completed by a set of discs, a program that a recipe updates, or a game that
+//! something is added to, swaps its directory in one step, with its row in the same
+//! transaction. Rows are never deleted: a removed game keeps its title, which names its
+//! saves, and its favourites and play times, which come back if it is imported again, as
+//! its saves do.
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{self, Read};
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, SystemTime};
 
 use bathynomos_games::{GameId, ProfileId, SystemId};
+use bathynomos_peer::KeyError;
 use bathynomos_recipe::Kind;
 use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use sha1::{Digest, Sha1};
 use tracing::{info, warn};
 
+use crate::additions::ChangeableGame;
+use crate::bathynomos_apps::{BathynomosApps, LookError};
 use crate::catalog::{self, Catalog};
 use crate::chd::DiscReader;
 use crate::cover::{ArtFormat, PARTIAL_COVER};
 use crate::database;
 use crate::discs;
+use crate::fetch::Fetcher;
 use crate::files::{self, DriveFolder, Found};
 use crate::format::{self, GameFormat};
+use crate::home::{self, Home};
 use crate::installers::InstallerRunner;
 use crate::interrupt::Interrupt;
 use crate::places::{GamesDriveId, Mounted, Place, Root};
 use crate::preparation::Preparer;
 use crate::profiles::{MAX_PROFILE_NAME, MAX_PROFILES};
-use crate::programs;
+use crate::programs::{self, FoundRecipe, RecipeOrigin};
 use crate::tree::{self, Unreadable};
 use crate::unpack::Unpacker;
 
@@ -67,9 +76,11 @@ pub(crate) const SETUP_DIR: &str = "setup";
 const GAME_COLUMNS: &str = "id, system, title, extension, entry, cover, size, added,
     EXISTS (SELECT 1 FROM setups WHERE game = id) AS is_setup,
     EXISTS (SELECT 1 FROM slow_games WHERE game = id) AS is_slow,
-    installed, (SELECT drive FROM drive_games WHERE game = id) AS drive,
-    (SELECT kind FROM programs WHERE game = id) AS program,
+    installed, (SELECT drive FROM drive_games WHERE game = id) AS drive, kind, origin, revision,
     EXISTS (SELECT 1 FROM touch_apps WHERE game = id) AS touch";
+
+/// The games, with what each is if a recipe installed it.
+const GAMES: &str = "games LEFT JOIN programs ON programs.game = id";
 
 /// Whether the game of a row of `games` is on the console or on a drive.
 pub(crate) const IN_LIBRARY: &str =
@@ -97,6 +108,12 @@ pub enum Error {
     InvalidDigest,
     #[error("the service of achievements gave an account that cannot be kept")]
     InvalidAccount,
+    #[error("the keys of this console: {0}")]
+    Keys(#[from] KeyError),
+    #[error("not enough room")]
+    NoRoom,
+    #[error("the game is open")]
+    GameOpen,
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
@@ -112,10 +129,8 @@ pub struct Game {
     pub files: Option<GameFiles>,
     /// Whether an installer wrote them.
     pub installed: bool,
-    /// What a native program is, according to its recipe.
-    pub program: Option<Kind>,
-    /// Whether it is an app that can be used by touch alone.
-    pub touch: bool,
+    /// For a native program, what its recipe is.
+    pub program: Option<InstalledProgram>,
     /// The cover image (PNG or JPEG), when the game came with one.
     pub cover: Option<PathBuf>,
     /// Size of the game's files, in bytes.
@@ -132,7 +147,13 @@ impl Game {
     }
 
     pub fn is_app(&self) -> bool {
-        self.program == Some(Kind::App)
+        let program = self.program.as_ref();
+        program.is_some_and(|program| program.kind == Kind::App)
+    }
+
+    /// Whether it is an app that can be used by touch alone.
+    pub fn is_touch_app(&self) -> bool {
+        self.program.as_ref().is_some_and(|program| program.touch)
     }
 }
 
@@ -178,15 +199,14 @@ pub(crate) struct Installed<'a> {
     /// For a game on discs, the digests of its data files.
     pub disc_files: &'a [[u8; 32]],
     /// For what a recipe installed.
-    pub program: Option<ProgramRecord>,
+    pub program: Option<InstalledProgram>,
 }
 
 /// What the library keeps of a recipe that it installed.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) struct ProgramRecord {
+pub struct InstalledProgram {
     pub kind: Kind,
-    /// Where the recipe came from.
-    pub origin: String,
+    pub origin: RecipeOrigin,
     pub revision: u64,
     /// Whether it can be used by touch alone.
     pub touch: bool,
@@ -195,19 +215,32 @@ pub(crate) struct ProgramRecord {
 /// The game library. Methods take `&self` and may be called from several threads: an
 /// import runs on its own thread while the shell reads and updates games.
 pub struct Library {
+    data: PathBuf,
     root: PathBuf,
     saves: PathBuf,
     /// The earlier saves, which others replaced.
     pub(crate) history: PathBuf,
+    /// What this console shares with the others of its home.
+    pub(crate) home: Home,
     catalog: PathBuf,
     /// The program that reads CHD files.
     pub(crate) disc_reader: PathBuf,
     pub(crate) installers: Option<Box<dyn InstallerRunner>>,
     pub(crate) unpacker: Option<Box<dyn Unpacker>>,
     pub(crate) preparer: Option<Box<dyn Preparer>>,
+    pub(crate) fetcher: Option<Box<dyn Fetcher>>,
+    bathynomos_apps: Option<Mutex<BathynomosApps>>,
+    /// While a newer list of them is looked for, whether that was asked again meanwhile.
+    look: Mutex<Option<bool>>,
     db: Mutex<Connection>,
     /// Where each drive for games is mounted, of those that are connected.
     pub(crate) drives: Mutex<HashMap<GamesDriveId, Mounted>>,
+    /// How many installers the player answered since the library was opened.
+    pub(crate) answered: AtomicU64,
+    /// The games that they go into, while they run: one for each.
+    pub(crate) answered_over: Mutex<Vec<GameId>>,
+    /// The games whose files must stay, when they are known.
+    pub(crate) open_games: Mutex<Option<HashSet<GameId>>>,
     /// Held for the whole of an import, so that imports never run concurrently.
     pub(crate) import_lock: Mutex<()>,
     /// An import runs.
@@ -239,33 +272,44 @@ impl Library {
         fs::create_dir_all(root.join("covers"))?;
         fs::create_dir_all(&saves)?;
         sync_dir(data)?;
-        fs::create_dir_all(root.join("incoming"))?;
+        for name in ["incoming", "transfers"] {
+            fs::create_dir_all(root.join(name))?;
+        }
 
         let db = database::open(&root.join("library.sqlite"))?;
         let library = Self {
+            data: data.to_owned(),
             root,
             saves,
             history: data.join("history"),
+            home: Home::new(data.join("home")),
             catalog: catalog.to_owned(),
             disc_reader: disc_reader.to_owned(),
             installers: None,
             unpacker: None,
             preparer: None,
+            fetcher: None,
+            bathynomos_apps: None,
+            look: Mutex::new(None),
             db: Mutex::new(db),
             drives: Mutex::default(),
+            open_games: Mutex::new(Some(HashSet::new())),
             import_lock: Mutex::new(()),
             importing: AtomicBool::new(false),
             import_left: Mutex::default(),
             commit_lock: Mutex::new(()),
+            answered: AtomicU64::new(0),
+            answered_over: Mutex::default(),
             saves_lock: Mutex::new(()),
         };
         library.reconcile()?;
         library.empty_removed_saves()?;
+        library.complete_profile_moves()?;
         library.complete_profile_removals()?;
         library.recover_profiles()?;
-        library.delete_stray_achievements()?;
         library.resume_replacements();
         library.delete_unowned_history()?;
+        library.open_home();
         library.report_unknown_saves()?;
         Ok(library)
     }
@@ -297,6 +341,64 @@ impl Library {
         }
     }
 
+    /// The library with the list of BathynomOS's own apps. Without one it takes no recipe for
+    /// BathynomOS's.
+    pub fn with_bathynomos_apps(self, apps: BathynomosApps) -> Self {
+        Self {
+            bathynomos_apps: Some(Mutex::new(apps)),
+            ..self
+        }
+    }
+
+    /// The library with a way to download files. Without one it downloads nothing.
+    pub fn with_fetcher(self, fetcher: impl Fetcher + 'static) -> Self {
+        Self {
+            fetcher: Some(Box::new(fetcher)),
+            ..self
+        }
+    }
+
+    pub(crate) fn bathynomos_apps(&self) -> Option<&Mutex<BathynomosApps>> {
+        self.bathynomos_apps.as_ref()
+    }
+
+    /// What installs each of BathynomOS's own apps, but for one whose recipe the console lacks or
+    /// cannot take. `None` without a list. Reads the recipes: call it off the UI thread.
+    pub fn found_bathynomos_apps(&self) -> Option<Vec<FoundRecipe>> {
+        let apps = lock(self.bathynomos_apps()?);
+        (!apps.apps().is_empty()).then(|| apps.found())
+    }
+
+    /// Looks for a newer list of BathynomOS's own apps online, unless another look runs, and says
+    /// whether there was one. A look that fails is made once more if it was asked again
+    /// meanwhile, as when a network comes back. Blocks on the network: call it off the UI
+    /// thread.
+    pub fn look_for_bathynomos_apps(
+        &self,
+        is_stopped: &dyn Fn() -> bool,
+    ) -> Result<bool, LookError> {
+        let (Some(apps), Some(fetcher)) = (&self.bathynomos_apps, &self.fetcher) else {
+            return Ok(false);
+        };
+        let look = || self.look.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut under_way = look();
+        if under_way.is_some() {
+            *under_way = Some(true);
+            return Err(LookError::UnderWay);
+        }
+        *under_way = Some(false);
+        drop(under_way);
+        loop {
+            let looked = BathynomosApps::look_online(apps, fetcher.as_ref(), is_stopped);
+            let mut look = look();
+            if looked.is_ok() || *look != Some(true) {
+                *look = None;
+                return looked;
+            }
+            *look = Some(false);
+        }
+    }
+
     /// The games of the library, those of a drive that is away included, in no particular
     /// order.
     pub fn games(&self) -> Result<Vec<Game>> {
@@ -307,7 +409,7 @@ impl Library {
     pub(crate) fn games_where(&self, condition: &str) -> Result<Vec<Game>> {
         let db = self.db();
         let mut statement = db.prepare(&format!(
-            "SELECT {GAME_COLUMNS} FROM games WHERE {IN_LIBRARY} AND {condition}"
+            "SELECT {GAME_COLUMNS} FROM {GAMES} WHERE {IN_LIBRARY} AND {condition}"
         ))?;
         let rows = statement.query_map([], |row| decoded(self.game_of_row(row)))?;
         let mut games = Vec::new();
@@ -322,7 +424,7 @@ impl Library {
         Ok(self
             .db()
             .query_row(
-                &format!("SELECT {GAME_COLUMNS} FROM games WHERE id = ?1 AND {IN_LIBRARY}"),
+                &format!("SELECT {GAME_COLUMNS} FROM {GAMES} WHERE id = ?1 AND {IN_LIBRARY}"),
                 [id.to_string()],
                 |row| decoded(self.game_of_row(row)),
             )
@@ -332,8 +434,10 @@ impl Library {
     }
 
     /// The history `profile` has of each game it played or marked as a favourite, games
-    /// removed from the console included.
+    /// removed from the console included. The time played on the other consoles of the home
+    /// counts in it, and so do the games that were played there alone.
     pub fn history(&self, profile: &ProfileId) -> Result<HashMap<GameId, Play>> {
+        let elsewhere = self.plays_elsewhere(profile)?;
         let db = self.db();
         let mut statement = db.prepare(&format!(
             "SELECT game, {PLAY_COLUMNS} FROM plays WHERE profile = ?1"
@@ -353,6 +457,10 @@ impl Library {
                 Err(error) => warn!(%error, "history this version cannot represent"),
             }
         }
+        for (game, times) in elsewhere {
+            let play = history.entry(game).or_default();
+            *play = home::sum(*play, &times);
+        }
         Ok(history)
     }
 
@@ -366,6 +474,8 @@ impl Library {
         favourite: bool,
     ) -> Result<Option<Play>> {
         self.write_play(
+            profile,
+            id,
             &format!(
                 "INSERT INTO plays (profile, game, favourite)
                  SELECT profiles.id, games.id, ?3 FROM profiles, games
@@ -387,6 +497,8 @@ impl Library {
         length: Duration,
     ) -> Result<Option<Play>> {
         self.write_play(
+            profile,
+            id,
             &format!(
                 "INSERT INTO plays (profile, game, play_seconds, last_played)
                  SELECT profiles.id, games.id,
@@ -420,11 +532,18 @@ impl Library {
         Ok(())
     }
 
-    /// Runs `upsert`, which writes at most one row of `plays`, and returns that row.
+    /// Runs `upsert`, which writes at most the row of `plays` of `profile` and `game`, and
+    /// returns the history that the profile then has.
     ///
     /// The commit is explicit because the one SQLite makes once a `RETURNING` statement
     /// ends would fail unseen: only its row is read.
-    fn write_play(&self, upsert: &str, params: impl Params) -> Result<Option<Play>> {
+    fn write_play(
+        &self,
+        profile: &ProfileId,
+        game: &GameId,
+        upsert: &str,
+        params: impl Params,
+    ) -> Result<Option<Play>> {
         let mut db = self.db();
         let transaction = db.transaction()?;
         let play = transaction
@@ -435,7 +554,9 @@ impl Library {
             )
             .optional()?;
         transaction.commit()?;
-        Ok(play)
+        drop(db);
+        play.map(|play| self.with_other_consoles(profile, game, play))
+            .transpose()
     }
 
     /// Removes a game from the library: its files are deleted. Its record and every
@@ -464,6 +585,11 @@ impl Library {
         Ok(true)
     }
 
+    /// The player's data directory.
+    pub(crate) fn data(&self) -> &Path {
+        &self.data
+    }
+
     pub(crate) fn root(&self) -> &Path {
         &self.root
     }
@@ -477,8 +603,20 @@ impl Library {
     }
 
     /// Whether a file of this name and size was imported before as a game whose files are
-    /// there.
-    pub(crate) fn has_source(&self, name: &str, size: u64) -> Result<bool> {
+    /// there, or is in one of `changeable_games`. One that something newer replaced for good is
+    /// not.
+    pub(crate) fn has_source(
+        &self,
+        name: &str,
+        size: u64,
+        changeable_games: &[ChangeableGame],
+    ) -> Result<bool> {
+        if changeable_games
+            .iter()
+            .any(|game| game.has_file(name, size))
+        {
+            return Ok(true);
+        }
         let game = self
             .db()
             .query_row(
@@ -489,7 +627,10 @@ impl Library {
             .optional()?
             .flatten();
         match game.and_then(|id| id.parse().ok()) {
-            Some(id) => self.has_files(&id),
+            Some(id) => {
+                let changed = changeable_games.iter().find(|game| game.game.id == id);
+                Ok(self.has_files(&id)? && changed.is_none_or(|game| game.has(&id)))
+            }
             None => Ok(false),
         }
     }
@@ -510,7 +651,7 @@ impl Library {
         Ok(self
             .db()
             .query_row(
-                &format!("SELECT {GAME_COLUMNS} FROM games WHERE id = ?1"),
+                &format!("SELECT {GAME_COLUMNS} FROM {GAMES} WHERE id = ?1"),
                 [id.to_string()],
                 |row| decoded(place_of_row(row)),
             )
@@ -520,7 +661,7 @@ impl Library {
     }
 
     /// Whether the library knows a game, wherever its files are.
-    fn is_recorded(&self, id: &GameId) -> Result<bool> {
+    pub(crate) fn is_recorded(&self, id: &GameId) -> Result<bool> {
         Ok(self.db().query_row(
             "SELECT EXISTS (SELECT 1 FROM games WHERE id = ?1)",
             [id.to_string()],
@@ -529,15 +670,8 @@ impl Library {
     }
 
     /// What the recipe of a program was, whether it is still installed or not.
-    pub(crate) fn program_record(&self, id: &GameId) -> Result<Option<ProgramRecord>> {
-        let record = |row: &Row<'_>| {
-            Ok(ProgramRecord {
-                kind: kind_of(&row.get::<_, String>("kind")?),
-                origin: row.get("origin")?,
-                revision: row.get::<_, i64>("revision")?.cast_unsigned(),
-                touch: row.get("touch")?,
-            })
-        };
+    pub(crate) fn program_record(&self, id: &GameId) -> Result<Option<InstalledProgram>> {
+        let record = |row: &Row<'_>| program_of_row(&row.get::<_, String>("kind")?, row);
         Ok(self
             .db()
             .query_row(
@@ -570,7 +704,7 @@ impl Library {
             return Ok(());
         }
         info!(game = %game.id, revision = recipe.revision, "recording a program again");
-        let program = installed.program.map(|program| ProgramRecord {
+        let program = installed.program.map(|program| InstalledProgram {
             origin: known.map_or(program.origin, |known| known.origin),
             ..program
         });
@@ -590,18 +724,22 @@ impl Library {
         Ok(())
     }
 
-    /// Whether the files of a game are under `root`, by the one that its engine opens.
-    pub(crate) fn is_whole(&self, id: &GameId, root: &Root) -> Result<bool> {
-        let Some(files) = self
+    /// Where the files of a game are recorded to be, if they are under `root`.
+    pub(crate) fn files_under(&self, id: &GameId, root: &Root) -> Result<Option<GameFiles>> {
+        Ok(self
             .db()
             .query_row(
-                &format!("SELECT {GAME_COLUMNS} FROM games WHERE id = ?1"),
+                &format!("SELECT {GAME_COLUMNS} FROM {GAMES} WHERE id = ?1"),
                 [id.to_string()],
                 |row| decoded(files_of_row(row, &root.game_dir(id))),
             )
             .optional()?
-            .flatten()
-        else {
+            .flatten())
+    }
+
+    /// Whether the files of a game are under `root`, by the one that its engine opens.
+    pub(crate) fn is_whole(&self, id: &GameId, root: &Root) -> Result<bool> {
+        let Some(files) = self.files_under(id, root)? else {
             return Ok(false);
         };
         match fs::metadata(files.content) {
@@ -702,22 +840,20 @@ impl Library {
         Ok(())
     }
 
-    /// Records the new content of an installed game and the file it came from, once
-    /// `exchange` has put it in the place of the old. When either fails, `exchange` runs
-    /// again to bring the old content back, and the record stays.
+    /// Records the new content of an installed game, and with `note` where it comes from,
+    /// once `exchange` has put it in the place of the old. When either fails, `exchange`
+    /// runs again to bring the old content back, and the record stays.
     pub(crate) fn replace(
         &self,
         game: &Installed<'_>,
-        source: Option<(&str, u64)>,
+        note: impl FnOnce(&Connection) -> Result<()>,
         root: &Root,
         exchange: impl Fn() -> io::Result<()>,
     ) -> Result<Game> {
         let mut db = self.db();
         let transaction = db.transaction()?;
         write_game(&transaction, game)?;
-        if let Some(source) = source {
-            write_source(&transaction, &game.id, source)?;
-        }
+        note(&transaction)?;
         exchange()?;
         if let Err(error) = sync_dir(&root.games_dir())
             .map_err(Error::from)
@@ -765,13 +901,20 @@ impl Library {
             [],
         )?;
         let console = self.console();
+        for game in self.games()? {
+            if game.place == Place::Console
+                && let Err(error) = self.record_state(&game, &console)
+            {
+                warn!(game = %game.id, %error, "cannot complete an interrupted change");
+            }
+        }
         let mut recorded: HashSet<String> = HashSet::new();
         let mut interrupted = Vec::new();
         let mut programs = Vec::new();
         let mut moved = Vec::new();
         {
             let db = self.db();
-            let mut statement = db.prepare(&format!("SELECT {GAME_COLUMNS} FROM games"))?;
+            let mut statement = db.prepare(&format!("SELECT {GAME_COLUMNS} FROM {GAMES}"))?;
             let mut rows = statement.query([])?;
             while let Some(row) = rows.next()? {
                 let Some(game) = decoded(self.game_of_row(row))? else {
@@ -855,7 +998,7 @@ impl Library {
             id,
             system: game.format.system,
             title: &game.title,
-            extension: game.format.extension,
+            extension: &game.format.extension,
             entry: None,
             is_setup: false,
             cover: game.cover,
@@ -923,10 +1066,9 @@ impl Library {
             },
             installed: row.get("is_setup")?,
             program: row
-                .get::<_, Option<String>>("program")?
-                .as_deref()
-                .map(kind_of),
-            touch: row.get("touch")?,
+                .get::<_, Option<String>>("kind")?
+                .map(|kind| program_of_row(&kind, row))
+                .transpose()?,
             cover: cover.and_then(|art| match place {
                 Place::Console => Some(dir?.join(art.file_name())),
                 Place::Drive(_) => Some(self.cover_path(&id, art)),
@@ -936,6 +1078,21 @@ impl Library {
             slow: row.get("is_slow")?,
         }))
     }
+}
+
+/// What the row of a program in the table `programs` tells.
+fn program_of_row(kind: &str, row: &Row<'_>) -> rusqlite::Result<InstalledProgram> {
+    let origin: String = row.get("origin")?;
+    Ok(InstalledProgram {
+        kind: kind_of(kind),
+        // Nothing updates one of a drive without a question.
+        origin: origin.try_into().unwrap_or_else(|error| {
+            warn!(%error, "a program is taken for that of a drive");
+            RecipeOrigin::Drive
+        }),
+        revision: row.get::<_, i64>("revision")?.cast_unsigned(),
+        touch: row.get("touch")?,
+    })
 }
 
 /// The kind of a program by its name in the table `programs`.
@@ -1029,7 +1186,7 @@ fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
             params![
                 id,
                 program.kind.as_str(),
-                program.origin,
+                String::from(program.origin.clone()),
                 program.revision.cast_signed()
             ],
         )?;
@@ -1048,7 +1205,7 @@ fn write_game(db: &Connection, game: &Installed<'_>) -> Result<()> {
 }
 
 /// Writes the name and size of a file that a game was imported from.
-fn write_source(db: &Connection, id: &GameId, (name, size): (&str, u64)) -> Result<()> {
+pub(crate) fn write_source(db: &Connection, id: &GameId, (name, size): (&str, u64)) -> Result<()> {
     db.execute(
         "INSERT OR REPLACE INTO sources (name, size, game) VALUES (?1, ?2, ?3)",
         params![name, sql_size(size), id.to_string()],
@@ -1110,8 +1267,8 @@ impl Unrecorded {
                 interrupt: &interrupt,
             },
         );
-        let format = match files::of_game(kind, &name, &found, &mut folder) {
-            Ok((format, _)) => format,
+        let format = match files::of_game(&kind, &name, &found, &mut folder) {
+            Ok(game) => game.format,
             Err(error) => {
                 warn!(path = %dir.display(), %error, "cannot tell the system of a game");
                 return Ok(None);
