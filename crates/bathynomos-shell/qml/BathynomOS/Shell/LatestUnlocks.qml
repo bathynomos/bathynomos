@@ -4,7 +4,7 @@ import QtQuick
 import BathynomOS.Design
 import BathynomOS.Shell
 
-// The last achievements that a player unlocked, the latest first.
+// The last achievements that a player unlocked, the latest first, as many as there is room for.
 Column {
     id: root
 
@@ -14,11 +14,15 @@ Column {
     required property var unlocks
     // Whether each says which game it is from.
     required property bool namesGames
+    required property real maxHeight
+    readonly property real rowHeight: Math.max(metrics.rowArt, metrics.labelLine + (namesGames ? metrics.captionLine : 0))
+    readonly property int most: Math.max(0, Math.floor((maxHeight - metrics.captionLine) / (rowHeight + spacing)))
 
     spacing: metrics.space4
     visible: unlocks.length > 0
 
     UiText {
+        visible: root.most > 0
         metrics: root.metrics
         textStyle: UiText.Caption
         color: Tokens.textTertiary
@@ -27,7 +31,7 @@ Column {
     }
 
     Repeater {
-        model: root.unlocks
+        model: root.unlocks.slice(0, root.most)
 
         delegate: Item {
             id: unlock
@@ -35,7 +39,7 @@ Column {
             required property var modelData
 
             width: root.width
-            height: Math.max(picture.height, words.height)
+            height: root.rowHeight
 
             AchievementPicture {
                 id: picture

@@ -31,7 +31,7 @@ use bathynomos_library::{
     Place as GamesPlace, PreviousVersion, Prospect, Reason, RecipeOrigin, STORAGE_RESERVE, Save,
     TitleKind, Transfer, TransferFailure, TransferProgress, TransferRequest,
 };
-use bathynomos_shell::achievements::{NotSignedIn, Overview, Report as Unlocks, Signed};
+use bathynomos_shell::achievements::{LATEST, NotSignedIn, Overview, Report as Unlocks, Signed};
 use bathynomos_shell::catalogues::{self, NoCatalogue};
 use bathynomos_shell::drives::{DriveId, GamesDrives, GamesPartition};
 use bathynomos_shell::first_boot::Step;
@@ -2696,13 +2696,20 @@ fn achieved() -> Result<Overview> {
     });
     let games = games.collect::<Result<Vec<_>>>()?;
     let first = games[0].0;
+    let unlocked = listed().remove(0);
     Ok(Overview {
         account: None,
         all: AchievementCount {
             unlocked: 123_456,
             total: 234_567,
         },
-        latest: listed().into_iter().take(2).map(|it| (first, it)).collect(),
+        latest: (0..LATEST)
+            .map(|place| {
+                let id = place.to_string();
+                let unlocked = unlocked.clone();
+                (first, Achievement { id, ..unlocked })
+            })
+            .collect(),
         games,
     })
 }

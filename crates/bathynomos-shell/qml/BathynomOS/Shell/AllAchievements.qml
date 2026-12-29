@@ -226,6 +226,7 @@ Item {
 
         LatestUnlocks {
             width: parent.width
+            maxHeight: root.metrics.contentBottom - parent.y - y
             shell: root.shell
             metrics: root.metrics
             unlocks: root.shell.latestUnlocks
