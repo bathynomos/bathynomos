@@ -1212,6 +1212,11 @@ impl Session<'_> {
                 &|frame| layout.check_row(frame, 0, tiles).is_empty(),
                 "the home of another profile",
             )?;
+            // They have played none, so the row is in the order of the titles: the first of
+            // `TITLES` is at its end, and comes back to its start once played.
+            for _ in 1..games {
+                press(plumber, "ui_right")?;
+            }
             press(plumber, "ui_accept")?;
             capture(
                 "game",
