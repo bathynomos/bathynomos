@@ -337,10 +337,17 @@ async fn small_files_go_to_whoever_may_have_them() -> TestResult {
     one.node()?.set_friends(vec![friend.as_friend(&[])]);
     let console = Member::off("Other", DeviceKind::Console)?;
     introduce(&one, &console)?;
+    let other_console = Member::off("Another", DeviceKind::Console)?;
+    introduce(&one, &other_console)?;
     for (other, count, expected) in [
         (application, 1, Answer::Refused),
         (friend, 1, Answer::Refused),
         (console, SMALL_FILES_COUNT + 1, Answer::Refused),
+        (
+            other_console,
+            SMALL_FILES_COUNT,
+            Answer::Bytes(10 * SMALL_FILES_COUNT as u64),
+        ),
     ] {
         let (_stranger, connection) = connection_as(&one, other).await?;
         let request = request(count);

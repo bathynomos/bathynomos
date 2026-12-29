@@ -122,35 +122,44 @@ impl Incoming {
         Ok(true)
     }
 
-    /// The files that are still to come. A file that `held` finds on this console is copied,
-    /// if it is still what it was.
-    fn missing(&self, held: impl Fn(&Digest) -> Option<PathBuf>) -> io::Result<Vec<MissingFile>> {
+    /// Copies the files that `held` finds on this console, if they are still what they were, and
+    /// makes the empty ones.
+    fn copy(&self, held: impl Fn(&Digest) -> Option<PathBuf>) -> io::Result<()> {
         let files = File::open(self.directory.join(FILES_DIR))?;
-        let mut missing = Vec::new();
         let mut copied = Vec::new();
         for (digest, size) in self.contents().files() {
             if self.file(&digest).try_exists()? {
                 continue;
             }
-            let part = self.part(&digest);
             if size == 0 {
                 // After a power cut, it is made again if it is lost.
                 File::create(self.file(&digest))?;
                 continue;
             }
-            if let Some(there) = held(&digest) {
-                delete(&part)?;
-                match fs::copy(there, &part) {
-                    Ok(_) if is_file(&part, &digest, size)? => {
-                        copied.push(digest);
-                        continue;
-                    }
-                    Ok(_) => fs::remove_file(&part)?,
-                    // Its save was moved or deleted meanwhile.
-                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                    Err(error) => return Err(error),
-                }
+            let Some(there) = held(&digest) else {
+                continue;
+            };
+            let part = self.part(&digest);
+            delete(&part)?;
+            match fs::copy(there, &part) {
+                Ok(_) if is_file(&part, &digest, size)? => copied.push(digest),
+                Ok(_) => fs::remove_file(&part)?,
+                // Its save was moved or deleted meanwhile.
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
             }
+        }
+        self.keep(&files, &copied)
+    }
+
+    /// The files that are still to come.
+    fn missing(&self) -> io::Result<Vec<MissingFile>> {
+        let mut missing = Vec::new();
+        for (digest, size) in self.contents().files() {
+            if self.file(&digest).try_exists()? {
+                continue;
+            }
+            let part = self.part(&digest);
             let mut held = match fs::metadata(&part) {
                 Ok(part) => part.len(),
                 Err(error) if error.kind() == io::ErrorKind::NotFound => 0,
@@ -162,7 +171,6 @@ impl Incoming {
             }
             missing.push(MissingFile { digest, size, held });
         }
-        self.keep(&files, &copied)?;
         Ok(missing)
     }
 
@@ -274,7 +282,8 @@ impl Library {
         write_json(&directory, OFFER_FILE, &offer)?;
         let incoming = Incoming::new(directory, offer);
         incoming.delete_others()?;
-        let missing = incoming.missing(held)?;
+        incoming.copy(held)?;
+        let missing = incoming.missing()?;
         self.hold_incoming(item, incoming);
         Ok(Some(Reception::Missing(missing)))
     }
@@ -470,7 +479,7 @@ impl Incoming {
 
     /// Bytes that are still to come.
     pub fn left(&self) -> io::Result<u64> {
-        let missing = self.missing(|_| None)?;
+        let missing = self.missing()?;
         Ok(missing
             .iter()
             .map(|file| file.size.saturating_sub(file.held))
