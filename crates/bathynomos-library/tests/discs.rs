@@ -7,7 +7,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 
 use bathynomos_games::SystemId;
-use bathynomos_library::{DriveContents, Interrupt, Library, Place, Reason};
+use bathynomos_library::{DriveContents, GameTypes, Interrupt, Library, Place, Reason};
 use flate2::Compression;
 use flate2::write::DeflateEncoder;
 use sha1::{Digest as _, Sha1};
@@ -78,7 +78,12 @@ fn found(
     }
     let library = open(&data, &catalog)?;
     let contents = library
-        .scan(&[drive], systems, &Interrupt::new(), |_| {})?
+        .scan(
+            &[drive],
+            &GameTypes::known(systems),
+            &Interrupt::new(),
+            |_| {},
+        )?
         .ok_or("interrupted")?;
     let report = library.import(&contents.games, Place::Console, &Interrupt::new(), |_| {});
     assert_eq!(report.not_imported.len(), 0);
@@ -471,7 +476,7 @@ fn discs_survive_a_lost_database() -> TestResult {
     }
     let library = open(&data, &catalog)?;
     let contents = library
-        .scan(&[drive], ALL, &Interrupt::new(), |_| {})?
+        .scan(&[drive], &GameTypes::known(ALL), &Interrupt::new(), |_| {})?
         .ok_or("interrupted")?;
     library.import(&contents.games, Place::Console, &Interrupt::new(), |_| {});
     // Those added within one second have no order of their own.
@@ -501,7 +506,7 @@ fn a_disc_is_known_whatever_its_file_is_called() -> TestResult {
     fs::create_dir(&drive)?;
     fs::write(drive.join(OsStr::from_bytes(b"\xE9t\xE9.iso")), psp())?;
     let contents = open(&data, &catalog)?
-        .scan(&[drive], ALL, &Interrupt::new(), |_| {})?
+        .scan(&[drive], &GameTypes::known(ALL), &Interrupt::new(), |_| {})?
         .ok_or("interrupted")?;
     assert_eq!(contents.games.len(), 1);
     Ok(())

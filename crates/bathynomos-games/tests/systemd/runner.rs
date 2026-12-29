@@ -2,6 +2,8 @@
 
 mod installation;
 mod native;
+mod network;
+mod player;
 mod windows;
 
 use std::collections::HashMap;
@@ -31,13 +33,21 @@ const ENGINE_ID: &str = "probe";
 /// How long a game may take to end when the storage decides: an engine may ask for a minute to
 /// write its save.
 const SAVE_LIMIT: Duration = Duration::from_secs(70);
+/// How long the end of an engine that asks for more time for ever may take.
+const ENDLESS_LIMIT: Duration = Duration::from_secs(80);
 
 /// How long systemd may take to unload a unit that has ended.
 const UNLOAD_LIMIT: Duration = Duration::from_secs(10);
 const UNLOAD_POLL: Duration = Duration::from_millis(20);
 
 /// The engines that `level2` runs games on.
-pub const ENGINE_IDS: [&str; 2] = [ENGINE_ID, "native"];
+pub const ENGINE_IDS: [&str; 5] = [
+    ENGINE_ID,
+    "native",
+    player::ENGINE_ID,
+    network::ENGINE_ID,
+    network::COOPERATIVE_ID,
+];
 
 /// The profile every game starts for, also when another process starts it.
 const PROFILE: &str = "936da01f9abd4d9d80c702af85c822a8";
@@ -353,6 +363,7 @@ pub fn run(player_data: PathBuf, windows: Option<&WindowsPrograms>) -> anyhow::R
         run.uncooperative().await;
         run.stubborn().await;
         run.slow_save().await;
+        run.endless_stop().await;
         run.killed().await;
         run.watched().await;
         run.failed_save().await;
@@ -361,6 +372,8 @@ pub fn run(player_data: PathBuf, windows: Option<&WindowsPrograms>) -> anyhow::R
         run.cancelled_start().await;
         run.recovery().await;
         run.installations().await;
+        run.player_engines().await;
+        run.engines_with_network(windows.is_some()).await;
         run.native_programs(windows.is_some()).await;
         if let Some(programs) = windows {
             run.windows_games(programs).await;
@@ -970,6 +983,41 @@ impl Run {
         self.clean_up();
     }
 
+    /// An engine that asks for more time for as long as it is left to is killed all the same,
+    /// once an honest one would have ended: whether the shell stops the game or the engine says
+    /// by itself that it is stopping.
+    async fn endless_stop(&mut self) {
+        let stopped = async {
+            let game = self.start(&["--never-ends"]).await.map_err(fail)?;
+            let begun = Instant::now();
+            let exit = within(ENDLESS_LIMIT, game.stop()).await?.map_err(fail)?;
+            self.killed_after_grace(exit, begun.elapsed())
+        }
+        .await;
+        self.record("stop-endless", stopped);
+        self.clean_up();
+
+        let ended = async {
+            let game = self.start(&["--never-ends"]).await.map_err(fail)?;
+            let begun = Instant::now();
+            // Nothing asks systemd to stop the unit: the engine says itself that it stops.
+            let unit = game.unit().to_string();
+            systemctl(&["kill", "--kill-whom=main", "--signal=SIGTERM", &unit])?;
+            let exit = within(ENDLESS_LIMIT, game.ended()).await?.map_err(fail)?;
+            self.killed_after_grace(exit, begun.elapsed())
+        }
+        .await;
+        self.record("end-endless", ended);
+        self.clean_up();
+    }
+
+    fn killed_after_grace(&self, exit: Exit, elapsed: Duration) -> Outcome {
+        if elapsed < Duration::from_secs(65) {
+            return Err(format!("ended after {elapsed:?}"));
+        }
+        self.ended_with(exit, Exit::Crashed(Termination::Signal(9)))
+    }
+
     /// A kill ends a game without thawing it first.
     async fn killed(&mut self) {
         let outcome = async {
@@ -1321,4 +1369,14 @@ async fn pause_engine(unit: &str) -> Outcome {
         .pause()
         .await
         .map_err(fail)
+}
+
+/// Fails with what the program found wrong, one fault a line.
+async fn finds_all(faults: &Path) -> Outcome {
+    windows::wait_for(faults).await?;
+    let faults = fs::read_to_string(faults).map_err(fail)?;
+    match faults.trim() {
+        "" => Ok(()),
+        faults => Err(faults.replace('\n', "; ")),
+    }
 }

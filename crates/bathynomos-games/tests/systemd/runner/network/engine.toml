@@ -1,0 +1,11 @@
+format = 1
+id = "online"
+name = "Online runner of the checks"
+control = "none"
+network = true
+systems = ["x-online"]
+exec = ["{engine_dir}/bin/run", "{save_dir}"]
+
+[system.x-online]
+name = "Online System"
+extensions = ["onl"]

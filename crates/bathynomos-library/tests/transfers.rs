@@ -5,8 +5,8 @@ use std::path::Path;
 
 use bathynomos_games::SystemId;
 use bathynomos_library::{
-    Carrier, DISC_READER, Error, GamesDriveId, Hold, ImportEvent, Interrupt, Library, Need, Place,
-    Reason, STORAGE_RESERVE, TransferFailure, TransferProgress, TransferRequest,
+    Carrier, DISC_READER, Error, GameTypes, GamesDriveId, Hold, ImportEvent, Interrupt, Library,
+    Need, Place, Reason, STORAGE_RESERVE, TransferFailure, TransferProgress, TransferRequest,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -244,7 +244,12 @@ fn an_import_leaves_the_transfers_their_room() -> TestResult {
 
     let interrupt = Interrupt::new();
     let found = library
-        .scan(&[drive], &[SystemId::Gba], &interrupt, |_| {})?
+        .scan(
+            &[drive],
+            &GameTypes::known(&[SystemId::Gba]),
+            &interrupt,
+            |_| {},
+        )?
         .ok_or("interrupted")?;
     let report = library.import(&found.games, Place::Console, &interrupt, |_| {});
     let reasons: Vec<_> = report.not_imported.iter().map(|game| game.reason).collect();
@@ -263,7 +268,12 @@ fn a_transfer_leaves_a_running_import_its_room() -> TestResult {
     fs::File::create(drive.join("game.gba"))?.set_len(before / 4)?;
     let interrupt = Interrupt::new();
     let found = library
-        .scan(&[drive], &[SystemId::Gba], &interrupt, |_| {})?
+        .scan(
+            &[drive],
+            &GameTypes::known(&[SystemId::Gba]),
+            &interrupt,
+            |_| {},
+        )?
         .ok_or("interrupted")?;
     let mut during = None;
     library.import(&found.games, Place::Console, &interrupt, |event| {
@@ -290,7 +300,12 @@ fn an_import_to_a_drive_that_is_away_leaves_its_room() -> TestResult {
     fs::File::create(drive.join("game.gba"))?.set_len(size)?;
     let interrupt = Interrupt::new();
     let found = library
-        .scan(&[drive], &[SystemId::Gba], &interrupt, |_| {})?
+        .scan(
+            &[drive],
+            &GameTypes::known(&[SystemId::Gba]),
+            &interrupt,
+            |_| {},
+        )?
         .ok_or("interrupted")?;
     library.import(&found.games, place, &interrupt, |_| {});
     library.connect_drive(&id, &root, fs::File::open(&root)?)?;

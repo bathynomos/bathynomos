@@ -708,6 +708,188 @@
     </message>
 </context>
 <context>
+    <name>EngineDialog</name>
+    <message>
+        <source>Add</source>
+        <extracomment>A button: adds an engine to the console.</extracomment>
+        <translation>添加</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <extracomment>A button: replaces an engine by the one of a USB drive.</extracomment>
+        <translation>替换</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <extracomment>A button: stops copying an engine, or the files that it needs.</extracomment>
+        <translation>停止</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <extracomment>A button: removes an engine from the console.</extracomment>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Add %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>要添加“%1”吗？</translation>
+    </message>
+    <message>
+        <source>Replace %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>要替换“%1”吗？</translation>
+    </message>
+    <message>
+        <source>Stop adding %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>要停止添加“%1”吗？</translation>
+    </message>
+    <message>
+        <source>Stop importing files?</source>
+        <translation>要停止导入文件吗？</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>要移除“%1”吗？</translation>
+    </message>
+    <message>
+        <source>Turn on developer mode?</source>
+        <translation>要开启开发者模式吗？</translation>
+    </message>
+    <message>
+        <source>BathynomOS doesn&apos;t check it. An engine that needs a keyboard or a mouse can&apos;t be used.</source>
+        <translation>BathynomOS不会检查它。需要键盘或鼠标的引擎无法使用。</translation>
+    </message>
+    <message>
+        <source>Its files, your games and your saves stay.</source>
+        <translation>其文件、游戏和存档会保留。</translation>
+    </message>
+    <message>
+        <source>What was copied is deleted.</source>
+        <translation>已复制的内容将被删除。</translation>
+    </message>
+    <message>
+        <source>The files already copied stay.</source>
+        <translation>已复制的文件会保留。</translation>
+    </message>
+    <message>
+        <source>What it keeps on the console is deleted. Its games stay on the console with their saves, and can&apos;t be played until another engine runs them.</source>
+        <translation>它保存在主机上的内容将被删除。其游戏和存档会保留，但需另一个引擎才能游玩。</translation>
+    </message>
+    <message>
+        <source>BathynomOS doesn&apos;t check the engines that you add. They run apart from your other games and their saves. Some use the network.</source>
+        <translation>BathynomOS不会检查添加的引擎。它们与其他游戏及其存档隔离运行。部分引擎使用网络。</translation>
+    </message>
+</context>
+<context>
+    <name>EnginePages</name>
+    <message>
+        <source>Add an engine</source>
+        <translation>添加引擎</translation>
+    </message>
+    <message>
+        <source>Remove this engine</source>
+        <translation>移除此引擎</translation>
+    </message>
+    <message>
+        <source>Import files</source>
+        <extracomment>Files that an engine needs, on a USB drive.</extracomment>
+        <translation>导入文件</translation>
+    </message>
+    <message>
+        <source>This folder holds too many files to show them all. Put those that %1 needs in a folder of their own.</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>此文件夹中文件过多，无法全部显示。请将“%1”需要的文件单独放入一个文件夹。</translation>
+    </message>
+    <message>
+        <source>Choose the files that %1 needs. BathynomOS doesn&apos;t look at what they are.</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>选择“%1”需要的文件。BathynomOS不会查看文件内容。</translation>
+    </message>
+    <message>
+        <source>Its games stay on the console with their saves.</source>
+        <translation>其游戏和存档会保留在主机上。</translation>
+    </message>
+    <message>
+        <source>It runs the next game that you start. Each engine keeps its own saves.</source>
+        <translation>下次启动的游戏将由它运行。每个引擎单独保存存档。</translation>
+    </message>
+    <message>
+        <source>Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
+        <translation>从U盘复制引擎。文件名以.bathynomos-engine或.bathynomos-recipe结尾。</translation>
+    </message>
+    <message>
+        <source>Plug in a USB drive that holds an engine.</source>
+        <translation>请插入包含引擎的U盘。</translation>
+    </message>
+    <message>
+        <source>Reading the USB drive</source>
+        <translation>正在读取U盘</translation>
+    </message>
+    <message>
+        <source>No engine on the USB drive.</source>
+        <translation>U盘上没有引擎。</translation>
+    </message>
+    <message>
+        <source>It needs a newer BathynomOS.</source>
+        <translation>它需要较新版本的BathynomOS。</translation>
+    </message>
+    <message>
+        <source>It takes the same games as %1. Remove one of them.</source>
+        <extracomment>%1 is the name of another engine.</extracomment>
+        <translation>它与“%1”支持相同的游戏。请移除其中一个。</translation>
+    </message>
+    <message>
+        <source>Its description has a mistake.</source>
+        <translation>其说明文件有错误。</translation>
+    </message>
+    <message>
+        <source>Runs</source>
+        <translation>支持</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <extracomment>The console&apos;s network, which an engine uses.</extracomment>
+        <translation>网络</translation>
+    </message>
+    <message>
+        <source>Used</source>
+        <extracomment>The network, by an engine.</extracomment>
+        <translation>使用中</translation>
+    </message>
+    <message>
+        <source>Space used</source>
+        <translation>占用空间</translation>
+    </message>
+    <message>
+        <source>Importing files</source>
+        <translation>正在导入文件</translation>
+    </message>
+    <message numerus="yes">
+        <source>Import %Ln files</source>
+        <translation>
+            <numerusform>导入%Ln个文件</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Plug in the USB drive that holds the files.</source>
+        <translation>请插入存有这些文件的U盘。</translation>
+    </message>
+    <message>
+        <source>This folder can&apos;t be read.</source>
+        <translation>无法读取此文件夹。</translation>
+    </message>
+    <message>
+        <source>This folder is empty.</source>
+        <translation>此文件夹为空。</translation>
+    </message>
+    <message>
+        <source>Which engine runs</source>
+        <translation>由哪个引擎运行</translation>
+    </message>
+</context>
+<context>
     <name>FactoryResetStage</name>
     <message>
         <source>Erase everything</source>
@@ -1743,6 +1925,14 @@
     </message>
 </context>
 <context>
+    <name>LongLaunch</name>
+    <message>
+        <source>Taking longer than usual</source>
+        <extracomment>Under the cover of a game that is starting.</extracomment>
+        <translation>启动时间比平时长</translation>
+    </message>
+</context>
+<context>
     <name>LostControllers</name>
     <message>
         <source>Continue without them</source>
@@ -2282,10 +2472,6 @@
     <message>
         <source>The console has a newer version.</source>
         <translation>主机上已有较新版本。</translation>
-    </message>
-    <message>
-        <source>Uses the network.</source>
-        <translation>使用网络。</translation>
     </message>
     <message>
         <source>Can read everything on the USB drives you connect.</source>
@@ -3049,6 +3235,18 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>No Wi-Fi network in range.</source>
         <translation>范围内没有Wi-Fi网络。</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>开发者模式</translation>
+    </message>
+    <message>
+        <source>Runs games with engines that you bring.</source>
+        <translation>使用自备引擎运行游戏。</translation>
+    </message>
+    <message>
+        <source>Add, remove and choose the engines that you bring.</source>
+        <translation>添加、移除和选择自备引擎。</translation>
     </message>
 </context>
 <context>
@@ -4609,7 +4807,9 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     </message>
     <message>
         <source>%1 couldn&apos;t be removed</source>
-        <extracomment>%1 is the title of a game.</extracomment>
+        <extracomment>%1 is the title of a game.
+----------
+%1 is the name of an engine.</extracomment>
         <translation>无法移除“%1”</translation>
     </message>
     <message>
@@ -4808,6 +5008,86 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>The controller&apos;s buttons can&apos;t be tested right now</source>
         <translation>目前无法测试手柄按键</translation>
+    </message>
+    <message>
+        <source>Can&apos;t be used</source>
+        <extracomment>An engine that BathynomOS cannot run, or a game that nothing on the console runs.</extracomment>
+        <translation>无法使用</translation>
+    </message>
+    <message>
+        <source>Uses the network.</source>
+        <extracomment>A program that a recipe installs, or an engine that the player adds.</extracomment>
+        <translation>使用网络。</translation>
+    </message>
+    <message>
+        <source>Not an engine that BathynomOS can run</source>
+        <translation>BathynomOS无法运行的引擎</translation>
+    </message>
+    <message>
+        <source>Not a plain file</source>
+        <translation>不是普通文件</translation>
+    </message>
+    <message>
+        <source>Calculating…</source>
+        <translation>正在计算…</translation>
+    </message>
+    <message>
+        <source>Engines</source>
+        <extracomment>The programs that run games, which the player brings to the console.</extracomment>
+        <translation>引擎</translation>
+    </message>
+    <message>
+        <source>Remove %1 first: it takes the same games</source>
+        <extracomment>%1 is the name of another engine, which is on the console.</extracomment>
+        <translation>请先移除“%1”：它支持相同的游戏</translation>
+    </message>
+    <message>
+        <source>Wait until the engine is added or removed</source>
+        <translation>请等待引擎添加或移除完成</translation>
+    </message>
+    <message>
+        <source>%1 is ready</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>“%1”已就绪</translation>
+    </message>
+    <message>
+        <source>%1 wasn&apos;t added · %2</source>
+        <extracomment>%1 is the name of an engine, %2 the reason, such as &quot;Not enough space&quot;.</extracomment>
+        <translation>“%1”未添加 · %2</translation>
+    </message>
+    <message>
+        <source>USB drive removed · %1 wasn&apos;t added</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>U盘已拔出 · “%1”未添加</translation>
+    </message>
+    <message>
+        <source>Include a file to import it</source>
+        <translation>请包含要导入的文件</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported</source>
+        <translation>
+            <numerusform>已导入%Ln个文件</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files not imported</source>
+        <translation>
+            <numerusform>%Ln个文件未导入</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported · %L1 not imported</source>
+        <extracomment>%Ln files are on the console; %L1 others are not.</extracomment>
+        <translation>
+            <numerusform>已导入%Ln个文件 · %L1个未导入</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>USB drive removed · %Ln files imported</source>
+        <translation>
+            <numerusform>U盘已拔出 · 已导入%Ln个文件</numerusform>
+        </translation>
     </message>
 </context>
 <context>

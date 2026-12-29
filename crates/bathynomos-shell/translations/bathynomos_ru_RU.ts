@@ -712,6 +712,190 @@
     </message>
 </context>
 <context>
+    <name>EngineDialog</name>
+    <message>
+        <source>Add</source>
+        <extracomment>A button: adds an engine to the console.</extracomment>
+        <translation>Добавить</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <extracomment>A button: replaces an engine by the one of a USB drive.</extracomment>
+        <translation>Заменить</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <extracomment>A button: stops copying an engine, or the files that it needs.</extracomment>
+        <translation>Остановить</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <extracomment>A button: removes an engine from the console.</extracomment>
+        <translation>Удалить</translation>
+    </message>
+    <message>
+        <source>Add %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Добавить %1?</translation>
+    </message>
+    <message>
+        <source>Replace %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Заменить %1?</translation>
+    </message>
+    <message>
+        <source>Stop adding %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Остановить добавление %1?</translation>
+    </message>
+    <message>
+        <source>Stop importing files?</source>
+        <translation>Остановить импорт файлов?</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Удалить %1?</translation>
+    </message>
+    <message>
+        <source>Turn on developer mode?</source>
+        <translation>Включить режим разработчика?</translation>
+    </message>
+    <message>
+        <source>BathynomOS doesn&apos;t check it. An engine that needs a keyboard or a mouse can&apos;t be used.</source>
+        <translation>BathynomOS его не проверяет. Движок, которому нужна клавиатура или мышь, использовать нельзя.</translation>
+    </message>
+    <message>
+        <source>Its files, your games and your saves stay.</source>
+        <translation>Его файлы, ваши игры и сохранения останутся.</translation>
+    </message>
+    <message>
+        <source>What was copied is deleted.</source>
+        <translation>Скопированное будет удалено.</translation>
+    </message>
+    <message>
+        <source>The files already copied stay.</source>
+        <translation>Уже скопированные файлы останутся.</translation>
+    </message>
+    <message>
+        <source>What it keeps on the console is deleted. Its games stay on the console with their saves, and can&apos;t be played until another engine runs them.</source>
+        <translation>Данные движка на консоли будут удалены. Игры останутся на консоли с сохранениями, но запустить их можно будет только другим движком.</translation>
+    </message>
+    <message>
+        <source>BathynomOS doesn&apos;t check the engines that you add. They run apart from your other games and their saves. Some use the network.</source>
+        <translation>BathynomOS не проверяет добавленные вами движки. Они работают отдельно от других игр и их сохранений. Некоторые используют сеть.</translation>
+    </message>
+</context>
+<context>
+    <name>EnginePages</name>
+    <message>
+        <source>Add an engine</source>
+        <translation>Добавить движок</translation>
+    </message>
+    <message>
+        <source>Remove this engine</source>
+        <translation>Удалить этот движок</translation>
+    </message>
+    <message>
+        <source>Import files</source>
+        <extracomment>Files that an engine needs, on a USB drive.</extracomment>
+        <translation>Импорт файлов</translation>
+    </message>
+    <message>
+        <source>This folder holds too many files to show them all. Put those that %1 needs in a folder of their own.</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>В этой папке слишком много файлов, чтобы показать все. Положите нужные для %1 в отдельную папку.</translation>
+    </message>
+    <message>
+        <source>Choose the files that %1 needs. BathynomOS doesn&apos;t look at what they are.</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Выберите файлы, которые нужны %1. BathynomOS не проверяет, что это.</translation>
+    </message>
+    <message>
+        <source>Its games stay on the console with their saves.</source>
+        <translation>Его игры и сохранения останутся на консоли.</translation>
+    </message>
+    <message>
+        <source>It runs the next game that you start. Each engine keeps its own saves.</source>
+        <translation>Он запустит следующую игру. У каждого движка свои сохранения.</translation>
+    </message>
+    <message>
+        <source>Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
+        <translation>Копирует движок с USB-накопителя. Имя файла заканчивается на .bathynomos-engine или .bathynomos-recipe.</translation>
+    </message>
+    <message>
+        <source>Plug in a USB drive that holds an engine.</source>
+        <translation>Подключите USB-накопитель с движком.</translation>
+    </message>
+    <message>
+        <source>Reading the USB drive</source>
+        <translation>Чтение USB-накопителя</translation>
+    </message>
+    <message>
+        <source>No engine on the USB drive.</source>
+        <translation>На USB-накопителе нет движков.</translation>
+    </message>
+    <message>
+        <source>It needs a newer BathynomOS.</source>
+        <translation>Ему нужна более новая версия BathynomOS.</translation>
+    </message>
+    <message>
+        <source>It takes the same games as %1. Remove one of them.</source>
+        <extracomment>%1 is the name of another engine.</extracomment>
+        <translation>Он для тех же игр, что и %1. Удалите один из них.</translation>
+    </message>
+    <message>
+        <source>Its description has a mistake.</source>
+        <translation>В его описании ошибка.</translation>
+    </message>
+    <message>
+        <source>Runs</source>
+        <translation>Запускает</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <extracomment>The console&apos;s network, which an engine uses.</extracomment>
+        <translation>Сеть</translation>
+    </message>
+    <message>
+        <source>Used</source>
+        <extracomment>The network, by an engine.</extracomment>
+        <translation>Используется</translation>
+    </message>
+    <message>
+        <source>Space used</source>
+        <translation>Занято</translation>
+    </message>
+    <message>
+        <source>Importing files</source>
+        <translation>Импорт файлов</translation>
+    </message>
+    <message numerus="yes">
+        <source>Import %Ln files</source>
+        <translation>
+            <numerusform>Импорт %Ln файла</numerusform>
+            <numerusform>Импорт %Ln файлов</numerusform>
+            <numerusform>Импорт %Ln файлов</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Plug in the USB drive that holds the files.</source>
+        <translation>Подключите USB-накопитель с файлами.</translation>
+    </message>
+    <message>
+        <source>This folder can&apos;t be read.</source>
+        <translation>Эта папка не читается.</translation>
+    </message>
+    <message>
+        <source>This folder is empty.</source>
+        <translation>Эта папка пуста.</translation>
+    </message>
+    <message>
+        <source>Which engine runs</source>
+        <translation>Какой движок запускает</translation>
+    </message>
+</context>
+<context>
     <name>FactoryResetStage</name>
     <message>
         <source>Erase everything</source>
@@ -1765,6 +1949,14 @@
     </message>
 </context>
 <context>
+    <name>LongLaunch</name>
+    <message>
+        <source>Taking longer than usual</source>
+        <extracomment>Under the cover of a game that is starting.</extracomment>
+        <translation>Дольше обычного</translation>
+    </message>
+</context>
+<context>
     <name>LostControllers</name>
     <message>
         <source>Continue without them</source>
@@ -2304,10 +2496,6 @@
     <message>
         <source>The console has a newer version.</source>
         <translation>На консоли версия новее.</translation>
-    </message>
-    <message>
-        <source>Uses the network.</source>
-        <translation>Использует сеть.</translation>
     </message>
     <message>
         <source>Can read everything on the USB drives you connect.</source>
@@ -3081,6 +3269,18 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>No Wi-Fi network in range.</source>
         <translation>Рядом нет сетей Wi-Fi.</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>Режим разработчика</translation>
+    </message>
+    <message>
+        <source>Runs games with engines that you bring.</source>
+        <translation>Запускает игры на ваших движках.</translation>
+    </message>
+    <message>
+        <source>Add, remove and choose the engines that you bring.</source>
+        <translation>Добавляйте, удаляйте и выбирайте свои движки.</translation>
     </message>
 </context>
 <context>
@@ -4673,7 +4873,9 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     </message>
     <message>
         <source>%1 couldn&apos;t be removed</source>
-        <extracomment>%1 is the title of a game.</extracomment>
+        <extracomment>%1 is the title of a game.
+----------
+%1 is the name of an engine.</extracomment>
         <translation>%1: не удалось удалить</translation>
     </message>
     <message>
@@ -4872,6 +5074,94 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>The controller&apos;s buttons can&apos;t be tested right now</source>
         <translation>Сейчас нельзя проверить кнопки контроллера</translation>
+    </message>
+    <message>
+        <source>Can&apos;t be used</source>
+        <extracomment>An engine that BathynomOS cannot run, or a game that nothing on the console runs.</extracomment>
+        <translation>Нельзя использовать</translation>
+    </message>
+    <message>
+        <source>Uses the network.</source>
+        <extracomment>A program that a recipe installs, or an engine that the player adds.</extracomment>
+        <translation>Использует сеть.</translation>
+    </message>
+    <message>
+        <source>Not an engine that BathynomOS can run</source>
+        <translation>BathynomOS не может запустить этот движок</translation>
+    </message>
+    <message>
+        <source>Not a plain file</source>
+        <translation>Это не обычный файл</translation>
+    </message>
+    <message>
+        <source>Calculating…</source>
+        <translation>Подсчет…</translation>
+    </message>
+    <message>
+        <source>Engines</source>
+        <extracomment>The programs that run games, which the player brings to the console.</extracomment>
+        <translation>Движки</translation>
+    </message>
+    <message>
+        <source>Remove %1 first: it takes the same games</source>
+        <extracomment>%1 is the name of another engine, which is on the console.</extracomment>
+        <translation>Сначала удалите %1: он для тех же игр</translation>
+    </message>
+    <message>
+        <source>Wait until the engine is added or removed</source>
+        <translation>Дождитесь добавления или удаления движка</translation>
+    </message>
+    <message>
+        <source>%1 is ready</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1: готов</translation>
+    </message>
+    <message>
+        <source>%1 wasn&apos;t added · %2</source>
+        <extracomment>%1 is the name of an engine, %2 the reason, such as &quot;Not enough space&quot;.</extracomment>
+        <translation>%1: не добавлен · %2</translation>
+    </message>
+    <message>
+        <source>USB drive removed · %1 wasn&apos;t added</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>USB-накопитель извлечен · %1: не добавлен</translation>
+    </message>
+    <message>
+        <source>Include a file to import it</source>
+        <translation>Выберите файл, чтобы импортировать его</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported</source>
+        <translation>
+            <numerusform>Импортирован %Ln файл</numerusform>
+            <numerusform>Импортированы %Ln файла</numerusform>
+            <numerusform>Импортировано %Ln файлов</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files not imported</source>
+        <translation>
+            <numerusform>%Ln файл не импортирован</numerusform>
+            <numerusform>%Ln файла не импортированы</numerusform>
+            <numerusform>%Ln файлов не импортировано</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported · %L1 not imported</source>
+        <extracomment>%Ln files are on the console; %L1 others are not.</extracomment>
+        <translation>
+            <numerusform>Импортирован %Ln файл · не импортировано: %L1</numerusform>
+            <numerusform>Импортированы %Ln файла · не импортировано: %L1</numerusform>
+            <numerusform>Импортировано %Ln файлов · не импортировано: %L1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>USB drive removed · %Ln files imported</source>
+        <translation>
+            <numerusform>USB-накопитель извлечен · импортирован %Ln файл</numerusform>
+            <numerusform>USB-накопитель извлечен · импортированы %Ln файла</numerusform>
+            <numerusform>USB-накопитель извлечен · импортировано %Ln файлов</numerusform>
+        </translation>
     </message>
 </context>
 <context>

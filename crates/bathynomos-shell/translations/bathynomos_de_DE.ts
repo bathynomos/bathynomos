@@ -710,6 +710,189 @@
     </message>
 </context>
 <context>
+    <name>EngineDialog</name>
+    <message>
+        <source>Add</source>
+        <extracomment>A button: adds an engine to the console.</extracomment>
+        <translation>Hinzufügen</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <extracomment>A button: replaces an engine by the one of a USB drive.</extracomment>
+        <translation>Ersetzen</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <extracomment>A button: stops copying an engine, or the files that it needs.</extracomment>
+        <translation>Stoppen</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <extracomment>A button: removes an engine from the console.</extracomment>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Add %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 hinzufügen?</translation>
+    </message>
+    <message>
+        <source>Replace %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 ersetzen?</translation>
+    </message>
+    <message>
+        <source>Stop adding %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Hinzufügen von %1 stoppen?</translation>
+    </message>
+    <message>
+        <source>Stop importing files?</source>
+        <translation>Dateiimport stoppen?</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 entfernen?</translation>
+    </message>
+    <message>
+        <source>Turn on developer mode?</source>
+        <translation>Entwicklermodus aktivieren?</translation>
+    </message>
+    <message>
+        <source>BathynomOS doesn&apos;t check it. An engine that needs a keyboard or a mouse can&apos;t be used.</source>
+        <translation>BathynomOS prüft sie nicht. Eine Engine, die Tastatur oder Maus braucht, ist nicht nutzbar.</translation>
+    </message>
+    <message>
+        <source>Its files, your games and your saves stay.</source>
+        <translation>Ihre Dateien, deine Spiele und Spielstände bleiben.</translation>
+    </message>
+    <message>
+        <source>What was copied is deleted.</source>
+        <translation>Kopiertes wird gelöscht.</translation>
+    </message>
+    <message>
+        <source>The files already copied stay.</source>
+        <translation>Bereits kopierte Dateien bleiben.</translation>
+    </message>
+    <message>
+        <source>What it keeps on the console is deleted. Its games stay on the console with their saves, and can&apos;t be played until another engine runs them.</source>
+        <translation>Ihre Daten auf der Konsole werden gelöscht. Ihre Spiele bleiben samt Spielständen, laufen aber erst mit einer anderen Engine.</translation>
+    </message>
+    <message>
+        <source>BathynomOS doesn&apos;t check the engines that you add. They run apart from your other games and their saves. Some use the network.</source>
+        <translation>BathynomOS prüft deine Engines nicht. Sie laufen getrennt von deinen anderen Spielen und Spielständen. Manche nutzen das Netzwerk.</translation>
+    </message>
+</context>
+<context>
+    <name>EnginePages</name>
+    <message>
+        <source>Add an engine</source>
+        <translation>Engine hinzufügen</translation>
+    </message>
+    <message>
+        <source>Remove this engine</source>
+        <translation>Engine entfernen</translation>
+    </message>
+    <message>
+        <source>Import files</source>
+        <extracomment>Files that an engine needs, on a USB drive.</extracomment>
+        <translation>Dateien importieren</translation>
+    </message>
+    <message>
+        <source>This folder holds too many files to show them all. Put those that %1 needs in a folder of their own.</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Dieser Ordner enthält zu viele Dateien, um alle anzuzeigen. Lege die für %1 nötigen in einen eigenen Ordner.</translation>
+    </message>
+    <message>
+        <source>Choose the files that %1 needs. BathynomOS doesn&apos;t look at what they are.</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Wähle die Dateien, die %1 braucht. BathynomOS prüft nicht, was sie sind.</translation>
+    </message>
+    <message>
+        <source>Its games stay on the console with their saves.</source>
+        <translation>Ihre Spiele bleiben samt Spielständen auf der Konsole.</translation>
+    </message>
+    <message>
+        <source>It runs the next game that you start. Each engine keeps its own saves.</source>
+        <translation>Sie führt das nächste gestartete Spiel aus. Jede Engine hat eigene Spielstände.</translation>
+    </message>
+    <message>
+        <source>Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
+        <translation>Kopiert eine von einem USB-Stick. Ihr Dateiname endet auf .bathynomos-engine oder .bathynomos-recipe.</translation>
+    </message>
+    <message>
+        <source>Plug in a USB drive that holds an engine.</source>
+        <translation>Schließe einen USB-Stick mit einer Engine an.</translation>
+    </message>
+    <message>
+        <source>Reading the USB drive</source>
+        <translation>USB-Stick wird gelesen</translation>
+    </message>
+    <message>
+        <source>No engine on the USB drive.</source>
+        <translation>Keine Engine auf dem USB-Stick.</translation>
+    </message>
+    <message>
+        <source>It needs a newer BathynomOS.</source>
+        <translation>Sie braucht ein neueres BathynomOS.</translation>
+    </message>
+    <message>
+        <source>It takes the same games as %1. Remove one of them.</source>
+        <extracomment>%1 is the name of another engine.</extracomment>
+        <translation>Sie nimmt dieselben Spiele wie %1. Entferne eine der beiden.</translation>
+    </message>
+    <message>
+        <source>Its description has a mistake.</source>
+        <translation>Ihre Beschreibung enthält einen Fehler.</translation>
+    </message>
+    <message>
+        <source>Runs</source>
+        <translation>Unterstützt</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <extracomment>The console&apos;s network, which an engine uses.</extracomment>
+        <translation>Netzwerk</translation>
+    </message>
+    <message>
+        <source>Used</source>
+        <extracomment>The network, by an engine.</extracomment>
+        <translation>Genutzt</translation>
+    </message>
+    <message>
+        <source>Space used</source>
+        <translation>Belegter Speicher</translation>
+    </message>
+    <message>
+        <source>Importing files</source>
+        <translation>Dateien werden importiert</translation>
+    </message>
+    <message numerus="yes">
+        <source>Import %Ln files</source>
+        <translation>
+            <numerusform>%Ln Datei importieren</numerusform>
+            <numerusform>%Ln Dateien importieren</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Plug in the USB drive that holds the files.</source>
+        <translation>Schließe den USB-Stick mit den Dateien an.</translation>
+    </message>
+    <message>
+        <source>This folder can&apos;t be read.</source>
+        <translation>Dieser Ordner ist nicht lesbar.</translation>
+    </message>
+    <message>
+        <source>This folder is empty.</source>
+        <translation>Dieser Ordner ist leer.</translation>
+    </message>
+    <message>
+        <source>Which engine runs</source>
+        <translation>Engine für</translation>
+    </message>
+</context>
+<context>
     <name>FactoryResetStage</name>
     <message>
         <source>Erase everything</source>
@@ -1754,6 +1937,14 @@
     </message>
 </context>
 <context>
+    <name>LongLaunch</name>
+    <message>
+        <source>Taking longer than usual</source>
+        <extracomment>Under the cover of a game that is starting.</extracomment>
+        <translation>Dauert länger als üblich</translation>
+    </message>
+</context>
+<context>
     <name>LostControllers</name>
     <message>
         <source>Continue without them</source>
@@ -2293,10 +2484,6 @@
     <message>
         <source>The console has a newer version.</source>
         <translation>Die Konsole hat eine neuere Version.</translation>
-    </message>
-    <message>
-        <source>Uses the network.</source>
-        <translation>Nutzt das Netzwerk.</translation>
     </message>
     <message>
         <source>Can read everything on the USB drives you connect.</source>
@@ -3065,6 +3252,18 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>No Wi-Fi network in range.</source>
         <translation>Kein Wi-Fi in Reichweite.</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>Entwicklermodus</translation>
+    </message>
+    <message>
+        <source>Runs games with engines that you bring.</source>
+        <translation>Führt Spiele mit Engines aus, die du mitbringst.</translation>
+    </message>
+    <message>
+        <source>Add, remove and choose the engines that you bring.</source>
+        <translation>Füge eigene Engines hinzu, entferne sie und wähle sie aus.</translation>
     </message>
 </context>
 <context>
@@ -4641,7 +4840,9 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     </message>
     <message>
         <source>%1 couldn&apos;t be removed</source>
-        <extracomment>%1 is the title of a game.</extracomment>
+        <extracomment>%1 is the title of a game.
+----------
+%1 is the name of an engine.</extracomment>
         <translation>%1 konnte nicht entfernt werden</translation>
     </message>
     <message>
@@ -4840,6 +5041,90 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>The controller&apos;s buttons can&apos;t be tested right now</source>
         <translation>Die Tasten des Controllers können gerade nicht getestet werden</translation>
+    </message>
+    <message>
+        <source>Can&apos;t be used</source>
+        <extracomment>An engine that BathynomOS cannot run, or a game that nothing on the console runs.</extracomment>
+        <translation>Nicht nutzbar</translation>
+    </message>
+    <message>
+        <source>Uses the network.</source>
+        <extracomment>A program that a recipe installs, or an engine that the player adds.</extracomment>
+        <translation>Nutzt das Netzwerk.</translation>
+    </message>
+    <message>
+        <source>Not an engine that BathynomOS can run</source>
+        <translation>Keine Engine, die BathynomOS ausführen kann</translation>
+    </message>
+    <message>
+        <source>Not a plain file</source>
+        <translation>Keine einfache Datei</translation>
+    </message>
+    <message>
+        <source>Calculating…</source>
+        <translation>Wird berechnet …</translation>
+    </message>
+    <message>
+        <source>Engines</source>
+        <extracomment>The programs that run games, which the player brings to the console.</extracomment>
+        <translation>Engines</translation>
+    </message>
+    <message>
+        <source>Remove %1 first: it takes the same games</source>
+        <extracomment>%1 is the name of another engine, which is on the console.</extracomment>
+        <translation>Entferne zuerst %1: Sie nimmt dieselben Spiele</translation>
+    </message>
+    <message>
+        <source>Wait until the engine is added or removed</source>
+        <translation>Warte, bis die Engine hinzugefügt oder entfernt ist</translation>
+    </message>
+    <message>
+        <source>%1 is ready</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 ist bereit</translation>
+    </message>
+    <message>
+        <source>%1 wasn&apos;t added · %2</source>
+        <extracomment>%1 is the name of an engine, %2 the reason, such as &quot;Not enough space&quot;.</extracomment>
+        <translation>%1 wurde nicht hinzugefügt · %2</translation>
+    </message>
+    <message>
+        <source>USB drive removed · %1 wasn&apos;t added</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>USB-Stick entfernt · %1 wurde nicht hinzugefügt</translation>
+    </message>
+    <message>
+        <source>Include a file to import it</source>
+        <translation>Schließe eine Datei ein, um sie zu importieren</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported</source>
+        <translation>
+            <numerusform>%Ln Datei importiert</numerusform>
+            <numerusform>%Ln Dateien importiert</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files not imported</source>
+        <translation>
+            <numerusform>%Ln Datei nicht importiert</numerusform>
+            <numerusform>%Ln Dateien nicht importiert</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported · %L1 not imported</source>
+        <extracomment>%Ln files are on the console; %L1 others are not.</extracomment>
+        <translation>
+            <numerusform>%Ln Datei importiert · %L1 nicht importiert</numerusform>
+            <numerusform>%Ln Dateien importiert · %L1 nicht importiert</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>USB drive removed · %Ln files imported</source>
+        <translation>
+            <numerusform>USB-Stick entfernt · %Ln Datei importiert</numerusform>
+            <numerusform>USB-Stick entfernt · %Ln Dateien importiert</numerusform>
+        </translation>
     </message>
 </context>
 <context>

@@ -31,6 +31,9 @@ there, one per core, and the image installs each as
 `image/proton/engine.toml`, and that of native programs
 `image/native/engine.toml`.
 
+A manifest, whoever wrote it, is at most 64 KiB and has at most two inline
+tables in one another; the shell refuses any other.
+
 | Key | Type | Meaning |
 |---|---|---|
 | `systems` | array of system ids | Systems the engine runs. Two manifests claiming the same system are an error: the shell refuses both. |
@@ -41,6 +44,7 @@ there, one per core, and the image installs each as
 | `requires` | table | Optional. What the engine cannot do without; see [Requirements](#requirements). |
 | `saves` | table of tables | How each system keeps its saves; see [Saves](#saves). |
 | `buttons` | table of tables | Where each system's buttons are; see [Buttons](#buttons). |
+| `control` | string | `game1` (default): the engine serves [`org.bathynomos.Game1`](dbus/org.bathynomos.Game1.xml). `none`: it is a program that knows nothing of BathynomOS; see [Programs that know nothing of BathynomOS](#programs-that-know-nothing-of-bathynomos). |
 
 | Placeholder | Value |
 |---|---|
@@ -248,8 +252,77 @@ cursor, layouts and touch shortcuts must be off, with `--option` and
 `--button <position>=none`.
 
 Unknown keys and placeholders are errors: the shell refuses the manifest and
-logs why. Every v1 engine implements [`org.bathynomos.Game1`](dbus/org.bathynomos.Game1.xml)
+logs why. Every engine BathynomOS ships implements [`org.bathynomos.Game1`](dbus/org.bathynomos.Game1.xml)
 and reads controllers as described in [engine input](engine-input.md).
+
+## Player engines
+
+In developer mode the player adds engines of their own
+([ADR 0020](../docs/adr/0020-offline-first-and-player-engines.md#player-engines),
+[ADR 0073](../docs/adr/0073-what-a-player-engine-may-declare.md)). Each has its
+files and its manifest, `engine.toml`, in `/var/lib/bathynomos/engines/<id>/`. They
+come from a USB drive, all in one `.bathynomos-engine` archive, or put together from
+a [recipe](recipe.md#engines) and its downloads, by the same manifest:
+
+```toml
+format = 1
+id = "example-runner"
+name = "Example Runner"
+control = "none"
+import_dir = "user"
+systems = ["x-example"]
+exec = ["{engine_dir}/bin/runner", "--data={engine_data}", "--saves", "{save_dir}", "--language={language}", "{content}"]
+
+[system.x-example]
+name = "Example System"
+extensions = ["exa"]
+
+[settings.language]
+other = "english"
+fr = "french"
+```
+
+It takes the keys above but `arguments`, `install` and `prepare`, and these, which a
+manifest of BathynomOS cannot have:
+
+| Key | Type | Meaning |
+|---|---|---|
+| `format` | integer | `1`. A larger value needs a newer BathynomOS. |
+| `id` | string | The engine id, 1 to 32 lowercase letters, digits and `-`. It is the name of the engine's directory, and not the id of an engine of BathynomOS. |
+| `name` | string | The name shown in developer settings, at most 60 characters. |
+| `network` | boolean | `false` by default. With `true`, the games of the engine reach the internet and the home network; see [Engines with a network](#engines-with-a-network). |
+| `import_dir` | string | Optional. Where the files that the player imports for the engine go, a plain relative path under `{engine_data}`. |
+| `system` | table of tables | The systems that BathynomOS does not know, one table for each `x-` system of `systems`. |
+| `settings` | table of tables | Optional. `[settings.language]`, and no other: the engine's word for each language, and `other` for any language not listed, which it must have. |
+
+A declared system has an id of at most 32 characters that starts with `x-`, a
+`name` of at most 60, and `extensions`: those of its games, 1 to 16 lowercase
+letters and digits each, none of which BathynomOS uses. `systems` may also list
+systems that BathynomOS knows, except `native`.
+
+`exec` takes the placeholders above and two more. They can be a part of an
+argument. One that has `{player}` starts with neither it nor `{language}`, since
+the player may have typed an option. With `[settings.language]`, `{language}` is
+the engine's word for the language of the console, as in [a recipe](recipe.md#placeholders):
+
+| Placeholder | Value |
+|---|---|
+| `{engine_dir}` | Absolute path of the engine's own files, read-only. The program, first in `exec`, is one of them. |
+| `{engine_data}` | Absolute directory for what the engine keeps whatever the game, `/var/lib/bathynomos/engine-data/<id>/`. BathynomOS never reads it. |
+
+Two player engines that declare one system or one extension are both refused.
+A system that BathynomOS knows is run by BathynomOS's engine unless the player chooses
+another.
+
+What an engine keeps goes with it: removing it deletes `{engine_dir}`,
+`{engine_data}` and its cache, and never the saves of its games. Replacing it
+keeps `{engine_data}` and the saves.
+
+An engine brings the libraries it needs: those of the image can change with any
+update, but for [those that recipes count on](recipe-offers.txt). It starts the
+game it is given without a menu of its own, and reads controllers as described
+in [engine input](engine-input.md): one that needs a keyboard or a mouse cannot
+be used on BathynomOS.
 
 ## System ids
 
@@ -355,7 +428,10 @@ resume_points = false
 Each profile has its own save directory for a game,
 `/var/lib/bathynomos/saves/<profile id>/<game id>/`
 ([ADR 0029](../docs/adr/0029-player-profiles.md)); an engine needs to know
-nothing of profiles, and keeps there everything a game keeps for a player.
+nothing of profiles, and keeps there everything a game keeps for a player. A
+player engine has its own beside it, `<game id>.<engine id>/`
+([ADR 0073](../docs/adr/0073-what-a-player-engine-may-declare.md)): it never sees
+the saves of another engine.
 The directory's content belongs to the engine; the library creates the
 directory and reads the sizes and dates of the files in it, never their
 contents, unless it copies or compares whole saves. Names that begin with a point,
@@ -577,6 +653,7 @@ The shell drives game units through the `bathynomos-games` library.
    - `Environment`: `WAYLAND_DISPLAY=<absolute path of the security context
      socket>`, `BATHYNOMOS_GAME=<game id>`, `BATHYNOMOS_PROFILE=<profile id>`,
      `BATHYNOMOS_ENGINE=<engine id>`;
+   - `LogExtraFields=BATHYNOMOS_ENGINE=<engine id>`, for its journal entries;
    - the sandbox below.
 3. The engine listens on `$RUNTIME_DIRECTORY/game.sock`, then sends `READY=1`
    through `NOTIFY_SOCKET`. The start job therefore completes once the control
@@ -589,11 +666,13 @@ starts. On SIGTERM it ends the game, sends `STOPPING=1`, then
 `EXTEND_TIMEOUT_USEC=` with one minute, writes its save and exits with status 0.
 The time is for the storage, which may first have to take everything else that
 is pending on it, such as a game being imported; without it, systemd kills the
-unit 5 s after the stop. The engine does the same by itself when the game turns
-its console off, as a Nintendo DS game can, or goes back to the console's menu,
-as a Nintendo 3DS game can (`RETRO_ENVIRONMENT_SHUTDOWN`): the player is back
-where closing the game leads. A core that fails must crash instead, so that the
-player is told. It sends both before every exit that writes a save.
+unit 5 s after the stop. An engine gets no more than that minute: however often
+it asks again, a unit still there 65 s after it was told to stop, or after it
+said by itself that it is stopping, is killed. The engine does the same by
+itself when the game turns its console off, as a Nintendo DS game can, or goes
+back to the console's menu, as a Nintendo 3DS game can (`RETRO_ENVIRONMENT_SHUTDOWN`): the player is back where closing the
+game leads. A core that fails must crash instead, so that the player is told. It
+sends both before every exit that writes a save.
 
 An engine that can tell that it still runs asks systemd to watch it: with
 `READY=1` it sends `WATCHDOG_USEC=<microseconds>`, then `WATCHDOG=1` from its
@@ -612,11 +691,50 @@ exits with status 6. `bathynomos-pc` and `bathynomos-native` do the same with a
 connection of their own; each process of the game opens one besides, so the end
 of one says nothing of the game, which is gone when its unit has ended.
 
+### Programs that know nothing of BathynomOS
+
+The unit of an engine whose manifest has `control = "none"` differs in this:
+
+- It runs `/usr/bin/catatonit -- <exec>`. `catatonit` is PID 1 in place of the
+  program: it passes SIGTERM on and reaps the processes that end.
+- It is of `Type=exec`: there is no control socket, no `NOTIFY_SOCKET` and no
+  sign that the game is ready, but its first window.
+- `BATHYNOMOS_CONTROL=none` is in its environment, so that a shell that starts
+  again knows how to treat it without the manifest.
+- A pause is the freeze alone, and nothing is known of the save. A change of
+  settings waits for the next start.
+- An end that the shell asked for is a normal one, whatever the status, and
+  so is one by SIGTERM. Any other is a crash unless the status is 0: the [exit statuses](#exit-statuses)
+  mean nothing.
+
+### Engines with a network
+
+A player engine with `network = true` is started by `/usr/bin/bathynomos-engine-init -- <exec>`,
+with `control = "none"` in place of `catatonit`, and with `control = "game1"`
+too ([ADR 0083](../docs/adr/0083-the-network-of-a-program.md#engines-of-the-player)).
+It is PID 1 of the unit, and:
+
+- it has the network of the unit joined to the console's, for 5 s at most, then
+  starts the engine, without a network if that failed;
+- it covers the socket through which it asked;
+- it passes SIGTERM on, and ends when the engine does, with its status, or 128
+  and the number of the signal that ended it.
+
+What the engine writes on its output bears the name `bathynomos-engine-init` in the
+journal, where it would bear that of `catatonit`, or of the engine. The
+unit of one with `control = "game1"` has `NotifyAccess=all`, since the engine is
+not its main process.
+
+The engine finds the network as any program does: its interface, its routes and
+its resolver are there when it starts. It may start on a console that has no
+network yet, or never has one.
+
 ## Sandbox
 
 A game unit reaches only what it needs: it cannot open the compositor's main
 socket, the session or system bus, the network, another process's files
-through `/proc`, or any user file but its content and saves, and it cannot
+through `/proc`, or any user file but its content, its saves and, for a player engine,
+the engine's own files and data, and it cannot
 write to any cgroup file but its own `memory.pressure`. The
 `bathynomos-games` systemd checks verify this in CI, against a stock systemd user
 manager and, in the VM `games` scenario, on BathynomOS's image against its
@@ -640,20 +758,21 @@ properties passed to `StartTransientUnit`, so the shell substitutes
 | `/media` | empty (`TemporaryFileSystem=`): the drives for games are mounted there, with the files of other games ([ADR 0057](../docs/adr/0057-games-on-a-second-drive.md)) |
 | Content file | read-only (`BindReadOnlyPaths=`) |
 | `{save_dir}` | read-write (`BindPaths=`) |
+| `{engine_dir}`, `{engine_data}` | of its own engine only, for a game of a player engine: read-only (`BindReadOnlyPaths=`) and read-write (`BindPaths=`) |
 | `/run/media`, the mounted USB drives | none, but for an app whose recipe has `drives`: read-only, in `/run/bathynomos/drives` (`BindReadOnlyPaths=`). A drive plugged in later comes there too, with the options of its mount, which are read-only |
 | `$CACHE_DIRECTORY` | a cache the engine may lose at any time; shared by every game of that engine, never with another engine. What an engine keeps there for one game and one player alone goes in `programs/$BATHYNOMOS_GAME/$BATHYNOMOS_PROFILE`, which BathynomOS deletes once the game or the player is gone. It is read-write (`CacheDirectory=` and `BindPaths=`), and the directory of every engine's cache is empty (`TemporaryFileSystem=`) but for this one, wherever the user manager's cache root (`$XDG_CACHE_HOME`, else `$HOME/.cache`) lies |
-| `$XDG_RUNTIME_DIR` | empty, with these entries bound in, and one more for a program with a network (see Network): the security context socket, the service manager's notification socket `systemd/notify`, the unit's runtime directory and, if present, `pipewire-0`, which is the socket that the image keeps for games. A client of that socket plays on the outputs, which it sees; it can neither record from a microphone, nor see another client, nor change the volume of an output. Its nodes are streams that play: WirePlumber removes one that records, even what an output plays, that is an output, a microphone or a filter for the console, or that asks for an output for itself alone. A bound socket is bound by inode: a game started before a PipeWire restart keeps the old socket and loses sound until it restarts. |
+| `$XDG_RUNTIME_DIR` | empty, with these entries bound in, and one more for a program with a network (see Network): the security context socket, the service manager's notification socket `systemd/notify` (not with `control = "none"`), the unit's runtime directory and, if present, `pipewire-0`, which is the socket that the image keeps for games. A client of that socket plays on the outputs, which it sees; it can neither record from a microphone, nor see another client, nor change the volume of an output. Its nodes are streams that play: WirePlumber removes one that records, even what an output plays, that is an output, a microphone or a filter for the console, or that asks for an output for itself alone. A bound socket is bound by inode: a game started before a PipeWire restart keeps the old socket and loses sound until it restarts. |
 | `/dev` | pseudo-devices (`PrivateDevices=yes`) with an empty `/dev/shm` (`TemporaryFileSystem=`), plus, if present, `/dev/input` and the GPUs' render nodes, `/dev/dri/renderD*`, as they are at launch (`BindPaths=` and `DeviceAllow=`; GPU and controller access from the sandbox unverified until level 3). The primary nodes, `/dev/dri/card*`, are left out: a game that opened one while the compositor is away would take the screen. Mesa's Wayland EGL needs only the render node, which the compositor names as the main device of its dmabuf feedback. On a GPU without a render node, games are drawn in software |
-| Network | none (`PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`). A game of `pc` or `native` may also create `AF_NETLINK` sockets, without which Proton and SDL see no controller, and `AF_INET` and `AF_INET6` ones, which reach only the local address of its own network: Windows programs talk to each other through it. For a recipe with `network`, `$XDG_RUNTIME_DIR` also has the socket `bathynomos-app-network`. An engine that connects to it gets one byte once its network is joined to the console's, for as long as the connection is open, and must do so before it enters a user namespace of its own. The internet and the home network are then in reach, by connections made from the sandbox; the loopback addresses and the abstract sockets of the console are not ([ADR 0083](../docs/adr/0083-the-network-of-a-program.md)). `/run/systemd/resolve/stub-resolv.conf`, where `/etc/resolv.conf` leads, then names the resolver |
+| Network | none (`PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`). A game of `pc`, of `native` or of a player engine may also create `AF_NETLINK` sockets, without which Proton and SDL see no controller, and `AF_INET` and `AF_INET6` ones, which reach only the local address of its own network: Windows programs talk to each other through it. For a recipe or a player engine with `network`, `$XDG_RUNTIME_DIR` also has the socket `bathynomos-app-network`. An engine that connects to it gets one byte once its network is joined to the console's, for as long as the connection is open, and must do so before it enters a user namespace of its own. `bathynomos-native` and `bathynomos-engine-init` do so, then cover the socket, so no program reaches it. The internet and the home network are then in reach, by connections made from the sandbox; the loopback addresses and the abstract sockets of the console are not ([ADR 0083](../docs/adr/0083-the-network-of-a-program.md)). `/run/systemd/resolve/stub-resolv.conf`, where `/etc/resolv.conf` leads, then names the resolver |
 | Home directory | none (`ProtectHome=tmpfs`) |
-| Player data, `/var/lib/bathynomos` | empty (`TemporaryFileSystem=`): other games' saves and the library are hidden; only the content file, or the directory of a game of several files, and `{save_dir}` are bound back in; the content is read-only ([ADR 0020](../docs/adr/0020-offline-first-and-player-engines.md)) |
+| Player data, `/var/lib/bathynomos` | empty (`TemporaryFileSystem=`): other games' saves and the library are hidden; only the content file, or the directory of a game of several files, and `{save_dir}`, and the engine's own `{engine_dir}` and `{engine_data}`, are bound back in; the content is read-only ([ADR 0020](../docs/adr/0020-offline-first-and-player-engines.md)) |
 
 ## After a shell restart
 
 The unit is the only record of a running game. The shell lists units with
 `ListUnitsByPatterns([], ["bathynomos-game-*.service"])` and keeps every one that
 is not `inactive`, taking a reference on each with `Ref`. For each, it reads
-`BATHYNOMOS_GAME`, `BATHYNOMOS_PROFILE` and `BATHYNOMOS_ENGINE` from the service's
+`BATHYNOMOS_GAME`, `BATHYNOMOS_PROFILE`, `BATHYNOMOS_ENGINE` and `BATHYNOMOS_CONTROL` from the service's
 `Environment` property and waits for a starting or stopping unit to settle. A
 unit that has ended gives its `ExecMainCode`/`ExecMainStatus` and is released;
 a unit that ended with status 0 while no shell held a reference has been
@@ -662,6 +781,7 @@ gets its control socket reconnected; a frozen one is thawed for as long as it
 takes to reconnect and call `Pause`, then frozen again. A running unit whose
 engine reports `State` `paused`, left by a shell that ended between `Pause`
 and the freeze, is paused again and frozen; so is one whose engine does not
-answer `State` within 2 s. A unit that cannot be
+answer `State` within 2 s. A unit with `BATHYNOMOS_CONTROL=none` is left as it is
+found, running or frozen. A unit that cannot be
 recovered is stopped. Security context sockets of units that are gone are
 deleted. The compositor resends `game_mapped` and `foreground` on bind.

@@ -65,7 +65,7 @@ Item {
             const size = Strings.size(root.title.size);
             //: %1 is the version of a game, as its makers write it.
             const version = root.shell.gameVersion !== "" ? qsTr("Version %1").arg(root.shell.gameVersion) : "";
-            const origin = (root.title.program ? [size, root.origin()] : [Strings.platform(root.title.system), size, version]).filter(fact => fact !== "").join(" · ");
+            const origin = (root.title.program ? [size, root.origin()] : [Strings.platform(root.title.system, root.title.systemName), size, version]).filter(fact => fact !== "").join(" · ");
             const state = actions.beyond ? [Strings.beyond] : root.title.slow === true ? [Strings.slow] : [];
             const played = Strings.playedLines(actions.app, root.title.playSeconds, root.title.lastPlayed);
             if (root.metrics.itemBeside)

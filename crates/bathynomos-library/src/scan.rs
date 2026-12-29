@@ -24,14 +24,18 @@ use crate::cover::{ArtFormat, Cover, Images};
 use crate::disc::Image;
 use crate::discs;
 use crate::files::{self, ArchiveFolder, At, DriveFolder, Found, GameFile, Names, Recognised};
-use crate::format::{self, FileType, GameFormat, PACKAGE_EXTENSION, System, ZIP_EXTENSION};
+use crate::format::{
+    self, FileType, GameFormat, GameTypes, PACKAGE_EXTENSION, System, ZIP_EXTENSION,
+};
 use crate::installers;
 use crate::interrupt::{Interrupt, REMOVAL_REPORTED_WITHIN};
 use crate::library::{Library, Result, lock};
 use crate::package::{self, Archive, Entry, Package, PackageError};
+use crate::parts::{self, Needs};
 use crate::pe::Product;
-use crate::programs::{self, FoundRecipe, Offer};
-use crate::recipe::RECIPE_EXTENSION;
+use crate::player_engines::{ENGINE_EXTENSION, FoundEngine};
+use crate::programs::{FoundRecipe, Offer};
+use crate::recipe::{RECIPE_EXTENSION, RecipeFile};
 use crate::title;
 use crate::titles::{Effect, Holds, Kind as TitleKind, Title};
 use crate::updates::Destination;
@@ -45,6 +49,8 @@ const RECIPES_LIMIT: usize = 500;
 
 /// Most addresses of catalogues taken from a drive.
 const CATALOGUES_LIMIT: usize = 100;
+/// Most engines taken from a drive.
+const ENGINES_LIMIT: usize = 100;
 
 /// Most files listed for the games of several files of one archive, whose sheets may each
 /// name the same ones.
@@ -108,7 +114,7 @@ pub struct FileName {
 }
 
 impl FileName {
-    fn of(path: &Path) -> Self {
+    pub(crate) fn of(path: &Path) -> Self {
         Self {
             file: path
                 .file_name()
@@ -238,7 +244,7 @@ impl Candidate {
 }
 
 /// Why a file was not imported; each has its own text on the import summary.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Reason {
     /// "Damaged file": a package fails its checks, or a file is truncated.
     Damaged,
@@ -315,6 +321,9 @@ pub struct DriveContents {
     pub recipes: Vec<FoundRecipe>,
     /// The addresses of catalogues to add, in their order.
     pub catalogues: BTreeSet<CatalogueAddress>,
+    /// The files that hold an engine for developer mode, or the recipe of one, by path. They
+    /// are nowhere else in this.
+    pub engines: Vec<FoundEngine>,
     /// Packages, game files, folders of Windows games, recipes and addresses that BathynomOS
     /// cannot take.
     pub refused: Vec<NotImported>,
@@ -342,15 +351,15 @@ impl DriveContents {
 }
 
 impl Library {
-    /// Lists the games on the drive whose file systems are mounted at `mounts` that
-    /// `systems` run, calling `checked` with the number of game files, packages and ZIP
+    /// Lists the games on the drive whose file systems are mounted at `mounts`
+    /// that `types` takes, calling `checked` with the number of game files, packages and ZIP
     /// archives examined so far. `None` when `interrupt` was set. Fails only when none of
     /// the mounts can be read; unreadable folders below them are logged and skipped.
     /// Blocks on the drive: call it off the UI thread.
     pub fn scan(
         &self,
         mounts: &[PathBuf],
-        systems: &[SystemId],
+        types: &GameTypes,
         interrupt: &Interrupt,
         mut checked: impl FnMut(u64),
     ) -> Result<Option<DriveContents>> {
@@ -359,7 +368,8 @@ impl Library {
         let mut programs = Vec::new();
         let mut recipes = Vec::new();
         let mut sources = Vec::new();
-        let installs = self.installers.is_some() && systems.contains(&SystemId::Pc);
+        let mut engines = Vec::new();
+        let installs = self.installers.is_some() && types.include(SystemId::Pc);
         let mut files = 0;
         let mut pending: Vec<_> = mounts
             .iter()
@@ -392,7 +402,7 @@ impl Library {
                 }
             };
             // The drive itself is no game's folder, whatever programs are on it.
-            if depth > 0 && systems.contains(&SystemId::Pc) {
+            if depth > 0 && types.include(SystemId::Pc) {
                 let program = windows::program_in(&dir).map_err(package::from_io);
                 if let Some(program) = program.transpose() {
                     windows_games.push(WindowsGame {
@@ -440,14 +450,15 @@ impl Library {
                     if installs && installers::may_be_installer(&name) {
                         beside.push((name.clone(), entry.path()));
                     }
-                    if systems.contains(&SystemId::Native) {
-                        match format::extension_of(&name).as_deref() {
-                            Some(RECIPE_EXTENSION) => recipes.push(entry.path()),
-                            Some(SOURCE_EXTENSION) => sources.push(entry.path()),
-                            _ => {}
+                    match format::extension_of(&name).as_deref() {
+                        Some(RECIPE_EXTENSION) => recipes.push(entry.path()),
+                        Some(ENGINE_EXTENSION) => engines.push(entry.path()),
+                        Some(SOURCE_EXTENSION) if types.include(SystemId::Native) => {
+                            sources.push(entry.path());
                         }
+                        _ => {}
                     }
-                    if may_hold_games(&name) {
+                    if may_hold_games(&name, types) {
                         found.push((name, entry.path()));
                     }
                 }
@@ -460,7 +471,7 @@ impl Library {
                 let cover = cover_of(images.beside(&name), At::File);
                 (path, cover)
             }));
-            if discs::SYSTEMS.iter().any(|one| systems.contains(one)) {
+            if discs::SYSTEMS.iter().any(|&one| types.include(one)) {
                 found.retain(|(name, _)| {
                     !is_list(name)
                         || interrupt.get().is_none()
@@ -477,7 +488,7 @@ impl Library {
                 let mut file = Examined::new(path);
                 unread |= !examine(
                     &mut file,
-                    systems,
+                    types,
                     &mut folder,
                     &images,
                     interrupt,
@@ -553,6 +564,13 @@ impl Library {
                 warn!("the drive has too many recipes: the others are left out");
                 break;
             }
+            if RecipeFile::open(&path).is_ok_and(|file| file.is_of_an_engine()) {
+                engines.push(path);
+                continue;
+            }
+            if !types.include(SystemId::Native) {
+                continue;
+            }
             match self.read_recipe(&path) {
                 Ok(found) => read.push(found),
                 Err(reason) => {
@@ -587,24 +605,56 @@ impl Library {
                 .refused
                 .push(NotImported::new(FileName::of(&path), reason));
         }
+        engines.sort();
+        if engines.len() > ENGINES_LIMIT {
+            warn!("the drive has too many player engines: the others are left out");
+            engines.truncate(ENGINES_LIMIT);
+        }
+        for path in engines {
+            if interrupt.get().is_some() {
+                return Ok(None);
+            }
+            let is_recipe = path
+                .extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case(RECIPE_EXTENSION));
+            let found = if is_recipe {
+                self.read_engine_recipe(path)
+            } else {
+                self.read_engine(path)
+            };
+            unread |= found.engine == Err(Reason::Unreadable);
+            contents.engines.push(found);
+        }
         // The list beside one may be newer than the list beside another.
         for found in &mut read {
             found.offer = self.offer_of(found);
         }
-        let recipes: Vec<_> = read.iter().map(|found| &found.recipe).collect();
-        let Some(parts) = programs::find_parts(&recipes, mounts, interrupt) else {
+        let of_programs = read.iter().map(|found| (&found.recipe).into());
+        let of_engines = contents.engines.iter().filter_map(|found| {
+            let found = found.recipe.as_ref()?;
+            Some(Needs::from(&found.recipe))
+        });
+        let needs: Vec<_> = of_programs.chain(of_engines).collect();
+        let Some(parts) = parts::find_parts(&needs, mounts, interrupt) else {
             return Ok(None);
         };
+        let mut parts = parts.into_iter();
         contents.recipes = read
             .into_iter()
-            .zip(parts)
+            .zip(parts.by_ref())
             .map(|(found, parts)| FoundRecipe { parts, ..found })
             .collect();
-        let brought: HashSet<_> = contents
-            .recipes
-            .iter()
-            .flat_map(FoundRecipe::brought)
-            .collect();
+        let of_engines = contents
+            .engines
+            .iter_mut()
+            .filter_map(|found| found.recipe.as_mut());
+        for (found, parts) in of_engines.zip(parts) {
+            found.parts = parts;
+        }
+        let of_programs = contents.recipes.iter().flat_map(FoundRecipe::brought);
+        let of_engines = contents.engines.iter().filter_map(|it| it.recipe.as_ref());
+        let of_engines = of_engines.flat_map(|found| found.parts.brought(&found.recipe.downloads));
+        let brought: HashSet<_> = of_programs.chain(of_engines).collect();
         examined.retain(|found| !brought.contains(found.path.as_path()));
 
         // The last file may have ended early.
@@ -732,8 +782,8 @@ fn has_title(game: &ChangeableGame, title: &Title) -> bool {
 }
 
 /// Whether a file of this name is a game file, a package or a ZIP archive.
-fn may_hold_games(name: &str) -> bool {
-    format::file_type(name).is_some()
+fn may_hold_games(name: &str, types: &GameTypes) -> bool {
+    types.file_type(name).is_some()
         || matches!(
             format::extension_of(name).as_deref(),
             Some(PACKAGE_EXTENSION | ZIP_EXTENSION)
@@ -769,13 +819,13 @@ fn is_console_disc(path: &Path, disc_reader: DiscReader<'_>) -> bool {
     };
     let found = Found::on_drive(path.to_owned(), &metadata);
     let mut folder = DriveFolder::new(dir.to_owned(), disc_reader);
-    is_disc(kind)
-        && files::of_game(kind, &name, &found, &mut folder)
+    is_disc(&kind)
+        && files::of_game(&kind, &name, &found, &mut folder)
             .is_ok_and(|game| discs::SYSTEMS.contains(&game.format.system))
 }
 
 /// Whether such a file is one disc.
-fn is_disc(kind: FileType) -> bool {
+fn is_disc(kind: &FileType) -> bool {
     matches!(kind.system, System::InDisc(_))
 }
 
@@ -807,8 +857,11 @@ impl WindowsGame {
     /// packages, or games or discs for a console. False when the drive failed a read.
     fn examine(self, examined: &mut Vec<Examined>, interrupt: &Interrupt) -> bool {
         let is_no_game = examined.iter().any(|found| {
-            let is_console_game =
-                |game: &Candidate| windows::is_console_game(game.format.extension, game.size);
+            // An engine of the player may declare an extension that Windows games use too.
+            let is_console_game = |game: &Candidate| {
+                !game.format.system.is_declared()
+                    && windows::is_console_game(&game.format.extension, game.size)
+            };
             let is_package = found
                 .path
                 .extension()
@@ -925,7 +978,7 @@ fn join(
 /// Ends early once `interrupt` is set.
 fn examine(
     examined: &mut Examined,
-    systems: &[SystemId],
+    types: &GameTypes,
     folder: &mut DriveFolder<'_>,
     images: &Images<PathBuf>,
     interrupt: &Interrupt,
@@ -949,8 +1002,8 @@ fn examine(
         reason != Reason::Unreadable
     };
 
-    if let Some(kind) = format::file_type(&name) {
-        if !kind.may_be_for(systems) {
+    if let Some(kind) = types.file_type(&name) {
+        if !types.may_hold(&kind) {
             return true;
         }
         let Ok(metadata) = fs::metadata(path) else {
@@ -961,9 +1014,9 @@ fn examine(
             format,
             files,
             holds,
-        } = match files::of_game(kind, &name, &found, folder) {
+        } = match files::of_game(&kind, &name, &found, folder) {
             Ok(game) => game,
-            Err(error) if is_disc(kind) => {
+            Err(error) if is_disc(&kind) => {
                 discs.push(Disc {
                     name,
                     game: Err(NotImported::new(FileName::of(path), error.into())),
@@ -972,7 +1025,7 @@ fn examine(
             }
             Err(error) => return refuse(contents, error.into()),
         };
-        if !systems.contains(&format.system) {
+        if !types.include(format.system) {
             return true;
         }
         let game = Candidate {
@@ -988,7 +1041,7 @@ fn examine(
             destination: Destination::default(),
             holds,
         };
-        if is_disc(kind) && discs::SYSTEMS.contains(&format.system) {
+        if is_disc(&kind) && discs::SYSTEMS.contains(&game.format.system) {
             *has_disc = true;
             discs.push(Disc {
                 name,
@@ -1016,12 +1069,12 @@ fn examine(
     // A package renamed to `.zip` is still a package.
     if is_package_file || package::is_package(&archive) {
         let file_size = fs::metadata(path).map_or(0, |metadata| metadata.len());
-        let package = match package::read_package(&mut archive, systems) {
+        let package = match package::read_package(&mut archive, types) {
             Ok(package) => package,
             Err(error) => return refuse(contents, error.into()),
         };
         let mut names = None;
-        let kind = package.game.kind;
+        let kind = &package.game.kind;
         let game = match kind.system {
             // The manifest is the only one to say it, as such a disc is not read there.
             System::InDisc(Image::Chd) => {
@@ -1058,7 +1111,7 @@ fn examine(
         });
         return true;
     }
-    let (mut entries, images, mut read) = package::games(&mut archive, systems);
+    let (mut entries, images, mut read) = package::games(&mut archive, types);
     if !read {
         warn!(path = %path.display(), "cannot read all of a ZIP archive");
     }
@@ -1103,11 +1156,11 @@ fn examine(
                 continue;
             }
         }
-        let kind = entry.kind;
+        let kind = entry.kind.clone();
         let game = package::found(&mut archive, entry.index)
             .and_then(|found| Ok((entry_game(&mut archive, &entry, &found, &mut names)?, found)));
         let (game, found) = match game {
-            Ok((game, _)) if !systems.contains(&game.format.system) => continue,
+            Ok((game, _)) if !types.include(game.format.system) => continue,
             Ok((game, _)) if listed + game.files.len() > ARCHIVE_FILES_LIMIT => {
                 too_many = true;
                 continue;
@@ -1116,7 +1169,7 @@ fn examine(
             Err(error) => {
                 read &= error != PackageError::Unreadable;
                 let refusal = NotImported::new(FileName::of_entry(path, &entry), error.into());
-                if is_disc(kind) {
+                if is_disc(&kind) {
                     discs.push(Disc {
                         name: entry.name,
                         game: Err(refusal),
@@ -1148,7 +1201,7 @@ fn examine(
             destination: Destination::default(),
             holds,
         };
-        if is_disc(kind) && discs::SYSTEMS.contains(&format.system) {
+        if is_disc(&kind) && discs::SYSTEMS.contains(&game.format.system) {
             *has_disc = true;
             discs.push(Disc {
                 name,
@@ -1197,7 +1250,7 @@ fn entry_game(
     };
     let name = game.name.replace('\\', "/");
     let (mut folder, base) = folder_of(archive, names, &name);
-    files::of_game(game.kind, base, found, &mut folder)
+    files::of_game(&game.kind, base, found, &mut folder)
 }
 
 /// The folder of `archive` that holds the entry `name`, written with `/`, and the entry's

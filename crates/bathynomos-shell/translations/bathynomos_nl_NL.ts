@@ -710,6 +710,189 @@
     </message>
 </context>
 <context>
+    <name>EngineDialog</name>
+    <message>
+        <source>Add</source>
+        <extracomment>A button: adds an engine to the console.</extracomment>
+        <translation>Toevoegen</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <extracomment>A button: replaces an engine by the one of a USB drive.</extracomment>
+        <translation>Vervangen</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <extracomment>A button: stops copying an engine, or the files that it needs.</extracomment>
+        <translation>Stoppen</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <extracomment>A button: removes an engine from the console.</extracomment>
+        <translation>Verwijderen</translation>
+    </message>
+    <message>
+        <source>Add %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 toevoegen?</translation>
+    </message>
+    <message>
+        <source>Replace %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 vervangen?</translation>
+    </message>
+    <message>
+        <source>Stop adding %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Toevoegen van %1 stoppen?</translation>
+    </message>
+    <message>
+        <source>Stop importing files?</source>
+        <translation>Bestanden importeren stoppen?</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 verwijderen?</translation>
+    </message>
+    <message>
+        <source>Turn on developer mode?</source>
+        <translation>Ontwikkelaarsmodus aanzetten?</translation>
+    </message>
+    <message>
+        <source>BathynomOS doesn&apos;t check it. An engine that needs a keyboard or a mouse can&apos;t be used.</source>
+        <translation>BathynomOS controleert hem niet. Een engine die een toetsenbord of muis nodig heeft, werkt niet.</translation>
+    </message>
+    <message>
+        <source>Its files, your games and your saves stay.</source>
+        <translation>De bestanden, je games en je opgeslagen data blijven.</translation>
+    </message>
+    <message>
+        <source>What was copied is deleted.</source>
+        <translation>Wat is gekopieerd, wordt verwijderd.</translation>
+    </message>
+    <message>
+        <source>The files already copied stay.</source>
+        <translation>De al gekopieerde bestanden blijven.</translation>
+    </message>
+    <message>
+        <source>What it keeps on the console is deleted. Its games stay on the console with their saves, and can&apos;t be played until another engine runs them.</source>
+        <translation>Wat de engine op de console bewaart, wordt verwijderd. De games en hun opgeslagen data blijven, maar de games zijn pas speelbaar met een andere engine.</translation>
+    </message>
+    <message>
+        <source>BathynomOS doesn&apos;t check the engines that you add. They run apart from your other games and their saves. Some use the network.</source>
+        <translation>BathynomOS controleert de engines die je toevoegt niet. Ze draaien gescheiden van je andere games en opgeslagen data. Sommige gebruiken het netwerk.</translation>
+    </message>
+</context>
+<context>
+    <name>EnginePages</name>
+    <message>
+        <source>Add an engine</source>
+        <translation>Engine toevoegen</translation>
+    </message>
+    <message>
+        <source>Remove this engine</source>
+        <translation>Deze engine verwijderen</translation>
+    </message>
+    <message>
+        <source>Import files</source>
+        <extracomment>Files that an engine needs, on a USB drive.</extracomment>
+        <translation>Bestanden importeren</translation>
+    </message>
+    <message>
+        <source>This folder holds too many files to show them all. Put those that %1 needs in a folder of their own.</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Deze map bevat te veel bestanden om allemaal te tonen. Zet de bestanden die %1 nodig heeft in een eigen map.</translation>
+    </message>
+    <message>
+        <source>Choose the files that %1 needs. BathynomOS doesn&apos;t look at what they are.</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Kies de bestanden die %1 nodig heeft. BathynomOS kijkt niet wat het is.</translation>
+    </message>
+    <message>
+        <source>Its games stay on the console with their saves.</source>
+        <translation>De games blijven met hun opgeslagen data op de console.</translation>
+    </message>
+    <message>
+        <source>It runs the next game that you start. Each engine keeps its own saves.</source>
+        <translation>Deze draait de volgende game die je start. Elke engine bewaart zijn eigen opgeslagen data.</translation>
+    </message>
+    <message>
+        <source>Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
+        <translation>Kopieert er een van een USB-stick. De bestandsnaam eindigt op .bathynomos-engine of .bathynomos-recipe.</translation>
+    </message>
+    <message>
+        <source>Plug in a USB drive that holds an engine.</source>
+        <translation>Sluit een USB-stick met een engine aan.</translation>
+    </message>
+    <message>
+        <source>Reading the USB drive</source>
+        <translation>USB-stick lezen</translation>
+    </message>
+    <message>
+        <source>No engine on the USB drive.</source>
+        <translation>Geen engine op de USB-stick.</translation>
+    </message>
+    <message>
+        <source>It needs a newer BathynomOS.</source>
+        <translation>Hij heeft een nieuwere BathynomOS nodig.</translation>
+    </message>
+    <message>
+        <source>It takes the same games as %1. Remove one of them.</source>
+        <extracomment>%1 is the name of another engine.</extracomment>
+        <translation>Deze gebruikt dezelfde games als %1. Verwijder een van beide.</translation>
+    </message>
+    <message>
+        <source>Its description has a mistake.</source>
+        <translation>De beschrijving bevat een fout.</translation>
+    </message>
+    <message>
+        <source>Runs</source>
+        <translation>Draait</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <extracomment>The console&apos;s network, which an engine uses.</extracomment>
+        <translation>Netwerk</translation>
+    </message>
+    <message>
+        <source>Used</source>
+        <extracomment>The network, by an engine.</extracomment>
+        <translation>Gebruikt</translation>
+    </message>
+    <message>
+        <source>Space used</source>
+        <translation>Gebruikte ruimte</translation>
+    </message>
+    <message>
+        <source>Importing files</source>
+        <translation>Bestanden importeren</translation>
+    </message>
+    <message numerus="yes">
+        <source>Import %Ln files</source>
+        <translation>
+            <numerusform>%Ln bestand importeren</numerusform>
+            <numerusform>%Ln bestanden importeren</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Plug in the USB drive that holds the files.</source>
+        <translation>Sluit de USB-stick met de bestanden aan.</translation>
+    </message>
+    <message>
+        <source>This folder can&apos;t be read.</source>
+        <translation>Deze map is onleesbaar.</translation>
+    </message>
+    <message>
+        <source>This folder is empty.</source>
+        <translation>Deze map is leeg.</translation>
+    </message>
+    <message>
+        <source>Which engine runs</source>
+        <translation>Welke engine draait wat</translation>
+    </message>
+</context>
+<context>
     <name>FactoryResetStage</name>
     <message>
         <source>Erase everything</source>
@@ -1754,6 +1937,14 @@
     </message>
 </context>
 <context>
+    <name>LongLaunch</name>
+    <message>
+        <source>Taking longer than usual</source>
+        <extracomment>Under the cover of a game that is starting.</extracomment>
+        <translation>Duurt langer dan normaal</translation>
+    </message>
+</context>
+<context>
     <name>LostControllers</name>
     <message>
         <source>Continue without them</source>
@@ -2293,10 +2484,6 @@
     <message>
         <source>The console has a newer version.</source>
         <translation>De console heeft een nieuwere versie.</translation>
-    </message>
-    <message>
-        <source>Uses the network.</source>
-        <translation>Gebruikt het netwerk.</translation>
     </message>
     <message>
         <source>Can read everything on the USB drives you connect.</source>
@@ -3065,6 +3252,18 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>No Wi-Fi network in range.</source>
         <translation>Geen Wi-Fi in de buurt.</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>Ontwikkelaarsmodus</translation>
+    </message>
+    <message>
+        <source>Runs games with engines that you bring.</source>
+        <translation>Draait games met engines die je zelf toevoegt.</translation>
+    </message>
+    <message>
+        <source>Add, remove and choose the engines that you bring.</source>
+        <translation>Voeg je eigen engines toe, verwijder ze en kies ze.</translation>
     </message>
 </context>
 <context>
@@ -4641,7 +4840,9 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     </message>
     <message>
         <source>%1 couldn&apos;t be removed</source>
-        <extracomment>%1 is the title of a game.</extracomment>
+        <extracomment>%1 is the title of a game.
+----------
+%1 is the name of an engine.</extracomment>
         <translation>Verwijderen van %1 mislukt</translation>
     </message>
     <message>
@@ -4840,6 +5041,90 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>The controller&apos;s buttons can&apos;t be tested right now</source>
         <translation>De knoppen van de controller kunnen nu niet worden getest</translation>
+    </message>
+    <message>
+        <source>Can&apos;t be used</source>
+        <extracomment>An engine that BathynomOS cannot run, or a game that nothing on the console runs.</extracomment>
+        <translation>Onbruikbaar</translation>
+    </message>
+    <message>
+        <source>Uses the network.</source>
+        <extracomment>A program that a recipe installs, or an engine that the player adds.</extracomment>
+        <translation>Gebruikt het netwerk.</translation>
+    </message>
+    <message>
+        <source>Not an engine that BathynomOS can run</source>
+        <translation>Geen engine die BathynomOS kan draaien</translation>
+    </message>
+    <message>
+        <source>Not a plain file</source>
+        <translation>Geen gewoon bestand</translation>
+    </message>
+    <message>
+        <source>Calculating…</source>
+        <translation>Berekenen…</translation>
+    </message>
+    <message>
+        <source>Engines</source>
+        <extracomment>The programs that run games, which the player brings to the console.</extracomment>
+        <translation>Engines</translation>
+    </message>
+    <message>
+        <source>Remove %1 first: it takes the same games</source>
+        <extracomment>%1 is the name of another engine, which is on the console.</extracomment>
+        <translation>Verwijder eerst %1: die gebruikt dezelfde games</translation>
+    </message>
+    <message>
+        <source>Wait until the engine is added or removed</source>
+        <translation>Wacht tot de engine is toegevoegd of verwijderd</translation>
+    </message>
+    <message>
+        <source>%1 is ready</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 is klaar</translation>
+    </message>
+    <message>
+        <source>%1 wasn&apos;t added · %2</source>
+        <extracomment>%1 is the name of an engine, %2 the reason, such as &quot;Not enough space&quot;.</extracomment>
+        <translation>%1 is niet toegevoegd · %2</translation>
+    </message>
+    <message>
+        <source>USB drive removed · %1 wasn&apos;t added</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>USB-stick verwijderd · %1 is niet toegevoegd</translation>
+    </message>
+    <message>
+        <source>Include a file to import it</source>
+        <translation>Neem een bestand mee in de import</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported</source>
+        <translation>
+            <numerusform>%Ln bestand geïmporteerd</numerusform>
+            <numerusform>%Ln bestanden geïmporteerd</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files not imported</source>
+        <translation>
+            <numerusform>%Ln bestand niet geïmporteerd</numerusform>
+            <numerusform>%Ln bestanden niet geïmporteerd</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported · %L1 not imported</source>
+        <extracomment>%Ln files are on the console; %L1 others are not.</extracomment>
+        <translation>
+            <numerusform>%Ln bestand geïmporteerd · %L1 niet</numerusform>
+            <numerusform>%Ln bestanden geïmporteerd · %L1 niet</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>USB drive removed · %Ln files imported</source>
+        <translation>
+            <numerusform>USB-stick verwijderd · %Ln bestand geïmporteerd</numerusform>
+            <numerusform>USB-stick verwijderd · %Ln bestanden geïmporteerd</numerusform>
+        </translation>
     </message>
 </context>
 <context>

@@ -356,7 +356,7 @@ WindowContent {
                 UiText {
                     id: title
 
-                    visible: !(metrics.narrow && root.libraryOpen && root.shell.libraryTabs.length > 1) && !(root.settingsOpen && !settings.titleShows) && !root.itemShows && !root.shell.additionsOpen && !root.recentOpen && !root.stageOpen && !root.shell.addOpen && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
+                    visible: !(metrics.narrow && (profiles.inPictures && (root.shell.profilesOpen || firstBoot.picturesOpen) || root.libraryOpen && root.shell.libraryTabs.length > 1)) && !(root.settingsOpen && !settings.titleShows) && !root.itemShows && !root.shell.additionsOpen && !root.recentOpen && !root.stageOpen && !root.shell.addOpen && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
                     metrics: metrics
                     textStyle: UiText.Title
                     width: Math.min(implicitWidth, root.width - 2 * metrics.marginX)
@@ -536,6 +536,14 @@ WindowContent {
         }
     }
 
+    LongLaunch {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: (parent.height + metrics.launchCover) / 2 + metrics.space4
+        width: Math.min(implicitWidth, parent.width - 2 * metrics.marginX)
+        metrics: metrics
+        shown: root.shell.launchIsLong
+    }
+
     Connections {
         target: root.shell
 
@@ -629,6 +637,12 @@ WindowContent {
     }
 
     PrepareDriveDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    }
+
+    EngineDialog {
         shell: root.shell
         metrics: metrics
         active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0

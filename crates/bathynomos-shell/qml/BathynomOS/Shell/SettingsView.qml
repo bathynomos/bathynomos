@@ -31,6 +31,7 @@ Item {
     readonly property bool inStorageGames: shell.settingsPlace === Shell.AtStorageGames
     readonly property bool inKeptSaves: shell.settingsPlace === Shell.AtKeptSaves
     readonly property bool inDrive: shell.settingsPlace === Shell.AtGamesDrive
+    readonly property bool inEngines: [Shell.AtEngines, Shell.AtAddEngine, Shell.AtEngine, Shell.AtEngineFiles].includes(shell.settingsPlace)
     readonly property bool inController: shell.settingsPlace === Shell.AtController
     readonly property bool inControllerTest: shell.settingsPlace === Shell.AtControllerTest
     readonly property bool inAbout: shell.settingsPlace === Shell.AtAbout
@@ -103,6 +104,8 @@ Item {
             return shell.componentName(shell.settingsPageFocus);
         if (inKeptSaves)
             return keptSave(shell.keptSaves[shell.settingsPageFocus]).text;
+        if (inEngines)
+            return enginePages.focusName;
         return "";
     }
     // What it says of itself.
@@ -126,6 +129,8 @@ Item {
                 return qsTr("Connect the drive to play its games.");
             return pageDrive.games.length > 0 ? qsTr("Games, largest first. Choose one to remove it.") : "";
         }
+        if (inEngines)
+            return enginePages.focusText;
         return "";
     }
     readonly property Component focusPicture: {
@@ -192,7 +197,7 @@ Item {
             ];
         if (inClock)
             return Strings.clockHints(shell.editedField !== Shell.NoField);
-        if (inSection && focusedRow < 0)
+        if (inSection && focusedRow < 0 || inEngines && enginePages.empty)
             return [back];
         if (inText)
             return [back,
@@ -202,7 +207,14 @@ Item {
                     label: qsTr("Page")
                 }
             ];
-        if (inZones || inAbout || inLicences || inLanguages || inPhysicalKeyboards || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
+        const adjust = {
+            button: HintBar.LeftRight,
+            //: What left and right do on a setting: they go through its choices.
+            label: qsTr("Adjust")
+        };
+        if (inEngines && enginePages.onChoice)
+            return [back, adjust];
+        if (inZones || inAbout || inLicences || inLanguages || inPhysicalKeyboards || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || inEngines || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
             return [back,
                 {
                     button: HintBar.Accept,
@@ -217,13 +229,7 @@ Item {
                 }
             ];
         if (value(focusedRow, network, device, null, null) !== "")
-            return [back,
-                {
-                    button: HintBar.LeftRight,
-                    //: What left and right do on a setting: they go through its choices.
-                    label: qsTr("Adjust")
-                }
-            ];
+            return [back, adjust];
         return [back];
     }
 
@@ -439,6 +445,10 @@ Item {
             return qsTr("Look for updates");
         case Shell.AboutRow:
             return qsTr("About");
+        case Shell.DeveloperModeRow:
+            return qsTr("Developer mode");
+        case Shell.EnginesRow:
+            return Strings.engines;
         case Shell.FactoryResetRow:
             return qsTr("Factory reset");
         default:
@@ -518,6 +528,10 @@ Item {
             return qsTr("Update online or from a USB drive.");
         case Shell.LookForUpdatesRow:
             return qsTr("Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.");
+        case Shell.DeveloperModeRow:
+            return qsTr("Runs games with engines that you bring.");
+        case Shell.EnginesRow:
+            return qsTr("Add, remove and choose the engines that you bring.");
         case Shell.FactoryResetRow:
             return qsTr("Erases games, profiles, saves and settings.");
         default:
@@ -529,9 +543,10 @@ Item {
     function storedGame(game, size) {
         const blocked = game === shell.blocker;
         const reason = shell.blockerCloses ? Strings.gameClosing : Strings.closeFirst;
+        const unrun = shell.unrunGames.includes(game) ? Strings.unusable : "";
         return {
             text: shell.titleName(game),
-            detail: blocked ? reason.arg(shell.titleName(game)) : "",
+            detail: blocked ? reason.arg(shell.titleName(game)) : unrun,
             value: Strings.size(size),
             held: blocked
         };
@@ -599,11 +614,11 @@ Item {
             //: %1 is the size of the saves, such as "36 MB".
             return qsTr("%Ln saves · %1", "", shell.keptSaves.length).arg(Strings.size(shell.keptSaves.reduce((sum, save) => sum + save.size, 0)));
         case Shell.SavesRow:
-            return measured(shell.storageSaves);
+            return Strings.measured(shell.storageSaves);
         case Shell.SystemDataRow:
-            return measured(shell.storageOther);
+            return Strings.measured(shell.storageOther);
         case Shell.FreeSpaceRow:
-            return measured(shell.storageFree);
+            return Strings.measured(shell.storageFree);
         case Shell.NewGamesPlaceRow:
             return Strings.gamesPlace(shell, shell.newGamesDrive);
         case Shell.GamesDriveRow:
@@ -691,7 +706,8 @@ Item {
 
     function toggles(row) {
         return [Shell.FillScreenRow, Shell.InterfaceSoundsRow, Shell.VibrationRow, Shell.FoldedKeyboardRow, Shell.AirplaneModeRow,
-            Shell.BluetoothRow, Shell.WiredRow, Shell.WifiRow, Shell.ReducedMotionRow, Shell.LookForUpdatesRow, Shell.ChargeLimitRow].includes(row);
+            Shell.BluetoothRow, Shell.WiredRow, Shell.WifiRow, Shell.ReducedMotionRow, Shell.LookForUpdatesRow, Shell.ChargeLimitRow,
+            Shell.DeveloperModeRow].includes(row);
     }
 
     function isOn(row) {
@@ -718,6 +734,8 @@ Item {
             return shell.lookForUpdates;
         case Shell.ChargeLimitRow:
             return shell.chargeLimited;
+        case Shell.DeveloperModeRow:
+            return shell.developerMode;
         default:
             return false;
         }
@@ -729,7 +747,7 @@ Item {
         if (row === Shell.StorageGamesRow)
             return shell.storageGames.length > 0;
         return [Shell.PairHeadphonesRow, Shell.HeadphonesRow, Shell.KeptSavesRow, Shell.ControllerRow, Shell.PlayerOrderRow, Shell.PairControllerRow, Shell.DeviceRow,
-            Shell.LanguageRow, Shell.PhysicalKeyboardRow, Shell.ZoneRow, Shell.DateAndTimeRow, Shell.SystemUpdateRow, Shell.AboutRow, Shell.FactoryResetRow].includes(row);
+            Shell.LanguageRow, Shell.PhysicalKeyboardRow, Shell.ZoneRow, Shell.DateAndTimeRow, Shell.SystemUpdateRow, Shell.AboutRow, Shell.EnginesRow, Shell.FactoryResetRow].includes(row);
     }
 
     Component {
@@ -1130,6 +1148,18 @@ Item {
                 focusIndex: root.inDrive ? root.shell.settingsPageFocus : -1
                 showsFocus: root.showsFocus
                 visible: root.inDrive
+            }
+
+            EnginePages {
+                id: enginePages
+
+                y: root.rowsTop
+                width: parent.width
+                height: root.rowsBottom - y
+                shell: root.shell
+                metrics: root.metrics
+                showsFocus: root.showsFocus
+                visible: root.inEngines
             }
 
             Item {

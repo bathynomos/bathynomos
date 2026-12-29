@@ -25,6 +25,9 @@
 //! drive, whose player goes through its tests.
 //! Before it, a console with networks in range joins one.
 //!
+//! The panel of a small handheld has layouts of its own. It only shows their pages
+//! and the self-test drive.
+//!
 //! The libraries with games have three profiles, and the other one lets the
 //! shell create its profile. With 3 games, the language of the system then
 //! changes to French, which the shell follows at once, and the shell plays one
@@ -51,6 +54,7 @@ mod no_controller;
 mod recovery;
 mod self_test;
 mod sink;
+mod small;
 mod touch;
 
 use std::ffi::OsString;
@@ -82,6 +86,8 @@ use crate::{recreate_dir, repo_root, run_command};
 
 /// Output sizes: 16:10 handheld, 16:9, 21:9 and 4:3.
 pub(crate) const SIZES: [(u32, u32); 4] = [(1280, 800), (1920, 1080), (2560, 1080), (1024, 768)];
+/// The panel of a small handheld, 3.5 inches: its pixels, then its millimetres.
+const SMALL_PANEL: ((u32, u32), (u32, u32)) = ((640, 480), (71, 53));
 pub(crate) const OUTPUT: &str = "eDP-1";
 /// The display connected while home shows, which home moves to and back.
 const DISPLAY: &str = "HDMI-A-1";
@@ -186,18 +192,32 @@ pub struct Args {
     /// sandbox replaces.
     #[arg(long)]
     games_dir: PathBuf,
-    /// Output size to capture, one of those the design targets; repeat for more
-    /// [default: all of them].
-    #[arg(long = "size", value_name = "WIDTHxHEIGHT", value_parser = parse_size)]
+    /// Output size to capture, one of those the design targets or that of the small
+    /// panel; repeat for more [default: all of them].
+    #[arg(long = "size", value_name = "WIDTHxHEIGHT", value_parser = parse_any_size)]
     sizes: Vec<(u32, u32)>,
 }
 
 pub(crate) fn parse_size(text: &str) -> Result<(u32, u32), String> {
-    let known = SIZES.map(|(width, height)| format!("{width}x{height}"));
-    match known.iter().position(|name| name == text) {
-        Some(index) => Ok(SIZES[index]),
-        None => Err(format!("the sizes are {}", known.join(", "))),
-    }
+    parse_size_of(&SIZES, text)
+}
+
+fn parse_any_size(text: &str) -> Result<(u32, u32), String> {
+    parse_size_of(&every_size(), text)
+}
+
+fn every_size() -> Vec<(u32, u32)> {
+    [&SIZES[..], &[SMALL_PANEL.0]].concat()
+}
+
+fn parse_size_of(sizes: &[(u32, u32)], text: &str) -> Result<(u32, u32), String> {
+    let name = |&(width, height): &(u32, u32)| format!("{width}x{height}");
+    (sizes.iter().copied())
+        .find(|size| name(size) == text)
+        .ok_or_else(|| {
+            let known: Vec<String> = sizes.iter().map(name).collect();
+            format!("the sizes are {}", known.join(", "))
+        })
 }
 
 pub fn run(args: &Args) -> Result<()> {
@@ -244,49 +264,61 @@ pub fn run(args: &Args) -> Result<()> {
     )?;
 
     let sizes = if args.sizes.is_empty() {
-        &SIZES[..]
+        every_size()
     } else {
-        &args.sizes
+        args.sizes.clone()
     };
+    let (small, sizes): (Vec<_>, Vec<_>) =
+        (sizes.into_iter()).partition(|&size| size == SMALL_PANEL.0);
     let sink = SinkVolume::take()?;
     let mut failures = Vec::new();
-    // A run of the shell at each size, each on a new console of `games` games, its
+    // A run of the shell at each of `sizes`, each on a new console of `games` games, its
     // captures under `name`.
-    let mut at_each_size = |name: &str, games: usize, visit: Visit| -> Result<()> {
-        let console = games_dir.path().join(name);
-        let catalog = console.join("catalog");
-        let out = out.join(name);
-        fs::create_dir_all(&out)?;
-        for &(width, height) in sizes {
-            let size = format!("{width}x{height}");
-            let data = console.join(&size).join("data");
-            fixture::create(&data, &catalog, games)?;
-            let runtime = work.path().join(format!("run-{name}-{size}"));
-            fs::create_dir(&runtime)?;
-            fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700))?;
-            let session = Session {
-                bin: &bin,
-                runtime: &runtime,
-                out: &out,
-                name: &size,
-                bus: &bus,
-                sysupdate: &sysupdate,
-                sink: &sink,
-                localed: &localed,
-                timedated: &timedated,
-            };
-            fs::write(session.kernel_command_line(), "quiet\n")?;
-            let found =
-                visit(&session, &data, &catalog).with_context(|| format!("{name} at {size}"))?;
-            failures.extend(
-                found
-                    .into_iter()
-                    .map(|failure| format!("{name} at {size}: {failure}")),
-            );
-        }
-        Ok(())
-    };
+    let mut at_each =
+        |sizes: &[(u32, u32)], name: &str, games: usize, visit: Visit| -> Result<()> {
+            let console = games_dir.path().join(name);
+            let catalog = console.join("catalog");
+            let out = out.join(name);
+            fs::create_dir_all(&out)?;
+            for &(width, height) in sizes {
+                let size = format!("{width}x{height}");
+                let data = console.join(&size).join("data");
+                fixture::create(&data, &catalog, games)?;
+                let runtime = work.path().join(format!("run-{name}-{size}"));
+                fs::create_dir(&runtime)?;
+                fs::set_permissions(&runtime, fs::Permissions::from_mode(0o700))?;
+                let (small, (across, down)) = SMALL_PANEL;
+                let output = if (width, height) == small {
+                    format!("{size}@{across}x{down}")
+                } else {
+                    size.clone()
+                };
+                let session = Session {
+                    bin: &bin,
+                    runtime: &runtime,
+                    out: &out,
+                    name: &size,
+                    output: &output,
+                    bus: &bus,
+                    sysupdate: &sysupdate,
+                    sink: &sink,
+                    localed: &localed,
+                    timedated: &timedated,
+                };
+                fs::write(session.kernel_command_line(), "quiet\n")?;
+                let found = visit(&session, &data, &catalog)
+                    .with_context(|| format!("{name} at {size}"))?;
+                failures.extend(
+                    found
+                        .into_iter()
+                        .map(|failure| format!("{name} at {size}: {failure}")),
+                );
+            }
+            Ok(())
+        };
 
+    let mut at_each_size =
+        |name: &str, games: usize, visit: Visit| at_each(&sizes, name, games, visit);
     at_each_size(
         "no-controller",
         PLAYED_LIBRARY,
@@ -367,6 +399,12 @@ pub fn run(args: &Args) -> Result<()> {
             },
         )?;
     }
+    at_each(&small, "small", small::GAMES, &|session, data, catalog| {
+        small::capture_all(session, &plumber, data, catalog, engine.manifests())
+    })?;
+    at_each(&small, "self-test", 0, &|session, _, _| {
+        self_test::capture_all(session, &plumber)
+    })?;
     println!("captures in {}", out.display());
     if !failures.is_empty() {
         bail!("layout checks failed:\n{}", failures.join("\n"));
@@ -399,6 +437,8 @@ struct Session<'a> {
     runtime: &'a Path,
     out: &'a Path,
     name: &'a str,
+    /// The size of the output for the compositor, which may have its millimetres.
+    output: &'a str,
     bus: &'a SystemBus,
     sysupdate: &'a FakeSysupdate,
     localed: &'a FakeLocaled,
@@ -829,7 +869,9 @@ impl Session<'_> {
             press(plumber, "ui_back")?;
         }
         press(plumber, "ui_back")?;
-        press(plumber, "ui_down")?;
+        for _ in ["Developer mode", "Factory reset"] {
+            press(plumber, "ui_down")?;
+        }
         press(plumber, "ui_accept")?;
         capture(
             "factory-reset",
@@ -1541,7 +1583,7 @@ impl Session<'_> {
             self.bin,
             Path::new(&user_runtime()?),
             &self.control(),
-            self.name,
+            self.output,
             self.bus,
             &self.log_path("compositor"),
         )
@@ -1702,8 +1744,9 @@ impl Captures<'_> {
     }
 }
 
-/// Starts the compositor on one virtual output of `size`, `WIDTHxHEIGHT`,
-/// and waits until it takes commands on `control`.
+/// Starts the compositor on one virtual output of `size`, `WIDTHxHEIGHT`, with
+/// `@WIDTHxHEIGHT` in millimetres after it for a panel whose size counts, and
+/// waits until it takes commands on `control`.
 pub(crate) fn start_compositor(
     bin: &Path,
     runtime: &Path,

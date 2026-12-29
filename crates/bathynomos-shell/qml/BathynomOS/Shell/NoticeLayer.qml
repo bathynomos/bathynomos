@@ -273,10 +273,19 @@ Item {
                 case Shell.GamesUpdated:
                 case Shell.TransferAdded:
                 case Shell.NotEnoughSpace:
+                case Shell.EngineRefused:
+                case Shell.NoFileChosen:
+                case Shell.FilesImported:
+                case Shell.FilesInterrupted:
+                case Shell.EngineTakesGamesOf:
+                case Shell.EngineReady:
+                case Shell.EngineNotAdded:
+                case Shell.EngineDriveRemoved:
                 case Shell.NothingSelected:
                 case Shell.WaitForImport:
                 case Shell.WaitForUpdate:
                 case Shell.WaitForInstallation:
+                case Shell.WaitForEngine:
                 case Shell.UpdateFound:
                 case Shell.UpdateOnline:
                 case Shell.AppUpdate:

@@ -37,7 +37,7 @@ Item {
         if (recipe.older)
             can.push(qsTr("The console has a newer version."));
         if (recipe.network)
-            can.push(qsTr("Uses the network."));
+            can.push(Strings.usesNetwork);
         if (recipe.drives)
             can.push(qsTr("Can read everything on the USB drives you connect."));
         if (recipe.playerName)

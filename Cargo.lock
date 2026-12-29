@@ -409,6 +409,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-engine-init"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-engine",
+ "bathynomos-program",
+ "bathynomos-test-unit",
+ "calloop",
+ "clap",
+ "rustix 1.1.6",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
 name = "bathynomos-games"
 version = "0.0.0"
 dependencies = [
@@ -430,6 +445,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml",
+ "toml_parser",
  "tracing",
  "uuid",
  "wayland-client",
@@ -593,7 +609,6 @@ dependencies = [
  "serde",
  "thiserror 2.0.21",
  "toml",
- "toml_parser",
 ]
 
 [[package]]
@@ -879,6 +894,7 @@ dependencies = [
  "evdev",
  "pipewire",
  "rustix 1.1.6",
+ "signal-hook",
  "wayland-client",
  "wayland-protocols",
 ]

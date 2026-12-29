@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime};
 
 use bathynomos_games::{GameId, SystemId};
 use bathynomos_library::{
-    DISC_READER, DriveContents, Game, ImportEnd, ImportEvent, ImportReport, Interrupt,
+    DISC_READER, DriveContents, Game, GameTypes, ImportEnd, ImportEvent, ImportReport, Interrupt,
     Interruption, Library, Place, Reason,
 };
 use bathynomos_test_n3ds::{Title, UPDATE};
@@ -107,7 +107,7 @@ impl Console {
             .library
             .scan(
                 std::slice::from_ref(&self.drive),
-                SYSTEMS,
+                &GameTypes::known(SYSTEMS),
                 &Interrupt::new(),
                 |_| {},
             )?

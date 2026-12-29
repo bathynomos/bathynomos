@@ -5,14 +5,16 @@ which files the player supplies
 ([ADR 0041](../docs/adr/0041-recipes.md)). `bathynomos-recipe` reads the format,
 `bathynomos-library` the file that holds it, and `bathynomos-native` runs the program.
 The console installs one from a USB drive, on its page "Add"; no other origin
-offers recipes yet (Developer mode and polish).
+offers recipes yet (Developer mode and polish). A recipe can also bring an
+[engine](#engines) of the player's: it has fewer keys, and is installed
+elsewhere.
 
 A `.bathynomos-recipe` file is a ZIP archive of at most 16 MiB, 64 MiB unpacked,
 that holds:
 
 - `recipe.toml`, in UTF-8, at most 256 KiB;
-- the cover it names, a still PNG or JPEG image of at most 8 MiB and 4,096
-  pixels a side;
+- for a game or an app, the cover it names, a still PNG or JPEG image of at most
+  8 MiB and 4,096 pixels a side;
 - files under `program/` and `home/`, laid over the program and its home
   directory, executable when the archive says so.
 
@@ -71,7 +73,7 @@ A key that is not below is an error, so a key added later raises `format`.
 | `format` | `1`, or `2` for a recipe with `touch`. A larger number needs a newer BathynomOS. |
 | `id` | Names the game or app for good: its saves are kept under it. |
 | `revision` | From 1; grows with each change of the recipe. |
-| `type` | `game` or `app`. |
+| `type` | `game` or `app`; or `engine`, for [another kind of recipe](#engines). |
 | `title` | A text. |
 | `version` | The version of the program, shown in the details. |
 | `cover` | Optional. The path of the cover in the file. |
@@ -183,6 +185,50 @@ variables that use them. They have the values of when the program starts.
 `[settings.<name>]`, optional, for any of them but `player`, gives the
 program's word for each value, and `other` for any value not listed.
 
+## Engines
+
+A recipe of `type = "engine"` brings a
+[player engine](engine-manifest.md#player-engines), a program that opens many
+games of the library. Its file holds `engine.toml` too, the manifest of that
+engine, which says how to start it, and no cover:
+
+```toml
+format = 1
+id = "example-runner"
+revision = 1
+type = "engine"
+title = "Example Runner"
+version = "2.0"
+licence = "GPL-3.0-or-later"
+sources = "https://example.org/runner"
+build = "official"
+
+[[download]]
+url = "https://example.org/runner/2.0/runner-2.0.tar.xz"
+size = 30000000
+sha256 = "<64 hexadecimal digits>"
+kind = "tar"
+unpacked = 90000000
+root = "runner-2.0"
+```
+
+- `recipe.toml` has the keys above, with `builder` when the build is not
+  official, and no other.
+- `id` is the one in `engine.toml`, so at most 32 characters, and `title` its
+  `name`, in one language.
+- The [downloads](#downloads), then the files under `program/`, make
+  `{engine_dir}`. `engine.toml` is put there last, in place of one that a
+  download brings; the recipe has none under `program/`, and nothing under
+  `home/`.
+- The program of `exec` is there once all this is in place, and can be executed,
+  or the engine is not installed.
+
+The console adds one from a USB drive that also has its downloads, in Settings >
+System > Engines, while developer mode is on. It takes the place of an engine
+with the same `id`, whatever the `revision` of either, and keeps
+`{engine_data}`. Turned off, developer mode hides such recipes
+([ADR 0053](../docs/adr/0053-catalogues-for-every-player.md)).
+
 ## How it fits the console
 
 | Key | Meaning |
@@ -228,5 +274,5 @@ cargo run -p bathynomos-recipe-tool -- index --name <name> --output <directory> 
 A recipe is written as a directory, named by its id, that holds what the file
 will. `check` says what is wrong with it, without the network. `pack` writes
 the file, the same for the same content. `index` writes the files and their
-[index](recipe-index.md). None takes a recipe that bears BathynomOS's name, but
+[index](recipe-index.md), which lists no engine: `index` refuses the recipe of one. None takes a recipe that bears BathynomOS's name, but
 `index` with the `--number` of a list of BathynomOS's own apps.

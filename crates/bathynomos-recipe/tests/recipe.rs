@@ -4,14 +4,15 @@ use std::collections::BTreeMap;
 
 use bathynomos_games::Position;
 use bathynomos_recipe::{
-    ArchiveFormat, Build, Content, Kind, Layer, LayerPath, Marks, Offered, Place, Recipe,
-    RecipeError, SettingValues, read_toml,
+    ArchiveFormat, Build, Content, EngineRecipe, Kind, Layer, LayerPath, Marks, Offered, Place,
+    Recipe, RecipeError, SettingValues, is_of_an_engine, read_toml,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
 const GAME: &str = include_str!("game.toml");
 const APP: &str = include_str!("app.toml");
+const ENGINE: &str = include_str!("engine-recipe.toml");
 
 fn settings() -> SettingValues {
     let text = str::to_owned;
@@ -423,4 +424,84 @@ fn only_bathynomos_own_recipes_may_bear_its_name() -> TestResult {
         assert!(recipe.claim_to_be_bathynomos().is_some(), "{to}");
     }
     Ok(())
+}
+
+#[test]
+fn an_engine_is_described_by_its_downloads_alone() -> TestResult {
+    let recipe = EngineRecipe::parse(ENGINE)?;
+    assert_eq!((recipe.id.as_str(), recipe.revision), ("example-runner", 2));
+    assert_eq!(recipe.title, "Example Runner");
+    assert_eq!(recipe.build, Build::Official);
+    let [runner] = recipe.downloads.as_slice() else {
+        return Err("one download".into());
+    };
+    assert_eq!(runner.file_name(), "runner-3.1.tar.xz");
+    assert_eq!(recipe.claim_to_be_bathynomos(), None);
+
+    let engine = EngineRecipe::parse(&changed(ENGINE, "example-runner", "bathynomos-runner"))?;
+    assert!(engine.claim_to_be_bathynomos().is_some());
+    Ok(())
+}
+
+#[test]
+fn an_engine_leaves_the_rest_to_its_manifest() {
+    let engine = "type = \"engine\"";
+    for more in [
+        "cover = \"cover.png\"",
+        "network = false",
+        "drives = false",
+        "keyboard = \"on-request\"",
+        "exec = [\"{program}/runner\"]",
+        "environment = { RUNNER = \"1\" }",
+        "marks = \"xbox\"",
+        "file = []",
+        "action = []",
+        "prepare = { exec = [\"{program}/runner\"], space = 1 }",
+        "settings.language = { other = \"english\" }",
+        "shared = { id = \"a\", title = \"A\", place = \"home/a\" }",
+        "saves = { local = [\"home/a\"] }",
+    ] {
+        let refused = EngineRecipe::parse(&changed(ENGINE, engine, &format!("{engine}\n{more}")));
+        assert!(
+            matches!(refused, Err(RecipeError::Syntax(..))),
+            "{more}: {refused:?}"
+        );
+    }
+    let long = "a".repeat(33);
+    for (from, to) in [
+        ("revision = 2", "revision = 0"),
+        ("\"example-runner\"", &format!("{long:?}")),
+        (
+            "title = \"Example Runner\"",
+            "title = { en = \"Example Runner\" }",
+        ),
+        ("version = \"3.1\"", "version = \"\""),
+        ("licence = \"GPL-2.0-or-later\"", ""),
+        ("build = \"official\"", "build = \"rebuilt\""),
+        (
+            ENGINE.split_once("[[download]]").map_or("", |(_, it)| it),
+            "",
+        ),
+    ] {
+        let refused = EngineRecipe::parse(&changed(ENGINE, from, to));
+        assert!(
+            matches!(
+                refused,
+                Err(RecipeError::Invalid(_) | RecipeError::Syntax(..))
+            ),
+            "{from} as {to}: {refused:?}"
+        );
+    }
+}
+
+#[test]
+fn a_recipe_is_read_as_what_its_type_says() {
+    assert!(is_of_an_engine(ENGINE));
+    // Even one that this version cannot read.
+    assert!(is_of_an_engine("format = 2\ntype = \"engine\"\nnew = true"));
+    for other in [GAME, APP, "format = 1", "type = \"engine\"\ntype"] {
+        assert!(!is_of_an_engine(other));
+        assert!(EngineRecipe::parse(other).is_err());
+    }
+    assert!(Recipe::parse(ENGINE).is_err());
 }

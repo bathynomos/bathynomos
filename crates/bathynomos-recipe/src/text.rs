@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use bathynomos_games::{TITLE_LIMIT, is_bidi_format};
+use bathynomos_games::{TITLE_LIMIT, in_language, is_bidi_format};
 use serde::{Deserialize, Serialize};
 
 const ENGLISH: &str = "en";
@@ -40,25 +40,6 @@ impl Text {
             }),
         }
     }
-}
-
-/// Which of `texts`, by the codes of their languages, is for `language`: its own, else that of
-/// the language without a country, else that of another country.
-pub(crate) fn in_language<'a>(
-    texts: &'a BTreeMap<String, String>,
-    language: &str,
-) -> Option<&'a String> {
-    let without_country = |code: &str| code.split('-').next().map(str::to_owned);
-    let wanted = without_country(language)?;
-    texts
-        .get(language)
-        .or_else(|| texts.get(&wanted))
-        .or_else(|| {
-            let mut texts = texts.iter();
-            texts
-                .find(|(code, _)| without_country(code).as_ref() == Some(&wanted))
-                .map(|(_, text)| text)
-        })
 }
 
 /// What is wrong with a line shown to the player, if anything.

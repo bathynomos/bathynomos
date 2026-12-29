@@ -14,6 +14,8 @@ use crate::state::{Room, Shell};
 pub struct StorageView {
     /// The largest first.
     games: Vec<i32>,
+    /// The games, of the console or of a drive, that nothing on the console runs.
+    unrun: Vec<i32>,
     /// What each takes, in bytes, as for the other sizes.
     games_sizes: Vec<u64>,
     /// None until the storage is measured.
@@ -48,6 +50,13 @@ impl StorageView {
         Self {
             games_sizes: games.iter().map(|&game| shell.size_taken(game)).collect(),
             games: games.into_iter().map(index).collect(),
+            unrun: shell
+                .library()
+                .kept()
+                .into_iter()
+                .filter(|&game| shell.library().row(game).is_none())
+                .map(index)
+                .collect(),
             usage: shell.storage_usage().map(|usage| {
                 let saves = usage.saves.iter().map(|save| save.size).sum();
                 UsageView {
@@ -115,6 +124,10 @@ impl ShellController {
 
     pub(crate) fn storage_games(&self) -> QList<i32> {
         list(self.storage_view().games.iter().copied())
+    }
+
+    pub(crate) fn unrun_games(&self) -> QList<i32> {
+        list(self.storage_view().unrun.iter().copied())
     }
 
     pub(crate) fn storage_saves(&self) -> f64 {

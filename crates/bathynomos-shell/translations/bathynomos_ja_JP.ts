@@ -708,6 +708,188 @@
     </message>
 </context>
 <context>
+    <name>EngineDialog</name>
+    <message>
+        <source>Add</source>
+        <extracomment>A button: adds an engine to the console.</extracomment>
+        <translation>追加</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <extracomment>A button: replaces an engine by the one of a USB drive.</extracomment>
+        <translation>置き換え</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <extracomment>A button: stops copying an engine, or the files that it needs.</extracomment>
+        <translation>中止</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <extracomment>A button: removes an engine from the console.</extracomment>
+        <translation>削除</translation>
+    </message>
+    <message>
+        <source>Add %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1を追加しますか？</translation>
+    </message>
+    <message>
+        <source>Replace %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1を置き換えますか？</translation>
+    </message>
+    <message>
+        <source>Stop adding %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1の追加を中止しますか？</translation>
+    </message>
+    <message>
+        <source>Stop importing files?</source>
+        <translation>ファイルの取り込みを中止しますか？</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1を削除しますか？</translation>
+    </message>
+    <message>
+        <source>Turn on developer mode?</source>
+        <translation>開発者モードをオンにしますか？</translation>
+    </message>
+    <message>
+        <source>BathynomOS doesn&apos;t check it. An engine that needs a keyboard or a mouse can&apos;t be used.</source>
+        <translation>BathynomOSはこのエンジンを確認していません。キーボードやマウスが必要なエンジンは使えません。</translation>
+    </message>
+    <message>
+        <source>Its files, your games and your saves stay.</source>
+        <translation>エンジンのファイル、ゲーム、セーブデータは残ります。</translation>
+    </message>
+    <message>
+        <source>What was copied is deleted.</source>
+        <translation>コピーしたデータは削除されます。</translation>
+    </message>
+    <message>
+        <source>The files already copied stay.</source>
+        <translation>コピー済みのファイルは残ります。</translation>
+    </message>
+    <message>
+        <source>What it keeps on the console is deleted. Its games stay on the console with their saves, and can&apos;t be played until another engine runs them.</source>
+        <translation>エンジンが本体に保存しているデータは消去されます。ゲームとセーブデータは本体に残りますが、別のエンジンで動かせるようになるまでプレイできません。</translation>
+    </message>
+    <message>
+        <source>BathynomOS doesn&apos;t check the engines that you add. They run apart from your other games and their saves. Some use the network.</source>
+        <translation>BathynomOSは、追加されたエンジンを確認しません。エンジンはほかのゲームやセーブデータから分離して動作します。ネットワークを使うものもあります。</translation>
+    </message>
+</context>
+<context>
+    <name>EnginePages</name>
+    <message>
+        <source>Add an engine</source>
+        <translation>エンジンを追加</translation>
+    </message>
+    <message>
+        <source>Remove this engine</source>
+        <translation>このエンジンを削除</translation>
+    </message>
+    <message>
+        <source>Import files</source>
+        <extracomment>Files that an engine needs, on a USB drive.</extracomment>
+        <translation>ファイルを取り込む</translation>
+    </message>
+    <message>
+        <source>This folder holds too many files to show them all. Put those that %1 needs in a folder of their own.</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>このフォルダーはファイルが多すぎて、すべて表示できません。%1に必要なファイルを別のフォルダーにまとめてください。</translation>
+    </message>
+    <message>
+        <source>Choose the files that %1 needs. BathynomOS doesn&apos;t look at what they are.</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1に必要なファイルを選んでください。BathynomOSは内容を確認しません。</translation>
+    </message>
+    <message>
+        <source>Its games stay on the console with their saves.</source>
+        <translation>対象のゲームはセーブデータと一緒に本体に残ります。</translation>
+    </message>
+    <message>
+        <source>It runs the next game that you start. Each engine keeps its own saves.</source>
+        <translation>次に起動するゲームから使われます。セーブデータはエンジンごとに別々です。</translation>
+    </message>
+    <message>
+        <source>Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
+        <translation>USBメモリーからコピーします。ファイル名の末尾は.bathynomos-engineか.bathynomos-recipeです。</translation>
+    </message>
+    <message>
+        <source>Plug in a USB drive that holds an engine.</source>
+        <translation>エンジンが入ったUSBメモリーを接続してください。</translation>
+    </message>
+    <message>
+        <source>Reading the USB drive</source>
+        <translation>USBメモリーを読み込み中</translation>
+    </message>
+    <message>
+        <source>No engine on the USB drive.</source>
+        <translation>USBメモリーにエンジンがありません。</translation>
+    </message>
+    <message>
+        <source>It needs a newer BathynomOS.</source>
+        <translation>より新しいバージョンのBathynomOSが必要です。</translation>
+    </message>
+    <message>
+        <source>It takes the same games as %1. Remove one of them.</source>
+        <extracomment>%1 is the name of another engine.</extracomment>
+        <translation>%1と同じゲームが対象です。どちらかを削除してください。</translation>
+    </message>
+    <message>
+        <source>Its description has a mistake.</source>
+        <translation>説明ファイルに誤りがあります。</translation>
+    </message>
+    <message>
+        <source>Runs</source>
+        <translation>対応機種</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <extracomment>The console&apos;s network, which an engine uses.</extracomment>
+        <translation>ネットワーク</translation>
+    </message>
+    <message>
+        <source>Used</source>
+        <extracomment>The network, by an engine.</extracomment>
+        <translation>使用する</translation>
+    </message>
+    <message>
+        <source>Space used</source>
+        <translation>使用容量</translation>
+    </message>
+    <message>
+        <source>Importing files</source>
+        <translation>ファイルを取り込み中</translation>
+    </message>
+    <message numerus="yes">
+        <source>Import %Ln files</source>
+        <translation>
+            <numerusform>%Ln個のファイルを取り込む</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Plug in the USB drive that holds the files.</source>
+        <translation>ファイルが入ったUSBメモリーを接続してください。</translation>
+    </message>
+    <message>
+        <source>This folder can&apos;t be read.</source>
+        <translation>このフォルダーは読み込めません。</translation>
+    </message>
+    <message>
+        <source>This folder is empty.</source>
+        <translation>このフォルダーは空です。</translation>
+    </message>
+    <message>
+        <source>Which engine runs</source>
+        <translation>使用するエンジン</translation>
+    </message>
+</context>
+<context>
     <name>FactoryResetStage</name>
     <message>
         <source>Erase everything</source>
@@ -1743,6 +1925,14 @@
     </message>
 </context>
 <context>
+    <name>LongLaunch</name>
+    <message>
+        <source>Taking longer than usual</source>
+        <extracomment>Under the cover of a game that is starting.</extracomment>
+        <translation>通常より時間がかかっています</translation>
+    </message>
+</context>
+<context>
     <name>LostControllers</name>
     <message>
         <source>Continue without them</source>
@@ -2282,10 +2472,6 @@
     <message>
         <source>The console has a newer version.</source>
         <translation>本体にはより新しいバージョンがあります。</translation>
-    </message>
-    <message>
-        <source>Uses the network.</source>
-        <translation>ネットワークを使用します。</translation>
     </message>
     <message>
         <source>Can read everything on the USB drives you connect.</source>
@@ -3049,6 +3235,18 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>No Wi-Fi network in range.</source>
         <translation>圏内にWi-Fiがありません。</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>開発者モード</translation>
+    </message>
+    <message>
+        <source>Runs games with engines that you bring.</source>
+        <translation>持ち込んだエンジンでゲームを動かします。</translation>
+    </message>
+    <message>
+        <source>Add, remove and choose the engines that you bring.</source>
+        <translation>持ち込んだエンジンの追加、削除、選択を行います。</translation>
     </message>
 </context>
 <context>
@@ -4609,7 +4807,9 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     </message>
     <message>
         <source>%1 couldn&apos;t be removed</source>
-        <extracomment>%1 is the title of a game.</extracomment>
+        <extracomment>%1 is the title of a game.
+----------
+%1 is the name of an engine.</extracomment>
         <translation>%1を削除できませんでした</translation>
     </message>
     <message>
@@ -4808,6 +5008,86 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>The controller&apos;s buttons can&apos;t be tested right now</source>
         <translation>現在、コントローラーのボタンをテストできません</translation>
+    </message>
+    <message>
+        <source>Can&apos;t be used</source>
+        <extracomment>An engine that BathynomOS cannot run, or a game that nothing on the console runs.</extracomment>
+        <translation>使用できません</translation>
+    </message>
+    <message>
+        <source>Uses the network.</source>
+        <extracomment>A program that a recipe installs, or an engine that the player adds.</extracomment>
+        <translation>ネットワークを使用します。</translation>
+    </message>
+    <message>
+        <source>Not an engine that BathynomOS can run</source>
+        <translation>BathynomOSで実行できないエンジン</translation>
+    </message>
+    <message>
+        <source>Not a plain file</source>
+        <translation>通常のファイルではありません</translation>
+    </message>
+    <message>
+        <source>Calculating…</source>
+        <translation>計算中…</translation>
+    </message>
+    <message>
+        <source>Engines</source>
+        <extracomment>The programs that run games, which the player brings to the console.</extracomment>
+        <translation>エンジン</translation>
+    </message>
+    <message>
+        <source>Remove %1 first: it takes the same games</source>
+        <extracomment>%1 is the name of another engine, which is on the console.</extracomment>
+        <translation>先に%1を削除してください。同じゲームが対象です</translation>
+    </message>
+    <message>
+        <source>Wait until the engine is added or removed</source>
+        <translation>エンジンの追加または削除が終わるまでお待ちください</translation>
+    </message>
+    <message>
+        <source>%1 is ready</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1の準備ができました</translation>
+    </message>
+    <message>
+        <source>%1 wasn&apos;t added · %2</source>
+        <extracomment>%1 is the name of an engine, %2 the reason, such as &quot;Not enough space&quot;.</extracomment>
+        <translation>%1を追加できませんでした · %2</translation>
+    </message>
+    <message>
+        <source>USB drive removed · %1 wasn&apos;t added</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>USBメモリー取り外し · %1は追加されませんでした</translation>
+    </message>
+    <message>
+        <source>Include a file to import it</source>
+        <translation>取り込むファイルを含めてください</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported</source>
+        <translation>
+            <numerusform>%Ln個のファイルを取り込みました</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files not imported</source>
+        <translation>
+            <numerusform>%Ln個のファイルが未取り込み</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported · %L1 not imported</source>
+        <extracomment>%Ln files are on the console; %L1 others are not.</extracomment>
+        <translation>
+            <numerusform>%Ln個のファイルを取り込み · 未取り込み%L1個</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>USB drive removed · %Ln files imported</source>
+        <translation>
+            <numerusform>USBメモリー取り外し · %Ln個のファイルを取り込み</numerusform>
+        </translation>
     </message>
 </context>
 <context>

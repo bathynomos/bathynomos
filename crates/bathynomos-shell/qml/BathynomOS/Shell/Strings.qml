@@ -27,6 +27,8 @@ QtObject {
     readonly property string sortAndFilter: qsTr("Sort and filter")
     //: A game that needs more than the console has.
     readonly property string beyond: qsTr("Can't run on this console")
+    //: An engine that BathynomOS cannot run, or a game that nothing on the console runs.
+    readonly property string unusable: qsTr("Can't be used")
     readonly property string slow: qsTr("Runs slower than it should on this console")
     //: The page of all the games and apps.
     readonly property string library: qsTr("Library")
@@ -41,6 +43,8 @@ QtObject {
     //: Of an update or an add-on whose game the player does not have.
     readonly property string gameMissing: qsTr("Its game isn't on the console")
     readonly property string notDownloaded: qsTr("Couldn't be downloaded")
+    //: A program that a recipe installs, or an engine that the player adds.
+    readonly property string usesNetwork: qsTr("Uses the network.")
     readonly property string enterName: qsTr("Enter a name")
     //: Beside the button that types: held on a letter, it shows its accented forms.
     readonly property string holdForAccents: qsTr("Hold for accents")
@@ -407,8 +411,10 @@ QtObject {
     }
 
     // The product's own name, which some regions change; empty for a program made for
-    // this console, which has none.
-    function platform(system) {
+    // this console, which has none. `name` is the one that an engine gives it, if it does.
+    function platform(system, name) {
+        if (name)
+            return name;
         switch (system) {
         case Shell.GameBoyAdvance:
             return qsTr("Game Boy Advance");
@@ -445,6 +451,26 @@ QtObject {
         default:
             return "";
         }
+    }
+
+    // The names of what an engine runs, as `ShellController.engines` has them.
+    function systems(systems) {
+        return systems.map(entry => platform(entry.system, entry.name)).join(", ");
+    }
+
+    // Why an engine of a USB drive can't be added.
+    function engineFailure(reason) {
+        return reason === Shell.NotRecognised ? qsTr("Not an engine that BathynomOS can run") : importFailure(reason);
+    }
+
+    // The same for a file that an engine needs.
+    function fileFailure(reason) {
+        return reason === Shell.NotRecognised ? qsTr("Not a plain file") : importFailure(reason);
+    }
+
+    // A size, negative until it is measured.
+    function measured(bytes) {
+        return bytes < 0 ? qsTr("Calculating…") : size(bytes);
     }
 
     // Why an update stopped; empty for one that did not.
@@ -644,6 +670,12 @@ QtObject {
     //: What a button does to a setting that is off.
     readonly property string turnOn: qsTr("Turn on")
 
+    //: The programs that run games, which the player brings to the console.
+    readonly property string engines: qsTr("Engines")
+    //: %1 is the name of another engine, which is on the console.
+    readonly property string sameGames: qsTr("Remove %1 first: it takes the same games")
+    //: %1 is the name of a file that must be on the USB drive.
+    readonly property string lacksDownload: qsTr("The USB drive lacks the file %1")
     readonly property string testButtons: qsTr("Test buttons")
     readonly property string changePlayerOrder: qsTr("Change player order")
     readonly property string pairController: qsTr("Pair a controller")
@@ -949,9 +981,9 @@ QtObject {
     // What closing the installation of a game that asks questions undoes.
     readonly property string lostInstallation: qsTr("The game won't be installed. Its questions can be answered again later.")
 
-    // `name` is the game's title, the display's name, the battery's percentage
-    // or a version; `count` and `others` are games, or `count` is a player
-    // number.
+    // `name` is the game's title, the display's name, the battery's percentage,
+    // a version or the name of an engine; `count` and `others` are games, or
+    // `count` is a player number or a Shell.ImportFailure.
     function notice(kind, name, app, count, others) {
         switch (kind) {
         case Shell.GamesToImport:
@@ -1008,8 +1040,7 @@ QtObject {
             //: What installs a game or an app, on a USB drive or on the console.
             return qsTr("It can't be read");
         case Shell.RecipeLacksDownload:
-            //: %1 is the name of a file that must be on the USB drive.
-            return qsTr("The USB drive lacks the file %1").arg(name);
+            return lacksDownload.arg(name);
         case Shell.RecipeLacksFile:
             //: %1 describes a file that the player owns, such as "Your copy of the game".
             return qsTr("A file is missing: %1").arg(name);
@@ -1063,6 +1094,8 @@ QtObject {
             return qsTr("Wait until the update finishes");
         case Shell.WaitForInstallation:
             return qsTr("Wait until the installation finishes");
+        case Shell.WaitForEngine:
+            return qsTr("Wait until the engine is added or removed");
         case Shell.ConnectToUpdate:
             return qsTr("Connect the charger to update");
         case Shell.ConnectToInstall:
@@ -1162,6 +1195,33 @@ QtObject {
         case Shell.NotRemoved:
             //: %1 is the title of a game.
             return qsTr("%1 couldn't be removed").arg(name);
+        case Shell.EngineRefused:
+            return engineFailure(count);
+        case Shell.EngineTakesGamesOf:
+            return sameGames.arg(name);
+        case Shell.EngineReady:
+            //: %1 is the name of an engine.
+            return qsTr("%1 is ready").arg(name);
+        case Shell.EngineNotAdded:
+            //: %1 is the name of an engine, %2 the reason, such as "Not enough space".
+            return qsTr("%1 wasn't added · %2").arg(name).arg(engineFailure(count));
+        case Shell.EngineDriveRemoved:
+            //: %1 is the name of an engine.
+            return qsTr("USB drive removed · %1 wasn't added").arg(name);
+        case Shell.EngineNotRemoved:
+            //: %1 is the name of an engine.
+            return qsTr("%1 couldn't be removed").arg(name);
+        case Shell.NoFileChosen:
+            return qsTr("Include a file to import it");
+        case Shell.FilesImported:
+            if (others === 0)
+                return qsTr("%Ln files imported", "", count);
+            if (count === 0)
+                return qsTr("%Ln files not imported", "", others);
+            //: %Ln files are on the console; %L1 others are not.
+            return qsTr("%Ln files imported · %L1 not imported", "", count).arg(others);
+        case Shell.FilesInterrupted:
+            return qsTr("USB drive removed · %Ln files imported", "", count);
         case Shell.NotWentBack:
             //: %1 is the title of a game.
             return qsTr("%1 couldn't go back to its previous version").arg(name);

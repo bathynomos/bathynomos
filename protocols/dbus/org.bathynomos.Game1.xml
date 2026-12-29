@@ -28,7 +28,9 @@
             hidden while running.
     stop:   ThawUnit if frozen; StopUnit. On SIGTERM the engine writes its
             save and exits with status 0 (TimeoutStopSec=5, which the
-            engine extends while it writes).
+            engine extends while it writes). However often it does, an engine
+            still there 65 s after StopUnit, or after its own STOPPING=1, is
+            killed.
     suspend: pause first, then let the system sleep, so the save is
             durable before power can be lost; resume on waking.
 
@@ -168,7 +170,8 @@
 
     <!--
       How many discs the game has; 0 or 1 when there is nothing to change.
-      It never changes.
+      It never changes. It is at most 99, the most discs a game of the library
+      has: the shell takes nothing of a drive that says more.
     -->
     <property name="Discs" type="u" access="read">
       <annotation name="org.freedesktop.DBus.Property.EmitsChangedSignal" value="const"/>

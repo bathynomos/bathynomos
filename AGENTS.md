@@ -84,7 +84,7 @@ cargo xtask card <family> <machine>          # the card of one of them, from tha
 `main` is the unstable line, and only snapshots of it that pass every scenario are published (ADR 0033). CI has four stages:
 
 1. **Every push:** `CI`, the fast checks; for documentation, only those that read it. A PR stays a draft while it is written and reviewed.
-2. **Ready for review:** the shell captures of `image` at the narrowest and the widest size, unless only documentation or tools change, once the review is done, `CI` is green and the PR is marked ready, and again on each push from then on: put fixes together in one push.
+2. **Ready for review:** the shell captures of `image` at the smallest, the narrowest and the widest size, unless only documentation or tools change, once the review is done, `CI` is green and the PR is marked ready, and again on each push from then on: put fixes together in one push.
 3. **In the merge queue:** the same checks again and the shell captures at every size, on `main` with the PRs ahead and this one. If the PR changes how the image is built, started, installed, updated or tested, or how the compositor drives real displays (the paths are in `image.yml`), also the image and every scenario.
 4. **On main, twice a day:** every scenario, on everything merged since the last run. A failure opens an issue and stops the image from being published. Nothing else joins the queue until the change that caused it is fixed or reverted.
 

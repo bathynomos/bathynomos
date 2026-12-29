@@ -712,6 +712,190 @@
     </message>
 </context>
 <context>
+    <name>EngineDialog</name>
+    <message>
+        <source>Add</source>
+        <extracomment>A button: adds an engine to the console.</extracomment>
+        <translation>Přidat</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <extracomment>A button: replaces an engine by the one of a USB drive.</extracomment>
+        <translation>Nahradit</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <extracomment>A button: stops copying an engine, or the files that it needs.</extracomment>
+        <translation>Zastavit</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <extracomment>A button: removes an engine from the console.</extracomment>
+        <translation>Odebrat</translation>
+    </message>
+    <message>
+        <source>Add %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Přidat %1?</translation>
+    </message>
+    <message>
+        <source>Replace %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Nahradit %1?</translation>
+    </message>
+    <message>
+        <source>Stop adding %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Zastavit přidávání: %1?</translation>
+    </message>
+    <message>
+        <source>Stop importing files?</source>
+        <translation>Zastavit import souborů?</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Odebrat %1?</translation>
+    </message>
+    <message>
+        <source>Turn on developer mode?</source>
+        <translation>Zapnout režim pro vývojáře?</translation>
+    </message>
+    <message>
+        <source>BathynomOS doesn&apos;t check it. An engine that needs a keyboard or a mouse can&apos;t be used.</source>
+        <translation>BathynomOS ho nekontroluje. Engine, který vyžaduje klávesnici nebo myš, nelze použít.</translation>
+    </message>
+    <message>
+        <source>Its files, your games and your saves stay.</source>
+        <translation>Jeho soubory, vaše hry i uložené pozice zůstanou.</translation>
+    </message>
+    <message>
+        <source>What was copied is deleted.</source>
+        <translation>Zkopírovaná data budou smazána.</translation>
+    </message>
+    <message>
+        <source>The files already copied stay.</source>
+        <translation>Již zkopírované soubory zůstanou.</translation>
+    </message>
+    <message>
+        <source>What it keeps on the console is deleted. Its games stay on the console with their saves, and can&apos;t be played until another engine runs them.</source>
+        <translation>Data enginu na konzoli budou smazána. Jeho hry a uložené pozice zůstanou, ale bez jiného enginu je nelze hrát.</translation>
+    </message>
+    <message>
+        <source>BathynomOS doesn&apos;t check the engines that you add. They run apart from your other games and their saves. Some use the network.</source>
+        <translation>BathynomOS přidané enginy nekontroluje. Běží odděleně od ostatních her a jejich uložených pozic. Některé používají síť.</translation>
+    </message>
+</context>
+<context>
+    <name>EnginePages</name>
+    <message>
+        <source>Add an engine</source>
+        <translation>Přidat engine</translation>
+    </message>
+    <message>
+        <source>Remove this engine</source>
+        <translation>Odebrat engine</translation>
+    </message>
+    <message>
+        <source>Import files</source>
+        <extracomment>Files that an engine needs, on a USB drive.</extracomment>
+        <translation>Importovat soubory</translation>
+    </message>
+    <message>
+        <source>This folder holds too many files to show them all. Put those that %1 needs in a folder of their own.</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>V této složce je příliš mnoho souborů na zobrazení. Soubory, které %1 potřebuje, dejte do samostatné složky.</translation>
+    </message>
+    <message>
+        <source>Choose the files that %1 needs. BathynomOS doesn&apos;t look at what they are.</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Vyberte soubory, které %1 potřebuje. BathynomOS nezkoumá, co obsahují.</translation>
+    </message>
+    <message>
+        <source>Its games stay on the console with their saves.</source>
+        <translation>Jeho hry a uložené pozice zůstanou na konzoli.</translation>
+    </message>
+    <message>
+        <source>It runs the next game that you start. Each engine keeps its own saves.</source>
+        <translation>Spustí příští hru. Každý engine má vlastní uložené pozice.</translation>
+    </message>
+    <message>
+        <source>Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
+        <translation>Zkopíruje engine z USB disku. Název souboru končí na .bathynomos-engine nebo .bathynomos-recipe.</translation>
+    </message>
+    <message>
+        <source>Plug in a USB drive that holds an engine.</source>
+        <translation>Připojte USB disk s enginem.</translation>
+    </message>
+    <message>
+        <source>Reading the USB drive</source>
+        <translation>Čtení USB disku</translation>
+    </message>
+    <message>
+        <source>No engine on the USB drive.</source>
+        <translation>Na USB disku není žádný engine.</translation>
+    </message>
+    <message>
+        <source>It needs a newer BathynomOS.</source>
+        <translation>Vyžaduje novější BathynomOS.</translation>
+    </message>
+    <message>
+        <source>It takes the same games as %1. Remove one of them.</source>
+        <extracomment>%1 is the name of another engine.</extracomment>
+        <translation>Spouští stejné hry jako %1. Jeden z nich odeberte.</translation>
+    </message>
+    <message>
+        <source>Its description has a mistake.</source>
+        <translation>V jeho popisu je chyba.</translation>
+    </message>
+    <message>
+        <source>Runs</source>
+        <translation>Spouští</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <extracomment>The console&apos;s network, which an engine uses.</extracomment>
+        <translation>Síť</translation>
+    </message>
+    <message>
+        <source>Used</source>
+        <extracomment>The network, by an engine.</extracomment>
+        <translation>Používá</translation>
+    </message>
+    <message>
+        <source>Space used</source>
+        <translation>Zabrané místo</translation>
+    </message>
+    <message>
+        <source>Importing files</source>
+        <translation>Import souborů</translation>
+    </message>
+    <message numerus="yes">
+        <source>Import %Ln files</source>
+        <translation>
+            <numerusform>Importovat %Ln soubor</numerusform>
+            <numerusform>Importovat %Ln soubory</numerusform>
+            <numerusform>Importovat %Ln souborů</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Plug in the USB drive that holds the files.</source>
+        <translation>Připojte USB disk se soubory.</translation>
+    </message>
+    <message>
+        <source>This folder can&apos;t be read.</source>
+        <translation>Tuto složku nelze přečíst.</translation>
+    </message>
+    <message>
+        <source>This folder is empty.</source>
+        <translation>Tato složka je prázdná.</translation>
+    </message>
+    <message>
+        <source>Which engine runs</source>
+        <translation>Který engine spouští</translation>
+    </message>
+</context>
+<context>
     <name>FactoryResetStage</name>
     <message>
         <source>Erase everything</source>
@@ -1765,6 +1949,14 @@
     </message>
 </context>
 <context>
+    <name>LongLaunch</name>
+    <message>
+        <source>Taking longer than usual</source>
+        <extracomment>Under the cover of a game that is starting.</extracomment>
+        <translation>Trvá to déle než obvykle</translation>
+    </message>
+</context>
+<context>
     <name>LostControllers</name>
     <message>
         <source>Continue without them</source>
@@ -2304,10 +2496,6 @@
     <message>
         <source>The console has a newer version.</source>
         <translation>Konzole má novější verzi.</translation>
-    </message>
-    <message>
-        <source>Uses the network.</source>
-        <translation>Používá síť.</translation>
     </message>
     <message>
         <source>Can read everything on the USB drives you connect.</source>
@@ -3081,6 +3269,18 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>No Wi-Fi network in range.</source>
         <translation>Žádná Wi-Fi v dosahu.</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>Režim pro vývojáře</translation>
+    </message>
+    <message>
+        <source>Runs games with engines that you bring.</source>
+        <translation>Spouští hry pomocí vlastních enginů.</translation>
+    </message>
+    <message>
+        <source>Add, remove and choose the engines that you bring.</source>
+        <translation>Přidávejte, odebírejte a vybírejte vlastní enginy.</translation>
     </message>
 </context>
 <context>
@@ -4673,7 +4873,9 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     </message>
     <message>
         <source>%1 couldn&apos;t be removed</source>
-        <extracomment>%1 is the title of a game.</extracomment>
+        <extracomment>%1 is the title of a game.
+----------
+%1 is the name of an engine.</extracomment>
         <translation>%1 nelze odebrat</translation>
     </message>
     <message>
@@ -4872,6 +5074,94 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>The controller&apos;s buttons can&apos;t be tested right now</source>
         <translation>Tlačítka ovladače teď nelze otestovat</translation>
+    </message>
+    <message>
+        <source>Can&apos;t be used</source>
+        <extracomment>An engine that BathynomOS cannot run, or a game that nothing on the console runs.</extracomment>
+        <translation>Nelze použít</translation>
+    </message>
+    <message>
+        <source>Uses the network.</source>
+        <extracomment>A program that a recipe installs, or an engine that the player adds.</extracomment>
+        <translation>Používá síť.</translation>
+    </message>
+    <message>
+        <source>Not an engine that BathynomOS can run</source>
+        <translation>BathynomOS tento engine nespustí</translation>
+    </message>
+    <message>
+        <source>Not a plain file</source>
+        <translation>Není to běžný soubor</translation>
+    </message>
+    <message>
+        <source>Calculating…</source>
+        <translation>Výpočet…</translation>
+    </message>
+    <message>
+        <source>Engines</source>
+        <extracomment>The programs that run games, which the player brings to the console.</extracomment>
+        <translation>Enginy</translation>
+    </message>
+    <message>
+        <source>Remove %1 first: it takes the same games</source>
+        <extracomment>%1 is the name of another engine, which is on the console.</extracomment>
+        <translation>Nejdřív odeberte %1: spouští stejné hry</translation>
+    </message>
+    <message>
+        <source>Wait until the engine is added or removed</source>
+        <translation>Počkejte na přidání nebo odebrání enginu</translation>
+    </message>
+    <message>
+        <source>%1 is ready</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Engine %1 je připraven</translation>
+    </message>
+    <message>
+        <source>%1 wasn&apos;t added · %2</source>
+        <extracomment>%1 is the name of an engine, %2 the reason, such as &quot;Not enough space&quot;.</extracomment>
+        <translation>%1 – nepřidáno · %2</translation>
+    </message>
+    <message>
+        <source>USB drive removed · %1 wasn&apos;t added</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>USB disk odpojen · %1 – nepřidáno</translation>
+    </message>
+    <message>
+        <source>Include a file to import it</source>
+        <translation>Pro import zahrňte nějaký soubor</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported</source>
+        <translation>
+            <numerusform>Importován %Ln soubor</numerusform>
+            <numerusform>Importovány %Ln soubory</numerusform>
+            <numerusform>Importováno %Ln souborů</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files not imported</source>
+        <translation>
+            <numerusform>Neimportován %Ln soubor</numerusform>
+            <numerusform>Neimportovány %Ln soubory</numerusform>
+            <numerusform>Neimportováno %Ln souborů</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported · %L1 not imported</source>
+        <extracomment>%Ln files are on the console; %L1 others are not.</extracomment>
+        <translation>
+            <numerusform>Importován %Ln soubor · neimportováno: %L1</numerusform>
+            <numerusform>Importovány %Ln soubory · neimportováno: %L1</numerusform>
+            <numerusform>Importováno %Ln souborů · neimportováno: %L1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>USB drive removed · %Ln files imported</source>
+        <translation>
+            <numerusform>USB disk odpojen · importován %Ln soubor</numerusform>
+            <numerusform>USB disk odpojen · importovány %Ln soubory</numerusform>
+            <numerusform>USB disk odpojen · importováno %Ln souborů</numerusform>
+        </translation>
     </message>
 </context>
 <context>

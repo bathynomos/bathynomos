@@ -53,6 +53,7 @@ use crate::devices_view::DevicesView;
 use crate::drawing::{Drawing, Line, Printed, Tone};
 use crate::drives::DriveId;
 use crate::drives_view::{DrivesView, place_position};
+use crate::engines_view::{EnginesView, FileView, SystemView, system_maps};
 use crate::first_boot_view::FirstBootView;
 use crate::hid::Link;
 use crate::importer::{self, Found};
@@ -63,6 +64,7 @@ use crate::language::Language;
 use crate::licences;
 use crate::logind::PowerCommand;
 use crate::network_view::NetworkView;
+use crate::player_engines;
 use crate::recipes;
 use crate::settings::{
     ConfirmButton, LayoutChoice, LibrarySort, PhysicalLayout, ScreenLayout, UiScale,
@@ -71,13 +73,13 @@ use crate::sheet;
 use crate::state::{
     self, AboutRow, AddRow, Battery, ButtonsFocus, Charge, ChargeLimit, Configuration, Confirm,
     Connection, ControllerEvent, ControllerTest, Copying, DestinationPage, Dialog, Display,
-    DisplayEvent, DisplayName, Edited, Effect, Element, Entry, EyePhase, GameButtons, GameOption,
-    GamePage, Group, HomeView, Identity, ImportStep, Input, KeyboardEvent, Level, LibraryTab,
-    Light, LightChange, List, Listed, MenuEntry, MenuOver, Milestone, Mode, NetworkRow, Notice,
-    NoticeKind, NoticeTone, OnlineSearch, Origin, Outcome, Phase, Place, PowerRequest, PowerRow,
-    ProfileRow, ProfilesPlace, Progress, Prompt, RecipeRefusal, RecipeRow, ResetButton, Screen,
-    ScrollStep, Section, SettingsRow, Shell, Slot, SortingRow, SoundOutput, Speed, Step, Stop,
-    Subject, Supply, SupplyFrom, SystemButton, TestEvent, TextEnds, TextSubject, Touch,
+    DisplayEvent, DisplayName, Edited, Effect, Element, EngineRow, Entry, EyePhase, GameButtons,
+    GameOption, GamePage, Group, HomeView, Identity, ImportStep, Input, KeyboardEvent, Level,
+    LibraryTab, Light, LightChange, List, Listed, MenuEntry, MenuOver, Milestone, Mode, NetworkRow,
+    Notice, NoticeKind, NoticeTone, OnlineSearch, Origin, Outcome, Phase, Place, PowerRequest,
+    PowerRow, ProfileRow, ProfilesPlace, Progress, Prompt, RecipeRefusal, RecipeRow, ResetButton,
+    Screen, ScrollStep, Section, SettingsRow, Shell, Slot, SortingRow, SoundOutput, Speed, Step,
+    Stop, Subject, Supply, SupplyFrom, SystemButton, TestEvent, TextEnds, TextSubject, Touch,
     TransferAction, TransferOrder, UpdateStep, Warning, physical_keyboards,
 };
 use crate::storage;
@@ -110,6 +112,7 @@ pub struct Services {
     pub charge_limit: Sender<bool>,
     pub clock: Sender<clock::Request>,
     pub importer: Sender<importer::Command>,
+    pub engines: Sender<player_engines::Command>,
     pub storage: Sender<storage::Command>,
     pub transfers: Sender<transfers::Command>,
     pub recipes: Sender<recipes::Command>,
@@ -423,6 +426,7 @@ impl ShellController {
                 before.library_total != after.library_total,
                 Self::library_total_changed,
             ),
+            (before.platforms != after.platforms, Self::platforms_changed),
             (before.sorting != after.sorting, Self::sorting_changed),
             (
                 before.library_game != after.library_game,
@@ -451,6 +455,10 @@ impl ShellController {
             (
                 before.spinner_game != after.spinner_game,
                 Self::spinner_game_changed,
+            ),
+            (
+                before.launch_is_long != after.launch_is_long,
+                Self::launch_is_long_changed,
             ),
             (
                 before.launch_cancellable != after.launch_cancellable,
@@ -763,6 +771,11 @@ impl ShellController {
             (before.devices != after.devices, Self::devices_changed),
             (before.storage != after.storage, Self::storage_changed),
             (before.drives != after.drives, Self::drives_changed),
+            (before.engines != after.engines, Self::engines_changed),
+            (
+                before.engine_files != after.engine_files,
+                Self::engine_files_changed,
+            ),
             (before.connected != after.connected, Self::connected_changed),
             (before.test != after.test, Self::test_changed),
             (
@@ -1031,7 +1044,12 @@ impl ShellController {
                     mounts,
                 });
             }
+            Effect::TakeGames => {
+                let types = self.shell.library().types().clone();
+                return self.ask_importer(importer::Command::Take(types));
+            }
             Effect::ForgetDrive(drive) => {
+                self.ask_engines(player_engines::Command::Forget(drive));
                 return self.ask_importer(importer::Command::Forget(drive));
             }
             Effect::ReadBathynomosApps(scan) => {
@@ -1083,6 +1101,35 @@ impl ShellController {
             }
             Effect::ReadFreeSpace => {
                 return self.ask_importer(importer::Command::ReadFreeSpace);
+            }
+            Effect::AddEngine => {
+                if let Some((drive, found)) = self.shell.copied_engine() {
+                    self.ask_engines(player_engines::Command::Install {
+                        drive,
+                        found: Box::new(found.clone()),
+                    });
+                }
+                return;
+            }
+            Effect::SupplyEngine => {
+                if let Some((drive, engine, files)) = self.shell.files_to_supply() {
+                    self.ask_engines(player_engines::Command::Supply {
+                        drive,
+                        engine: Box::new(engine.clone()),
+                        files: files.to_owned(),
+                    });
+                }
+                return;
+            }
+            Effect::ListFolder(id, folder) => {
+                return self.ask_engines(player_engines::Command::List(id, folder));
+            }
+            Effect::StopEngine => return self.ask_engines(player_engines::Command::Stop),
+            Effect::RemoveEngine(id) => {
+                return self.ask_engines(player_engines::Command::Remove(id));
+            }
+            Effect::MeasureEngine(id) => {
+                return self.ask_engines(player_engines::Command::Measure(id));
             }
             Effect::Storage(command) => {
                 if self.services.storage.try_send(command).is_err() {
@@ -1196,6 +1243,12 @@ impl ShellController {
     fn ask_importer(&self, command: importer::Command) {
         if self.services.importer.try_send(command).is_err() {
             error!("nothing reads the USB drives any more");
+        }
+    }
+
+    fn ask_engines(&self, command: player_engines::Command) {
+        if self.services.engines.try_send(command).is_err() {
+            error!("nothing changes the engines of the player any more");
         }
     }
 
@@ -1335,18 +1388,16 @@ impl ShellController {
         self.handle_now(Input::Portrait(portrait));
     }
 
-    pub(crate) fn systems(&self) -> QList<i32> {
-        list(SystemId::ALL.into_iter().map(|id| system(id).repr))
+    pub(crate) fn platforms(&self) -> QList<QVariant> {
+        system_maps(&self.view.platforms)
     }
 
     pub(crate) fn set_platform_order(self: Pin<&mut Self>, platforms: &QList<i32>) {
+        let known: Vec<_> = self.shell.library().platforms().collect();
         let platforms = platforms
             .iter()
-            .filter_map(|&named| {
-                SystemId::ALL
-                    .into_iter()
-                    .find(|&id| system(id).repr == named)
-            })
+            .filter_map(|&place| known.get(usize::try_from(place).ok()?))
+            .map(|&(system, _)| system)
             .collect();
         self.handle_now(Input::PlatformOrder(platforms));
     }
@@ -1816,10 +1867,13 @@ impl ShellController {
 
     pub(crate) fn sorting_rows(&self) -> QList<QVariant> {
         maps(self.view.sorting.rows.iter().map(|row| {
-            let platform = row.platform.map_or(-1, |platform| platform.repr);
+            let platform = row.platform.as_ref();
+            let name = platform.map_or("", |platform| platform.name.as_str());
+            let platform = platform.map_or(-1, |platform| platform.system.repr);
             [
                 ("row", QVariant::from(&row.row.repr)),
                 ("platform", QVariant::from(&platform)),
+                ("platformName", QVariant::from(&QString::from(name))),
                 ("chosen", QVariant::from(&row.chosen)),
             ]
         }))
@@ -1870,6 +1924,10 @@ impl ShellController {
 
     pub(crate) fn spinner_game(&self) -> i32 {
         self.view.spinner_game
+    }
+
+    pub(crate) fn launch_is_long(&self) -> bool {
+        self.view.launch_is_long
     }
 
     pub(crate) fn launch_cancellable(&self) -> bool {
@@ -1923,7 +1981,14 @@ impl ShellController {
     pub(crate) fn option_title(&self) -> QMap<QMapPair_QString_QVariant> {
         let mut title = QMap::default();
         if let Some(shown) = &self.view.option_title {
-            title.insert(QString::from("system"), QVariant::from(&shown.system.repr));
+            title.insert(
+                QString::from("system"),
+                QVariant::from(&shown.platform.system.repr),
+            );
+            title.insert(
+                QString::from("systemName"),
+                QVariant::from(&QString::from(shown.platform.name.as_str())),
+            );
             title.insert(QString::from("size"), QVariant::from(&shown.size));
             title.insert(QString::from("added"), QVariant::from(&shown.added));
             title.insert(
@@ -2856,7 +2921,9 @@ impl ShellController {
     /// The extensions of the game files the console imports, as the player
     /// reads them.
     pub(crate) fn game_extensions(&self) -> QString {
-        let extensions: Vec<_> = bathynomos_library::extensions(self.shell.library().systems())
+        let types = self.shell.library().types();
+        let extensions: Vec<_> = types
+            .extensions()
             .into_iter()
             .map(|extension| format!(".{extension}"))
             .collect();
@@ -3037,6 +3104,14 @@ impl ShellController {
         &self.view.drives
     }
 
+    pub(crate) fn engine_files_view(&self) -> &[FileView] {
+        &self.view.engine_files
+    }
+
+    pub(crate) fn engines_view(&self) -> &EnginesView {
+        &self.view.engines
+    }
+
     pub(crate) fn storage_view(&self) -> &StorageView {
         &self.view.storage
     }
@@ -3129,6 +3204,7 @@ struct View {
     library_focus: i32,
     library_order: Vec<i32>,
     library_total: i32,
+    platforms: Vec<SystemView>,
     sorting: SortingView,
     library_game: i32,
     suspended_game: i32,
@@ -3137,6 +3213,7 @@ struct View {
     save_error: ffi::SaveError,
     launched_game: i32,
     spinner_game: i32,
+    launch_is_long: bool,
     launch_cancellable: bool,
     home_dialog: ffi::Dialog,
     home_dialog_focus: i32,
@@ -3219,6 +3296,9 @@ struct View {
     network: NetworkView,
     storage: StorageView,
     drives: DrivesView,
+    engines: EnginesView,
+    /// Apart from the rest: there may be many.
+    engine_files: Vec<FileView>,
     devices: DevicesView,
     connected: ControllersView,
     /// None while no controller is tested.
@@ -3294,7 +3374,7 @@ struct SortingView {
 struct SortingRowView {
     row: ffi::SortingRow,
     /// Which one a row of a platform is about.
-    platform: Option<ffi::System>,
+    platform: Option<SystemView>,
     /// Whether it is the one chosen, or is on.
     chosen: bool,
 }
@@ -3333,7 +3413,7 @@ impl SortingRowView {
             SortingRow::NeverPlayed => (ffi::SortingRow::NeverPlayedRow, None, filter.never_played),
             SortingRow::Platform(platform) => (
                 ffi::SortingRow::PlatformRow,
-                platform.map(system),
+                platform.map(|id| SystemView::of((id, shell.library().platform_name(id)))),
                 filter.platform == platform,
             ),
             SortingRow::Reset => (ffi::SortingRow::ResetRow, None, false),
@@ -4392,7 +4472,7 @@ impl ProfilesView {
 struct TitleView {
     /// The console runs it.
     runs: bool,
-    system: ffi::System,
+    platform: SystemView,
     size: u64,
     added: i64,
     play_seconds: u64,
@@ -4431,7 +4511,7 @@ impl TitleView {
         let (game, play) = (library.get(index)?, library.play(index));
         Some(Self {
             runs: shell.runs(index),
-            system: system(game.system),
+            platform: SystemView::of((game.system, library.platform_name(game.system))),
             size: shell.size_taken(index),
             added: unix_ms(game.added),
             play_seconds: play.play_time.as_secs(),
@@ -4570,8 +4650,8 @@ struct NoticeView {
     name: String,
     /// Whether it is about an app.
     app: bool,
-    /// The games the notice counts, or the number of a player, and the games
-    /// it sets against them.
+    /// The games the notice counts, the number of a player or an
+    /// `ImportFailure`, and the games it sets against the first.
     count: i32,
     others: i32,
 }
@@ -4609,6 +4689,17 @@ impl NoticeView {
                 _,
             ) => title.clone(),
             (NoticeKind::ProgramFound(title) | NoticeKind::AppUpdate(title), _) => title.clone(),
+            (
+                NoticeKind::EngineNotAdded(_, player_engines::Failure::LacksDownload(download)),
+                _,
+            ) => download.clone(),
+            (
+                NoticeKind::EngineReady(name)
+                | NoticeKind::EngineTakesGamesOf(name)
+                | NoticeKind::EngineNotAdded(name, _)
+                | NoticeKind::EngineNotRemoved(name),
+                _,
+            ) => name.clone(),
             (NoticeKind::CannotInstall(refusal), _) => refused_name(refusal).to_owned(),
             (_, Subject::Game(game)) => library
                 .get(game)
@@ -4634,7 +4725,12 @@ impl NoticeView {
             NoticeKind::ImportFinished {
                 imported,
                 not_imported,
+            }
+            | NoticeKind::FilesImported {
+                imported,
+                not_imported,
             } => (imported, not_imported),
+            NoticeKind::FilesInterrupted { imported } => (imported, 0),
             NoticeKind::GamesUpdated {
                 updated,
                 not_imported,
@@ -4659,16 +4755,22 @@ impl NoticeView {
                 Subject::Storage => -11,
                 Subject::Catalogue => -12,
                 Subject::AppUpdates => -13,
-                Subject::Drive(DriveId(drive)) => numbered_subject(drive, -14),
-                Subject::UpdateOn(DriveId(drive)) => numbered_subject(drive, -15),
-                Subject::Transfer(id) => numbered_subject(id.number(), -16),
+                Subject::Engines => -14,
+                Subject::Drive(DriveId(drive)) => numbered_subject(drive, -15),
+                Subject::UpdateOn(DriveId(drive)) => numbered_subject(drive, -16),
+                Subject::Transfer(id) => numbered_subject(id.number(), -17),
                 // From the other end of the range than the drives and the transfers.
                 Subject::Controller(number) => i32::MIN.saturating_add_unsigned(number),
             },
             name,
             app,
-            count: match notice.subject {
-                Subject::Controller(number) => self::count(number),
+            count: match (&notice.kind, notice.subject) {
+                (
+                    NoticeKind::EngineRefused(reason)
+                    | NoticeKind::EngineNotAdded(_, player_engines::Failure::Refused(reason)),
+                    _,
+                ) => import_failure(*reason).repr,
+                (_, Subject::Controller(number)) => self::count(number),
                 _ => index(count),
             },
             others: index(others),
@@ -4777,6 +4879,7 @@ impl View {
             library_focus: index(home.library_focus),
             library_order: shell.in_tab().into_iter().map(index).collect(),
             library_total: index(shell.titles_in_tab()),
+            platforms: shell.library().platforms().map(SystemView::of).collect(),
             sorting: SortingView::of(shell),
             library_game: optional_index(shell.in_tab().get(home.library_focus).copied()),
             suspended_game: optional_index(shell.suspended_game()),
@@ -4787,6 +4890,7 @@ impl View {
             save_error: save_error(shell.save_error()),
             launched_game: optional_index(shell.launched_game()),
             spinner_game: optional_index(shell.spinner_game()),
+            launch_is_long: shell.launch_is_long(),
             launch_cancellable: shell.launch_cancellable(),
             home_dialog: dialog_kind(home_dialog),
             home_dialog_focus: dialog_focus(home_dialog),
@@ -4957,6 +5061,8 @@ impl View {
             network: NetworkView::of(shell),
             storage: StorageView::of(shell),
             drives: DrivesView::of(shell),
+            engines: EnginesView::of(shell),
+            engine_files: FileView::all(shell),
             devices: DevicesView::of(shell),
             connected: ControllersView::of(shell),
             test: shell.controller_test().cloned(),
@@ -5000,6 +5106,7 @@ impl View {
         self.import = self.import.after(&before.import);
         self.storage = self.storage.after(&before.storage);
         self.drives = self.drives.after(&before.drives);
+        self.engines = self.engines.after(&before.engines);
         if !self.buttons_page.open {
             self.buttons_page = ButtonsPageView {
                 open: false,
@@ -5117,6 +5224,13 @@ fn dialog_kind(dialog: Option<Dialog>) -> ffi::Dialog {
         Some(Confirm::DeleteSave) => ffi::Dialog::DeleteSaveDialog,
         Some(Confirm::ForgetDrive { .. }) => ffi::Dialog::ForgetDriveDialog,
         Some(Confirm::PrepareDrive) => ffi::Dialog::PrepareDriveDialog,
+        Some(
+            Confirm::DeveloperMode
+            | Confirm::AddEngine
+            | Confirm::StopEngine
+            | Confirm::StopFiles
+            | Confirm::RemoveEngine,
+        ) => ffi::Dialog::EngineDialog,
         Some(Confirm::StopImport) => ffi::Dialog::StopImportDialog,
         Some(Confirm::ReplaceProgram) => ffi::Dialog::ReplaceProgramDialog,
         Some(Confirm::RemoveTransfer) => ffi::Dialog::RemoveTransferDialog,
@@ -5177,7 +5291,7 @@ fn game_option(entry: GameOption) -> ffi::GameOption {
     }
 }
 
-fn system(system: SystemId) -> ffi::System {
+pub(crate) fn system(system: SystemId) -> ffi::System {
     match system {
         SystemId::Gba => ffi::System::GameBoyAdvance,
         SystemId::Gb => ffi::System::FirstGameBoy,
@@ -5196,6 +5310,7 @@ fn system(system: SystemId) -> ffi::System {
         SystemId::Dc => ffi::System::Dreamcast,
         SystemId::Pc => ffi::System::Pc,
         SystemId::Native => ffi::System::Native,
+        SystemId::Declared(_) => ffi::System::Declared,
     }
 }
 
@@ -5262,6 +5377,10 @@ fn settings_place(place: Place) -> ffi::SettingsPlace {
         Place::StorageGames(_) => ffi::SettingsPlace::AtStorageGames,
         Place::KeptSaves(_) => ffi::SettingsPlace::AtKeptSaves,
         Place::GamesDrive { .. } => ffi::SettingsPlace::AtGamesDrive,
+        Place::Engines(_) => ffi::SettingsPlace::AtEngines,
+        Place::AddEngine(_) => ffi::SettingsPlace::AtAddEngine,
+        Place::Engine(..) => ffi::SettingsPlace::AtEngine,
+        Place::EngineFiles(_) => ffi::SettingsPlace::AtEngineFiles,
         Place::Language(_) => ffi::SettingsPlace::AtLanguage,
         Place::PhysicalKeyboard(_) => ffi::SettingsPlace::AtPhysicalKeyboard,
         Place::DateAndTime(_) => ffi::SettingsPlace::AtDateAndTime,
@@ -5279,7 +5398,12 @@ fn settings_page_focus(shell: &Shell) -> i32 {
         Place::StorageGames(game) => {
             optional_index(shell.storage_games().iter().position(|&at| at == game))
         }
-        Place::KeptSaves(row) => index(row),
+        Place::KeptSaves(row)
+        | Place::Engines(row)
+        | Place::AddEngine(row)
+        | Place::EngineFiles(row) => index(row),
+        Place::Engine(_, EngineRow::ImportFiles) => 0,
+        Place::Engine(_, EngineRow::Remove) => 1,
         Place::GamesDrive { id, focus } => {
             optional_index(shell.drive_page(id).iter().position(|&at| at == focus))
         }
@@ -5368,6 +5492,8 @@ fn settings_row(row: SettingsRow) -> ffi::SettingsRow {
         SettingsRow::SystemUpdate => ffi::SettingsRow::SystemUpdateRow,
         SettingsRow::LookForUpdates => ffi::SettingsRow::LookForUpdatesRow,
         SettingsRow::About => ffi::SettingsRow::AboutRow,
+        SettingsRow::DeveloperMode => ffi::SettingsRow::DeveloperModeRow,
+        SettingsRow::Engines => ffi::SettingsRow::EnginesRow,
         SettingsRow::FactoryReset => ffi::SettingsRow::FactoryResetRow,
     }
 }
@@ -5661,6 +5787,22 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::GamesDriveUnreadable => ffi::NoticeKind::GamesDriveUnreadable,
         NoticeKind::WaitForDrive => ffi::NoticeKind::WaitForDrive,
         NoticeKind::WaitForMove => ffi::NoticeKind::WaitForMove,
+        NoticeKind::EngineRefused(_) => ffi::NoticeKind::EngineRefused,
+        NoticeKind::EngineTakesGamesOf(_) => ffi::NoticeKind::EngineTakesGamesOf,
+        NoticeKind::EngineReady(_) => ffi::NoticeKind::EngineReady,
+        NoticeKind::EngineNotAdded(_, player_engines::Failure::Refused(_)) => {
+            ffi::NoticeKind::EngineNotAdded
+        }
+        NoticeKind::EngineNotAdded(_, player_engines::Failure::Interrupted(_)) => {
+            ffi::NoticeKind::EngineDriveRemoved
+        }
+        NoticeKind::EngineNotAdded(_, player_engines::Failure::LacksDownload(_)) => {
+            ffi::NoticeKind::RecipeLacksDownload
+        }
+        NoticeKind::NoFileChosen => ffi::NoticeKind::NoFileChosen,
+        NoticeKind::FilesImported { .. } => ffi::NoticeKind::FilesImported,
+        NoticeKind::FilesInterrupted { .. } => ffi::NoticeKind::FilesInterrupted,
+        NoticeKind::EngineNotRemoved(_) => ffi::NoticeKind::EngineNotRemoved,
         NoticeKind::DiscNotChanged => ffi::NoticeKind::DiscNotChanged,
         NoticeKind::SleepFailed => ffi::NoticeKind::SleepFailed,
         NoticeKind::RestartFailed => ffi::NoticeKind::RestartFailed,
@@ -5718,6 +5860,7 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::Charged => ffi::NoticeKind::Charged,
         NoticeKind::WaitForUpdate => ffi::NoticeKind::WaitForUpdate,
         NoticeKind::WaitForInstallation => ffi::NoticeKind::WaitForInstallation,
+        NoticeKind::WaitForEngine => ffi::NoticeKind::WaitForEngine,
         NoticeKind::ConnectToUpdate => ffi::NoticeKind::ConnectToUpdate,
         NoticeKind::ConnectToInstall => ffi::NoticeKind::ConnectToInstall,
         NoticeKind::UpdateFound(_) => ffi::NoticeKind::UpdateFound,
@@ -5824,7 +5967,7 @@ fn title_kind(kind: Option<TitleKind>) -> ffi::TitleKind {
     }
 }
 
-fn import_failure(reason: Reason) -> ffi::ImportFailure {
+pub(crate) fn import_failure(reason: Reason) -> ffi::ImportFailure {
     match reason {
         Reason::Damaged => ffi::ImportFailure::DamagedFile,
         Reason::NeedsNewerBathynomos => ffi::ImportFailure::NeedsNewerBathynomos,
@@ -5920,7 +6063,7 @@ fn touched_list(list: ffi::TouchedList) -> Option<List> {
 #[cfg(test)]
 mod tests {
     use bathynomos_games::{Exit, InvalidGameId};
-    use std::collections::HashMap;
+    use std::collections::{BTreeMap, HashMap};
 
     use super::*;
     use crate::drives::Drive;
@@ -5985,6 +6128,16 @@ mod tests {
     }
 
     #[test]
+    fn developer_mode_changes_what_its_signal_tells() -> Result<(), InvalidGameId> {
+        let mut settings = Settings::default();
+        let off = View::of(&opened(library(1)?, settings.clone()));
+        settings.preferences.developer_mode = true;
+        let on = View::of(&opened(library(1)?, settings));
+        assert!(off.engines != on.engines);
+        Ok(())
+    }
+
+    #[test]
     fn the_view_follows_the_confirm_button() -> Result<(), InvalidGameId> {
         let mut shell = opened(library(3)?, Settings::default());
         let bottom = View::of(&shell);
@@ -6029,6 +6182,7 @@ mod tests {
                 label: None,
                 size: 0,
                 mounts: vec!["/run/media/1".into()],
+                labels: BTreeMap::new(),
                 plugged_in: true,
             }]),
         );

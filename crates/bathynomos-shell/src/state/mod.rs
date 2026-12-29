@@ -34,6 +34,9 @@ mod controllers;
 mod destination;
 mod devices;
 mod displays;
+mod engine_files;
+mod engine_pages;
+mod engines;
 mod first_boot;
 mod games_drives;
 mod home;
@@ -76,8 +79,8 @@ use bathynomos_design::text_entry::{
     self, Arrangement, Button as TextButton, Reply, Request, TextEntry, Typed,
 };
 use bathynomos_games::{
-    BackButtons, ButtonLayout, ButtonMarks, ButtonPlaces, ControllerHints, Exit, GameButton,
-    GameId, PadButton, ProfileId, ProgramSettings, SaveError, SeenButtons, SystemId,
+    BackButtons, ButtonLayout, ButtonMarks, ButtonPlaces, ConsoleButtons, ControllerHints, Exit,
+    GameButton, GameId, PadButton, ProfileId, ProgramSettings, SaveError, SeenButtons, SystemId,
 };
 use bathynomos_library::{
     Additions, Game, GamesDriveId, Place as GamesPlace, Play, Profile, Transfer, TransferId,
@@ -90,8 +93,9 @@ use crate::drives::{Drive, DriveId, GamesDrives};
 use crate::importer::{Report, VersionCommand};
 use crate::installation::{self, Disk};
 use crate::language::Language;
-use crate::library::Library;
+use crate::library::{Library, Systems};
 use crate::moves::NotMoved;
+use crate::player_engines::{ListingId, Report as EngineReport};
 use crate::profiles::{Report as ProfileReport, Request as ProfileRequest};
 use crate::recipes;
 use crate::settings::{
@@ -107,6 +111,7 @@ use battery::{BatteryStatus, Change};
 use catalogues::Catalogues;
 use devices::Pairing;
 use displays::{DisplayEffect, Displays};
+use engine_pages::EngineWork;
 use games_drives::Drives;
 pub use games_drives::{DriveAction, DriveFocus};
 use idle::{Delays, Idle};
@@ -138,6 +143,7 @@ pub use devices::{Pairable, PairingHint};
 pub use displays::{
     Configuration, Display, DisplayEvent, DisplayName, Identity, Key, Memory, Mode,
 };
+pub use engine_files::{FileBrowser, Listing};
 pub use first_boot::{FirstBoot, GamesButton, ProfileElement, Step};
 pub use home::{Home, HomeView, LibraryTab, ROW_SLOTS, RecentRow, Slot, SystemButton};
 pub use idle::{DIM_LEAD_MS, Light, LightChange};
@@ -159,8 +165,8 @@ pub use options::{
 pub use profiles::{ProfileRow, Profiles, ProfilesPlace};
 pub use recipe::{RecipePage, RecipeRefusal, RecipeRow, Supply, SupplyFrom};
 pub use settings::{
-    AboutRow, ControllerRow, NetworkRow, Place, ResetButton, RowKind, Section, SettingsRow,
-    SettingsScreen, physical_keyboards,
+    AboutRow, ControllerRow, EngineRow, NetworkRow, Place, ResetButton, RowKind, Section,
+    SettingsRow, SettingsScreen, physical_keyboards,
 };
 pub use sleep_eye::EyePhase;
 pub use sorting::{Filter, SortingRow};
@@ -175,6 +181,8 @@ pub use update::{OnlineSearch, Origin, Progress, Stop, SystemUpdate, UpdateButto
 
 /// A launch shows its spinner, and can be cancelled, after this long.
 pub const SPINNER_AFTER_MS: u64 = 1000;
+/// A launch says that it takes longer than usual after this long.
+pub const LONG_LAUNCH_AFTER_MS: u64 = 30_000;
 /// Once shown, the spinner stays at least this long.
 pub const SPINNER_MINIMUM_MS: u64 = 500;
 /// After waking, the first action received this soon is swallowed: it is
@@ -332,6 +340,8 @@ pub enum Input {
         /// The one of `profiles` whose history `library` has.
         current: ProfileId,
     },
+    /// The engines in use changed: these are the games they run.
+    Systems(Systems),
     /// The systems whose engine needs something that this machine lacks. Comes once the
     /// machine is known, and again when that changes.
     Beyond(Vec<SystemId>),
@@ -362,6 +372,8 @@ pub enum Input {
     Profile(ProfileReport),
     /// The answer to an [`Effect::Storage`].
     Storage(StorageReport),
+    /// The answer to an [`Effect::AddEngine`] and to the like.
+    PlayerEngine(EngineReport),
     /// `bathynomos_shell_v1.foreground`; `None` is home.
     Foreground(Option<String>),
     /// `bathynomos_shell_v1.game_mapped`.
@@ -548,6 +560,9 @@ pub enum Input {
     AsksForKeyboard(bool),
     /// Whether the program that starts, or goes on, uses the network.
     UsesNetwork(bool),
+    /// Before a game starts or is recovered: the buttons of its console, if the engine that
+    /// runs it places them.
+    OpenButtons(Option<ConsoleButtons>),
     /// The disks that the installer may erase.
     Disks(Vec<Disk>),
     /// How the installation goes.
@@ -755,6 +770,8 @@ pub enum Effect {
     /// Looks online for a newer one and for the recipes it lacks. Answered like the read, if it
     /// found any.
     LookForBathynomosApps(ScanId),
+    /// The console takes the games of [`Library::types`] from now on.
+    TakeGames,
     /// Copies the games of [`Import::copying`]. `Report::Finished` answers
     /// it.
     StartImport,
@@ -782,6 +799,19 @@ pub enum Effect {
     ReadFreeSpace,
     /// `Input::Storage` answers it.
     Storage(StorageCommand),
+    /// Copies the engine of [`Shell::copied_engine`]. `Input::PlayerEngine` answers it,
+    /// as for the next five.
+    AddEngine,
+    /// Copies the files of [`Shell::files_to_supply`].
+    SupplyEngine,
+    /// Stops either copy.
+    StopEngine,
+    /// Reads this folder of a drive.
+    ListFolder(ListingId, PathBuf),
+    /// Removes the engine of this id.
+    RemoveEngine(String),
+    /// Measures what the engine of this id takes.
+    MeasureEngine(String),
     /// Looks for an update of the system on a USB drive; `Input::Update`
     /// answers it if there is one.
     LookForUpdate {
@@ -913,6 +943,16 @@ pub enum Confirm {
     /// Delete the focused save, whose game is not on the console; over the list
     /// of them.
     DeleteSave,
+    /// Turn on developer mode; over Settings, as the four below.
+    DeveloperMode,
+    /// Add the engine in focus, in place of the one with its id if there is one.
+    AddEngine,
+    /// Stop the copy of an engine.
+    StopEngine,
+    /// Stop the copy of the files that an engine needs.
+    StopFiles,
+    /// Remove the engine whose page shows.
+    RemoveEngine,
     /// Stop the import that copies; over its screen.
     StopImport,
     /// Install a program in place of another, or with its saves; over the page
@@ -972,6 +1012,11 @@ impl Confirm {
             | Self::DeleteSave
             | Self::ForgetDrive { .. }
             | Self::PrepareDrive
+            | Self::DeveloperMode
+            | Self::AddEngine
+            | Self::StopEngine
+            | Self::StopFiles
+            | Self::RemoveEngine
             | Self::StopImport
             | Self::ReplaceProgram
             | Self::RemoveTransfer
@@ -1092,10 +1137,11 @@ pub struct Launch {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Spinner {
     /// It shows at `at`, unless the game shows first.
-    Waiting {
-        at: u64,
+    Waiting { at: u64 },
+    Shown {
+        /// When the launch says that it takes longer than usual; none once it does.
+        long_at: Option<u64>,
     },
-    Shown,
 }
 
 /// What text entry asks for, which the view words.
@@ -1502,6 +1548,9 @@ enum Accepts {
     },
     DeleteSave(ProfileId, GameId),
     DrivePage(GamesDriveId, Option<DriveAction>),
+    /// The engine at this row, on a page about engines. The page follows which
+    /// one it is.
+    Engine(usize),
     System(SystemButton),
     Row(SettingsRow),
     NetworkPage {
@@ -1599,8 +1648,13 @@ pub struct Shell {
     /// The platforms of games in the order of their names, in the language of
     /// the interface.
     platform_order: Vec<SystemId>,
+    /// The buttons of the open game's console, as the engine that it started with places
+    /// them.
+    open_buttons: Option<ConsoleButtons>,
     /// See [`Input::Narrow`].
     narrow: bool,
+    /// What the engines run since they changed, until the library follows.
+    systems_due: Option<Systems>,
     /// See [`Input::Portrait`].
     portrait: bool,
     home: Home,
@@ -1653,6 +1707,9 @@ pub struct Shell {
     drives: Drives,
     catalogues: Catalogues,
     app_updates: AppUpdates,
+    engine_work: EngineWork,
+    file_browser: Option<FileBrowser>,
+    last_listing: ListingId,
     profiles: Profiles,
     /// "Who's playing?", under the switch dialog or quick access or not.
     who_plays: Option<WhoPlays>,
@@ -1662,6 +1719,7 @@ pub struct Shell {
     preferences: Preferences,
     /// The buttons of the games that the player set apart from the console's.
     game_layouts: BTreeMap<GameId, GameLayout>,
+    engine_choices: HashMap<SystemId, String>,
     /// The screens of the two-screen games that the player arranged.
     game_screens: BTreeMap<GameId, GameScreens>,
     marks: ButtonMarks,
@@ -1777,7 +1835,9 @@ impl Shell {
         Self {
             library: Library::default(),
             platform_order: Vec::new(),
+            open_buttons: None,
             narrow: false,
+            systems_due: None,
             portrait: false,
             home: Home::default(),
             settings_screen: SettingsScreen::default(),
@@ -1810,11 +1870,15 @@ impl Shell {
             drives: Drives::default(),
             catalogues: Catalogues::default(),
             app_updates: AppUpdates::default(),
+            engine_work: EngineWork::default(),
+            file_browser: None,
+            last_listing: ListingId::default(),
             profiles: Profiles::default(),
             who_plays: None,
             update: SystemUpdate::default(),
             preferences: settings.preferences,
             game_layouts: settings.game_layouts,
+            engine_choices: settings.engine_choices,
             game_screens: settings.game_screens,
             marks: ButtonMarks::Unknown,
             machine: None,
@@ -2065,7 +2129,7 @@ impl Shell {
             removable: self.is_removable(game),
             markable: self.recent().library_tile()
                 && !self.library.get(game).is_some_and(Game::is_app),
-            has_buttons: self.library.buttons(game).is_some(),
+            has_buttons: self.console_buttons(game).is_some(),
             moves_to: self.places_to_move(game),
             has_additions: self.has_additions(game),
         }
@@ -2173,9 +2237,19 @@ impl Shell {
         self.game_layouts.get(&self.library.get(game)?.id)
     }
 
+    /// The buttons of the console of the game, if its engine places them. The open game
+    /// keeps the engine that it started with.
+    fn console_buttons(&self, game: usize) -> Option<&ConsoleButtons> {
+        if self.session_game() == Some(game) {
+            self.open_buttons.as_ref()
+        } else {
+            self.library.buttons(game)
+        }
+    }
+
     /// Where the player last put each button of the game, if they did.
     fn custom_places(&self, game: usize) -> Option<&ButtonPlaces> {
-        let console = self.library.buttons(game)?;
+        let console = self.console_buttons(game)?;
         let custom = self.game_layout(game)?.custom.as_ref();
         custom.filter(|places| console.accepts(places))
     }
@@ -2183,7 +2257,7 @@ impl Shell {
     /// Where the buttons of the game are on a controller with `marks`, if its
     /// engine places them.
     fn button_places(&self, game: usize, marks: ButtonMarks) -> Option<ButtonPlaces> {
-        let console = self.library.buttons(game)?;
+        let console = self.console_buttons(game)?;
         let layout = match self.layout_choice(game) {
             LayoutChoice::Console => self.preferences.buttons_in_games,
             LayoutChoice::Original => ButtonLayout::Original,
@@ -2250,7 +2324,7 @@ impl Shell {
     }
 
     /// The dialog over Settings, under quick access or not.
-    pub(crate) fn settings_dialog(&self) -> Option<Confirm> {
+    pub fn settings_dialog(&self) -> Option<Confirm> {
         match self.screen {
             Screen::Settings { dialog }
             | Screen::QuickAccess {
@@ -2308,6 +2382,7 @@ impl Shell {
             drives: self.games_drives().len(),
             disks: self.preparable_disks().len(),
             charge_limit: self.charge_limit.is_some(),
+            developer_mode: self.preferences.developer_mode,
             devices: listed(self.paired_devices().count()),
             headphones: listed(self.paired_headphones().count()),
         }
@@ -2358,6 +2433,7 @@ impl Shell {
             preferences: self.preferences,
             displays: self.displays.memory().clone(),
             game_layouts: self.game_layouts.clone(),
+            engine_choices: self.engine_choices.clone(),
             game_screens: self.game_screens.clone(),
         }
     }
@@ -2798,8 +2874,14 @@ impl Shell {
     /// The game whose launch shows its spinner.
     fn launch_with_spinner(&self) -> Option<usize> {
         self.current_launch()
-            .filter(|launch| launch.spinner == Spinner::Shown)
+            .filter(|launch| matches!(launch.spinner, Spinner::Shown { .. }))
             .map(|launch| launch.game)
+    }
+
+    /// Whether the launch says that it takes longer than usual.
+    pub fn launch_is_long(&self) -> bool {
+        self.current_launch()
+            .is_some_and(|launch| launch.spinner == Spinner::Shown { long_at: None })
     }
 
     /// The launch in progress, on screen or under quick access.
@@ -2830,7 +2912,7 @@ impl Shell {
         matches!(
             self.screen,
             Screen::Launching(Launch {
-                spinner: Spinner::Shown,
+                spinner: Spinner::Shown { .. },
                 ..
             })
         ) && !self.system_layer_open()
@@ -2881,7 +2963,7 @@ impl Shell {
     /// on it: the game is told nothing, its controllers are.
     pub fn game_buttons(&self) -> Option<GameButtons> {
         let game = self.session_game()?;
-        let console = self.library.buttons(game);
+        let console = self.console_buttons(game);
         let back = self.back_buttons(game);
         Some(ButtonMarks::ALL.map(|marks| {
             let places = self.button_places(game, marks);
@@ -2982,7 +3064,7 @@ impl Shell {
             .current_launch()
             .and_then(|launch| match launch.spinner {
                 Spinner::Waiting { at } => Some(at),
-                Spinner::Shown => None,
+                Spinner::Shown { long_at } => long_at,
             });
         let session = self
             .session
@@ -3071,7 +3153,9 @@ impl Shell {
                     | Input::Drives(_)
                     | Input::GamesDrives(_)
                     | Input::Import(_)
+                    | Input::Systems(_)
                     | Input::Storage(_)
+                    | Input::PlayerEngine(_)
                     | Input::Transfer(..)
                     | Input::TransferAdded(_)
                     | Input::NotMoved(..)
@@ -3092,7 +3176,7 @@ impl Shell {
         let layers = self.layers();
         let (screen, view) = (std::mem::discriminant(&self.screen), self.home.view);
         let sleep_offered = self.sleep_offered();
-        let copied = self.import.copying().is_some();
+        let copied = self.copies_from_drive();
         let transfer_held_sleep = self.transfers_hold_sleep();
         let on_panel = self.displays.picture_on_panel();
         let power_menu_was_in_front = self.power_menu_in_front();
@@ -3101,13 +3185,14 @@ impl Shell {
         let mut effects = self.dispatch(input);
         self.settle_import();
         self.settle_storage_room();
-        let copies = self.import.copying().is_some();
+        let copies = self.copies_from_drive();
         if copies != copied {
             effects.extend(self.set_drive_taken(copies));
         }
         effects.extend(self.follow_open_programs());
         effects.extend(self.follow_network());
         effects.extend(self.follow_catalogues());
+        effects.extend(self.follow_engines());
         self.settle_critical_dialog();
         if let Some(rows) = power_rows {
             self.settle_power_menu(&rows);
@@ -3221,6 +3306,9 @@ impl Shell {
                 self.import.close();
                 self.close_catalogues();
             }
+        }
+        if self.file_browser().is_none() {
+            self.file_browser = None;
         }
         let menu_wanted = matches!(self.screen, Screen::QuickAccess { .. })
             || self.layers_over_game()
@@ -3621,6 +3709,13 @@ impl Shell {
                     Effect::Catalogue(crate::catalogues::Command::Read),
                 ]
             }
+            Input::Systems(systems) => {
+                let engine = self.focused_engine();
+                self.library.follow_installed(&systems);
+                self.follow_focused_engine(engine);
+                self.systems_due = Some(systems);
+                Vec::new()
+            }
             Input::Beyond(systems) => {
                 self.library.set_beyond(systems);
                 Vec::new()
@@ -3794,6 +3889,10 @@ impl Shell {
                 self.session_uses_network = uses;
                 Vec::new()
             }
+            Input::OpenButtons(buttons) => {
+                self.open_buttons = buttons;
+                Vec::new()
+            }
             Input::AsksForKeyboard(on_request) => {
                 self.program_asks_for_keyboard(on_request);
                 Vec::new()
@@ -3954,13 +4053,23 @@ impl Shell {
                 Vec::new()
             }
             Input::Drives(drives) => {
+                let focused = self.focused_engine();
+                let root = self.focused_root();
                 let mut effects = self.follow_update_drives(&drives);
                 effects.extend(self.drives_changed(drives));
+                effects.extend(self.follow_drive_roots(root.as_deref()));
+                self.follow_focused_engine(focused);
                 effects
             }
-            Input::Import(report) => self.import_reported(report),
+            Input::Import(report) => {
+                let focused = self.focused_engine();
+                let effects = self.import_reported(report);
+                self.follow_focused_engine(focused);
+                effects
+            }
             Input::GamesDrives(drives) => self.games_drives_changed(drives),
             Input::Storage(report) => self.storage_reported(report),
+            Input::PlayerEngine(report) => self.engine_reported(report),
             Input::Recipe(report) => self.recipe_reported(report),
             Input::Catalogue(report) => self.catalogue_reported(report),
             Input::Transfers(kept) => self.keep_transfers(kept),
@@ -4058,19 +4167,9 @@ impl Shell {
         let in_row = self.recent().slot(self.home.recent_focus);
         let in_tab = self.focused_in_library();
         let in_list = self.listed_if_open();
-        let (id, _) = self.library.remove(game)?;
+        let id = self.library.remove(game)?;
         self.follow_list(&in_list);
-        self.forget_gone_platform();
-        self.follow_in_tab(in_tab);
-        self.follow_in_row(in_row);
-        let row = self.recent();
-        if in_row == Some(Slot::Game(game)) && !row.library_tile() {
-            let last = row.filled().len().saturating_sub(1);
-            self.home.recent_focus = self.home.recent_focus.min(last);
-        }
-        if self.home.view == HomeView::Library && !row.library_tile() {
-            self.home.leave_library();
-        }
+        self.settle_home(in_row, in_tab);
         if let Some(row) = listed {
             self.listed_game_removed(row);
         }
@@ -4622,6 +4721,11 @@ impl Shell {
                         removable: self.is_removable(game),
                     },
                 },
+                Place::Engines(row) => Accepts::Engine(row),
+                Place::AddEngine(row) if row < self.engines_found().count() => Accepts::Engine(row),
+                Place::AddEngine(_) => Accepts::Nothing,
+                Place::Engine(engine, _) => Accepts::Engine(engine),
+                Place::EngineFiles(row) => Accepts::Engine(row),
                 Place::Network(row) => Accepts::NetworkPage {
                     row,
                     connected: self
@@ -4814,11 +4918,17 @@ impl Shell {
         }
     }
 
+    /// Whether an import or an engine is copied from a drive.
+    fn copies_from_drive(&self) -> bool {
+        self.import.copying().is_some() || self.engine_work.copies()
+    }
+
     /// Whether something is written that sleep or a restart would break: an
-    /// import or a transfer that copies from a drive, an update or an
-    /// installation.
+    /// import or a transfer that copies from a drive, an engine, an update or
+    /// an installation.
     pub fn writing(&self) -> bool {
         self.import.copying().is_some()
+            || self.engine_work.is_under_way()
             || self.transfers.blocks_power()
             || self.update.applying()
             || self.installing()
@@ -4916,6 +5026,10 @@ impl Shell {
             (NoticeKind::WaitForDrive, Subject::GamesDrives)
         } else if self.transfers.moves_now() {
             (NoticeKind::WaitForMove, Subject::Import)
+        } else if self.files_to_supply().is_some() {
+            (NoticeKind::WaitForImport, Subject::Engines)
+        } else if self.engine_work.is_under_way() {
+            (NoticeKind::WaitForEngine, Subject::Engines)
         } else {
             (NoticeKind::WaitForImport, Subject::Import)
         };
@@ -5317,16 +5431,24 @@ impl Shell {
         {
             self.request_failed(unanswered.asked);
         }
-        if let Some(launch) = self.current_launch_mut()
-            && let Spinner::Waiting { at } = launch.spinner
-            && now_ms >= at
-        {
-            launch.spinner = Spinner::Shown;
-            let game = launch.game;
-            self.spinner_shown = Some(SpinnerShown {
-                game,
-                since_ms: now_ms,
-            });
+        if let Some(launch) = self.current_launch_mut() {
+            match &mut launch.spinner {
+                Spinner::Waiting { at } if now_ms >= *at => {
+                    let long_at = *at - SPINNER_AFTER_MS + LONG_LAUNCH_AFTER_MS;
+                    launch.spinner = Spinner::Shown {
+                        long_at: Some(long_at),
+                    };
+                    let game = launch.game;
+                    self.spinner_shown = Some(SpinnerShown {
+                        game,
+                        since_ms: now_ms,
+                    });
+                }
+                Spinner::Shown { long_at } => {
+                    long_at.take_if(|at| now_ms >= *at);
+                }
+                Spinner::Waiting { .. } => {}
+            }
         }
         if self.spinner_game().is_none() {
             self.spinner_shown = None;
@@ -5493,7 +5615,7 @@ impl Shell {
             Screen::Import { .. } => self.act_import(action, repeat),
             Screen::Profiles { .. } => self.act_profiles(action, repeat),
             Screen::Launching(launch) => match (action, launch.spinner) {
-                (Act::Back, Spinner::Shown) => self.cancel_launch(),
+                (Act::Back, Spinner::Shown { .. }) => self.cancel_launch(),
                 _ => Vec::new(),
             },
             Screen::Starting | Screen::Playing | Screen::ShuttingDown => Vec::new(),
@@ -6185,6 +6307,10 @@ impl Shell {
             }
             (Place::NoRow, Act::Move(direction)) => self.boundary(Some(direction), repeat),
             (
+                Place::Engines(_) | Place::AddEngine(_) | Place::Engine(..) | Place::EngineFiles(_),
+                _,
+            ) => self.act_engine_page(action, repeat),
+            (
                 place @ (Place::About(_)
                 | Place::LegalNotices
                 | Place::Licences(_)
@@ -6294,6 +6420,11 @@ impl Shell {
                     self.settings_screen.place = Place::StorageGames(largest);
                     self.stop_repeat();
                 }
+                Vec::new()
+            }
+            (Act::Accept, Some(RowKind::Engines)) => {
+                self.settings_screen.place = Place::Engines(0);
+                self.stop_repeat();
                 Vec::new()
             }
             (Act::Accept, Some(RowKind::KeptSaves)) => {
@@ -6448,6 +6579,10 @@ impl Shell {
                 | Place::StorageGames(_)
                 | Place::KeptSaves(_)
                 | Place::GamesDrive { .. }
+                | Place::Engines(_)
+                | Place::AddEngine(_)
+                | Place::Engine(..)
+                | Place::EngineFiles(_)
                 | Place::Language(_)
                 | Place::PhysicalKeyboard(_)
                 | Place::About(_)
@@ -6698,6 +6833,7 @@ impl Shell {
                 vec![Effect::LimitCharge(!is_on)]
             }
             Some(SettingsRow::NewGamesPlace) => self.change_new_games_place(forward),
+            Some(SettingsRow::DeveloperMode) => self.switch_developer_mode(),
             Some(row) => {
                 self.preferences.change(row, forward);
                 if row == SettingsRow::LookForUpdates {
@@ -6765,10 +6901,11 @@ impl Shell {
         Vec::new()
     }
 
-    /// Whether the files of `game` are being replaced, which the player is told.
+    /// Whether the files of `game` or its engine are being replaced, which the player is told.
     fn awaits_its_files(&mut self, game: usize) -> bool {
         let id = self.library.get(game).map(|game| game.id);
-        let awaits = id.is_some_and(|id| self.is_being_installed(&id));
+        let awaits =
+            id.is_some_and(|id| self.is_being_installed(&id)) || self.awaits_its_engine(game);
         if awaits {
             let kind = if id.is_some_and(|id| self.is_being_moved(&id)) {
                 NoticeKind::BeingMoved
@@ -6819,6 +6956,7 @@ impl Shell {
         if !self.profiles.settled() {
             return self.change_profile();
         }
+        self.open_buttons = self.library.buttons(game).cloned();
         self.session = Some(Session::new(Program::Game(game), None));
         vec![Effect::StartGame { game }]
     }
@@ -6972,6 +7110,10 @@ impl Shell {
             (Confirm::DeleteSave, _) => self.delete_save(),
             (Confirm::ForgetDrive { id }, _) => self.forget_drive(id),
             (Confirm::PrepareDrive, _) => self.prepare_drive(),
+            (Confirm::DeveloperMode, _) => self.turn_on_developer_mode(),
+            (Confirm::AddEngine, _) => self.add_engine(),
+            (Confirm::StopEngine | Confirm::StopFiles, _) => self.stop_engine(),
+            (Confirm::RemoveEngine, _) => self.remove_engine(),
             (Confirm::StopImport, _) => self.stop_import(),
             (Confirm::ReplaceProgram, _) => self.replace_program(),
             (Confirm::RemoveTransfer, _) => self.remove_transfer(),
@@ -7692,6 +7834,10 @@ impl Shell {
             ending,
             ..Session::new(Program::Game(game), Some(instance))
         });
+        // Developer mode was turned off during the game: it is listed until its end.
+        if let Some(systems) = self.library.list_open(game) {
+            self.systems_due.get_or_insert(systems);
+        }
         // A game started: the first boot was done, even if its record was lost.
         self.first_boot = None;
         self.tell_save_error();

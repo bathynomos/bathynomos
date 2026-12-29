@@ -11,10 +11,14 @@ use std::time::{Duration, SystemTime};
 
 use bathynomos_components::{LIST, TEXTS_DIR};
 use bathynomos_design::avatars;
-use bathynomos_games::{ButtonMarks, Engines, GameId, SystemId};
+use bathynomos_games::{
+    ButtonMarks, ENGINE_MANIFEST, Engine, Engines, GameId, PlayerEngineDirs, PlayerEngines,
+    SystemId,
+};
 use bathynomos_library::{
-    CatalogueAddress, DriveContents, FoundRecipe, Game, GameFiles, InstalledProgram, Interrupt,
-    Offer, Parts, Place as GamesPlace, Play, Profile, ProfileName, RecipeOrigin, Save, Usage,
+    CatalogueAddress, DriveContents, DriveEntry, DriveFolder, FoundEngine, FoundRecipe, Game,
+    GameFiles, GameTypes, InstalledProgram, Interrupt, Offer, Parts, Place as GamesPlace, Play,
+    Profile, ProfileName, Reason, RecipeOrigin, Save, Usage,
 };
 use bathynomos_recipe::{Kind, Recipe};
 use bathynomos_shell::audio;
@@ -26,7 +30,8 @@ use bathynomos_shell::first_boot::Step;
 use bathynomos_shell::importer::{Found, Place, Report};
 use bathynomos_shell::installation::Found as Installation;
 use bathynomos_shell::language::Language;
-use bathynomos_shell::library::Library;
+use bathynomos_shell::library::{Library, Systems};
+use bathynomos_shell::player_engines::{self, ListingId};
 use bathynomos_shell::settings::{Settings, UiScale};
 use bathynomos_shell::state::{
     Action, Configuration, Connection, ControllerBattery, ControllerEvent, Display, DisplayEvent,
@@ -54,6 +59,12 @@ pub const DRIVE: &str = "HOLIDAY BACKUP DRIVE OF THE WHOLE FAMILY 2027";
 pub const ARCHIVE: &str = "every game of the attic, sorted and checked twice.bathynomos";
 /// What a recipe calls a file of the player's.
 pub const FILE: &str = "The main data file of your own copy, original edition";
+/// An engine that the player brings, and a system that it runs, as long as their names
+/// may be.
+pub const ENGINE: &str = "The Extraordinary Lantern Engine of the Old Harbour District";
+/// The place among [`engines_added`] of the one that works.
+pub const ABLE_ENGINE: usize = 2;
+pub const SYSTEM: &str = "Aldermoor Drowned Kingdom Entertainment Computer System 4000";
 /// As wide as 16 letters come.
 pub const PROFILE: &str = "WWWWWWWWWWWWWWWW";
 
@@ -118,6 +129,96 @@ fn engines() -> Result<Engines, Box<dyn Error>> {
         }
     }
     Ok(Engines::load(dir.path())?)
+}
+
+/// The manifest of an engine named [`ENGINE`], which has a network and runs two systems.
+fn engine_manifest(id: &str) -> String {
+    format!(
+        r#"
+format = 1
+id = "{id}"
+name = "{ENGINE}"
+control = "none"
+network = true
+systems = ["x-{id}", "x-{id}-2"]
+exec = ["{{engine_dir}}/runner", "{{content}}"]
+
+[system.x-{id}]
+name = "{SYSTEM}"
+extensions = ["{id}"]
+
+[system.x-{id}-2]
+name = "{SYSTEM}"
+extensions = ["{id}2"]
+"#
+    )
+}
+
+/// The engines in use once the player added one that works, for a system of BathynomOS too, then
+/// one refused for each reason.
+pub fn engines_added() -> Result<Systems, Box<dyn Error>> {
+    let dir = tempfile::tempdir()?;
+    let dirs = PlayerEngineDirs {
+        engines: dir.path().join("engines"),
+        data: dir.path().join("data"),
+    };
+    let same_games = engine_manifest("same").replace("\"same\"]", "\"twin\"]");
+    for (id, manifest) in [
+        (
+            "able",
+            format!("import_dir = \"files\"\n{}", engine_manifest("able"))
+                .replace("systems = [", "systems = [\"gba\", "),
+        ),
+        ("mistake", "format = 1".to_owned()),
+        ("newer", "format = 2".to_owned()),
+        ("same", same_games),
+        ("twin", engine_manifest("twin")),
+    ] {
+        let engine = dirs.engines.join(id);
+        fs::create_dir_all(&engine)?;
+        fs::write(engine.join(ENGINE_MANIFEST), manifest)?;
+    }
+    let shipped = engines()?;
+    let player = PlayerEngines::load(&dirs, &shipped, &[], HashMap::new(), None)?;
+    Ok(Systems::of(&shipped.with_player_engines(player)))
+}
+
+/// What the scan of a drive finds that holds engines alone: one that the player added
+/// already, a new one, then those that cannot be added.
+pub fn with_engines(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
+    let dirs = PlayerEngineDirs {
+        engines: "/var/lib/bathynomos/engines".into(),
+        data: "/var/lib/bathynomos/engine-data".into(),
+    };
+    let drive = Path::new("/run/media/drive");
+    let mut engines = Vec::new();
+    for id in ["able", "new"] {
+        engines.push(FoundEngine {
+            path: drive.join(id),
+            size: 888_800_000,
+            engine: Ok(Engine::parse_player(&engine_manifest(id), &dirs, &[])?),
+            recipe: None,
+        });
+    }
+    let refused = [
+        Reason::Damaged,
+        Reason::NeedsNewerBathynomos,
+        Reason::NotRecognised,
+    ];
+    engines.extend(refused.map(|reason| FoundEngine {
+        path: drive.join(ARCHIVE),
+        size: 0,
+        engine: Err(reason),
+        recipe: None,
+    }));
+    Ok(Arc::new(Found {
+        place: Place::Drive(DriveId(1)),
+        scan,
+        contents: DriveContents {
+            engines,
+            ..DriveContents::default()
+        },
+    }))
 }
 
 /// Game `index` of the console: long names, then short ones.
@@ -215,7 +316,12 @@ pub fn found(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
     fs::create_dir(&drive)?;
     let drive = [drive];
     let read = || -> Result<DriveContents, Box<dyn Error>> {
-        let contents = library.scan(&drive, &[SystemId::Gba], &Interrupt::new(), |_| {})?;
+        let contents = library.scan(
+            &drive,
+            &GameTypes::known(&[SystemId::Gba]),
+            &Interrupt::new(),
+            |_| {},
+        )?;
         Ok(contents.ok_or("the scan was interrupted")?)
     };
     fs::write(drive[0].join(format!("{OTHER_GAME}.gba")), "known")?;
@@ -261,7 +367,12 @@ pub fn folders(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
         fs::write(folder.join("game.exe"), &program)?;
         fs::write(folder.join("data"), name)?;
     }
-    let contents = library.scan(&[drive], &[SystemId::Pc], &Interrupt::new(), |_| {})?;
+    let contents = library.scan(
+        &[drive],
+        &GameTypes::known(&[SystemId::Pc]),
+        &Interrupt::new(),
+        |_| {},
+    )?;
     let mut contents = contents.ok_or("the scan was interrupted")?;
     for find in contents.games.iter_mut().skip(1) {
         find.send_to(Some(windows_game(0)?.id));
@@ -304,7 +415,12 @@ pub fn titles_for_games(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
         };
         fs::write(drive.join(file), title.build())?;
     }
-    let contents = library.scan(&[drive], &[SystemId::N3ds], &Interrupt::new(), |_| {})?;
+    let contents = library.scan(
+        &[drive],
+        &GameTypes::known(&[SystemId::N3ds]),
+        &Interrupt::new(),
+        |_| {},
+    )?;
     let mut contents = contents.ok_or("the scan was interrupted")?;
     let game = windows_game(0)?.id;
     // Those of the console, in the order of their files.
@@ -411,6 +527,8 @@ pub fn is_narrow() -> bool {
 pub struct Console {
     pub controller: UniquePtr<ShellController>,
     now: u64,
+    /// How many folders were read.
+    listings: u32,
 }
 
 impl Console {
@@ -548,7 +666,7 @@ impl Console {
         settings.preferences.ui_scale = scale;
         // Lists are at their place at once.
         settings.preferences.reduced_motion = true;
-        let library = Library::playable(games, history, &engines()?);
+        let library = Library::playable(games, history, Systems::of(&engines()?));
         let mut shell = Shell::new(settings);
         shell.handle(0, Input::Language(language()));
         if let Some(setup) = setup {
@@ -602,6 +720,7 @@ impl Console {
             clock: async_channel::unbounded().0,
             catalogues: async_channel::unbounded().0,
             importer: async_channel::unbounded().0,
+            engines: async_channel::unbounded().0,
             storage: async_channel::unbounded().0,
             transfers: async_channel::unbounded().0,
             recipes: async_channel::unbounded().0,
@@ -619,6 +738,7 @@ impl Console {
         let mut console = Self {
             controller: ShellController::create(shell, services, installed),
             now: 10_000,
+            listings: 0,
         };
         // The controllers are no longer waited for.
         console.input(Input::Tick);
@@ -838,12 +958,57 @@ impl Console {
         self.presses(&[Action::Down; 2]);
     }
 
+    /// Turns developer mode on and opens the page of the engines that the player added.
+    pub fn open_engines(&mut self) -> Result<(), Box<dyn Error>> {
+        self.open_developer_mode();
+        self.presses(&[Action::Accept, Action::Right, Action::Accept]);
+        self.input(Input::Systems(engines_added()?));
+        self.presses(&[Action::Down, Action::Accept]);
+        Ok(())
+    }
+
+    /// Opens the page of the files that the one of these engines that works needs.
+    pub fn open_engine_files(&mut self) -> Result<(), Box<dyn Error>> {
+        self.open_engines()?;
+        self.presses(&[Action::Down; ABLE_ENGINE + 1]);
+        self.presses(&[Action::Accept; 2]);
+        Ok(())
+    }
+
+    /// What the root of the drive `drive` holds is known, or cannot be read.
+    pub fn folder_read(&mut self, drive: u32, names: Option<&[(&str, bool)]>) {
+        let root = Path::new("/run/media").join(format!("drive-{drive}"));
+        let entry = |&(name, folder): &(&str, bool)| DriveEntry {
+            path: root.join(name),
+            folder,
+            size: if folder { 0 } else { 888_800_000 },
+        };
+        let folder = names.map(|names| DriveFolder {
+            entries: names.iter().map(entry).collect(),
+            cut: true,
+        });
+        self.listings += 1;
+        let listed = player_engines::Report::Listed(ListingId(self.listings), folder);
+        self.input(Input::PlayerEngine(listed));
+    }
+
+    /// Opens the rows of Settings > System, on Developer mode.
+    pub fn open_developer_mode(&mut self) {
+        self.open_section(5);
+        // Past System update and About.
+        self.presses(&[Action::Down; 2]);
+    }
+
     pub fn plug(&mut self, drives: u32) {
         let drives = (1..=drives).map(|id| Drive {
             id: DriveId(id),
             label: (id != 2).then(|| DRIVE.to_owned()),
             size: 2_000_398_934_016,
-            mounts: vec![PathBuf::from("/run/media/drive")],
+            mounts: vec![format!("/run/media/drive-{id}").into()],
+            labels: (id != 2)
+                .then(|| (format!("/run/media/drive-{id}").into(), DRIVE.to_owned()))
+                .into_iter()
+                .collect(),
             plugged_in: true,
         });
         self.input(Input::Drives(drives.collect()));

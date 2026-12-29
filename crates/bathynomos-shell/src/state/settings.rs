@@ -67,6 +67,7 @@ pub(super) struct Conditions {
     pub(super) disks: usize,
     /// Whether the charge of the battery can be limited.
     pub(super) charge_limit: bool,
+    pub(super) developer_mode: bool,
 }
 
 /// A section, in the order of the tabs.
@@ -144,6 +145,7 @@ impl Section {
                 SettingsRow::KeptSaves => conditions.kept_saves,
                 SettingsRow::NewGamesPlace => conditions.places,
                 SettingsRow::ChargeLimit => conditions.charge_limit,
+                SettingsRow::Engines => conditions.developer_mode,
                 _ => true,
             })
             .collect();
@@ -238,6 +240,9 @@ pub enum SettingsRow {
     /// Shows with the hardware for a network.
     LookForUpdates,
     About,
+    DeveloperMode,
+    /// Those that the player brings; shows in developer mode.
+    Engines,
     FactoryReset,
 }
 
@@ -272,6 +277,8 @@ pub enum RowKind {
     GamesDrive,
     /// A asks to erase the disk for games.
     Disk,
+    /// A opens the list of the engines that the player brings.
+    Engines,
     /// It never takes the focus.
     ReadOnly,
 }
@@ -293,7 +300,7 @@ pub enum Page {
 impl SettingsRow {
     /// But for the networks, the controllers, the devices, the headphones, the drives and the
     /// disks.
-    const ALL: [Self; 40] = [
+    const ALL: [Self; 42] = [
         Self::InterfaceSize,
         Self::ReducedMotion,
         Self::ScreenOff,
@@ -333,6 +340,8 @@ impl SettingsRow {
         Self::SystemUpdate,
         Self::LookForUpdates,
         Self::About,
+        Self::DeveloperMode,
+        Self::Engines,
         Self::FactoryReset,
     ];
 
@@ -382,6 +391,8 @@ impl SettingsRow {
             | Self::SystemUpdate
             | Self::LookForUpdates
             | Self::About
+            | Self::DeveloperMode
+            | Self::Engines
             | Self::FactoryReset => Section::System,
         }
     }
@@ -411,7 +422,8 @@ impl SettingsRow {
             | Self::Wifi
             | Self::ChargeLimit
             | Self::ReducedMotion
-            | Self::LookForUpdates => RowKind::Toggle,
+            | Self::LookForUpdates
+            | Self::DeveloperMode => RowKind::Toggle,
             Self::Controller(_) | Self::Device(_) | Self::Headphones(_) => RowKind::Device,
             Self::PlayerOrder => RowKind::PlayerOrder,
             Self::PairHeadphones | Self::PairController => RowKind::Pairing,
@@ -421,6 +433,7 @@ impl SettingsRow {
             Self::KeptSaves => RowKind::KeptSaves,
             Self::GamesDrive(_) => RowKind::GamesDrive,
             Self::Disk(_) => RowKind::Disk,
+            Self::Engines => RowKind::Engines,
             Self::Saves | Self::SystemData | Self::FreeSpace => RowKind::ReadOnly,
             Self::Language => RowKind::Page(Page::Language),
             Self::PhysicalKeyboard => RowKind::Page(Page::PhysicalKeyboard),
@@ -437,8 +450,8 @@ impl Preferences {
     /// Moves the value of `row` one on or one back, past its last value to
     /// the first, and switches a toggle. The displays keep the Screen row's,
     /// the sound server the volume, NetworkManager those of the network,
-    /// airplane mode has parts of its own, those of the keyboard layout and of
-    /// the time format are at first the language's, the drives give the places
+    /// airplane mode has parts of its own, developer mode asks first, those of the keyboard
+    /// layout and of the time format are at first the language's, the drives give the places
     /// of new games, and UPower keeps the limit of the charge.
     pub(super) fn change(&mut self, row: SettingsRow, forward: bool) {
         match row {
@@ -507,6 +520,8 @@ impl Preferences {
             | SettingsRow::ChargeLimit
             | SettingsRow::SystemUpdate
             | SettingsRow::About
+            | SettingsRow::DeveloperMode
+            | SettingsRow::Engines
             | SettingsRow::FactoryReset => {}
         }
     }
@@ -557,6 +572,17 @@ pub enum Place {
         id: GamesDriveId,
         focus: DriveFocus,
     },
+    /// On the list of the engines that the player brings: 0 is the row that adds
+    /// one, and they follow.
+    Engines(usize),
+    /// On the list of the engines on the USB drives, on one of them if there are
+    /// any.
+    AddEngine(usize),
+    /// On the page of the engine at this place, on one of its rows.
+    Engine(usize, EngineRow),
+    /// On the page that imports the files of an engine, on one of its rows:
+    /// [`super::Shell::file_browser`] tells what they are.
+    EngineFiles(usize),
     /// On the page of the languages, on one of them.
     Language(Language),
     /// On the list of the layouts of a physical keyboard.
@@ -592,6 +618,10 @@ impl Place {
             | Self::StorageGames(_)
             | Self::KeptSaves(_)
             | Self::GamesDrive { .. }
+            | Self::Engines(_)
+            | Self::AddEngine(_)
+            | Self::Engine(..)
+            | Self::EngineFiles(_)
             | Self::Language(_)
             | Self::PhysicalKeyboard(_)
             | Self::DateAndTime(_)
@@ -606,6 +636,15 @@ impl Place {
             | Self::FactoryReset(_) => false,
         }
     }
+}
+
+/// The rows of the page of an engine that take the focus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum EngineRow {
+    /// Opens the page that imports the files that it needs.
+    ImportFiles,
+    /// Asks to confirm.
+    Remove,
 }
 
 /// The rows of About that open a page, in their order.
@@ -738,6 +777,10 @@ impl SettingsScreen {
             | Place::StorageGames(_)
             | Place::KeptSaves(_)
             | Place::GamesDrive { .. }
+            | Place::Engines(_)
+            | Place::AddEngine(_)
+            | Place::Engine(..)
+            | Place::EngineFiles(_)
             | Place::UpdateStage { .. }
             | Place::About(_)
             | Place::LegalNotices
@@ -900,6 +943,7 @@ mod tests {
         drives: 0,
         disks: 0,
         charge_limit: true,
+        developer_mode: true,
     };
     const FEW: Conditions = Conditions {
         screen_choice: false,
@@ -926,6 +970,7 @@ mod tests {
         drives: 0,
         disks: 0,
         charge_limit: false,
+        developer_mode: false,
     };
 
     #[test]

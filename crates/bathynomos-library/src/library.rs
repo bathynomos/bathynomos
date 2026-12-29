@@ -202,6 +202,7 @@ pub struct InstalledProgram {
 /// The game library. Methods take `&self` and may be called from several threads: an
 /// import runs on its own thread while the shell reads and updates games.
 pub struct Library {
+    data: PathBuf,
     root: PathBuf,
     saves: PathBuf,
     /// The earlier saves, which others replaced.
@@ -262,6 +263,7 @@ impl Library {
 
         let db = database::open(&root.join("library.sqlite"))?;
         let library = Self {
+            data: data.to_owned(),
             root,
             saves,
             history: data.join("history"),
@@ -539,6 +541,11 @@ impl Library {
         self.delete_cover(id);
         self.set_place(id, None)?;
         Ok(true)
+    }
+
+    /// The player's data directory.
+    pub(crate) fn data(&self) -> &Path {
+        &self.data
     }
 
     pub(crate) fn root(&self) -> &Path {
@@ -949,7 +956,7 @@ impl Library {
             id,
             system: game.format.system,
             title: &game.title,
-            extension: game.format.extension,
+            extension: &game.format.extension,
             entry: None,
             is_setup: false,
             cover: game.cover,
@@ -1216,7 +1223,7 @@ impl Unrecorded {
                 interrupt: &interrupt,
             },
         );
-        let format = match files::of_game(kind, &name, &found, &mut folder) {
+        let format = match files::of_game(&kind, &name, &found, &mut folder) {
             Ok(game) => game.format,
             Err(error) => {
                 warn!(path = %dir.display(), %error, "cannot tell the system of a game");

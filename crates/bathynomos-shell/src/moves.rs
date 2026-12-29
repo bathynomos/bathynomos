@@ -172,7 +172,7 @@ mod tests {
     use std::path::Path;
 
     use bathynomos_games::SystemId;
-    use bathynomos_library::DISC_READER;
+    use bathynomos_library::{DISC_READER, GameTypes};
     use tempfile::TempDir;
 
     use super::*;
@@ -214,7 +214,7 @@ mod tests {
         let found = library
             .scan(
                 &[dir.path().join("usb")],
-                &[SystemId::Gba],
+                &GameTypes::known(&[SystemId::Gba]),
                 &interrupt,
                 |_| {},
             )?

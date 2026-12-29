@@ -193,7 +193,7 @@ pub enum ButtonLayout {
 
 /// Where each button of a console is on the player's controller; no two are at
 /// one place.
-#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ButtonPlaces(BTreeMap<GameButton, Position>);
 
@@ -253,7 +253,7 @@ impl Default for SeenButtons {
 }
 
 /// The places of a console's buttons, as its engine's manifest gives them.
-#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Hash, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ConsoleButtons {
     /// Where the engine reads each button.

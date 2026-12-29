@@ -15,11 +15,11 @@ use std::thread;
 use std::time::Duration;
 
 use async_io::Timer;
-use bathynomos_games::{GameId, SystemId};
+use bathynomos_games::GameId;
 use bathynomos_library::{
-    Additions, Candidate, Carrier, DriveContents, FetchFailed, FoundRecipe, Game, ImportEvent,
-    ImportReport, Interrupt, Interruption, Library, LookError, NotImported, Place as GamesPlace,
-    Reason, Transfer,
+    Additions, Candidate, Carrier, DriveContents, FetchFailed, FoundRecipe, Game, GameTypes,
+    ImportEvent, ImportReport, Interrupt, Interruption, Library, LookError, NotImported,
+    Place as GamesPlace, Reason, Transfer,
 };
 use futures_util::StreamExt as _;
 use futures_util::future::{self, Either};
@@ -103,6 +103,8 @@ pub enum Command {
         scan: ScanId,
         mounts: Vec<PathBuf>,
     },
+    /// The console takes these games from now on.
+    Take(GameTypes),
     /// The drive is gone.
     Forget(DriveId),
     /// Reads the list of BathynomOS's own apps.
@@ -293,8 +295,8 @@ impl Finds {
 
 pub struct Importer<R, A> {
     library: Arc<Library>,
-    /// The systems whose games the console runs.
-    systems: Arc<[SystemId]>,
+    /// The games that the console takes.
+    types: Arc<GameTypes>,
     finds: Finds,
     /// What ends the last scan of each connected drive.
     scans: BTreeMap<DriveId, Arc<Interrupt>>,
@@ -313,7 +315,7 @@ where
 {
     pub fn new(
         library: Arc<Library>,
-        systems: Vec<SystemId>,
+        types: GameTypes,
         finds: Finds,
         engines_cache: PathBuf,
         report: R,
@@ -321,7 +323,7 @@ where
     ) -> Self {
         Self {
             library,
-            systems: systems.into(),
+            types: Arc::new(types),
             finds,
             scans: BTreeMap::new(),
             import: None,
@@ -365,6 +367,7 @@ where
                 scan,
                 mounts,
             } => self.scan(drive, scan, mounts),
+            Command::Take(types) => self.types = Arc::new(types),
             Command::Forget(drive) => {
                 if let Some(scan) = self.scans.remove(&drive) {
                     scan.drive_removed();
@@ -502,7 +505,7 @@ where
             before.stop();
         }
         let library = Arc::clone(&self.library);
-        let systems = Arc::clone(&self.systems);
+        let types = Arc::clone(&self.types);
         let finds = self.finds.clone();
         let report = self.report.clone();
         let failed = report.clone();
@@ -510,7 +513,7 @@ where
             .name("drive scan".into())
             .spawn(move || {
                 let mut throttle = Throttle::new(PROGRESS_INTERVAL);
-                let scanned = library.scan(&mounts, &systems, &interrupt, |files| {
+                let scanned = library.scan(&mounts, &types, &interrupt, |files| {
                     if throttle.ready() {
                         report(Input::Import(Report::Checked { drive, scan, files }));
                     }
@@ -699,6 +702,7 @@ pub(crate) mod tests {
     use std::sync::mpsc;
     use std::time::Duration;
 
+    use bathynomos_games::SystemId;
     use bathynomos_library::ImportEnd;
     use bathynomos_test_n3ds as n3ds;
 
@@ -740,7 +744,12 @@ pub(crate) mod tests {
         fs::create_dir(&drive[0])?;
         let scan = || {
             let interrupt = Interrupt::new();
-            let scanned = library.scan(&drive, &[SystemId::Gba], &interrupt, |_| {})?;
+            let scanned = library.scan(
+                &drive,
+                &GameTypes::known(&[SystemId::Gba]),
+                &interrupt,
+                |_| {},
+            )?;
             Ok::<_, Error>(scanned.ok_or("the scan was interrupted")?)
         };
         for on_console in [true, false] {
@@ -791,7 +800,12 @@ pub(crate) mod tests {
             fs::write(folder.join("data"), name)?;
         }
         let interrupt = Interrupt::new();
-        let scanned = library.scan(&[drive], &[SystemId::Pc], &interrupt, |_| {})?;
+        let scanned = library.scan(
+            &[drive],
+            &GameTypes::known(&[SystemId::Pc]),
+            &interrupt,
+            |_| {},
+        )?;
         let mut contents = scanned.ok_or("the scan was interrupted")?;
         for game in &mut contents.games {
             let folder = folders.iter().find(|(name, _)| *name == game.title());
@@ -834,7 +848,12 @@ pub(crate) mod tests {
             fs::write(drive.join(file), title.build())?;
         }
         let interrupt = Interrupt::new();
-        let scanned = library.scan(&[drive], &[SystemId::N3ds], &interrupt, |_| {})?;
+        let scanned = library.scan(
+            &[drive],
+            &GameTypes::known(&[SystemId::N3ds]),
+            &interrupt,
+            |_| {},
+        )?;
         Ok(Arc::new(Found {
             place: Place::Drive(DriveId(1)),
             scan: ScanId(1),
@@ -889,7 +908,7 @@ pub(crate) mod tests {
         };
         let mut importer = Importer::new(
             Arc::clone(library),
-            vec![SystemId::Gba],
+            GameTypes::known(&[SystemId::Gba]),
             finds.clone(),
             PathBuf::new(),
             report,
@@ -989,7 +1008,12 @@ pub(crate) mod tests {
         let drive = [dir.path().join("drive")];
         fs::create_dir(&drive[0])?;
         fs::write(drive[0].join("Game.gba"), "game")?;
-        let scanned = library.scan(&drive, &[SystemId::Gba], &Interrupt::new(), |_| {})?;
+        let scanned = library.scan(
+            &drive,
+            &GameTypes::known(&[SystemId::Gba]),
+            &Interrupt::new(),
+            |_| {},
+        )?;
         let games = scanned.ok_or("the scan was interrupted")?.games;
         let imported = library
             .import(&games, GamesPlace::Console, &Interrupt::new(), |_| {})
@@ -1023,7 +1047,12 @@ pub(crate) mod tests {
         fs::write(folder.join("quest.exe"), program())?;
         let find = |version: &str| -> Result<Arc<[Candidate]>, Error> {
             fs::write(folder.join("data"), version)?;
-            let scanned = library.scan(&drive, &[SystemId::Pc], &Interrupt::new(), |_| {})?;
+            let scanned = library.scan(
+                &drive,
+                &GameTypes::known(&[SystemId::Pc]),
+                &Interrupt::new(),
+                |_| {},
+            )?;
             Ok(scanned.ok_or("the scan was interrupted")?.games.into())
         };
         let imported = library.import(

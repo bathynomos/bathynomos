@@ -708,6 +708,188 @@
     </message>
 </context>
 <context>
+    <name>EngineDialog</name>
+    <message>
+        <source>Add</source>
+        <extracomment>A button: adds an engine to the console.</extracomment>
+        <translation>Ekle</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <extracomment>A button: replaces an engine by the one of a USB drive.</extracomment>
+        <translation>Değiştir</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <extracomment>A button: stops copying an engine, or the files that it needs.</extracomment>
+        <translation>Durdur</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <extracomment>A button: removes an engine from the console.</extracomment>
+        <translation>Kaldır</translation>
+    </message>
+    <message>
+        <source>Add %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 eklensin mi?</translation>
+    </message>
+    <message>
+        <source>Replace %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 değiştirilsin mi?</translation>
+    </message>
+    <message>
+        <source>Stop adding %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 eklenmesi durdurulsun mu?</translation>
+    </message>
+    <message>
+        <source>Stop importing files?</source>
+        <translation>Dosyaların aktarımı durdurulsun mu?</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 kaldırılsın mı?</translation>
+    </message>
+    <message>
+        <source>Turn on developer mode?</source>
+        <translation>Geliştirici modu açılsın mı?</translation>
+    </message>
+    <message>
+        <source>BathynomOS doesn&apos;t check it. An engine that needs a keyboard or a mouse can&apos;t be used.</source>
+        <translation>BathynomOS onu denetlemez. Klavye veya fare gerektiren motor kullanılamaz.</translation>
+    </message>
+    <message>
+        <source>Its files, your games and your saves stay.</source>
+        <translation>Dosyaları, oyunlarınız ve kayıtlarınız kalır.</translation>
+    </message>
+    <message>
+        <source>What was copied is deleted.</source>
+        <translation>Kopyalanan kısım silinir.</translation>
+    </message>
+    <message>
+        <source>The files already copied stay.</source>
+        <translation>Kopyalanan dosyalar kalır.</translation>
+    </message>
+    <message>
+        <source>What it keeps on the console is deleted. Its games stay on the console with their saves, and can&apos;t be played until another engine runs them.</source>
+        <translation>Konsolda sakladıkları silinir. Oyunları kayıtlarıyla konsolda kalır, ama başka bir motor çalıştırana kadar oynanamaz.</translation>
+    </message>
+    <message>
+        <source>BathynomOS doesn&apos;t check the engines that you add. They run apart from your other games and their saves. Some use the network.</source>
+        <translation>BathynomOS eklediğiniz motorları denetlemez. Diğer oyunlarınızdan ve kayıtlarından ayrı çalışırlar. Bazıları ağı kullanır.</translation>
+    </message>
+</context>
+<context>
+    <name>EnginePages</name>
+    <message>
+        <source>Add an engine</source>
+        <translation>Motor ekle</translation>
+    </message>
+    <message>
+        <source>Remove this engine</source>
+        <translation>Bu motoru kaldır</translation>
+    </message>
+    <message>
+        <source>Import files</source>
+        <extracomment>Files that an engine needs, on a USB drive.</extracomment>
+        <translation>Dosyaları içe aktar</translation>
+    </message>
+    <message>
+        <source>This folder holds too many files to show them all. Put those that %1 needs in a folder of their own.</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>Bu klasörde tümünü gösteremeyecek kadar çok dosya var. %1 için gerekenleri ayrı bir klasöre koyun.</translation>
+    </message>
+    <message>
+        <source>Choose the files that %1 needs. BathynomOS doesn&apos;t look at what they are.</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 için gereken dosyaları seçin. BathynomOS bunların ne olduğuna bakmaz.</translation>
+    </message>
+    <message>
+        <source>Its games stay on the console with their saves.</source>
+        <translation>Oyunları kayıtlarıyla birlikte konsolda kalır.</translation>
+    </message>
+    <message>
+        <source>It runs the next game that you start. Each engine keeps its own saves.</source>
+        <translation>Başlattığınız sonraki oyunu o çalıştırır. Her motor kendi kayıtlarını tutar.</translation>
+    </message>
+    <message>
+        <source>Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
+        <translation>USB sürücüden bir motor kopyalar. Dosya adı .bathynomos-engine veya .bathynomos-recipe ile biter.</translation>
+    </message>
+    <message>
+        <source>Plug in a USB drive that holds an engine.</source>
+        <translation>Motor içeren bir USB sürücü takın.</translation>
+    </message>
+    <message>
+        <source>Reading the USB drive</source>
+        <translation>USB sürücü okunuyor</translation>
+    </message>
+    <message>
+        <source>No engine on the USB drive.</source>
+        <translation>USB sürücüde motor yok.</translation>
+    </message>
+    <message>
+        <source>It needs a newer BathynomOS.</source>
+        <translation>Daha yeni bir BathynomOS gerektiriyor.</translation>
+    </message>
+    <message>
+        <source>It takes the same games as %1. Remove one of them.</source>
+        <extracomment>%1 is the name of another engine.</extracomment>
+        <translation>%1 ile aynı oyunları çalıştırır. Birini kaldırın.</translation>
+    </message>
+    <message>
+        <source>Its description has a mistake.</source>
+        <translation>Açıklamasında bir hata var.</translation>
+    </message>
+    <message>
+        <source>Runs</source>
+        <translation>Çalıştırdıkları</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <extracomment>The console&apos;s network, which an engine uses.</extracomment>
+        <translation>Ağ</translation>
+    </message>
+    <message>
+        <source>Used</source>
+        <extracomment>The network, by an engine.</extracomment>
+        <translation>Kullanıyor</translation>
+    </message>
+    <message>
+        <source>Space used</source>
+        <translation>Kullanılan alan</translation>
+    </message>
+    <message>
+        <source>Importing files</source>
+        <translation>Dosyalar içe aktarılıyor</translation>
+    </message>
+    <message numerus="yes">
+        <source>Import %Ln files</source>
+        <translation>
+            <numerusform>%Ln dosyayı içe aktar</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Plug in the USB drive that holds the files.</source>
+        <translation>Dosyaların bulunduğu USB sürücüyü takın.</translation>
+    </message>
+    <message>
+        <source>This folder can&apos;t be read.</source>
+        <translation>Bu klasör okunamıyor.</translation>
+    </message>
+    <message>
+        <source>This folder is empty.</source>
+        <translation>Bu klasör boş.</translation>
+    </message>
+    <message>
+        <source>Which engine runs</source>
+        <translation>Çalıştıran motor</translation>
+    </message>
+</context>
+<context>
     <name>FactoryResetStage</name>
     <message>
         <source>Erase everything</source>
@@ -1743,6 +1925,14 @@
     </message>
 </context>
 <context>
+    <name>LongLaunch</name>
+    <message>
+        <source>Taking longer than usual</source>
+        <extracomment>Under the cover of a game that is starting.</extracomment>
+        <translation>Normalden uzun sürüyor</translation>
+    </message>
+</context>
+<context>
     <name>LostControllers</name>
     <message>
         <source>Continue without them</source>
@@ -2282,10 +2472,6 @@
     <message>
         <source>The console has a newer version.</source>
         <translation>Konsolda daha yeni bir sürüm var.</translation>
-    </message>
-    <message>
-        <source>Uses the network.</source>
-        <translation>Ağı kullanır.</translation>
     </message>
     <message>
         <source>Can read everything on the USB drives you connect.</source>
@@ -3049,6 +3235,18 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>No Wi-Fi network in range.</source>
         <translation>Kapsamada Wi-Fi ağı yok.</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>Geliştirici modu</translation>
+    </message>
+    <message>
+        <source>Runs games with engines that you bring.</source>
+        <translation>Oyunları kendi getirdiğiniz motorlarla çalıştırır.</translation>
+    </message>
+    <message>
+        <source>Add, remove and choose the engines that you bring.</source>
+        <translation>Getirdiğiniz motorları ekleyin, kaldırın ve seçin.</translation>
     </message>
 </context>
 <context>
@@ -4609,7 +4807,9 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     </message>
     <message>
         <source>%1 couldn&apos;t be removed</source>
-        <extracomment>%1 is the title of a game.</extracomment>
+        <extracomment>%1 is the title of a game.
+----------
+%1 is the name of an engine.</extracomment>
         <translation>%1 kaldırılamadı</translation>
     </message>
     <message>
@@ -4808,6 +5008,86 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>The controller&apos;s buttons can&apos;t be tested right now</source>
         <translation>Kumandanın düğmeleri şu anda test edilemiyor</translation>
+    </message>
+    <message>
+        <source>Can&apos;t be used</source>
+        <extracomment>An engine that BathynomOS cannot run, or a game that nothing on the console runs.</extracomment>
+        <translation>Kullanılamıyor</translation>
+    </message>
+    <message>
+        <source>Uses the network.</source>
+        <extracomment>A program that a recipe installs, or an engine that the player adds.</extracomment>
+        <translation>Ağı kullanır.</translation>
+    </message>
+    <message>
+        <source>Not an engine that BathynomOS can run</source>
+        <translation>BathynomOS’un çalıştırabileceği bir motor değil</translation>
+    </message>
+    <message>
+        <source>Not a plain file</source>
+        <translation>Düz bir dosya değil</translation>
+    </message>
+    <message>
+        <source>Calculating…</source>
+        <translation>Hesaplanıyor…</translation>
+    </message>
+    <message>
+        <source>Engines</source>
+        <extracomment>The programs that run games, which the player brings to the console.</extracomment>
+        <translation>Motorlar</translation>
+    </message>
+    <message>
+        <source>Remove %1 first: it takes the same games</source>
+        <extracomment>%1 is the name of another engine, which is on the console.</extracomment>
+        <translation>Önce %1 kaldırılmalı: aynı oyunları çalıştırır</translation>
+    </message>
+    <message>
+        <source>Wait until the engine is added or removed</source>
+        <translation>Motor eklenene veya kaldırılana kadar bekleyin</translation>
+    </message>
+    <message>
+        <source>%1 is ready</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 hazır</translation>
+    </message>
+    <message>
+        <source>%1 wasn&apos;t added · %2</source>
+        <extracomment>%1 is the name of an engine, %2 the reason, such as &quot;Not enough space&quot;.</extracomment>
+        <translation>%1 eklenmedi · %2</translation>
+    </message>
+    <message>
+        <source>USB drive removed · %1 wasn&apos;t added</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>USB sürücü çıkarıldı · %1 eklenmedi</translation>
+    </message>
+    <message>
+        <source>Include a file to import it</source>
+        <translation>İçe aktarmak için bir dosya dahil edin</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported</source>
+        <translation>
+            <numerusform>%Ln dosya içe aktarıldı</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files not imported</source>
+        <translation>
+            <numerusform>%Ln dosya içe aktarılmadı</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported · %L1 not imported</source>
+        <extracomment>%Ln files are on the console; %L1 others are not.</extracomment>
+        <translation>
+            <numerusform>%Ln dosya içe aktarıldı · aktarılamayan: %L1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>USB drive removed · %Ln files imported</source>
+        <translation>
+            <numerusform>USB sürücü çıkarıldı · %Ln dosya içe aktarıldı</numerusform>
+        </translation>
     </message>
 </context>
 <context>

@@ -556,6 +556,8 @@ Each page in this section returns to its row with B. A list page (language, phys
 | System update `caret-right` | Opens [the stage of the update](lifecycle.md#update), on the step it is at | "Update online or from a USB drive." | Installable and updatable, then Network and wireless | systemd-sysupdate |
 | Look for updates | Toggle, on a console with the hardware for a network | On. "Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to." | Network and wireless | shell ([lifecycle.md](lifecycle.md#update)) |
 | About `caret-right` | [About](#about) | — | One game | — |
+| Developer mode | Toggle, off by default, see [Developer mode](#developer-mode) | "Runs games with engines that you bring." | Developer mode and polish | shell |
+| Engines `caret-right` † | Opens [Engines](#engines) (shown while developer mode is on) | "Add, remove and choose the engines that you bring." | Developer mode and polish | shell |
 | Factory reset `caret-right` | Page, [lifecycle.md](lifecycle.md#factory-reset) | "Erases games, profiles, saves and settings." | Installable and updatable | `/var` reset |
 
 ## Controller pages
@@ -729,7 +731,7 @@ Settings > Storage. T3. Milestone: Library and import. The values describe the c
 
 | Row | Value | Action |
 |---|---|---|
-| Games on the console `caret-right` | "<size> · <n> games" | Page: every game on the console's own storage, largest first, title left, size right; A opens [Remove a game](#remove-a-game), except on the suspended game, whose row is [greyed](navigation.md#within-a-screen) with the reason line "Close <title> first", or "<title> is closing" while it [closes](navigation.md#end-of-a-game) (A shows the line as a notice); description "Games, largest first. Choose one to remove it." Removing the last game closes the page ([opener gone](navigation.md#navigation-stack)). With no game the row is read-only, value "0 games", without `caret-right` ([Unavailable elements](navigation.md#within-a-screen)) |
+| Games on the console `caret-right` | "<size> · <n> games" | Page: every game on the console's own storage, largest first, title left, size right, those that nothing on the console runs among them (their engine removed, refused or off with developer mode), with "Can't be used" as their second line; A opens [Remove a game](#remove-a-game), except on the suspended game, whose row is [greyed](navigation.md#within-a-screen) with the reason line "Close <title> first", or "<title> is closing" while it [closes](navigation.md#end-of-a-game) (A shows the line as a notice); description "Games, largest first. Choose one to remove it." Removing the last game closes the page ([opener gone](navigation.md#navigation-stack)). With no game the row is read-only, value "0 games", without `caret-right` ([Unavailable elements](navigation.md#within-a-screen)) |
 | Saves | size, of every profile | read-only |
 | Saves without a game `caret-right` † | "<n> saves · <size>" (hidden when none, [Unavailable elements](navigation.md#within-a-screen)) | Page: one row per save, whichever profile it belongs to, the game's last known title ("Unknown game" when it is lost) and size; with two profiles or more, a second line in caption type, `textSecondary`, names the save's profile, its avatar `captionLine` wide `space2` before the name. A opens a T6 dialog "Delete the save of <title>?" ("Delete the save of an unknown game?"), with the profile's avatar and name as its subtitle under the same condition, "It can't be recovered.", Cancel (focused), Delete, which deletes that profile's save only; on failure, the row comes back with the notice "The save couldn't be deleted", 6 s. Deleting the last save closes the page ([opener gone](navigation.md#navigation-stack)) |
 | System and other data | size | read-only: everything else on the partition (settings, logs, caches) |
@@ -753,7 +755,7 @@ Milestone: Developer mode and polish ([ADR 0057](../adr/0057-games-on-a-second-d
 
 **Erase** is a T6 Dialog: title "Erase <drive> to keep games on it?", its size as the subtitle, body "Everything on it will be erased.", after "It holds games that this console doesn't know." when it does, buttons Cancel (focused) and Erase. The drive takes a while: it is a write in progress, its row reads "Preparing…", and the end is a notice, "The drive is ready, and new games go to it" or "The drive couldn't be prepared for games". New games go to it from then on. The dialog closes if the drive is removed.
 
-**The page of a drive** is titled with its name. Its first row is "Eject" while the drive is connected and can be removed, or "Forget this drive" while it is not connected; its games follow, largest first, with their sizes.
+**The page of a drive** is titled with its name. Its first row is "Eject" while the drive is connected and can be removed, or "Forget this drive" while it is not connected; its games follow, largest first, with their sizes. Those that nothing on the console runs are listed with them, as in "Games on the console".
 
 - **A game** opens [Remove a game](#remove-a-game), as on the page of the console's games. While the drive is not connected the games are greyed, and the description says "Connect the drive to play its games.", or "This drive can't be read. To use it again, forget it, then erase it."
 - **Eject** makes the drive safe to remove, then the notice "The drive can be removed now", or "The drive couldn't be ejected". While a game of it is open, A shows the notice "Close <title> first"; while an import copies to it, that of the write in progress.
@@ -786,3 +788,65 @@ Paragraphs (descriptions, body text, text pages such as legal notices and a lice
 The licence list names components, emulator cores included, by their project names. This is a legal obligation and one of the deliberate exceptions to checklist item 26 ([experience.md](experience.md#principles)); it is reachable only from About.
 
 Back: from a text page to its row; from the list to the About row; from About to the System section.
+
+## Developer mode
+
+Settings > System. T3. Milestone: Developer mode and polish. The player adds engines of their own to the console ([ADR 0020](../adr/0020-offline-first-and-player-engines.md), [ADR 0073](../adr/0073-what-a-player-engine-may-declare.md)). These pages are the only ones that say "engine", and they show an engine by the name its manifest gives, or by its id when BathynomOS refuses to read it. Outside of them its games are games like any other: no screen says which engine runs a game.
+
+**Turning it on** opens a T6 dialog, "Turn on developer mode?", "BathynomOS doesn't check the engines that you add. They run apart from your other games and their saves. Some use the network.", buttons Cancel (focused), Turn on. The toggle moves once Turn on is chosen, and the focus is back on it.
+
+**Turning it off** asks nothing, since nothing is lost. The row Engines goes. The games that only an engine of the player runs leave home and the library, with their files and saves kept, and come back with developer mode; [Storage](#storage) still lists them, since they take room. A game that is open stays open until it ends.
+
+### Engines
+
+Heading: "Engines". The row in Settings says "Add, remove and choose the engines that you bring."
+
+| Row | Shown | Value | Action |
+|---|---|---|---|
+| Add an engine `caret-right` | Always | — | Opens [Add an engine](#add-an-engine) |
+| One row per engine, by name `caret-right` | With any engine | Its systems by name, or "Can't be used" | Opens the [engine page](#engine-page) |
+| *Which engine runs* (section) | One row per system that BathynomOS's engine and one of the player's both run, or two of the player's | The name of the engine in use, "BathynomOS" for its own | A choice in place, as any [value](experience.md#settings). Its explanation is "It runs the next game that you start. Each engine keeps its own saves.": an open game keeps its engine, with its buttons, and [ADR 0073](../adr/0073-what-a-player-engine-may-declare.md) has the saves. The choice of an engine that goes stands if it comes back |
+
+### Add an engine
+
+A list of the engine files on the drives, found by the scan that finds games: those that hold an engine whole, and the [recipes](../../protocols/recipe.md#engines) of engines, whose downloads are on the drive too. The row that opens it says "Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe." The recipe of an engine shows on this page only: Import neither lists it nor says that it can't be taken, whether developer mode is on or not.
+
+- A row shows the engine's name, its systems and its size, which is that of its downloads for a recipe. A opens a T6 dialog, "Add <name>?", "BathynomOS doesn't check it. An engine that needs a keyboard or a mouse can't be used.", buttons Cancel (focused), Add. When an engine with the same id is there, the dialog is "Replace <name>?", "Its files, your games and your saves stay.", with the button Replace. Both say on a line under it "Uses the network.", as [the page of a recipe](#the-page-of-a-recipe) does, when the engine asks for one.
+- An engine that can't be added is greyed and has its file name, and "Can't be used" in place of its systems. The reason is its explanation, and the notice of A on it: "Damaged file", "Needs a system update", "Not an engine that BathynomOS can run". One that does not fit is refused when it is added, with the notice "<name> wasn't added · Not enough space". An engine that takes the same games as another on the console, under another id, can't be added either, since BathynomOS would use neither: its row has its own name, and the reason is "Remove <name> first: it takes the same games". It is the same for a recipe whose drive lacks one of its downloads, with "The USB drive lacks the file <name>", as [the page of a recipe](#the-page-of-a-recipe) says it. While a game of the engine to replace is open, the row is [greyed](navigation.md#within-a-screen) with "Close <title> first".
+- While it is copied its row has the percentage as its value, and B leaves the copy running. Downloads are unpacked after that, at 100 %. A on it opens a T6 dialog, "Stop adding <name>?", "What was copied is deleted.", buttons Cancel (focused), Stop. While it replaces another, a game that the one replaced may run can't start. It is a [write in progress](navigation.md#system-events). It ends with the notice "<name> is ready". If the drive goes, the notice is "USB drive removed · <name> wasn't added", and nothing stays of it.
+- Without an engine to show, a sentence takes the place of the rows: "Plug in a USB drive that holds an engine.", "Reading the USB drive" or "No engine on the USB drive."
+
+### Engine page
+
+Heading: the engine's name, in heading type.
+
+| Row | Shown | Value | Action |
+|---|---|---|---|
+| Can't be used | When its manifest is refused | The reason: "It needs a newer BathynomOS.", "It takes the same games as <name>. Remove one of them." or "Its description has a mistake." | Read-only. The exact error goes in the journal, for the author of the engine |
+| Runs | When it can be used | Its systems by name | Read-only |
+| Network | When the engine asks for one | "Used" | Read-only |
+| Space used | Always, unless it can't be measured | The size of the engine and of what it keeps, "Calculating…" until it is known | Read-only |
+| Import files `caret-right` | When the engine takes files | The percentage, while files are copied | Opens [Import files](#import-files) |
+| Remove this engine | Always | — | See below |
+
+**Remove this engine** opens a T6 dialog, "Remove <name>?", "What it keeps on the console is deleted. Its games stay on the console with their saves, and can't be played until another engine runs them.", buttons Cancel (focused), Remove. While one of its games is open the row is greyed, with "Close <title> first".
+
+### Import files
+
+Heading: "Import files", or the name of the folder shown. The folders, then the files, by name; those that are hidden and the links of the drive are left out. BathynomOS doesn't know what an engine needs, and says so: "Choose the files that <name> needs. BathynomOS doesn't look at what they are."
+
+- A folder shows its first 1,000 entries. When it holds more, the explanation is "This folder holds too many files to show them all. Put those that <name> needs in a folder of their own."
+- With several drives, or several file systems on one, the page starts with their list, each with its own name; with one, in its folder. A on a folder opens it, with the focus on its first row, and B goes back up with the focus on the folder left, then to the drives if they were listed, then to the engine page.
+- A on a file includes or excludes it. The first row is "Import <k> files", with their size. While nothing is chosen it is "Import files", [greyed](navigation.md#within-a-screen) with "Include a file to import it", or with what keeps files from being imported, if something does. The choice is of one folder, and is lost on leaving it.
+- While a game that the engine may run is open, the first row is greyed with "Close <title> first".
+- While the files are copied, the first row is "Importing files" with the percentage, which the row of the engine page has too, and B leaves the copy running. A on the first row opens a T6 dialog, "Stop importing files?", "The files already copied stay.", buttons Cancel (focused), Stop. It is a [write in progress](navigation.md#system-events), and a game that the engine may run can't start meanwhile.
+- Files of the same names are replaced without a question.
+- The end is a notice, "<n> files imported", with "· <k> not imported" when some failed. While their folder still shows, each of those has its reason under its name.
+- If the drive goes, the page returns to the list of the drives, or to "Plug in the USB drive that holds the files." The notice of a copy is then "USB drive removed · <n> files imported".
+- Without a file to show, a sentence takes the place of the files: "Reading the USB drive", "This folder can't be read." or "This folder is empty."
+
+### Games of a declared system
+
+They are imported with the others. A game takes its title from its package or its file name, and has the plain tile. The name the engine gives the system is used wherever the library names a system.
+
+Such a game may take minutes before its first window, since its engine may prepare it: the [launch](experience.md#start-a-game) says that it is long, and nothing ends it but the player.

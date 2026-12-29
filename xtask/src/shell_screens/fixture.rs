@@ -11,7 +11,7 @@ use std::time::{Duration, SystemTime};
 use anyhow::{Context, Result, ensure};
 use bathynomos_components::Component;
 use bathynomos_games::SystemId;
-use bathynomos_library::{DISC_READER, ImportEnd, Interrupt, Library, Place};
+use bathynomos_library::{DISC_READER, GameTypes, ImportEnd, Interrupt, Library, Place};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
@@ -149,7 +149,7 @@ pub fn create(data: &Path, catalog: &Path, games: usize) -> Result<()> {
     let contents = library
         .scan(
             std::slice::from_ref(&drive),
-            &[SystemId::Gba],
+            &GameTypes::known(&[SystemId::Gba]),
             &interrupt,
             |_| {},
         )?

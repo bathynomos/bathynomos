@@ -1,4 +1,4 @@
-# The shell and the image, assembled and run. A PR gets the shell captures at two
+# The shell and the image, assembled and run. A PR gets the shell captures at three
 # sizes once it is ready. The merge queue takes them at every size, and plays every
 # scenario if the PR changes how the image is built, started, installed, updated or
 # tested, or how real displays are driven. Main runs all of it twice a day, on
@@ -135,9 +135,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # A PR gets the narrowest and the widest, where a layout breaks first. A push to
-        # main saves the cache, which one size does.
-        size: ${{ fromJSON(github.event_name == 'pull_request' && '["1024x768", "2560x1080"]' || github.event_name == 'push' && '["1280x800"]' || '["1280x800", "1920x1080", "2560x1080", "1024x768"]') }}
+        # A PR gets the smallest, the narrowest and the widest, where a layout breaks
+        # first. A push to main saves the cache, which one size does.
+        size: ${{ fromJSON(github.event_name == 'pull_request' && '["640x480", "1024x768", "2560x1080"]' || github.event_name == 'push' && '["1280x800"]' || '["640x480", "1280x800", "1920x1080", "2560x1080", "1024x768"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/workspace
@@ -195,6 +195,7 @@ jobs:
           export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
           cargo xtask shell-screens --out target/shell-screens --games-dir /srv/bathynomos-shell-screens --size ${{ matrix.size }}
       - name: Type on the on-screen keyboard
+        if: matrix.size != '640x480'
         run: cargo xtask text-entry --out target/shell-screens/text-entry --size ${{ matrix.size }}
       - name: Show the journal of the game units
         if: failure()
@@ -402,6 +403,7 @@ jobs:
           install -D --mode=0644 --target-directory=out/payload/native-game out/program/drive/*
           install -D --mode=0644 --target-directory=out/payload/touch-app out/program/app-drive/*
           cp --recursive out/program/bathynomos-app out/program/catalogue out/payload/
+          install -D --mode=0644 --target-directory=out/payload/player-engine out/program/engine-drive/*
           # Direct3D needs Vulkan, for which the image has drivers for graphics processors only.
           install -D --mode=0644 /usr/lib/libvulkan_lvp.so out/payload/libvulkan_lvp.so
 
@@ -586,7 +588,7 @@ jobs:
           retention-days: 14
 
   installation:
-    name: "VM: installation, updates and the self-test drive"
+    name: "VM: installation, updates, engines of the player and the self-test drive"
     if: ${{ !cancelled() && needs.build.outputs.vm-inputs }}
     needs: build
     runs-on: ubuntu-24.04
@@ -605,6 +607,10 @@ jobs:
       - name: The self-test drive goes through its tests, reports on the machine and leaves its disk alone
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario self-test --label self-test --timeout 400
+
+      - name: With a gamepad alone, an engine that the player brings is added and supplied, and its game finds its save after a restart
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario player-engine --label player-engine --payload out/payload --timeout 600
 
       - name: Update from a USB drive
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}

@@ -127,7 +127,7 @@ impl Recognised {
 /// The game whose entry file, of type `kind`, is `entry`, called `name` in `folder`, or the
 /// title in that file that goes with a game.
 pub(crate) fn of_game(
-    kind: FileType,
+    kind: &FileType,
     name: &str,
     entry: &Found,
     folder: &mut dyn Folder,

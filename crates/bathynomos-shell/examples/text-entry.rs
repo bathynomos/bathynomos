@@ -136,6 +136,7 @@ fn main() -> anyhow::Result<()> {
         clock,
         catalogues: async_channel::unbounded().0,
         importer,
+        engines: async_channel::unbounded().0,
         storage,
         transfers,
         recipes: async_channel::unbounded().0,

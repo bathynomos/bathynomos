@@ -278,6 +278,13 @@ impl Home {
         to != row
     }
 
+    /// A library whose games are all in `row` has no view of its own.
+    pub fn leave_small_library(&mut self, row: &RecentRow) {
+        if self.view == HomeView::Library && !row.library_tile() {
+            self.leave_library();
+        }
+    }
+
     /// Keeps both focuses on an existing element after the row or the tab of
     /// the library changed length.
     pub fn clamp(&mut self, row_len: usize, tab_len: usize) {

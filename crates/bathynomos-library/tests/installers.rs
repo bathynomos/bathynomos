@@ -9,9 +9,9 @@ use std::sync::{Arc, Mutex};
 
 use bathynomos_games::{GameId, InstallerKind, SystemId};
 use bathynomos_library::{
-    Candidate, DISC_READER, DriveContents, Game, GamesDriveId, Hold, ImportEnd, ImportEvent,
-    ImportReport, InstallerFailed, InstallerRun, InstallerRunner, Interrupt, Interruption, Library,
-    Need, NotInstalled, Place, Reason, TransferFailure,
+    Candidate, DISC_READER, DriveContents, Game, GameTypes, GamesDriveId, Hold, ImportEnd,
+    ImportEvent, ImportReport, InstallerFailed, InstallerRun, InstallerRunner, Interrupt,
+    Interruption, Library, Need, NotInstalled, Place, Reason, TransferFailure,
 };
 use rustix::fs::{CWD, FileType, Mode};
 use sha2::{Digest, Sha256};
@@ -140,7 +140,12 @@ impl Console {
         let drive = self.dir.path().join("drive");
         Ok(self
             .library
-            .scan(&[drive], SYSTEMS, &Interrupt::new(), |_| {})?
+            .scan(
+                &[drive],
+                &GameTypes::known(SYSTEMS),
+                &Interrupt::new(),
+                |_| {},
+            )?
             .ok_or("scan interrupted")?)
     }
 

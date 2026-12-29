@@ -708,6 +708,188 @@
     </message>
 </context>
 <context>
+    <name>EngineDialog</name>
+    <message>
+        <source>Add</source>
+        <extracomment>A button: adds an engine to the console.</extracomment>
+        <translation>추가</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <extracomment>A button: replaces an engine by the one of a USB drive.</extracomment>
+        <translation>교체</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <extracomment>A button: stops copying an engine, or the files that it needs.</extracomment>
+        <translation>중지</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <extracomment>A button: removes an engine from the console.</extracomment>
+        <translation>삭제</translation>
+    </message>
+    <message>
+        <source>Add %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 추가할까요?</translation>
+    </message>
+    <message>
+        <source>Replace %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 교체할까요?</translation>
+    </message>
+    <message>
+        <source>Stop adding %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 추가를 중지할까요?</translation>
+    </message>
+    <message>
+        <source>Stop importing files?</source>
+        <translation>파일 가져오기를 중지할까요?</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 삭제할까요?</translation>
+    </message>
+    <message>
+        <source>Turn on developer mode?</source>
+        <translation>개발자 모드를 켤까요?</translation>
+    </message>
+    <message>
+        <source>BathynomOS doesn&apos;t check it. An engine that needs a keyboard or a mouse can&apos;t be used.</source>
+        <translation>BathynomOS는 이를 검사하지 않아요. 키보드나 마우스가 필요한 엔진은 사용할 수 없어요.</translation>
+    </message>
+    <message>
+        <source>Its files, your games and your saves stay.</source>
+        <translation>엔진 파일, 게임, 저장 데이터는 남아요.</translation>
+    </message>
+    <message>
+        <source>What was copied is deleted.</source>
+        <translation>복사한 내용은 삭제돼요.</translation>
+    </message>
+    <message>
+        <source>The files already copied stay.</source>
+        <translation>이미 복사한 파일은 남아요.</translation>
+    </message>
+    <message>
+        <source>What it keeps on the console is deleted. Its games stay on the console with their saves, and can&apos;t be played until another engine runs them.</source>
+        <translation>엔진이 본체에 보관한 내용은 삭제돼요. 게임과 저장 데이터는 남지만, 다른 엔진이 있어야 플레이할 수 있어요.</translation>
+    </message>
+    <message>
+        <source>BathynomOS doesn&apos;t check the engines that you add. They run apart from your other games and their saves. Some use the network.</source>
+        <translation>BathynomOS는 추가한 엔진을 검사하지 않아요. 엔진은 다른 게임 및 저장 데이터와 분리되어 실행돼요. 일부는 네트워크를 사용해요.</translation>
+    </message>
+</context>
+<context>
+    <name>EnginePages</name>
+    <message>
+        <source>Add an engine</source>
+        <translation>엔진 추가</translation>
+    </message>
+    <message>
+        <source>Remove this engine</source>
+        <translation>이 엔진 삭제</translation>
+    </message>
+    <message>
+        <source>Import files</source>
+        <extracomment>Files that an engine needs, on a USB drive.</extracomment>
+        <translation>파일 가져오기</translation>
+    </message>
+    <message>
+        <source>This folder holds too many files to show them all. Put those that %1 needs in a folder of their own.</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>이 폴더에는 파일이 너무 많아 모두 표시할 수 없어요. %1에 필요한 파일을 별도 폴더에 넣으세요.</translation>
+    </message>
+    <message>
+        <source>Choose the files that %1 needs. BathynomOS doesn&apos;t look at what they are.</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1에 필요한 파일을 선택하세요. BathynomOS는 파일 내용을 확인하지 않아요.</translation>
+    </message>
+    <message>
+        <source>Its games stay on the console with their saves.</source>
+        <translation>게임은 저장 데이터와 함께 본체에 남아요.</translation>
+    </message>
+    <message>
+        <source>It runs the next game that you start. Each engine keeps its own saves.</source>
+        <translation>다음에 시작하는 게임부터 이 엔진으로 실행해요. 저장 데이터는 엔진마다 따로 보관돼요.</translation>
+    </message>
+    <message>
+        <source>Copies one from a USB drive. The name of its file ends in .bathynomos-engine or .bathynomos-recipe.</source>
+        <translation>USB 드라이브에서 엔진을 복사해요. 파일 이름은 .bathynomos-engine 또는 .bathynomos-recipe로 끝나요.</translation>
+    </message>
+    <message>
+        <source>Plug in a USB drive that holds an engine.</source>
+        <translation>엔진이 담긴 USB 드라이브를 꽂으세요.</translation>
+    </message>
+    <message>
+        <source>Reading the USB drive</source>
+        <translation>USB 드라이브 읽는 중</translation>
+    </message>
+    <message>
+        <source>No engine on the USB drive.</source>
+        <translation>USB 드라이브에 엔진이 없어요.</translation>
+    </message>
+    <message>
+        <source>It needs a newer BathynomOS.</source>
+        <translation>더 새로운 BathynomOS가 필요해요.</translation>
+    </message>
+    <message>
+        <source>It takes the same games as %1. Remove one of them.</source>
+        <extracomment>%1 is the name of another engine.</extracomment>
+        <translation>%1 엔진과 지원하는 게임이 같아요. 둘 중 하나를 삭제하세요.</translation>
+    </message>
+    <message>
+        <source>Its description has a mistake.</source>
+        <translation>엔진 설명에 오류가 있어요.</translation>
+    </message>
+    <message>
+        <source>Runs</source>
+        <translation>지원 기종</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <extracomment>The console&apos;s network, which an engine uses.</extracomment>
+        <translation>네트워크</translation>
+    </message>
+    <message>
+        <source>Used</source>
+        <extracomment>The network, by an engine.</extracomment>
+        <translation>사용함</translation>
+    </message>
+    <message>
+        <source>Space used</source>
+        <translation>사용 공간</translation>
+    </message>
+    <message>
+        <source>Importing files</source>
+        <translation>파일 가져오는 중</translation>
+    </message>
+    <message numerus="yes">
+        <source>Import %Ln files</source>
+        <translation>
+            <numerusform>파일 %Ln개 가져오기</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Plug in the USB drive that holds the files.</source>
+        <translation>파일이 담긴 USB 드라이브를 꽂으세요.</translation>
+    </message>
+    <message>
+        <source>This folder can&apos;t be read.</source>
+        <translation>이 폴더를 읽을 수 없어요.</translation>
+    </message>
+    <message>
+        <source>This folder is empty.</source>
+        <translation>폴더가 비어 있어요.</translation>
+    </message>
+    <message>
+        <source>Which engine runs</source>
+        <translation>실행 엔진</translation>
+    </message>
+</context>
+<context>
     <name>FactoryResetStage</name>
     <message>
         <source>Erase everything</source>
@@ -1743,6 +1925,14 @@
     </message>
 </context>
 <context>
+    <name>LongLaunch</name>
+    <message>
+        <source>Taking longer than usual</source>
+        <extracomment>Under the cover of a game that is starting.</extracomment>
+        <translation>평소보다 오래 걸려요</translation>
+    </message>
+</context>
+<context>
     <name>LostControllers</name>
     <message>
         <source>Continue without them</source>
@@ -2282,10 +2472,6 @@
     <message>
         <source>The console has a newer version.</source>
         <translation>본체에 더 새로운 버전이 있어요.</translation>
-    </message>
-    <message>
-        <source>Uses the network.</source>
-        <translation>네트워크를 사용해요.</translation>
     </message>
     <message>
         <source>Can read everything on the USB drives you connect.</source>
@@ -3049,6 +3235,18 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>No Wi-Fi network in range.</source>
         <translation>주변에 Wi-Fi가 없어요.</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>개발자 모드</translation>
+    </message>
+    <message>
+        <source>Runs games with engines that you bring.</source>
+        <translation>직접 가져온 엔진으로 게임을 실행해요.</translation>
+    </message>
+    <message>
+        <source>Add, remove and choose the engines that you bring.</source>
+        <translation>직접 가져온 엔진을 추가, 삭제, 선택해요.</translation>
     </message>
 </context>
 <context>
@@ -4609,7 +4807,9 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     </message>
     <message>
         <source>%1 couldn&apos;t be removed</source>
-        <extracomment>%1 is the title of a game.</extracomment>
+        <extracomment>%1 is the title of a game.
+----------
+%1 is the name of an engine.</extracomment>
         <translation>%1: 삭제하지 못했어요</translation>
     </message>
     <message>
@@ -4808,6 +5008,86 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>The controller&apos;s buttons can&apos;t be tested right now</source>
         <translation>지금은 컨트롤러 버튼을 테스트할 수 없어요</translation>
+    </message>
+    <message>
+        <source>Can&apos;t be used</source>
+        <extracomment>An engine that BathynomOS cannot run, or a game that nothing on the console runs.</extracomment>
+        <translation>사용할 수 없음</translation>
+    </message>
+    <message>
+        <source>Uses the network.</source>
+        <extracomment>A program that a recipe installs, or an engine that the player adds.</extracomment>
+        <translation>네트워크를 사용해요.</translation>
+    </message>
+    <message>
+        <source>Not an engine that BathynomOS can run</source>
+        <translation>BathynomOS에서 실행할 수 없는 엔진</translation>
+    </message>
+    <message>
+        <source>Not a plain file</source>
+        <translation>일반 파일 아님</translation>
+    </message>
+    <message>
+        <source>Calculating…</source>
+        <translation>계산 중…</translation>
+    </message>
+    <message>
+        <source>Engines</source>
+        <extracomment>The programs that run games, which the player brings to the console.</extracomment>
+        <translation>엔진</translation>
+    </message>
+    <message>
+        <source>Remove %1 first: it takes the same games</source>
+        <extracomment>%1 is the name of another engine, which is on the console.</extracomment>
+        <translation>%1 삭제가 먼저 필요해요. 지원하는 게임이 같아요</translation>
+    </message>
+    <message>
+        <source>Wait until the engine is added or removed</source>
+        <translation>엔진이 추가되거나 삭제될 때까지 기다리세요</translation>
+    </message>
+    <message>
+        <source>%1 is ready</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>%1 준비 완료</translation>
+    </message>
+    <message>
+        <source>%1 wasn&apos;t added · %2</source>
+        <extracomment>%1 is the name of an engine, %2 the reason, such as &quot;Not enough space&quot;.</extracomment>
+        <translation>%1 추가 실패 · %2</translation>
+    </message>
+    <message>
+        <source>USB drive removed · %1 wasn&apos;t added</source>
+        <extracomment>%1 is the name of an engine.</extracomment>
+        <translation>USB 드라이브 분리됨 · %1 추가 실패</translation>
+    </message>
+    <message>
+        <source>Include a file to import it</source>
+        <translation>가져올 파일을 포함하세요</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported</source>
+        <translation>
+            <numerusform>파일 %Ln개 가져옴</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files not imported</source>
+        <translation>
+            <numerusform>파일 %Ln개 가져오지 못함</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files imported · %L1 not imported</source>
+        <extracomment>%Ln files are on the console; %L1 others are not.</extracomment>
+        <translation>
+            <numerusform>파일 %Ln개 가져옴 · %L1개 실패</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>USB drive removed · %Ln files imported</source>
+        <translation>
+            <numerusform>USB 드라이브 분리됨 · 파일 %Ln개 가져옴</numerusform>
+        </translation>
     </message>
 </context>
 <context>

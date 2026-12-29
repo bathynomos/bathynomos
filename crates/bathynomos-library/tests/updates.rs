@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 
 use bathynomos_games::{GameId, SystemId};
 use bathynomos_library::{
-    Candidate, DISC_READER, Game, GameFiles, Hold, ImportEvent, ImportReport, InstallerFailed,
-    InstallerRun, InstallerRunner, Interrupt, Library, MoveEnd, Need, Place, Reason, Unchanged,
-    arrange,
+    Candidate, DISC_READER, Game, GameFiles, GameTypes, Hold, ImportEvent, ImportReport,
+    InstallerFailed, InstallerRun, InstallerRunner, Interrupt, Library, MoveEnd, Need, Place,
+    Reason, Unchanged, arrange,
 };
 use rustix::fs::{CWD, FileType, Mode, mknodat};
 use tempfile::TempDir;
@@ -260,9 +260,12 @@ impl Console {
 
     fn scan(&self) -> TestResult<Vec<Candidate>> {
         let drive = self.dir.path().join("drive");
-        let found = self
-            .library
-            .scan(&[drive], &[SystemId::Pc], &Interrupt::new(), |_| {})?;
+        let found = self.library.scan(
+            &[drive],
+            &GameTypes::known(&[SystemId::Pc]),
+            &Interrupt::new(),
+            |_| {},
+        )?;
         Ok(found.ok_or("scan interrupted")?.games)
     }
 

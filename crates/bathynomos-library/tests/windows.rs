@@ -6,7 +6,9 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 
 use bathynomos_games::{GameId, SystemId};
-use bathynomos_library::{DISC_READER, DriveContents, Interrupt, Library, Place, Reason};
+use bathynomos_library::{
+    DISC_READER, DriveContents, GameTypes, Interrupt, Library, Place, Reason,
+};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 
@@ -51,7 +53,12 @@ impl Console {
         let drive = self.dir.path().join("drive");
         Ok(self
             .library
-            .scan(&[drive], systems, &Interrupt::new(), |_| {})?
+            .scan(
+                &[drive],
+                &GameTypes::known(systems),
+                &Interrupt::new(),
+                |_| {},
+            )?
             .ok_or("scan interrupted")?)
     }
 
@@ -269,7 +276,7 @@ fn a_save_with_a_closed_directory_is_listed_and_deleted() -> TestResult {
     let game = GameId::from_digest([7; 32]);
     let save = console
         .library
-        .create_save_dir(&profile, &game)?
+        .create_save_dir(&profile, &game, None)?
         .ok_or("no such profile")?;
     fs::write(save.join("progress"), b"level 2")?;
     let closed = save.join("work/work");

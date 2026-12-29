@@ -265,9 +265,8 @@ impl Shell {
     pub(super) fn games_in(&self, place: GamesPlace) -> Vec<usize> {
         let mut games: Vec<_> = self
             .library
-            .rows()
-            .iter()
-            .copied()
+            .kept()
+            .into_iter()
             .filter(|&game| {
                 self.library
                     .get(game)
@@ -548,9 +547,8 @@ impl Shell {
                 self.drives.known = drives;
                 let forgotten: Vec<_> = self
                     .library
-                    .rows()
-                    .iter()
-                    .copied()
+                    .kept()
+                    .into_iter()
                     .filter(
                         |&game| match self.library.get(game).map(|game| game.place) {
                             Some(GamesPlace::Drive(id)) => self.drives.known(id).is_none(),

@@ -1,6 +1,6 @@
 //! Runs game effects, changes the profiles, holds the inhibitor of sleep
-//! and shutdown, and stores the settings, one at a time, and reports their
-//! outcome as [`Input`]s.
+//! and shutdown, and stores the settings, one at a time but for the closing of
+//! a game, and reports their outcome as [`Input`]s.
 //!
 //! The supervisor runs on its own thread with its own executor, so a slow D-Bus
 //! call never blocks the UI thread. Commands arrive in the order the state
@@ -21,6 +21,12 @@
 //! running, paused or ended, its play time is recorded and `Played` reports the
 //! profile's new history of it, before the end if it ended.
 //!
+//! A game may take a minute to close, so it is stopped beside the commands:
+//! a kill, the settings and what leaves the game alone are served meanwhile.
+//! What concerns the closing game waits for its end, as do a start, the removal
+//! of a profile, and the release and the taking of the inhibitor: the system
+//! goes on only once every save is written.
+//!
 //! An installer that the player answers takes the place of a game: `GameStarted`
 //! and what follows a pause, a resume or a stop answer for it too, but for its
 //! end, `InstallerEnded`. The library then finishes the installation, and tells
@@ -35,23 +41,26 @@
 //! leaves the game alone.
 
 use std::collections::VecDeque;
+use std::mem;
 use std::pin::pin;
 use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use bathynomos_games::{
-    App, ControllerHints, DiscDrive, Engines, Exit, Game, GameId, GameSettings, Games, Launch,
-    OpenInstaller, PausedSave, ProfileId, ProgramSettings, Recovered, SaveError, Speed, SystemId,
+    App, ConsoleButtons, ControllerHints, DiscDrive, Exit, Game, GameId, GameSettings, Games,
+    Launch, OpenInstaller, PausedSave, ProfileId, ProgramSettings, Recovered, SaveError, Speed,
+    SystemId,
 };
 use bathynomos_library::{Candidate, Interrupt, Place, TransferId};
 use bathynomos_machine_report::Machine;
 use bathynomos_recipe::{Kind, Recipe};
-use futures_util::future::{self, Either};
-use futures_util::stream::{self, BoxStream, Fuse};
-use futures_util::{FutureExt, StreamExt};
+use futures_util::future::{self, BoxFuture, Either};
+use futures_util::stream::{self, BoxStream, Fuse, FuturesUnordered};
+use futures_util::{FutureExt, Stream, StreamExt};
 use tracing::{error, info, warn};
 
+use crate::engines::{InUse, Wanted};
 use crate::first_boot::{self, Step};
 use crate::importer::{Report, clear_caches};
 use crate::installers::{self, Opener};
@@ -105,7 +114,8 @@ pub enum Command {
     },
     /// Gives the open game the buttons of the controller last used.
     TellController(ControllerHints),
-    /// Stores the settings, and gives the open game those of games.
+    /// Stores the settings, gives the open game those of games, and puts in use the
+    /// engines that developer mode asks for.
     StoreSettings(Settings),
     /// Records that the first boot is done up to a step.
     RecordFirstBoot(Step),
@@ -138,6 +148,23 @@ enum Event {
     Ended(bathynomos_games::Result<Exit>),
     /// The installer that the player answers.
     InstallerEnded(bathynomos_games::Result<()>),
+}
+
+/// What the supervisor waits for.
+enum Next {
+    Command(Result<Command, async_channel::RecvError>),
+    Event(Event),
+    Closed(Closed),
+}
+
+/// What closes beside the commands.
+enum Closed {
+    /// What is open, which a `Stop` asked to end.
+    Stopped(bathynomos_games::Result<End>),
+    /// What is open, whose end could no longer be watched.
+    Lost,
+    /// A game of a previous shell, which this one cannot show.
+    Stray,
 }
 
 /// The play time of the current game's session, recorded in the library
@@ -233,7 +260,23 @@ impl Owed {
     }
 }
 
+/// How what was open ended.
+enum End {
+    Game(Exit),
+    Installer,
+}
+
+impl From<End> for Input {
+    fn from(end: End) -> Self {
+        match end {
+            End::Game(exit) => Self::GameExited(exit),
+            End::Installer => Self::InstallerEnded,
+        }
+    }
+}
+
 /// What has a unit that the shell shows.
+#[derive(Clone)]
 enum Open {
     Game(Game),
     /// An installer that the player answers, for the library, which `interrupt` ends.
@@ -243,15 +286,66 @@ enum Open {
     },
 }
 
+impl Open {
+    /// Ends it, and returns how it ended.
+    async fn stop(&self) -> bathynomos_games::Result<End> {
+        match self {
+            Self::Game(game) => game.stop().await.map(End::Game),
+            Self::Installer {
+                installer,
+                interrupt,
+            } => {
+                interrupt.stop();
+                close(installer).await.map(|()| End::Installer)
+            }
+        }
+    }
+
+    /// Ends it once its end can no longer be watched, so that it does not run on
+    /// unseen once forgotten: a unit that cannot be stopped is killed.
+    async fn end_lost(self) {
+        let game = match self {
+            Self::Game(game) => game,
+            Self::Installer { installer, .. } => {
+                if let Err(error) = installer.close().await {
+                    error!(%error, "cannot tell whether the installer lost track of has ended");
+                }
+                return;
+            }
+        };
+        let unit = game.unit();
+        let ended = match game.stop().await {
+            Ok(exit) => Ok(exit),
+            Err(error) => {
+                error!(%unit, %error, "cannot stop the game lost track of");
+                match game.kill().await {
+                    Ok(()) => game.ended().await,
+                    Err(error) => Err(error),
+                }
+            }
+        };
+        match ended {
+            Ok(exit) => info!(%unit, ?exit, "ended the game lost track of"),
+            Err(error) => {
+                error!(%unit, %error, "cannot tell whether the game lost track of has ended")
+            }
+        }
+    }
+}
+
 pub struct Supervisor<R> {
     games: Games,
     library: Arc<bathynomos_library::Library>,
-    engines: Engines,
+    engines: InUse,
     paths: Paths,
     settings: Settings,
     controller: ControllerHints,
     owed: Owed,
     current: Option<Open>,
+    /// What is being closed.
+    closing: FuturesUnordered<BoxFuture<'static, Closed>>,
+    /// Whether what is open is one of them.
+    closing_current: bool,
     session: Option<Session>,
     /// logind's delay inhibitor for sleep and shutdown, held while the console
     /// is awake.
@@ -263,7 +357,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
     pub fn new(
         games: Games,
         library: Arc<bathynomos_library::Library>,
-        engines: Engines,
+        engines: InUse,
         paths: Paths,
         settings: Settings,
         report: R,
@@ -277,13 +371,15 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             controller: ControllerHints::default(),
             owed: Owed::Nothing,
             current: None,
+            closing: FuturesUnordered::new(),
+            closing_current: false,
             session: None,
             inhibitor: None,
             report,
         }
     }
 
-    /// Adopts the game a previous shell left running, if `games` lists it and
+    /// Adopts the game a previous shell left running, if `games` has it, listed or not, and
     /// `player`, the current profile, plays it; others are stopped, since
     /// nothing could show them. A unit that cannot be read is logged and left
     /// to the next recovery. Reports the games that ended meanwhile, then
@@ -313,7 +409,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                             exit,
                         } => {
                             info!(%game, %profile, engine, ?exit, "a game ended while no shell ran");
-                            if let Some(game) = games.position(&game) {
+                            if let Some(game) = games.index_of(&game) {
                                 (self.report)(Input::EndedUnwatched { game, exit });
                             }
                         }
@@ -335,14 +431,12 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         player: ProfileId,
     ) -> Option<RecoveredGame> {
         let index = games
-            .position(&game.id())
+            .index_of(&game.id())
             .filter(|_| self.current.is_none() && game.profile() == player);
         let Some(index) = index else {
             warn!(unit = %game.unit(), "stopping a game the shell cannot show");
-            match game.stop().await {
-                Ok(exit) => info!(unit = %game.unit(), ?exit, "stopped"),
-                Err(error) => error!(unit = %game.unit(), %error, "cannot stop the game"),
-            }
+            self.closing
+                .push(stop_stray(game).map(|()| Closed::Stray).boxed());
             return None;
         };
         info!(unit = %game.unit(), paused, "recovered a running game");
@@ -356,78 +450,159 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let title = games.get(index).cloned();
         let recipe = blocking::unblock(move || library.recipe(&title?)).await;
         self.tell_needs(recipe.as_ref());
+        let system = games.get(index).map(|title| title.system);
+        let buttons = self.buttons_of(game.engine(), system).await;
+        (self.report)(Input::OpenButtons(buttons));
         self.session = Some(Session::new(game.profile(), game.id(), !paused));
         self.current = Some(Open::Game(game));
         self.owed = Owed::Settings;
         Some(recovered)
     }
 
-    /// Serves commands until the channel closes, and reports what happens to
-    /// the game by itself: its saves failing or reaching the storage again,
-    /// the start of its end, and its end.
+    /// The buttons of `system` as the engine `id` places them, in use or not.
+    async fn buttons_of(&self, id: &str, system: Option<SystemId>) -> Option<ConsoleButtons> {
+        let system = system?;
+        let (engines, library) = (self.engines.clone(), Arc::clone(&self.library));
+        let id = id.to_owned();
+        blocking::unblock(move || engines.buttons_of(&id, system, &library)).await
+    }
+
+    /// Serves commands until the channel closes and every game being closed
+    /// has ended, and reports what happens to the game by itself: its saves
+    /// failing or reaching the storage again, the start of its end, and its end.
     pub async fn run(mut self, commands: async_channel::Receiver<Command>) {
         let mut waiting = VecDeque::new();
+        // Commands that wait for a game to close, in their order.
+        let mut held = VecDeque::new();
+        let mut open = true;
         let mut events = self.watch().await;
         loop {
             if let Some(command) = waiting.pop_front() {
-                if self.execute(command, &commands, &mut waiting).await {
+                if !self.closing.is_empty()
+                    && waits_for_closing(&command, self.closing_current, &held)
+                {
+                    held.push_back(command);
+                } else if self.execute(command, &commands, &mut waiting).await {
                     events = self.watch().await;
                 }
                 continue;
             }
-            let next = match future::select(pin!(commands.recv()), events.select_next_some()).await
-            {
-                Either::Left((command, _)) => Either::Left(command),
-                Either::Right((event, _)) => Either::Right(event),
+            if !open && self.closing.is_empty() {
+                return;
+            }
+            let next = {
+                let received = async {
+                    if open {
+                        commands.recv().await
+                    } else {
+                        future::pending().await
+                    }
+                };
+                let event = pin!(next_of(&mut events));
+                let closed = pin!(next_of(&mut self.closing));
+                let happened = future::select(event, closed);
+                match future::select(pin!(received), happened).await {
+                    Either::Left((command, _)) => Next::Command(command),
+                    Either::Right((Either::Left((event, _)), _)) => Next::Event(event),
+                    Either::Right((Either::Right((closed, _)), _)) => Next::Closed(closed),
+                }
             };
-            match next {
-                Either::Left(Err(_)) => return,
-                Either::Left(Ok(command)) => {
-                    if self.execute(command, &commands, &mut waiting).await {
-                        events = self.watch().await;
-                    }
+            let rewatch = match next {
+                Next::Command(Ok(command)) => {
+                    waiting.push_back(command);
+                    false
                 }
-                Either::Right(Event::Save(Ok(error))) => {
-                    (self.report)(Input::SaveError(error));
+                Next::Command(Err(_)) => {
+                    open = false;
+                    false
                 }
-                Either::Right(Event::Save(Err(error))) => {
-                    warn!(%error, "cannot read whether the game's saves reach the storage");
+                Next::Event(event) => self.happened(event).await,
+                Next::Closed(closed) => {
+                    // Those that wait for another game are held again.
+                    waiting = mem::take(&mut held);
+                    self.closed(closed).await
                 }
-                Either::Right(Event::Discs(Ok(drive))) => self.report_discs(drive).await,
-                Either::Right(Event::Discs(Err(error))) => {
-                    warn!(%error, "cannot read which disc is in the drive");
-                }
-                Either::Right(Event::Speed(Ok(None))) => {}
-                Either::Right(Event::Speed(Ok(Some(speed)))) => self.record_speed(speed).await,
-                Either::Right(Event::Speed(Err(error))) => {
-                    warn!(%error, "cannot read whether the console keeps up with the game");
-                }
-                Either::Right(Event::Ending(Ok(()))) => (self.report)(Input::GameEnding),
-                Either::Right(Event::Ending(Err(error))) => {
-                    warn!(%error, "cannot tell whether the game is ending");
-                }
-                Either::Right(Event::Ended(result)) => {
-                    let input = match result {
-                        Ok(exit) => Input::GameExited(exit),
-                        Err(error) => {
-                            error!(%error, "lost track of the game unit");
-                            self.end_lost().await;
-                            Input::GameLost
-                        }
-                    };
-                    self.ended(input).await;
-                    events = self.watch().await;
-                }
-                Either::Right(Event::InstallerEnded(ended)) => {
-                    info!(?ended, "the installer that the player answers ended");
-                    if matches!(ended, Err(bathynomos_games::Error::ManagerGone)) {
-                        self.end_lost().await;
-                    }
+            };
+            if rewatch {
+                events = self.watch().await;
+            }
+        }
+    }
+
+    /// Reports what happened to the current game; returns whether it changed.
+    async fn happened(&mut self, event: Event) -> bool {
+        match event {
+            Event::Save(Ok(error)) => (self.report)(Input::SaveError(error)),
+            Event::Save(Err(error)) => {
+                warn!(%error, "cannot read whether the game's saves reach the storage");
+            }
+            Event::Discs(Ok(drive)) => self.report_discs(drive).await,
+            Event::Discs(Err(error)) => warn!(%error, "cannot read which disc is in the drive"),
+            Event::Speed(Ok(None)) => {}
+            Event::Speed(Ok(Some(speed))) => self.record_speed(speed).await,
+            Event::Speed(Err(error)) => {
+                warn!(%error, "cannot read whether the console keeps up with the game");
+            }
+            Event::Ending(Ok(())) => (self.report)(Input::GameEnding),
+            Event::Ending(Err(error)) => warn!(%error, "cannot tell whether the game is ending"),
+            Event::Ended(Ok(exit)) => {
+                self.ended(Input::GameExited(exit)).await;
+                return true;
+            }
+            Event::Ended(Err(error)) => {
+                error!(%error, "lost track of the game unit");
+                self.close_lost();
+            }
+            Event::InstallerEnded(ended) => {
+                info!(?ended, "the installer that the player answers ended");
+                if matches!(ended, Err(bathynomos_games::Error::ManagerGone)) {
+                    self.close_lost();
+                } else {
                     self.ended(Input::InstallerEnded).await;
-                    events = self.watch().await;
+                    return true;
                 }
             }
         }
+        false
+    }
+
+    /// Ends what is open and whose end can no longer be watched, unless it closes already.
+    fn close_lost(&mut self) {
+        if let Some(open) = self.current.clone().filter(|_| !self.closing_current) {
+            self.close_current(open.end_lost().map(|()| Closed::Lost).boxed());
+        }
+    }
+
+    fn close_current(&mut self, closing: BoxFuture<'static, Closed>) {
+        self.closing_current = true;
+        self.closing.push(closing);
+    }
+
+    /// Reports how a game closed; returns whether the current one changed. One
+    /// whose end was watched has been reported already.
+    async fn closed(&mut self, closed: Closed) -> bool {
+        let input = match closed {
+            Closed::Stray => return false,
+            Closed::Stopped(Ok(end)) => end.into(),
+            Closed::Stopped(Err(error)) => {
+                self.closing_current = false;
+                if self.current.is_some() {
+                    error!(%error, "cannot stop what is open");
+                    (self.report)(Input::GameStopFailed);
+                }
+                return false;
+            }
+            Closed::Lost if matches!(self.current, Some(Open::Installer { .. })) => {
+                Input::InstallerEnded
+            }
+            Closed::Lost => Input::GameLost,
+        };
+        self.closing_current = false;
+        if self.current.is_none() {
+            return false;
+        }
+        self.ended(input).await;
+        true
     }
 
     /// What happens to the current game by itself; nothing without one.
@@ -567,28 +742,11 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 false
             }
             Command::Stop => {
-                let stopped = match &self.current {
-                    Some(Open::Game(game)) => game.stop().await.map(Input::GameExited),
-                    Some(Open::Installer {
-                        installer,
-                        interrupt,
-                    }) => {
-                        interrupt.stop();
-                        close(installer).await.map(|()| Input::InstallerEnded)
-                    }
-                    None => return false,
-                };
-                match stopped {
-                    Ok(input) => {
-                        self.ended(input).await;
-                        true
-                    }
-                    Err(error) => {
-                        error!(%error, "cannot stop what is open");
-                        (self.report)(Input::GameStopFailed);
-                        false
-                    }
+                if let Some(open) = self.current.clone() {
+                    let stopped = async move { Closed::Stopped(open.stop().await) };
+                    self.close_current(stopped.boxed());
                 }
+                false
             }
         }
     }
@@ -634,8 +792,20 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             error!(%error, "cannot store the settings");
         }
         let before = self.game_settings();
+        let wanted = Wanted::by(&settings);
+        let changes_engines = wanted != Wanted::by(&self.settings);
         self.settings = settings;
+        if changes_engines {
+            self.change_engines(wanted).await;
+        }
         before != self.game_settings() && self.owed != Owed::Settings && self.configure().await
+    }
+
+    /// The open game keeps the engine that it started with.
+    async fn change_engines(&self, wanted: Wanted) {
+        let (engines, library) = (self.engines.clone(), Arc::clone(&self.library));
+        let report = self.report.clone();
+        blocking::unblock(move || engines.follow(wanted, &library, report)).await;
     }
 
     /// Gives the open game the buttons of the controller, once it resumes if it
@@ -689,11 +859,16 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         }
     }
 
-    /// Gives the open game the settings; returns whether it ended instead.
+    /// Gives the open game the settings; returns whether it ended instead. A
+    /// game that is closing is busy with that, and gets them if it stays.
     async fn configure(&mut self) -> bool {
         let Some(game) = self.game() else {
             return false;
         };
+        if self.closing_current {
+            self.owed = self.owed.max(Owed::Change);
+            return false;
+        }
         match game.configure(self.game_settings()).await {
             Ok(taken) => {
                 self.owed = Owed::after(taken);
@@ -792,38 +967,6 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         };
         if let Err(error) = killed {
             error!(%error, "cannot kill what is open");
-        }
-    }
-
-    /// Ends what is open and whose end can no longer be watched, so that it does not
-    /// run on unseen once forgotten: a unit that cannot be stopped is killed.
-    async fn end_lost(&self) {
-        let game = match &self.current {
-            Some(Open::Game(game)) => game,
-            Some(Open::Installer { installer, .. }) => {
-                if let Err(error) = installer.close().await {
-                    error!(%error, "cannot tell whether the installer lost track of has ended");
-                }
-                return;
-            }
-            None => return,
-        };
-        let unit = game.unit();
-        let ended = match game.stop().await {
-            Ok(exit) => Ok(exit),
-            Err(error) => {
-                error!(%unit, %error, "cannot stop the game lost track of");
-                match game.kill().await {
-                    Ok(()) => game.ended().await,
-                    Err(error) => Err(error),
-                }
-            }
-        };
-        match ended {
-            Ok(exit) => info!(%unit, ?exit, "ended the game lost track of"),
-            Err(error) => {
-                error!(%unit, %error, "cannot tell whether the game lost track of has ended")
-            }
         }
     }
 
@@ -952,7 +1095,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             let report = self.report.clone();
             move |stopped| report(Input::Transfer(id, run, TransferEvent::Stopped(stopped)))
         };
-        let engine = self.engines.for_system(SystemId::Pc).cloned();
+        let engine = self.engines.get().shipped_for(SystemId::Pc).cloned();
         let (None, Some(engine)) = (&self.current, engine) else {
             stopped(TransferStopped::Closed);
             return None;
@@ -1014,21 +1157,24 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         if self.current.is_some() {
             return Err(StartError::Busy);
         }
-        let engine = self
-            .engines
+        let engines = self.engines.get();
+        let engine = engines
             .for_system(title.system)
             .ok_or(StartError::NoEngine(title.system))?;
         let files = title.reachable_files()?;
         let library = Arc::clone(&self.library);
         let game = title.clone();
+        let player_engine = engine.player().map(|_| engine.id().to_owned());
         let (save_dir, recipe) = blocking::unblock(move || {
             library
-                .create_save_dir(&profile, &game.id)
+                .create_save_dir(&profile, &game.id, player_engine.as_deref())
                 .map(|save_dir| (save_dir, library.recipe(&game)))
         })
         .await?;
         let save_dir = save_dir.ok_or(StartError::NoProfile(profile))?;
         self.tell_needs(recipe.as_ref());
+        let buttons = engine.buttons(title.system).cloned();
+        (self.report)(Input::OpenButtons(buttons));
         // Read at each start: it is written again when the compositor starts again.
         let machine = Machine::read().unwrap_or_else(|error| {
             warn!(%error, "nothing is known of the machine");
@@ -1075,6 +1221,58 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
     }
 }
 
+/// The next item of `stream`; never, while it has none left.
+async fn next_of<S: Stream + Unpin>(stream: &mut S) -> S::Item {
+    match stream.next().await {
+        Some(item) => item,
+        None => future::pending().await,
+    }
+}
+
+/// Whether `command` waits for the games being closed, of which the current one
+/// is one or not. `held` are the commands that wait already.
+fn waits_for_closing(command: &Command, closing_current: bool, held: &VecDeque<Command>) -> bool {
+    let behind_start = held.iter().any(|command| {
+        matches!(
+            command,
+            Command::Start { .. } | Command::OpenInstaller { .. }
+        )
+    });
+    let behind_profile = held
+        .iter()
+        .any(|command| matches!(command, Command::Profile(_)));
+    match command {
+        // No game starts, and the system does not go on, while one still writes its save.
+        Command::Start { .. }
+        | Command::OpenInstaller { .. }
+        | Command::ReleaseInhibitor
+        | Command::TakeInhibitor => true,
+        Command::Pause | Command::Resume | Command::Stop | Command::ChangeDisc(_) => {
+            closing_current || behind_start
+        }
+        // Its saves go with it, and a game may be writing one.
+        Command::Profile(profiles::Request::Remove(_)) => true,
+        // A start is for the profile that the library had when it was asked.
+        Command::Profile(_) => behind_start || behind_profile,
+        // A start brings what was known of the controller when it was asked.
+        Command::TellController(_) => behind_start,
+        Command::Kill
+        | Command::Shown
+        | Command::ConsoleBusy(_)
+        | Command::ReadSession
+        | Command::SetFavourite { .. }
+        | Command::StoreSettings(_)
+        | Command::RecordFirstBoot(_) => false,
+    }
+}
+
+async fn stop_stray(game: Game) {
+    match game.stop().await {
+        Ok(exit) => info!(unit = %game.unit(), ?exit, "stopped"),
+        Err(error) => error!(unit = %game.unit(), %error, "cannot stop the game"),
+    }
+}
+
 /// Ends an installer, whatever it installed.
 async fn close(installer: &OpenInstaller) -> bathynomos_games::Result<()> {
     installer.close().await?;
@@ -1084,10 +1282,17 @@ async fn close(installer: &OpenInstaller) -> bathynomos_games::Result<()> {
     }
 }
 
-/// Resolves when a stop comes; the other commands until then are left in
-/// `waiting`. Never once the shell closes: a game that starts then goes on,
-/// for the next shell to adopt.
+/// Resolves when a stop comes, or at once if one is `waiting` already; the other
+/// commands until then are left in `waiting`. Never once the shell closes: a game
+/// that starts then goes on, for the next shell to adopt.
 async fn stop_asked(commands: &async_channel::Receiver<Command>, waiting: &mut VecDeque<Command>) {
+    let asked = waiting
+        .iter()
+        .position(|command| matches!(command, Command::Stop));
+    if let Some(place) = asked {
+        waiting.remove(place);
+        return;
+    }
     while let Ok(command) = commands.recv().await {
         match command {
             Command::Stop => return,
@@ -1150,6 +1355,58 @@ mod tests {
         drop(sender);
         let asked = stop_asked(&commands, &mut waiting).now_or_never();
         assert_eq!(asked, None, "a shell that closes cancels nothing");
+    }
+
+    #[test]
+    fn a_stop_that_waited_with_its_start_cancels_it() {
+        let (sender, commands) = async_channel::unbounded::<Command>();
+        let mut waiting = VecDeque::from([Command::Shown, Command::Stop, Command::Pause]);
+        async_io::block_on(stop_asked(&commands, &mut waiting));
+        assert!(matches!(
+            waiting.make_contiguous(),
+            [Command::Shown, Command::Pause]
+        ));
+        drop(sender);
+    }
+
+    #[test]
+    fn a_stream_that_is_over_is_waited_for_and_may_go_on() {
+        let mut events = stream::iter([1]).fuse();
+        assert_eq!(next_of(&mut events).now_or_never(), Some(1));
+        let mut closing = FuturesUnordered::new();
+        for _ in ["at first", "later"] {
+            assert_eq!(next_of(&mut events).now_or_never(), None);
+            assert_eq!(next_of(&mut closing).now_or_never(), None);
+        }
+        closing.push(future::ready(2));
+        assert_eq!(next_of(&mut closing).now_or_never(), Some(2));
+    }
+
+    #[test]
+    fn a_closing_game_holds_up_only_what_concerns_it() {
+        let mut held = VecDeque::new();
+        let added = Command::Profile(profiles::Request::Add {
+            avatar: "cubes/fox",
+        });
+        let removed = Command::Profile(profiles::Request::Remove(ProfileId::generate()));
+        for command in [
+            &Command::Kill,
+            &Command::StoreSettings(Settings::default()),
+            &added,
+        ] {
+            assert!(!waits_for_closing(command, true, &held), "{command:?}");
+        }
+        for command in [
+            &Command::ReleaseInhibitor,
+            &Command::TakeInhibitor,
+            &removed,
+        ] {
+            assert!(waits_for_closing(command, false, &held), "{command:?}");
+        }
+        assert!(waits_for_closing(&Command::Pause, true, &held));
+        assert!(!waits_for_closing(&Command::Pause, false, &held));
+        held.push_back(removed);
+        assert!(waits_for_closing(&added, false, &held), "out of its turn");
     }
 
     #[test]

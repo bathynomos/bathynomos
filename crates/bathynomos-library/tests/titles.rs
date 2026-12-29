@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 
 use bathynomos_games::{GameId, SystemId};
 use bathynomos_library::{
-    Candidate, DISC_READER, DriveContents, Game, ImportReport, Interrupt, Library, MoveEnd,
-    NotImported, Place, Reason, TitleKind, Unchanged, arrange,
+    Candidate, DISC_READER, DriveContents, Game, GameTypes, ImportReport, Interrupt, Library,
+    MoveEnd, NotImported, Place, Reason, TitleKind, Unchanged, arrange,
 };
 use bathynomos_test_n3ds::{ADD_ON, GAME, Title, UPDATE};
 use rusqlite::Connection;
@@ -146,9 +146,12 @@ impl Console {
             fs::create_dir_all(path.parent().ok_or("a file without a folder")?)?;
             fs::write(path, bytes)?;
         }
-        let found = self
-            .library
-            .scan(&[drive], &[SystemId::N3ds], &Interrupt::new(), |_| {})?;
+        let found = self.library.scan(
+            &[drive],
+            &GameTypes::known(&[SystemId::N3ds]),
+            &Interrupt::new(),
+            |_| {},
+        )?;
         Ok(found.ok_or("scan interrupted")?)
     }
 

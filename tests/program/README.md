@@ -47,3 +47,18 @@ In `out/program/catalogue` are, for the `catalogue` scenario, the files of the s
 recipe, and the USB drive with the address of that catalogue. Its server gives the
 download a part at a time: the scenario pauses and resumes it, restarts the console
 while it goes, and only a download that goes on from where it stopped ends.
+
+## As an engine that the player brings
+
+The same command writes in `out/program/engine-drive` the USB drive of the
+`player-engine` scenario: the program packed with [`engine.toml`](engine.toml) as
+an engine for a system that BathynomOS does not know, a game of that system, and
+`original.dat`, which the player imports for the engine.
+
+The engine ends at once unless it is given that game, finds that file where it
+asked for it, and is told the language of the console, English, in the word that its
+manifest has for it. It then plays in the same way, but ends if a network is in reach,
+and writes everything in the directory of the player's saves. It knows nothing of
+BathynomOS: it says `starting` and, once SIGTERM asks it to stop, `exiting`.
+
+Of the image, the program uses only what [recipes can count on](../../protocols/recipe-offers.txt).

@@ -1,8 +1,9 @@
 //! The save directories of the profiles.
 //!
 //! ```text
-//! <data>/saves/<profile id>/<game id>/     the engine's, for one profile and game
-//! <data>/saves/.removed/                   saves being deleted, emptied when the library opens
+//! <data>/saves/<profile id>/<game id>/              BathynomOS's engine's, for one profile and game
+//! <data>/saves/<profile id>/<game id>.<engine id>/  the same, of an engine of the player
+//! <data>/saves/.removed/                            being deleted, emptied when the library opens
 //! <data>/saves/.arriving/                  saves that take the place of others
 //! <data>/history/<profile id>/<game id>/   earlier saves, which others replaced
 //! ```
@@ -16,6 +17,7 @@ mod history;
 mod replacement;
 
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 use std::fs;
 use std::io;
 use std::os::unix::fs::PermissionsExt as _;
@@ -23,7 +25,7 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::time::SystemTime;
 
-use bathynomos_games::{GameId, ProfileId};
+use bathynomos_games::{GameId, InvalidGameId, ProfileId, is_engine_id};
 use rusqlite::OptionalExtension;
 use tracing::{error, warn};
 
@@ -77,17 +79,27 @@ impl Removed {
 }
 
 impl Library {
-    /// The directory where `profile` saves `game`, created durably if needed. `None` when
-    /// the console has no such profile. It fails while a save that takes the place of this one
+    /// The directory where `profile` saves `game`, created durably if needed: that of the
+    /// player's engine of id `player_engine`, or of BathynomOS's own. `None` when the console has
+    /// no such profile. It fails while a save that takes the place of this one
     /// cannot do so: the game would play on with the earlier one.
-    pub fn create_save_dir(&self, profile: &ProfileId, game: &GameId) -> Result<Option<PathBuf>> {
+    pub fn create_save_dir(
+        &self,
+        profile: &ProfileId,
+        game: &GameId,
+        player_engine: Option<&str>,
+    ) -> Result<Option<PathBuf>> {
         let _saves = lock(&self.saves_lock);
         if !self.profiles()?.iter().any(|known| known.id == *profile) {
             return Ok(None);
         }
         self.settle_save(profile, game)?;
         let profile_dir = self.profile_saves_dir(profile);
-        let save_dir = profile_dir.join(game.to_string());
+        let name = SaveName {
+            game: *game,
+            player_engine: player_engine.map(str::to_owned),
+        };
+        let save_dir = profile_dir.join(name.to_string());
         fs::create_dir_all(&save_dir)?;
         sync_dir(&profile_dir)?;
         sync_dir(self.saves_dir())?;
@@ -95,7 +107,8 @@ impl Library {
     }
 
     /// The saves of every profile, in no particular order, those of which only earlier ones
-    /// are left included. A game that was started but never wrote a file has no save, and one
+    /// are left included. What several engines keep of a game is one save. A game that was
+    /// started but never wrote a file has no save, and one
     /// that cannot be read is logged and left out.
     pub fn saves(&self) -> Result<Vec<Save>> {
         let _saves = lock(&self.saves_lock);
@@ -111,21 +124,14 @@ impl Library {
                 error!(path = %history.display(), %error, "cannot list earlier saves");
                 Vec::new()
             });
-            let games: HashSet<GameId> = games.iter().chain(&earlier).filter_map(game_of).collect();
+            let (mut present, unreadable) = measure_by_game(&games);
+            let (mut earlier, _) = measure_by_game(&earlier);
+            // A game whose only saves cannot be read is left out, earlier ones or not.
+            earlier.retain(|game, _| present.contains_key(game) || !unreadable.contains(game));
+            let games: HashSet<GameId> = present.keys().chain(earlier.keys()).copied().collect();
             for game in games {
-                let save_dir = self.save_dir(&profile.id, &game);
-                let present = match measure(&save_dir) {
-                    Ok(present) => present,
-                    Err(error) => {
-                        error!(path = %save_dir.display(), %error, "cannot measure a save");
-                        continue;
-                    }
-                };
-                let earlier = measure(&self.history_dir(&profile.id, &game));
-                let earlier = earlier.unwrap_or_else(|error| {
-                    error!(profile = %profile.id, %game, %error, "cannot measure earlier saves");
-                    None
-                });
+                let present = present.remove(&game);
+                let earlier = earlier.remove(&game);
                 let Some((_, written)) = present.or(earlier) else {
                     continue;
                 };
@@ -167,11 +173,12 @@ impl Library {
         })
     }
 
-    /// Deletes what `profile` saved of `game`, which is not in the library. False
-    /// when there is no such save, or when the game has come back.
+    /// Deletes what `profile` saved of `game`, which is not in the library, with every
+    /// engine. False when there is no such save, or when the game has come back.
     ///
-    /// The save is gone once its directory is moved to `.removed/`: a failure to delete it
-    /// after that is logged, and the deletion completed when the library next opens.
+    /// The save is gone once its directories are all moved to `.removed/`: a failure to
+    /// delete one after that is logged, and the deletion completed when the library next
+    /// opens. If one cannot be moved, the others are put back.
     pub fn delete_save(&self, profile: &ProfileId, game: &GameId) -> Result<bool> {
         let _commit = lock(&self.commit_lock);
         if self.is_in_library(game)? {
@@ -182,17 +189,41 @@ impl Library {
             warn!(%profile, %game, %error, "a save is deleted before the new one took its place");
         }
         let profile_dir = self.profile_saves_dir(profile);
-        let name = format!("{profile}-{game}");
         let history = self.profile_history_dir(profile);
-        let removed = self.set_aside(&profile_dir, &game.to_string(), &name)?;
-        let earlier = self.set_aside(&history, &game.to_string(), &format!("{name}-history"))?;
-        let is_removed = earlier.is_some() || removed.is_some();
-        for removed in earlier.into_iter().chain(removed) {
-            if let Err(error) = removed.delete() {
-                error!(%profile, %game, %error, "cannot delete a removed save");
+        let earlier = (
+            history,
+            game.to_string(),
+            format!("{profile}-{game}-history"),
+        );
+        let saves = entries(&profile_dir)?;
+        let saves = saves.iter().filter_map(directory_name::<SaveName>);
+        let saves = saves.filter(|save| save.game == *game).map(|save| {
+            let name = save.to_string();
+            let removed_name = format!("{profile}-{name}");
+            (profile_dir.clone(), name, removed_name)
+        });
+        let mut removed = Vec::new();
+        for (parent, name, removed_name) in std::iter::once(earlier).chain(saves) {
+            match self.set_aside(&parent, &name, &removed_name) {
+                Ok(None) => {}
+                Ok(Some(aside)) => removed.push((parent.join(name), aside)),
+                Err(error) => {
+                    for (place, Removed(aside)) in removed {
+                        if let Err(error) = fs::rename(aside, &place) {
+                            error!(path = %place.display(), %error, "cannot put a save back");
+                        }
+                    }
+                    return Err(error.into());
+                }
             }
         }
-        Ok(is_removed)
+        let deleted = !removed.is_empty();
+        for (place, removed) in removed {
+            if let Err(error) = removed.delete() {
+                error!(path = %place.display(), %error, "cannot delete a removed save");
+            }
+        }
+        Ok(deleted)
     }
 
     /// Moves every save of a profile to `.removed/`, the earlier ones first.
@@ -293,9 +324,67 @@ impl Library {
     }
 }
 
-/// The game whose save directory `entry` is.
+/// The name of the directory where an engine saves a game.
+struct SaveName {
+    game: GameId,
+    /// The id of an engine of the player; none for BathynomOS's own.
+    player_engine: Option<String>,
+}
+
+impl fmt::Display for SaveName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.game)?;
+        match &self.player_engine {
+            Some(engine) => write!(f, ".{engine}"),
+            None => Ok(()),
+        }
+    }
+}
+
+impl FromStr for SaveName {
+    type Err = InvalidGameId;
+
+    fn from_str(name: &str) -> std::result::Result<Self, InvalidGameId> {
+        let (game, player_engine) = match name.split_once('.') {
+            Some((game, engine)) if is_engine_id(engine) => (game, Some(engine.to_owned())),
+            _ => (name, None),
+        };
+        Ok(Self {
+            game: game.parse()?,
+            player_engine,
+        })
+    }
+}
+
+/// The game whose save directory `entry` is, whichever engine writes it.
 fn game_of(entry: &fs::DirEntry) -> Option<GameId> {
-    directory_name(entry)
+    directory_name(entry).map(|save: SaveName| save.game)
+}
+
+/// The size of the saves of each game among `entries`, and the time the last file was written,
+/// with the games of which one cannot be read.
+fn measure_by_game(
+    entries: &[fs::DirEntry],
+) -> (HashMap<GameId, (u64, SystemTime)>, HashSet<GameId>) {
+    let mut measured = HashMap::new();
+    let mut unreadable = HashSet::new();
+    for entry in entries {
+        let Some(game) = game_of(entry) else {
+            continue;
+        };
+        match measure(&entry.path()) {
+            Ok(Some((size, written))) => {
+                let save = measured.entry(game).or_insert((0_u64, written));
+                *save = (save.0.saturating_add(size), save.1.max(written));
+            }
+            Ok(None) => {}
+            Err(error) => {
+                error!(path = %entry.path().display(), %error, "cannot measure a save");
+                unreadable.insert(game);
+            }
+        }
+    }
+    (measured, unreadable)
 }
 
 /// The id that names `entry`, if it is a directory.

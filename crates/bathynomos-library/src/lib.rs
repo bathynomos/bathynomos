@@ -8,6 +8,7 @@
 //! `docs/adr/0018-game-library.md`, covers in `docs/adr/0021-game-visuals.md`,
 //! games of several files in `docs/adr/0031-games-of-several-files.md`,
 //! recipes in `docs/adr/0041-recipes.md`,
+//! engines of the player in `docs/adr/0020-offline-first-and-player-engines.md`,
 //! profiles in `docs/adr/0029-player-profiles.md`, transfers in
 //! `docs/adr/0051-one-place-to-add-games-and-apps.md`.
 //!
@@ -40,8 +41,10 @@ mod moves;
 mod n3ds;
 mod overlay;
 mod package;
+mod parts;
 mod pe;
 mod places;
+mod player_engines;
 mod preparation;
 mod profiles;
 mod programs;
@@ -65,20 +68,25 @@ pub use catalogues::{
 };
 pub use chd::{DISC_READER, read_disc};
 pub use fetch::{FetchFailed, Fetcher};
-pub use format::{PACKAGE_EXTENSION, extensions};
+pub use format::{GameTypes, PACKAGE_EXTENSION, known_extensions};
 pub use import::{ImportEnd, ImportEvent, ImportReport, STORAGE_RESERVE};
 pub use installers::{InstallerFailed, InstallerRun, InstallerRunner};
 pub use interrupt::{Interrupt, Interruption};
 pub use library::{Error, Game, GameFiles, InstalledProgram, Library, Play, Result};
 pub use moves::{MoveEnd, MoveSize};
+pub use parts::Parts;
 pub use places::{GamesDrive, GamesDriveId, InvalidDriveId, Place};
+pub use player_engines::{
+    DriveEntry, DriveFolder, ENGINE_EXTENSION, EngineFiles, FoundEngine, FoundEngineRecipe,
+    NotCopied, list_folder,
+};
 pub use preparation::{PreparationFailed, Preparer};
 pub use profiles::{MAX_PROFILE_NAME, MAX_PROFILES, Profile, ProfileName};
 pub use programs::{
-    FoundRecipe, FromGame, InstallProgress, InstallSizes, KnownProgram, NotInstalled, Offer, Parts,
-    Prospect, RecipeOrigin, UnknownOrigin, find_parts,
+    FoundRecipe, FromGame, InstallProgress, InstallSizes, KnownProgram, NotInstalled, Offer,
+    Prospect, RecipeOrigin, UnknownOrigin,
 };
-pub use recipe::{RECIPE_EXTENSION, RecipeFileError, read_recipe};
+pub use recipe::{AnyRecipe, RECIPE_EXTENSION, RecipeFileError, read_recipe};
 pub use saves::{Cause, NewSave, Replacement, Save, SaveState, Usage};
 pub use scan::{Candidate, DriveContents, FileName, NotImported, Reason};
 pub use titles::Kind as TitleKind;

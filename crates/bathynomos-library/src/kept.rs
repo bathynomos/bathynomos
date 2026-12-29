@@ -55,6 +55,9 @@ impl Library {
                 error!(path = %path.display(), %error, "cannot delete what a crash left");
             }
         }
+        if let Err(error) = self.clear_engine_data() {
+            error!(%error, "cannot delete what a removed engine kept");
+        }
         self.clear_downloads(&root)?;
         self.tidy_kept(&root)
     }
@@ -525,7 +528,12 @@ mod tests {
 
         let interrupt = Interrupt::new();
         let found = library
-            .scan(&[drive], &[SystemId::Gba], &interrupt, |_| {})?
+            .scan(
+                &[drive],
+                &crate::GameTypes::known(&[SystemId::Gba]),
+                &interrupt,
+                |_| {},
+            )?
             .ok_or("interrupted")?;
         let mut during = Vec::new();
         library.import(&found.games, Place::Console, &interrupt, |_| {
