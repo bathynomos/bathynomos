@@ -184,11 +184,15 @@ fn a_friend_is_remembered_apart_from_the_home() -> TestResult {
 
     // One that joins the home is no friend's.
     assert!(console.library.add_friend(&friend)?);
+    let game = console.import_gba(1)?;
+    let given = console.listed(&game)?;
+    console.library.give_game(&device.key, &given)?;
     let joining = other.device()?;
     console
         .library
         .change_devices(|list, own| list.add(own, &joining))??;
     assert!(console.library.friends()?.is_empty());
+    assert!(console.library.given_games()?.is_empty());
     assert!(!console.library.add_friend(&friend)?);
     Ok(())
 }

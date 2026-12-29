@@ -673,6 +673,7 @@ impl<R: Fn(Report)> Keeper<R> {
         info!(?part, "learnt from the home");
         match part {
             Part::Devices => {
+                self.give_friends();
                 self.tell_of_devices();
                 self.show_home();
                 self.tell_elsewhere();
@@ -1073,6 +1074,8 @@ impl<R: Fn(Report)> Keeper<R> {
             warn!(%error, "the list of devices stays as it is");
             return Ok(false);
         }
+        // One that joins the home is no friend's.
+        self.give_friends();
         if let Some(client) = self.client() {
             client.devices_changed();
         }

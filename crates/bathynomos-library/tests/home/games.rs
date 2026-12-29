@@ -919,3 +919,21 @@ fn a_friend_gets_what_was_sent_to_it_until_it_is_forgotten() -> TestResult {
     assert!(console.library.given_games()?.is_empty());
     Ok(())
 }
+
+#[test]
+fn a_game_with_a_name_that_others_refuse_stays() -> TestResult {
+    let console = Console::new("Salon")?;
+    let stays = console.import(&[("Quest/Quest.exe", &program(0x200))], SystemId::Pc)?;
+    let files = console.library.game(&stays)?.and_then(|game| game.files);
+    let directory = files.and_then(|files| files.content_dir);
+    fs::write(directory.ok_or("no files")?.join("levels\\one"), b"level")?;
+    let leaves = console.import_gba(2)?;
+    for game in [&stays, &leaves] {
+        assert!(!console.library.stays_here(game)?, "not read yet");
+    }
+    assert!(console.library.read_game_to_send(&stays)?.is_none());
+    assert!(console.library.read_game_to_send(&leaves)?.is_some());
+    assert!(console.library.stays_here(&stays)?);
+    assert!(!console.library.stays_here(&leaves)?);
+    Ok(())
+}

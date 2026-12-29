@@ -403,20 +403,25 @@ impl<R: Fn(Report)> Keeper<R> {
         })
     }
 
-    /// Has a game that was asked for come, though it had failed or no console gives it by
-    /// itself.
+    /// A game that is to come waits again, if it had failed.
+    pub(super) fn try_again(&mut self, key: &GameKey) {
+        if let Some(coming) = self.coming(key)
+            && matches!(coming.state, TransferState::Failed(_))
+        {
+            coming.state = TransferState::Waiting;
+            self.tell_transfers();
+        }
+    }
+
+    /// Asks for a game that is to come, which no console gives by itself.
     pub(super) fn go_on_with(&mut self, key: &GameKey) {
-        let Some(coming) = self.coming(key) else {
+        self.try_again(key);
+        let Some(sender) = self.coming(key).map(|coming| coming.sender) else {
             return;
         };
-        if matches!(coming.state, TransferState::Failed(_)) {
-            coming.state = TransferState::Waiting;
-        }
-        let sender = coming.sender;
         if let Some(client) = self.client() {
             client.fetch(key.clone(), sender);
         }
-        self.tell_transfers();
     }
 
     /// The cover known of a game of the other devices.

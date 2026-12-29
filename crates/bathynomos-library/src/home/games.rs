@@ -236,6 +236,17 @@ impl Library {
         Ok(statement.exists([&game.to_string(), seen])?)
     }
 
+    /// Whether its files, as they are now, were read and cannot leave this console.
+    pub(super) fn was_read_as_staying(&self, game: &Game) -> Result<bool> {
+        let Some(directory) = self.directory_given(game) else {
+            return Ok(false);
+        };
+        let Some(seen) = seen(&directory, game)? else {
+            return Ok(false);
+        };
+        Ok(self.was_seen(&game.id, &seen)? && self.state_of(&game.id)?.is_none())
+    }
+
     /// Forgets what was told of the games that are gone.
     fn forget_states_but(&self, present: &BTreeSet<String>) -> Result<()> {
         let db = self.db();
@@ -785,7 +796,8 @@ fn contents_of(directory: &Path, game: &Game) -> Result<Contents> {
             meaning: None,
         };
         let contents = BTreeMap::from([(name.to_owned(), file)]);
-        return Ok(Contents::try_from(contents).map_err(io::Error::other)?);
+        let contents = Contents::try_from(contents);
+        return Ok(contents.map_err(|it| io::Error::new(io::ErrorKind::InvalidData, it))?);
     }
     Ok(Contents::read(directory, |path| {
         Ok(match BESIDE.contains(&path) {

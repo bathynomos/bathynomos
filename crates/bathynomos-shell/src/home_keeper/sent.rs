@@ -143,8 +143,15 @@ impl<R: Fn(Report)> Keeper<R> {
         match listed {
             Some(listed) => self.offer(to, *listed),
             None => {
-                warn!(%game, "this game cannot leave the console");
-                self.tell(Report::News(News::GameStays(game)));
+                let stays = self.library.stays_here(&game).unwrap_or_else(|error| {
+                    error!(%game, %error, "cannot tell whether a game can be sent");
+                    false
+                });
+                if stays {
+                    self.tell(Report::News(News::GameStays(game)));
+                } else {
+                    self.tell_of(&to, |name| News::GameNotSent(game, name));
+                }
             }
         }
     }
@@ -294,7 +301,8 @@ impl<R: Fn(Report)> Keeper<R> {
             Ok(true) => Some(Why::AlreadyHere),
             // The player said yes before.
             Ok(false) if self.is_expected(&from, &game) => {
-                self.go_on_with(&key);
+                // It is asked for once that console gives it, or did not hear.
+                self.try_again(&key);
                 return self.say(from, Word::Takes(key));
             }
             Ok(false) => (!self.can_run(&game)).then_some(Why::CannotRun),

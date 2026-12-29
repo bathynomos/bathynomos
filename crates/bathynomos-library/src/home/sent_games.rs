@@ -50,6 +50,15 @@ impl Library {
         self.game_to_send(game)
     }
 
+    /// Whether a game has files that can never leave this console, as opposed to one that
+    /// could not be read.
+    pub fn stays_here(&self, game: &GameId) -> Result<bool> {
+        match self.game(game)? {
+            Some(game) if game.can_leave() => self.was_read_as_staying(&game),
+            game => Ok(game.is_some()),
+        }
+    }
+
     /// Asks for a game that the player accepted from the console `from`. False when too many
     /// are asked for.
     pub fn accept_game(&self, game: &ListedGame, from: &PublicKey) -> Result<bool> {
@@ -134,6 +143,20 @@ impl Library {
             }
         }
         Ok(given)
+    }
+
+    /// Forgets the games given to the consoles that are no friend's any more, such as one that
+    /// joined the home.
+    pub(super) fn forget_games_given_to_former_friends(&self) -> Result<()> {
+        for console in self.given_games()?.keys() {
+            if !self.is_friend(console)? {
+                self.db().execute(
+                    "DELETE FROM given_games WHERE friend = ?1",
+                    [console.to_string()],
+                )?;
+            }
+        }
+        Ok(())
     }
 
     /// Forgets the games that a friend may get, and those that it sent.
