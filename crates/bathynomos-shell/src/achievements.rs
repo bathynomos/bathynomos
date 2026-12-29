@@ -575,6 +575,7 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
         match self.library.sign_in_achievements(&profile, &account) {
             Ok(true) => {
                 self.wait = None;
+                info!(%profile, "signed in to the service of achievements");
                 Ok(())
             }
             Ok(false) => Err(NotSignedIn::Console),
@@ -624,6 +625,12 @@ impl<S: Service, R: Fn(Report)> Keeper<S, R> {
         match talked.end {
             Ok(End::Done) => {
                 self.wait = None;
+                info!(
+                    unlocks = task.unlocks.len(),
+                    games = task.games.len(),
+                    pictures = task.pictures.len(),
+                    "the service of achievements answered"
+                );
                 self.absent.extend(asked.into_iter().map(str::to_owned));
                 if answered < task.unlocks.len() + task.games.len() {
                     warn!("the service did not answer everything");

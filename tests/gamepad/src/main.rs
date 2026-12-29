@@ -162,6 +162,9 @@ enum Mode {
     /// theme as each and restarts the console. The first then plays the first game, then the
     /// second, then the first again.
     Profiles { recording: PathBuf },
+    /// Turns achievements on, signs in to their service, unlocks one in the first game and closes
+    /// it, looks at what the console tells of it, then plays the game again.
+    Achievements { recording: PathBuf },
     /// Installs the program of the recipe on the USB drive on the empty console, then goes on as
     /// `profiles` does, without a theme nor a restart, and types into the program.
     NativeGame { recording: PathBuf },
@@ -508,6 +511,19 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
                 driver.restart()?;
                 driver
             }
+        }
+        Mode::Achievements { recording } => {
+            let recording = read(&recording)?;
+            let mut driver = Driver::start(machine)?;
+            driver.sign_in_to_achievements()?;
+            driver.launch_first_game()?;
+            driver.unlock_an_achievement()?;
+            driver.replay(&recording)?;
+            driver.close_game()?;
+            driver.look_at_the_achievements()?;
+            driver.launch_first_game()?;
+            driver.replay(&recording)?;
+            driver
         }
         Mode::PlayerEngine { recording } => {
             let recording = read(&recording)?;

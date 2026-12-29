@@ -544,6 +544,10 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario profiles --label profiles --payload out/payload --timeout 600
 
+      - name: A player signs in to a service of achievements with a gamepad, unlocks one in a game, and finds it on the console and on the service
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario achievements --label achievements --payload out/payload --timeout 600
+
       - name: A native game is installed from the recipe of a USB drive, and each of two players finds a save of their own
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario native-game --label native-game --payload out/payload --timeout 600

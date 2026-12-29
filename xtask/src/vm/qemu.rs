@@ -12,7 +12,7 @@ use super::ResultsDir;
 use super::guest::{Credential, PAYLOAD_MOUNT_TAG, RESULTS_MOUNT_TAG};
 use super::output::Output;
 use super::twin::Dmi;
-use super::{release, sound};
+use super::{online, sound};
 use crate::arch::Arch;
 use crate::{run_command, video};
 
@@ -209,9 +209,9 @@ pub struct Config<'a> {
     /// Whether a cable leads to a network, which goes no further than its own addresses, with a
     /// server that says [`GREETING`] on [`SERVER`].
     pub cable: bool,
-    /// What answers on that network in place of the server of the releases: a command, run
+    /// What answers on that network in place of a server of the internet: a command, run
     /// for each connection.
-    pub release: Option<&'a str>,
+    pub server: Option<&'a str>,
     /// The network that it shares with the other consoles of the scenario.
     pub shared: Option<&'a SharedNetwork>,
     /// Whether the machine has a keyboard.
@@ -384,8 +384,8 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
             "user,id=cable,restrict=on,guestfwd=tcp:{SERVER}-cmd:echo {GREETING},\
              guestfwd=tcp:{VIDEO_SERVER}-cmd:echo {video}"
         );
-        if let Some(command) = config.release {
-            let address = release::ADDRESS;
+        if let Some(command) = config.server {
+            let address = online::ADDRESS;
             network += &format!(",guestfwd=tcp:{address}:443-cmd:{}", escape(command));
         }
         push("-netdev", network);
@@ -624,7 +624,7 @@ mod tests {
             usb_drive: None,
             bluetooth: None,
             cable: false,
-            release: None,
+            server: None,
             shared: None,
             keyboard: true,
             touch_screen: true,
@@ -733,7 +733,7 @@ mod tests {
             usb_drive: None,
             bluetooth: Some(Path::new("/r/bluetooth.sock")),
             cable: true,
-            release: Some("serve '/a,b'"),
+            server: Some("serve '/a,b'"),
             shared: None,
             keyboard: true,
             touch_screen: false,
@@ -809,7 +809,7 @@ mod tests {
             usb_drive: None,
             bluetooth: None,
             cable: false,
-            release: None,
+            server: None,
             shared: None,
             keyboard: true,
             touch_screen: false,

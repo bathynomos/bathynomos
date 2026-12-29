@@ -306,6 +306,9 @@ pub const THEMED_HOMES: [[&str; 2]; 2] = [
     ["second-theme", "second-theme-kept"],
 ];
 
+/// The pictures it asks for in the achievements scenario that show each another screen.
+const ACHIEVEMENTS_PICTURES: [&str; 2] = ["account-name", "all-achievements"];
+
 /// The pictures it asks for in the native game scenario that show each another screen. That of
 /// the recipes of the drive differs from the page of one by a few words and a button only.
 const NATIVE_GAME_PICTURES: [&str; 6] = [
@@ -524,6 +527,11 @@ pub enum Scenario {
     /// theme, on home after the restart too, and its own save, play time and last play date of
     /// the game.
     Profiles,
+    /// As `play`, but the player first turns achievements on with the gamepad, and signs in to a
+    /// server that a cable leads to, which answers as RetroAchievements does. A press unlocks an
+    /// achievement in the game, which the console sends to the server once the game is closed. It
+    /// is on the page of all the games, then on that of the game, and the player plays again.
+    Achievements,
     /// As `profiles`, on a console without games: with the gamepad, the player first installs a
     /// native game from the recipe of a USB drive, which asks for a file that the drive has and
     /// prepares it. No player may find the save of the other. The game reaches the network that
@@ -595,6 +603,7 @@ impl Scenario {
                 | Self::SeveralConsoles
                 | Self::MachineFit
                 | Self::Profiles
+                | Self::Achievements
                 | Self::NativeGame
                 | Self::BathynomosApp
                 | Self::Catalogue
@@ -622,6 +631,7 @@ impl Scenario {
             Self::Profiles | Self::NativeGame => 3,
             Self::SeveralConsoles => 2 * CONSOLES.len(),
             Self::MachineFit => 4,
+            Self::Achievements => 2,
             _ => 1,
         }
     }
@@ -726,6 +736,7 @@ impl Scenario {
             Self::SeveralConsoles => &SEVERAL_CONSOLES_PICTURES,
             Self::MachineFit => &MACHINE_FIT_PICTURES,
             Self::Profiles => &PROFILES_PICTURES,
+            Self::Achievements => &ACHIEVEMENTS_PICTURES,
             Self::NativeGame => &NATIVE_GAME_PICTURES,
             Self::TouchApp => &TOUCH_APP_PICTURES,
             Self::BathynomosApp => &BATHYNOMOS_APP_PICTURES,
@@ -1648,6 +1659,7 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
         | Scenario::SeveralConsoles
         | Scenario::MachineFit
         | Scenario::Profiles
+        | Scenario::Achievements
         | Scenario::NativeGame
         | Scenario::BathynomosApp
         | Scenario::Catalogue
