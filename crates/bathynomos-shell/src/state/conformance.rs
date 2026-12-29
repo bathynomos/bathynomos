@@ -3195,6 +3195,8 @@ const LAUNCHING: &str = "Launching";
 const LAUNCHING_SPINNER: &str = "Launching (spinner)";
 const CONFIRM_SWITCH: &str = "Confirm (switch)";
 const CHOOSE_SAVE: &str = "Choose a save";
+const SEND_GAME: &str = "Send a game";
+const TAKE_GAME: &str = "Take a game";
 const WENT_FURTHER: &str = "Went further";
 const CONFIRM_CLOSE: &str = "Confirm (close)";
 const CHANGE_DISC: &str = "Change disc";
@@ -3895,6 +3897,8 @@ fn view(shell: &Shell) -> View {
             Confirm::Switch { .. } => (CONFIRM_SWITCH, "Close and play"),
             Confirm::ChooseSave { .. } => (CHOOSE_SAVE, ""),
             Confirm::WentFurther { .. } => (WENT_FURTHER, ""),
+            Confirm::SendGame { .. } => (SEND_GAME, ""),
+            Confirm::TakeGame { .. } => (TAKE_GAME, "Accept"),
             Confirm::Close => (CONFIRM_CLOSE, "Close game"),
             Confirm::RemoveGame { .. } => (REMOVE_GAME, "Remove"),
             Confirm::DeleteSave { .. } => (DELETE_SAVE, "Delete"),
@@ -3934,9 +3938,18 @@ fn view(shell: &Shell) -> View {
             let name = match button {
                 DialogButton::Confirm => confirm,
                 DialogButton::Everywhere => "Delete everywhere",
-                DialogButton::Save(place) => return Element::listed("save", place, false),
+                DialogButton::Row(place) => {
+                    let of = match dialog.confirm {
+                        Confirm::SendGame { .. } => "home-device",
+                        _ => "save",
+                    };
+                    return Element::listed(of, place, false);
+                }
                 DialogButton::GoOnHere => "Continue here",
                 DialogButton::Cancel if dialog.confirm == Confirm::JoinFailed => "Cancel",
+                DialogButton::Cancel if matches!(dialog.confirm, Confirm::TakeGame { .. }) => {
+                    "Decline"
+                }
                 DialogButton::Cancel => "Cancel",
             };
             Element::named("button", name)
@@ -4227,6 +4240,7 @@ fn options_view(shell: &Shell, options: &Options) -> View {
             GameOption::Buttons => "Buttons",
             GameOption::EarlierSaves => "Earlier saves",
             GameOption::Additions => "Updates",
+            GameOption::Send => "Send",
             GameOption::Move(_) => "Move",
             GameOption::Close => "Close game",
             GameOption::Remove => "Remove game",
@@ -5502,7 +5516,10 @@ impl Expect<'_> {
             | "went-further"
             | "save-on-its-way"
             | "games-elsewhere"
-            | "earlier-saves" => false,
+            | "earlier-saves"
+            | "game-can-leave"
+            | "receiver-on"
+            | "several-receivers" => false,
             "first-boot" => self.phase() == FIRST_BOOT_PHASE,
             "installer" => self.phase() == INSTALLER_PHASE,
             "no-internal-drive" => self.disks == 0,
@@ -6185,7 +6202,7 @@ fn check_fresh(rule: &str, view: &View, asked: Option<&str>) -> Result<(), Strin
             }) => Ok(()),
             Some(Element {
                 kind: "button",
-                name: Some("Cancel" | "Keep playing" | "OK"),
+                name: Some("Cancel" | "Decline" | "Keep playing" | "OK"),
                 ..
             }) if !offers_sleep => Ok(()),
             _ => Err(format!("focus on {focus:?}, not on the safe choice")),
@@ -7118,6 +7135,7 @@ impl State {
             // Those of the open dialog: no walk awaits the save of another device.
             home_saves: _,
             earlier_saves: _,
+            sending: _,
             // Nothing keeps the devices of a home in the walks.
             elsewhere: _,
             // The same once read.
@@ -10285,6 +10303,8 @@ fn asks_about_drives(shell: &Shell) -> bool {
                 | Confirm::Switch { .. }
                 | Confirm::ChooseSave { .. }
                 | Confirm::WentFurther { .. }
+                | Confirm::SendGame { .. }
+                | Confirm::TakeGame { .. }
                 | Confirm::ForgetDrive { .. }
                 | Confirm::PrepareDrive
         )

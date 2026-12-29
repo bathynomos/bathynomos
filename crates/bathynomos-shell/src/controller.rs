@@ -58,7 +58,7 @@ use crate::engines_view::{EnginesView, FileView, SystemView, system_maps};
 use crate::first_boot_view::FirstBootView;
 use crate::hid::Link;
 use crate::home_devices::{
-    self, DeviceId, HomeTransfer, HomeTransferFailure, HomeTransferState, News,
+    self, DeviceId, HomeTransfer, HomeTransferFailure, HomeTransferState, News, NotTaken,
 };
 use crate::importer::{self, Found};
 use crate::input::{self, DisplayInfo, GameButton, RawAxis, RawButton, ShellAction, SystemKey};
@@ -72,6 +72,7 @@ use crate::network_view::NetworkView;
 use crate::player_engines;
 use crate::recipes;
 use crate::saves_view::{EarlierSavesView, SaveView};
+use crate::sending_view::SendingView;
 use crate::settings::{
     ConfirmButton, LayoutChoice, LibrarySort, PhysicalLayout, ScreenLayout, UiScale,
 };
@@ -787,6 +788,7 @@ impl ShellController {
                 before.saves_to_choose != after.saves_to_choose,
                 Self::saves_to_choose_changed,
             ),
+            (before.sending != after.sending, Self::sending_changed),
             (
                 before.earlier_saves != after.earlier_saves,
                 Self::earlier_saves_changed,
@@ -2759,6 +2761,10 @@ impl ShellController {
         self.view.starts_without_save
     }
 
+    pub(crate) fn sending_view(&self) -> &SendingView {
+        &self.view.sending
+    }
+
     pub(crate) fn further_console(&self) -> QString {
         QString::from(&self.view.further_console)
     }
@@ -3460,6 +3466,7 @@ struct View {
     add: AddView,
     catalogues: CataloguesView,
     saves_to_choose: Vec<SaveView>,
+    sending: SendingView,
     earlier_saves: EarlierSavesView,
     elsewhere: ElsewhereView,
     /// Whether A starts the game that launches without the save on its way.
@@ -4980,9 +4987,16 @@ impl NoticeView {
                 NoticeKind::HomeDevices(
                     News::DeviceAdded(_, name)
                     | News::DeviceRemoved(_, name)
-                    | News::TakenOut(name),
+                    | News::TakenOut(name)
+                    | News::GameProposed(_, name)
+                    | News::GameMadeReady(_, name)
+                    | News::GameSent(_, name)
+                    | News::GameNotTaken(_, name, _)
+                    | News::GameNotSent(_, name),
                 )
-                | NoticeKind::SaveOnItsWay(name),
+                | NoticeKind::SaveOnItsWay(name)
+                | NoticeKind::GameComes(name)
+                | NoticeKind::ReceiverIsOff(name),
                 _,
             ) => name.clone(),
             (NoticeKind::CannotInstall(refusal), _) => refused_name(refusal).to_owned(),
@@ -5192,6 +5206,7 @@ impl View {
                     | Confirm::GoBack { game }
                     | Confirm::DeletePrevious { game }
                     | Confirm::ChooseSave { game, .. }
+                    | Confirm::SendGame { game, .. }
                     | Confirm::WentFurther { game },
                 ) => index(game),
                 _ => optional_index(shell.who_plays().map(|(game, _)| game)),
@@ -5315,6 +5330,7 @@ impl View {
                 Some(Confirm::ChooseSave { .. }) => SaveView::to_choose(shell),
                 _ => Vec::new(),
             },
+            sending: SendingView::of(shell),
             earlier_saves: EarlierSavesView::of(shell),
             starts_without_save: shell.starts_without_save(),
             further_console: shell.further_console().unwrap_or_default().to_owned(),
@@ -5382,6 +5398,7 @@ impl View {
         }
         self.text_subject = self.text_subject.or(before.text_subject);
         self.earlier_saves = self.earlier_saves.after(&before.earlier_saves);
+        self.sending = self.sending.after(&before.sending);
         if self.saves_to_choose.is_empty() {
             self.saves_to_choose.clone_from(&before.saves_to_choose);
         }
@@ -5528,6 +5545,8 @@ fn dialog_kind(dialog: Option<Dialog>) -> ffi::Dialog {
         Some(Confirm::Switch { .. }) => ffi::Dialog::SwitchDialog,
         Some(Confirm::ChooseSave { .. }) => ffi::Dialog::ChooseSaveDialog,
         Some(Confirm::WentFurther { .. }) => ffi::Dialog::WentFurtherDialog,
+        Some(Confirm::SendGame { .. }) => ffi::Dialog::SendGameDialog,
+        Some(Confirm::TakeGame { .. }) => ffi::Dialog::TakeGameDialog,
         Some(Confirm::Close) => ffi::Dialog::CloseDialog,
         Some(Confirm::RemoveGame { .. }) => ffi::Dialog::RemoveGameDialog,
         Some(Confirm::DeleteSave { .. }) => ffi::Dialog::DeleteSaveDialog,
@@ -5600,6 +5619,7 @@ fn game_option(entry: GameOption) -> ffi::GameOption {
         GameOption::Buttons => ffi::GameOption::ButtonsOption,
         GameOption::EarlierSaves => ffi::GameOption::EarlierSavesOption,
         GameOption::Additions => ffi::GameOption::AdditionsOption,
+        GameOption::Send => ffi::GameOption::SendOption,
         GameOption::Move(_) => ffi::GameOption::MoveOption,
         GameOption::Close => ffi::GameOption::CloseOption,
         GameOption::Remove => ffi::GameOption::RemoveOption,
@@ -6179,9 +6199,21 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
             News::NoRoomForSave(_) => ffi::NoticeKind::NoRoomForSave,
             News::NotReturned(_) => ffi::NoticeKind::NotReturned,
             News::NeedsNewerVersion(_) => ffi::NoticeKind::SaveNeedsNewerVersion,
+            News::GameProposed(..) => ffi::NoticeKind::GameProposed,
+            News::GameMadeReady(..) => ffi::NoticeKind::GameMadeReady,
+            News::GameSent(..) => ffi::NoticeKind::GameSent,
+            News::GameNotTaken(_, _, why) => match why {
+                NotTaken::Declined => ffi::NoticeKind::GameDeclined,
+                NotTaken::AlreadyThere => ffi::NoticeKind::GameAlreadyThere,
+                NotTaken::CannotRun => ffi::NoticeKind::GameBeyondReceiver,
+            },
+            News::GameNotSent(..) => ffi::NoticeKind::GameNotSent,
+            News::GameStays(_) => ffi::NoticeKind::GameStays,
             News::NotChanged => ffi::NoticeKind::HomeNotChanged,
         },
         NoticeKind::SaveOnItsWay(_) => ffi::NoticeKind::SaveOnItsWay,
+        NoticeKind::GameComes(_) => ffi::NoticeKind::GameComes,
+        NoticeKind::ReceiverIsOff(_) => ffi::NoticeKind::ReceiverIsOff,
         NoticeKind::NothingToSupply => ffi::NoticeKind::NothingToSupply,
         NoticeKind::BeingInstalled => ffi::NoticeKind::BeingInstalled,
         NoticeKind::BeingMoved => ffi::NoticeKind::BeingMoved,

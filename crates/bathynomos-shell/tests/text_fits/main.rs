@@ -716,10 +716,35 @@ fn game_page_with_drives(check: &mut Check, scale: UiScale) -> Result<()> {
     }));
     let known = DriveReport::Known(drives.to_vec());
     console.input(Input::Storage(storage::Report::Drive(known)));
-    console.input(Input::HomeDevices(home_devices::Report::Home(
-        Box::default(),
-    )));
+    let off = Seen::At(SystemTime::now() - Duration::from_secs(9 * 86_400));
+    let consoles = [Seen::Never, off, Seen::Now].into_iter().zip(1..);
+    let home = home_devices::Home {
+        devices: consoles
+            .map(|(seen, number)| home_devices::Device {
+                id: home_devices::DeviceId([number; 32]),
+                kind: home_devices::DeviceKind::Console,
+                name: DEVICE.into(),
+                seen,
+                depends_on: Vec::new(),
+            })
+            .collect(),
+        ..home_devices::Home::default()
+    };
+    console.input(Input::HomeDevices(home_devices::Report::Home(Box::new(
+        home,
+    ))));
     console.press(Action::Option);
+    console.import(Report::Additions {
+        id: console::game(0)?.id,
+        additions: Some(Additions {
+            version: None,
+            added: Vec::new(),
+            previous: Some(PreviousVersion {
+                version: None,
+                size: 123_456_789_000,
+            }),
+        }),
+    });
     let earlier = |number: u64| home_devices::EarlierSave {
         number,
         console: number.is_multiple_of(2).then(|| DEVICE.to_owned()),
@@ -737,6 +762,8 @@ fn game_page_with_drives(check: &mut Check, scale: UiScale) -> Result<()> {
         "favourite",
         "buttons",
         "earlier saves",
+        "updates",
+        "send",
         "move",
         "move elsewhere",
         "remove",
@@ -745,7 +772,17 @@ fn game_page_with_drives(check: &mut Check, scale: UiScale) -> Result<()> {
         check.home(&mut console, "GamePage", &scene);
         console.press(Action::Right);
     }
-    console.presses(&[Action::Left, Action::Left, Action::Left, Action::Accept]);
+    console.presses(&[Action::Left; 3]);
+    console.press(Action::Accept);
+    for row in 1..=3 {
+        console.press(Action::Up);
+        let scene = format!("consoles to send a game to, {row} above the last");
+        check.home(&mut console, "SendGameDialog", &scene);
+    }
+    console.press(Action::Accept);
+    let scene = "notice of a console that is off";
+    check.view(&mut console, "NoticeLayer", "NoticeLayer", scene);
+    console.presses(&[Action::Back, Action::Left, Action::Left, Action::Accept]);
     for row in 1..=3 {
         let scene = format!("earlier saves of a game, row {row}");
         check.home(&mut console, "EarlierSaves", &scene);
@@ -1832,6 +1869,31 @@ fn saves_of_consoles(check: &mut Check, scale: UiScale) -> Result<()> {
     check.home(&mut console, "HintBar", "a save on its way");
     let scene = "notice of a save on its way";
     check.view(&mut console, "NoticeLayer", "NoticeLayer", scene);
+
+    let proposed = home_devices::Report::Proposed(vec![home_devices::ProposedGame {
+        from: home_devices::DeviceId([1; 32]),
+        console: DEVICE.into(),
+        game: console::game(4)?.id,
+        version: home_devices::VersionId([1; 32]),
+        title: GAME.into(),
+        cover: None,
+        size: 123_456_789_000,
+    }]);
+    let mut console = Console::new(3, scale)?;
+    shares(&mut console);
+    console.press(Action::Option);
+    console.input(Input::HomeDevices(proposed));
+    let scene = "notice of a game that a console sends";
+    check.view(&mut console, "NoticeLayer", "NoticeLayer", scene);
+    console.press(Action::Back);
+    check.home(
+        &mut console,
+        "TakeGameDialog",
+        "a game that a console sends",
+    );
+    console.press(Action::Right);
+    let scene = "a game that a console sends, accepting it";
+    check.home(&mut console, "TakeGameDialog", scene);
 
     let mut console = Console::new(3, scale)?;
     console.suspend();
@@ -3582,6 +3644,10 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
         );
     }
     let of_home = || home_devices::DeviceId([1; 32]);
+    let not_taken = |why| -> Result<_> {
+        let game = console::game(0)?.id;
+        Ok(home_devices::News::GameNotTaken(game, DEVICE.into(), why))
+    };
     for (scene, news) in [
         (
             "added",
@@ -3600,6 +3666,38 @@ fn notices(check: &mut Check, scale: UiScale) -> Result<()> {
             home_devices::News::NoRoomForSave(console::game(0)?.id),
         ),
         ("not changed", home_devices::News::NotChanged),
+        (
+            "that asks whether to take a game",
+            home_devices::News::GameProposed(console::game(0)?.id, DEVICE.into()),
+        ),
+        (
+            "that a game is made ready for",
+            home_devices::News::GameMadeReady(console::game(0)?.id, DEVICE.into()),
+        ),
+        (
+            "that a game goes to",
+            home_devices::News::GameSent(console::game(0)?.id, DEVICE.into()),
+        ),
+        (
+            "that declined a game",
+            not_taken(home_devices::NotTaken::Declined)?,
+        ),
+        (
+            "that has the game",
+            not_taken(home_devices::NotTaken::AlreadyThere)?,
+        ),
+        (
+            "that cannot run the game",
+            not_taken(home_devices::NotTaken::CannotRun)?,
+        ),
+        (
+            "and a game that stays",
+            home_devices::News::GameStays(console::game(0)?.id),
+        ),
+        (
+            "that a game could not go to",
+            home_devices::News::GameNotSent(console::game(0)?.id, DEVICE.into()),
+        ),
         (
             "save not put back",
             home_devices::News::NotReturned(console::game(0)?.id),

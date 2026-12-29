@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 
-use async_channel::Receiver;
+use async_channel::{Receiver, Sender};
 use async_io::Timer;
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_library::{
@@ -25,8 +25,8 @@ use bathynomos_library::{
     Profile, ProfileAnswer, ProfileName, SaveVersion,
 };
 use bathynomos_peer::{
-    self as peer, CandidateId, Event, Introduction, ListError, NodeSettings, PORT, PairingFailure,
-    Part, PublicKey, Request, Services, Statements,
+    self as peer, CandidateId, Event, GameKey, Introduction, ListError, ListedGame, NodeSettings,
+    PORT, PairingFailure, Part, PublicKey, Request, Statements,
 };
 use bathynomos_save::{Made, RevisionId};
 use bathynomos_sync::{Client, Notice, SOCKET_NAME, Stop};
@@ -46,8 +46,10 @@ use crate::state::{Input, TransferEvent};
 use crate::{importer, profiles, storage};
 
 use games::Games;
+use sent::{Heard, Mailbox, Sent, Word};
 
 mod games;
+mod sent;
 
 /// The unit of the program, which its socket starts.
 const UNIT: &str = "bathynomos-sync.service";
@@ -63,6 +65,9 @@ const STOPPING: Duration = Duration::from_secs(20);
 /// each time up to the second one.
 const LEAVE_AGAIN: Duration = Duration::from_secs(1);
 const LEAVE_AGAIN_AT_MOST: Duration = Duration::from_secs(300);
+
+/// The words of the other consoles about games that wait to be read; one more is not heard.
+const MAX_WORDS: usize = 32;
 
 /// Until the time zone is known.
 const UTC: &str = "UTC";
@@ -143,15 +148,6 @@ impl Local {
     }
 }
 
-/// No program of this console answers the others yet.
-struct NoServices;
-
-impl Services for NoServices {
-    fn answer(&self, _: &PublicKey, _: &str, _: &str) -> Option<String> {
-        None
-    }
-}
-
 /// The program that faces the network.
 struct Program {
     client: Client,
@@ -207,6 +203,9 @@ struct Keeper<R> {
     /// The size of the carried saves that the shell was told of.
     carried: u64,
     games: Games,
+    sent: Sent,
+    /// What the other consoles say of the games that go from one to another.
+    words: (Sender<Heard>, Receiver<Heard>),
 }
 
 /// When to try again to forget the home, and how long that was put off.
@@ -228,6 +227,12 @@ enum Answer {
     GamesRead(u64, bool),
     /// The covers asked for came, or none did.
     CoversRead(bool),
+    /// The files of this game were read, to send it to this device.
+    ReadToSend(PublicKey, GameId, Option<Box<ListedGame>>),
+    /// This device heard a word or not.
+    WordSaid(PublicKey, Word, bool),
+    /// It takes the game that is sent to it, or not.
+    GameTaken(PublicKey, GameKey, bool),
 }
 
 enum Next {
@@ -235,6 +240,7 @@ enum Next {
     Local(Local),
     Notice(Notice),
     Answer(Answer),
+    Word(PublicKey, Word),
     /// It is time to forget the home again.
     Leave,
     /// The shell closes.
@@ -280,6 +286,8 @@ impl<R: Fn(Report)> Keeper<R> {
             earlier: None,
             carried: 0,
             games: Games::default(),
+            sent: Sent::default(),
+            words: async_channel::bounded(MAX_WORDS),
         }
     }
 
@@ -305,6 +313,7 @@ impl<R: Fn(Report)> Keeper<R> {
                 Next::Local(Local::Measured) => self.retry_without_room(),
                 Next::Notice(notice) => self.hear(notice),
                 Next::Answer(answer) => self.answered(answer),
+                Next::Word(from, word) => self.hear_word(from, word),
                 Next::Leave => self.forget_home(),
                 Next::Over => break,
             }
@@ -337,6 +346,13 @@ impl<R: Fn(Report)> Keeper<R> {
                 None => future::pending().await,
             }
         };
+        let words = &self.words.1;
+        let word = async {
+            match words.recv().await {
+                Ok((from, word)) => Next::Word(from, word),
+                Err(_) => future::pending().await,
+            }
+        };
         let leaving = self.leaving;
         let leave = async {
             match leaving {
@@ -350,6 +366,7 @@ impl<R: Fn(Report)> Keeper<R> {
             local.boxed_local(),
             notice.boxed_local(),
             answer.boxed_local(),
+            word.boxed_local(),
             leave.boxed_local(),
         ];
         future::select_all(awaited).await.0
@@ -370,6 +387,9 @@ impl<R: Fn(Report)> Keeper<R> {
             }
             Answer::NotTold | Answer::CoversRead(false) => {}
             Answer::CoversRead(true) => self.tell_elsewhere(),
+            Answer::ReadToSend(to, game, listed) => self.read_to_send(to, game, listed),
+            Answer::WordSaid(to, word, is_heard) => self.word_said(to, word, is_heard),
+            Answer::GameTaken(by, game, is_taken) => self.game_taken(by, game, is_taken),
             Answer::GamesRead(number, is_changed) => self.games_read(number, is_changed),
             Answer::Address(meeting, address) => {
                 if meeting != self.meeting || !self.is_meeting {
@@ -451,7 +471,7 @@ impl<R: Fn(Report)> Keeper<R> {
             (self.network.stop)(),
             &settings,
             Arc::new(HomeStore::new(Arc::clone(&self.library))),
-            Arc::new(NoServices),
+            Arc::new(Mailbox(self.words.0.clone())),
         )?;
         Ok(Program {
             client,
@@ -497,6 +517,7 @@ impl<R: Fn(Report)> Keeper<R> {
             self.not_met(NotAdded::Lost);
         }
         self.arriving.clear();
+        self.forget_sent(|_| true);
         if let Some((player, game)) = self.awaited {
             self.report_save(player, game);
         }
@@ -603,11 +624,13 @@ impl<R: Fn(Report)> Keeper<R> {
                 // It may have been away when one was taken out.
                 self.tell_devices_to(&[device]);
                 self.show_home();
+                self.go_on_with_games_of(&device);
                 self.tell_transfers();
             }
             Event::Offline { device } => {
                 self.online.remove(&device);
                 self.saw(&device, SystemTime::now());
+                self.forget_sent(|away| *away == device);
                 self.show_home();
                 self.tell_transfers();
             }
@@ -650,6 +673,7 @@ impl<R: Fn(Report)> Keeper<R> {
         info!(?part, "learnt from the home");
         match part {
             Part::Devices => {
+                self.give_friends();
                 self.tell_of_devices();
                 self.show_home();
                 self.tell_elsewhere();
@@ -744,6 +768,10 @@ impl<R: Fn(Report)> Keeper<R> {
         self.forget_games();
         self.tell_elsewhere();
         self.go_on_with_games();
+    }
+
+    fn is_of_home(&self, key: &PublicKey) -> bool {
+        self.known.iter().any(|(known, _)| known == key)
     }
 
     fn name_of(&self, key: &PublicKey) -> String {
@@ -891,6 +919,13 @@ impl<R: Fn(Report)> Keeper<R> {
             Command::Add(kind) => return self.add(kind),
             Command::ReadCovers(games) => return self.read_covers(&games),
             Command::Fetch(game, version) => return self.fetch(game, version),
+            Command::SendGame(game, to) => return self.send_game(game, to),
+            Command::AnswerProposed {
+                from,
+                game,
+                version,
+                takes,
+            } => return self.answer_proposed(from, game, version, takes),
             Command::StopFetching(game, version) => return self.stop_fetching(game, version),
             Command::HoldGames(are_held) => return self.hold_games(are_held),
             Command::PrepareSave(player, game) => return self.report_save(player, game),
@@ -915,6 +950,8 @@ impl<R: Fn(Report)> Keeper<R> {
             Command::ShowGames(shown) => self.library.set_shows_games(shown).map(|()| true),
             Command::Remove { device, with } => self.remove(device, &with),
             Command::ForgetFriend(device) => {
+                self.forget_sent(|left| *left == key(device));
+                self.forget_wishes_with(&BTreeSet::from([device]));
                 let forgotten = self.library.remove_friend(&key(device));
                 self.give_friends();
                 forgotten
@@ -1037,6 +1074,8 @@ impl<R: Fn(Report)> Keeper<R> {
             warn!(%error, "the list of devices stays as it is");
             return Ok(false);
         }
+        // One that joins the home is no friend's.
+        self.give_friends();
         if let Some(client) = self.client() {
             client.devices_changed();
         }
@@ -1076,14 +1115,17 @@ impl<R: Fn(Report)> Keeper<R> {
         }
     }
 
+    /// Tells the program which friends may connect, and what they may get.
     fn give_friends(&self) {
         let Some(client) = self.client() else {
             return;
         };
-        match self.library.friends() {
-            Ok(friends) => client.set_friends(
+        let known = (self.library.friends()).and_then(|it| Ok((it, self.library.given_games()?)));
+        match known {
+            Ok((friends, mut given)) => client.set_friends(
                 (friends.into_iter())
                     .map(|friend| peer::Friend {
+                        games: given.remove(&friend.key).unwrap_or_default(),
                         key: friend.key,
                         transport: friend.transport,
                         name: friend.name,

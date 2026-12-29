@@ -1,6 +1,7 @@
 //! Consoles that find each other over the network of this machine, each with its library and its
 //! program, asked what the pages ask.
 
+use std::cell::RefCell;
 use std::fs;
 use std::os::unix::net::UnixListener;
 use std::path::Path;
@@ -10,13 +11,13 @@ use std::time::Instant;
 
 use async_channel::Sender;
 use bathynomos_games::SystemId;
-use bathynomos_library::{DISC_READER, GameTypes, Interrupt, Place};
+use bathynomos_library::{DISC_READER, FriendConsole, GameTypes, Interrupt, Place};
 use tempfile::TempDir;
 
-use super::games::key_of;
+use super::games::{key_of, version_id};
 use super::*;
 use crate::home_devices::{
-    ElsewhereGame, HomeTransfer, HomeTransferFailure, HomeTransferState, Runs, VersionId,
+    ElsewhereGame, HomeTransfer, HomeTransferFailure, HomeTransferState, NotTaken, Runs, VersionId,
 };
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
@@ -185,8 +186,13 @@ impl Console {
     }
 
     fn import(&self) -> TestResult<GameId> {
+        self.import_of(1)
+    }
+
+    /// A game whose bytes are all `byte`.
+    fn import_of(&self, byte: u8) -> TestResult<GameId> {
         let drive = self.dir.path().join("drive");
-        fs::write(drive.join("Quest.gba"), [1; 4096])?;
+        fs::write(drive.join("Quest.gba"), [byte; 4096])?;
         let types = GameTypes::known(&[SystemId::Gba]);
         let found = self
             .library
@@ -782,4 +788,262 @@ fn a_game_waits_for_its_console_and_can_be_given_up() -> TestResult {
     })?;
     assert!(bedroom.library.wanted_games()?.is_empty());
     Ok(())
+}
+
+/// Has `from` send its game to `to`, which is asked, and says yes or no.
+fn propose(from: &Console, to: &Console, takes: bool) -> TestResult<GameId> {
+    let game = from.import()?;
+    // Its files are read first.
+    from.changes.try_send(Local::Changed)?;
+    from.ask(Command::SendGame(game, to.id()?))?;
+    let asked = to.wait_for("the game sent", |report| match report {
+        Report::Proposed(mut games) => games.pop(),
+        _ => None,
+    })?;
+    assert_eq!((asked.console.as_str(), asked.game), (from.name, game));
+    assert_eq!((asked.title.as_str(), asked.size), ("Quest", 4096));
+    from.wait_news(News::GameProposed(game, to.name.into()))?;
+    to.ask(Command::AnswerProposed {
+        from: asked.from,
+        game,
+        version: asked.version,
+        takes,
+    })?;
+    Ok(game)
+}
+
+impl Console {
+    fn wait_news(&self, expected: News) -> TestResult {
+        self.wait_for(&format!("{expected:?}"), |report| {
+            (report == Report::News(expected.clone())).then_some(())
+        })
+    }
+}
+
+#[test]
+fn a_game_sent_to_a_console_comes_once_its_player_takes_it() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    let game = propose(&salon, &bedroom, true)?;
+    bedroom.wait_for("the game", |report| match report {
+        Report::Arrived(arrived) => (arrived.id == game).then_some(()),
+        _ => None,
+    })?;
+    salon.wait_news(News::GameSent(game, "Bedroom".into()))?;
+    salon.ask(Command::SendGame(game, bedroom.id()?))?;
+    salon.wait_news(News::GameNotTaken(
+        game,
+        "Bedroom".into(),
+        NotTaken::AlreadyThere,
+    ))
+}
+
+#[test]
+fn a_game_that_the_player_declines_never_comes() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    let game = propose(&salon, &bedroom, false)?;
+    salon.wait_news(News::GameNotTaken(
+        game,
+        "Bedroom".into(),
+        NotTaken::Declined,
+    ))?;
+    assert!(bedroom.library.wanted_games()?.is_empty());
+    assert!(bedroom.library.game(&game)?.is_none());
+    Ok(())
+}
+
+fn friends() -> TestResult<(Console, Console)> {
+    let (salon, friend) = (Console::new("Salon")?, Console::new("Friend")?);
+    add(&salon, &friend, AddAs::Friend)?;
+    for console in [&salon, &friend] {
+        console.wait_home("the friend", |home| {
+            home.friends.iter().any(|friend| friend.seen == Seen::Now)
+        })?;
+    }
+    Ok((salon, friend))
+}
+
+/// The first transfer of `console` that `is_it` takes.
+fn wait_transfer(console: &Console, is_it: impl Fn(&HomeTransfer) -> bool) -> TestResult {
+    console.wait_for("the transfer", |report| match report {
+        Report::Transfers(transfers) => transfers.iter().any(&is_it).then_some(()),
+        _ => None,
+    })
+}
+
+#[test]
+fn a_game_of_a_friend_goes_on_once_the_programs_started_again() -> TestResult {
+    let (salon, friend) = friends()?;
+    friend.ask(Command::HoldGames(true))?;
+    let game = propose(&salon, &friend, true)?;
+    salon.wait_news(News::GameSent(game, "Friend".into()))?;
+    for (console, name) in [(&salon, "Lounge"), (&friend, "Guest")] {
+        let starts = console.starts.load(Ordering::SeqCst);
+        console.ask(Command::Rename(name.into()))?;
+        console.ask(Command::Look)?;
+        console.ask(Command::StopLooking)?;
+        let begin = Instant::now();
+        while console.starts.load(Ordering::SeqCst) == starts {
+            assert!(begin.elapsed() < LIMIT, "{name}: the program goes on");
+            thread::sleep(Duration::from_millis(5));
+        }
+        // The other one knows where it was.
+        for is_back in [false, true] {
+            console.wait_home("the friend", |home| {
+                (home.friends[0].seen == Seen::Now) == is_back
+            })?;
+        }
+    }
+    friend.ask(Command::HoldGames(false))?;
+    friend.wait_for("the game", |report| match report {
+        Report::Arrived(arrived) => (arrived.id == game).then_some(()),
+        _ => None,
+    })
+}
+
+#[test]
+fn a_game_of_a_friend_who_is_forgotten_no_longer_comes() -> TestResult {
+    let (salon, friend) = friends()?;
+    friend.ask(Command::HoldGames(true))?;
+    propose(&salon, &friend, true)?;
+    wait_transfer(&friend, |transfer| transfer.from == "Salon")?;
+    friend.ask(Command::ForgetFriend(salon.id()?))?;
+    friend.wait_for("the end of the transfer", |report| match report {
+        Report::Transfers(transfers) => transfers.is_empty().then_some(()),
+        _ => None,
+    })?;
+    assert!(friend.library.wanted_games()?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn a_game_that_came_another_way_is_asked_about_no_more() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    let game = salon.import()?;
+    salon.changes.try_send(Local::Changed)?;
+    salon.ask(Command::SendGame(game, bedroom.id()?))?;
+    salon.wait_news(News::GameProposed(game, "Bedroom".into()))?;
+    bedroom.import()?;
+    bedroom.changes.try_send(Local::Changed)?;
+    salon.wait_news(News::GameNotTaken(
+        game,
+        "Bedroom".into(),
+        NotTaken::AlreadyThere,
+    ))
+}
+
+#[test]
+fn a_game_that_is_sent_again_larger_is_asked_about_again() -> TestResult {
+    let (salon, friend, other) = (
+        Console::new("Salon")?,
+        Console::new("Friend")?,
+        Console::new("Other")?,
+    );
+    let game = friend.import()?;
+    let told = (friend.library.read_game_to_send(&game)?).ok_or("not to send")?;
+    let mut keys = Vec::new();
+    for console in [&friend, &other] {
+        let device = console.library.introduction()?;
+        keys.push(device.key);
+        assert!(salon.library.add_friend(&FriendConsole {
+            key: device.key,
+            transport: console.library.home_transport()?.public(),
+            name: device.name,
+            seen: None,
+        })?);
+    }
+    let (from, other) = (keys[0], keys[1]);
+    let network = Network {
+        socket: salon.dir.path().join(SOCKET_NAME),
+        stop: || Box::new(|| Ok(())),
+        address: SocketAddr::new(salon.address, PORT),
+        is_announced: false,
+    };
+    // Without its program, what it answers is not heard.
+    let library = Arc::clone(&salon.library);
+    let asked = RefCell::new(Vec::new());
+    let mut keeper = Keeper::new(
+        library,
+        Box::new(|| vec![SystemId::Gba]),
+        network,
+        |report| {
+            if let Report::Proposed(games) = report {
+                asked.replace(games);
+            }
+        },
+    );
+    let larger = ListedGame {
+        size: told.size * 1000,
+        ..told.clone()
+    };
+    keeper.hear_word(from, Word::Sends(Box::new(told.clone())));
+    keeper.answer_proposed(device_id(&from), game, version_id(&told.key), true);
+    let accepted = Some((from, told.size));
+    assert_eq!(salon.library.sender_of(&told.key)?, accepted);
+    for (sender, game) in [(from, &told), (from, &larger), (other, &told)] {
+        keeper.hear_word(sender, Word::Sends(Box::new(game.clone())));
+        let asks = (sender, game) != (from, &told);
+        let is_asked = asked
+            .borrow()
+            .iter()
+            .any(|it| it.from == device_id(&sender));
+        assert_eq!(is_asked, asks);
+        assert_eq!(salon.library.sender_of(&told.key)?, accepted);
+    }
+    keeper.answer_proposed(device_id(&from), game, version_id(&told.key), true);
+    let larger = Some((from, larger.size));
+    assert_eq!(salon.library.sender_of(&told.key)?, larger);
+    Ok(())
+}
+
+#[test]
+fn a_console_does_not_ask_without_end() -> TestResult {
+    let (salon, bedroom) = paired()?;
+    let games = [salon.import_of(1)?, salon.import_of(2)?];
+    salon.changes.try_send(Local::Changed)?;
+    for turn in 0..=sent::MAX_ASKED {
+        let game = games[turn % 2];
+        salon.ask(Command::SendGame(game, bedroom.id()?))?;
+        salon.wait_news(if turn < sent::MAX_ASKED {
+            News::GameProposed(game, "Bedroom".into())
+        } else {
+            News::GameNotSent(game, "Bedroom".into())
+        })?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_friend_takes_a_game_and_learns_of_no_other() -> TestResult {
+    let (salon, friend) = friends()?;
+    let game = propose(&salon, &friend, true)?;
+    friend.wait_for("the game", |report| match report {
+        Report::Arrived(arrived) => (arrived.id == game).then_some(()),
+        Report::Elsewhere(games) => {
+            assert!(games.is_empty(), "a friend tells its games");
+            None
+        }
+        _ => None,
+    })
+}
+
+#[test]
+fn a_game_sent_is_forgotten_with_the_console_that_leaves() -> TestResult {
+    let (mut salon, bedroom) = paired()?;
+    let game = salon.import()?;
+    salon.changes.try_send(Local::Changed)?;
+    bedroom.wait_elsewhere(1)?;
+    salon.ask(Command::SendGame(game, bedroom.id()?))?;
+    salon.wait_news(News::GameProposed(game, "Bedroom".into()))?;
+    salon.commands = None;
+    if let Some(keeper) = salon.keeper.take() {
+        keeper.join().map_err(|_| "its keeper failed")?;
+    }
+    let mut was_asked = false;
+    bedroom.wait_for("the end of the question", |report| match report {
+        Report::Proposed(games) => {
+            was_asked |= !games.is_empty();
+            (was_asked && games.is_empty()).then_some(())
+        }
+        _ => None,
+    })
 }

@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use bathynomos_id::{GameId, ProfileId};
 use bathynomos_peer::{
-    Device, DeviceKind, Digits, Event, Friend, Introduction, Node, NodeSettings, PublicKey,
-    SecretKey, Services,
+    Device, DeviceKind, Digits, Event, Friend, GameKey, Introduction, Node, NodeSettings,
+    PublicKey, SecretKey, Services,
 };
 use bathynomos_save::Digest;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -123,8 +123,10 @@ impl Member {
         }
     }
 
-    pub fn as_friend(&self) -> Friend {
+    /// As a friend that may get `games`.
+    pub fn as_friend(&self, games: &[GameKey]) -> Friend {
         Friend {
+            games: games.iter().cloned().collect(),
             key: self.id(),
             transport: self.transport.public(),
             name: self.name.clone(),
