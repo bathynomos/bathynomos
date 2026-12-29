@@ -156,9 +156,9 @@ impl<O: Origin> Origin for Moves<O> {
         transfer: &Transfer,
         interrupt: &Interrupt,
         tell: &dyn Fn(TransferStep),
-    ) -> Result<Game, TransferStopped> {
+    ) -> Result<Option<Game>, TransferStopped> {
         match Move::of(transfer) {
-            Some(moved) => self.carry(moved, transfer, interrupt, tell),
+            Some(moved) => (self.carry(moved, transfer, interrupt, tell)).map(Some),
             None => self.others.bring(transfer, interrupt, tell),
         }
     }
@@ -190,7 +190,7 @@ mod tests {
             _: &Transfer,
             _: &Interrupt,
             _: &dyn Fn(TransferStep),
-        ) -> Result<Game, TransferStopped> {
+        ) -> Result<Option<Game>, TransferStopped> {
             Err(TransferStopped::OriginGone)
         }
     }
@@ -249,7 +249,7 @@ mod tests {
         });
         let there = library.game(&game.id)?.ok_or("no game")?;
         assert_eq!(there.place, Place::Drive(DRIVE));
-        assert_eq!(end, Ok(there));
+        assert_eq!(end, Ok(Some(there)));
         let Some(TransferStep::Progress(progress)) = told.into_inner() else {
             return Err("no progress".into());
         };

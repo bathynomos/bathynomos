@@ -467,6 +467,21 @@ impl PlayerEngines {
         &self.refused
     }
 
+    /// The engine installed, used or not, that cannot be used together with `engine`, which
+    /// is to be installed.
+    pub fn conflicting_with(&self, engine: &Engine) -> Option<&Engine> {
+        let refused = self.refused.iter().filter(|refused| {
+            matches!(
+                refused.error,
+                ManifestError::SystemClaimedTwice { .. }
+                    | ManifestError::Player(PlayerEngineError::ExtensionDeclaredTwice { .. })
+            )
+        });
+        let refused = refused.filter_map(|refused| refused.engine.as_ref());
+        (self.engines.iter().chain(refused))
+            .find(|other| other.id() != engine.id() && other.conflicts_with(engine))
+    }
+
     pub(crate) fn chosen_for(&self, system: SystemId) -> Option<&Engine> {
         let id = self.chosen.get(&system)?;
         self.running(system).find(|engine| engine.id() == id)

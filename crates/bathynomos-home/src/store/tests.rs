@@ -183,12 +183,7 @@ impl Console {
         file: &MissingFile,
         count: u64,
     ) -> TestResult {
-        let bytes = sent
-            .files
-            .values()
-            .find(|bytes| Digest::of(bytes) == file.digest)
-            .ok_or("asked for a file that was not offered")?;
-        assert_eq!(bytes.len() as u64, file.size);
+        let bytes = sent.bytes(file)?;
         let mut sink = home.sink(&sent.offer.item(), &file.digest)?;
         assert_eq!(sink.stream_position()?, file.held);
         let rest = &bytes[usize::try_from(file.held)?..];
@@ -304,6 +299,15 @@ fn id(text: &str) -> GameId {
 }
 
 impl Sent {
+    /// The bytes of a file that the service asked for.
+    fn bytes(&self, file: &MissingFile) -> TestResult<Vec<u8>> {
+        let mut files = self.files.values();
+        let bytes = files.find(|bytes| Digest::of(bytes) == file.digest);
+        let bytes = bytes.ok_or("asked for a file that was not offered")?;
+        assert_eq!(bytes.len() as u64, file.size);
+        Ok(bytes.clone())
+    }
+
     fn game(&self) -> TestResult<GameKey> {
         match &self.offer {
             Offer::Game(offer) => Ok(offer.listed.key.clone()),
@@ -965,6 +969,44 @@ fn the_games_of_the_named_directory_are_offered_and_stay() -> TestResult {
     assert!(home.store.keeps_game(&key)?);
     assert!(home.store.remove_game(&key)?);
     assert_eq!(home.own_games()?.len(), 1);
+    Ok(())
+}
+
+#[test]
+fn small_files_come_and_go_many_at_a_time() -> TestResult {
+    let home = Home::new()?;
+    let console = Console::new("Salon")?;
+    let quest = game(
+        "Quest",
+        &[("a.gba", b"first"), ("b.gba", b"second"), ("empty", b"")],
+    )?;
+    let key = quest.game()?;
+    let save = console.play(ProfileId::generate(), key.game, None, "progress")?;
+    assert!(home.store.take_game(&console.public(), &key)?);
+    for sent in [&quest, &save] {
+        let item = sent.offer.item();
+        let Reception::Missing(missing) =
+            home.store.receive(&console.public(), sent.offer.clone())?
+        else {
+            return Err("nothing is missing".into());
+        };
+        let digests: Vec<_> = missing.iter().map(|file| file.digest).collect();
+        let bytes: Vec<_> = missing.iter().map(|file| sent.bytes(file)).collect();
+        let bytes = bytes.into_iter().collect::<TestResult<Vec<_>>>()?.concat();
+        let learn = |bytes: &[u8]| {
+            home.store
+                .learn_small_files(&item, &digests, bytes.to_vec())
+        };
+        // One is damaged: all come again, those that were kept too.
+        let mut damaged = bytes.clone();
+        *damaged.last_mut().ok_or("no byte")? ^= 1;
+        assert!(matches!(learn(&damaged), Err(StoreError::Damaged)));
+        learn(&bytes)?;
+        home.store.commit(&item)?;
+        assert_eq!(home.store.small_files(&item, &digests)?, bytes);
+        let unknown = home.store.small_files(&item, &[Digest::of(b"unknown")]);
+        assert!(matches!(unknown, Err(StoreError::Gone)));
+    }
     Ok(())
 }
 

@@ -46,6 +46,8 @@ const APP: Kind = Kind {
 const PLAYERS_FILE: &str = "original.dat";
 /// The manifest of the engine, and the game that it runs.
 const ENGINE_MANIFEST: &str = "engine.toml";
+/// The recipe of that engine, but for its download.
+const ENGINE_RECIPE: &str = "engine-recipe.toml";
 /// Before the player's file by name, as the game is: the scenario takes the last one.
 const ENGINE: &str = "engine.bathynomos-engine";
 const ENGINE_GAME: &str = "game.htst";
@@ -56,8 +58,10 @@ const LISTED_APP: &str = "listed-app.toml";
 const BATHYNOMOS_APP_ID: &str = "bathynomos-test-program";
 /// Where the harness publishes a release in the network of the guest.
 const RELEASE: &str = "https://github.com/bathynomos/bathynomos/releases/latest/download";
-/// The app of a catalogue, and where the harness publishes that in the network of the guest.
+/// The app and the engine of a catalogue, and where the harness publishes that in the network
+/// of the guest.
 const CATALOGUE_ID: &str = "test-app";
+const CATALOGUE_ENGINE_ID: &str = "test-engine";
 const CATALOGUE: &str = "github.com";
 
 /// Who signs the lists of the run.
@@ -241,6 +245,8 @@ fn write_catalogue(sources: &Path, output: &Path) -> Result<()> {
         &archive,
         unpacked,
     )?;
+    let engine = output.join(CATALOGUE_ENGINE_ID);
+    write_engine_recipe(sources, &server, &engine)?;
     cargo(&[
         "run",
         "--package",
@@ -251,9 +257,34 @@ fn write_catalogue(sources: &Path, output: &Path) -> Result<()> {
         "Test catalogue",
         "--output",
         path(&server)?,
+        path(&engine)?,
         path(&app)?,
     ])?;
-    Ok(fs::remove_dir_all(&app)?)
+    for recipe in [&app, &engine] {
+        fs::remove_dir_all(recipe)?;
+    }
+    Ok(())
+}
+
+/// Writes the recipe of the engine into `recipe`, and what it downloads into `server`.
+fn write_engine_recipe(sources: &Path, server: &Path, recipe: &Path) -> Result<()> {
+    let program = build_dir(&repo_root()).join(PROGRAM);
+    let files = tempfile::tempdir()?;
+    let bin = files.path().join("bin");
+    fs::create_dir(&bin)?;
+    fs::copy(&program, bin.join(PROGRAM))?;
+    let archive = server.join(format!("{CATALOGUE_ENGINE_ID}.tar.gz"));
+    pack(&archive, &[(files.path(), "bin")])?;
+
+    fs::create_dir(recipe)?;
+    fs::copy(sources.join(ENGINE_MANIFEST), recipe.join(ENGINE_MANIFEST))?;
+    write_recipe(
+        &fs::read_to_string(sources.join(ENGINE_RECIPE))?,
+        recipe,
+        &format!("https://{CATALOGUE}/.well-known/bathynomos-recipes/{CATALOGUE_ENGINE_ID}.tar.gz"),
+        &archive,
+        fs::metadata(&program)?.len(),
+    )
 }
 
 /// Packs the program with the file that it plays from, and returns the bytes that they take

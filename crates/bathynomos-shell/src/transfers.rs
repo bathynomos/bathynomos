@@ -47,9 +47,9 @@ pub enum Command {
 /// Where transfers come from.
 pub trait Origin: Send + Sync + 'static {
     /// Brings what `transfer` asks for into the library, from where it stopped if
-    /// it can, and tells how far it is. Returns the game, also when an earlier run
-    /// brought it already and was cut before it could tell, or else why it stopped,
-    /// which does not count once it is interrupted.
+    /// it can, and tells how far it is. Returns the game, or nothing for an engine, also
+    /// when an earlier run brought it already and was cut before it could tell, or else
+    /// why it stopped, which does not count once it is interrupted.
     ///
     /// After [`TransferStopped::OriginGone`] or a drive that it needs, whoever
     /// follows the origin reports [`Input::TransferOriginBack`] once it is there.
@@ -58,7 +58,7 @@ pub trait Origin: Send + Sync + 'static {
         transfer: &Transfer,
         interrupt: &Interrupt,
         tell: &dyn Fn(TransferStep),
-    ) -> Result<Game, TransferStopped>;
+    ) -> Result<Option<Game>, TransferStopped>;
 }
 
 struct Run {
@@ -169,8 +169,10 @@ where
                 let event = match bring(&library, &*origin, id, &interrupt, &stay_awake, &|step| {
                     report(Input::Transfer(id, run, TransferEvent::Step(step)));
                 }) {
-                    Ok(game) => {
-                        report(Input::Import(Report::Imported(game)));
+                    Ok(brought) => {
+                        if let Some(game) = brought {
+                            report(Input::Import(Report::Imported(game)));
+                        }
                         TransferEvent::Done
                     }
                     Err(stopped) => TransferEvent::Stopped(stopped),
@@ -228,7 +230,7 @@ fn bring<H>(
     interrupt: &Interrupt,
     stay_awake: &impl Fn() -> H,
     tell: &dyn Fn(TransferStep),
-) -> Result<Game, TransferStopped> {
+) -> Result<Option<Game>, TransferStopped> {
     let cannot_prepare = TransferStopped::Failed(TransferFailure::CannotPrepare);
     let transfer = library
         .transfer(id)
@@ -321,7 +323,7 @@ mod tests {
             _: &Transfer,
             interrupt: &Interrupt,
             tell: &dyn Fn(TransferStep),
-        ) -> Result<Game, TransferStopped> {
+        ) -> Result<Option<Game>, TransferStopped> {
             tell(TransferStep::Progress(HALF));
             // Too soon after to be shown.
             tell(TransferStep::Progress(MOST));
@@ -428,9 +430,9 @@ mod tests {
             _: &Transfer,
             _: &Interrupt,
             tell: &dyn Fn(TransferStep),
-        ) -> Result<Game, TransferStopped> {
+        ) -> Result<Option<Game>, TransferStopped> {
             tell(TransferStep::Progress(MOST));
-            Ok(self.0.clone())
+            Ok(Some(self.0.clone()))
         }
     }
 
@@ -477,7 +479,7 @@ mod tests {
             &|| (),
             &|_| {},
         );
-        assert_eq!(brought, Ok(game));
+        assert_eq!(brought, Ok(Some(game)));
         let transfer = library.transfer(id)?.ok_or("no transfer")?;
         assert_eq!(transfer.progress.to_write, 0);
         Ok(())

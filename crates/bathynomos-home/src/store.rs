@@ -20,7 +20,7 @@ mod tests;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::File;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -99,8 +99,8 @@ struct Reserved {
 
 struct Incoming {
     what: What,
-    /// The bytes of each missing file that the device was told are here: it goes on from there.
-    held: HashMap<Digest, u64>,
+    /// The files that the device was told to send, and from which byte on.
+    missing: Mutex<BTreeMap<Digest, MissingFile>>,
 }
 
 enum What {
@@ -453,10 +453,12 @@ impl HomeStore {
         use crate::saves::Answer;
         Ok(match saves::receive(&self.saves, offer)? {
             Answer::Wanted(arrival) => {
-                let missing = arrival.missing().into_iter();
-                let held = missing.map(|file| (file.digest, file.received)).collect();
-                let what = What::Save(arrival);
-                Ok(Incoming { what, held })
+                let missing = arrival.missing().into_iter().map(|file| MissingFile {
+                    digest: file.digest,
+                    size: file.size,
+                    held: file.received,
+                });
+                Ok(Incoming::new(missing, What::Save(arrival)))
             }
             Answer::AlreadyHere | Answer::Older => Err(Reception::AlreadyHere),
             Answer::NoRoom => Err(Reception::NoRoom),
@@ -482,10 +484,12 @@ impl HomeStore {
         Ok(
             match self.games.offer(&games::to_store(offer.clone()), purpose)? {
                 Answer::Accepted(transfer) => {
-                    let missing = transfer.missing().into_iter();
-                    let held = missing.map(|file| (file.digest, file.offset)).collect();
-                    let what = What::Game(transfer);
-                    Ok(Incoming { what, held })
+                    let missing = transfer.missing().into_iter().map(|file| MissingFile {
+                        digest: file.digest,
+                        size: file.size,
+                        held: file.offset,
+                    });
+                    Ok(Incoming::new(missing, What::Game(transfer)))
                 }
                 Answer::AlreadyHere => {
                     self.game_came(key)?;
@@ -562,21 +566,69 @@ impl HomeStore {
 }
 
 impl Incoming {
+    fn new(missing: impl Iterator<Item = MissingFile>, what: What) -> Self {
+        let missing = missing.map(|file| (file.digest, file)).collect();
+        Self {
+            what,
+            missing: Mutex::new(missing),
+        }
+    }
+
     fn missing(&self) -> Vec<MissingFile> {
-        let of = |digest, size| MissingFile {
-            digest,
-            size,
-            held: self.held.get(&digest).copied().unwrap_or(0),
+        lock(&self.missing).values().cloned().collect()
+    }
+
+    fn missing_file(&self, digest: &Digest) -> StoreResult<MissingFile> {
+        let file = lock(&self.missing).get(digest).cloned();
+        file.ok_or(StoreError::Gone)
+    }
+
+    fn sink(&self, digest: &Digest) -> StoreResult<File> {
+        let held = self.missing_file(digest)?.held;
+        Ok(match &self.what {
+            What::Save(arrival) => arrival.sink(digest, held)?,
+            What::Game(transfer) => transfer.sink(digest, held)?,
+        })
+    }
+
+    fn received(&self, digest: &Digest) -> StoreResult<()> {
+        let received: StoreResult<()> = match &self.what {
+            What::Save(arrival) => arrival.received(digest).map_err(Into::into),
+            What::Game(transfer) => transfer.received(digest).map_err(Into::into),
         };
-        match &self.what {
-            What::Save(arrival) => {
-                let missing = arrival.missing().into_iter();
-                missing.map(|file| of(file.digest, file.size)).collect()
+        if let Some(file) = lock(&self.missing).get_mut(digest) {
+            match received {
+                Ok(()) => file.held = file.size,
+                // What came of it is deleted: it comes again from its start.
+                Err(StoreError::Damaged) => file.held = 0,
+                Err(_) => {}
             }
-            What::Game(transfer) => {
-                let missing = transfer.missing().into_iter();
-                missing.map(|file| of(file.digest, file.size)).collect()
+        }
+        received
+    }
+
+    /// Keeps the bytes of small files, which come one after the other.
+    fn learn(&self, digests: &[Digest], mut bytes: &[u8]) -> StoreResult<()> {
+        let mut is_damaged = false;
+        for digest in digests {
+            let file = self.missing_file(digest)?;
+            let size = usize::try_from(file.size).map_err(|_| StoreError::Damaged)?;
+            let held = usize::try_from(file.held).map_err(|_| StoreError::Damaged)?;
+            let (whole, rest) = bytes.split_at_checked(size).ok_or(StoreError::Damaged)?;
+            let to_come = whole.get(held..).ok_or(StoreError::Damaged)?;
+            if !to_come.is_empty() {
+                self.sink(digest)?.write_all(to_come).map_err(from_io)?;
             }
+            match self.received(digest) {
+                Err(StoreError::Damaged) => is_damaged = true,
+                received => received?,
+            }
+            bytes = rest;
+        }
+        if is_damaged {
+            Err(StoreError::Damaged)
+        } else {
+            Ok(())
         }
     }
 
@@ -775,6 +827,19 @@ impl Store for HomeStore {
         }
     }
 
+    fn small_files(&self, item: &Item, digests: &[Digest]) -> StoreResult<Vec<u8>> {
+        match item {
+            Item::Save(key) => {
+                let save = saves::find(&self.saves, key)?.ok_or(StoreError::Gone)?;
+                let contents = self.saves.contents(save.id)?.ok_or(StoreError::Gone)?;
+                games::read_small(&contents, digests, |digest, _| {
+                    Ok(self.saves.open_file(digest)?)
+                })
+            }
+            Item::Game(key) => games::small_files(&self.games, self.shelf.as_ref(), key, digests),
+        }
+    }
+
     fn receive(&self, _from: &PublicKey, offer: Offer) -> StoreResult<Reception> {
         let item = offer.item();
         // The device that sent it before was cut, or another one takes over from it.
@@ -798,20 +863,20 @@ impl Store for HomeStore {
     }
 
     fn sink(&self, item: &Item, digest: &Digest) -> StoreResult<File> {
-        let incoming = self.incoming(item)?;
-        let held = *incoming.held.get(digest).ok_or(StoreError::Gone)?;
-        Ok(match &incoming.what {
-            What::Save(arrival) => arrival.sink(digest, held)?,
-            What::Game(transfer) => transfer.sink(digest, held)?,
-        })
+        self.incoming(item)?.sink(digest)
     }
 
     fn received(&self, item: &Item, digest: &Digest) -> StoreResult<()> {
-        match &self.incoming(item)?.what {
-            What::Save(arrival) => arrival.received(digest)?,
-            What::Game(transfer) => transfer.received(digest)?,
-        }
-        Ok(())
+        self.incoming(item)?.received(digest)
+    }
+
+    fn learn_small_files(
+        &self,
+        item: &Item,
+        digests: &[Digest],
+        bytes: Vec<u8>,
+    ) -> StoreResult<()> {
+        self.incoming(item)?.learn(digests, &bytes)
     }
 
     fn commit(&self, item: &Item) -> StoreResult<()> {

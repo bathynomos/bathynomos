@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use bathynomos_peer::{
     Answer, CandidateId, CoverSize, DeviceKind, Event, GameKey, GameList, Guests, Item,
-    PairingFailure, Part, Player, PlayerLook, PublicKey, Request, RequestError, Store as _,
-    TransferFailure, TransferState, Transport, TransportError, Use, Wanted,
+    PairingFailure, Part, Player, PlayerLook, PublicKey, Request, RequestError, SMALL_FILES_COUNT,
+    Store as _, TransferFailure, TransferState, Transport, TransportError, Use, Wanted,
 };
 use bathynomos_save::{Digest, Revision, Shared};
 use home::relay::Relay;
@@ -445,6 +445,31 @@ async fn a_game_goes_on_from_another_device_when_the_first_goes_away() -> TestRe
             })
         })
         .await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn small_files_come_many_at_a_time() -> TestResult {
+    let (one, mut other) = two_connected().await?;
+    let mut files: Vec<_> = (0..SMALL_FILES_COUNT + 100)
+        .map(|number| (format!("small {number}"), number.to_be_bytes().to_vec()))
+        .collect();
+    let large = bytes(12, 2_000_000);
+    files.push(("empty".to_owned(), Vec::new()));
+    files.push(("large".to_owned(), large.clone()));
+    let files: Vec<_> = files
+        .iter()
+        .map(|(name, file)| (name.as_str(), file.clone()))
+        .collect();
+    let key = one.store.install("Game", &files)?;
+    other.node()?.fetch(key.clone(), None);
+    other
+        .wait_until("the game", |store| store.has_game(&key))
+        .await?;
+    let called = other.store.called();
+    let large = Called::Sink(Digest::of(&large), 0);
+    let together = [SMALL_FILES_COUNT, 101].map(Called::SmallFiles);
+    assert_eq!(called, [&together[..], &[large]].concat());
     Ok(())
 }
 

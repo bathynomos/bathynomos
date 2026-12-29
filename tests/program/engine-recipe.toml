@@ -1,0 +1,9 @@
+format = 1
+id = "test-engine"
+revision = 1
+type = "engine"
+title = "Test Engine"
+version = "1"
+licence = "GPL-3.0-or-later"
+sources = "https://github.com/bathynomos/bathynomos"
+build = "official"

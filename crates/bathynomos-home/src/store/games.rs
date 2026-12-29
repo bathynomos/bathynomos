@@ -1,12 +1,15 @@
 //! The games, as other devices ask for them and send them: those of the service's own store
 //! and those of the directory that its owner names.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
+use std::io::{self, Read as _};
 use std::time::SystemTime;
 
-use bathynomos_peer::{GameKey, GameOffer, ListedGame, StoreError, StoreResult};
-use bathynomos_save::{Contents, Digest};
+use bathynomos_peer::{
+    GameKey, GameOffer, ListedGame, SMALL_FILE, SMALL_FILES_BYTES, StoreError, StoreResult,
+};
+use bathynomos_save::{Contents, Digest, Entry};
 use serde_json::{Map, Value};
 
 use crate::games::{self, Description, Error, Games, Offer};
@@ -111,13 +114,69 @@ pub(super) fn source(
     let shelf = shelf.ok_or(StoreError::Gone)?;
     let list = shelf.list();
     let game = list.game(&key.game, &key.version).ok_or(StoreError::Gone)?;
-    let is_it = |entry: &bathynomos_save::Entry| matches!(entry, bathynomos_save::Entry::File { digest: found, .. } if found == digest);
+    let is_it =
+        |entry: &Entry| matches!(entry, Entry::File { digest: found, .. } if found == digest);
     let (path, _) = game
         .contents()
         .entries()
         .find(|(_, entry)| is_it(entry))
         .ok_or(StoreError::Gone)?;
     Ok(shelf.open_file(&key.game, &key.version, path, 0)?)
+}
+
+/// The bytes of small files of a game that is offered, one file after the other.
+pub(super) fn small_files(
+    games: &Games,
+    shelf: Option<&Shelf>,
+    key: &GameKey,
+    digests: &[Digest],
+) -> StoreResult<Vec<u8>> {
+    let own = own_key(key);
+    match games.contents(&own) {
+        Err(Error::NotHere) => {}
+        there => {
+            let (contents, _) = there?;
+            return read_small(&contents, digests, |digest, _| {
+                Ok(games.open_file(&own, digest)?)
+            });
+        }
+    }
+    let shelf = shelf.ok_or(StoreError::Gone)?;
+    let list = shelf.list();
+    let game = list.game(&key.game, &key.version).ok_or(StoreError::Gone)?;
+    read_small(game.contents(), digests, |_, path| {
+        Ok(shelf.open_file(&key.game, &key.version, path, 0)?)
+    })
+}
+
+/// The bytes of small files of `contents`, which `open` opens by their digests and their paths.
+/// Each has the size that the offer tells, whatever became of it since.
+pub(super) fn read_small(
+    contents: &Contents,
+    digests: &[Digest],
+    open: impl Fn(&Digest, &str) -> StoreResult<File>,
+) -> StoreResult<Vec<u8>> {
+    let files: HashMap<&Digest, (&str, u64)> = contents
+        .entries()
+        .filter_map(|(path, entry)| match entry {
+            Entry::File { digest, size, .. } => Some((digest, (path, *size))),
+            _ => None,
+        })
+        .collect();
+    let mut bytes = Vec::new();
+    for digest in digests {
+        let (path, size) = *files.get(digest).ok_or(StoreError::Gone)?;
+        let end = bytes.len() as u64 + size;
+        if size > SMALL_FILE || end > SMALL_FILES_BYTES {
+            return Err(StoreError::Other("too much for one answer".to_owned()));
+        }
+        open(digest, path)?
+            .take(size)
+            .read_to_end(&mut bytes)
+            .map_err(StoreError::Io)?;
+        bytes.resize(usize::try_from(end).map_err(io::Error::other)?, 0);
+    }
+    Ok(bytes)
 }
 
 /// The cover of a game, as large as it is.

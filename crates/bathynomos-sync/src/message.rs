@@ -133,6 +133,11 @@ pub(crate) enum Call {
         item: Item,
         digest: Digest,
     },
+    /// Their bytes are in those of the reply.
+    SmallFiles {
+        item: Item,
+        digests: Vec<Digest>,
+    },
     Receive {
         from: PublicKey,
         offer: Box<Offer>,
@@ -144,6 +149,11 @@ pub(crate) enum Call {
     Received {
         item: Item,
         digest: Digest,
+    },
+    /// Their bytes are in those of the frame.
+    LearnSmallFiles {
+        item: Item,
+        digests: Vec<Digest>,
     },
     Commit(Item),
     Abandon(Item),
@@ -162,6 +172,7 @@ impl Call {
         match self {
             Self::Receive { .. }
             | Self::Received { .. }
+            | Self::LearnSmallFiles { .. }
             | Self::Commit(_)
             | Self::Abandon(_)
             | Self::RemoveGame(_) => None,
@@ -199,6 +210,8 @@ pub(crate) enum Reply {
     Offer(Option<Offer>),
     /// The descriptor comes with the frame.
     File,
+    /// In the bytes of the frame.
+    SmallFiles,
     Reception(Reception),
     Is(bool),
     Told(Option<String>),

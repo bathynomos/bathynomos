@@ -357,7 +357,7 @@ impl Node {
             request => request,
         };
         match request {
-            Request::File { .. } => Err(RequestError::NotAlone),
+            Request::File { .. } | Request::SmallFiles { .. } => Err(RequestError::NotAlone),
             Request::Cover { game, size } => session::fetch_cover(hub, &session, game, size).await,
             request => {
                 match &request {

@@ -7,7 +7,7 @@
 //! the file system said of the game: until then the others do not see the game.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
-use std::fs::{self, File};
+use std::fs;
 use std::io;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
@@ -25,10 +25,10 @@ use serde_json::{Map, Value};
 use tracing::{error, info, warn};
 
 use super::digest_of;
-use super::incoming::open_below;
 use super::players::{read_json, to_json};
 use super::received::is_acceptable;
 use super::sent_games::shown_game;
+use super::sources::Sources;
 use crate::additions::{self, Unchanged};
 use crate::library::{Error, Game, IN_LIBRARY, Library, Result, decoded, lock, unix_seconds};
 
@@ -73,8 +73,8 @@ pub(super) struct GameRecord {
 }
 
 /// The directories of the last games that were given, and the paths of their files: a game of
-/// many files is asked for one file after the other.
-pub(super) type Given = HashMap<GameKey, Arc<(PathBuf, HashMap<Digest, String>)>>;
+/// many files is asked for in many requests.
+pub(super) type Given = HashMap<GameKey, Arc<Sources>>;
 
 /// The games whose paths are held at once.
 const MAX_HELD: usize = 8;
@@ -402,35 +402,27 @@ impl Library {
         }))
     }
 
-    /// A file of a game that this console gives, to read.
-    pub(super) fn game_source(&self, key: &GameKey, digest: &Digest) -> Result<Option<File>> {
+    /// Where the files of a game that this console gives are.
+    pub(super) fn game_sources(&self, key: &GameKey) -> Result<Option<Arc<Sources>>> {
         let Some(game) = self.game(&key.game)? else {
             return Ok(None);
         };
         if self.listed(&game)?.is_none_or(|listed| listed.key != *key) {
             return Ok(None);
         }
-        let given = lock(&self.home.given).get(key).cloned();
-        let given = match given {
-            Some(given) => given,
-            None => {
-                let Some((offer, directory)) = self.offer_game(key)? else {
-                    return Ok(None);
-                };
-                let given = Arc::new((directory, paths_of(&offer.contents)));
-                let mut held = lock(&self.home.given);
-                if held.len() >= MAX_HELD {
-                    held.clear();
-                }
-                held.insert(key.clone(), Arc::clone(&given));
-                given
-            }
-        };
-        let (directory, paths) = &*given;
-        let Some(path) = paths.get(digest) else {
+        if let Some(given) = lock(&self.home.given).get(key) {
+            return Ok(Some(Arc::clone(given)));
+        }
+        let Some((offer, directory)) = self.offer_game(key)? else {
             return Ok(None);
         };
-        Ok(open_below(directory, path)?)
+        let given = Arc::new(Sources::of(directory, &offer.contents));
+        let mut held = lock(&self.home.given);
+        if held.len() >= MAX_HELD {
+            held.clear();
+        }
+        held.insert(key.clone(), Arc::clone(&given));
+        Ok(Some(given))
     }
 
     /// The last list of games of `device`, or that of this console, as its device signed it.
@@ -808,13 +800,4 @@ fn contents_of(directory: &Path, game: &Game) -> Result<Contents> {
             false => Part::Whole,
         })
     })?)
-}
-
-/// The path of each file of `contents`, by its digest.
-fn paths_of(contents: &Contents) -> HashMap<Digest, String> {
-    let files = contents.entries().filter_map(|(path, entry)| match entry {
-        Entry::File { digest, .. } => Some((*digest, path.to_owned())),
-        _ => None,
-    });
-    files.collect()
 }
