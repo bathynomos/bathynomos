@@ -9,18 +9,18 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-clap = { workspace = true, features = ["env"] }
 bathynomos-game-files = { path = "../bathynomos-game-files" }
 bathynomos-id = { path = "../bathynomos-id" }
 bathynomos-peer = { path = "../bathynomos-peer" }
 bathynomos-save = { path = "../bathynomos-save" }
+clap = { workspace = true, features = ["env"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 rustix = { version = "1", features = ["fs", "net", "process", "system"] }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
-signal-hook = "0.3"
 thiserror.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 

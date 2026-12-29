@@ -91,6 +91,12 @@ fn offer_to_import(listed: ListedGame, contents: Contents) -> GameOffer {
     }
 }
 
+/// Whether a game can be offered, one that only passes through included.
+pub(super) fn is_here(games: &Games, shelf: Option<&Shelf>, key: &GameKey) -> bool {
+    let is_on_the_shelf = |shelf: &Shelf| shelf.list().game(&key.game, &key.version).is_some();
+    games.contents(&own_key(key)).is_ok() || shelf.is_some_and(is_on_the_shelf)
+}
+
 /// Opens a file of a game that is offered.
 pub(super) fn source(
     games: &Games,

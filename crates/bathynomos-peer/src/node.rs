@@ -9,6 +9,7 @@ use bathynomos_id::{GameId, ProfileId};
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
+use crate::address::Network;
 use crate::devices::DeviceKind;
 use crate::discovery::Discovery;
 use crate::hub::Hub;
@@ -29,6 +30,8 @@ pub struct NodeSettings {
     pub address: SocketAddr,
     /// Whether it looks for the others with DNS-SD, and lets itself be found.
     pub is_announced: bool,
+    /// The addresses that it speaks to besides those of the network of the home.
+    pub allowed: Vec<Network>,
 }
 
 /// A device paired outside the home: a friend's console. It may ask ([`Request::Ask`]), offer
@@ -210,7 +213,12 @@ impl Node {
     ) -> Result<(Self, mpsc::UnboundedReceiver<Event>), TransportError> {
         let guests = Arc::new(Guests::default());
         let own_transport = settings.transport.public();
-        let transport = Transport::open_at(&settings.transport, guests.clone(), settings.address)?;
+        let transport = Transport::open_at(
+            &settings.transport,
+            guests.clone(),
+            settings.address,
+            &settings.allowed,
+        )?;
         let port = transport.port()?;
         let (sender, events) = mpsc::unbounded_channel();
         let hub = Arc::new(Hub::new(

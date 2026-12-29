@@ -40,7 +40,7 @@ impl Stranger {
         guests.set_pairing(true);
         let address = SocketAddr::from(([127, 0, 0, 1], 0));
         Ok(Self {
-            transport: Transport::open_at(&transport_key, guests.clone(), address)?,
+            transport: Transport::open_at(&transport_key, guests.clone(), address, &[])?,
             key,
             transport_key,
             guests,

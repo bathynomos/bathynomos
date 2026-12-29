@@ -161,7 +161,8 @@ pub enum Error {
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
-/// The keys that a service makes for itself with its database, and has for as long as that one.
+/// The keys that a service makes for itself with its database, and has until a home takes it
+/// out.
 pub struct Keys {
     /// Names the service, and signs what it says.
     pub identity: SecretKey,
@@ -170,11 +171,20 @@ pub struct Keys {
 }
 
 impl Keys {
-    fn generate() -> Result<Self, KeyError> {
+    pub(crate) fn generate() -> Result<Self, KeyError> {
         Ok(Self {
             identity: SecretKey::generate()?,
             transport: SecretKey::generate()?,
         })
+    }
+
+    /// Puts them in the place of those that the service had.
+    pub(crate) fn replace(&self, db: &Connection) -> Result<()> {
+        db.execute(
+            "UPDATE home SET identity = ?1, transport = ?2",
+            [self.identity.to_pkcs8(), self.transport.to_pkcs8()],
+        )?;
+        Ok(())
     }
 
     fn store(&self, db: &Connection) -> Result<()> {

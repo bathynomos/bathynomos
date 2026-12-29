@@ -8,7 +8,7 @@
 //!
 //! Every call blocks, and several can run at once. The locks here are held to look something
 //! up or for a transaction of `home.db`, never while another file is read, written or synced.
-//! They are taken in this order: the devices, the claims of the saves, the database.
+//! They are taken in this order: what the service is, the claims of the saves, the database.
 
 mod covers;
 mod games;
@@ -16,7 +16,7 @@ mod saves;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::File;
 use std::io;
 use std::path::Path;
@@ -26,9 +26,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_peer::{
-    CoverSize, Device, DeviceList, GameKey, GameList, GameOffer, Item, Layout, Marks, MissingFile,
-    Offer, Overview, Player, PublicKey, Reception, SaveHead, SaveKey, SaveOffer, Statement,
-    Statements, Store, StoreError, StoreResult, Wanted,
+    CoverSize, Device, DeviceList, GameKey, GameList, GameOffer, Item, Layout, ListError, Marks,
+    MissingFile, Offer, Overview, Player, PublicKey, Reception, SaveHead, SaveKey, SaveOffer,
+    SecretKey, Statement, Statements, Store, StoreError, StoreResult, Wanted,
 };
 use bathynomos_save::Digest;
 use rusqlite::Connection;
@@ -48,8 +48,6 @@ const IDLE: Duration = Duration::from_secs(10 * 60);
 
 /// The store of the home service.
 pub struct HomeStore {
-    own: PublicKey,
-    keys: Keys,
     database: Database,
     saves: Saves,
     games: Games,
@@ -58,11 +56,36 @@ pub struct HomeStore {
     /// the directory that its owner names, whose games would seem gone.
     is_listed: AtomicBool,
     covers: Covers,
-    devices: Mutex<DeviceList>,
+    own: Mutex<Own>,
     receiving: Mutex<HashMap<Item, Reserved>>,
     /// The digests of an overview, with the count of changes of `home.db` that they were made
     /// at.
     digests: Mutex<Option<(u64, Digests)>>,
+}
+
+/// What the service is to the other devices of its home.
+struct Own {
+    keys: Keys,
+    list: DeviceList,
+}
+
+/// A device that the service knows, as the terminal shows it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct HomeDevice {
+    pub device: Device,
+    /// Whether only devices that were removed vouch for it: nothing is exchanged with it until
+    /// a player decides on a console.
+    pub is_undecided: bool,
+}
+
+/// A game to bring here.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Awaited {
+    pub game: GameKey,
+    /// Whether a player sends it here, to stay.
+    pub is_sent: bool,
+    /// The consoles that wait for it.
+    pub wanted_by: BTreeSet<PublicKey>,
 }
 
 /// An item being received.
@@ -104,17 +127,14 @@ impl HomeStore {
             let db = database.lock();
             (Keys::stored(&db)?, devices::statements(&db)?)
         };
-        let own = keys.identity.public();
-        let list = DeviceList::restore(own, statements);
+        let list = DeviceList::restore(keys.identity.public(), statements);
         let store = Self {
-            own,
-            keys,
             saves,
             games: Games::open(data)?,
             is_listed: AtomicBool::new(shelf.is_none()),
             shelf,
             covers: Covers::open(data).map_err(from_io)?,
-            devices: Mutex::new(list),
+            own: Mutex::new(Own { keys, list }),
             receiving: Mutex::default(),
             digests: Mutex::default(),
             database,
@@ -136,17 +156,136 @@ impl HomeStore {
         Ok(store)
     }
 
-    /// Signs, with the key of the service, the entry of a device that it was just paired with.
-    /// What a console says of the devices of the home is believed from then on.
+    /// The two private keys of the service, which it proves itself with.
+    pub fn keys(&self) -> StoreResult<Keys> {
+        Ok(Keys::stored(&self.database.lock())?)
+    }
+
+    /// The other devices of the home, with those that nobody in the home vouches for.
+    pub fn home_devices(&self) -> Vec<HomeDevice> {
+        let own = lock(&self.own);
+        let of = |device: &Device, is_undecided| HomeDevice {
+            device: device.clone(),
+            is_undecided,
+        };
+        let devices = own.list.devices().map(|device| of(device, false));
+        let undecided = own.list.undecided().map(|(device, _)| of(device, true));
+        devices.chain(undecided).collect()
+    }
+
+    /// Signs the entry of a device that the service was just paired with. What a console says
+    /// of the devices of the home is believed from then on.
     pub fn pair_with(&self, device: &Device) -> StoreResult<()> {
-        let mut list = lock(&self.devices);
-        let mut paired = list.clone();
-        paired
-            .add(&self.keys.identity, device)
-            .map_err(|error| StoreError::Other(error.to_string()))?;
-        self.change(|db| Ok(devices::set_statements(db, &paired.statements())?))?;
-        *list = paired;
+        self.change_devices(|list, key| list.add(key, device).map(drop))
+    }
+
+    /// Takes a device out of the home for ever. The service vouches for those that only this
+    /// one had brought in, which it returns: they stay.
+    pub fn remove_device(&self, device: &PublicKey) -> StoreResult<Vec<Device>> {
+        let kept = self.change_devices(|list, key| {
+            let kept: Vec<Device> = list.depending_on(device).cloned().collect();
+            for kept in &kept {
+                list.keep(key, &kept.key)?;
+            }
+            list.remove(key, device)?;
+            Ok(kept)
+        })?;
+        self.forget_absent()?;
+        Ok(kept)
+    }
+
+    fn change_devices<T>(
+        &self,
+        change: impl FnOnce(&mut DeviceList, &SecretKey) -> Result<T, ListError>,
+    ) -> StoreResult<T> {
+        let mut own = lock(&self.own);
+        let mut list = own.list.clone();
+        let changed = change(&mut list, &own.keys.identity).map_err(from_list)?;
+        self.set_devices(&mut own, list)?;
+        Ok(changed)
+    }
+
+    /// Stores `list`, and forgets what the devices that it removes said of games.
+    fn set_devices(&self, own: &mut Own, list: DeviceList) -> StoreResult<()> {
+        self.change(|db| {
+            devices::set_statements(db, &list.statements())?;
+            Ok(lists::forget_devices(db, |key| list.is_removed(key))?)
+        })?;
+        own.list = list;
         Ok(())
+    }
+
+    /// Drops what was here for devices that are in the home no more.
+    fn forget_absent(&self) -> StoreResult<()> {
+        self.release_passing()?;
+        self.drop_covers()
+    }
+
+    /// Whether another device took the service out of the home.
+    pub fn is_removed(&self) -> bool {
+        let own = lock(&self.own);
+        own.list.is_removed(&own.list.own())
+    }
+
+    /// Forgets the devices of a home that the service is out of, and takes new keys, since
+    /// that home never takes the old ones back. The saves and the games stay, for whichever
+    /// home it is paired with next.
+    pub fn leave_home(&self) -> StoreResult<()> {
+        {
+            let mut own = lock(&self.own);
+            let keys = Keys::generate().map_err(database::Error::from)?;
+            self.change(|db| {
+                keys.replace(db)?;
+                devices::set_statements(db, &Statements::default())?;
+                Ok(lists::forget_devices(db, |_| true)?)
+            })?;
+            own.list = DeviceList::new(keys.identity.public());
+            own.keys = keys;
+        }
+        self.forget_absent()
+    }
+
+    /// The games that a player sends here or that consoles wait for, but for those that are
+    /// here already.
+    pub fn awaited(&self) -> StoreResult<Vec<Awaited>> {
+        let mut awaited: BTreeMap<GameKey, Awaited> = BTreeMap::new();
+        let (wanted, sent) = {
+            let db = self.database.lock();
+            (lists::wanted(&db)?, lists::sent(&db)?)
+        };
+        let entry = |game: &GameKey| Awaited {
+            game: game.clone(),
+            is_sent: false,
+            wanted_by: BTreeSet::new(),
+        };
+        for game in sent {
+            let of = awaited.entry(game).or_insert_with_key(entry);
+            of.is_sent = true;
+        }
+        for wanted in wanted {
+            let of = awaited.entry(wanted.key).or_insert_with_key(entry);
+            of.wanted_by.insert(wanted.by);
+        }
+        let is_here = |awaited: &Awaited| {
+            let shelf = self.shelf.as_ref();
+            games::is_here(
+                &self.games,
+                shelf.filter(|_| !awaited.is_sent),
+                &awaited.game,
+            )
+        };
+        Ok(awaited.into_values().filter(|it| !is_here(it)).collect())
+    }
+
+    /// Reads the games whose files changed since they came, and offers those that are whole.
+    /// Takes minutes for large ones.
+    pub fn check_doubtful(&self) {
+        self.games.check_doubtful();
+    }
+
+    /// The revision of the list of the service's own games, once it can be told.
+    pub fn list_revision(&self) -> StoreResult<Option<u64>> {
+        Ok(self.own_list()?.map(|list| list.revision))
     }
 
     /// Looks at the directory of games that the owner names, and gives the time to wait
@@ -216,6 +355,10 @@ impl HomeStore {
         let digest = digest_of(&games)?;
         let revision = lists::own_revision(&self.database.lock(), &digest)?;
         Ok(Some(GameList { revision, games }))
+    }
+
+    fn is_own(&self, device: &PublicKey) -> bool {
+        lock(&self.own).list.own() == *device
     }
 
     fn digests(&self) -> StoreResult<Digests> {
@@ -446,9 +589,10 @@ impl Incoming {
 impl Store for HomeStore {
     fn overview(&self) -> StoreResult<Overview> {
         let own = self.own_list()?;
+        let key = lock(&self.own).list.own();
         let digests = self.digests()?;
         let mut games = lists::revisions(&self.database.lock())?;
-        games.extend(own.map(|list| (self.own, list.revision)));
+        games.extend(own.map(|list| (key, list.revision)));
         Ok(Overview {
             devices: digest_of(&self.devices()?)?,
             players: digests.players,
@@ -461,24 +605,19 @@ impl Store for HomeStore {
     }
 
     fn devices(&self) -> StoreResult<Statements> {
-        Ok(lock(&self.devices).statements())
+        Ok(lock(&self.own).list.statements())
     }
 
     fn learn_devices(&self, statements: Statements) -> StoreResult<()> {
         {
-            let mut list = lock(&self.devices);
-            let mut merged = list.clone();
+            let mut own = lock(&self.own);
+            let mut merged = own.list.clone();
             if !merged.merge(&statements).changed {
                 return Ok(());
             }
-            self.change(|db| {
-                devices::set_statements(db, &merged.statements())?;
-                Ok(lists::forget_devices(db, |key| merged.is_removed(key))?)
-            })?;
-            *list = merged;
+            self.set_devices(&mut own, merged)?;
         }
-        self.release_passing()?;
-        self.drop_covers()
+        self.forget_absent()
     }
 
     fn players(&self) -> StoreResult<Vec<Player>> {
@@ -518,31 +657,31 @@ impl Store for HomeStore {
     }
 
     fn games(&self, device: &PublicKey) -> StoreResult<Option<Statement>> {
-        if *device == self.own {
-            let signed = self.own_list()?.map(|list| list.sign(&self.keys.identity));
-            return signed
-                .transpose()
-                .map_err(|error| StoreError::Other(error.to_string()));
+        if self.is_own(device) {
+            let Some(list) = self.own_list()? else {
+                return Ok(None);
+            };
+            let signed = list.sign(&lock(&self.own).keys.identity);
+            return Ok(Some(signed.map_err(from_list)?));
         }
         Ok(lists::list(&self.database.lock(), device)?)
     }
 
     fn learn_games(&self, device: &PublicKey, list: Statement) -> StoreResult<()> {
-        if *device == self.own {
+        if self.is_own(device) {
             let Some(list) = GameList::said_by(device, &list) else {
                 return Ok(());
             };
             return self.change(|db| Ok(lists::pass_own_revision(db, list.revision)?));
         }
         {
-            let devices = lock(&self.devices);
-            if devices.is_removed(device) {
+            let own = lock(&self.own);
+            if own.list.is_removed(device) {
                 return Ok(());
             }
             self.change(|db| Ok(lists::learn(db, device, &list)?))?;
         }
-        self.release_passing()?;
-        self.drop_covers()
+        self.forget_absent()
     }
 
     fn lacking_covers(&self, device: &PublicKey) -> StoreResult<Vec<GameKey>> {
@@ -596,10 +735,10 @@ impl Store for HomeStore {
     }
 
     fn learn_wanted(&self, wanted: Vec<Wanted>) -> StoreResult<()> {
-        let devices = lock(&self.devices);
+        let own = lock(&self.own);
         let wanted = wanted
             .iter()
-            .filter(|wanted| wanted.by != self.own && !devices.is_removed(&wanted.by));
+            .filter(|wanted| wanted.by != own.list.own() && !own.list.is_removed(&wanted.by));
         self.change(|db| Ok(lists::learn_wanted(db, wanted)?))
     }
 
@@ -742,6 +881,10 @@ impl Store for HomeStore {
 fn digest_of(value: &impl Serialize) -> StoreResult<Digest> {
     let bytes = serde_json::to_vec(value).map_err(io::Error::from)?;
     Ok(Digest::of(&bytes))
+}
+
+fn from_list(error: ListError) -> StoreError {
+    StoreError::Other(error.to_string())
 }
 
 fn from_io(error: io::Error) -> StoreError {

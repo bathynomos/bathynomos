@@ -246,6 +246,12 @@ pub(crate) fn expect_sent(db: &Connection, key: &GameKey) -> Result<bool> {
     Ok(added > 0 || is_sent(db, key)?)
 }
 
+pub(crate) fn sent(db: &Connection) -> Result<Vec<GameKey>> {
+    let mut query = db.prepare("SELECT game, version FROM sent ORDER BY game, version")?;
+    let rows = query.query_map([], |row| game_key(row, 0))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 pub(crate) fn is_sent(db: &Connection, key: &GameKey) -> Result<bool> {
     has_row(
         db,

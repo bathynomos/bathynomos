@@ -33,9 +33,10 @@ impl Home {
     fn new() -> TestResult<Self> {
         let directory = tempfile::tempdir()?;
         let store = open(directory.path())?;
+        let own = lock(&store.own).list.own();
         Ok(Self {
             directory,
-            own: store.own,
+            own,
             store,
         })
     }
@@ -45,7 +46,7 @@ impl Home {
         // The database has one owner: the old store leaves before the new one opens.
         self.store = open(elsewhere.path())?;
         self.store = open(self.directory.path())?;
-        self.own = self.store.own;
+        self.own = lock(&self.store.own).list.own();
         Ok(())
     }
 
@@ -894,7 +895,7 @@ fn the_revision_of_the_own_list_never_goes_back() -> TestResult {
     assert!(home.revision()? < last);
     let known = |home: &Home, revision| {
         let games = Vec::new();
-        GameList { revision, games }.sign(&home.store.keys.identity)
+        GameList { revision, games }.sign(&lock(&home.store.own).keys.identity)
     };
     home.store.learn_games(&home.own, known(&home, last)?)?;
     assert!(home.revision()? > last);

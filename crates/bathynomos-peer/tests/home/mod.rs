@@ -85,6 +85,7 @@ impl Member {
             introduction: Introduction::new(&self.key, &self.transport, self.kind, &self.name),
             address: self.address,
             is_announced: self.is_announced,
+            allowed: Vec::new(),
         };
         let services = Arc::new(Echo);
         let (node, events) = Node::start(settings, self.store.clone(), services).await?;

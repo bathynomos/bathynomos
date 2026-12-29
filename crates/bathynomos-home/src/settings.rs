@@ -7,10 +7,7 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use crate::reach::Network;
-
-/// The longest name of a service, in characters: that of a machine under Linux.
-const NAME_LENGTH: usize = 64;
+use bathynomos_peer::{MAX_DEVICE_NAME, Network, is_device_name};
 
 /// The letters of the sizes, each 1024 times the one before.
 const UNITS: [char; 4] = ['K', 'M', 'G', 'T'];
@@ -94,10 +91,14 @@ fn directory(path: &Path) -> Result<PathBuf, Unusable> {
 pub struct Name(String);
 
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error("a name has 1 to {NAME_LENGTH} characters, without a line break")]
+#[error("a name has 1 to {MAX_DEVICE_NAME} characters, all on one line")]
 pub struct InvalidName;
 
 impl Name {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
     /// The name of the machine.
     pub fn of_the_machine() -> Result<Self, InvalidName> {
         rustix::system::uname()
@@ -113,8 +114,7 @@ impl FromStr for Name {
 
     fn from_str(text: &str) -> Result<Self, InvalidName> {
         let name = text.trim();
-        let fits = (1..=NAME_LENGTH).contains(&name.chars().count());
-        if !fits || name.chars().any(char::is_control) {
+        if !is_device_name(name) {
             return Err(InvalidName);
         }
         Ok(Self(name.to_owned()))
@@ -225,8 +225,8 @@ mod tests {
     #[test]
     fn a_name_is_one_line() -> Outcome {
         assert_eq!(" Living room ".parse::<Name>()?.to_string(), "Living room");
-        assert!("é".repeat(64).parse::<Name>().is_ok());
-        for text in ["", "  ", "two\nlines", &"a".repeat(65)] {
+        assert!("é".repeat(32).parse::<Name>().is_ok());
+        for text in ["", "  ", "two\nlines", &"a".repeat(33)] {
             assert_eq!(text.parse::<Name>(), Err(InvalidName), "{text}");
         }
         Ok(())

@@ -27,7 +27,7 @@ use rustls::{
     CertificateError, DigitallySignedStruct, DistinguishedName, Error as TlsError, SignatureScheme,
 };
 
-use crate::address::is_of_the_home;
+use crate::address::{Network, is_of_the_home};
 use crate::key::{PublicKey, SecretKey};
 
 /// The port of a device, unless another program has it.
@@ -198,6 +198,7 @@ pub struct Transport {
     endpoint: Endpoint,
     own: PublicKey,
     access: Arc<dyn Access>,
+    allowed: Arc<[Network]>,
     exchange: quinn::ClientConfig,
     pairing: quinn::ClientConfig,
 }
@@ -205,14 +206,21 @@ pub struct Transport {
 impl Transport {
     /// Listens on [`PORT`], or on any other if it is taken, on every address of the machine.
     pub fn open(key: &SecretKey, access: Arc<dyn Access>) -> Result<Self, TransportError> {
-        Self::open_at(key, access, SocketAddr::new(IpAddr::from([0u16; 8]), PORT))
+        Self::open_at(
+            key,
+            access,
+            SocketAddr::new(IpAddr::from([0u16; 8]), PORT),
+            &[],
+        )
     }
 
-    /// Listens at `address`, or on any other port if that one is taken.
+    /// Listens at `address`, or on any other port if that one is taken. The addresses of
+    /// `allowed` count as those of the network of the home.
     pub fn open_at(
         key: &SecretKey,
         access: Arc<dyn Access>,
         address: SocketAddr,
+        allowed: &[Network],
     ) -> Result<Self, TransportError> {
         let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
         let held = Arc::new(certified(key, &provider)?);
@@ -230,6 +238,7 @@ impl Transport {
             exchange: client_config(&provider, &held, Use::Exchange, &access)?,
             pairing: client_config(&provider, &held, Use::Pairing, &access)?,
             access,
+            allowed: allowed.into(),
         })
     }
 
@@ -244,7 +253,7 @@ impl Transport {
         address: SocketAddr,
         purpose: Use,
     ) -> Result<Connection, TransportError> {
-        if !is_of_the_home(address.ip()) {
+        if !is_of_the_home(address.ip(), &self.allowed) {
             return Err(TransportError::OutsideTheHome);
         }
         let config = match purpose {
@@ -272,7 +281,7 @@ impl Transport {
     pub async fn next(&self) -> Option<Arrival> {
         loop {
             let incoming = self.endpoint.accept().await?;
-            if !is_of_the_home(incoming.remote_address().ip()) {
+            if !is_of_the_home(incoming.remote_address().ip(), &self.allowed) {
                 incoming.ignore();
             } else if incoming.remote_address_validated() || !incoming.may_retry() {
                 return Some(Arrival(incoming));

@@ -31,6 +31,17 @@ const PATIENCE: Duration = Duration::from_secs(10);
 #[serde(tag = "request", rename_all = "kebab-case")]
 pub enum Request {
     Status,
+    /// Pair with a console. It goes on until the last answer, or until the command leaves.
+    Pair,
+    /// Whether the console shows the digits of [`Answer::Compare`].
+    Compared {
+        are_the_same: bool,
+    },
+    Devices,
+    /// Take out of the home the device that this names, or whose key begins so.
+    Remove {
+        device: String,
+    },
 }
 
 /// What the service answers.
@@ -38,11 +49,42 @@ pub enum Request {
 #[serde(tag = "answer", rename_all = "kebab-case")]
 pub enum Answer {
     Status(Status),
+    /// Consoles can find the service now.
+    Waiting,
+    /// The digits that the console of this name has to show too.
+    Compare {
+        digits: String,
+        console: String,
+    },
+    Paired {
+        console: String,
+    },
+    Devices {
+        devices: Vec<Device>,
+    },
+    /// The device is out. Those of `kept` were in the home by its word, and stay by that of
+    /// the service.
+    Removed {
+        name: String,
+        kept: Vec<String>,
+    },
     /// The request failed, and nothing follows.
     Failed {
         /// A sentence for the person at the terminal.
         reason: String,
     },
+}
+
+/// A device of the home.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Device {
+    pub name: String,
+    pub is_console: bool,
+    /// The key that names it, in hexadecimal digits.
+    pub key: String,
+    pub is_connected: bool,
+    /// Whether the players have yet to say on a console if it stays.
+    pub is_undecided: bool,
 }
 
 /// The state of the service that runs.
@@ -54,7 +96,9 @@ pub struct Status {
     /// Bytes that it can still store.
     pub room: u64,
     pub games: Option<PathBuf>,
-    /// The ranges of addresses that it answers besides the private ones.
+    /// The UDP port on which it listens, once it does.
+    pub port: Option<u16>,
+    /// The ranges of addresses that it answers besides the network of the home.
     pub networks: Vec<String>,
 }
 
@@ -97,6 +141,19 @@ impl Connection {
                 _ => Unanswered::Io(error),
             })?;
         Ok(Self::new(stream)?)
+    }
+
+    /// Waits for the other side as long as it takes, for what a person does. The end of the
+    /// connection still ends the wait.
+    pub fn wait_for_a_person(&self) -> io::Result<()> {
+        self.stream.get_ref().set_read_timeout(None)
+    }
+
+    /// Another end of the same connection, which only writes.
+    pub fn writer(&self) -> io::Result<Self> {
+        Ok(Self {
+            stream: BufReader::new(self.stream.get_ref().try_clone()?),
+        })
     }
 
     /// Asks `request` and gives the first answer.

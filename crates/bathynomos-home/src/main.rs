@@ -1,20 +1,18 @@
 //! `bathynomos-home`: the home service
 //! ([ADR 0085](../../../docs/adr/0085-the-home-service.md)), and the commands that speak to it.
 
-use std::io::IsTerminal as _;
+use std::io::{self, IsTerminal as _, Write as _};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::Arc;
 
-use anyhow::{Context as _, bail};
+use anyhow::{Context as _, anyhow, bail};
 use bathynomos_game_files::chd::READ_DISC;
-use bathynomos_home::control::{Answer, Connection, Control, Request, Status};
-use bathynomos_home::reach::Network;
+use bathynomos_home::control::{Answer, Connection, Control, Device, Request, Status, Unanswered};
 use bathynomos_home::service::Service;
 use bathynomos_home::settings::{Name, Settings, Size};
+use bathynomos_peer::Network;
 use clap::{Arg, Args, CommandFactory as _, FromArgMatches as _, Parser, Subcommand};
-use signal_hook::consts::{SIGINT, SIGTERM};
-use signal_hook::iterator::Signals;
+use tokio::signal::unix::{SignalKind, signal};
 use tracing_subscriber::EnvFilter;
 
 /// The home service of BathynomOS: keeps the saves and the games of the consoles of a home.
@@ -31,6 +29,12 @@ enum Command {
     Serve(ServeArgs),
     /// Show the service that runs.
     Status(DataArgs),
+    /// Pair the service that runs with a console, to put it in its home.
+    Pair(DataArgs),
+    /// List the devices of the home.
+    Devices(DataArgs),
+    /// Take a device out of the home, for every other device too.
+    Remove(RemoveArgs),
 }
 
 #[derive(Args)]
@@ -43,6 +47,14 @@ struct DataArgs {
         default_value = "/var/lib/bathynomos-home"
     )]
     data: PathBuf,
+}
+
+#[derive(Args)]
+struct RemoveArgs {
+    #[command(flatten)]
+    data: DataArgs,
+    /// The name of the device, or the start of its key, as `devices` shows them.
+    device: String,
 }
 
 #[derive(Args)]
@@ -100,6 +112,9 @@ fn main() -> ExitCode {
     let done = match cli.command {
         Command::Serve(args) => serve(args),
         Command::Status(args) => status(&args),
+        Command::Pair(args) => pair(&args),
+        Command::Devices(args) => devices(&args),
+        Command::Remove(args) => remove(args),
     };
     match done {
         Ok(()) => ExitCode::SUCCESS,
@@ -123,18 +138,32 @@ fn unless_empty(arg: Arg) -> Arg {
 
 fn serve(args: ServeArgs) -> anyhow::Result<()> {
     start_log();
-    // First, since the first process of a container is only stopped by the signals it asks for.
-    let mut signals = Signals::new([SIGTERM, SIGINT]).context("cannot wait for the end")?;
+    let runtime = tokio::runtime::Runtime::new().context("cannot start")?;
+    let (mut ended, mut interrupted) = {
+        let _guard = runtime.enter();
+        // First, since the first process of a container is only stopped by the signals it asks
+        // for.
+        let asked = |kind| signal(kind).context("cannot wait for the end");
+        (
+            asked(SignalKind::terminate())?,
+            asked(SignalKind::interrupt())?,
+        )
+    };
     let settings = args.settings()?;
     settings.prepare()?;
     let control = Control::take(&settings.data)?;
-    let service = Arc::new(Service::new(settings)?);
+    let (service, work) = Service::new(settings)?;
     control
         .serve(move |connection, request| service.answer(connection, request))
         .context("cannot answer the terminal")?;
-    signals.forever().next();
-    tracing::info!("stops");
-    Ok(())
+    let stop = async {
+        tokio::select! {
+            _ = ended.recv() => {}
+            _ = interrupted.recv() => {}
+        }
+        tracing::info!("stops");
+    };
+    Ok(runtime.block_on(work.run(stop))?)
 }
 
 /// Logs to stderr, without the time where the journal adds it.
@@ -153,14 +182,30 @@ fn start_log() {
     }
 }
 
-fn status(args: &DataArgs) -> anyhow::Result<()> {
-    match Connection::open(&args.data)?.ask(&Request::Status)? {
-        Answer::Status(status) => {
-            show(&status);
-            Ok(())
-        }
+/// Asks the service that runs one thing.
+fn ask(args: &DataArgs, request: &Request) -> anyhow::Result<Answer> {
+    expected(Connection::open(&args.data)?.ask(request)?)
+}
+
+/// An answer, unless it says that the request failed.
+fn expected(answer: Answer) -> anyhow::Result<Answer> {
+    match answer {
         Answer::Failed { reason } => bail!(reason),
+        answer => Ok(answer),
     }
+}
+
+/// What an answer to another request means: the service is of another version.
+fn misunderstood() -> anyhow::Error {
+    anyhow!("the service that runs answers something else. Restart it if it was updated")
+}
+
+fn status(args: &DataArgs) -> anyhow::Result<()> {
+    let Answer::Status(status) = ask(args, &Request::Status)? else {
+        return Err(misunderstood());
+    };
+    show(&status);
+    Ok(())
 }
 
 fn show(status: &Status) {
@@ -174,6 +219,106 @@ fn show(status: &Status) {
     if let Some(games) = &status.games {
         println!("Games:    {}", games.display());
     }
-    let networks = [&["the private ranges".to_owned()], &*status.networks].concat();
+    if let Some(port) = status.port {
+        println!("Port:     {port} (UDP)");
+    }
+    let networks = [&["the network of the home".to_owned()], &*status.networks].concat();
     println!("Answers:  {}", networks.join(", "));
+}
+
+fn pair(args: &DataArgs) -> anyhow::Result<()> {
+    let mut connection = Connection::open(&args.data)?;
+    let mut answer = connection.ask(&Request::Pair)?;
+    connection.wait_for_a_person()?;
+    loop {
+        match expected(answer)? {
+            Answer::Waiting => {
+                println!(
+                    "On the console, open Settings, My devices, Add a device, and choose this service."
+                );
+            }
+            Answer::Compare { digits, console } => {
+                let (first, last) = digits.split_at_checked(3).unwrap_or((&digits, ""));
+                println!("\n\"{console}\" has to show the same digits:\n\n    {first} {last}\n");
+                let are_the_same = agrees("Are they the same? [y/N] ")?;
+                connection.send(&Request::Compared { are_the_same })?;
+                if are_the_same {
+                    println!("Now say so on the console too.");
+                }
+            }
+            Answer::Paired { console } => {
+                println!(
+                    "Paired with \"{console}\". The other consoles of its home follow by themselves."
+                );
+                return Ok(());
+            }
+            _ => return Err(misunderstood()),
+        }
+        answer = connection.receive()?.ok_or(Unanswered::Stopped)?;
+    }
+}
+
+/// Asks the person at the terminal. Only a yes is one.
+fn agrees(question: &str) -> io::Result<bool> {
+    print!("{question}");
+    io::stdout().flush()?;
+    let mut line = String::new();
+    io::stdin().read_line(&mut line)?;
+    Ok(["y", "yes"].contains(&line.trim().to_ascii_lowercase().as_str()))
+}
+
+fn devices(args: &DataArgs) -> anyhow::Result<()> {
+    let Answer::Devices { devices } = ask(args, &Request::Devices)? else {
+        return Err(misunderstood());
+    };
+    if devices.is_empty() {
+        println!("No device yet. `bathynomos-home pair` pairs this service with a console.");
+    }
+    let width = devices
+        .iter()
+        .map(|device| device.name.chars().count())
+        .max();
+    for device in &devices {
+        println!(
+            "{:width$}  {}",
+            device.name,
+            line(device),
+            width = width.unwrap_or(0)
+        );
+    }
+    Ok(())
+}
+
+/// What a line says of a device after its name.
+fn line(device: &Device) -> String {
+    /// Enough to tell the devices of a home apart.
+    const KEY_SHOWN: usize = 12;
+    let kind = if device.is_console {
+        "console"
+    } else {
+        "device"
+    };
+    let state = match (device.is_undecided, device.is_connected) {
+        (true, _) => "set aside until a console says whether it stays",
+        (false, true) => "connected",
+        (false, false) => "not connected",
+    };
+    let key = device.key.get(..KEY_SHOWN).unwrap_or(&device.key);
+    format!("{kind}  {key}  {state}")
+}
+
+fn remove(args: RemoveArgs) -> anyhow::Result<()> {
+    let request = Request::Remove {
+        device: args.device,
+    };
+    let Answer::Removed { name, kept } = ask(&args.data, &request)? else {
+        return Err(misunderstood());
+    };
+    println!(
+        "\"{name}\" is out of the home. The other devices know as soon as they are connected."
+    );
+    if !kept.is_empty() {
+        println!("It had added these, which stay: {}", kept.join(", "));
+    }
+    Ok(())
 }

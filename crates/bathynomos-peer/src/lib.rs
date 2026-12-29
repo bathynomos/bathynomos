@@ -26,6 +26,7 @@ extern crate self as bathynomos_peer;
 #[cfg(test)]
 mod tests;
 
+pub use address::{InvalidNetwork, Network};
 pub use devices::{
     Changes, Device, DeviceKind, DeviceList, ListError, MAX_DEVICE_NAME, MAX_ENTRIES, Statement,
     Statements, is_device_name,

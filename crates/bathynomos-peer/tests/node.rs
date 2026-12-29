@@ -307,7 +307,12 @@ async fn a_device_that_is_not_paired_gets_nothing() -> TestResult {
     let stranger = bathynomos_peer::SecretKey::generate()?;
     let guests = Arc::new(Guests::default());
     guests.set([one.device().transport], []);
-    let transport = Transport::open_at(&stranger, guests, SocketAddr::from(([127, 0, 0, 1], 0)))?;
+    let transport = Transport::open_at(
+        &stranger,
+        guests,
+        SocketAddr::from(([127, 0, 0, 1], 0)),
+        &[],
+    )?;
     let refusal = match transport.connect(one.address(), Use::Exchange).await {
         Ok(connection) => connection.closed().await,
         Err(error) => error,

@@ -5,7 +5,7 @@ pub mod control;
 pub mod database;
 mod disk;
 pub mod games;
-pub mod reach;
+pub mod member;
 pub mod saves;
 pub mod service;
 pub mod settings;

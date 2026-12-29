@@ -53,6 +53,7 @@ fn settings() -> TestResult<NodeSettings> {
         introduction,
         address: ([127, 0, 0, 1], 0).into(),
         is_announced: false,
+        allowed: Vec::new(),
     })
 }
 

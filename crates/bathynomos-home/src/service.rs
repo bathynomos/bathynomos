@@ -2,71 +2,318 @@
 
 use std::io;
 use std::path;
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex, PoisonError, TryLockError};
+use std::thread;
+use std::time::Duration;
 
-use crate::control::{Answer, Connection, Request, Status};
+use bathynomos_game_files::interrupt::Interrupt;
+use bathynomos_peer::{DeviceKind, PairingFailure, StoreResult};
+use tracing::{error, info};
+
+use crate::control::{self, Answer, Connection, Request, Status};
 use crate::disk;
-use crate::reach::Reach;
+use crate::member::{Member, Place, Step, Work};
 use crate::settings::{Settings, Size};
+use crate::shelf::Shelf;
+use crate::store::{HomeDevice, HomeStore};
 
 /// The version of the program.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// A service with the settings it was started with.
-#[derive(Debug)]
-pub struct Service {
+/// How long a console may take to find the service, once a person asked for it.
+const PAIRING: Duration = Duration::from_secs(10 * 60);
+
+/// Before a directory of games that could not be read is looked at again.
+const LOOK_AGAIN: Duration = Duration::from_secs(60);
+
+/// Why a service cannot start.
+#[derive(Debug, thiserror::Error)]
+pub enum Unable {
+    #[error(transparent)]
+    Io(#[from] io::Error),
+    #[error("cannot open the digests of the directory of games: {0}")]
+    Shelf(#[from] crate::shelf::Error),
+    #[error("cannot open what the service keeps: {0}")]
+    Store(#[from] bathynomos_peer::StoreError),
+}
+
+/// A service with the settings it was started with. Clones speak of the same one.
+#[derive(Clone)]
+pub struct Service(Arc<Parts>);
+
+struct Parts {
     settings: Settings,
-    reach: Reach,
+    store: Arc<HomeStore>,
+    member: Member,
+    /// Held by the command that pairs.
+    pairing: Mutex<()>,
+}
+
+/// What the command that pairs waits for.
+enum Heard {
+    Step(Step),
+    /// The person compared the digits.
+    Compared(bool),
+    /// The command ended.
+    Left,
 }
 
 impl Service {
-    /// The service of `settings`, once they are prepared.
-    pub fn new(settings: Settings) -> io::Result<Self> {
+    /// The service of `settings`, once they are prepared, and its work on the network.
+    pub fn new(settings: Settings) -> Result<(Self, Work), Unable> {
         let settings = Settings {
             data: path::absolute(&settings.data)?,
             games: settings.games.map(path::absolute).transpose()?,
             ..settings
         };
-        let service = Self {
-            reach: Reach::new(settings.allow.clone()),
-            settings,
+        let shelf = match &settings.games {
+            Some(games) => {
+                let disc_reader = std::env::current_exe()?;
+                Some(Shelf::open(games, &settings.data, &disc_reader)?)
+            }
+            None => None,
         };
+        let Size(history_limit) = settings.history_limit;
+        let store = Arc::new(HomeStore::open(&settings.data, shelf, history_limit)?);
+        let place = Place::everywhere(settings.name.clone(), settings.allow.clone());
+        let (member, work) = Member::new(store.clone(), place);
+        let service = Self(Arc::new(Parts {
+            settings,
+            store,
+            member,
+            pairing: Mutex::default(),
+        }));
         service.announce();
-        Ok(service)
+        service.watch_games()?;
+        Ok((service, work))
+    }
+
+    /// Follows the games of the service for as long as the process lives: those of the
+    /// directory that its owner names, and those of its own whose files changed.
+    fn watch_games(&self) -> io::Result<()> {
+        let service = self.clone();
+        thread::Builder::new()
+            .name("doubtful".to_owned())
+            .spawn(move || {
+                service.telling_of_games(|store| {
+                    store.check_doubtful();
+                    Ok(())
+                });
+            })?;
+        if self.0.settings.games.is_none() {
+            return Ok(());
+        }
+        let service = self.clone();
+        let look = move || {
+            let interrupt = Interrupt::new();
+            loop {
+                let next = service.telling_of_games(|store| store.look(&interrupt));
+                thread::sleep(next.flatten().unwrap_or(LOOK_AGAIN));
+            }
+        };
+        thread::Builder::new()
+            .name("games".to_owned())
+            .spawn(look)?;
+        Ok(())
+    }
+
+    /// Runs `change` on the store, and tells the others if they are to see other games.
+    fn telling_of_games<T>(&self, change: impl FnOnce(&HomeStore) -> StoreResult<T>) -> Option<T> {
+        let store = &self.0.store;
+        let changed = || -> StoreResult<(T, bool)> {
+            let before = store.list_revision()?;
+            let changed = change(store)?;
+            Ok((changed, store.list_revision()? != before))
+        };
+        match changed() {
+            Ok((changed, is_new)) => {
+                if is_new {
+                    self.0.member.games_changed();
+                }
+                Some(changed)
+            }
+            Err(error) => {
+                error!(%error, "cannot look at the games");
+                None
+            }
+        }
     }
 
     /// Answers a command of the terminal.
-    pub fn answer(&self, connection: &mut Connection, request: Request) -> io::Result<()> {
+    pub fn answer(&self, mut connection: Connection, request: Request) -> io::Result<()> {
         let answer = match request {
-            Request::Status => match self.status() {
-                Ok(status) => Answer::Status(status),
-                Err(error) => Answer::Failed {
-                    reason: format!(
-                        "Cannot read the room left in {}: {error}",
-                        self.settings.data.display()
-                    ),
-                },
+            Request::Status => self.status().map(Answer::Status).unwrap_or_else(|error| {
+                let data = self.0.settings.data.display();
+                failed(format!("Cannot read the room left in {data}: {error}"))
+            }),
+            Request::Pair => return self.pair(connection),
+            Request::Compared { .. } => failed("Nothing is being paired."),
+            Request::Devices => Answer::Devices {
+                devices: self.devices(),
             },
+            Request::Remove { device } => self.remove(&device),
         };
         connection.send(&answer)
     }
 
     fn status(&self) -> io::Result<Status> {
+        let settings = &self.0.settings;
         Ok(Status {
             version: VERSION.to_owned(),
-            name: self.settings.name.to_string(),
-            data: self.settings.data.clone(),
-            room: disk::room(&self.settings.data)?,
-            games: self.settings.games.clone(),
-            networks: self.networks(),
+            name: settings.name.to_string(),
+            data: settings.data.clone(),
+            room: disk::room(&settings.data)?,
+            games: settings.games.clone(),
+            port: self.0.member.port(),
+            networks: settings.allow.iter().map(ToString::to_string).collect(),
         })
     }
 
-    fn networks(&self) -> Vec<String> {
-        self.reach
-            .others()
-            .iter()
-            .map(ToString::to_string)
+    fn devices(&self) -> Vec<control::Device> {
+        let online = self.0.member.online();
+        let devices = self.0.store.home_devices().into_iter();
+        devices
+            .map(
+                |HomeDevice {
+                     device,
+                     is_undecided,
+                 }| control::Device {
+                    is_console: device.kind == DeviceKind::Console,
+                    key: device.key.to_string(),
+                    is_connected: online.contains(&device.key),
+                    is_undecided,
+                    name: device.name,
+                },
+            )
             .collect()
+    }
+
+    fn remove(&self, named: &str) -> Answer {
+        let known = self.0.store.home_devices();
+        let is_named = |known: &&HomeDevice| known.device.name == named;
+        let begins_so = |known: &&HomeDevice| {
+            !named.is_empty() && known.device.key.to_string().starts_with(named)
+        };
+        let mut matching: Vec<_> = known.iter().filter(is_named).collect();
+        if matching.is_empty() {
+            matching = known.iter().filter(begins_so).collect();
+        }
+        let device = match matching[..] {
+            [found] => &found.device,
+            [] => return failed(format!("No device of the home is called \"{named}\".")),
+            _ => {
+                return failed(format!(
+                    "Several devices are called \"{named}\": give the start of a key instead, as \
+                     `devices` shows it."
+                ));
+            }
+        };
+        match self.0.store.remove_device(&device.key) {
+            Ok(kept) => {
+                info!(name = device.name, "a device is taken out of the home");
+                self.0.member.devices_changed();
+                Answer::Removed {
+                    name: device.name.clone(),
+                    kept: kept.into_iter().map(|device| device.name).collect(),
+                }
+            }
+            Err(error) => failed(format!("\"{}\" stays: {error}.", device.name)),
+        }
+    }
+
+    /// Pairs with a console, as the person at the terminal and the one at the console agree.
+    fn pair(&self, mut connection: Connection) -> io::Result<()> {
+        let _turn = match self.0.pairing.try_lock() {
+            Ok(turn) => turn,
+            Err(TryLockError::Poisoned(poisoned)) => PoisonError::into_inner(poisoned),
+            Err(TryLockError::WouldBlock) => {
+                return connection.send(&failed("Another command is pairing a console."));
+            }
+        };
+        let names: Vec<_> = (self.0.store.home_devices().into_iter())
+            .map(|known| format!("\"{}\"", known.device.name))
+            .collect();
+        if !names.is_empty() {
+            return connection.send(&failed(format!(
+                "This service is already in a home, with {}. Add other consoles from one of \
+                 these. To put it in another home, take them out with `remove` first.",
+                names.join(", ")
+            )));
+        }
+        let mut writer = connection.writer()?;
+        connection.wait_for_a_person()?;
+        let (sender, heard) = mpsc::channel();
+        let steps = sender.clone();
+        self.0.member.pair(move |step| {
+            // Nobody is left to hear it once the command ends.
+            let _ = steps.send(Heard::Step(step));
+        });
+        // It ends with the connection.
+        thread::Builder::new()
+            .name("answers".to_owned())
+            .spawn(move || {
+                while let Ok(Some(Request::Compared { are_the_same })) = connection.receive() {
+                    if sender.send(Heard::Compared(are_the_same)).is_err() {
+                        return;
+                    }
+                }
+                let _ = sender.send(Heard::Left);
+            })?;
+        let last = self.follow_pairing(&mut writer, &heard);
+        self.0.member.end_pairing();
+        match last? {
+            Some(last) => writer.send(&last),
+            None => Ok(()),
+        }
+    }
+
+    /// The last answer to the command that pairs, or `None` if it left.
+    fn follow_pairing(
+        &self,
+        connection: &mut Connection,
+        heard: &mpsc::Receiver<Heard>,
+    ) -> io::Result<Option<Answer>> {
+        connection.send(&Answer::Waiting)?;
+        let mut shown = None;
+        loop {
+            let step = match heard.recv_timeout(PAIRING) {
+                Ok(Heard::Step(step)) => step,
+                Ok(Heard::Compared(are_the_same)) => {
+                    if let Some(digits) = shown.take() {
+                        self.0.member.answer_pairing(digits, are_the_same);
+                    }
+                    continue;
+                }
+                Ok(Heard::Left) => return Ok(None),
+                Err(_) => return Ok(Some(failed("No console came. Try again."))),
+            };
+            return Ok(Some(match step {
+                Step::Compare { digits, name } => {
+                    shown = Some(digits);
+                    connection.send(&Answer::Compare {
+                        digits: digits.to_string(),
+                        console: name,
+                    })?;
+                    continue;
+                }
+                Step::Paired { name } => Answer::Paired { console: name },
+                Step::NotAConsole => failed("Only a console can add this service to its home."),
+                Step::NotKept => failed("The console cannot be kept: the log says why."),
+                Step::Failed(why) => failed(match why {
+                    PairingFailure::Different => {
+                        "The digits are not the same on both: nothing was paired."
+                    }
+                    PairingFailure::Refused | PairingFailure::Lost | PairingFailure::NotFound => {
+                        "The console went away, or nobody answered on it in time. Try again."
+                    }
+                    PairingFailure::SameKey => {
+                        "Another service on the network is a copy of this one, keys included. \
+                         Stop it first."
+                    }
+                }),
+            }));
+        }
     }
 
     /// Says in the log what the service was started with.
@@ -75,24 +322,32 @@ impl Service {
             data,
             games,
             name,
-            history_limit: Size(limit),
-            ..
-        } = &self.settings;
-        tracing::info!(
+            history_limit,
+            allow,
+        } = &self.0.settings;
+        info!(
             "bathynomos-home {VERSION}, \"{name}\", keeps its data in {}",
             data.display()
         );
         if let Some(games) = games {
-            tracing::info!("reads the games of {}", games.display());
+            info!("reads the games of {}", games.display());
         }
-        tracing::info!("earlier saves may take {}", Size(*limit));
-        let networks = self.networks();
-        if !networks.is_empty() {
-            tracing::info!(
-                "answers these addresses besides the private ones: {}",
-                networks.join(", ")
+        info!("earlier saves may take {history_limit}");
+        if !allow.is_empty() {
+            let allowed: Vec<_> = allow.iter().map(ToString::to_string).collect();
+            info!(
+                "answers these addresses besides the network of the home: {}",
+                allowed.join(", ")
             );
         }
-        tracing::warn!("this version cannot be paired with a console yet");
+        if self.0.store.home_devices().is_empty() {
+            info!("in no home yet: `bathynomos-home pair` pairs it with a console");
+        }
+    }
+}
+
+fn failed(reason: impl Into<String>) -> Answer {
+    Answer::Failed {
+        reason: reason.into(),
     }
 }

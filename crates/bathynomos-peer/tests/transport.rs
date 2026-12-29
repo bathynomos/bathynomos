@@ -21,7 +21,7 @@ impl End {
     fn with_key(key: SecretKey) -> Result<Self, Box<dyn std::error::Error>> {
         let guests = Arc::new(Guests::default());
         let address = SocketAddr::from(([127, 0, 0, 1], 0));
-        let transport = Transport::open_at(&key, guests.clone(), address)?;
+        let transport = Transport::open_at(&key, guests.clone(), address, &[])?;
         Ok(Self {
             key,
             guests,

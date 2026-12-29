@@ -88,7 +88,7 @@ impl Control {
     /// its own.
     pub fn serve<F>(&self, answer: F) -> io::Result<()>
     where
-        F: Fn(&mut Connection, Request) -> io::Result<()> + Clone + Send + 'static,
+        F: Fn(Connection, Request) -> io::Result<()> + Clone + Send + 'static,
     {
         let listener = self.listener.try_clone()?;
         thread::Builder::new()
@@ -124,16 +124,16 @@ fn bind(path: &Path) -> io::Result<UnixListener> {
 
 fn accept<F>(listener: &UnixListener, answer: &F)
 where
-    F: Fn(&mut Connection, Request) -> io::Result<()> + Clone + Send + 'static,
+    F: Fn(Connection, Request) -> io::Result<()> + Clone + Send + 'static,
 {
     loop {
         let answer = answer.clone();
         let started = listener.accept().and_then(|(stream, _)| {
-            let mut connection = Connection::new(stream)?;
+            let connection = Connection::new(stream)?;
             thread::Builder::new()
                 .name("command".to_owned())
                 .spawn(move || {
-                    if let Err(error) = converse(&mut connection, &answer) {
+                    if let Err(error) = converse(connection, &answer) {
                         tracing::warn!("a command got no whole answer: {error}");
                     }
                 })
@@ -147,8 +147,8 @@ where
 
 /// Reads the request of a command and answers it.
 fn converse(
-    connection: &mut Connection,
-    answer: impl Fn(&mut Connection, Request) -> io::Result<()>,
+    mut connection: Connection,
+    answer: impl Fn(Connection, Request) -> io::Result<()>,
 ) -> io::Result<()> {
     match connection.receive() {
         Ok(Some(request)) => answer(connection, request),
@@ -175,7 +175,7 @@ mod tests {
 
     type Outcome = Result<(), Box<dyn std::error::Error>>;
 
-    fn refuse(connection: &mut Connection, _: Request) -> io::Result<()> {
+    fn refuse(mut connection: Connection, _: Request) -> io::Result<()> {
         connection.send(&Answer::Failed {
             reason: "No".to_owned(),
         })
