@@ -34,6 +34,8 @@ static SCREEN: Mutex<()> = Mutex::new(());
 const ANSWER: Duration = Duration::from_secs(2);
 /// Longest time that `Quit()` may take.
 const QUIT: Duration = Duration::from_secs(10);
+/// Longest time before the sound of a game is heard.
+const SOUND: Duration = Duration::from_secs(10);
 
 const ENDED: i32 = 0;
 const CONTENT: i32 = 2;
@@ -151,23 +153,29 @@ impl Console {
         thread::sleep(Duration::from_secs(2));
     }
 
-    /// Checks that the console plays a tone.
+    /// Waits until the console plays a tone, and checks it.
     fn hears(&self, pitch: u32) -> Result<()> {
-        let audio = self.session.audio();
-        let recording = audio.record(&self.session.dir().join("sound.wav"))?;
-        thread::sleep(Duration::from_secs(2));
-        let recording = recording.stop()?;
-        let start = recording.sound_start(0.1).context("nothing is heard")?;
-        let heard = recording.window(
-            start + Duration::from_millis(300),
-            start + Duration::from_millis(800),
-        );
+        let start = Instant::now();
+        while !self.records()?.iter().any(|sample| sample.abs() > 0.1) {
+            ensure!(start.elapsed() < SOUND, "nothing is heard");
+        }
+        let heard = self.records()?;
         ensure!(rms(&heard) > 0.1, "it is too low: {}", rms(&heard));
         let frequency = dominant_frequency(&heard, pitch - 200, pitch + 200);
         let frequency = frequency.context("not a tone")?;
         // What a loaded machine leaves out moves it a little.
         ensure!(frequency.abs_diff(pitch) <= 20, "it is of {frequency} Hz");
         Ok(())
+    }
+
+    /// Half a second of what the console plays now.
+    fn records(&self) -> Result<Vec<f32>> {
+        let directory = tempfile::tempdir_in(self.session.dir())?;
+        let path = directory.path().join("sound.wav");
+        let recording = self.session.audio().record(&path)?;
+        thread::sleep(Duration::from_millis(500));
+        let recording = recording.stop()?;
+        Ok(recording.window(Duration::ZERO, recording.duration()))
     }
 }
 
