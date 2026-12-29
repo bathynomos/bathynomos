@@ -288,6 +288,7 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Options of a download: Pause, Resume and Continue, Try again, Do this one first, Free up space, Remove | `pause`, `play`, `arrow-clockwise`, `arrow-fat-line-up`, `hard-drive`, `trash` |
 | "Sort and filter" on a small screen, where it has no words | `arrows-down-up` |
 | The page of a game: Close, Favourite, Buttons, Earlier saves, Updates, Move, Remove | `x`, `star`, `game-controller`, `clock-counter-clockwise`, `plus`, `hard-drive`, `trash` |
+| Achievements | `trophy` |
 | Avatar of a profile without a known picture | `user` |
 | Add a profile, a catalogue; "My list", among an item's actions | `plus` |
 | Remove a catalogue | `trash` |

@@ -11,7 +11,7 @@ RowList {
 
     required property bool showsFocus
     required property real maxHeight
-    // A `{ player, icon, text, avatar, detail, value, checked, held }` for each row;
+    // A `{ player, icon, picture, locked, text, avatar, detail, value, checked, held }` for each row;
     // all but the text may be left out.
     required property var rows
     property color checkColor: Tokens.textPrimary
@@ -37,6 +37,7 @@ RowList {
         metrics: root.metrics
         player: root.rows[0]?.player ?? 0
         icon: root.rows[0]?.icon ?? ""
+        picture: root.rows[0]?.picture ?? null
         text: entry?.text ?? ""
         detail: entry?.detail ?? ""
         value: entry?.value ?? ""
@@ -60,6 +61,8 @@ RowList {
             metrics: root.metrics
             player: modelData.player ?? 0
             icon: modelData.icon ?? ""
+            picture: modelData.picture ?? null
+            locked: modelData.locked ?? false
             text: modelData.text
             avatar: modelData.avatar ?? null
             detail: modelData.detail ?? ""

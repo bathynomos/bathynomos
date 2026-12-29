@@ -30,6 +30,8 @@ QtObject {
     //: An engine that BathynomOS cannot run, or a game that nothing on the console runs.
     readonly property string unusable: qsTr("Can't be used")
     readonly property string slow: qsTr("Runs slower than it should on this console")
+    //: What a game rewards the player for, such as "Finish the first level".
+    readonly property string achievements: qsTr("Achievements")
     //: The page of all the games and apps.
     readonly property string library: qsTr("Library")
     //: The apps that the makers of the console make for it.
@@ -77,6 +79,17 @@ QtObject {
     // All of them.
     function allLicences(licences) {
         return [...new Set(licences.map(terms => terms.replace(/LicenseRef-[\w.-]+/g, ownLicence)))].join(", ");
+    }
+
+    // How many achievements of a game are unlocked, or how far the player is in one.
+    function outOf(done, total) {
+        //: %L1 out of %L2, such as "12 of 40" achievements.
+        return qsTr("%L1 of %L2").arg(done).arg(total);
+    }
+
+    function achievementUnlocked(title) {
+        //: %1 is the title of an achievement.
+        return qsTr("Achievement unlocked · %1").arg(title);
     }
 
     function gameCount(count) {

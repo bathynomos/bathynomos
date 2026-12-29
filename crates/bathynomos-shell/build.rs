@@ -19,7 +19,7 @@ const PROTOCOLS: [&str; 4] = [
 ];
 
 /// The `BathynomOS.Shell` QML module.
-const QML_FILES: [&str; 154] = [
+const QML_FILES: [&str; 159] = [
     "qml/BathynomOS/Shell/ShellWindow.qml",
     "qml/BathynomOS/Shell/WindowContent.qml",
     "qml/BathynomOS/Shell/HomeScreen.qml",
@@ -32,6 +32,7 @@ const QML_FILES: [&str; 154] = [
     "qml/BathynomOS/Shell/DeletePreviousDialog.qml",
     "qml/BathynomOS/Shell/PanelGameHeader.qml",
     "qml/BathynomOS/Shell/NoticeLayer.qml",
+    "qml/BathynomOS/Shell/Notice.qml",
     "qml/BathynomOS/Shell/SleepEye.qml",
     "qml/BathynomOS/Shell/NoController.qml",
     "qml/BathynomOS/Shell/Companion.qml",
@@ -47,6 +48,8 @@ const QML_FILES: [&str; 154] = [
     "qml/BathynomOS/Shell/GamePage.qml",
     "qml/BathynomOS/Shell/EarlierSaves.qml",
     "qml/BathynomOS/Shell/ItemPage.qml",
+    "qml/BathynomOS/Shell/AchievementsPage.qml",
+    "qml/BathynomOS/Shell/AchievementPicture.qml",
     "qml/BathynomOS/Shell/LaunchCover.qml",
     "qml/BathynomOS/Shell/QuickAccessRow.qml",
     "qml/BathynomOS/Shell/QuickAccessSheet.qml",
@@ -98,6 +101,8 @@ const QML_FILES: [&str; 154] = [
     "qml/BathynomOS/Shell/ProfilesView.qml",
     "qml/BathynomOS/Shell/ProfileTiles.qml",
     "qml/BathynomOS/Shell/ProfilePage.qml",
+    "qml/BathynomOS/Shell/ProfileSheet.qml",
+    "qml/BathynomOS/Shell/AchievementsAccount.qml",
     "qml/BathynomOS/Shell/AvatarGrid.qml",
     "qml/BathynomOS/Shell/WhoPlaysDialog.qml",
     "qml/BathynomOS/Shell/RemoveGameDialog.qml",
