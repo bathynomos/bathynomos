@@ -56,7 +56,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0050](0050-an-image-for-64-bit-arm.md) | One image for 64-bit ARM, built like the other | accepted, amended by 0059 and 0069, completed by 0067, 0082, 0095, 0096 and 0097 |
 | [0051](0051-one-place-to-add-games-and-apps.md) | One place to add games and apps, one list of transfers | accepted, amended by 0056 and 0070 |
 | [0052](0052-bathynomos-own-apps.md) | BathynomOS offers its own apps, from a signed list | accepted, amended |
-| [0053](0053-catalogues-for-every-player.md) | Catalogues are open to every player, player engines stay in developer mode | accepted |
+| [0053](0053-catalogues-for-every-player.md) | Catalogues are open to every player, player engines stay in developer mode | accepted, amended |
 | [0054](0054-installers-of-windows-games.md) | Installers of Windows games: run without a display, into the game's own layer | accepted, completed by 0055, amended by 0056 |
 | [0055](0055-updates-and-add-ons-of-imported-games.md) | Updates and add-ons of imported games: a new state of the game beside the previous one | accepted |
 | [0056](0056-a-pointer-moved-by-the-controller.md) | A pointer moved by the controller, for installers that ask | accepted |

@@ -39,6 +39,18 @@ Each `[[recipe]]` has:
 | `file` | The path of its file, from the directory of the index. |
 | `size`, `sha256` | The size of that file in bytes, and its SHA-256. |
 
+## Where a catalogue is
+
+The player gives its address, over `https` only:
+
+| Address | Its index |
+|---|---|
+| `example.org` | `https://example.org/.well-known/bathynomos-recipes/index.toml` |
+| `example.org/recipes` | `https://example.org/recipes/index.toml` |
+
+The index is `application/toml`, and a recipe file `application/octet-stream`. The
+console reads both whatever type the server gives them.
+
 ## BathynomOS's own apps
 
 The list with a `number` holds apps only, whose ids all start with `bathynomos-`.
