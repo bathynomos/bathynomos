@@ -955,7 +955,7 @@
     </message>
     <message>
         <source>Turn on developer mode?</source>
-        <translation>Attivare la modalità sviluppatore?</translation>
+        <translation>Attivare la modalità sviluppo?</translation>
     </message>
     <message>
         <source>BathynomOS doesn&apos;t check it. An engine that needs a keyboard or a mouse can&apos;t be used.</source>
@@ -3665,7 +3665,7 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>Developer mode</source>
-        <translation>Modalità sviluppatore</translation>
+        <translation>Modalità sviluppo</translation>
     </message>
     <message>
         <source>Runs games with engines that you bring.</source>

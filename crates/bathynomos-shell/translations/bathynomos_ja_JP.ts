@@ -1067,7 +1067,7 @@
     <message numerus="yes">
         <source>Import %Ln files</source>
         <translation>
-            <numerusform>%Ln個のファイルを取り込む</numerusform>
+            <numerusform>%Ln個を取り込む</numerusform>
         </translation>
     </message>
     <message>
@@ -1433,7 +1433,7 @@
     </message>
     <message>
         <source>Each button is where the game&apos;s own controller had it.</source>
-        <translation>各ボタンは、そのゲームの純正コントローラーと同じ位置です。</translation>
+        <translation>各ボタンは純正コントローラーと同じ位置です。</translation>
     </message>
     <message>
         <source>A is on the button marked A, when your controller has one.</source>
@@ -2148,7 +2148,7 @@
     <message>
         <source>Taking longer than usual</source>
         <extracomment>Under the cover of a game that is starting.</extracomment>
-        <translation>通常より時間がかかっています</translation>
+        <translation>時間がかかっています</translation>
     </message>
 </context>
 <context>

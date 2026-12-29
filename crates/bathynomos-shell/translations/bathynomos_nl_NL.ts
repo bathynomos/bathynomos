@@ -104,7 +104,7 @@
     </message>
     <message>
         <source>The other device no longer answers</source>
-        <translation>Het andere apparaat antwoordt niet meer</translation>
+        <translation>Het andere apparaat reageert niet</translation>
     </message>
     <message>
         <source>Nothing answers at this address</source>
@@ -995,7 +995,7 @@
     <message>
         <source>Import files</source>
         <extracomment>Files that an engine needs, on a USB drive.</extracomment>
-        <translation>Bestanden importeren</translation>
+        <translation>Importeren</translation>
     </message>
     <message>
         <source>This folder holds too many files to show them all. Put those that %1 needs in a folder of their own.</source>
@@ -1069,8 +1069,8 @@
     <message numerus="yes">
         <source>Import %Ln files</source>
         <translation>
-            <numerusform>%Ln bestand importeren</numerusform>
-            <numerusform>%Ln bestanden importeren</numerusform>
+            <numerusform>%Ln importeren</numerusform>
+            <numerusform>%Ln importeren</numerusform>
         </translation>
     </message>
     <message>
@@ -2085,7 +2085,7 @@
     </message>
     <message>
         <source>Recently added</source>
-        <translation>Onlangs toegevoegd</translation>
+        <translation>Nieuwste</translation>
     </message>
     <message>
         <source>Two screens</source>
@@ -5580,7 +5580,7 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Remove this device</source>
         <extracomment>Makes a device the player&apos;s no more.</extracomment>
-        <translation>Dit apparaat verwijderen</translation>
+        <translation>Apparaat verwijderen</translation>
     </message>
     <message>
         <source>Stop sharing</source>

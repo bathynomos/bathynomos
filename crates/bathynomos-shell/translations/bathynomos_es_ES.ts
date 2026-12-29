@@ -955,7 +955,7 @@
     </message>
     <message>
         <source>Turn on developer mode?</source>
-        <translation>¿Activar el modo de desarrollador?</translation>
+        <translation>¿Activar el modo desarrollador?</translation>
     </message>
     <message>
         <source>BathynomOS doesn&apos;t check it. An engine that needs a keyboard or a mouse can&apos;t be used.</source>
@@ -2160,7 +2160,7 @@
     <message>
         <source>Taking longer than usual</source>
         <extracomment>Under the cover of a game that is starting.</extracomment>
-        <translation>Está tardando más de lo habitual</translation>
+        <translation>Tarda más de lo habitual</translation>
     </message>
 </context>
 <context>
@@ -3665,7 +3665,7 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>Developer mode</source>
-        <translation>Modo de desarrollador</translation>
+        <translation>Modo desarrollador</translation>
     </message>
     <message>
         <source>Runs games with engines that you bring.</source>
