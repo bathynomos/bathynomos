@@ -1381,15 +1381,15 @@ impl Driver {
     }
 
     /// From home, sends the first game to the console that is `place` rows down in the list of
-    /// the others, once its player takes it.
-    pub fn send_first_game(&mut self, place: usize) -> Result<()> {
+    /// the others, once its player takes it. `picture` names the picture of the list.
+    pub fn send_first_game(&mut self, place: usize, picture: &str) -> Result<()> {
         self.controller.press(Press::Menu)?;
         // Before Remove, which is the last action of the game's page.
         self.press_all(&[Press::Right; LIST_END])?;
         self.press_all(&[Press::Left, Press::A])?;
         self.press_all(&[Press::Up; LIST_END])?;
         self.press_all(&vec![Press::Down; place])?;
-        self.capture(&format!("send-to-row-{place}"))?;
+        self.capture(picture)?;
         self.controller.press(Press::A)?;
         self.wait_for(OTHER_CONSOLE_TIMEOUT, GAME_TAKEN)?;
         println!("game sent");

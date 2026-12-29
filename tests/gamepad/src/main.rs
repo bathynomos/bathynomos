@@ -601,8 +601,11 @@ fn share_the_game(driver: &mut Driver, console: u32) -> Result<()> {
         for other in [2, 3] {
             driver.wait_for_step(&format!("home-of-{other}"))?;
         }
-        for place in 0..2 {
-            driver.send_first_game(place)?;
+        for (place, picture) in ["first-receiver", "second-receiver"]
+            .into_iter()
+            .enumerate()
+        {
+            driver.send_first_game(place, picture)?;
         }
     } else {
         driver.reach(&format!("home-of-{console}"))?;
