@@ -2,14 +2,14 @@
 //! `parts.toml` that it builds or brings.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, ensure};
 
 use super::EXTENSION;
 use super::checkout::Checkout;
-use super::recipe::Package;
+use super::recipe::{self, Package, Source};
 use crate::parts;
 use crate::{output, run_command};
 
@@ -94,19 +94,17 @@ fn file_name(name: &str) -> String {
 
 /// BathynomOS itself, at the commit checked out.
 pub struct Bathynomos {
+    git_dir: PathBuf,
     commit: String,
 }
 
 impl Bathynomos {
     pub fn new(root: &Path) -> Result<Self> {
-        let commit = output(
-            Command::new("git")
-                .arg("--git-dir")
-                .arg(root.join(".git"))
-                .args(["rev-parse", "HEAD"]),
-        )?;
+        let git_dir = root.join(".git");
+        let commit = git(&git_dir, &["rev-parse", "HEAD"])?;
         Ok(Self {
-            commit: String::from_utf8(commit)?.trim_end().to_owned(),
+            commit: commit.trim_end().to_owned(),
+            git_dir,
         })
     }
 
@@ -114,8 +112,58 @@ impl Bathynomos {
         format!("bathynomos/bathynomos-{}{EXTENSION}", self.commit)
     }
 
-    pub fn copy(&self, root: &Path, directory: &Path) -> Result<()> {
-        Checkout::local(&root.join(".git"), &self.commit).copy(directory)
+    pub fn copy(&self, directory: &Path) -> Result<()> {
+        Checkout::local(&self.git_dir, &self.commit).copy(directory)
+    }
+
+    /// The recipes of the packages that the families of machines replace (ADR 0069),
+    /// `image/arm64/<family>/packages/<name>/PKGBUILD`.
+    pub fn recipes_of_families(&self) -> Result<Vec<OwnRecipe>> {
+        let files = git(
+            &self.git_dir,
+            &["ls-tree", "-r", "--name-only", &self.commit, "image/arm64/"],
+        )?;
+        let mut recipes = Vec::new();
+        for path in files.lines() {
+            let segments: Vec<_> = path.split('/').collect();
+            let ["image", "arm64", family, "packages", name, "PKGBUILD"] = segments[..] else {
+                continue;
+            };
+            let directory = format!("{}:image/arm64/{family}/packages/{name}", self.commit);
+            let tree = git(&self.git_dir, &["rev-parse", &directory])?;
+            recipes.push(OwnRecipe {
+                name: format!("{family}-{name}"),
+                git_dir: self.git_dir.clone(),
+                tree: tree.trim_end().to_owned(),
+            });
+        }
+        Ok(recipes)
+    }
+}
+
+fn git(git_dir: &Path, args: &[&str]) -> Result<String> {
+    let answer = output(Command::new("git").arg("--git-dir").arg(git_dir).args(args))?;
+    Ok(String::from_utf8(answer)?)
+}
+
+/// A recipe of this repository, with its patches.
+pub struct OwnRecipe {
+    name: String,
+    git_dir: PathBuf,
+    /// Its directory, as Git names what it holds.
+    tree: String,
+}
+
+impl OwnRecipe {
+    pub fn title(&self) -> String {
+        format!("families/{}-{}{EXTENSION}", self.name, self.tree)
+    }
+
+    /// Copies it into `directory`, and returns the sources it names.
+    pub fn copy(&self, directory: &Path) -> Result<Vec<Source>> {
+        Checkout::local(&self.git_dir, &self.tree).copy(directory)?;
+        let (_, sources) = recipe::read(directory)?;
+        Ok(sources)
     }
 }
 
@@ -163,6 +211,20 @@ mod tests {
         let (parts, _) = read(&root, &Exceptions::read(&root)?.parts)?;
         assert!(parts.iter().any(|part| part.name == "inputplumber"));
         assert!(!parts.iter().any(|part| part.name.contains("proton")));
+        Ok(())
+    }
+
+    #[test]
+    fn the_recipe_of_a_family_is_found_with_its_patches() -> Result<()> {
+        let recipes = Bathynomos::new(&repo_root())?.recipes_of_families()?;
+        let linux = recipes
+            .iter()
+            .find(|recipe| recipe.name == "h700-linux")
+            .context("no recipe of Linux for the H700")?;
+        let directory = tempfile::tempdir()?;
+        Checkout::local(&linux.git_dir, &linux.tree).copy(directory.path())?;
+        assert!(directory.path().join("PKGBUILD").is_file());
+        assert!(directory.path().join("patches").is_dir());
         Ok(())
     }
 

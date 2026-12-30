@@ -3,7 +3,8 @@
 # No version is written here. Each is read from the files that pin it, by the text
 # around it: `{}` stands for the version, and a space for any space or end of line.
 # `digests` has the text around each other commit and SHA-256 that a file names for
-# the part. `images` are those that hold something built or taken from the source.
+# the part. `images` are those that hold something built or taken from the source;
+# what the recipe of a package names, `cargo xtask sources` reads there.
 # `follow` is what a newer version is recognised by:
 # - `releases`: the tags of the source, again with `{}` for the version;
 # - `branch`: the last commit of a branch;
@@ -221,7 +222,7 @@ source = "https://github.com/u-boot/u-boot"
 version = { files = ["image/arm64/fetch-u-boot.sh"], text = "# v{}: the first release" }
 commit = { files = ["image/arm64/fetch-u-boot.sh"], text = "commit={}" }
 patches = "image/arm64/chromebook/patches"
-images = ["arm64"]
+images = ["arm64", "families"]
 follow = { nothing = "a release candidate, until v2027.01 is out; its releases are followed from then on" }
 test = "The scenario `rollback` of the ARM image, which starts through U-Boot; a Chromebook for its patches"
 
@@ -231,7 +232,7 @@ source = "https://github.com/u-boot/u-boot"
 version = { files = ["image/arm64/fetch-u-boot.sh"], text = "# v{}: the first release" }
 commit = { files = ["image/arm64/fetch-u-boot.sh"], text = "commit={}" }
 patches = "image/arm64/u-boot/patches"
-images = ["arm64"]
+images = ["arm64", "families"]
 follow = { nothing = "they follow the U-Boot of the ARM image" }
 test = "The scenario `reset-power-cut` of the ARM image"
 
@@ -249,6 +250,7 @@ name = "Trusted Firmware-A, in the boot loaders of the H700 handhelds"
 source = "https://github.com/TrustedFirmware-A/trusted-firmware-a"
 version = { files = ["image/arm64/h700/loaders/build.sh"], text = "# v{} commit=" }
 commit = { files = ["image/arm64/h700/loaders/build.sh"], text = "commit={}" }
+images = ["families"]
 follow = { releases = "v{}" }
 test = "A console: no virtual machine has an H700"
 
