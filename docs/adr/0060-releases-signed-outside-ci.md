@@ -1,6 +1,6 @@
 # 0060: A release is built and tested under its number, then signed outside CI
 
-Status: accepted (2026-12-24), extends [0028](0028-updates-and-installation-by-systemd.md) and [0049](0049-updates-over-the-network.md), amends [0033](0033-main-is-the-unstable-line.md)
+Status: accepted (2026-12-24), extends [0028](0028-updates-and-installation-by-systemd.md) and [0049](0049-updates-over-the-network.md), amends [0033](0033-main-is-the-unstable-line.md), amended by [0107](0107-releases-signed-in-a-protected-job.md): a protected job of CI signs, with `bathynomos-release`, and nobody downloads the files
 
 ## Context
 Consoles look for updates in the latest release of the repository (record 0049), and nothing makes one. Two signatures are needed: that of `SHA256SUMS`, which consoles check, and that of the boot loader and the kernel image, which the firmware checks. Both keys are the project owner's (records 0027 and 0028).

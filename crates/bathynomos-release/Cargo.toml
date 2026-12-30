@@ -1,0 +1,20 @@
+[package]
+name = "bathynomos-release"
+description = "The files of a release and their signature by the release keys."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# This program runs beside the release keys (ADR 0107): each dependency is one more that could
+# take them.
+[dependencies]
+anyhow.workspace = true
+clap = { version = "4", default-features = false, features = ["derive", "error-context", "help", "std", "usage"] }
+goblin = { version = "0.10", default-features = false, features = ["std", "endian_fd", "pe32", "pe64"] }
+serde_json.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -12,11 +12,12 @@ async-io = "2"
 base64.workspace = true
 clap.workspace = true
 dtoolkit = "0.6"
-goblin = { version = "0.10", default-features = false, features = ["std", "elf32", "elf64", "endian_fd", "pe32", "pe64"] }
+goblin = { version = "0.10", default-features = false, features = ["std", "elf32", "elf64", "endian_fd"] }
 bathynomos-components = { path = "../crates/bathynomos-components" }
 bathynomos-games = { path = "../crates/bathynomos-games" }
 bathynomos-library = { path = "../crates/bathynomos-library" }
 bathynomos-linguist = { path = "../crates/bathynomos-linguist" }
+bathynomos-release = { path = "../crates/bathynomos-release" }
 bathynomos-test-bluez = { path = "../crates/bathynomos-test-bluez" }
 bathynomos-test-inputplumber = { path = "../crates/bathynomos-test-inputplumber" }
 bathynomos-test-localed = { path = "../crates/bathynomos-test-localed" }

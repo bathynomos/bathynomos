@@ -7,6 +7,7 @@ use std::process::{Command, Stdio};
 use std::{env, fs};
 
 use anyhow::{Context, Result, bail};
+use bathynomos_release::files::IMAGE_ID;
 
 use crate::{image, recreate_dir, repo_root, run_command, self_test, spawn_error};
 
@@ -65,9 +66,6 @@ pub fn card(args: &CardArgs) -> Result<()> {
     println!("card: {}", card.display());
     Ok(())
 }
-
-/// The identifier of the image that has no family, `ImageId=` in mkosi's configuration.
-pub const IMAGE_ID: &str = "bathynomos";
 
 /// The identifier of the image, that of `family` if there is one. The files of an update start
 /// with it, so a console takes its own only.
