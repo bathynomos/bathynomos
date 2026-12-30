@@ -47,6 +47,7 @@ use rusqlite::{Connection, OptionalExtension, Params, Row, params};
 use sha1::{Digest, Sha1};
 use tracing::{info, warn};
 
+use crate::activity;
 use crate::additions::ChangeableGame;
 use crate::bathynomos_apps::{BathynomosApps, LookError};
 use crate::catalog::{self, Catalog};
@@ -485,12 +486,16 @@ impl Library {
                  ON CONFLICT (profile, game) DO UPDATE SET favourite = excluded.favourite"
             ),
             params![profile.to_string(), id.to_string(), favourite],
+            |_| Ok(()),
         )
     }
 
     /// Adds a play session of `profile` that ended at `ended` and lasted `length`, and
     /// returns the profile's new history of the game. `None` when no such game is installed
     /// or the console has no such profile. An app has the date and no play time.
+    ///
+    /// The play time of a game also goes into the activity of the profile, by the day and
+    /// the part of it that the player's clock showed.
     pub fn record_session(
         &self,
         profile: &ProfileId,
@@ -498,6 +503,8 @@ impl Library {
         ended: SystemTime,
         length: Duration,
     ) -> Result<Option<Play>> {
+        let seconds = i64::try_from(length.as_secs()).unwrap_or(i64::MAX);
+        let ended_shown = unix_seconds(ended).saturating_add(self.home.wall_clock(ended));
         self.write_play(
             profile,
             id,
@@ -516,9 +523,10 @@ impl Library {
             params![
                 profile.to_string(),
                 id.to_string(),
-                i64::try_from(length.as_secs()).unwrap_or(i64::MAX),
+                seconds,
                 unix_seconds(ended)
             ],
+            |transaction| activity::record(transaction, profile, id, ended_shown, seconds),
         )
     }
 
@@ -534,8 +542,8 @@ impl Library {
         Ok(())
     }
 
-    /// Runs `upsert`, which writes at most the row of `plays` of `profile` and `game`, and
-    /// returns the history that the profile then has.
+    /// Runs `upsert`, which writes at most the row of `plays` of `profile` and `game`, then
+    /// `and_then` if it wrote it, and returns the history that the profile then has.
     ///
     /// The commit is explicit because the one SQLite makes once a `RETURNING` statement
     /// ends would fail unseen: only its row is read.
@@ -545,6 +553,7 @@ impl Library {
         game: &GameId,
         upsert: &str,
         params: impl Params,
+        and_then: impl FnOnce(&Connection) -> rusqlite::Result<()>,
     ) -> Result<Option<Play>> {
         let mut db = self.db();
         let transaction = db.transaction()?;
@@ -555,6 +564,9 @@ impl Library {
                 play_of_row,
             )
             .optional()?;
+        if play.is_some() {
+            and_then(&transaction)?;
+        }
         transaction.commit()?;
         drop(db);
         play.map(|play| self.with_other_consoles(profile, game, play))

@@ -36,7 +36,7 @@ mod store;
 use std::io;
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::time::SystemTime;
 
 use bathynomos_save::Digest;
 use serde::Serialize;
@@ -69,9 +69,11 @@ pub(crate) struct Home {
     /// Held while a small cover is written and noted, or those of no game are deleted.
     covers: Mutex<()>,
     given: Mutex<games::Given>,
-    /// Seconds that the clock on the wall is ahead of the one of the system.
-    ahead: AtomicI32,
+    clock: Mutex<WallClock>,
 }
+
+/// How many seconds the clock on the wall was ahead of UTC at a moment.
+type WallClock = Box<dyn Fn(SystemTime) -> i32 + Send + Sync>;
 
 impl Home {
     pub fn new(directory: PathBuf) -> Self {
@@ -83,20 +85,20 @@ impl Home {
             receiving: Mutex::default(),
             covers: Mutex::default(),
             given: Mutex::default(),
-            ahead: AtomicI32::new(0),
+            clock: Mutex::new(Box::new(|_| 0)),
         }
     }
 
-    fn wall_clock(&self) -> i64 {
-        self.ahead.load(Ordering::Relaxed).into()
+    pub(crate) fn wall_clock(&self, moment: SystemTime) -> i64 {
+        lock(&self.clock)(moment).into()
     }
 }
 
 impl Library {
-    /// Tells how many seconds the clock on the wall is ahead of UTC. The dates of the saves are
-    /// those that the player saw, wherever another console shows them.
-    pub fn set_wall_clock(&self, ahead: i32) {
-        self.home.ahead.store(ahead, Ordering::Relaxed);
+    /// Tells how many seconds the clock on the wall was ahead of UTC at any moment. The dates
+    /// of the saves and of the activity are those that the player saw, wherever they are shown.
+    pub fn set_wall_clock(&self, ahead: impl Fn(SystemTime) -> i32 + Send + Sync + 'static) {
+        *lock(&self.home.clock) = Box::new(ahead);
     }
 
     /// Finishes what a power cut left of the exchanges with other consoles. The library opens

@@ -108,12 +108,14 @@ fn now_usec() -> i64 {
         .map_or(0, |since| since.as_micros() as i64)
 }
 
-/// What the clock on the wall shows now in `zone`, in seconds ahead of UTC.
-pub fn ahead_of_utc(zone: &str) -> i32 {
-    let now = now_usec() / 1000;
-    let shown = moment(UTC, civil_time(zone, now)).unwrap_or(now);
+/// What the clock on the wall showed in `zone` at `at`, in seconds ahead of UTC.
+pub fn ahead_of_utc(zone: &str, at: SystemTime) -> i32 {
+    let at = at
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as i64);
+    let shown = moment(UTC, civil_time(zone, at)).unwrap_or(at);
     // The seconds of a day at most.
-    ((shown - now.div_euclid(1000) * 1000) / 1000) as i32
+    ((shown - at.div_euclid(1000) * 1000) / 1000) as i32
 }
 
 /// When the clock on the wall showed `wall` in `zone`, in seconds since 1970-01-01 00:00 there.

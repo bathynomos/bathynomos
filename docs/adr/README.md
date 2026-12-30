@@ -98,3 +98,4 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0105](0105-who-plays-as-the-console-starts.md) | The console asks who plays as it starts, not before each game | accepted |
 | [0106](0106-the-app-of-the-home-service-and-its-books.md) | The home service has an app, and keeps books | accepted, built in part |
 | [0107](0107-releases-signed-in-protected-jobs.md) | Releases are signed in protected jobs of CI | accepted |
+| [0108](0108-the-activity-of-a-profile.md) | The console keeps the activity of each profile, by the day | accepted, built in part |

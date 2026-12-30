@@ -87,7 +87,7 @@ fn a_newer_save_takes_the_place_of_the_older_which_goes_to_the_history() -> Test
 #[test]
 fn a_clock_ten_years_ahead_decides_nothing() -> TestResult {
     let (salon, bedroom, game) = with_a_save()?;
-    salon.library.set_wall_clock(10 * 365 * 86_400);
+    salon.library.set_wall_clock(|_| 10 * 365 * 86_400);
     salon.play(&game, b"second")?;
     exchange(&salon, &bedroom)?;
     bedroom.play(&game, b"third")?;

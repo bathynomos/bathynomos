@@ -16,6 +16,9 @@ use tempfile::TempDir;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
+/// The day, the part of it and the seconds of a row of the activity.
+type Spent = (i64, i64, i64);
+
 struct Console {
     dir: TempDir,
     library: Library,
@@ -102,8 +105,31 @@ impl Console {
         Ok(saves)
     }
 
-    /// The rows of a table, in a copy: the library has its database to itself.
+    /// The rows of a table.
     fn rows(&self, table: &str) -> Result<i64, Box<dyn std::error::Error>> {
+        let (_copy, database) = self.database_copy()?;
+        Ok(
+            database.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                row.get(0)
+            })?,
+        )
+    }
+
+    fn activity(&self, profile: &ProfileId) -> Result<Vec<Spent>, Box<dyn std::error::Error>> {
+        let (_copy, database) = self.database_copy()?;
+        let rows = database
+            .prepare("SELECT day, part, seconds FROM activity WHERE profile = ?1 ORDER BY 1, 2")?
+            .query_map([profile.to_string()], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// A copy of the database, to read it while the library has its own to itself.
+    fn database_copy(
+        &self,
+    ) -> Result<(tempfile::TempDir, rusqlite::Connection), Box<dyn std::error::Error>> {
         let copy = tempfile::tempdir()?;
         for name in ["library.sqlite", "library.sqlite-wal"] {
             fs::copy(
@@ -112,11 +138,7 @@ impl Console {
             )?;
         }
         let database = rusqlite::Connection::open(copy.path().join("library.sqlite"))?;
-        Ok(
-            database.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
-                row.get(0)
-            })?,
-        )
+        Ok((copy, database))
     }
 
     fn reopen(self) -> Result<Self, Box<dyn std::error::Error>> {
@@ -333,6 +355,33 @@ fn each_profile_has_its_own_history() -> TestResult {
         let expected: HashMap<_, _> = play.map(|play| (a, play)).into_iter().collect();
         assert_eq!(library.history(&profile)?, expected);
     }
+    Ok(())
+}
+
+#[test]
+fn play_time_is_kept_by_day_and_part_of_day_until_the_profile_goes() -> TestResult {
+    let console = Console::new(&["a"])?;
+    let (ada, alan) = (console.profile("Ada")?, console.profile("Alan")?);
+    let library = &console.library;
+    let a = id_of("a");
+    // Two hours ahead of UTC, so that the second session straddles midnight there.
+    library.set_wall_clock(|_| 7200);
+    let midnight = 100 * 86_400 - 7200;
+    library.record_session(&ada, &a, at(midnight - 3600), Duration::from_secs(60))?;
+    library.record_session(&ada, &a, at(midnight + 30), Duration::from_secs(90))?;
+    library.record_session(&alan, &a, at(midnight), Duration::from_secs(5))?;
+    let kept = console.activity(&ada)?;
+    assert_eq!(kept, [(99, 3, 120), (100, 0, 30)]);
+
+    assert_eq!(console.rows("activity_items")?, 1);
+
+    assert!(library.remove_profile(&ada)?);
+    assert_eq!(console.activity(&ada)?, []);
+    assert_eq!(console.activity(&alan)?, [(99, 3, 5)]);
+    assert_eq!(console.rows("activity_items")?, 1);
+    assert!(console.profile("Grace").is_ok());
+    assert!(library.remove_profile(&alan)?);
+    assert_eq!(console.rows("activity_items")?, 0);
     Ok(())
 }
 

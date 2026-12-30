@@ -16,6 +16,7 @@
 //! The API is blocking: the shell calls it from worker threads.
 
 mod achievements;
+mod activity;
 mod additions;
 mod bathynomos_apps;
 mod caches;

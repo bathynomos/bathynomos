@@ -12,6 +12,7 @@ use rusqlite::{Connection, Row, params};
 use tracing::{error, info, warn};
 
 use crate::achievements;
+use crate::activity;
 use crate::database;
 use crate::home;
 use crate::library::{Error, Library, Result, decoded, from_unix_seconds, lock, unix_seconds};
@@ -210,6 +211,7 @@ impl Library {
         let mut db = self.db();
         let transaction = db.transaction()?;
         transaction.execute("DELETE FROM plays WHERE profile = ?1", [id.to_string()])?;
+        activity::delete_profile(&transaction, id)?;
         achievements::delete_profile(&transaction, id)?;
         transaction.execute("DELETE FROM themes WHERE profile = ?1", [id.to_string()])?;
         transaction.execute("DELETE FROM profiles WHERE id = ?1", [id.to_string()])?;

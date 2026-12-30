@@ -32,6 +32,10 @@ const SCHEMA: i64 = 1;
 ///
 /// `themes` holds the theme of each profile whose player chose one.
 ///
+/// `activity` has how long each profile spent on each item in each part of a day, and whether
+/// it finished it then; `activity_items` has what each item is (ADR 0108). Like `plays`,
+/// they declare no reference.
+///
 /// `transfers` never gives an id twice, since partial files are named after it, unless a repair
 /// lost the last rows. `transfers_first` holds those that the player put before the others, the
 /// last one put there first.
@@ -129,6 +133,23 @@ CREATE TABLE IF NOT EXISTS plays (
     play_seconds INTEGER NOT NULL DEFAULT 0,
     last_played INTEGER,
     PRIMARY KEY (profile, game)
+) STRICT;
+CREATE TABLE IF NOT EXISTS activity (
+    profile TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    item TEXT NOT NULL,
+    day INTEGER NOT NULL,
+    part INTEGER NOT NULL,
+    seconds INTEGER NOT NULL,
+    finished INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (profile, kind, item, day, part)
+) STRICT;
+CREATE TABLE IF NOT EXISTS activity_items (
+    kind TEXT NOT NULL,
+    item TEXT NOT NULL,
+    title TEXT NOT NULL,
+    series TEXT,
+    PRIMARY KEY (kind, item)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS achievement_games (
     game TEXT NOT NULL REFERENCES games (id),
@@ -340,6 +361,14 @@ const TABLES: &[Table] = &[
     Table {
         name: "plays",
         columns: "profile, game, favourite, play_seconds, last_played",
+    },
+    Table {
+        name: "activity",
+        columns: "profile, kind, item, day, part, seconds, finished",
+    },
+    Table {
+        name: "activity_items",
+        columns: "kind, item, title, series",
     },
     Table {
         name: "achievement_games",

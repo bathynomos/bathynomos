@@ -532,12 +532,12 @@ impl<R: Fn(Report)> Keeper<R> {
     }
 
     fn follow_clock(&self) {
-        self.library.set_wall_clock(clock::ahead_of_utc(&self.zone));
+        let zone = self.zone.clone();
+        self.library
+            .set_wall_clock(move |at| clock::ahead_of_utc(&zone, at));
     }
 
     fn changed_here(&mut self) {
-        // Summer time may have begun.
-        self.follow_clock();
         self.look_further();
         self.saves_changed();
         self.tell_elsewhere();
