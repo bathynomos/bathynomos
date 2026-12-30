@@ -192,7 +192,9 @@ pub struct PlaceMove {
 /// What comes of a [`PlaceMove`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Moved {
-    /// If not, another device moved it meanwhile, and only the reader can say which is right.
+    /// If not, the place that is kept is another one than the device was told. It may be the one
+    /// that it asked for before, when the answer was lost. Otherwise another device moved it, and
+    /// only the reader can say which is right.
     pub is_done: bool,
     /// The place that is kept now.
     pub kept: Option<KeptPlace>,

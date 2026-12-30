@@ -98,7 +98,8 @@ fn merged<T: Clone + PartialEq + Serialize + DeserializeOwned>(
 pub(crate) fn unite(db: &Connection, united: i64, other: i64) -> Result<()> {
     players::unite(db, united, other)?;
     marks::unite(db, united, other)?;
-    readers::unite(db, united, other)
+    readers::unite(db, united, other)?;
+    readers::players_changed(db)
 }
 
 /// Those of `profiles` that no player here has.

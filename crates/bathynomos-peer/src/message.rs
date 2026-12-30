@@ -129,7 +129,7 @@ pub enum Answer {
     No,
     /// What another program of the console answers.
     Told(String),
-    /// Not here any more.
+    /// Not here any more, or not known yet for a book whose file just changed.
     Gone,
     /// The other end has no right to ask this.
     Refused,
