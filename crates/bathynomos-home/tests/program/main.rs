@@ -8,7 +8,7 @@ use std::io::{Cursor, Write as _};
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 
-use bathynomos_book_files::{BookReader, Unread};
+use bathynomos_book_files::{BookReader, Task, Unread};
 use bathynomos_game_files::format::GameTypes;
 use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_game_files::scan::{FoundGame, MAX_DEPTH, Search};
@@ -154,9 +154,9 @@ fn the_program_reads_books_itself() -> Outcome {
     let program = Path::new(env!("CARGO_BIN_EXE_bathynomos-home"));
     let root = tempfile::tempdir()?;
     let path = root.path().join("book");
-    let read = |content: &[u8]| -> std::io::Result<_> {
+    let read = |task, content: &[u8]| -> std::io::Result<_> {
         std::fs::write(&path, content)?;
-        BookReader { program }.about(File::open(&path)?, |time| {
+        BookReader { program }.about(task, File::open(&path)?, |time| {
             std::thread::sleep(time);
             false
         })
@@ -166,13 +166,16 @@ fn the_program_reads_books_itself() -> Outcome {
     let options = zip::write::SimpleFileOptions::default();
     book.start_file("01.jpg", options)?;
     book.start_file("ComicInfo.xml", options)?;
-    book.write_all(b"<ComicInfo><Series>Lantern</Series><Number>3</Number></ComicInfo>")?;
+    let sheet = b"<ComicInfo><Series>Lantern</Series><Number>3</Number></ComicInfo>";
+    book.write_all(sheet)?;
     let book = book.finish()?.into_inner();
-    let about = read(&book)??;
+    let about = read(Task::Book, &book)??;
     assert_eq!((&*about.series, &*about.number), ("Lantern", "3"));
+    assert_eq!(read(Task::Sheet, sheet)?, Ok(about));
+    assert_eq!(read(Task::Sheet, &book)?, Err(Unread::NotABook));
 
-    assert_eq!(read(b"some text")?, Err(Unread::NotABook));
+    assert_eq!(read(Task::Book, b"some text")?, Err(Unread::NotABook));
     let cut = &book[..book.len() / 2];
-    assert_eq!(read(cut)?, Err(Unread::Damaged));
+    assert_eq!(read(Task::Book, cut)?, Err(Unread::Damaged));
     Ok(())
 }

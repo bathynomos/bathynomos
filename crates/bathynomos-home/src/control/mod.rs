@@ -12,6 +12,7 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use bathynomos_book_files::Shelf;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -39,8 +40,8 @@ pub enum Request {
         are_the_same: bool,
     },
     Devices,
-    /// The books of the directory that the owner names: an [`Answer::Book`] for each, then
-    /// [`Answer::NoMoreBooks`].
+    /// The books of the directory that the owner names: an [`Answer::Series`] for each series,
+    /// followed by an [`Answer::Book`] for each of its books, then [`Answer::NoMoreBooks`].
     Books,
     /// Take out of the home the device that this names, or whose key begins so.
     Remove {
@@ -66,6 +67,7 @@ pub enum Answer {
     Devices {
         devices: Vec<Device>,
     },
+    Series(Series),
     Book(Book),
     NoMoreBooks,
     /// The device is out. Those of `kept` were in the home by its word, and stay by that of
@@ -93,15 +95,26 @@ pub struct Device {
     pub is_undecided: bool,
 }
 
-/// A book, as its file tells: what that leaves out is empty.
+/// Books that go together, or one that is alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Series {
+    pub title: String,
+    /// Such as "Omnibus".
+    pub edition: Option<String>,
+    pub shelf: Shelf,
+    pub authors: Vec<String>,
+    pub year: Option<i16>,
+}
+
+/// A book of a series. What nothing tells is empty.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Book {
     /// Its first file, below the directory of books.
     pub path: String,
-    pub title: String,
-    pub series: String,
     pub number: String,
-    pub authors: Vec<String>,
+    /// Whether the number is that of a chapter, and not of a volume.
+    pub is_chapter: bool,
+    pub title: String,
 }
 
 /// The directory of books.

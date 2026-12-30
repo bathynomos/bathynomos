@@ -2,19 +2,26 @@
 //! ([ADR 0106](../../../docs/adr/0106-the-app-of-the-home-service-and-its-books.md)).
 //!
 //! They are made by strangers, so a service has them read by a process that can do nothing
-//! else: [`BookReader`] starts it, and [`read_book`] is what it runs.
+//! else, with the feature `confined`: `BookReader` starts it, and `read_confined` is what it runs.
 
 mod about;
 mod comic;
+#[cfg(feature = "confined")]
 mod confined;
 mod epub;
+pub mod naming;
 mod pictures;
+mod series;
+mod sheet;
 mod xml;
 
 use std::path::Path;
 
 pub use about::{About, Direction, Error, Kind, Result, read};
-pub use confined::{BookReader, READ_BOOK, Unread, read_book};
+#[cfg(feature = "confined")]
+pub use confined::{BookReader, Task, Unread, read_confined};
+pub use series::{Item, Key, Series, Shelf, Source, Volume, arrange};
+pub use sheet::{is_sheet, read_sheet, sheets_of};
 
 /// The extensions of the files that are books, in small letters. What a file is called does
 /// not tell its format: many CBR are ZIP files.

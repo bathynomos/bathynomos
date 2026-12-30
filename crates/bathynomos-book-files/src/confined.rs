@@ -1,5 +1,6 @@
 //! Reading books in a process that can do nothing else.
 
+use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{self, Write as _};
 use std::path::Path;
@@ -9,9 +10,31 @@ use std::time::Duration;
 use bathynomos_confined::{Ended, Reader, confine, standard_input};
 
 use crate::about::{About, Error, read_telling};
+use crate::sheet::read_sheet;
 
-/// The argument that a program which calls [`read_book`] is started with.
-pub const READ_BOOK: &str = "read-book";
+/// What a process reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Task {
+    Book,
+    /// What is written beside a book about it.
+    Sheet,
+}
+
+impl Task {
+    /// The argument that a program which calls [`read_confined`] is started with.
+    fn argument(self) -> &'static str {
+        match self {
+            Self::Book => "read-book",
+            Self::Sheet => "read-sheet",
+        }
+    }
+
+    /// The task that a program was started for with this argument, if it was.
+    pub fn asked(argument: &OsStr) -> Option<Self> {
+        let mut all = [Self::Book, Self::Sheet].into_iter();
+        all.find(|task| argument == task.argument())
+    }
+}
 
 /// The most memory it takes, in bytes. Unpacking a RAR takes half of it at most.
 const MEMORY: u64 = 256 << 20;
@@ -49,24 +72,25 @@ pub enum Unread {
     NotConfined,
 }
 
-/// The program that reads books: one that calls [`read_book`] for [`READ_BOOK`].
+/// The program that reads books: one that calls [`read_confined`] when it is asked a [`Task`].
 #[derive(Debug, Clone, Copy)]
 pub struct BookReader<'a> {
     pub program: &'a Path,
 }
 
 impl BookReader<'_> {
-    /// What the book in `file` tells about itself. `is_stopped` is that of [`Reader::read`]; a
+    /// What `file` tells about a book. `is_stopped` is that of [`Reader::read`]; a
     /// book that nobody waits for any more is [`Unread::Unreadable`]. The outer error is that
     /// of a program that cannot run.
     pub fn about(
         self,
+        task: Task,
         file: File,
         is_stopped: impl FnMut(Duration) -> bool,
     ) -> io::Result<Result<About, Unread>> {
         let reader = Reader {
             program: self.program,
-            task: READ_BOOK,
+            task: task.argument(),
             most: ANSWER,
             deadline: DEADLINE,
         };
@@ -93,15 +117,15 @@ fn understand(ended: &Ended) -> Result<About, Unread> {
     about.ok_or(why)
 }
 
-/// Writes what the book that is the standard input tells about itself, a line of JSON. One
+/// Writes what the file that is the standard input tells about a book, a line of JSON. One
 /// that takes long to unpack gets a line that names its kind first, which is left if the rest
 /// is too much for the limits of the process. It confines the process, so the program calls it
 /// before anything else.
-pub fn read_book() -> ExitCode {
+pub fn read_confined(task: Task) -> ExitCode {
     if confine(MEMORY, WORK).is_err() {
         return NOT_CONFINED.into();
     }
-    match tell() {
+    match tell(task) {
         Ok(()) => ExitCode::SUCCESS,
         Err(Error::NotABook) => NOT_A_BOOK.into(),
         Err(Error::Closed(_)) => CLOSED.into(),
@@ -110,9 +134,12 @@ pub fn read_book() -> ExitCode {
     }
 }
 
-fn tell() -> Result<(), Error> {
+fn tell(task: Task) -> Result<(), Error> {
     let file = standard_input().map_err(Error::File)?;
-    write(&read_telling(file, &mut write)?)
+    write(&match task {
+        Task::Book => read_telling(file, &mut write)?,
+        Task::Sheet => read_sheet(file)?,
+    })
 }
 
 fn write(about: &About) -> Result<(), Error> {

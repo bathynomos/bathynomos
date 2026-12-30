@@ -7,12 +7,12 @@ use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::thread;
 use std::time::Duration;
 
-use bathynomos_book_files::BookReader;
+use bathynomos_book_files::{BookReader, naming};
 use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_peer::{DeviceKind, PairingFailure, StoreResult};
 use tracing::{error, info};
 
-use crate::books::{self, Books};
+use crate::books::Books;
 use crate::control::{self, Answer, Connection, Request, Status};
 use crate::disk;
 use crate::member::{Member, Place, Step, Work};
@@ -24,8 +24,8 @@ use crate::store::{HomeDevice, HomeStore};
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// This program itself, which reads the discs and the books: it runs
-/// [`bathynomos_game_files::read_disc`] and [`bathynomos_book_files::read_book`] when their arguments ask
-/// for it. An update that replaces its file changes nothing for one that runs.
+/// [`bathynomos_game_files::read_disc`] and [`bathynomos_book_files::read_confined`] when their
+/// arguments ask for it. An update that replaces its file changes nothing for one that runs.
 const THIS_PROGRAM: &str = "/proc/self/exe";
 
 /// How long a console may take to find the service, once a person asked for it.
@@ -86,10 +86,10 @@ impl Service {
         let Size(history_limit) = settings.history_limit;
         let store = Arc::new(HomeStore::open(&settings.data, shelf, history_limit)?);
         let books = settings.books.as_ref().map(|books| {
-            let read_book = |file, interrupt: &Interrupt| {
+            let read_book = |task, file, interrupt: &Interrupt| {
                 let program = Path::new(THIS_PROGRAM);
                 let is_stopped = |time| interrupt.wait(time).is_some();
-                BookReader { program }.about(file, is_stopped)
+                BookReader { program }.about(task, file, is_stopped)
             };
             Books::new(books, Box::new(read_book), store.database())
         });
@@ -230,15 +230,25 @@ impl Service {
         if let Some(why) = list.refused {
             return connection.send(&failed(format!("No book can be read: {why}.")));
         }
-        for books::Book { files, about } in list.books.iter() {
-            let path = files.first().map(|path| path.display().to_string());
-            connection.send(&Answer::Book(control::Book {
-                path: path.unwrap_or_default(),
-                title: about.title.clone(),
-                series: about.series.clone(),
-                number: about.number.clone(),
-                authors: about.authors.clone(),
+        for series in list.series.iter() {
+            let heading = &series.heading;
+            connection.send(&Answer::Series(control::Series {
+                title: heading.title.clone(),
+                edition: heading.edition.clone(),
+                shelf: series.shelf,
+                authors: heading.authors.clone(),
+                year: heading.year,
             }))?;
+            for volume in &series.books {
+                let book = list.books.get(volume.index);
+                let path = book.and_then(|book| book.files.first());
+                connection.send(&Answer::Book(control::Book {
+                    path: path.map_or_else(String::new, |path| path.display().to_string()),
+                    number: volume.name.number.clone(),
+                    is_chapter: volume.name.kind == naming::Kind::Chapter,
+                    title: volume.name.title.clone(),
+                }))?;
+            }
         }
         connection.send(&Answer::NoMoreBooks)
     }
