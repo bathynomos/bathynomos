@@ -44,6 +44,8 @@ SystemCallArchitectures=native
 SystemCallErrorNumber=EPERM
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
+# With which the reader of discs gives up all but the file it reads.
+SystemCallFilter=seccomp
 
 [Install]
 WantedBy=multi-user.target

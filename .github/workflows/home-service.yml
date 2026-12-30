@@ -31,6 +31,7 @@ jobs:
     timeout-minutes: 15
     env:
       TARGET: ${{ inputs.target }}
+      DISC: crates/bathynomos-library/tests/discs/cdzl.chd
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/packages
@@ -62,6 +63,9 @@ jobs:
             --security-opt no-new-privileges --volume bathynomos-home:/data bathynomos-home
           # It shows its port once it is on the network.
           timeout 30 sh -c 'until docker exec bathynomos-home bathynomos-home status | grep Port; do sleep 1; done'
+          # The reader of discs gives up its rights there too.
+          system="$(docker exec --interactive bathynomos-home bathynomos-home read-disc < "$DISC")"
+          test "$system" = ps1
           docker stop bathynomos-home
           # 137 if it had to be killed.
           test "$(docker inspect --format '{{.State.ExitCode}}' bathynomos-home)" = 0
@@ -74,8 +78,15 @@ jobs:
           sudo timeout 30 sh -c 'until bathynomos-home status | grep Port; do sleep 1; done'
           sudo systemctl stop bathynomos-home
           test "$(systemctl show --property=Result --value bathynomos-home)" = success
+      - name: The unit lets the reader of discs give up its rights
+        run: |
+          sed --expression 's|^Type=.*|Type=oneshot|' --expression '/^Restart/d' \
+            --expression "s|^ExecStart=.*|ExecStart=/usr/local/bin/bathynomos-home read-disc\nStandardInput=file:$PWD/$DISC|" \
+            crates/bathynomos-home/dist/bathynomos-home.service | sudo tee /run/systemd/system/read-disc.service
+          sudo systemctl start read-disc
+          sudo journalctl --unit=read-disc --output=cat | grep --line-regexp ps1
       - name: Show the logs
         if: failure()
         run: |
           docker logs bathynomos-home || true
-          sudo journalctl --no-pager --unit=bathynomos-home
+          sudo journalctl --no-pager --unit=bathynomos-home --unit=read-disc

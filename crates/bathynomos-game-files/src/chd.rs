@@ -9,7 +9,7 @@ use std::io::{self, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::process::{Command, ExitCode, Output, Stdio};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bathynomos_id::SystemId;
 use chd::Chd;
@@ -49,6 +49,10 @@ const TRACKS: [KnownMetadata; 4] = [
     KnownMetadata::GdRomTrack,
 ];
 
+/// How long it may take in all, for a slow drive, after which the file counts as damaged: one
+/// that waits takes no processor time.
+const DEADLINE: Duration = Duration::from_secs(120);
+
 /// How often the end of the program is looked for. A disc takes about as long.
 const POLL: Duration = Duration::from_millis(5);
 
@@ -87,8 +91,9 @@ impl DiscReader<'_> {
             .stdin(file)
             .stdout(Stdio::piped())
             .spawn()?;
+        let started = Instant::now();
         while program.try_wait()?.is_none() {
-            if self.interrupt.wait(POLL).is_some() {
+            if self.interrupt.wait(POLL).is_some() || started.elapsed() > DEADLINE {
                 program.kill()?;
                 break;
             }
@@ -101,10 +106,11 @@ impl DiscReader<'_> {
 /// standard input, or nothing for a disc of none known. It confines the whole process, so
 /// another program that is started with [`READ_DISC`] calls it before anything else.
 pub fn read_disc() -> ExitCode {
-    match confinement::confine(MEMORY, WORK)
-        .map_err(package::from_io)
-        .and_then(|()| tell())
-    {
+    if let Err(error) = confinement::confine(MEMORY, WORK) {
+        eprintln!("the reader of discs cannot be confined, so it reads nothing: {error}");
+        return UNREADABLE.into();
+    }
+    match tell() {
         Ok(system) => {
             if let Some(system) = system {
                 print!("{system}");

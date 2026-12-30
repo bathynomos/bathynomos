@@ -66,7 +66,7 @@ What a device may do on the service is a list that **the service keeps, for itse
 - **Formats**: EPUB, CBZ, CBR and PDF, those that Reader reads.
 - **Drawing the pages of a PDF** stays with the program that shows them, for now: the service gives the file. The page for browsers uses the viewer of the browser.
 - **One reader of books**: what reads names, archives, ComicInfo.xml and OPF leaves BathynomOS Reader for a crate of this repository, `bathynomos-book-files`, which Reader and Paper then take from here, as `bathynomos-game-files` serves the console and the preparation tool.
-- **What strangers made is read by a process that can only read it.** The one that reads compressed discs today has limits of memory and time, and the rights of the service. For books, it is given the open file and a pipe, then gives up all the rest (seccomp): no other file, no network, no new process. Where that is refused, the service keeps no book, and says why. The reader of discs takes the same way.
+- **What strangers made is read by a process that can only read it.** Like the one that reads compressed discs ([0018](0018-game-library.md)), it is given the open file and a pipe, has limits of memory and time, then gives up all the rest (seccomp): no other file, no network, no new process. Where that is refused, the service keeps no book, and says why.
 - **That process also makes covers small**, and pages no larger than the screen that asks. Covers are kept in `<data>/covers/` and made again if lost; pages are not kept.
 - **The index is made again from the files and the sheets** if it is lost. Places are not: they are in `home.db`, and in the backup.
 

@@ -94,7 +94,7 @@ The service and the consoles are updated apart. The protocol settles on the olde
 - The scenario `home-service` pairs the service with a console on the image, which adds a second one. From then on they are never on together, and the player goes on, on the second, from the save of the first.
 
 ## To check
-- That the sandbox of the reader of discs starts inside that of the systemd unit.
+- That the containers of the common systems of a NAS let the reader of discs give up its rights (seccomp). Docker and the systemd unit do.
 - How long the first look at a large directory of games takes on a small board: every file is read once for its digest.
 - That a container with the network of the host is found on the common systems of a NAS.
 

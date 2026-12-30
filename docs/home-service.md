@@ -129,6 +129,8 @@ The service only reads the directory of `--games`: it never changes, renames or 
 
 Consoles see its games among those of the home, and import the one that a player chooses as they do from a USB drive. A game is offered once its files have stayed the same for a minute and a half. The installers of Windows games, updates and add-ons are left out.
 
+Compressed discs (`.chd`) are read by a process that first gives up every right but reading its file, with the seccomp filters of Linux. Docker and the unit above allow it. Where it is refused, these discs are not offered, and the log says that the reader of discs cannot be confined.
+
 ## Backups
 
 Stop the service first: a copy made while it runs may miss what is being written. Then copy the whole directory of data, and start the service again.
