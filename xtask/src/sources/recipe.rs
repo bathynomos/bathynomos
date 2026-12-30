@@ -194,13 +194,17 @@ impl Recipes {
                     .copy_part(&package.base, directory)?;
             }
         }
-        let description = describe(directory)?;
-        let (version, sources) = parse(&description)?;
+        let (version, sources) = read(directory)?;
         if recipe_version(&version) != recipe_version(&package.version) {
             bail!("the recipe found is of version {version}");
         }
         Ok(sources)
     }
+}
+
+/// The version of the recipe in `directory`, and the sources it names for every processor.
+pub fn read(directory: &Path) -> Result<(String, Vec<Source>)> {
+    parse(&describe(directory)?)
 }
 
 /// Reads a history in the format that `Recipes::new` asks for.

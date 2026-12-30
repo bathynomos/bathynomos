@@ -3,7 +3,8 @@
 # No version is written here. Each is read from the files that pin it, by the text
 # around it: `{}` stands for the version, and a space for any space or end of line.
 # `digests` has the text around each other commit and SHA-256 that a file names for
-# the part. `images` are those that hold something built or taken from the source.
+# the part. `images` are those that hold something built or taken from the source;
+# what the recipe of a package names, `cargo xtask sources` reads there.
 # `follow` is what a newer version is recognised by:
 # - `releases`: the tags of the source, again with `{}` for the version;
 # - `branch`: the last commit of a branch;
@@ -249,6 +250,7 @@ name = "Trusted Firmware-A, in the boot loaders of the H700 handhelds"
 source = "https://github.com/TrustedFirmware-A/trusted-firmware-a"
 version = { files = ["image/arm64/h700/loaders/build.sh"], text = "# v{} commit=" }
 commit = { files = ["image/arm64/h700/loaders/build.sh"], text = "commit={}" }
+images = ["families"]
 follow = { releases = "v{}" }
 test = "A console: no virtual machine has an H700"
 

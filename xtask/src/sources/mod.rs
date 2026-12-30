@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use tempfile::TempDir;
 
 use self::fetch::Fetcher;
-use self::parts::{Bathynomos, Crates, Pinned};
+use self::parts::{Bathynomos, Crates, OwnRecipe, Pinned};
 use self::recipe::{Package, Recipes};
 use self::registry::{Layer, Registry};
 use crate::{recreate_dir, repo_root, run_command};
@@ -149,6 +149,7 @@ struct Built {
 enum Component {
     Package(Package),
     Pinned(Pinned),
+    OwnRecipe(OwnRecipe),
     Bathynomos(Bathynomos),
     Crates(Crates),
 }
@@ -159,6 +160,7 @@ impl Component {
         match self {
             Self::Package(package) => package.title(),
             Self::Pinned(part) => part.title(),
+            Self::OwnRecipe(recipe) => recipe.title(),
             Self::Bathynomos(bathynomos) => bathynomos.title(),
             Self::Crates(crates) => crates.title(),
         }
@@ -178,7 +180,9 @@ impl Component {
                 part.unused_submodules.join(", ")
             ),
             Self::Pinned(part) if part.submodules => "with its submodules".to_owned(),
-            Self::Pinned(_) | Self::Bathynomos(_) | Self::Crates(_) => String::new(),
+            Self::Pinned(_) | Self::OwnRecipe(_) | Self::Bathynomos(_) | Self::Crates(_) => {
+                String::new()
+            }
         };
         Ok(format!("{METHOD} {more}").trim_end().to_owned())
     }
@@ -193,12 +197,15 @@ fn publish(args: &PublishArgs) -> Result<()> {
     let work = work_dir(&out)?;
     let recipes = Recipes::new(work.path().join("recipes"))?;
     let (pinned, proton) = parts::read(&root, &exceptions.parts)?;
+    let bathynomos = Bathynomos::new(&root)?;
+    let families = bathynomos.recipes_of_families()?;
     let mut components = vec![
-        Component::Bathynomos(Bathynomos::new(&root)?),
+        Component::Bathynomos(bathynomos),
         Component::Crates(Crates::new(&root)?),
         Component::Package(proton),
     ];
     components.extend(pinned.into_iter().map(Component::Pinned));
+    components.extend(families.into_iter().map(Component::OwnRecipe));
     for list in &args.lists {
         let list = packages::read(list)?;
         components.extend(
@@ -326,8 +333,12 @@ impl Collector<'_> {
                 self.fetcher
                     .fetch(&sources, proton, &content, work.path())?;
             }
+            Component::OwnRecipe(recipe) => {
+                let sources = recipe.copy(&content)?;
+                self.fetcher.fetch(&sources, None, &content, work.path())?;
+            }
             Component::Pinned(part) => part.copy(&content, work.path())?,
-            Component::Bathynomos(bathynomos) => bathynomos.copy(self.root, &content)?,
+            Component::Bathynomos(bathynomos) => bathynomos.copy(&content)?,
             Component::Crates(_) => parts::vendor(self.root, &content)?,
         }
         let archive = work.path().join("archive");

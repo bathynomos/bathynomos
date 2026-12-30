@@ -1,6 +1,6 @@
 # The sources of what BathynomOS contains
 
-Each version of BathynomOS has the sources of everything its images hold: BathynomOS, the packages of Arch Linux and Arch Linux ARM with their recipes, the cores, InputPlumber and Proton. They are in one place for all versions, `ghcr.io/bathynomos/bathynomos/sources`, where each version has its number and `main` has the newest. [ADR 0074](adr/0074-the-sources-of-what-the-images-contain.md) says why.
+Each version of BathynomOS has the sources of everything its images hold: BathynomOS, the packages of Arch Linux and Arch Linux ARM with their recipes, the cores, InputPlumber, Proton, and the kernels and boot loaders of the families of machines that have their own ([ADR 0069](adr/0069-a-family-with-a-kernel-of-its-own.md)). They are in one place for all versions, `ghcr.io/bathynomos/bathynomos/sources`, where each version has its number and `main` has the newest. [ADR 0074](adr/0074-the-sources-of-what-the-images-contain.md) says why.
 
 ## Get them
 
@@ -16,6 +16,7 @@ oras blob fetch --output bash.tar.zst ghcr.io/bathynomos/bathynomos/sources@sha2
 |---|---|
 | `bathynomos/` | this repository at the commit of the version, and the crates its programs are built with |
 | `arch/`, `arch-linux-arm/`, `cachyos/` | a package each: its recipe (`PKGBUILD`), and beside it the sources that the recipe names |
+| `families/` | the same for a package that BathynomOS builds for a family of machines, with its patches |
 | `parts/` | a source that BathynomOS builds itself, before the patches, which are in `bathynomos/` |
 
 ## Publish them
