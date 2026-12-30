@@ -54,11 +54,11 @@ The licences of what BathynomOS contains ask for its sources to be public ([sour
 
 ## Once: freeze the saves
 
-Before the first release, once no change to an engine or a core is left to merge, write the [kept saves](../crates/bathynomos-test-save/saves/README.md) again, merge them, and release from there. No later release writes them again.
+Before the first version that anyone installs, an alpha included, once no change to an engine or a core is left to merge, write the [kept saves](../crates/bathynomos-test-save/saves/README.md) again, merge them, and release from there. No later version writes them again.
 
 ## Once: register the address of catalogues
 
-A catalogue without a path in its address is at `/.well-known/bathynomos-recipes/` ([ADR 0053](adr/0053-catalogues-for-every-player.md#easy-to-add)). Before the first release, ask for that name as the [registry](https://www.iana.org/assignments/well-known-uris/) says:
+A catalogue without a path in its address is at `/.well-known/bathynomos-recipes/` ([ADR 0053](adr/0053-catalogues-for-every-player.md#easy-to-add)). Before the first release that is not an alpha, ask for that name as the [registry](https://www.iana.org/assignments/well-known-uris/) says:
 
 - URI suffix: `bathynomos-recipes`
 - Change controller: the BathynomOS project, https://github.com/bathynomos
@@ -82,5 +82,15 @@ If another name is asked for, change it before the release.
 4. **Publish.** Write the notes of the draft on GitHub, keep its link to the sources, then publish it as the latest release. Consoles find it within a day.
 
 If a signature fails because of a secret, set it again, then choose "Re-run failed jobs": nothing is built again.
+
+## An alpha
+
+A version to try on a few machines before the first release, numbered below it, as `0.2.0`. It is made in the same way, with "alpha" ticked, and its draft is then a pre-release: leave it so when you publish it.
+
+Consoles look for updates in the latest release, which a pre-release never is ([ADR 0049](adr/0049-updates-over-the-network.md)). So no console is told of an alpha, and one that has it finds the first release as an ordinary update. The next alpha, if there is one, comes by [USB drive](guide.md).
+
+What a player does on an alpha counts: its saves and its library stay readable by every later version.
+
+## Repairing a mistake
 
 A published version is never changed: a mistake is repaired by the next one.
