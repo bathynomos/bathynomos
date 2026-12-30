@@ -125,8 +125,8 @@ impl Bathynomos {
         )?;
         let mut recipes = Vec::new();
         for path in files.lines() {
-            let parts: Vec<_> = path.split('/').collect();
-            let ["image", "arm64", family, "packages", name, "PKGBUILD"] = parts[..] else {
+            let segments: Vec<_> = path.split('/').collect();
+            let ["image", "arm64", family, "packages", name, "PKGBUILD"] = segments[..] else {
                 continue;
             };
             let directory = format!("{}:image/arm64/{family}/packages/{name}", self.commit);
@@ -215,7 +215,7 @@ mod tests {
     }
 
     #[test]
-    fn every_recipe_of_a_family_is_found() -> Result<()> {
+    fn the_recipe_of_a_family_is_found_with_its_patches() -> Result<()> {
         let recipes = Bathynomos::new(&repo_root())?.recipes_of_families()?;
         let linux = recipes
             .iter()

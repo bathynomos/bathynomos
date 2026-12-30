@@ -222,7 +222,7 @@ source = "https://github.com/u-boot/u-boot"
 version = { files = ["image/arm64/fetch-u-boot.sh"], text = "# v{}: the first release" }
 commit = { files = ["image/arm64/fetch-u-boot.sh"], text = "commit={}" }
 patches = "image/arm64/chromebook/patches"
-images = ["arm64"]
+images = ["arm64", "families"]
 follow = { nothing = "a release candidate, until v2027.01 is out; its releases are followed from then on" }
 test = "The scenario `rollback` of the ARM image, which starts through U-Boot; a Chromebook for its patches"
 
@@ -232,7 +232,7 @@ source = "https://github.com/u-boot/u-boot"
 version = { files = ["image/arm64/fetch-u-boot.sh"], text = "# v{}: the first release" }
 commit = { files = ["image/arm64/fetch-u-boot.sh"], text = "commit={}" }
 patches = "image/arm64/u-boot/patches"
-images = ["arm64"]
+images = ["arm64", "families"]
 follow = { nothing = "they follow the U-Boot of the ARM image" }
 test = "The scenario `reset-power-cut` of the ARM image"
 

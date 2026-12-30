@@ -16,7 +16,7 @@ oras blob fetch --output bash.tar.zst ghcr.io/bathynomos/bathynomos/sources@sha2
 |---|---|
 | `bathynomos/` | this repository at the commit of the version, and the crates its programs are built with |
 | `arch/`, `arch-linux-arm/`, `cachyos/` | a package each: its recipe (`PKGBUILD`), and beside it the sources that the recipe names |
-| `families/` | the same for a package that BathynomOS builds for a family of machines, with its patches |
+| `families/` | the same for a package that BathynomOS builds for a family of machines, with its patches; its kernel starts from the configuration of `linux-aarch64`, in `arch-linux-arm/` |
 | `parts/` | a source that BathynomOS builds itself, before the patches, which are in `bathynomos/` |
 
 ## Publish them

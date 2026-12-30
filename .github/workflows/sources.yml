@@ -23,6 +23,7 @@ on:
     types: [opened, reopened, ready_for_review]
     paths:
       - .github/workflows/sources.yml
+      - image/arm64/*/packages/**
       - sources.toml
       - xtask/src/sources/**
 
