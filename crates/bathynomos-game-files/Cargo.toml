@@ -19,6 +19,9 @@ toml = { version = "1", default-features = false, features = ["parse", "serde"] 
 tracing.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation"] }
+
 [dev-dependencies]
 tempfile.workspace = true
 
