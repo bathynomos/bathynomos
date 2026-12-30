@@ -489,7 +489,7 @@ jobs:
           name: release-x86-64
           path: out/release
           compression-level: 0
-          # The job that signs them waits up to 30 days for its approval.
+          # The job that signs their boot files waits up to 30 days for its approval.
           retention-days: 31
 
   ready:

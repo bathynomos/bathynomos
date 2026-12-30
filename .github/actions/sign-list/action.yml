@@ -1,0 +1,46 @@
+name: Sign the list of the files of a release
+description: >-
+  Signs the artifact list, by which consoles accept the files, and uploads its signature as
+  signature. It runs GnuPG on this one file and nothing else
+  (docs/adr/0107-releases-signed-in-protected-jobs.md).
+
+inputs:
+  key:
+    description: Private update key, as "gpg --armor --export-secret-keys" writes it
+    required: true
+  passphrase:
+    description: Its passphrase
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: list
+        path: list
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: release-key
+        path: release-key
+
+    - shell: bash
+      env:
+        KEY: ${{ inputs.key }}
+        PASSPHRASE: ${{ inputs.passphrase }}
+      run: |
+        : "${KEY:?is not set}" "${PASSPHRASE:?is not set}"
+        # In memory.
+        home=$(mktemp --directory --tmpdir=/dev/shm)
+        trap 'gpgconf --homedir "$home" --kill all; rm --recursive "$home"' EXIT
+        gpg --homedir "$home" --batch --import <<< "$KEY"
+        gpg --homedir "$home" --batch --pinentry-mode loopback --passphrase-fd 0 \
+          --detach-sign --output SHA256SUMS.gpg list/SHA256SUMS <<< "$PASSPHRASE"
+        # As a console does.
+        gpgv --keyring "$PWD/release-key/update.pgp" SHA256SUMS.gpg list/SHA256SUMS
+
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: signature
+        path: SHA256SUMS.gpg
+        retention-days: 1

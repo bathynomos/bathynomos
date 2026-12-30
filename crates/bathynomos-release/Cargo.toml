@@ -1,14 +1,14 @@
 [package]
 name = "bathynomos-release"
-description = "The files of a release and their signature by the release keys."
+description = "The files of a release and their signature by the boot key."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
-# This program runs beside the release keys (ADR 0107): each dependency is one more that could
-# take them.
+# This program runs beside the boot key (ADR 0107): each dependency is one more that could
+# take it.
 [dependencies]
 anyhow.workspace = true
 clap = { version = "4", default-features = false, features = ["derive", "error-context", "help", "std", "usage"] }

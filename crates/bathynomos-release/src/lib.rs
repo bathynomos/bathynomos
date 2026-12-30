@@ -1,4 +1,4 @@
-//! The files of a release: what they are called, and their signature by the release keys
+//! The files of a release: what they are called, and their signature by the boot key
 //! (ADR 0060). `cargo xtask release pack` makes them.
 
 pub mod arch;

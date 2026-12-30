@@ -1,5 +1,5 @@
-//! The files of an update and of a release: their names, their compression, and the signed list
-//! that consoles check.
+//! The files of an update and of a release: their names, their compression, and the list
+//! of their hashes.
 
 use std::fs;
 use std::path::Path;
@@ -14,9 +14,8 @@ use crate::command::{run_command, spawn_error};
 /// names of its files start with it.
 pub const IMAGE_ID: &str = "bathynomos";
 
-/// Name of the files' list of hashes, and of its detached signature.
+/// Name of the files' list of hashes, whose signature consoles check.
 pub const CHECKSUMS: &str = "SHA256SUMS";
-pub const SIGNATURE: &str = "SHA256SUMS.gpg";
 
 /// The names of the files of a release for one processor. The image of a family is in no release
 /// until its machines are tried (ADR 0069).
@@ -89,9 +88,8 @@ pub fn compress(file: &Path, compressed: &Path) -> Result<()> {
     )
 }
 
-/// Writes the list of hashes of `files`, which are in `dir`, and signs it with the key in the
-/// GnuPG directory `home`.
-pub fn sign_list(dir: &Path, files: &[String], home: &Path) -> Result<()> {
+/// Writes the list of hashes of `files`, which are in `dir`.
+pub fn write_list(dir: &Path, files: &[String]) -> Result<()> {
     let checksums = Command::new("sha256sum")
         .args(files)
         .current_dir(dir)
@@ -102,25 +100,7 @@ pub fn sign_list(dir: &Path, files: &[String], home: &Path) -> Result<()> {
         bail!("`sha256sum` failed with {}", checksums.status);
     }
     fs::write(dir.join(CHECKSUMS), checksums.stdout)
-        .with_context(|| format!("failed to write {CHECKSUMS}"))?;
-    sign(&dir.join(CHECKSUMS), &dir.join(SIGNATURE), home)
-}
-
-/// Writes the detached signature of `file` by the key in the GnuPG directory `home`.
-pub fn sign(file: &Path, signature: &Path, home: &Path) -> Result<()> {
-    run_command(
-        gpg(home)
-            .args(["--detach-sign", "--output"])
-            .arg(signature)
-            .arg(file),
-    )
-}
-
-/// GnuPG with its keys in `home`, without questions.
-pub fn gpg(home: &Path) -> Command {
-    let mut command = Command::new("gpg");
-    command.args(["--batch", "--quiet", "--homedir"]).arg(home);
-    command
+        .with_context(|| format!("failed to write {CHECKSUMS}"))
 }
 
 #[cfg(test)]

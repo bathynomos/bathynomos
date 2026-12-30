@@ -39,7 +39,7 @@ A cut while the kernel image is being written leaves its space on the boot parti
 - A confirmation sent by the shell over D-Bus: a permission and a protocol for a fact the service manager already knows.
 
 ## Consequences
-- An update needs a signing key for `SHA256SUMS` whose public half is in the image. The tests use a key made for the run; the release key is the project owner's, and signs in a job of CI that they approve ([0107](0107-releases-signed-in-a-protected-job.md)).
+- An update needs a signing key for `SHA256SUMS` whose public half is in the image. The tests use a key made for the run; the release key is the project owner's, and signs in a job of CI that they approve ([0107](0107-releases-signed-in-protected-jobs.md)).
 - The installer writes no boot entry in the firmware: an installed disk starts through the default path `EFI/BOOT`, which a firmware that prefers another system's entry may pass over.
 - The image needs `dosfstools` and `mtools`, which systemd-repart runs to fill the boot partition.
 - The milestone is judged by updates interrupted at 100 random instants: the machine always starts again with its data ([ARCHITECTURE.md](../../ARCHITECTURE.md)). Each tested snapshot of `main` ([0033](0033-main-is-the-unstable-line.md)) goes through ten, and the `image` workflow started by hand through as many as it is asked for (`cuts`). The tests reset the machine, which keeps what the system had written: what a drive's own cache loses in a power cut is not simulated. The data they check is a file written before the update.

@@ -1,6 +1,6 @@
 //! Prepares the files of a release for one processor (`cargo xtask release pack`), from what
-//! `cargo xtask update` built. `bathynomos-release` then signs those of every processor
-//! together (ADR 0060).
+//! `cargo xtask update` built. The workflow `release` then signs those of every processor
+//! together (ADR 0107).
 
 use std::fs;
 
@@ -43,7 +43,7 @@ fn pack(version: &str) -> Result<()> {
 
     let update = root.join(update::UPDATE_DIR);
     for name in files::file_names(&update)? {
-        if name != files::CHECKSUMS && name != files::SIGNATURE {
+        if name != files::CHECKSUMS && name != update::SIGNATURE {
             fs::copy(update.join(&name), release.join(&name))
                 .with_context(|| format!("failed to copy {name}"))?;
         }

@@ -1,5 +1,5 @@
-//! Puts the signatures of the release keys in the place of the test ones (ADR 0060). It builds
-//! nothing.
+//! Puts the signature of the boot key in the place of the test one (ADR 0060), and lists the
+//! hashes of the result, for the update key to sign. It builds nothing.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -37,16 +37,13 @@ pub struct Args {
     /// Its certificate, in PEM.
     #[arg(long, value_name = "PATH")]
     boot_certificate: PathBuf,
-    /// GnuPG directory of the key for the list of files.
-    #[arg(long, value_name = "DIR")]
-    update_key: PathBuf,
+    /// Public half of the update key, which every console of this version accepts updates by.
+    #[arg(long, value_name = "PATH")]
+    update_keyring: PathBuf,
 }
 
 pub fn sign(args: &Args) -> Result<()> {
-    let names: Vec<_> = files::file_names(&args.dir)?
-        .into_iter()
-        .filter(|name| name != files::CHECKSUMS && name != files::SIGNATURE)
-        .collect();
+    let names = files::file_names(&args.dir)?;
     let releases = Arch::ALL
         .into_iter()
         .map(|arch| ReleaseFiles::find(&names, &args.version, arch))
@@ -81,7 +78,7 @@ pub fn sign(args: &Args) -> Result<()> {
                 .with_context(|| format!("failed to copy {name}"))?;
         }
     }
-    files::sign_list(&args.signed, &names, &args.update_key)?;
+    files::write_list(&args.signed, &names)?;
     println!("signed: {}", args.signed.display());
     Ok(())
 }
@@ -221,13 +218,12 @@ fn check_system(args: &Args, files: &ReleaseFiles) -> Result<()> {
             .arg(&root_hash),
     )
     .with_context(|| format!("{} is not what {} starts", files.system, files.kernel))?;
-    check_update_key(&system, work.path(), &args.update_key)
+    check_update_keyring(&system, &args.update_keyring)
         .with_context(|| format!("{} does not hold the update key", files.system))
 }
 
-/// Checks that the consoles that run `system` will accept the next version: it holds the
-/// public half of the key in the GnuPG directory `home`. `work` is a directory for files.
-fn check_update_key(system: &Path, work: &Path, home: &Path) -> Result<()> {
+/// Checks that the consoles that run `system` will accept the next version: they hold `keyring`.
+fn check_update_keyring(system: &Path, keyring: &Path) -> Result<()> {
     let output = Command::new("dump.erofs")
         .args(["--cat", &format!("--path={KEYRING}")])
         .arg(system)
@@ -237,17 +233,12 @@ fn check_update_key(system: &Path, work: &Path, home: &Path) -> Result<()> {
     if !output.status.success() {
         bail!("`dump.erofs` failed with {}", output.status);
     }
-    let keyring = work.join("keyring.pgp");
-    let signature = work.join("signature.gpg");
-    fs::write(&keyring, output.stdout).context("failed to write the keyring")?;
-    files::sign(&keyring, &signature, home)?;
-    run_command(
-        Command::new("gpgv")
-            .arg("--quiet")
-            .arg("--keyring")
-            .arg(&keyring)
-            .args([&signature, &keyring]),
-    )
+    let expected =
+        fs::read(keyring).with_context(|| format!("failed to read {}", keyring.display()))?;
+    if output.stdout != expected {
+        bail!("its keyring is not {}", keyring.display());
+    }
+    Ok(())
 }
 
 /// A directory for files on the way, beside the signed ones, where there is room for a whole

@@ -16,9 +16,8 @@ use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
 use crate::shell_screens::build_dir;
-use crate::update::make_key;
+use crate::update::{gpg, make_key};
 use crate::{recreate_dir, repo_root, run_command, video};
-use bathynomos_release::files::gpg;
 
 const SOURCES: &str = "tests/program";
 const OUTPUT_DIR: &str = "out/program";

@@ -7,11 +7,14 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 use bathynomos_release::arch::Arch;
-use bathynomos_release::files::{compress, file_names, gpg, kernel_image, sign_list};
+use bathynomos_release::files::{CHECKSUMS, compress, file_names, kernel_image, write_list};
 
 use crate::family::image_id;
 use crate::image::{self, Variant};
 use crate::{recreate_dir, repo_root, run_command};
+
+/// Name of the detached signature of the list of hashes.
+pub const SIGNATURE: &str = "SHA256SUMS.gpg";
 
 /// The build of the image that an update is made from, as `image::output_dir` names it.
 pub const BUILD: &str = "update";
@@ -75,7 +78,13 @@ pub fn run(args: &Args) -> Result<()> {
     }
 
     let published: Vec<_> = files.into_iter().map(|(_, published)| published).collect();
-    sign_list(&update_dir, &published, &key_dir(&root))?;
+    write_list(&update_dir, &published)?;
+    run_command(
+        gpg(&key_dir(&root))
+            .args(["--detach-sign", "--output"])
+            .arg(update_dir.join(SIGNATURE))
+            .arg(update_dir.join(CHECKSUMS)),
+    )?;
     println!("update: {}", update_dir.display());
     Ok(())
 }
@@ -162,6 +171,13 @@ pub fn make_key(home: &Path, signer: &str) -> Result<()> {
         "sign",
         "never",
     ]))
+}
+
+/// GnuPG with its keys in `home`, without questions.
+pub fn gpg(home: &Path) -> Command {
+    let mut command = Command::new("gpg");
+    command.args(["--batch", "--quiet", "--homedir"]).arg(home);
+    command
 }
 
 #[cfg(test)]
