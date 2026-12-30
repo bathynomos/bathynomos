@@ -104,7 +104,10 @@ fn first<'a>(names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
     let is_hidden = |part: &str| part.starts_with('.') || part == "__MACOSX";
     names
         .filter(|name| {
-            has_extension(Path::new(name), &PICTURES) && !name.split(['/', '\\']).any(is_hidden)
+            // A directory of a ZIP ends so.
+            !name.ends_with('/')
+                && has_extension(Path::new(name), &PICTURES)
+                && !name.split(['/', '\\']).any(is_hidden)
         })
         .min_by(|a, b| naming::order(a, b).then_with(|| a.cmp(b)))
 }

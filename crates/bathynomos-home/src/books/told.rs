@@ -5,8 +5,8 @@ use std::io;
 
 use bathynomos_book_files::{Direction, Kind, Series, Shelf, Volume, naming};
 use bathynomos_peer::{
-    BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookShelf, ListedBook,
-    ListedSeries, Moved, PlaceList, PlaceMove, PublicKey, StoreError, StoreResult,
+    BookCover, BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookShelf,
+    ListedBook, ListedSeries, Moved, PlaceList, PlaceMove, PublicKey, StoreError, StoreResult,
 };
 use bathynomos_save::Digest;
 
@@ -67,7 +67,7 @@ impl BookKeeper for Books {
         Err(StoreError::Gone)
     }
 
-    fn cover(&self, digest: &Digest) -> StoreResult<Option<Vec<u8>>> {
+    fn cover(&self, digest: &Digest) -> StoreResult<BookCover> {
         let books = self.list().books;
         let mut files = books.iter().flat_map(|book| &book.files);
         if !files.any(|file| file.digest == *digest) {

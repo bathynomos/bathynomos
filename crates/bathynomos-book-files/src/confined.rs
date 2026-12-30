@@ -47,26 +47,22 @@ impl Work {
         all.find(|work| argument == work.argument())
     }
 
-    /// The most processor time it takes, in seconds. What tells about a book may only be reached
-    /// by unpacking all of it, while someone waits for a cover.
-    fn seconds(self) -> u64 {
-        match self {
-            Self::Tell(_) => 60,
-            Self::Cover => 15,
-        }
-    }
-
-    /// How long it may take in all, for a slow disk.
+    /// How long it may take in all. Reading may be slow because of the disk, but someone waits for
+    /// a cover.
     fn deadline(self) -> Duration {
         match self {
             Self::Tell(_) => Duration::from_secs(5 * 60),
-            Self::Cover => Duration::from_secs(20),
+            Self::Cover => Duration::from_secs(15),
         }
     }
 }
 
 /// The most memory it takes, in bytes. Unpacking a RAR takes half of it at most.
 const MEMORY: u64 = 256 << 20;
+
+/// The most processor time it takes, in seconds: what tells about a book may only be reached
+/// by unpacking all of it.
+const WORK: u64 = 60;
 
 /// The most it writes, in bytes.
 const ANSWER: u64 = 1 << 20;
@@ -183,7 +179,7 @@ fn understand(ended: &Ended) -> Result<About, Unread> {
 /// is too much for the limits of the process. For [`Work::Cover`], writes the JPEG, or nothing.
 /// It confines the process, so the program calls it before anything else.
 pub fn read_confined(work: Work) -> ExitCode {
-    if confine(MEMORY, work.seconds()).is_err() {
+    if confine(MEMORY, WORK).is_err() {
         return NOT_CONFINED.into();
     }
     match answer(work) {

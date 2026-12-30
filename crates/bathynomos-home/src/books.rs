@@ -374,10 +374,6 @@ impl Books {
         });
         let series = arrange(items);
         let version = told::version(&books, &series).map_err(Error::Told)?;
-        if self.list().version != Some(version) {
-            let files = kept::digests(&self.database.lock())?;
-            self.covers.retain(&files);
-        }
         let mut list = lock(&self.list);
         if refused.is_some() && list.refused.is_none() {
             error!("no book can be read: the system does not let a program give up its rights");
@@ -385,12 +381,18 @@ impl Books {
         if list.books.len() != books.len() {
             info!(books = books.len(), "the directory of books changed");
         }
+        let is_new = list.version != Some(version);
         *list = List {
             books: Arc::new(books),
             series: Arc::new(series),
             version: Some(version),
             refused,
         };
+        drop(list);
+        if is_new {
+            let files = kept::digests(&self.database.lock())?;
+            self.covers.retain(&files);
+        }
         Ok(())
     }
 

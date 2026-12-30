@@ -4,7 +4,7 @@ use std::io::{BufReader, Cursor, Read, Seek};
 
 use image::codecs::jpeg::JpegEncoder;
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder as _, ImageReader, Limits};
+use image::{DynamicImage, ImageDecoder as _, ImageReader, Limits, Rgba, RgbaImage, imageops};
 use zip::ZipArchive;
 
 use crate::about::{Error, Format, Result, format, whole};
@@ -19,7 +19,7 @@ const HEIGHT: u32 = 720;
 const QUALITY: u8 = 80;
 
 /// The largest file of a picture that is read, and the most memory that it takes once it is
-/// decoded, in bytes: 40 million points.
+/// decoded, in bytes.
 const LARGEST: u64 = 32 << 20;
 const DECODED: u64 = 128 << 20;
 
@@ -72,8 +72,11 @@ fn small(picture: &[u8]) -> Result<Vec<u8>> {
         image = image.thumbnail(width, height);
     }
     image.apply_orientation(orientation);
+    // What is transparent shows the paper.
+    let mut page = RgbaImage::from_pixel(image.width(), image.height(), Rgba([u8::MAX; 4]));
+    imageops::overlay(&mut page, &image, 0, 0);
     let mut jpeg = Vec::new();
-    image
+    DynamicImage::from(page)
         .into_rgb8()
         .write_with_encoder(JpegEncoder::new_with_quality(&mut jpeg, QUALITY))
         .map_err(damaged)?;
@@ -129,12 +132,17 @@ mod tests {
         let book = zip(&[
             ("__MACOSX/._1.jpg", b"nothing"),
             ("10.png", &other),
+            ("0.png/", b""),
             ("2.webp", &first),
         ])?;
         assert_eq!(shown(book)?, Some((480, 720, RED)));
         // One that is small enough stays as large as it is.
         let book = zip(&[("1.png", &other)])?;
         assert_eq!(shown(book)?, Some((100, 100, BLUE)));
+        let mut clear = Cursor::new(Vec::new());
+        RgbaImage::new(10, 10).write_to(&mut clear, ImageFormat::Png)?;
+        let book = zip(&[("1.png", clear.get_ref())])?;
+        assert_eq!(shown(book)?, Some((10, 10, [255; 3])));
         Ok(())
     }
 
@@ -162,6 +170,8 @@ mod tests {
                <item id="b" href="../images/the%20cover.jpg" media-type="image/jpeg"/>"#,
             r#"<item id="a" href="a.jpg" media-type="image/jpeg"/>
                <item id="c" href="cover.xhtml" media-type="application/xhtml+xml"/>
+               <item id="d" href="cover.svg" media-type="image/svg+xml"/>
+               <item id="discovery" href="a.jpg" media-type="image/jpeg"/>
                <item id="b" href="../images/the%20cover.jpg" media-type="image/jpeg"/>"#,
         ] {
             assert_eq!(shown_by(&format!("<package>{package}</package>"))?, is_red);

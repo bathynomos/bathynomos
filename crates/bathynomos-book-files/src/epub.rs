@@ -76,19 +76,32 @@ fn cover_link(package: &str) -> Option<String> {
         let value = |name| attribute(&tag, name).unwrap_or_default();
         match tag.local_name().as_ref() {
             "meta" if value("name") == "cover" => told = Some(value("content")),
-            "item" if value("media-type").starts_with("image/") => {
+            "item" if is_picture(&value("media-type")) => {
                 pictures.push((value("id"), value("href"), value("properties")));
             }
             _ => {}
         }
     }
     let is_cover = |properties: &str| properties.split(' ').any(|it| it == "cover-image");
-    let is_called_so = |name: &str| name.to_lowercase().contains("cover");
     let mut all = pictures.iter();
     let found = (all.clone().find(|(_, _, properties)| is_cover(properties)))
         .or_else(|| all.clone().find(|(id, ..)| Some(id) == told.as_ref()))
-        .or_else(|| all.find(|(id, href, _)| is_called_so(id) || is_called_so(href)));
+        .or_else(|| all.find(|(id, href, _)| is_called_so(id) || is_called_so(&unescaped(href))));
     found.map(|(_, href, _)| href.clone())
+}
+
+/// Whether pictures of this type can be decoded: an SVG is a drawing.
+#[cfg(feature = "confined")]
+fn is_picture(media_type: &str) -> bool {
+    media_type.starts_with("image/") && !media_type.starts_with("image/svg")
+}
+
+/// Whether a word of the name says so, as in `book-cover.jpg` and not in `discovery.jpg`.
+#[cfg(feature = "confined")]
+fn is_called_so(name: &str) -> bool {
+    let name = name.rsplit('/').next().unwrap_or(name).to_lowercase();
+    let mut words = name.split(|letter: char| !letter.is_alphanumeric());
+    words.any(|word| word.starts_with("cover") || word == "bookcover")
 }
 
 /// The name of the file that `href` leads to, from the file `from`.

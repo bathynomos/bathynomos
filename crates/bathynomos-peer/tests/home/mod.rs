@@ -15,10 +15,10 @@ use std::time::Duration;
 
 use bathynomos_id::{GameId, ProfileId};
 use bathynomos_peer::{
-    BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookPlace, BookShelf,
-    ChosenReader, Device, DeviceKind, Digits, Event, Friend, GameKey, Introduction, KeptPlace,
-    ListedBook, ListedSeries, Moved, Node, NodeSettings, Place, PlaceList, PlaceMove, PublicKey,
-    SecretKey, Services, StoreError, StoreResult,
+    BookCover, BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookPlace,
+    BookShelf, ChosenReader, Device, DeviceKind, Digits, Event, Friend, GameKey, Introduction,
+    KeptPlace, ListedBook, ListedSeries, Moved, Node, NodeSettings, Place, PlaceList, PlaceMove,
+    PublicKey, SecretKey, Services, StoreError, StoreResult,
 };
 use bathynomos_save::Digest;
 use tempfile::NamedTempFile;
@@ -332,10 +332,10 @@ impl BookKeeper for OneBook {
     }
 
     /// Its whole file stands for its cover.
-    fn cover(&self, digest: &Digest) -> StoreResult<Option<Vec<u8>>> {
+    fn cover(&self, digest: &Digest) -> StoreResult<BookCover> {
         let mut cover = Vec::new();
         self.open(digest)?.read_to_end(&mut cover)?;
-        Ok(Some(cover))
+        Ok(BookCover::Picture(cover))
     }
 
     fn places(

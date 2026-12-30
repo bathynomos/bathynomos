@@ -20,7 +20,7 @@ use quinn::{RecvStream, SendStream, VarInt};
 use tokio::sync::Semaphore;
 use tokio::time::timeout;
 
-use crate::books::BookKeeper;
+use crate::books::{BookCover, BookKeeper};
 use crate::devices::{DeviceKind, Statements};
 use crate::games;
 use crate::hub::{Hub, Peer, Role};
@@ -450,8 +450,9 @@ async fn answer(
         Request::BookCover(file) => {
             let cover = ask_books(hub, move |books| books.cover(&file));
             return Ok(match cover.await {
-                Ok(Some(cover)) => {
-                    let cover = cover.unwrap_or_default();
+                Ok(Some(BookCover::Missing)) => Answer::Bytes(0).into(),
+                Ok(Some(BookCover::Later)) => Answer::Later.into(),
+                Ok(Some(BookCover::Picture(cover))) => {
                     if cover.len() as u64 > BOOK_COVER_LIMIT {
                         tracing::warn!(size = cover.len(), "the cover of a book is too large");
                         return Ok(Answer::Failed.into());

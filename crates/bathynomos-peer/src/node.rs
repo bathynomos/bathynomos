@@ -423,7 +423,9 @@ impl Node {
     }
 
     /// The small cover of the book whose file has this digest, from a device that is connected:
-    /// a JPEG, or no bytes for a book without one. The rest is as in [`Node::read`].
+    /// a JPEG, or no bytes for a book without one. [`Answer::Later`] when it cannot be made now.
+    /// Whoever needs many asks for a few at once, else its other
+    /// requests wait behind them. The rest is as in [`Node::read`].
     pub async fn book_cover(
         &self,
         device: &PublicKey,

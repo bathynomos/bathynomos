@@ -137,6 +137,8 @@ pub enum Answer {
     Told(String),
     /// Not here any more, or not known yet for a book whose file just changed.
     Gone,
+    /// Not now: it may be asked for again in a while.
+    Later,
     /// The other end has no right to ask this.
     Refused,
     /// This version does not know the request, or the device has nothing of the kind.

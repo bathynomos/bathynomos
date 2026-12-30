@@ -200,6 +200,17 @@ pub struct Moved {
     pub kept: Option<KeptPlace>,
 }
 
+/// What a device has as the cover of a book.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum BookCover {
+    /// A small JPEG, of [`BOOK_COVER_LIMIT`](crate::BOOK_COVER_LIMIT) bytes at most.
+    Picture(Vec<u8>),
+    /// The book has none.
+    Missing,
+    /// It cannot be made now: others are, or it could not be read a while ago.
+    Later,
+}
+
 /// The books that a device gives. Its calls block, and may come from several threads at once.
 pub trait BookKeeper: Send + Sync {
     /// The part of the list that begins at `from`, without any series when the list is still
@@ -215,12 +226,10 @@ pub trait BookKeeper: Send + Sync {
     /// [`StoreError::Gone`]: crate::StoreError::Gone
     fn open(&self, digest: &Digest) -> StoreResult<File>;
 
-    /// A small JPEG of the cover of the book whose file has this digest, of
-    /// [`BOOK_COVER_LIMIT`](crate::BOOK_COVER_LIMIT) bytes at most. `None` when it has none.
-    /// [`StoreError::Gone`] as for [`BookKeeper::open`].
+    /// The cover of the book whose file has this digest, or [`StoreError::Gone`] as for [`BookKeeper::open`].
     ///
     /// [`StoreError::Gone`]: crate::StoreError::Gone
-    fn cover(&self, digest: &Digest) -> StoreResult<Option<Vec<u8>>>;
+    fn cover(&self, digest: &Digest) -> StoreResult<BookCover>;
 
     /// The places of the reader of `device`, without any when they are still those of `known`.
     /// `None` when nobody was chosen as its reader.

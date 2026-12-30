@@ -3,8 +3,8 @@ use std::io::Write as _;
 use bathynomos_book_files::{Error as BookError, read, read_sheet};
 use bathynomos_id::ProfileId;
 use bathynomos_peer::{
-    BookKeeper, BookList, KeptPlace, Place, PlaceMove, Player, PlayerLook, PublicKey, StoreError,
-    StoreResult,
+    BookCover, BookKeeper, BookList, KeptPlace, Place, PlaceMove, Player, PlayerLook, PublicKey,
+    StoreError, StoreResult,
 };
 use bathynomos_save::{Revision, Shared};
 use tempfile::TempDir;
@@ -858,6 +858,7 @@ fn what_was_read_on_a_device_that_is_gone_is_not_lost() -> Outcome {
 
 #[test]
 fn a_cover_is_made_once_and_leaves_with_its_file() -> Outcome {
+    let picture = |title: &str| BookCover::Picture(title.as_bytes().to_vec());
     let mut home = Home::new()?;
     home.write("1.cbz", "One", "a")?;
     home.write("2.cbz", "", "b")?;
@@ -875,23 +876,22 @@ fn a_cover_is_made_once_and_leaves_with_its_file() -> Outcome {
             .collect()
     };
     let (one, two) = (digest(&home, "1.cbz")?, digest(&home, "2.cbz")?);
-    assert_eq!(home.books.cover(&one)?.as_deref(), Some(&b"One"[..]));
-    assert_eq!(home.books.cover(&two)?, None);
+    assert_eq!(home.books.cover(&one)?, picture("One"));
+    assert_eq!(home.books.cover(&two)?, BookCover::Missing);
     // It is not the fault of this one, which may be asked for again.
-    let late = home.books.cover(&digest(&home, "3.cbz")?);
-    assert!(matches!(late, Err(StoreError::Other(_))));
+    let late = home.books.cover(&digest(&home, "3.cbz")?)?;
+    assert_eq!(late, BookCover::Later);
     assert_eq!(made()?, HashSet::from([one.to_string(), two.to_string()]));
     let unknown = home.books.cover(&Digest::of(b"unknown"));
     assert!(matches!(unknown, Err(StoreError::Gone)));
 
     // Both are known without the files, until another look.
     fs::remove_file(home.path("2.cbz"))?;
-    assert_eq!(home.books.cover(&two)?, None);
+    assert_eq!(home.books.cover(&two)?, BookCover::Missing);
     home.write("1.cbz", "Another", "a")?;
-    assert_eq!(home.books.cover(&one)?.as_deref(), Some(&b"One"[..]));
+    assert_eq!(home.books.cover(&one)?, picture("One"));
 
     let data = home.root.path().join("data/book-covers");
-    fs::write(data.join("new"), "half")?;
     home.look()?;
     assert!(matches!(home.books.cover(&one), Err(StoreError::Gone)));
     // A file that is gone may come back with its drive, and its cover stays.
@@ -899,9 +899,6 @@ fn a_cover_is_made_once_and_leaves_with_its_file() -> Outcome {
     assert_eq!(left.len(), 1);
     assert_eq!(left[0].file_name(), *two.to_string());
     let another = digest(&home, "1.cbz")?;
-    assert_eq!(
-        home.books.cover(&another)?.as_deref(),
-        Some(&b"Another"[..])
-    );
+    assert_eq!(home.books.cover(&another)?, picture("Another"));
     Ok(())
 }
