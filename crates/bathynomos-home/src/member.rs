@@ -70,17 +70,11 @@ pub enum Step {
     Compare {
         digits: Digits,
         name: String,
-        kind: DeviceKind,
     },
     Paired {
         name: String,
-        kind: DeviceKind,
     },
     Failed(PairingFailure),
-    /// It is a console, and the home has one, which adds the others.
-    HasAConsole,
-    /// It is neither a console nor an application.
-    OfNoUse,
     /// The device cannot be kept.
     NotKept,
 }
@@ -91,7 +85,7 @@ enum Order {
     DevicesChanged,
     /// The games of the service changed.
     GamesChanged,
-    Pair(Box<dyn Fn(Step) + Send>),
+    Pair(DeviceKind, Box<dyn Fn(Step) + Send>),
     /// The person at the terminal compared the digits.
     Answer {
         digits: Digits,
@@ -152,10 +146,10 @@ impl Member {
         self.order(Order::GamesChanged);
     }
 
-    /// Lets another device find the service to add it. `hear` is told what comes of it, and ends
+    /// Lets a device of this kind find the service to add it. `hear` is told what comes of it, and ends
     /// with any step but [`Step::Compare`].
-    pub fn pair(&self, hear: impl Fn(Step) + Send + 'static) {
-        self.order(Order::Pair(Box::new(hear)));
+    pub fn pair(&self, kind: DeviceKind, hear: impl Fn(Step) + Send + 'static) {
+        self.order(Order::Pair(kind, Box::new(hear)));
     }
 
     pub fn answer_pairing(&self, digits: Digits, are_the_same: bool) {
@@ -201,8 +195,10 @@ impl Services for Given {
 }
 
 struct Pairing {
+    /// What the person at the terminal adds.
+    kind: DeviceKind,
     hear: Box<dyn Fn(Step) + Send>,
-    /// Who showed digits last.
+    /// Who shows digits.
     with: Option<Introduction>,
 }
 
@@ -316,8 +312,12 @@ impl Work {
         match order {
             Order::DevicesChanged => node.devices_changed(),
             Order::GamesChanged => node.changed(),
-            Order::Pair(hear) => {
-                self.pairing = Some(Pairing { hear, with: None });
+            Order::Pair(kind, hear) => {
+                self.pairing = Some(Pairing {
+                    kind,
+                    hear,
+                    with: None,
+                });
                 node.open_pairing();
             }
             Order::Answer {
@@ -343,7 +343,7 @@ impl Work {
             Event::Paired {
                 with, transport, ..
             } => self.paired(node, *with, transport).await,
-            Event::PairingFailed(why) => self.say(node, Step::Failed(why)),
+            Event::PairingFailed(why) => self.pairing_failed(node, why),
             Event::Online { device, .. } => {
                 lock(&self.state).online.insert(device);
                 info!(name = self.name_of(&device), "a device is connected");
@@ -382,24 +382,27 @@ impl Work {
     }
 
     fn compare(&mut self, node: &Node, digits: Digits, with: Introduction) {
-        let refused = match with.kind {
-            DeviceKind::Console if self.store.has_a_console() => Some(Step::HasAConsole),
-            DeviceKind::Console | DeviceKind::Application => None,
-            DeviceKind::HomeService | DeviceKind::Unknown => Some(Step::OfNoUse),
+        let Some(pairing) = &mut self.pairing else {
+            return;
         };
-        if let Some(refused) = refused {
-            node.answer_pairing(digits, false);
-            return self.say(node, refused);
+        if with.kind != pairing.kind {
+            // Not the one that is awaited, which can still come.
+            return node.answer_pairing(digits, false);
         }
         let step = Step::Compare {
             digits,
             name: with.name.clone(),
-            kind: with.kind,
         };
-        if let Some(pairing) = &mut self.pairing {
-            pairing.with = Some(with);
-        }
+        pairing.with = Some(with);
         self.say(node, step);
+    }
+
+    /// An attempt that nobody was shown is not the one that is awaited.
+    fn pairing_failed(&mut self, node: &Node, why: PairingFailure) {
+        let is_shown = (self.pairing.as_ref()).is_some_and(|pairing| pairing.with.is_some());
+        if is_shown || why == PairingFailure::SameKey {
+            self.say(node, Step::Failed(why));
+        }
     }
 
     async fn paired(&mut self, node: &Node, with: Introduction, transport: PublicKey) {
@@ -421,7 +424,7 @@ impl Work {
             Ok(()) => {
                 info!(name, ?kind, "paired");
                 node.devices_changed();
-                self.say(node, Step::Paired { name, kind });
+                self.say(node, Step::Paired { name });
             }
             Err(error) => {
                 error!(%error, "a device cannot be kept");

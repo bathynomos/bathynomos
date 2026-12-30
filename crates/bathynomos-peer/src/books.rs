@@ -123,13 +123,14 @@ pub struct BookPart {
 /// The books that a device gives. Its calls block, and may come from several threads at once.
 pub trait BookKeeper: Send + Sync {
     /// The part of the list that begins at `from`, without any series when the list is still
-    /// `known` and `from` is its beginning. `None` as long as the device has not looked at what
-    /// it has.
+    /// `known` and `from` is its beginning. `None` as long as the device could not look at
+    /// what it has.
     fn list(&self, known: Option<&Digest>, from: usize) -> StoreResult<Option<BookList>>;
 
     fn details(&self, book: &BookId) -> StoreResult<Option<BookDetails>>;
 
-    /// The file of this digest, or [`StoreError::Gone`].
+    /// The file of this digest, or [`StoreError::Gone`], also for one that changed and was not
+    /// looked at again.
     ///
     /// [`StoreError::Gone`]: crate::StoreError::Gone
     fn open(&self, digest: &Digest) -> StoreResult<File>;

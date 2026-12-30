@@ -235,8 +235,9 @@ struct Asking {
 }
 
 impl Asking {
-    fn start(data: &Path, command: &str) -> Outcome<Self> {
+    fn start(data: &Path, command: &str, option: Option<&str>) -> Outcome<Self> {
         let mut process = program(data, command)
+            .args(option)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
@@ -316,8 +317,19 @@ impl Service {
 
     /// Pairs `console`, whose player compares the digits and adds what it was paired with.
     async fn pair(&self, console: &mut Console) -> Outcome<PublicKey> {
-        let mut command = Asking::start(self.root.path(), "pair")?;
-        command.line(|line| line.starts_with("In the application"))?;
+        let command = self.asks_for(console.kind)?;
+        self.pair_with(command, console).await
+    }
+
+    /// A command that waits for a device of this kind.
+    fn asks_for(&self, kind: DeviceKind) -> Outcome<Asking> {
+        let option = (kind == DeviceKind::Application).then_some("--application");
+        let mut command = Asking::start(self.root.path(), "pair", option)?;
+        command.line(|line| line.contains(" choose"))?;
+        Ok(command)
+    }
+
+    async fn pair_with(&self, mut command: Asking, console: &mut Console) -> Outcome<PublicKey> {
         console.node()?.open_pairing();
         console.node()?.pair_at(self.address().await?);
         let compare = console
@@ -508,7 +520,17 @@ async fn a_device_is_taken_out_and_the_service_changes_home() -> Outcome {
 async fn applications_are_paired_with_or_without_a_console() -> Outcome {
     let service = Service::start(tempfile::tempdir()?)?;
     let mut phone = Console::application("Phone").await?;
-    let attic = service.pair(&mut phone).await?;
+    let mut thief = Console::new("Thief")?;
+    thief.turn_on().await?;
+    let command = service.asks_for(DeviceKind::Application)?;
+    thief.node()?.open_pairing();
+    thief.node()?.pair_at(service.address().await?);
+    // It is no application, and the command goes on waiting for one.
+    thief
+        .hears(|event| matches!(event, Event::PairingFailed(_)))
+        .await?;
+    thief.turn_off().await;
+    let attic = service.pair_with(command, &mut phone).await?;
     phone
         .hears(|event| matches!(event, Event::Online { device, .. } if *device == attic))
         .await?;
@@ -538,16 +560,10 @@ async fn applications_are_paired_with_or_without_a_console() -> Outcome {
     service.pair(&mut reader).await?;
     let known = salon.library.device_list()?;
     assert!(known.devices().all(|it| it.kind == DeviceKind::HomeService));
-    let mut kitchen = Console::new("Kitchen")?;
-    kitchen.turn_on().await?;
-    let mut command = Asking::start(service.root.path(), "pair")?;
-    command.line(|line| line.starts_with("In the application"))?;
-    kitchen.node()?.open_pairing();
-    kitchen.node()?.pair_at(service.address().await?);
-    kitchen
-        .hears(|event| matches!(event, Event::PairingFailed(_)))
-        .await?;
-    assert!(!command.process.wait()?.success());
+    let again = service.says(&["pair"])?;
+    assert!(again.contains("a home that has a console"), "{again}");
+    let known = phone.library.device_list()?;
+    assert!(known.devices().all(|it| it.key == attic));
 
     // The word of an application takes nothing out; that of the terminal does.
     phone

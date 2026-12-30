@@ -19,6 +19,7 @@ use bathynomos_peer::{
     PublicKey, SecretKey, Services, StoreError, StoreResult,
 };
 use bathynomos_save::Digest;
+use tempfile::NamedTempFile;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
 
@@ -37,8 +38,8 @@ pub struct Member {
     pub kind: DeviceKind,
     pub name: String,
     pub store: Arc<MemoryStore>,
-    /// The file of its one book, if it keeps books, given once it is on.
-    pub book: Option<Vec<u8>>,
+    /// Its one book, if it keeps books, given once it is on.
+    pub book: Option<OneBook>,
     address: SocketAddr,
     is_announced: bool,
     running: Option<(Node, UnboundedReceiver<Event>)>,
@@ -94,7 +95,7 @@ impl Member {
             allowed: Vec::new(),
         };
         let services = Arc::new(Given {
-            books: self.book.clone().map(OneBook),
+            books: self.book.clone(),
         });
         let (node, events) = Node::start(settings, self.store.clone(), services).await?;
         self.address.set_port(node.port());
@@ -247,8 +248,25 @@ struct Given {
     books: Option<OneBook>,
 }
 
-/// Keeps one book, of this content.
-struct OneBook(Vec<u8>);
+/// Keeps one book.
+#[derive(Clone)]
+pub struct OneBook {
+    pub file: Arc<NamedTempFile>,
+    digest: Digest,
+    list: BookList,
+}
+
+impl OneBook {
+    pub fn new(content: &[u8]) -> Result<Self, Error> {
+        let mut file = NamedTempFile::new()?;
+        file.write_all(content)?;
+        Ok(Self {
+            file: Arc::new(file),
+            digest: Digest::of(content),
+            list: list_of(content),
+        })
+    }
+}
 
 /// What a device tells that keeps one book, of this content.
 pub fn list_of(content: &[u8]) -> BookList {
@@ -281,7 +299,7 @@ pub fn list_of(content: &[u8]) -> BookList {
 
 impl BookKeeper for OneBook {
     fn list(&self, known: Option<&Digest>, from: usize) -> StoreResult<Option<BookList>> {
-        let mut list = list_of(&self.0);
+        let mut list = self.list.clone();
         if from > 0 || known == Some(&list.version) {
             list.series.clear();
         }
@@ -289,16 +307,14 @@ impl BookKeeper for OneBook {
     }
 
     fn details(&self, book: &BookId) -> StoreResult<Option<BookDetails>> {
-        Ok((Digest::of(&self.0) == *book).then(BookDetails::default))
+        Ok((self.digest == *book).then(BookDetails::default))
     }
 
     fn open(&self, digest: &Digest) -> StoreResult<File> {
-        if Digest::of(&self.0) != *digest {
+        if self.digest != *digest {
             return Err(StoreError::Gone);
         }
-        let mut file = tempfile::tempfile()?;
-        file.write_all(&self.0)?;
-        Ok(file)
+        Ok(self.file.reopen()?)
     }
 }
 

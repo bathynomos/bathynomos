@@ -34,7 +34,7 @@ enum Command {
     /// Show the service that runs.
     Status(DataArgs),
     /// Pair the service that runs with a console, to put it in its home, or with an application.
-    Pair(DataArgs),
+    Pair(PairArgs),
     /// List the devices of the home.
     Devices(DataArgs),
     /// List the books of the directory of books.
@@ -53,6 +53,15 @@ struct DataArgs {
         default_value = "/var/lib/bathynomos-home"
     )]
     data: PathBuf,
+}
+
+#[derive(Args)]
+struct PairArgs {
+    #[command(flatten)]
+    data: DataArgs,
+    /// Pair with an application, such as that of a phone or an e-reader, which reads the books.
+    #[arg(long)]
+    application: bool,
 }
 
 #[derive(Args)]
@@ -251,35 +260,38 @@ fn show(status: &Status) {
     println!("Answers:  {}", networks.join(", "));
 }
 
-fn pair(args: &DataArgs) -> anyhow::Result<()> {
-    let mut connection = Connection::open(&args.data)?;
-    let mut answer = connection.ask(&Request::Pair)?;
+fn pair(args: &PairArgs) -> anyhow::Result<()> {
+    let kind = if args.application {
+        DeviceKind::Application
+    } else {
+        DeviceKind::Console
+    };
+    let mut connection = Connection::open(&args.data.data)?;
+    let mut answer = connection.ask(&Request::Pair { kind })?;
     connection.wait_for_a_person()?;
     loop {
         match expected(answer)? {
-            Answer::Waiting { for_consoles } => {
+            Answer::Waiting if args.application => {
                 println!("In the application, choose to add this service.");
-                if for_consoles {
-                    println!(
-                        "On a console, open Settings, Network, My devices, Add a console, and choose this service."
-                    );
-                }
+                println!("It will read the books, and see neither saves nor games.");
             }
-            Answer::Compare { digits, name, kind } => {
-                let (first, last) = digits.split_at_checked(3).unwrap_or((&digits, ""));
+            Answer::Waiting => {
                 println!(
-                    "\n\"{name}\", {}, has to show the same digits:\n\n    {first} {last}\n",
-                    may(kind)
+                    "On the console, open Settings, Network, My devices, Add a console, and choose this service."
                 );
+            }
+            Answer::Compare { digits, name } => {
+                let (first, last) = digits.split_at_checked(3).unwrap_or((&digits, ""));
+                println!("\n\"{name}\" has to show the same digits:\n\n    {first} {last}\n");
                 let are_the_same = agrees("Are they the same? [y/N] ")?;
                 connection.send(&Request::Compared { are_the_same })?;
                 if are_the_same {
                     println!("Now say so on \"{name}\" too.");
                 }
             }
-            Answer::Paired { name, kind } => {
+            Answer::Paired { name } => {
                 println!("Paired with \"{name}\".");
-                if kind == DeviceKind::Console {
+                if !args.application {
                     println!("The other consoles of its home follow by themselves.");
                 }
                 return Ok(());
@@ -287,14 +299,6 @@ fn pair(args: &DataArgs) -> anyhow::Result<()> {
             _ => return Err(misunderstood()),
         }
         answer = connection.receive()?.ok_or(Unanswered::Stopped)?;
-    }
-}
-
-/// What a device is, with what it may do once it is paired.
-fn may(kind: DeviceKind) -> &'static str {
-    match kind {
-        DeviceKind::Console => "a console, which shares its saves and its games",
-        _ => "an application, which reads the books and sees neither saves nor games",
     }
 }
 

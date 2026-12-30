@@ -34,8 +34,10 @@ const PATIENCE: Duration = Duration::from_secs(10);
 #[serde(tag = "request", rename_all = "kebab-case")]
 pub enum Request {
     Status,
-    /// Pair with a console or an application. It goes on until the last answer, or until the command leaves.
-    Pair,
+    /// Pair with a device of this kind. It goes on until the last answer, or until the command leaves.
+    Pair {
+        kind: DeviceKind,
+    },
     /// Whether the other device shows the digits of [`Answer::Compare`].
     Compared {
         are_the_same: bool,
@@ -55,19 +57,15 @@ pub enum Request {
 #[serde(tag = "answer", rename_all = "kebab-case")]
 pub enum Answer {
     Status(Status),
-    /// Applications can find the service now, and consoles if its home has none.
-    Waiting {
-        for_consoles: bool,
-    },
+    /// The device can find the service now.
+    Waiting,
     /// The digits that the device of this name has to show too.
     Compare {
         digits: String,
         name: String,
-        kind: DeviceKind,
     },
     Paired {
         name: String,
-        kind: DeviceKind,
     },
     Devices {
         devices: Vec<Device>,

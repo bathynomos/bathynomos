@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use bathynomos_book_files::{BookReader, naming};
 use bathynomos_game_files::interrupt::Interrupt;
-use bathynomos_peer::{PairingFailure, StoreResult};
+use bathynomos_peer::{DeviceKind, PairingFailure, StoreResult};
 use tracing::{error, info};
 
 use crate::books::Books;
@@ -188,7 +188,7 @@ impl Service {
                 let data = self.0.settings.data.display();
                 failed(format!("Cannot read the room left in {data}: {error}"))
             }),
-            Request::Pair => return self.pair(connection),
+            Request::Pair { kind } => return self.pair(connection, kind),
             Request::Compared { .. } => failed("Nothing is being paired."),
             Request::Devices => Answer::Devices {
                 devices: self.devices(),
@@ -307,7 +307,7 @@ impl Service {
 
     /// Pairs with a console or an application, as the person at the terminal and the one who holds
     /// it agree.
-    fn pair(&self, mut connection: Connection) -> io::Result<()> {
+    fn pair(&self, mut connection: Connection, kind: DeviceKind) -> io::Result<()> {
         let _turn = match self.0.pairing.try_lock() {
             Ok(turn) => turn,
             Err(TryLockError::Poisoned(poisoned)) => PoisonError::into_inner(poisoned),
@@ -315,11 +315,18 @@ impl Service {
                 return connection.send(&failed("Another command is pairing a device."));
             }
         };
+        if kind == DeviceKind::Console && self.0.store.has_a_console() {
+            return connection.send(&failed(
+                "This service is in a home that has a console: add the others from that one. To \
+                 put the service in another home, take it out of this one first, in My devices on \
+                 one of its consoles.",
+            ));
+        }
         let mut writer = connection.writer()?;
         connection.wait_for_a_person()?;
         let (sender, heard) = mpsc::channel();
         let steps = sender.clone();
-        self.0.member.pair(move |step| {
+        self.0.member.pair(kind, move |step| {
             // Nobody is left to hear it once the command ends.
             let _ = steps.send(Heard::Step(step));
         });
@@ -348,8 +355,7 @@ impl Service {
         connection: &mut Connection,
         heard: &mpsc::Receiver<Heard>,
     ) -> io::Result<Option<Answer>> {
-        let for_consoles = !self.0.store.has_a_console();
-        connection.send(&Answer::Waiting { for_consoles })?;
+        connection.send(&Answer::Waiting)?;
         let mut shown = None;
         loop {
             let step = match heard.recv_timeout(PAIRING) {
@@ -364,21 +370,13 @@ impl Service {
                 Err(_) => return Ok(Some(failed("No device came. Try again."))),
             };
             return Ok(Some(match step {
-                Step::Compare { digits, name, kind } => {
+                Step::Compare { digits, name } => {
                     shown = Some(digits);
                     let digits = digits.to_string();
-                    connection.send(&Answer::Compare { digits, name, kind })?;
+                    connection.send(&Answer::Compare { digits, name })?;
                     continue;
                 }
-                Step::Paired { name, kind } => Answer::Paired { name, kind },
-                Step::HasAConsole => failed(
-                    "This service is in a home that has a console: add the others from that one. \
-                     To put the service in another home, take it out of this one first, in My \
-                     devices on one of its consoles.",
-                ),
-                Step::OfNoUse => {
-                    failed("Only a console or an application can be paired with this service.")
-                }
+                Step::Paired { name } => Answer::Paired { name },
                 Step::NotKept => failed("The device cannot be kept: the log says why."),
                 Step::Failed(why) => failed(match why {
                     PairingFailure::Different => {

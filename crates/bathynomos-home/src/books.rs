@@ -81,7 +81,7 @@ pub struct List {
     pub books: Arc<Vec<Book>>,
     /// The series that they make.
     pub series: Arc<Vec<Series>>,
-    /// Tells this list from any other; `None` before the first look.
+    /// Another one when anything that is told of a book changes; `None` before the first look.
     pub version: Option<Digest>,
     /// Why no book can be read on this system.
     pub refused: Option<Unread>,

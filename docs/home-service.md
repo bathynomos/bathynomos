@@ -79,9 +79,9 @@ docker exec --interactive --tty bathynomos-home bathynomos-home pair   # in a co
 sudo bathynomos-home pair                                              # with systemd
 ```
 
-On the console, open Settings, Network, My devices, Add a console, and choose the service. Both then show six digits. If they are the same, say so in the terminal and on the console. The command waits for ten minutes.
+On the console, open Settings, Network, My devices, Add a console, and choose the service. For an application, on a phone or an e-reader, use `pair --application`, and add the service from the application. Both then show six digits. If they are the same, say so on both. The command waits for ten minutes.
 
-An application is paired in the same way, from its own settings, whether the service has a home or not. It reads the books of the service, and sees neither saves nor games. The service alone knows it: the consoles do not show it.
+An application can be paired whether the service has a home or not. It reads the books of the service, and sees neither saves, nor games, nor the other devices. The consoles do not show one that was paired here.
 
 One console is enough: the others of its home get to know the service through it, and the service gets to know them. Each still has to be connected to it once.
 

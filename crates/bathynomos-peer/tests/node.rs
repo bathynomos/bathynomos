@@ -3,19 +3,21 @@
 mod home;
 
 use std::net::SocketAddr;
+use std::os::unix::fs::FileExt as _;
 use std::sync::Arc;
 
 use bathynomos_peer::{
     Answer, BookDetails, BookList, BookPart, CandidateId, CoverSize, DeviceKind, Event, GameKey,
     GameList, Guests, Item, PairingFailure, Part, Player, PlayerLook, PublicKey, Request,
-    RequestError, SMALL_FILES_COUNT, Store as _, TransferFailure, TransferState, Transport,
-    TransportError, Use,
+    RequestError, SMALL_FILES_COUNT, Statements, Store as _, TransferFailure, TransferState,
+    Transport, TransportError, Use,
 };
 use bathynomos_save::{Digest, Revision, Shared};
 use home::relay::Relay;
 use home::store::{Called, MemoryStore};
 use home::{
-    Error, Member, TestResult, bytes, connect, game, introduce, list_of, player, two_connected,
+    Error, Member, OneBook, TestResult, bytes, connect, game, introduce, list_of, player,
+    two_connected,
 };
 
 const MIB: usize = 1 << 20;
@@ -714,7 +716,7 @@ async fn an_application_learns_of_keepers_alone() -> TestResult {
 async fn an_application_reads_the_books_of_a_service() -> TestResult {
     let content = bytes(21, 600_000);
     let mut attic = Member::off("Attic", DeviceKind::HomeService)?;
-    attic.book = Some(content.clone());
+    attic.book = Some(OneBook::new(&content)?);
     attic.start().await?;
     let mut phone = Member::new("Phone", DeviceKind::Application).await?;
     introduce(&attic, &phone)?;
@@ -737,7 +739,13 @@ async fn an_application_reads_the_books_of_a_service() -> TestResult {
     let answer = node.request(&to, Request::Book(nothing)).await?;
     assert_eq!(answer, Answer::Gone);
 
-    for (offset, length) in [(0, u64::MAX), (0, 10), (599_990, 100), (700_000, 1)] {
+    for (offset, length) in [
+        (0, u64::MAX),
+        (0, 10),
+        (599_990, 100),
+        (700_000, 1),
+        (u64::MAX, 1),
+    ] {
         let part = BookPart {
             file: version,
             offset,
@@ -769,6 +777,49 @@ async fn an_application_reads_the_books_of_a_service() -> TestResult {
 }
 
 #[tokio::test]
+async fn a_book_that_changes_while_it_is_sent_is_not_given_whole() -> TestResult {
+    let content = bytes(23, 16 * MIB);
+    let book = OneBook::new(&content)?;
+    let mut attic = Member::off("Attic", DeviceKind::HomeService)?;
+    attic.book = Some(book.clone());
+    attic.start().await?;
+    let mut phone = Member::new("Phone", DeviceKind::Application).await?;
+    introduce(&attic, &phone)?;
+    connect(&mut phone, &mut attic).await?;
+    let part = BookPart {
+        file: Digest::of(&content),
+        offset: 0,
+        length: u64::MAX,
+    };
+    // More than the connection holds is still to be read when the file changes.
+    let (_, mut coming) = phone.node()?.read(&attic.id(), part).await?;
+    assert!(coming.next().await?.is_some());
+    book.file.as_file().write_all_at(&bytes(24, 100), 0)?;
+    let ended = loop {
+        match coming.next().await {
+            Ok(Some(_)) => {}
+            ended => break ended,
+        }
+    };
+    assert!(matches!(ended, Err(RequestError::Lost)), "{ended:?}");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_service_tells_an_application_of_no_other_device() -> TestResult {
+    let mut attic = Member::new("Attic", DeviceKind::HomeService).await?;
+    let mut phone = Member::new("Phone", DeviceKind::Application).await?;
+    let console = Member::off("Console", DeviceKind::Console)?;
+    attic.sign(&console.device())?;
+    introduce(&attic, &phone)?;
+    connect(&mut phone, &mut attic).await?;
+    let asked = Request::Devices(Statements::default());
+    let answer = phone.node()?.request(&attic.id(), asked).await?;
+    assert_eq!(answer, Answer::Devices(Statements::default()));
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_device_without_books_and_one_without_the_right_are_told_apart() -> TestResult {
     let mut one = Member::console("One").await?;
     let mut phone = Member::new("Phone", DeviceKind::Application).await?;
@@ -782,7 +833,7 @@ async fn a_device_without_books_and_one_without_the_right_are_told_apart() -> Te
     assert_eq!(answer, Answer::Unsupported);
 
     let mut attic = Member::off("Attic", DeviceKind::HomeService)?;
-    attic.book = Some(bytes(22, 10));
+    attic.book = Some(OneBook::new(&bytes(22, 10))?);
     attic.start().await?;
     let mut friend = Member::console("Friend").await?;
     attic.node()?.set_friends(vec![friend.as_friend(&[])]);

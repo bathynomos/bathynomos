@@ -3,14 +3,14 @@
 //!
 //! | | Console | Home service | Application | Friend's console |
 //! |---|---|---|---|---|
-//! | The list of devices | whole | whole | consoles and home services | |
+//! | The list of devices | whole | whole | consoles and home services, from a console alone | |
 //! | Players, saves, lists of games, files | yes | yes | | the games sent to it |
 //! | Sending a game here | yes | yes | | yes |
 //! | Removing a game | yes | | | |
 //! | Books | yes | | yes | |
 //! | Asking a program | yes | yes | yes | yes |
 
-use std::fs::File;
+use std::fs::{File, Metadata};
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::sync::Arc;
 use std::time::Duration;
@@ -242,6 +242,14 @@ async fn send_small_files(
     Ok(())
 }
 
+/// Whether nothing wrote in `file` since. Without its last bytes, the other end keeps nothing of a
+/// file that is half of one content and half of another.
+fn is_as_it_was(before: &Metadata, file: &File) -> bool {
+    file.metadata().is_ok_and(|after| {
+        after.len() == before.len() && after.modified().ok() == before.modified().ok()
+    })
+}
+
 async fn send_file(
     hub: &Hub,
     stream: &mut SendStream,
@@ -250,6 +258,7 @@ async fn send_file(
     haste: Haste,
 ) -> Result<(), WireError> {
     put_behind(stream, haste)?;
+    let before = file.metadata().map_err(WireError::lost)?;
     while left > 0 {
         check_not_held(hub, haste)?;
         let wanted = usize::try_from(left).map_or(CHUNK, |left| left.min(CHUNK));
@@ -264,6 +273,9 @@ async fn send_file(
         }
         file = back;
         left -= bytes.len() as u64;
+        if left == 0 && !is_as_it_was(&before, &file) {
+            return Err(WireError::lost("a file changed"));
+        }
         stream.write_all(&bytes).await.map_err(WireError::lost)?;
     }
     Ok(())
@@ -380,9 +392,10 @@ async fn answer(
         Request::BookPart(part) => {
             let opened = ask_books(hub, move |books| {
                 let mut file = books.open(&part.file)?;
-                let left = file.metadata()?.len().saturating_sub(part.offset);
-                file.seek(SeekFrom::Start(part.offset))?;
-                Ok((file, left.min(part.length)))
+                let size = file.metadata()?.len();
+                let offset = part.offset.min(size);
+                file.seek(SeekFrom::Start(offset))?;
+                Ok((file, part.length.min(size - offset)))
             });
             return Ok(match opened.await {
                 Ok(Some((file, length))) => {

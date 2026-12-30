@@ -252,6 +252,10 @@ impl Hub {
         let people = lock(&self.people);
         match role {
             Role::Member(kind) if kind.is_keeper() => people.list.statements(),
+            // Whoever may see the devices of its home is a choice made on the service.
+            Role::Member(_) if self.introduction.kind == DeviceKind::HomeService => {
+                Statements::default()
+            }
             Role::Member(_) => people.list.statements_for_applications(),
             Role::Friend => Statements::default(),
         }
