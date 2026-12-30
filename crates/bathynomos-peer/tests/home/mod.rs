@@ -9,14 +9,15 @@ pub mod store;
 use std::fs::File;
 use std::io::Write as _;
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use bathynomos_id::{GameId, ProfileId};
 use bathynomos_peer::{
-    BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookShelf, Device, DeviceKind,
-    Digits, Event, Friend, GameKey, Introduction, ListedBook, ListedSeries, Node, NodeSettings,
-    PublicKey, SecretKey, Services, StoreError, StoreResult,
+    BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookPlace, BookShelf,
+    ChosenReader, Device, DeviceKind, Digits, Event, Friend, GameKey, Introduction, KeptPlace,
+    ListedBook, ListedSeries, Moved, Node, NodeSettings, Place, PlaceList, PlaceMove, PublicKey,
+    SecretKey, Services, StoreError, StoreResult,
 };
 use bathynomos_save::Digest;
 use tempfile::NamedTempFile;
@@ -248,12 +249,16 @@ struct Given {
     books: Option<OneBook>,
 }
 
-/// Keeps one book.
+/// Who reads [`OneBook`] on every device.
+pub const READER: ChosenReader = ChosenReader(1);
+
+/// Keeps one book, and one place in it.
 #[derive(Clone)]
 pub struct OneBook {
     pub file: Arc<NamedTempFile>,
     digest: Digest,
     list: BookList,
+    place: Arc<Mutex<Option<Place>>>,
 }
 
 impl OneBook {
@@ -264,6 +269,7 @@ impl OneBook {
             file: Arc::new(file),
             digest: Digest::of(content),
             list: list_of(content),
+            place: Arc::default(),
         })
     }
 }
@@ -297,6 +303,13 @@ pub fn list_of(content: &[u8]) -> BookList {
     }
 }
 
+pub fn kept(place: Place) -> KeptPlace {
+    KeptPlace {
+        place,
+        version: Digest::of(&place.part.to_le_bytes()),
+    }
+}
+
 impl BookKeeper for OneBook {
     fn list(&self, known: Option<&Digest>, from: usize) -> StoreResult<Option<BookList>> {
         let mut list = self.list.clone();
@@ -315,6 +328,38 @@ impl BookKeeper for OneBook {
             return Err(StoreError::Gone);
         }
         Ok(self.file.reopen()?)
+    }
+
+    fn places(
+        &self,
+        _device: &PublicKey,
+        _known: Option<&Digest>,
+    ) -> StoreResult<Option<PlaceList>> {
+        let place = *self.place.lock().unwrap_or_else(PoisonError::into_inner);
+        let places = place.map(|place| BookPlace {
+            book: self.digest,
+            kept: kept(place),
+        });
+        Ok(Some(PlaceList {
+            reader: READER,
+            version: self.digest,
+            places: places.into_iter().collect(),
+        }))
+    }
+
+    fn move_place(&self, _device: &PublicKey, asked: &PlaceMove) -> StoreResult<Option<Moved>> {
+        if asked.book != self.digest {
+            return Err(StoreError::Gone);
+        }
+        let mut place = self.place.lock().unwrap_or_else(PoisonError::into_inner);
+        let is_done = place.map(|place| kept(place).version) == asked.from;
+        if is_done {
+            *place = asked.to;
+        }
+        Ok((asked.reader == READER).then_some(Moved {
+            is_done,
+            kept: place.map(kept),
+        }))
     }
 }
 

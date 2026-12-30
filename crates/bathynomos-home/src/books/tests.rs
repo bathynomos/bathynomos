@@ -1,10 +1,16 @@
 use std::io::Write as _;
 
 use bathynomos_book_files::{Error as BookError, read, read_sheet};
-use bathynomos_peer::{BookKeeper, BookList, StoreError, StoreResult};
+use bathynomos_id::ProfileId;
+use bathynomos_peer::{
+    BookKeeper, BookList, KeptPlace, Place, PlaceMove, Player, PlayerLook, PublicKey, StoreError,
+    StoreResult,
+};
+use bathynomos_save::{Revision, Shared};
 use tempfile::TempDir;
 
 use super::*;
+use crate::shared::{players, readers};
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
@@ -633,5 +639,207 @@ fn a_long_list_is_told_in_parts() -> Outcome {
     }
     assert!(parts > 1, "{parts}");
     assert_eq!(told, BOOKS);
+    Ok(())
+}
+
+fn player(ids: &[ProfileId], name: &str) -> io::Result<Player> {
+    let look = PlayerLook {
+        name: Some(name.to_owned()),
+        number: None,
+        avatar: "cat".to_owned(),
+    };
+    Ok(Player {
+        ids: ids.iter().copied().collect(),
+        look: Shared {
+            value: look,
+            revision: Revision::from_all([])?,
+        },
+    })
+}
+
+/// A console tells of a player.
+fn meet(home: &Home, ids: &[ProfileId], name: &str) -> Outcome {
+    players::learn(&home.books.database.lock(), &[player(ids, name)?])?;
+    Ok(())
+}
+
+const PHONE: PublicKey = PublicKey::from_bytes([1; 32]);
+const READER: PublicKey = PublicKey::from_bytes([2; 32]);
+
+/// A device that reads one book, and remembers what it was told.
+struct Reading {
+    device: PublicKey,
+    book: Digest,
+    held: Option<KeptPlace>,
+}
+
+impl Reading {
+    fn new(device: PublicKey, book: Digest) -> Self {
+        Self {
+            device,
+            book,
+            held: None,
+        }
+    }
+
+    /// The page that the service tells, once it has a reader for the device.
+    fn learn(&mut self, home: &Home) -> Result<Option<u32>, Box<dyn std::error::Error>> {
+        let list = home.books.places(&self.device, None)?.ok_or("no reader")?;
+        self.held = list.places.first().map(|it| it.kept);
+        Ok(self.held.map(|held| held.place.part))
+    }
+
+    /// Turns to a page, and gives the one that the service then has.
+    fn turn_to(&mut self, home: &Home, to: u32) -> Result<Option<u32>, Box<dyn std::error::Error>> {
+        let list = home.books.places(&self.device, None)?.ok_or("no reader")?;
+        let asked = PlaceMove {
+            reader: list.reader,
+            book: self.book,
+            from: self.held.map(|held| held.version),
+            to: Some(Place {
+                part: to,
+                share: 0,
+                through: to,
+                is_finished: false,
+            }),
+        };
+        let moved = home.books.move_place(&self.device, &asked)?;
+        let moved = moved.ok_or("another reader")?;
+        assert_eq!(moved.is_done, moved.kept.map(|kept| kept.place) == asked.to);
+        self.held = moved.kept;
+        Ok(self.held.map(|held| held.place.part))
+    }
+}
+
+fn with_a_book() -> Result<(Home, Digest), Box<dyn std::error::Error>> {
+    let mut home = Home::new()?;
+    home.write("One.cbz", "One", "a")?;
+    home.look()?;
+    let book = home.id("One.cbz")?;
+    Ok((home, book))
+}
+
+#[test]
+fn a_place_goes_from_one_device_to_the_other() -> Outcome {
+    let (home, book) = with_a_book()?;
+    let mut phone = Reading::new(PHONE, book);
+    let mut reader = Reading::new(READER, book);
+    assert_eq!(phone.learn(&home)?, None);
+    assert_eq!(phone.turn_to(&home, 4)?, Some(4));
+    let list = home.books.places(&READER, None)?.ok_or("no reader")?;
+    let same = home.books.places(&READER, Some(&list.version))?;
+    assert_eq!(same.map(|it| it.places.len()), Some(0));
+
+    // It went on reading without the service: its reader says which place is right.
+    assert_eq!(reader.turn_to(&home, 9)?, Some(4));
+    assert_eq!(reader.turn_to(&home, 9)?, Some(9));
+    assert_eq!(phone.turn_to(&home, 5)?, Some(9));
+
+    let home = home.restart(Box::new(read_book))?;
+    assert_eq!(phone.learn(&home)?, Some(9));
+    let mut elsewhere = Reading::new(PHONE, Digest::of(b"another"));
+    assert!(elsewhere.turn_to(&home, 1).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_completed_book_keeps_its_place() -> Outcome {
+    let (mut home, book) = with_a_book()?;
+    let mut phone = Reading::new(PHONE, book);
+    phone.turn_to(&home, 4)?;
+    home.write("One.cbz", "One", "a longer page")?;
+    home.look()?;
+    let list = BookKeeper::list(&home.books, None, 0)?.ok_or("no list")?;
+    let file = list.series[0].books[0].file.digest;
+    assert_ne!(file, book);
+    // A device can name the book by the file that it has.
+    let mut reader = Reading::new(READER, file);
+    assert_eq!(reader.learn(&home)?, Some(4));
+    assert_eq!(reader.turn_to(&home, 5)?, Some(5));
+    assert_eq!(phone.learn(&home)?, Some(5));
+    Ok(())
+}
+
+#[test]
+fn the_first_player_takes_over_what_was_read_before() -> Outcome {
+    let (home, book) = with_a_book()?;
+    let mut phone = Reading::new(PHONE, book);
+    phone.turn_to(&home, 4)?;
+    let ana = ProfileId::generate();
+    meet(&home, &[ana], "Ana")?;
+    assert_eq!(phone.turn_to(&home, 5)?, Some(5));
+    assert_eq!(Reading::new(READER, book).learn(&home)?, Some(5));
+
+    // Another player changes nothing on the devices that have a reader.
+    meet(&home, &[ProfileId::generate()], "Ben")?;
+    assert_eq!(phone.learn(&home)?, Some(5));
+    assert_eq!(
+        home.books.places(&PublicKey::from_bytes([3; 32]), None)?,
+        None
+    );
+    Ok(())
+}
+
+#[test]
+fn whoever_is_chosen_first_takes_over_too() -> Outcome {
+    let (home, book) = with_a_book()?;
+    let mut phone = Reading::new(PHONE, book);
+    phone.turn_to(&home, 4)?;
+    let ids = [ProfileId::generate(), ProfileId::generate()];
+    let row = |name: &str| -> Result<i64, Box<dyn std::error::Error>> {
+        let known = players::by_row(&home.books.database.lock())?;
+        let mut rows = known.into_iter();
+        let found = rows.find(|(_, it)| it.look.value.name.as_deref() == Some(name));
+        Ok(found.ok_or("no such player")?.0)
+    };
+    let both = [player(&ids[..1], "Ana")?, player(&ids[1..], "Ben")?];
+    players::learn(&home.books.database.lock(), &both)?;
+    assert_eq!(phone.learn(&home)?, Some(4));
+    let choose = |device, name| -> Outcome {
+        let row = row(name)?;
+        readers::choose(&home.books.database.lock(), device, row)?;
+        Ok(())
+    };
+    choose(&PHONE, "Ben")?;
+    assert_eq!(phone.learn(&home)?, Some(4));
+    let before = home.books.places(&PHONE, None)?.ok_or("no reader")?;
+
+    // Another reader has places of their own, and what was meant for the former one is refused.
+    choose(&PHONE, "Ana")?;
+    assert_eq!(phone.learn(&home)?, None);
+    let late = PlaceMove {
+        reader: before.reader,
+        book,
+        from: None,
+        to: Some(before.places[0].kept.place),
+    };
+    assert_eq!(home.books.move_place(&PHONE, &late)?, None);
+    choose(&READER, "Ben")?;
+    let mut reader = Reading::new(READER, book);
+    assert_eq!(reader.learn(&home)?, Some(4));
+
+    // Once they turn out to be one, so are their places.
+    phone.turn_to(&home, 7)?;
+    meet(&home, &ids, "Ana")?;
+    assert_eq!(phone.learn(&home)?, Some(7));
+    assert_eq!(reader.learn(&home)?, Some(7));
+    Ok(())
+}
+
+#[test]
+fn what_was_read_on_a_device_that_is_gone_is_not_lost() -> Outcome {
+    let (home, book) = with_a_book()?;
+    Reading::new(PHONE, book).turn_to(&home, 4)?;
+    let ids = [ProfileId::generate(), ProfileId::generate()];
+    let both = [player(&ids[..1], "Ana")?, player(&ids[1..], "Ben")?];
+    {
+        let db = home.books.database.lock();
+        players::learn(&db, &both)?;
+        readers::forget_devices(&db, |device| *device == PHONE)?;
+        let ana = players::by_row(&db)?;
+        let (row, _) = ana.first_key_value().ok_or("nobody")?;
+        readers::choose(&db, &READER, *row)?;
+    }
+    assert_eq!(Reading::new(READER, book).learn(&home)?, Some(4));
     Ok(())
 }

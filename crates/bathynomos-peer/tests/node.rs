@@ -7,17 +7,17 @@ use std::os::unix::fs::FileExt as _;
 use std::sync::Arc;
 
 use bathynomos_peer::{
-    Answer, BookDetails, BookList, BookPart, CandidateId, CoverSize, DeviceKind, Event, GameKey,
-    GameList, Guests, Item, PairingFailure, Part, Player, PlayerLook, PublicKey, Request,
-    RequestError, SMALL_FILES_COUNT, Statements, Store as _, TransferFailure, TransferState,
-    Transport, TransportError, Use,
+    Answer, BookDetails, BookList, BookPart, CandidateId, ChosenReader, CoverSize, DeviceKind,
+    Event, GameKey, GameList, Guests, Item, Moved, PairingFailure, Part, Place, PlaceMove, Player,
+    PlayerLook, PublicKey, Request, RequestError, SMALL_FILES_COUNT, Statements, Store as _,
+    TransferFailure, TransferState, Transport, TransportError, Use,
 };
 use bathynomos_save::{Digest, Revision, Shared};
 use home::relay::Relay;
 use home::store::{Called, MemoryStore};
 use home::{
-    Error, Member, OneBook, TestResult, bytes, connect, game, introduce, list_of, player,
-    two_connected,
+    Error, Member, OneBook, READER, TestResult, bytes, connect, game, introduce, kept, list_of,
+    player, two_connected,
 };
 
 const MIB: usize = 1 << 20;
@@ -773,6 +773,81 @@ async fn an_application_reads_the_books_of_a_service() -> TestResult {
         node.request(&to, Request::BookPart(part)).await,
         Err(RequestError::NotAlone)
     ));
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_application_moves_the_place_of_its_reader() -> TestResult {
+    let content = bytes(25, 100);
+    let mut attic = Member::off("Attic", DeviceKind::HomeService)?;
+    attic.book = Some(OneBook::new(&content)?);
+    attic.start().await?;
+    let mut phone = Member::new("Phone", DeviceKind::Application).await?;
+    introduce(&attic, &phone)?;
+    connect(&mut phone, &mut attic).await?;
+    let (node, to) = (phone.node()?, attic.id());
+    let page = |page| Place {
+        part: page,
+        share: 0,
+        through: 500_000_000,
+        is_finished: false,
+    };
+    let asked = PlaceMove {
+        reader: READER,
+        book: Digest::of(&content),
+        from: None,
+        to: Some(page(4)),
+    };
+    let answer = |is_done| {
+        Answer::PlaceMoved(Moved {
+            is_done,
+            kept: Some(kept(page(4))),
+        })
+    };
+    let moved = node.request(&to, Request::MovePlace(asked)).await?;
+    assert_eq!(moved, answer(true));
+    // It was not told of the fourth page before it moved.
+    let late = PlaceMove {
+        to: Some(page(2)),
+        ..asked
+    };
+    let refused = node.request(&to, Request::MovePlace(late)).await?;
+    assert_eq!(refused, answer(false));
+    let answer = node.request(&to, Request::Places { known: None }).await?;
+    let Answer::Places(list) = answer else {
+        return Err(format!("{answer:?}").into());
+    };
+    assert_eq!(list.places[0].kept, kept(page(4)));
+
+    let too_far = Place {
+        share: 1_000_000_001,
+        ..page(0)
+    };
+    for (refused, why) in [
+        (
+            PlaceMove {
+                to: Some(too_far),
+                ..asked
+            },
+            Answer::Refused,
+        ),
+        (
+            PlaceMove {
+                reader: ChosenReader(2),
+                ..asked
+            },
+            Answer::NoReader,
+        ),
+        (
+            PlaceMove {
+                book: Digest::of(b"nothing"),
+                ..asked
+            },
+            Answer::Gone,
+        ),
+    ] {
+        assert_eq!(node.request(&to, Request::MovePlace(refused)).await?, why);
+    }
     Ok(())
 }
 

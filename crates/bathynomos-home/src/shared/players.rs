@@ -7,7 +7,7 @@ use bathynomos_peer::{Player, PlayerLook};
 use rusqlite::{Connection, OptionalExtension as _, params};
 use tracing::warn;
 
-use super::{PART_LIMIT, ROW, Room, merged, unknown};
+use super::{PART_LIMIT, ROW, Room, merged, readers, unknown};
 use crate::database::Result;
 use crate::saves;
 
@@ -17,6 +17,11 @@ const PROFILES: usize = 64;
 /// The players whose look is known. One who is only known by a save or a mark is not told
 /// of: the device that sent it knows more.
 pub(crate) fn all(db: &Connection) -> Result<Vec<Player>> {
+    Ok(by_row(db)?.into_values().collect())
+}
+
+/// The same, by what names each in the tables, until two turn out to be one.
+pub(crate) fn by_row(db: &Connection) -> Result<BTreeMap<i64, Player>> {
     let mut players = BTreeMap::new();
     let mut query = db.prepare("SELECT player, look FROM looks")?;
     let mut rows = query.query([])?;
@@ -36,7 +41,7 @@ pub(crate) fn all(db: &Connection) -> Result<Vec<Player>> {
             player.ids.insert(id);
         }
     }
-    Ok(players.into_values().collect())
+    Ok(players)
 }
 
 /// Takes in the players that another device knows. Those that share an id with one of them
@@ -66,6 +71,7 @@ pub(crate) fn learn(db: &Connection, players: &[Player]) -> saves::Result<()> {
             set_look(db, united, &look)?;
         }
     }
+    readers::players_changed(db)?;
     Ok(())
 }
 

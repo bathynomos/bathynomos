@@ -41,7 +41,7 @@ use self::covers::{Covers, SMALL};
 use crate::database::{self, Database, Keys};
 use crate::games::{Answer, Commit, Games, Purpose, Transfer, is_picture};
 use crate::saves::{Arrival, Outcome, Saves};
-use crate::shared::{devices, layouts, lists, marks, players};
+use crate::shared::{devices, layouts, lists, marks, players, readers};
 use crate::shelf::Shelf;
 
 /// How long nothing comes of an item before its reception gives up its place to another one,
@@ -78,6 +78,13 @@ pub struct HomeDevice {
     /// Whether only devices that were removed vouch for it: nothing is exchanged with it until
     /// a player decides on a console.
     pub is_undecided: bool,
+}
+
+/// A player who can read on an application.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Reader {
+    row: i64,
+    pub player: Player,
 }
 
 /// A game to bring here.
@@ -180,6 +187,32 @@ impl HomeStore {
         devices.chain(undecided).collect()
     }
 
+    /// The players who can be the reader of an application.
+    pub fn readers(&self) -> StoreResult<Vec<Reader>> {
+        let known = players::by_row(&self.database.lock())?;
+        let readers = known
+            .into_iter()
+            .map(|(row, player)| Reader { row, player });
+        Ok(readers.collect())
+    }
+
+    /// The reader who was chosen for each application, by the terminal or as the only one.
+    pub fn chosen_readers(&self) -> StoreResult<HashMap<PublicKey, Reader>> {
+        let (chosen, known) = {
+            let db = self.database.lock();
+            (readers::all(&db)?, players::by_row(&db)?)
+        };
+        let of = |(device, row)| {
+            let player = known.get(&row)?.clone();
+            Some((device, Reader { row, player }))
+        };
+        Ok(chosen.into_iter().filter_map(of).collect())
+    }
+
+    pub fn choose_reader(&self, device: &PublicKey, reader: &Reader) -> StoreResult<()> {
+        self.change(|db| Ok(readers::choose(db, device, reader.row)?))
+    }
+
     /// Whether a console is in the home, or waits for a player to say if it stays.
     pub fn has_a_console(&self) -> bool {
         let mut devices = self.home_devices().into_iter();
@@ -223,6 +256,7 @@ impl HomeStore {
     fn set_devices(&self, own: &mut Own, list: DeviceList) -> StoreResult<()> {
         self.change(|db| {
             devices::set_statements(db, &list.statements())?;
+            readers::forget_devices(db, |key| list.is_removed(key))?;
             Ok(lists::forget_devices(db, |key| list.is_removed(key))?)
         })?;
         own.list = list;
@@ -251,6 +285,7 @@ impl HomeStore {
             self.change(|db| {
                 keys.replace(db)?;
                 devices::set_statements(db, &Statements::default())?;
+                readers::forget_devices(db, |_| true)?;
                 Ok(lists::forget_devices(db, |_| true)?)
             })?;
             own.list = DeviceList::new(keys.identity.public());

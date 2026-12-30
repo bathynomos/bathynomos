@@ -13,8 +13,10 @@ use tracing::error;
 
 use crate::disk;
 
-/// Version of the schema that this version writes, and the latest that it opens.
-const SCHEMA: i64 = 1;
+/// What makes each version of the schema from the one before, from none on. The last one is the
+/// one that this version writes, and the latest that it opens. Services have databases of each,
+/// so none ever changes: what is new is a schema more.
+const SCHEMAS: [&str; 2] = [FIRST_SCHEMA, PLACES];
 
 /// In `saves`, `held` counts the sessions still to come during which an earlier save is held.
 ///
@@ -37,7 +39,7 @@ const SCHEMA: i64 = 1;
 /// list of games and the revision of that list. `small_covers` has the small cover of each
 /// of its own games; without one, no cover small enough is known. `sent` has the games that a
 /// player sends here, until they are.
-const SCHEMA_SQL: &str = "
+const FIRST_SCHEMA: &str = "
 CREATE TABLE players (
     id INTEGER PRIMARY KEY
 ) STRICT;
@@ -164,6 +166,24 @@ CREATE TABLE sent (
 ) STRICT, WITHOUT ROWID;
 ";
 
+/// `readers` has the player who reads on each application, and how many times one was chosen
+/// there. `places` has where each player is in each book, as the JSON that devices give each
+/// other. `stand_in` is the player of the service's own, while it knows no other.
+const PLACES: &str = "
+CREATE TABLE readers (
+    device BLOB PRIMARY KEY,
+    player INTEGER NOT NULL REFERENCES players (id),
+    choice INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE TABLE places (
+    player INTEGER NOT NULL REFERENCES players (id),
+    book BLOB NOT NULL,
+    place TEXT NOT NULL,
+    PRIMARY KEY (player, book)
+) STRICT, WITHOUT ROWID;
+ALTER TABLE home ADD COLUMN stand_in INTEGER REFERENCES players (id);
+";
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error(transparent)]
@@ -253,10 +273,8 @@ impl Database {
             .open(&path)?;
         let mut db = Connection::open(path)?;
         db.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
-        let version: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
-        if version > SCHEMA {
-            return Err(Error::Newer);
-        }
+        let version: u16 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
+        let missing = SCHEMAS.get(usize::from(version)..).ok_or(Error::Newer)?;
         db.pragma_update(None, "journal_mode", "WAL")?;
         db.pragma_update(None, "synchronous", "FULL")?;
         db.pragma_update(None, "foreign_keys", true)?;
@@ -274,10 +292,16 @@ impl Database {
         }
         if version == 0 {
             set_files_aside(data, &data.join("files"))?;
+        }
+        if !missing.is_empty() {
             let transaction = db.transaction()?;
-            transaction.execute_batch(SCHEMA_SQL)?;
-            Keys::generate()?.store(&transaction)?;
-            transaction.pragma_update(None, "user_version", SCHEMA)?;
+            for (version, schema) in (version + 1..).zip(missing) {
+                transaction.execute_batch(schema)?;
+                transaction.pragma_update(None, "user_version", version)?;
+            }
+            if version == 0 {
+                Keys::generate()?.store(&transaction)?;
+            }
             transaction.commit()?;
         }
         disk::sync_dir(data)?;
@@ -322,4 +346,35 @@ fn holds_a_file(files: &Path) -> io::Result<bool> {
         }
     }
     Ok(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_database_of_the_first_version_keeps_what_it_has() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let data = tempfile::tempdir()?;
+        let keys = Keys::generate()?;
+        {
+            let db = Connection::open(data.path().join("home.db"))?;
+            db.execute_batch(FIRST_SCHEMA)?;
+            keys.store(&db)?;
+            db.execute("INSERT INTO players DEFAULT VALUES", [])?;
+            db.pragma_update(None, "user_version", 1)?;
+        }
+        for _ in 0..2 {
+            let database = Database::open(data.path())?;
+            let db = database.lock();
+            assert_eq!(Keys::stored(&db)?.identity.public(), keys.identity.public());
+            let count = |table| -> rusqlite::Result<i64> {
+                db.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                    row.get(0)
+                })
+            };
+            assert_eq!((count("players")?, count("places")?), (1, 0));
+        }
+        Ok(())
+    }
 }

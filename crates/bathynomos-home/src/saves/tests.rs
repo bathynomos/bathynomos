@@ -1212,7 +1212,7 @@ fn a_database_that_cannot_be_read_costs_no_file() -> TestResult {
 
     let good = fs::read(&path)?;
     let db = Connection::open(&path)?;
-    db.pragma_update(None, "user_version", 2)?;
+    db.pragma_update(None, "user_version", 1000)?;
     drop(db);
     assert!(matches!(Database::open(&data), Err(database::Error::Newer)));
     let mut bad = good.clone();

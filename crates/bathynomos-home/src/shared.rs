@@ -1,6 +1,7 @@
 //! What the devices of the home tell each other beside saves and games, in tables of
 //! `home.db`: the devices, the players, what each did with a game, layouts, the lists of the
-//! games of each device and those that a console waits for.
+//! games of each device and those that a console waits for; and the places in the books, for the
+//! applications.
 //!
 //! Each function here reads or changes rows, in the transaction of its caller. The service
 //! keeps what it is told and passes it on, so each part has a limit: past it, what is new is
@@ -11,6 +12,7 @@ pub(crate) mod layouts;
 pub(crate) mod lists;
 pub(crate) mod marks;
 pub(crate) mod players;
+pub(crate) mod readers;
 
 use std::collections::HashMap;
 
@@ -95,7 +97,9 @@ fn merged<T: Clone + PartialEq + Serialize + DeserializeOwned>(
 /// Gives to the player `united` what is known of `other`, who turned out to be the same one.
 pub(crate) fn unite(db: &Connection, united: i64, other: i64) -> Result<()> {
     players::unite(db, united, other)?;
-    marks::unite(db, united, other)
+    marks::unite(db, united, other)?;
+    readers::unite(db, united, other)?;
+    readers::players_changed(db)
 }
 
 /// Those of `profiles` that no player here has.

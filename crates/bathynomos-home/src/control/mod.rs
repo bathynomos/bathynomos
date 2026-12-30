@@ -47,6 +47,12 @@ pub enum Request {
     /// The books of the directory that the owner names: an [`Answer::Series`] for each series,
     /// followed by an [`Answer::Book`] for each of its books, then [`Answer::NoMoreBooks`].
     Books,
+    /// Choose the player who reads on an application. Both are named, or by the start of the key of
+    /// the one and of an id of the other.
+    ChooseReader {
+        device: String,
+        player: String,
+    },
     /// Take out of the home the device that this names, or whose key begins so.
     Remove {
         device: String,
@@ -67,6 +73,13 @@ pub enum Answer {
     },
     Paired {
         name: String,
+        /// The players among whom its reader is to be chosen, if it needs one.
+        players: Vec<String>,
+    },
+    /// This player reads on this device from now on.
+    Reads {
+        device: String,
+        player: String,
     },
     Devices {
         devices: Vec<Device>,
@@ -97,6 +110,10 @@ pub struct Device {
     pub is_connected: bool,
     /// Whether the players have yet to say on a console if it stays.
     pub is_undecided: bool,
+    /// The player who reads on it, for an application.
+    pub reader: Option<String>,
+    /// Whether that player is to be chosen.
+    pub needs_a_reader: bool,
 }
 
 /// Books that go together, or one that is alone.

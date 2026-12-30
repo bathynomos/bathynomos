@@ -6,6 +6,7 @@ use std::fs::File;
 use bathynomos_save::Digest;
 use serde::{Deserialize, Serialize};
 
+use crate::key::PublicKey;
 use crate::store::StoreResult;
 
 /// Names a book for ever, whatever becomes of its file.
@@ -120,6 +121,85 @@ pub struct BookPart {
     pub length: u64,
 }
 
+/// Where a reader is in a book.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Place {
+    /// The page, or the part of a text, from 0.
+    pub part: u32,
+    /// How much of this part of a text is before it, in billionths: no two devices lay a text
+    /// out in the same pages.
+    #[serde(default)]
+    pub share: u32,
+    /// How much of the whole book is before it, in billionths.
+    pub through: u32,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub is_finished: bool,
+}
+
+/// The whole, for what [`Place`] counts in billionths.
+const WHOLE: u32 = 1_000_000_000;
+
+impl Place {
+    /// Whether no share is more than the whole.
+    pub(crate) fn is_sound(&self) -> bool {
+        self.share <= WHOLE && self.through <= WHOLE
+    }
+}
+
+/// A place, as the device that keeps it has it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct KeptPlace {
+    pub place: Place,
+    /// Another one for another place. Only the device that keeps it works it out: a newer one may
+    /// know more of a place than what is read here.
+    pub version: Digest,
+}
+
+/// Names the reader that was chosen for a device. Another one is chosen under another number:
+/// what the device kept of the places of the former one is not for this one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct ChosenReader(pub u32);
+
+/// The places of the reader of a device.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct PlaceList {
+    pub reader: ChosenReader,
+    /// Another one each time that a place changes.
+    pub version: Digest,
+    pub places: Vec<BookPlace>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct BookPlace {
+    pub book: BookId,
+    #[serde(flatten)]
+    pub kept: KeptPlace,
+}
+
+/// A device moves the place of its reader in a book.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct PlaceMove {
+    pub reader: ChosenReader,
+    /// The book, by its id or by the digest of one of its files.
+    pub book: BookId,
+    /// The version of the place that the other end told last. The move is only made if it still
+    /// has that one.
+    pub from: Option<Digest>,
+    /// `None` to forget that the book was begun.
+    pub to: Option<Place>,
+}
+
+/// What comes of a [`PlaceMove`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Moved {
+    /// If not, the place that is kept is another one than the device was told. It may be the one
+    /// that it asked for before, when the answer was lost. Otherwise another device moved it, and
+    /// only the reader can say which is right.
+    pub is_done: bool,
+    /// The place that is kept now.
+    pub kept: Option<KeptPlace>,
+}
+
 /// The books that a device gives. Its calls block, and may come from several threads at once.
 pub trait BookKeeper: Send + Sync {
     /// The part of the list that begins at `from`, without any series when the list is still
@@ -134,4 +214,15 @@ pub trait BookKeeper: Send + Sync {
     ///
     /// [`StoreError::Gone`]: crate::StoreError::Gone
     fn open(&self, digest: &Digest) -> StoreResult<File>;
+
+    /// The places of the reader of `device`, without any when they are still those of `known`.
+    /// `None` when nobody was chosen as its reader.
+    fn places(&self, device: &PublicKey, known: Option<&Digest>) -> StoreResult<Option<PlaceList>>;
+
+    /// `None` when the reader of `device` is not, or no longer, the one that `asked` names.
+    /// [`StoreError::Gone`] for a book that was never here, or that was not recognised yet since
+    /// its file changed.
+    ///
+    /// [`StoreError::Gone`]: crate::StoreError::Gone
+    fn move_place(&self, device: &PublicKey, asked: &PlaceMove) -> StoreResult<Option<Moved>>;
 }

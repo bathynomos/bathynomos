@@ -85,12 +85,15 @@ An application can be paired whether the service has a home or not. It reads the
 
 One console is enough: the others of its home get to know the service through it, and the service gets to know them. Each still has to be connected to it once.
 
-Three more commands speak to the service, in the same way:
+Its pages are kept for a player of the home, and are the same on every device that this player reads on. With a single player, or as long as no console told the service of any, there is nothing to choose. With several, `reader` says who reads on each application.
+
+Four more commands speak to the service, in the same way:
 
 | Command | What it does |
 |---|---|
 | `books` | Lists the books of the directory of books, by series |
 | `devices` | Lists the devices of the home, and says which are connected |
+| `reader <device> <player>` | Chooses the player who reads on an application |
 | `remove <device>` | Takes a device out of the home, by its name or by the start of its key as `devices` shows it. That device can only come back by being paired again |
 
 A removal is for ever and holds for the whole home: use `remove` for a device that is lost or sold. To put the service itself in another home, take it out on one of its consoles, in My devices. A service that is taken out keeps its saves and its games. It can be paired again, with the same home or with another one: the consoles of that home get access to all that it keeps.

@@ -10,7 +10,7 @@ use bathynomos_save::Digest;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
-use crate::books::{BookDetails, BookId, BookList, BookPart};
+use crate::books::{BookDetails, BookId, BookList, BookPart, Moved, PlaceList, PlaceMove};
 use crate::devices::{Statement, Statements};
 use crate::key::PublicKey;
 use crate::shared::{CoverSize, GameKey, Layout, Marks, Player, SaveHead, SaveKey, SaveOffer};
@@ -75,6 +75,14 @@ pub enum Request {
     },
     Book(BookId),
     BookPart(BookPart),
+    /// The places in the books of whoever reads on the device that asks. None of them comes when
+    /// they are still those of the version `known`.
+    Places {
+        known: Option<Digest>,
+    },
+    /// Asked when the reader rests or leaves the book, not at each page: the other end writes it
+    /// on its disk each time.
+    MovePlace(PlaceMove),
     /// A request of another program of the console, for whichever serves `service` there.
     Ask {
         service: String,
@@ -110,13 +118,18 @@ pub enum Answer {
     /// `None` until the device has looked at what it has.
     Books(Option<BookList>),
     Book(BookDetails),
+    Places(PlaceList),
+    PlaceMoved(Moved),
+    /// Nobody was chosen as the reader of the device that asks, or another one was since: it
+    /// asks for the places again.
+    NoReader,
     /// The bytes that follow, from the offset that was asked.
     Bytes(u64),
     Yes,
     No,
     /// What another program of the console answers.
     Told(String),
-    /// Not here any more.
+    /// Not here any more, or not known yet for a book whose file just changed.
     Gone,
     /// The other end has no right to ask this.
     Refused,

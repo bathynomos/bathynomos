@@ -16,7 +16,7 @@ use bathynomos_id::{GameId, ProfileId, SystemId};
 use bathynomos_library::{DISC_READER, HomeStore, Library, Place, ProfileAnswer};
 use bathynomos_peer::{
     Answer, Device, DeviceKind, Event, GameList, Introduction, Node, NodeSettings, Part, PublicKey,
-    Request, Services, TransferState,
+    Request, RequestError, Services, TransferState,
 };
 use tempfile::TempDir;
 use tokio::sync::mpsc::UnboundedReceiver;
@@ -113,6 +113,23 @@ impl Console {
     fn node(&self) -> Outcome<&Node> {
         let (node, _) = self.on.as_ref().ok_or("the console is off")?;
         Ok(node)
+    }
+
+    /// What `device` answers. Two devices that were just paired connect to each other at once, and
+    /// drop one of the two connections: a request that was on that one is asked again.
+    async fn asks(&self, device: &PublicKey, request: Request) -> Outcome<Answer> {
+        let node = self.node()?;
+        let asked = async {
+            loop {
+                match node.request(device, request.clone()).await {
+                    Err(RequestError::Offline | RequestError::Lost) => {
+                        sleep(Duration::from_millis(20)).await;
+                    }
+                    answered => return answered,
+                }
+            }
+        };
+        Ok(timeout(LIMIT, asked).await??)
     }
 
     /// The next event that `is_it` holds for.
@@ -309,6 +326,13 @@ impl Service {
         self.logs(&format!("new part={part:?}"), from).await
     }
 
+    /// Waits until `console` is connected, and the service has looked at all that it had then.
+    async fn is_joined_by(&self, console: &mut Console) -> Outcome {
+        let told = self.running.log().len();
+        console.join(self.address().await?).await?;
+        self.learns(Part::Wanted, told).await
+    }
+
     fn says(&self, command: &[&str]) -> Outcome<String> {
         let (name, rest) = command.split_first().ok_or("no command")?;
         let output = program(self.root.path(), name).args(rest).output()?;
@@ -399,7 +423,7 @@ async fn two_consoles_never_on_together_share_all_through_the_service() -> Outco
     salon.told_its_game().await?;
     salon.turn_off().await;
 
-    bedroom.join(service.address().await?).await?;
+    service.is_joined_by(&mut bedroom).await?;
     until("the players are known", || {
         Ok(!bedroom.library.home_players()?.is_empty())
     })
@@ -456,7 +480,7 @@ async fn a_game_that_a_console_no_longer_asks_for_leaves_the_service() -> Outcom
     salon.told_its_game().await?;
     salon.turn_off().await;
 
-    bedroom.join(service.address().await?).await?;
+    service.is_joined_by(&mut bedroom).await?;
     let elsewhere = || bedroom.library.games_elsewhere(&|_| true);
     until("the game is listed", || Ok(!elsewhere()?.is_empty())).await?;
     let key = elsewhere()?[0].versions[0].key.clone();
@@ -534,28 +558,46 @@ async fn applications_are_paired_with_or_without_a_console() -> Outcome {
     phone
         .hears(|event| matches!(event, Event::Online { device, .. } if *device == attic))
         .await?;
-    let node = phone.node()?;
     let books = Request::Books {
         known: None,
         from: 0,
     };
     let is_told = async {
-        while node.request(&attic, books.clone()).await? == Answer::Books(None) {
-            sleep(Duration::from_millis(20)).await;
+        loop {
+            match phone.asks(&attic, books.clone()).await? {
+                Answer::Books(None) => sleep(Duration::from_millis(20)).await,
+                answer => return Ok::<_, Box<dyn std::error::Error>>(answer),
+            }
         }
-        let answer = node.request(&attic, books).await?;
-        assert!(matches!(answer, Answer::Books(Some(_))), "{answer:?}");
-        Ok::<_, Box<dyn std::error::Error>>(())
     };
-    timeout(LIMIT, is_told).await??;
+    let answer = timeout(LIMIT, is_told).await??;
+    assert!(matches!(answer, Answer::Books(Some(_))), "{answer:?}");
     for refused in [Request::Overview, Request::Players, Request::Saves] {
-        assert_eq!(node.request(&attic, refused).await?, Answer::Refused);
+        assert_eq!(phone.asks(&attic, refused).await?, Answer::Refused);
     }
+
+    let places = phone.asks(&attic, Request::Places { known: None });
+    assert!(matches!(places.await?, Answer::Places(_)));
+    let nobody = service.says(&["reader", "Phone", "Ana"])?;
+    assert!(nobody.contains("No player is known yet"), "{nobody}");
 
     // A console comes, and the phone stays; then another reader, but no other console.
     let mut salon = Console::new("Salon")?;
     salon.turn_on().await?;
     service.pair(&mut salon).await?;
+    salon
+        .library
+        .answer_for_profile(&salon.player, ProfileAnswer::Add)?;
+    let told = service.running.log().len();
+    salon.node()?.changed();
+    service.learns(Part::Players, told).await?;
+    let devices = service.says(&["devices"])?;
+    assert!(devices.contains("\"Player 1\" reads on it"), "{devices}");
+    let chosen = service.says(&["reader", "Phone", "Player 1"])?;
+    assert!(
+        chosen.contains("\"Player 1\" reads on \"Phone\""),
+        "{chosen}"
+    );
     let mut reader = Console::application("Reader").await?;
     service.pair(&mut reader).await?;
     let known = salon.library.device_list()?;
@@ -574,7 +616,7 @@ async fn applications_are_paired_with_or_without_a_console() -> Outcome {
         let devices = service.says(&["devices"])?;
         Ok(devices
             .lines()
-            .any(|it| it.contains("Phone") && it.ends_with("not connected")))
+            .any(|it| it.contains("Phone") && it.contains("not connected")))
     })
     .await?;
     let removed = service.says(&["remove", "Reader"])?;
