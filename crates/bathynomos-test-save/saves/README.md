@@ -17,8 +17,9 @@ None of these games has a clock or several discs. Two other tests spell out the 
 saves: that of `bathynomos-container` for the first version of the container, and those of
 SameBoy for the clocks of its cartridges.
 
-They are written anew until the first release, which freezes them. From then on a set is never
-written again: a test that fails on one means that players would lose their progress.
+They are written anew until the first version that anyone installs, an alpha included, which
+freezes them. From then on a set is never written again: a test that fails on one means that
+players would lose their progress.
 
 ## What a new version of a core may change
 
@@ -29,7 +30,7 @@ keeps a set in that format beside the first, under another name.
 
 ## Writing them
 
-Only for a new system, or on purpose before the first release. Delete the archives to write,
+Only for a new system, or on purpose before they are frozen. Delete the archives to write,
 then run their tests with `BATHYNOMOS_WRITE_SAVES=1`, which writes a save on a new console before
 reading it:
 
