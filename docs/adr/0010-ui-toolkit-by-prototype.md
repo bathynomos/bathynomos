@@ -40,6 +40,7 @@ The shell uses Qt Quick, Qt 6.8 or later from the pinned Arch snapshot, with a R
 
 ## Consequences
 - C++ and QML next to Rust, and a Qt installation in the image and in CI. Qt is LGPLv3; cxx-qt is MIT or Apache-2.0.
+- A fault of Qt that Qt has repaired, but in no release yet, is repaired in the image by Qt's own commits: `image/qt/build.sh` builds the library they change, and CI tests with the same one. They leave with the release that has them (2026-12-30).
 - cxx-qt has thin documentation and poor error messages, and no `QQuickWindow` wrapper: frame timing and window capture from Rust need a small C++ bridge. Qt Group's [Qt Bridge for Rust](https://www.qt.io/blog/rust-bindings-cxx-qt-vs-qt-bridge), built on cxx-qt, is a technology preview to reassess at 1.0.
 - Level-2 pixel tests cannot use Qt's software backend, which draws no shader effects. They render with OpenGL on llvmpipe, whose version the image snapshot pins. In the prototype, Qt on llvmpipe ran as a Wayland client of a Pixman-rendering compositor (Weston) through shared-memory buffers; this is unverified against `bathynomos-compositor`, as is pixel stability across runs.
 - The product renders on the GPU end to end; llvmpipe is used only by level-2 tests.

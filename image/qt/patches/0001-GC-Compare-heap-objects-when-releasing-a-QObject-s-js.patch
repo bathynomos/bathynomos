@@ -1,0 +1,50 @@
+From 28208b07e228a8374fbf1705c730806cf80f346e Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Olivier=20De=20Canni=C3=A8re?= <olivier.decanniere@qt.io>
+Date: Wed, 25 Nov 2026 10:08:14 +0100
+Subject: [PATCH] GC: Compare heap objects when releasing a QObject's jsWrapper
+
+For an object that the GC doesn't delete, destroyObject() releases
+ddata->jsWrapper if it holds the wrapper being destroyed, and leaves it
+alone if it holds a different one. It checked that by comparing the
+QObjectWrapper pointer from jsWrapper with this. Those pointers are the
+addresses of the Values the wrapper is reached through, not of the
+wrapper itself. The comparison therefore only succeeds when
+destroyObject() is called through the jsWrapper Value itself. Through
+any other Value holding the same wrapper, jsWrapper keeps pointing to
+the destroyed wrapper, and wrapping the object again returns that
+destroyed wrapper.
+
+The current callers iterate the weak values, so they call it through
+the jsWrapper Value for an object's main wrapper. The next change will
+call it through other Values. Compare the heap objects instead.
+
+Task-number: QTBUG-152364
+Pick-to: 6.8
+Change-Id: I2aa2bdab36e3e9486cc8da8bfa401f9d2b796982
+Reviewed-by: Fabian Kosmale <fabian.kosmale@qt.io>
+Reviewed-by: Ulf Hermann <ulf.hermann@qt.io>
+(cherry picked from commit 16e6650ec5373187a9d692b288974c2be8d567c6)
+Reviewed-by: Qt Cherry-pick Bot <cherrypick_bot@qt-project.org>
+---
+ src/qml/jsruntime/qv4qobjectwrapper.cpp | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/src/qml/jsruntime/qv4qobjectwrapper.cpp b/src/qml/jsruntime/qv4qobjectwrapper.cpp
+index 959e54c3..9e3424ce 100644
+--- a/src/qml/jsruntime/qv4qobjectwrapper.cpp
++++ b/src/qml/jsruntime/qv4qobjectwrapper.cpp
+@@ -1653,7 +1653,10 @@ void QObjectWrapper::destroyObject(bool lastCall)
+             } else {
+                 // If the object is C++-owned, we still have to release the weak reference we have
+                 // to it. If the "main" wrapper is not ours, we should leave it alone, though.
+-                if (ddata->jsWrapper.as<QObjectWrapper>() == this)
++                // Compare the heap objects, not the Values we reach them through: we may be
++                // called through a different Value than the jsWrapper one.
++                QObjectWrapper *jsWrapper = ddata->jsWrapper.as<QObjectWrapper>();
++                if (jsWrapper && jsWrapper->d() == h)
+                     ddata->jsWrapper.clear();
+             }
+         }
+-- 
+2.43.0
+

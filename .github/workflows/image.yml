@@ -30,12 +30,13 @@ on:
   # Only the runs of main save the caches that the others use.
   schedule:
     - cron: "17 3,15 * * *"
-  # What the keys of the packages, Proton and the game titles are made from. Until these
+  # What the keys of the packages, Qt, Proton and the game titles are made from. Until these
   # are saved again, every other run gets or builds them anew. The workflow Keep saves the
   # third-party software, which takes far longer.
   push:
     branches: [main]
     paths:
+      - .github/actions/workspace/action.yml
       - image/fetch-catalogs.sh
       - image/mkosi.conf
       - image/mkosi.conf.d/x86-64/**
@@ -43,6 +44,8 @@ on:
       - image/mkosi.profiles/**
       - image/proton/*.sh
       - image/proton/patches/*
+      - image/qt/**
+      - image/third-party.sh
       - rust-toolchain.toml
 
 concurrency:
@@ -306,6 +309,13 @@ jobs:
           key: image-third-party-${{ env.snapshot }}-${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/**', 'image/third-party.sh', 'image/inputplumber/**', 'rust-toolchain.toml', 'cores/*/recipe.toml', 'cores/*/patches/*', 'xtask/src/cores/*.rs', 'xtask/src/licenses/*.rs', 'crates/bathynomos-components/**') }}
           restore-keys: image-third-party-${{ env.snapshot }}-
 
+      - name: Restore the built Qt Qml
+        id: qt
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: &qt out/mkosi/build/qt
+          key: image-qt-${{ env.snapshot }}-${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/mkosi.conf', 'image/third-party.sh', 'image/qt/**') }}
+
       # Its publisher promises neither how long it keeps a version nor its address.
       - name: Restore Proton
         id: proton
@@ -380,6 +390,13 @@ jobs:
         with:
           path: *proton
           key: ${{ steps.proton.outputs.cache-primary-key }}
+
+      - name: Save the built Qt Qml
+        if: ${{ github.ref == 'refs/heads/main' && steps.qt.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *qt
+          key: ${{ steps.qt.outputs.cache-primary-key }}
 
       - name: Save the game titles
         if: ${{ github.ref == 'refs/heads/main' && steps.catalogs.outputs.cache-hit != 'true' }}

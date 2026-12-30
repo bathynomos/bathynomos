@@ -1,0 +1,241 @@
+From 05e8f27e726cd074590a2c91a1fbe9b72fed6437 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Olivier=20De=20Canni=C3=A8re?= <olivier.decanniere@qt.io>
+Date: Tue, 24 Nov 2026 12:00:29 +0100
+Subject: [PATCH] GC: Decide which object wrappers to destroy atomically
+
+Besides references from the JS heap, marking keeps a QObjectWrapper
+alive in two cases. MarkWeakValues keeps it alive if the object itself
+or the root of its parent chain is C++-owned. And when we mark the
+wrapper of a parentless object, markChildQObjectsRecursively() marks
+the wrappers of all its descendants.
+
+However, we apply each of these rules only once per GC cycle, and C++
+code can run in between. Moving an object with setParent() or changing
+its ownership with setObjectOwnership() changes nothing in the JS heap,
+so no write barrier catches it. This leads to two failure modes:
+
+- An object is taken over by C++ after MarkWeakValues has visited its
+  weak value, but before its former floating root is drained. It is
+  moved into a C++-owned tree, or it or its root is given C++
+  ownership. MarkWeakValues has already found it not to be kept alive,
+  and its former root no longer has it as a descendant.
+
+- An object is moved under a root that is reachable from JS, after the
+  root's wrapper has been marked. markChildQObjectsRecursively() has
+  already run for that root, and doesn't see its new descendant. The
+  same happens if the root was C++-owned when the object was moved,
+  but is given JS ownership afterwards.
+
+In both cases, nothing marks the object's wrapper. CallDestroyObjects
+destroys it, and the sweep frees the storage of the object's
+QML-declared properties and functions. The object stays alive, but
+those members read as undefined.
+
+To fix these two failure modes, once marking is done, re-check the still
+unmarked wrappers against both rules in InitCallDestroyObjects in one go.
+Mark the ones that are kept alive, together with everything they
+reference. All remaining wrappers form the set to be destroyed by
+CallDestroyObjects. The set cannot be modified anymore. All its elements
+were found to be unreachable at some point and can be destroyed.
+
+Fixes: QTBUG-152364
+Pick-to: 6.8
+Change-Id: Ice649786b6dbf6b1f8a1444c12018839793c0160
+Reviewed-by: Fabian Kosmale <fabian.kosmale@qt.io>
+(cherry picked from commit 7b661c13bacb528f94acbc3159c6f72ef0a11993)
+Reviewed-by: Qt Cherry-pick Bot <cherrypick_bot@qt-project.org>
+---
+ src/qml/memory/qv4mm.cpp | 111 ++++++++++++++++++++++++++++++++-------
+ src/qml/memory/qv4mm_p.h |  12 ++++-
+ 2 files changed, 102 insertions(+), 21 deletions(-)
+
+diff --git a/src/qml/memory/qv4mm.cpp b/src/qml/memory/qv4mm.cpp
+index 570f8a6e..2c9e4269 100644
+--- a/src/qml/memory/qv4mm.cpp
++++ b/src/qml/memory/qv4mm.cpp
+@@ -689,6 +689,56 @@ bool wasDrainNecessary(MarkStack *ms, QDeadlineTimer deadline)
+     return true;
+ }
+ 
++QObject *parentChainRoot(const QObject *qobject)
++{
++    QObject *root = qobject->parent();
++    if (!root)
++        return nullptr;
++
++    while (QObject *parent = root->parent())
++        root = parent;
++    return root;
++}
++
++bool hasMarkedWrapper(const QObject *qobject, ExecutionEngine *engine)
++{
++    QQmlData *ddata = QQmlData::get(qobject);
++    if (!ddata)
++        return false;
++
++    const auto isMarked = [](ReturnedValue wrapper) {
++        Heap::Base *heapObject = Value::fromReturnedValue(wrapper).heapObject();
++        return heapObject && heapObject->isMarked();
++    };
++
++    MultiplyWrappedQObjectMap *otherWrappers = engine->m_multiplyWrappedQObjects;
++    if (ddata->jsEngineId == engine->m_engineId) {
++        if (isMarked(ddata->jsWrapper.value()))
++            return true;
++    } else if (otherWrappers && ddata->hasTaintedV4Object) {
++        if (isMarked(otherWrappers->value(qobject)))
++            return true;
++    }
++
++    return ddata->hasConstWrapper && otherWrappers && isMarked(otherWrappers->value(qobject));
++}
++
++// Whether marking must keep qobject's wrappers alive:
++// qobject or the root of its parent chain is kept alive by C++.
++// If engine is not null, a root that has a marked wrapper in it also counts.
++bool isKeptAlive(const QObject *qobject, ExecutionEngine *engine = nullptr)
++{
++    if (QQmlData::keepAliveDuringGarbageCollection(qobject))
++        return true;
++
++    const QObject *root = parentChainRoot(qobject);
++    if (!root)
++        return false;
++
++    return QQmlData::keepAliveDuringGarbageCollection(root)
++            || (engine && hasMarkedWrapper(root, engine));
++}
++
+ GCState markPersistentValues(GCStateMachine *that, ExtraData &stateData) {
+     auto markStack = that->mm->markStack();
+     if (wasDrainNecessary(markStack, that->deadline) && that->deadline.hasExpired())
+@@ -728,17 +778,7 @@ GCState markWeakValues(GCStateMachine *that, ExtraData &stateData)
+         QObject *qobject = qobjectWrapper->object();
+         if (!qobject)
+             continue;
+-        bool keepAlive = QQmlData::keepAliveDuringGarbageCollection(qobject);
+-
+-        if (!keepAlive) {
+-            if (QObject *parent = qobject->parent()) {
+-                while (parent->parent())
+-                    parent = parent->parent();
+-                keepAlive = QQmlData::keepAliveDuringGarbageCollection(parent);
+-            }
+-        }
+-
+-        if (keepAlive)
++        if (isKeptAlive(qobject))
+             qobjectWrapper->mark(that->mm->markStack());
+     }
+     return GCState::MarkWeakValues;
+@@ -868,12 +908,39 @@ GCState initCallDestroyObjects(GCStateMachine *that, ExtraData &stateData)
+     redrain(that);
+     if (!that->mm->m_weakValues)
+         return GCState::FreeWeakMaps; // no need to call destroy objects
+-    stateData = GCIteratorStorage { that->mm->m_weakValues->begin() };
++
++    // Decide, without interruption, which QObjectWrappers to destroy. Recheck unmarked wrappers in
++    // case they were reparented or taken over by C++ leaving them reachable but still unmarked.
++    ExecutionEngine *engine = that->mm->engine;
++    MarkStack *markStack = that->mm->markStack();
++    GCDestroyListStorage destroyList;
++    for (auto it = that->mm->m_weakValues->begin(); it.p; ++it) {
++        Managed *m = (*it).managed();
++        if (!m || m->markBit())
++            continue;
++        QObjectWrapper *qobjectWrapper = m->as<QObjectWrapper>();
++        if (!qobjectWrapper)
++            continue;
++        QObject *qobject = qobjectWrapper->object();
++        if (qobject && isKeptAlive(qobject, engine))
++            qobjectWrapper->mark(markStack);
++        else
++            destroyList.wrappers.push_back(qobjectWrapper->d());
++    }
++
++    // The wrappers we keep alive keep everything they reference alive, too.
++    markStack->drain();
++    std::vector<Heap::QObjectWrapper *> &wrappers = destroyList.wrappers;
++    const auto isMarked = [](Heap::QObjectWrapper *wrapper) { return wrapper->isMarked(); };
++    wrappers.erase(std::remove_if(wrappers.begin(), wrappers.end(), isMarked), wrappers.end());
++
++    stateData = std::move(destroyList);
+     return GCState::CallDestroyObjects;
+ }
++
+ GCState callDestroyObject(GCStateMachine *that, ExtraData &stateData)
+ {
+-    PersistentValueStorage::Iterator& it = get<GCIteratorStorage>(stateData).it;
++    GCDestroyListStorage &destroyList = get<GCDestroyListStorage>(stateData);
+     // destroyObject might call user code, which really shouldn't call back into the gc
+     auto oldState = std::exchange(that->mm->gcBlocked, QV4::MemoryManager::Blockness::InCriticalSection);
+     auto cleanup = qScopeGuard([&]() {
+@@ -881,16 +948,20 @@ GCState callDestroyObject(GCStateMachine *that, ExtraData &stateData)
+     });
+     // avoid repeatedly hitting the timer constantly by batching iterations
+     for (int i = 0; i < MarkLoopIterationCount; ++i) {
+-        if (!it.p)
++        if (destroyList.next == destroyList.wrappers.size()) {
++            stateData = std::monostate();
+             return GCState::FreeWeakMaps;
+-        Managed *m = (*it).managed();
+-        ++it;
+-        if (!m || m->markBit())
+-            continue;
++        }
++
++        // The wrapper may have been marked since we took the decision, for example because
++        // a destruction handler stored a reference to it. We destroy it anyway (see above).
++        Value value = Value::fromHeapObject(destroyList.wrappers[destroyList.next++]);
++        QObjectWrapper *qobjectWrapper = value.as<QObjectWrapper>();
++        Q_ASSERT(qobjectWrapper);
++
+         // we need to call destroyObject on qobjectwrappers now, so that they can emit the destroyed
+         // signal before we start sweeping the heap
+-        if (QObjectWrapper *qobjectWrapper = m->as<QObjectWrapper>())
+-            qobjectWrapper->destroyObject(/*lastSweep =*/false);
++        qobjectWrapper->destroyObject(/*lastSweep =*/false);
+     }
+     return GCState::CallDestroyObjects;
+ }
+diff --git a/src/qml/memory/qv4mm_p.h b/src/qml/memory/qv4mm_p.h
+index 4876f6bc..5cbdb235 100644
+--- a/src/qml/memory/qv4mm_p.h
++++ b/src/qml/memory/qv4mm_p.h
+@@ -23,6 +23,9 @@
+ #include <private/qv4mmdefs_p.h>
+ #include <QList>
+ 
++#include <variant>
++#include <vector>
++
+ #define MM_DEBUG 0
+ 
+ QT_BEGIN_NAMESPACE
+@@ -85,6 +88,13 @@ struct GCIteratorStorage {
+     PersistentValueStorage::Iterator it{nullptr, 0};
+ };
+ 
++// The QObjectWrappers that InitCallDestroyObjects has determined to be unreachable, and that
++// CallDestroyObjects destroys, whatever happens in between.
++struct GCDestroyListStorage {
++    std::vector<Heap::QObjectWrapper *> wrappers;
++    std::size_t next = 0; // Index into wrappers to resume destructions from on the next slice
++};
++
+ struct GCStateMachine {
+     Q_GADGET_EXPORT(Q_QML_EXPORT)
+ 
+@@ -121,7 +131,7 @@ public:
+     };
+ 
+     struct GCStateInfo {
+-        using ExtraData = std::variant<std::monostate, GCIteratorStorage>;
++        using ExtraData = std::variant<std::monostate, GCIteratorStorage, GCDestroyListStorage>;
+         GCState (*execute)(GCStateMachine *, ExtraData &) = nullptr;  // Function to execute for this state, returns true if ready to transition
+         bool breakAfter{false};
+     };
+-- 
+2.43.0
+

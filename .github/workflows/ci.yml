@@ -3,13 +3,16 @@
 name: CI
 
 # Main itself gets no run, for the queue tested the very commit that it moves to, unless
-# the toolchain changes: only a run of main saves the compiled dependencies for the others.
+# the toolchain or Qt changes: only a run of main saves them, and the compiled dependencies,
+# for the others.
 on:
   pull_request:
   merge_group:
   push:
     branches: [main]
     paths:
+      - .github/actions/workspace/action.yml
+      - image/qt/**
       - rust-toolchain.toml
   # The night's run also saves the caches that the day's runs use.
   schedule:

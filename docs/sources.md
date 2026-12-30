@@ -1,6 +1,6 @@
 # The sources of what BathynomOS contains
 
-Each version of BathynomOS has the sources of everything its images hold: BathynomOS, the packages of Arch Linux and Arch Linux ARM with their recipes, the cores, InputPlumber and Proton. They are in one place for all versions, `ghcr.io/bathynomos/bathynomos/sources`, where each version has its number and `main` has the newest. [ADR 0074](adr/0074-the-sources-of-what-the-images-contain.md) says why.
+Each version of BathynomOS has the sources of everything its images hold: BathynomOS, the packages of Arch Linux and Arch Linux ARM with their recipes, the cores, InputPlumber, Qt Qml and Proton. They are in one place for all versions, `ghcr.io/bathynomos/bathynomos/sources`, where each version has its number and `main` has the newest. [ADR 0074](adr/0074-the-sources-of-what-the-images-contain.md) says why.
 
 ## Get them
 

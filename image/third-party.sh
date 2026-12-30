@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the libretro cores (ADR 0022) and InputPlumber from their pinned
+# Builds the libretro cores (ADR 0022), InputPlumber and Qt Qml from their pinned
 # sources, and installs them into the image, with Proton on x86-64 and what starts
 # the machines on ARM. Called by mkosi.build.chroot.
 #
@@ -20,23 +20,30 @@ cargo build --locked --target-dir "$BUILDDIR/target" --package xtask
 export XTASK="$BUILDDIR/target/debug/xtask"
 "$XTASK" cores build --toolchain "$toolchain" --destdir "$DESTDIR" --build-dir "$BUILDDIR/cores"
 
-hash=$({
-    echo "$toolchain"
-    find image/inputplumber image/third-party.sh rust-toolchain.toml xtask/src/licenses crates/bathynomos-components -type f -exec sha256sum {} + | LC_ALL=C sort
-} | sha256sum | cut -d ' ' -f 1)
-built="$BUILDDIR/inputplumber/$hash"
+# Installs what image/$1/build.sh makes, built again only when it changes, or the files
+# that follow.
+install_built() {
+    local name=$1 hash built work
+    hash=$({
+        echo "$toolchain"
+        find "image/$name" image/third-party.sh "${@:2}" -type f -exec sha256sum {} + | LC_ALL=C sort
+    } | sha256sum | cut -d ' ' -f 1)
+    built="$BUILDDIR/$name/$hash"
 
-if [ ! -d "$built" ]; then
-    rm -rf "$BUILDDIR/inputplumber"
-    work="$BUILDDIR/inputplumber/work"
-    mkdir -p "$work/root"
-    BUILDDIR="$work" DESTDIR="$work/root" image/inputplumber/build.sh
-    # Renamed once complete, so that an interrupted build is not taken for a finished one.
-    mv "$work/root" "$built"
-    rm -rf "$work"
-fi
+    if [ ! -d "$built" ]; then
+        rm -rf "${BUILDDIR:?}/$name"
+        work="$BUILDDIR/$name/work"
+        mkdir -p "$work/root"
+        BUILDDIR="$work" DESTDIR="$work/root" "image/$name/build.sh"
+        # Renamed once complete, so that an interrupted build is not taken for a finished one.
+        mv "$work/root" "$built"
+        rm -rf "$work"
+    fi
 
-cp -a "$built/." "$DESTDIR/"
+    cp -a "$built/." "$DESTDIR/"
+}
+install_built inputplumber rust-toolchain.toml xtask/src/licenses crates/bathynomos-components
+install_built qt
 
 # Windows games need an x86-64 processor (ADR 0050).
 case $ARCHITECTURE in
