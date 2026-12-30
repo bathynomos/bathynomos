@@ -20,7 +20,7 @@ BathynomOS replaces the operating system of a PC, under a television or in your 
 Classic console games and Windows games sit side by side. They start from the home screen, wait for you when you go back to it, and keep their saves. You never have to know what runs them.
 
 > [!NOTE]
-> BathynomOS is in development, and there is no version to download yet: the first will be the beta. Until then, you can [build it from source](CONTRIBUTING.md#build-and-test).
+> BathynomOS is in development, and there is no version for players yet: the first will be the beta. Until then, you can [build it from source](CONTRIBUTING.md#build-and-test).
 
 ## What it does
 

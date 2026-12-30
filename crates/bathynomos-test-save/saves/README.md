@@ -30,7 +30,7 @@ keeps a set in that format beside the first, under another name.
 
 ## Writing them
 
-Only for a new system, or on purpose before that version. Delete the archives to write,
+Only for a new system, or on purpose before they are frozen. Delete the archives to write,
 then run their tests with `BATHYNOMOS_WRITE_SAVES=1`, which writes a save on a new console before
 reading it:
 

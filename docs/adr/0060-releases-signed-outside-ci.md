@@ -22,7 +22,7 @@ The files it was given stay as they are, so a run that stops is started again.
 
 **The public update key is in the repository,** in `image/release-key/update.pgp`, and only a release holds it: every other image accepts the test key of its own build tree. Until that file exists the workflow only rehearses.
 
-**An alpha is a pre-release** (added 2026-12-30): a version to try before the first release, made and signed in the same way. GitHub leaves it out of the latest release, where consoles look, so they are not told of it, and those that have it go on to the first release. Its formats bind the later versions as those of a release do.
+**An alpha is a pre-release** (added 2026-12-30): a version to try before the first release, made and signed in the same way. GitHub leaves it out of the latest release, where consoles look, so they are not told of it, and those that have it go on to the first release. Where another record settles something before the first release or for good from it on, such as the formats of saves (0046) and the sizes of the partitions (0027), the alpha counts as that release.
 
 **One release for both processors.** Every file names its own, as systemd writes it (`x86-64`, `arm64`):
 

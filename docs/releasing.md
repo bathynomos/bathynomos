@@ -87,7 +87,7 @@ If a signature fails because of a secret, set it again, then choose "Re-run fail
 
 A version to try on a few machines before the first release, numbered below it, as `0.2.0`. It is made in the same way, with "alpha" ticked, and its draft is then a pre-release: leave it so when you publish it.
 
-Consoles look for updates in the latest release, which a pre-release never is ([ADR 0049](adr/0049-updates-over-the-network.md)). So no console is told of an alpha, and one that has it finds the first release as an ordinary update. The next alpha, if there is one, comes by [USB drive](guide.md).
+Consoles look for updates in the latest release, which a pre-release never is ([ADR 0049](adr/0049-updates-over-the-network.md)). So no console is told of an alpha, and one that has it finds the first release as an ordinary update. The files of an alpha are on its own page among the [releases](https://github.com/bathynomos/bathynomos/releases), not on that of the latest version, where the [player's guide](guide.md) leads. The next alpha, if there is one, comes by USB drive.
 
 What a player does on an alpha counts: its saves and its library stay readable by every later version.
 
