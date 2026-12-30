@@ -18,6 +18,17 @@ pub enum Shelf {
     Comics,
 }
 
+/// A book to put in a series.
+#[derive(Debug, Clone, Copy)]
+pub struct Item<'a> {
+    /// Its path below the directory that holds all the books.
+    pub path: &'a Path,
+    pub about: &'a About,
+    /// Whether someone chose the series that `about` tells. It then counts before the directory
+    /// of a comic too.
+    pub is_chosen: bool,
+}
+
 /// Books that go together, or one that is alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Series {
@@ -35,11 +46,11 @@ pub struct Volume {
     pub name: Name,
 }
 
-/// Puts books in series, in alphabetical order. Each comes with its path below the directory
-/// that holds them all.
-pub fn arrange<'a>(books: impl IntoIterator<Item = (&'a Path, &'a About)>) -> Vec<Series> {
+/// Puts books in series, in alphabetical order.
+pub fn arrange<'a>(books: impl IntoIterator<Item = Item<'a>>) -> Vec<Series> {
     let mut groups: BTreeMap<Key, Group<'a>> = BTreeMap::new();
-    for (index, (path, about)) in books.into_iter().enumerate() {
+    for (index, item) in books.into_iter().enumerate() {
+        let Item { path, about, .. } = item;
         let way = Way::of(path);
         let file = stem(path);
         let Place {
@@ -47,7 +58,7 @@ pub fn arrange<'a>(books: impl IntoIterator<Item = (&'a Path, &'a About)>) -> Ve
             heading,
             above,
             name,
-        } = place(index, path, &file, about, &way);
+        } = place(index, &item, &file, &way);
         let group = groups.entry(key).or_insert_with(|| Group {
             heading,
             shelf: None,
@@ -201,9 +212,14 @@ fn shelf_of(directory: &str) -> Option<Shelf> {
     }
 }
 
-fn place(index: usize, path: &Path, file: &str, about: &About, way: &Way) -> Place {
+fn place(index: usize, item: &Item, file: &str, way: &Way) -> Place {
+    let Item {
+        path,
+        about,
+        is_chosen,
+    } = *item;
     let is_novel = about.kind == Kind::Text;
-    if (is_novel || way.directory.is_none()) && !about.series.is_empty() {
+    if (is_novel || is_chosen || way.directory.is_none()) && !about.series.is_empty() {
         let title = &about.series;
         let above = author_above(way.above.as_ref(), title);
         let author = about.authors.first().or(above.as_ref());
@@ -306,7 +322,11 @@ mod tests {
     }
 
     fn arranged(books: &[(&str, About)]) -> Vec<Series> {
-        arrange(books.iter().map(|(path, about)| (Path::new(*path), about)))
+        arrange(books.iter().map(|(path, about)| Item {
+            path: Path::new(*path),
+            about,
+            is_chosen: false,
+        }))
     }
 
     fn names(series: &Series) -> Vec<(&str, &str)> {

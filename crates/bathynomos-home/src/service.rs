@@ -24,8 +24,8 @@ use crate::store::{HomeDevice, HomeStore};
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// This program itself, which reads the discs and the books: it runs
-/// [`bathynomos_game_files::read_disc`] and [`bathynomos_book_files::read_book`] when their arguments ask
-/// for it. An update that replaces its file changes nothing for one that runs.
+/// [`bathynomos_game_files::read_disc`] and [`bathynomos_book_files::read_confined`] when their
+/// arguments ask for it. An update that replaces its file changes nothing for one that runs.
 const THIS_PROGRAM: &str = "/proc/self/exe";
 
 /// How long a console may take to find the service, once a person asked for it.
@@ -86,10 +86,10 @@ impl Service {
         let Size(history_limit) = settings.history_limit;
         let store = Arc::new(HomeStore::open(&settings.data, shelf, history_limit)?);
         let books = settings.books.as_ref().map(|books| {
-            let read_book = |file, interrupt: &Interrupt| {
+            let read_book = |task, file, interrupt: &Interrupt| {
                 let program = Path::new(THIS_PROGRAM);
                 let is_stopped = |time| interrupt.wait(time).is_some();
-                BookReader { program }.about(file, is_stopped)
+                BookReader { program }.about(task, file, is_stopped)
             };
             Books::new(books, Box::new(read_book), store.database())
         });

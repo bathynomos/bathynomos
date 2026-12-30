@@ -18,6 +18,15 @@ const HIDDEN_FONTS: [&str; 2] = [
     "http://www.idpf.org/2008/embedding",
     "http://ns.adobe.com/pdf/enc#RC",
 ];
+/// What Calibre calls the author of a book that names none, in the languages of its users.
+const NOBODY: [&str; 6] = [
+    "Unknown",
+    "Inconnu(e)",
+    "Unbekannt",
+    "Desconocido",
+    "Sconosciuto",
+    "Desconhecido",
+];
 /// More than what tells about a book ever takes, in bytes: a ZIP may tell any size.
 const LARGEST: u64 = 8 << 20;
 
@@ -33,7 +42,12 @@ pub(crate) fn read<R: Read + Seek>(files: &mut ZipArchive<R>) -> Result<About> {
     let container = text(&whole(files, CONTAINER, LARGEST)?);
     let package = package_name(&container)
         .ok_or_else(|| Error::Damaged("it does not say what it holds".to_owned()))?;
-    Ok(Package::read(&text(&whole(files, &package, LARGEST)?)))
+    Ok(package_about(&text(&whole(files, &package, LARGEST)?)))
+}
+
+/// What the file that tells about a book says (OPF), as far as it is well written.
+pub(crate) fn package_about(xml: &str) -> About {
+    Package::read(xml)
 }
 
 /// What is read of the file that tells about a book (OPF), and how far.
@@ -103,13 +117,11 @@ impl Package {
         let about = &mut self.about;
         match name {
             "title" if about.title.is_empty() => about.title = value,
-            "creator" => add(&mut about.authors, &person(&value)),
+            "creator" if !NOBODY.contains(&&*value) => add(&mut about.authors, &person(&value)),
             "subject" => add(&mut about.genres, &value),
             "description" => about.summary = plain(&value),
             "language" if about.language.is_empty() => about.language = value,
-            "date" if about.year.is_none() => {
-                about.year = value.get(..4).and_then(year);
-            }
+            "date" if about.year.is_none() => about.year = year_of(&value),
             "meta" => {
                 let Some(property) = self.property.take() else {
                     return;
@@ -132,6 +144,15 @@ impl Package {
             _ => {}
         }
     }
+}
+
+/// The year of a date such as `2010-01-01`. Calibre tells the first midnight of a year as it is
+/// in UTC, where it may still be the day before.
+fn year_of(date: &str) -> Option<i16> {
+    let told = date.get(..4).and_then(year)?;
+    let hour = date.get(4..).and_then(|rest| rest.strip_prefix("-12-31T"));
+    let hour: Option<u8> = hour.and_then(|rest| rest.get(..2)?.parse().ok());
+    Some(told + i16::from(hour.is_some_and(|hour| hour >= 12)))
 }
 
 /// A summary may be written as HTML.

@@ -28,7 +28,8 @@ const SCHEMA: i64 = 1;
 ///
 /// `book_digests` keeps every digest that a book had, so that one that was completed, then
 /// moved, is still the same. `book_files` has what the files of the directory of books tell,
-/// as JSON; without it, a file is not a book that can be read. `is_named` is set once `book` is
+/// and the sheets beside them, as JSON; without it, a file is neither that can be read.
+/// A sheet has no `book`, and nothing to name. For the others, `is_named` is set once `book` is
 /// decided for this content; until then, it is the one that was there before. Files that are
 /// gone stay: a share that is not mounted looks like an empty directory.
 ///

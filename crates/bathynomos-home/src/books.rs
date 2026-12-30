@@ -18,7 +18,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use bathynomos_book_files::{About, Series, Unread, arrange, is_book};
+use bathynomos_book_files::{
+    About, Item, Series, Task, Unread, arrange, is_book, is_sheet, sheets_of,
+};
 use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_save::Digest;
 use tracing::{debug, error, info, warn};
@@ -72,7 +74,7 @@ pub struct List {
 /// Has a file read by a process that can do nothing else. The outer error is that of a program
 /// that cannot run.
 pub type ReadBook =
-    Box<dyn Fn(File, &Interrupt) -> io::Result<Result<About, Unread>> + Send + Sync>;
+    Box<dyn Fn(Task, File, &Interrupt) -> io::Result<Result<About, Unread>> + Send + Sync>;
 
 /// The directory. One thread looks while others read the list.
 pub struct Books {
@@ -84,17 +86,18 @@ pub struct Books {
     looked: Mutex<Looked>,
 }
 
-/// What is known of a file.
+/// What is known of a file, that of a book or the sheet of one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Known {
     stamp: Stamp,
     /// That of its ends, and of its size.
     digest: Digest,
-    /// `None` when it is no book that can be read.
+    /// `None` when it is no book nor sheet that can be read.
     about: Option<About>,
     /// The id of the book: a digest that it had once.
     book: Option<Digest>,
-    /// Whether `book` was decided for this content. Else it is the one that was there before.
+    /// Whether `book` was decided for this content, none for a sheet. Else it is the one that
+    /// was there before.
     is_named: bool,
 }
 
@@ -206,7 +209,7 @@ impl Books {
                 digest,
                 about,
                 book,
-                is_named: false,
+                is_named: is_sheet(path),
             };
             read.push((path.clone(), known));
             if read.len() >= KEPT_TOGETHER {
@@ -222,6 +225,8 @@ impl Books {
         looked.failures = tries.collect();
         let failures = looked.failures.iter();
         unread.extend(failures.filter_map(|(path, tries)| (*tries < TRIES).then_some(path)));
+        // They say nothing of which books the files are.
+        unread.retain(|path| !is_sheet(path));
         let unread = naming::Left {
             any: !unread.is_empty(),
             of_known: unread.iter().any(|path| present.contains_key(*path)),
@@ -276,18 +281,22 @@ impl Books {
     }
 
     /// Forgets the files that are `gone` and whose content is elsewhere now. The others stay
-    /// known: a share that is not mounted looks like an empty directory.
+    /// known: a share that is not mounted looks like an empty directory. The sheets that were
+    /// beside go with them, as Calibre writes them again when it moves a book.
     fn forget_moved(
         &self,
         gone: HashMap<PathBuf, Known>,
         present: &BTreeMap<PathBuf, Known>,
     ) -> Result<(), Error> {
         let contents: HashSet<Digest> = present.values().map(|known| known.digest).collect();
-        let moved: Vec<PathBuf> = gone
-            .into_iter()
-            .filter(|(_, known)| contents.contains(&known.digest))
-            .map(|(path, _)| path)
-            .collect();
+        let moved = gone
+            .iter()
+            .filter(|(_, known)| contents.contains(&known.digest));
+        let moved = moved.flat_map(|(path, _)| {
+            let sheets = sheets_of(path, true).filter(|sheet| gone.contains_key(sheet));
+            sheets.chain([path.clone()])
+        });
+        let moved: Vec<PathBuf> = moved.collect();
         Ok(kept::forget(&mut self.database.lock(), &moved)?)
     }
 
@@ -295,8 +304,12 @@ impl Books {
     fn show(&self, present: BTreeMap<PathBuf, Known>, refused: Option<Unread>) {
         let mut books: Vec<Book> = Vec::new();
         let mut places = HashMap::new();
-        for (path, known) in present {
-            let Some(about) = known.about else {
+        let titles = titles(present.keys());
+        for (path, known) in &present {
+            if is_sheet(path) {
+                continue;
+            }
+            let Some(about) = known.about.clone() else {
                 continue;
             };
             // One whose book is not decided is shown apart.
@@ -304,17 +317,28 @@ impl Books {
             let id = id.unwrap_or(known.digest);
             let place = *places.entry(id).or_insert(books.len());
             match books.get_mut(place) {
-                Some(book) => book.files.push(path),
+                Some(book) => book.files.push(path.clone()),
                 None => books.push(Book {
-                    files: vec![path],
+                    files: vec![path.clone()],
                     about,
                 }),
             }
         }
-        let first = |book: &Book| book.files.first().cloned().unwrap_or_default();
-        let paths: Vec<PathBuf> = books.iter().map(first).collect();
-        let abouts = books.iter().map(|book| &book.about);
-        let series = arrange(paths.iter().map(PathBuf::as_path).zip(abouts));
+        // Those whose sheets tell their series.
+        let mut chosen = vec![false; books.len()];
+        for (book, is_chosen) in books.iter_mut().zip(&mut chosen) {
+            let mut sheets = book.files.iter().flat_map(|file| sheets(file, &titles));
+            if let Some(sheet) = sheets.find_map(|sheet| present.get(&sheet)?.about.as_ref()) {
+                book.about = book.about.clone().with(sheet);
+                *is_chosen = !sheet.series.is_empty();
+            }
+        }
+        let items = books.iter().zip(&chosen).map(|(book, is_chosen)| Item {
+            path: book.files.first().map_or(Path::new(""), PathBuf::as_path),
+            about: &book.about,
+            is_chosen: *is_chosen,
+        });
+        let series = arrange(items);
         let mut list = lock(&self.list);
         if refused.is_some() && list.refused.is_none() {
             error!("no book can be read: the system does not let a program give up its rights");
@@ -332,6 +356,7 @@ impl Books {
     /// The files that may be books.
     fn files(&self) -> Result<Found, Error> {
         let mut files = BTreeMap::new();
+        let mut others = BTreeMap::new();
         let mut failed = Vec::new();
         let mut directories = vec![(PathBuf::new(), 0)];
         while let Some((directory, depth)) = directories.pop() {
@@ -362,11 +387,24 @@ impl Books {
                 let name = name.to_string_lossy();
                 if metadata.is_dir() && depth < DEEPEST && !is_of_the_system(&name) {
                     directories.push((path, depth + 1));
-                } else if metadata.is_file() && is_book(&path) && !name.starts_with('.') {
+                    continue;
+                }
+                if !metadata.is_file() || name.starts_with('.') {
+                    continue;
+                }
+                if is_book(&path) {
                     files.insert(path, Stamp::of(&metadata));
+                } else if is_sheet(&path) {
+                    others.insert(path, Stamp::of(&metadata));
                 }
             }
         }
+        let titles = titles(files.keys());
+        let sheets = files.keys().flat_map(|book| sheets(book, &titles));
+        let sheets: Vec<_> = sheets
+            .filter_map(|path| others.remove_entry(&path))
+            .collect();
+        files.extend(sheets);
         Ok(Found { files, failed })
     }
 
@@ -379,7 +417,7 @@ impl Books {
         interrupt: &Interrupt,
     ) -> Result<Result<(Digest, Option<About>), Unread>, Error> {
         let unreadable = |error: io::Error| {
-            warn!(path = ?path, %error, "cannot read a book");
+            warn!(path = ?path, %error, "cannot read a file of the books");
             Ok(Err(Unread::Unreadable))
         };
         let opened = named::open(&self.directory, path).and_then(|mut file| {
@@ -391,7 +429,12 @@ impl Books {
             Ok(opened) => opened,
             Err(error) => return unreadable(error),
         };
-        let about = (self.read_book)(given, interrupt).map_err(Error::Reader)?;
+        let task = if is_sheet(path) {
+            Task::Sheet
+        } else {
+            Task::Book
+        };
+        let about = (self.read_book)(task, given, interrupt).map_err(Error::Reader)?;
         match file.metadata() {
             Ok(after) if Stamp::of(&after) == *stamp => {}
             Ok(_) => return Ok(Err(Unread::Unreadable)),
@@ -404,11 +447,32 @@ impl Books {
                 Err(why)
             }
             Err(why) => {
-                warn!(path = ?path, %why, "a file is left out of the books");
+                warn!(path = ?path, %why, "a file tells nothing about a book");
                 Ok((digest, None))
             }
         })
     }
+}
+
+/// The books that each directory has, without their extensions: Calibre keeps the formats of one
+/// side by side.
+fn titles<'a>(files: impl Iterator<Item = &'a PathBuf>) -> HashMap<PathBuf, HashSet<PathBuf>> {
+    let mut titles: HashMap<PathBuf, HashSet<PathBuf>> = HashMap::new();
+    for file in files.filter(|file| is_book(file)) {
+        let directory = file.parent().unwrap_or(file).to_owned();
+        let of_directory = titles.entry(directory).or_default();
+        of_directory.insert(file.with_extension(""));
+    }
+    titles
+}
+
+/// Where the sheet of this book may be.
+fn sheets(
+    book: &Path,
+    titles: &HashMap<PathBuf, HashSet<PathBuf>>,
+) -> impl Iterator<Item = PathBuf> {
+    let beside = book.parent().and_then(|directory| titles.get(directory));
+    sheets_of(book, beside.is_some_and(|titles| titles.len() == 1))
 }
 
 /// Whether a system keeps this directory beside those of the user.

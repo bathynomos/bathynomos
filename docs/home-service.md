@@ -140,6 +140,8 @@ The service only reads the directory of `--books` too. It takes novels (`.epub`)
 
 `bathynomos-home books` lists them by series. The books of a directory are a series, which has the name of the directory; its files tell their numbers, as in `Blake T2.cbz` or `Blake - Tome 12 - The Tower.cbz`. A novel that names its series goes in that one, wherever it is. One that names none, and whose file has no number, is alone. A comic that is in no directory of its own goes in the series that it names. Directories called `Manga`, `Comics` or `Novels` at the top hold series, or authors with their series. What a file tells of its authors counts more than the names of directories.
 
+What another program wrote beside a book counts before what the book tells: `Boats.opf` or `Boats.xml` beside `Boats.epub`, in the formats OPF and ComicInfo, or `metadata.opf` in a directory that has one book, as Calibre arranges them. A comic goes in the series that such a file names, whatever its directory. The service never changes these files.
+
 A book appears once its file has stayed the same for a minute and a half, and the first look at a large directory takes several rounds. A book stays the same one when its file is moved, renamed, or completed by another program.
 
 Books are read by the same kind of process as compressed discs. Where it cannot give up its rights, no book is read, and `status` says so.

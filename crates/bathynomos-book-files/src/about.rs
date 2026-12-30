@@ -124,8 +124,39 @@ impl About {
         }
     }
 
+    /// The same book, where what a sheet says of it counts first.
+    #[must_use]
+    pub fn with(self, sheet: &Self) -> Self {
+        let text = |own: String, told: &String| if told.is_empty() { own } else { told.clone() };
+        let names = |own: Vec<String>, told: &Vec<String>| {
+            if told.is_empty() { own } else { told.clone() }
+        };
+        // The number of the file may be that in another series.
+        let is_same = sheet.series.to_lowercase() == self.series.to_lowercase();
+        let (series, number) = if sheet.series.is_empty() || is_same {
+            (
+                text(self.series, &sheet.series),
+                text(self.number, &sheet.number),
+            )
+        } else {
+            (sheet.series.clone(), sheet.number.clone())
+        };
+        Self {
+            kind: self.kind,
+            title: text(self.title, &sheet.title),
+            series,
+            number,
+            authors: names(self.authors, &sheet.authors),
+            year: sheet.year.or(self.year),
+            genres: names(self.genres, &sheet.genres),
+            summary: text(self.summary, &sheet.summary),
+            language: text(self.language, &sheet.language),
+            direction: sheet.direction.or(self.direction),
+        }
+    }
+
     /// Cuts what no book needs that long.
-    fn cut(mut self) -> Self {
+    pub(crate) fn cut(mut self) -> Self {
         for names in [&mut self.authors, &mut self.genres] {
             names.truncate(MOST_NAMES);
         }
