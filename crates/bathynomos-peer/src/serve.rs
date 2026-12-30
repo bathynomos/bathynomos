@@ -8,6 +8,7 @@
 //! | Sending a game here | yes | yes | | yes |
 //! | Removing a game | yes | | | |
 //! | Books | yes | | yes | |
+//! | Places in the books | | | yes | |
 //! | Asking a program | yes | yes | yes | yes |
 
 use std::fs::{File, Metadata};
@@ -408,6 +409,25 @@ async fn answer(
             Some(details) => details.map_or(Answer::Gone, Answer::Book),
             None => Answer::Unsupported,
         },
+        Request::Places { known } => {
+            let places = ask_books(hub, move |books| books.places(&peer.key, known.as_ref()));
+            match places.await? {
+                Some(places) => places.map_or(Answer::NoReader, Answer::Places),
+                None => Answer::Unsupported,
+            }
+        }
+        Request::MovePlace(asked) => {
+            if !asked.to.is_none_or(|place| place.is_sound()) {
+                return Ok(Answer::Refused.into());
+            }
+            let moved = ask_books(hub, move |books| books.move_place(&peer.key, &asked));
+            match moved.await {
+                Ok(Some(held)) => held.map_or(Answer::NoReader, Answer::Place),
+                Ok(None) => Answer::Unsupported,
+                Err(StoreError::Gone) => Answer::Gone,
+                Err(error) => return Err(error),
+            }
+        }
         Request::BookPart(part) => {
             let opened = ask_books(hub, move |books| {
                 Ok(Opened::new(
@@ -457,6 +477,9 @@ fn may_ask(hub: &Hub, peer: &Peer, request: &Request) -> bool {
             peer.role,
             Role::Member(DeviceKind::Console | DeviceKind::Application)
         ),
+        Request::Places { .. } | Request::MovePlace(_) => {
+            peer.role == Role::Member(DeviceKind::Application)
+        }
         Request::Offer(item) | Request::File { item, .. } | Request::SmallFiles { item, .. } => {
             peer.role.is_keeper() || (peer.role == Role::Friend && hub.was_sent(peer.key, item))
         }

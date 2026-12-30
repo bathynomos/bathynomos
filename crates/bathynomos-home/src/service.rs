@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use bathynomos_book_files::{BookReader, naming};
 use bathynomos_game_files::interrupt::Interrupt;
-use bathynomos_peer::{DeviceKind, PairingFailure, StoreResult};
+use bathynomos_peer::{Device, DeviceKind, PairingFailure, Player, StoreResult};
 use tracing::{error, info};
 
 use crate::books::Books;
@@ -18,7 +18,7 @@ use crate::disk;
 use crate::member::{Member, Place, Step, Work};
 use crate::settings::{Settings, Size};
 use crate::shelf::Shelf;
-use crate::store::{HomeDevice, HomeStore};
+use crate::store::{HomeDevice, HomeStore, Reader};
 
 /// The version of the program.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -190,9 +190,11 @@ impl Service {
             }),
             Request::Pair { kind } => return self.pair(connection, kind),
             Request::Compared { .. } => failed("Nothing is being paired."),
-            Request::Devices => Answer::Devices {
-                devices: self.devices(),
+            Request::Devices => match self.devices() {
+                Ok(devices) => Answer::Devices { devices },
+                Err(error) => failed(format!("Cannot read who reads on them: {error}.")),
             },
+            Request::ChooseReader { device, player } => self.choose_reader(&device, &player),
             Request::Books => return self.tell_books(connection),
             Request::Remove { device } => self.remove(&device),
         };
@@ -253,10 +255,12 @@ impl Service {
         connection.send(&Answer::NoMoreBooks)
     }
 
-    fn devices(&self) -> Vec<control::Device> {
+    fn devices(&self) -> StoreResult<Vec<control::Device>> {
         let online = self.0.member.online();
+        let readers = self.0.store.chosen_readers()?;
+        let has_several = self.0.store.readers()?.len() > 1;
         let devices = self.0.store.home_devices().into_iter();
-        devices
+        Ok(devices
             .map(
                 |HomeDevice {
                      device,
@@ -266,31 +270,102 @@ impl Service {
                     key: device.key.to_string(),
                     is_connected: online.contains(&device.key),
                     is_undecided,
+                    reader: readers
+                        .get(&device.key)
+                        .map(|reader| called(&reader.player)),
+                    needs_a_reader: device.kind == DeviceKind::Application
+                        && has_several
+                        && !readers.contains_key(&device.key),
                     name: device.name,
                 },
             )
-            .collect()
+            .collect())
+    }
+
+    /// The device of this name, or whose key begins so; else a sentence for the person at the
+    /// terminal.
+    fn device(&self, named: &str) -> Result<Device, String> {
+        let known = self.0.store.home_devices().into_iter();
+        let known: Vec<_> = known.map(|known| known.device).collect();
+        let is_named = |device: &Device| device.name == named;
+        let begins_so = |device: &Device| device.key.to_string().starts_with(named);
+        match found(&known, named, is_named, begins_so)[..] {
+            [device] => Ok(device.clone()),
+            [] => Err(format!("No device of the home is called \"{named}\".")),
+            _ => Err(format!(
+                "Several devices are called \"{named}\": give the start of a key instead, as \
+                 `devices` shows it."
+            )),
+        }
+    }
+
+    fn choose_reader(&self, device: &str, player: &str) -> Answer {
+        let device = match self.device(device) {
+            Ok(device) => device,
+            Err(why) => return failed(why),
+        };
+        if device.kind != DeviceKind::Application {
+            return failed(format!(
+                "\"{}\" is no application: nobody reads the books of this service on it.",
+                device.name
+            ));
+        }
+        let known = match self.0.store.readers() {
+            Ok(known) => known,
+            Err(error) => return failed(format!("Cannot read the players: {error}.")),
+        };
+        let is_named = |reader: &Reader| called(&reader.player) == player;
+        let begins_so = |reader: &Reader| {
+            let mut ids = reader.player.ids.iter();
+            ids.any(|id| id.to_string().starts_with(player))
+        };
+        let reader = match found(&known, player, is_named, begins_so)[..] {
+            [reader] => reader,
+            [] if known.is_empty() => {
+                return failed("No player is known yet: a console of the home tells of them.");
+            }
+            [] => {
+                return failed(format!(
+                    "No player is called \"{player}\". There are {}.",
+                    told(&known).join(", ")
+                ));
+            }
+            _ => {
+                return failed(format!(
+                    "Several players are called \"{player}\": give the start of an id instead. \
+                     There are {}.",
+                    told(&known).join(", ")
+                ));
+            }
+        };
+        match self.0.store.choose_reader(&device.key, reader) {
+            Ok(()) => Answer::Reads {
+                device: device.name,
+                player: called(&reader.player),
+            },
+            Err(error) => failed(format!("The reader stays the same: {error}.")),
+        }
+    }
+
+    /// The players among whom to choose the reader of an application that was just paired.
+    fn to_choose_among(&self, kind: DeviceKind) -> Vec<String> {
+        if kind != DeviceKind::Application {
+            return Vec::new();
+        }
+        match self.0.store.readers() {
+            Ok(known) if known.len() > 1 => told(&known),
+            Ok(_) => Vec::new(),
+            Err(error) => {
+                error!(%error, "cannot read the players");
+                Vec::new()
+            }
+        }
     }
 
     fn remove(&self, named: &str) -> Answer {
-        let known = self.0.store.home_devices();
-        let is_named = |known: &&HomeDevice| known.device.name == named;
-        let begins_so = |known: &&HomeDevice| {
-            !named.is_empty() && known.device.key.to_string().starts_with(named)
-        };
-        let mut matching: Vec<_> = known.iter().filter(is_named).collect();
-        if matching.is_empty() {
-            matching = known.iter().filter(begins_so).collect();
-        }
-        let device = match matching[..] {
-            [found] => &found.device,
-            [] => return failed(format!("No device of the home is called \"{named}\".")),
-            _ => {
-                return failed(format!(
-                    "Several devices are called \"{named}\": give the start of a key instead, as \
-                     `devices` shows it."
-                ));
-            }
+        let device = match self.device(named) {
+            Ok(device) => device,
+            Err(why) => return failed(why),
         };
         match self.0.store.remove_device(&device.key) {
             Ok(kept) => {
@@ -341,7 +416,7 @@ impl Service {
                 }
                 let _ = sender.send(Heard::Left);
             })?;
-        let last = self.follow_pairing(&mut writer, &heard);
+        let last = self.follow_pairing(&mut writer, &heard, kind);
         self.0.member.end_pairing();
         match last? {
             Some(last) => writer.send(&last),
@@ -354,6 +429,7 @@ impl Service {
         &self,
         connection: &mut Connection,
         heard: &mpsc::Receiver<Heard>,
+        kind: DeviceKind,
     ) -> io::Result<Option<Answer>> {
         connection.send(&Answer::Waiting)?;
         let mut shown = None;
@@ -376,7 +452,10 @@ impl Service {
                     connection.send(&Answer::Compare { digits, name })?;
                     continue;
                 }
-                Step::Paired { name } => Answer::Paired { name },
+                Step::Paired { name } => Answer::Paired {
+                    name,
+                    players: self.to_choose_among(kind),
+                },
                 Step::NotKept => failed("The device cannot be kept: the log says why."),
                 Step::Failed(why) => failed(match why {
                     PairingFailure::Different => {
@@ -433,6 +512,42 @@ impl Service {
             );
         }
     }
+}
+
+/// Those that a command names, or else those whose key begins as it says.
+fn found<'a, T>(
+    known: &'a [T],
+    named: &str,
+    is_named: impl Fn(&T) -> bool,
+    begins_so: impl Fn(&T) -> bool,
+) -> Vec<&'a T> {
+    let found: Vec<_> = known.iter().filter(|it| is_named(it)).collect();
+    if !found.is_empty() || named.is_empty() {
+        return found;
+    }
+    known.iter().filter(|it| begins_so(it)).collect()
+}
+
+/// What the terminal calls a player.
+fn called(player: &Player) -> String {
+    let look = &player.look.value;
+    match (&look.name, look.number) {
+        (Some(name), _) => name.clone(),
+        (None, Some(number)) => format!("Player {number}"),
+        (None, None) => "Player".to_owned(),
+    }
+}
+
+/// The players, each with the start of an id, since two can have the same name.
+fn told(readers: &[Reader]) -> Vec<String> {
+    /// Enough to tell the players of a home apart.
+    const ID_SHOWN: usize = 8;
+    let told = |Reader { player, .. }: &Reader| {
+        let id = player.ids.first().map(ToString::to_string);
+        let id: String = id.iter().flat_map(|id| id.chars().take(ID_SHOWN)).collect();
+        format!("\"{}\" ({id})", called(player))
+    };
+    readers.iter().map(told).collect()
 }
 
 fn failed(reason: impl Into<String>) -> Answer {

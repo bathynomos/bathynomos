@@ -77,10 +77,10 @@ What a device may do on the service is a list that **the service keeps, for itse
 - **A file is asked for by its digest and a range of bytes**, so that a cut download goes on where it stopped, and a page of a comic is read without the rest. One that changes while it is sent does not arrive whole, and it is given to nobody until it is looked at again. A PDF or a CBR of which only the middle changed, at the same size, keeps its digest: whoever has it, or a part of it, does not hear of it.
 
 ### Places
-- **A place belongs to a reader and a book.** The readers are the players of the home. A home without a console has none, so the service has one of its own, and others can be added.
-- **Each device reads for one reader**, chosen where it is allowed, and by itself when there is only one; a browser asks as it signs in. When a device changes reader, its places stay with the former one. When two players turn out to be one, their places join as those of two devices do.
-- **No clock decides.** A device sends its place with the last one that the service told it. If the service still has that one, the new place takes its position. If not, both moved, and the device gets that of the service and asks its reader, as 0070 says.
-- **A place is what the format allows**: the page for pages, the part and the position in it for a novel.
+- **A place belongs to a reader and a book.** The readers are the players of the home. A home without a console has none, so one of the service's own stands in, whom no console hears of. The first player who comes alone, or who is chosen for a device where it stood in, takes over its places and its devices. Other readers can be added there later.
+- **Each device reads for one reader**, chosen where it is allowed, and by itself when there is only one; a browser asks as it signs in. A device keeps its reader when others come. When it changes reader, its places stay with the former one: each choice has a number, which the device gives with a place, so that one that was kept for the former reader is refused. When two players turn out to be one, one place in each book stays, and a device that was at the other hears of it as it moves on.
+- **No clock decides.** A device sends its place with the last one that the service told it. If the service still has that one, the new place takes its position. If not, both moved, and the device gets that of the service and asks its reader, as 0070 says. The other devices are not told each time that a page turns: they ask when they open a book, and get nothing again if no place changed.
+- **A place is what the format allows**: the page for pages, the part and the position in it for a novel, with how much of the book is before it, and whether it is finished.
 
 ### Other servers
 - **They go on working in Reader and Paper.** The rule of 0070 stands: nothing that a media server keeps is kept twice for good.

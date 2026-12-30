@@ -10,7 +10,7 @@ use bathynomos_save::Digest;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
-use crate::books::{BookDetails, BookId, BookList, BookPart};
+use crate::books::{BookDetails, BookId, BookList, BookPart, Held, PlaceList, PlaceMove};
 use crate::devices::{Statement, Statements};
 use crate::key::PublicKey;
 use crate::shared::{CoverSize, GameKey, Layout, Marks, Player, SaveHead, SaveKey, SaveOffer};
@@ -75,6 +75,12 @@ pub enum Request {
     },
     Book(BookId),
     BookPart(BookPart),
+    /// The places in the books of whoever reads on the device that asks. None of them comes when
+    /// they are still those of the version `known`.
+    Places {
+        known: Option<Digest>,
+    },
+    MovePlace(PlaceMove),
     /// A request of another program of the console, for whichever serves `service` there.
     Ask {
         service: String,
@@ -110,6 +116,11 @@ pub enum Answer {
     /// `None` until the device has looked at what it has.
     Books(Option<BookList>),
     Book(BookDetails),
+    Places(PlaceList),
+    Place(Held),
+    /// Nobody was chosen as the reader of the device that asks, or another one was since: it
+    /// asks for the places again.
+    NoReader,
     /// The bytes that follow, from the offset that was asked.
     Bytes(u64),
     Yes,

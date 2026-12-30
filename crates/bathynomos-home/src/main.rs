@@ -39,6 +39,8 @@ enum Command {
     Devices(DataArgs),
     /// List the books of the directory of books.
     Books(DataArgs),
+    /// Choose the player who reads on an application, when the home has several.
+    Reader(ReaderArgs),
     /// Take a device out of the home, for every other device too.
     Remove(RemoveArgs),
 }
@@ -62,6 +64,16 @@ struct PairArgs {
     /// Pair with an application, such as that of a phone or an e-reader, which reads the books.
     #[arg(long)]
     application: bool,
+}
+
+#[derive(Args)]
+struct ReaderArgs {
+    #[command(flatten)]
+    data: DataArgs,
+    /// The name of the application, or the start of its key, as `devices` shows them.
+    device: String,
+    /// The name of the player, or the start of an id of theirs.
+    player: String,
 }
 
 #[derive(Args)]
@@ -138,6 +150,7 @@ fn main() -> ExitCode {
         Command::Pair(args) => pair(&args),
         Command::Devices(args) => devices(&args),
         Command::Books(args) => books(&args),
+        Command::Reader(args) => choose_reader(args),
         Command::Remove(args) => remove(args),
     };
     match done {
@@ -217,7 +230,7 @@ fn ask(args: &DataArgs, request: &Request) -> anyhow::Result<Answer> {
 /// An answer, unless it says that the request failed.
 fn expected(answer: Answer) -> anyhow::Result<Answer> {
     match answer {
-        Answer::Failed { reason } => bail!(reason),
+        Answer::Failed { reason } => bail!(printable(&reason)),
         answer => Ok(answer),
     }
 }
@@ -289,8 +302,14 @@ fn pair(args: &PairArgs) -> anyhow::Result<()> {
                     println!("Now say so on \"{name}\" too.");
                 }
             }
-            Answer::Paired { name } => {
+            Answer::Paired { name, players } => {
                 println!("Paired with \"{name}\".");
+                if !players.is_empty() {
+                    println!(
+                        "Say with `bathynomos-home reader` who reads on it: {}.",
+                        printable(&players.join(", "))
+                    );
+                }
                 if !args.application {
                     println!("The other consoles of its home follow by themselves.");
                 }
@@ -413,7 +432,26 @@ fn line(device: &Device) -> String {
         (false, false) => "not connected",
     };
     let key = device.key.get(..KEY_SHOWN).unwrap_or(&device.key);
-    format!("{kind}  {key}  {state}")
+    let reader = match &device.reader {
+        Some(reader) => format!(", \"{}\" reads on it", printable(reader)),
+        None if device.needs_a_reader => {
+            ", `bathynomos-home reader` chooses who reads on it".to_owned()
+        }
+        None => String::new(),
+    };
+    format!("{kind}  {key}  {state}{reader}")
+}
+
+fn choose_reader(args: ReaderArgs) -> anyhow::Result<()> {
+    let request = Request::ChooseReader {
+        device: args.device,
+        player: args.player,
+    };
+    let Answer::Reads { device, player } = ask(&args.data, &request)? else {
+        return Err(misunderstood());
+    };
+    println!("\"{}\" reads on \"{device}\".", printable(&player));
+    Ok(())
 }
 
 fn remove(args: RemoveArgs) -> anyhow::Result<()> {

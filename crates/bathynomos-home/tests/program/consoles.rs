@@ -552,6 +552,11 @@ async fn applications_are_paired_with_or_without_a_console() -> Outcome {
         assert_eq!(node.request(&attic, refused).await?, Answer::Refused);
     }
 
+    let places = node.request(&attic, Request::Places { known: None });
+    assert!(matches!(places.await?, Answer::Places(_)));
+    let nobody = service.says(&["reader", "Phone", "Ana"])?;
+    assert!(nobody.contains("No player is known yet"), "{nobody}");
+
     // A console comes, and the phone stays; then another reader, but no other console.
     let mut salon = Console::new("Salon")?;
     salon.turn_on().await?;

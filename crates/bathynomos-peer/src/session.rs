@@ -72,10 +72,13 @@ impl Session {
         self.look.notify_one();
     }
 
-    /// Looks at everything again, also at what did not change there.
+    /// Looks at everything again, also at what did not change there. An application keeps nothing
+    /// that this device could lack, and does not hear that something changed.
     pub(crate) fn look_again(&self) {
-        self.is_outdated.store(true, Ordering::Relaxed);
-        self.look();
+        if self.peer.role.is_keeper() {
+            self.is_outdated.store(true, Ordering::Relaxed);
+            self.look();
+        }
     }
 
     /// Tells the other end that something changed here.

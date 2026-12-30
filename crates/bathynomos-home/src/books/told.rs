@@ -5,13 +5,15 @@ use std::io;
 
 use bathynomos_book_files::{Direction, Kind, Series, Shelf, Volume, naming};
 use bathynomos_peer::{
-    BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookShelf, ListedBook,
-    ListedSeries, StoreError, StoreResult,
+    BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookShelf, Held, ListedBook,
+    ListedSeries, PlaceList, PlaceMove, PublicKey, StoreError, StoreResult,
 };
 use bathynomos_save::Digest;
 
-use super::{Book, Books};
+use super::{Book, Books, kept};
+use crate::database::Error;
 use crate::named::{self, Stamp};
+use crate::shared::readers;
 
 /// Bytes of the JSON of a part of the list, but for its last series.
 pub(super) const PART: usize = 1 << 20;
@@ -63,6 +65,35 @@ impl BookKeeper for Books {
             }
         }
         Err(StoreError::Gone)
+    }
+
+    fn places(&self, device: &PublicKey, known: Option<&Digest>) -> StoreResult<Option<PlaceList>> {
+        let mut db = self.database.lock();
+        let transaction = db.transaction().map_err(Error::from)?;
+        let found = readers::places(&transaction, device)?;
+        transaction.commit().map_err(Error::from)?;
+        let Some((reader, mut places)) = found else {
+            return Ok(None);
+        };
+        let version = Digest::of(&json(&places)?);
+        if known == Some(&version) {
+            places.clear();
+        }
+        Ok(Some(PlaceList {
+            reader,
+            version,
+            places,
+        }))
+    }
+
+    fn move_place(&self, device: &PublicKey, asked: &PlaceMove) -> StoreResult<Option<Held>> {
+        let mut db = self.database.lock();
+        let transaction = db.transaction().map_err(Error::from)?;
+        let book = kept::book(&transaction, &asked.book).map_err(Error::from)?;
+        let book = book.ok_or(StoreError::Gone)?;
+        let held = readers::move_place(&transaction, device, &book, asked)?;
+        transaction.commit().map_err(Error::from)?;
+        Ok(held)
     }
 }
 
