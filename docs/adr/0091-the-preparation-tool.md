@@ -22,11 +22,12 @@ What finds and reads games on a drive leaves `bathynomos-library`, and the tool 
 |---|---|---|
 | `bathynomos-id` | Ids of games and systems, the rules on names | everything below, and `bathynomos-games` |
 | `bathynomos-toml` | Reading a TOML file that somebody else wrote, with a limit on how deep it nests | `bathynomos-game-files`, `bathynomos-games`, `bathynomos-recipe` |
+| `bathynomos-confined` | Reading a file of strangers in a process that can do nothing else | `bathynomos-game-files`, `bathynomos-book-files` |
 | `bathynomos-game-files` | Finding games in a folder; reading packages, archives, discs, folders of Windows games, covers; titles and the catalog | `bathynomos-library`, `bathynomos-prepare` |
 | `bathynomos-library` | The database, the import, the profiles, the installers | the shell |
 | `bathynomos-prepare` | Writing packages, covers and patches | the player's computer |
 
-The first three build on Windows and know neither SQLite, D-Bus nor systemd. A `.chd` is read in a process of its own there too ([0018](0018-game-library.md)): `bathynomos-prepare-disc`, held by the limits of a job object on Windows, and on Linux by those of the process and a filter of its system calls.
+The first four build on Windows and know neither SQLite, D-Bus nor systemd. A `.chd` is read in a process of its own there too ([0018](0018-game-library.md)): `bathynomos-prepare-disc`, held by the limits of a job object on Windows, and on Linux by those of the process and a filter of its system calls.
 
 ### A package
 - **Read back before it appears.** The tool writes a package under a temporary name, finds the game in it with the console's code, and compares the title, the system and the SHA-256 of every file with what it read from the player's. Only then does the package take its name. One that is already there is never replaced without being asked, nor ever by another game of those being prepared.

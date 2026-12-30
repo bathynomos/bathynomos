@@ -26,6 +26,12 @@ const SCHEMA: i64 = 1;
 /// The texts of `looks`, `favourites`, `layouts`, `statements` and `lists` are the values that
 /// devices give each other, as JSON. `listed` is what the service looks for in those of `lists`.
 ///
+/// `book_digests` keeps every digest that a book had, so that one that was completed, then
+/// moved, is still the same. `book_files` has what the files of the directory of books tell,
+/// as JSON; without it, a file is not a book that can be read. `is_named` is set once `book` is
+/// decided for this content; until then, it is the one that was there before. Files that are
+/// gone stay: a share that is not mounted looks like an empty directory.
+///
 /// `home` has one row: the two private keys of the service, as PKCS #8, the digest of its own
 /// list of games and the revision of that list. `small_covers` has the small cover of each
 /// of its own games; without one, no cover small enough is known. `sent` has the games that a
@@ -95,6 +101,20 @@ CREATE TABLE plays (
 CREATE TABLE layouts (
     game BLOB PRIMARY KEY,
     buttons TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE TABLE book_digests (
+    digest BLOB PRIMARY KEY,
+    book BLOB NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE TABLE book_files (
+    path BLOB PRIMARY KEY,
+    size INTEGER NOT NULL,
+    modified INTEGER NOT NULL,
+    changed INTEGER NOT NULL,
+    digest BLOB NOT NULL,
+    about TEXT,
+    book BLOB,
+    is_named INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
 CREATE TABLE home (
     id INTEGER PRIMARY KEY CHECK (id = 1),

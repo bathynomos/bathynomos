@@ -9,6 +9,8 @@ Type=exec
 ExecStart=/usr/local/bin/bathynomos-home serve
 Restart=on-failure
 RestartSec=10
+# When memory is short, the readers of discs and of books end first, and the service goes on.
+OOMPolicy=continue
 # An account that exists while the service runs, and /var/lib/bathynomos-home, which it keeps.
 DynamicUser=yes
 StateDirectory=bathynomos-home
@@ -22,7 +24,7 @@ Nice=10
 IOSchedulingPriority=7
 
 # DynamicUser= makes the whole system read-only but for the directory above. A directory of
-# games in a home has to be mounted elsewhere: docs/home-service.md tells how.
+# games or of books in a home has to be mounted elsewhere: docs/home-service.md tells how.
 ProtectHome=tmpfs
 CapabilityBoundingSet=
 LockPersonality=yes
@@ -44,7 +46,7 @@ SystemCallArchitectures=native
 SystemCallErrorNumber=EPERM
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
-# With which the reader of discs gives up all but the file it reads.
+# With which the readers of discs and of books give up all but the file they read.
 SystemCallFilter=seccomp
 
 [Install]

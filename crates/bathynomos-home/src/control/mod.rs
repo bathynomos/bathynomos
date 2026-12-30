@@ -39,6 +39,9 @@ pub enum Request {
         are_the_same: bool,
     },
     Devices,
+    /// The books of the directory that the owner names: an [`Answer::Book`] for each, then
+    /// [`Answer::NoMoreBooks`].
+    Books,
     /// Take out of the home the device that this names, or whose key begins so.
     Remove {
         device: String,
@@ -63,6 +66,8 @@ pub enum Answer {
     Devices {
         devices: Vec<Device>,
     },
+    Book(Book),
+    NoMoreBooks,
     /// The device is out. Those of `kept` were in the home by its word, and stay by that of
     /// the service.
     Removed {
@@ -88,6 +93,27 @@ pub struct Device {
     pub is_undecided: bool,
 }
 
+/// A book, as its file tells: what that leaves out is empty.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Book {
+    /// Its first file, below the directory of books.
+    pub path: String,
+    pub title: String,
+    pub series: String,
+    pub number: String,
+    pub authors: Vec<String>,
+}
+
+/// The directory of books.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Books {
+    pub directory: PathBuf,
+    /// How many there are, once a look has found them.
+    pub count: usize,
+    /// Why none can be read, a sentence for the person at the terminal.
+    pub refused: Option<String>,
+}
+
 /// The state of the service that runs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Status {
@@ -97,6 +123,7 @@ pub struct Status {
     /// Bytes that it can still store.
     pub room: u64,
     pub games: Option<PathBuf>,
+    pub books: Option<Books>,
     /// The UDP port on which it listens, once it does.
     pub port: Option<u16>,
     /// The ranges of addresses that it answers besides the network of the home.

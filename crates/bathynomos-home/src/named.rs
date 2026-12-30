@@ -1,4 +1,4 @@
-//! Reading files of the directory without leaving it.
+//! Reading the directories that the owner of the machine names, without leaving them.
 
 use std::fs::{self, File, Metadata};
 use std::io;
@@ -8,11 +8,23 @@ use std::time::{Duration, SystemTime};
 
 use rustix::fs::{AtFlags, CWD, Mode, OFlags, StatxFlags, openat, statx};
 
+/// How long the files of a game or of a book stay the same before it is offered: the owner may
+/// be copying one. The client of a network share may give the size and the date of a file up
+/// to a minute late.
+pub(crate) const SETTLED_AFTER: Duration = Duration::from_secs(90);
+
+/// How long a look reads files before it gives what it has. The first one of a large
+/// directory would otherwise offer nothing for hours.
+pub(crate) const READ_FOR: Duration = Duration::from_secs(120);
+
+/// How long to wait before looking again when nothing is under way.
+pub(crate) const LOOK_EVERY: Duration = Duration::from_secs(10 * 60);
+
 /// What tells that a file is as it was. The time of the last change of its inode moves with
 /// every write and every replacement, even one that keeps the date of its source. The number
 /// of the inode is left out: some network shares give another at each mount.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) struct Stamp {
+pub(crate) struct Stamp {
     pub size: u64,
     /// In nanoseconds, as the file system dates it.
     pub modified: i64,
@@ -20,7 +32,7 @@ pub(super) struct Stamp {
 }
 
 impl Stamp {
-    pub(super) fn of(metadata: &Metadata) -> Self {
+    pub(crate) fn of(metadata: &Metadata) -> Self {
         let nanoseconds = |seconds: i64, rest: i64| seconds.wrapping_mul(1_000_000_000) + rest;
         Self {
             size: metadata.size(),
@@ -32,7 +44,7 @@ impl Stamp {
 
 /// Opens the file at `path` below `directory`. No link is followed but `directory` itself, so
 /// that nothing outside can be read, even if a name is replaced meanwhile.
-pub(super) fn open(directory: &Path, path: &Path) -> io::Result<File> {
+pub(crate) fn open(directory: &Path, path: &Path) -> io::Result<File> {
     let kind = OFlags::RDONLY | OFlags::CLOEXEC;
     let mut at = openat(CWD, directory, kind | OFlags::DIRECTORY, Mode::empty())?;
     let mut names = path.components().peekable();
@@ -60,7 +72,7 @@ pub(super) fn open(directory: &Path, path: &Path) -> io::Result<File> {
 
 /// When the file at `path` was created there, or was last written if the file system does not
 /// say.
-pub(super) fn added(path: &Path) -> io::Result<SystemTime> {
+pub(crate) fn added(path: &Path) -> io::Result<SystemTime> {
     // The standard library does not tell the first with musl.
     let created = statx(CWD, path, AtFlags::SYMLINK_NOFOLLOW, StatxFlags::BTIME)
         .ok()

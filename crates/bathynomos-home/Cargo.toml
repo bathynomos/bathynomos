@@ -1,6 +1,6 @@
 [package]
 name = "bathynomos-home"
-description = "The optional service of a home that keeps the saves and the games of its consoles."
+description = "The optional service of a home that keeps the saves and the games of its consoles, and finds books."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+bathynomos-book-files = { path = "../bathynomos-book-files" }
 bathynomos-game-files = { path = "../bathynomos-game-files" }
 bathynomos-id = { path = "../bathynomos-id" }
 bathynomos-peer = { path = "../bathynomos-peer" }
@@ -28,6 +29,7 @@ tracing-subscriber.workspace = true
 bathynomos-container = { path = "../bathynomos-container" }
 bathynomos-library = { path = "../bathynomos-library" }
 tempfile.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [lints]
 workspace = true

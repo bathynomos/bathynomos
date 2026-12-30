@@ -7,10 +7,11 @@ use std::cell::Cell;
 use std::fs::File;
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
-use std::process::{Command, ExitCode, Output, Stdio};
+use std::process::ExitCode;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use bathynomos_confined::{Reader, confine, standard_input};
 use bathynomos_id::SystemId;
 use chd::Chd;
 use chd::header::Header;
@@ -18,7 +19,6 @@ use chd::map::{CompressionTypeLegacy, CompressionTypeV5, MapEntry};
 use chd::metadata::{KnownMetadata, Metadata, MetadataTag as _};
 use tracing::error;
 
-use crate::confinement;
 use crate::disc::{HEADED_SECTOR, RAW_SECTOR, SECTOR, data, identify};
 use crate::interrupt::Interrupt;
 use crate::package::{self, PackageError};
@@ -53,8 +53,8 @@ const TRACKS: [KnownMetadata; 4] = [
 /// that waits takes no processor time.
 const DEADLINE: Duration = Duration::from_secs(120);
 
-/// How often the end of the program is looked for. A disc takes about as long.
-const POLL: Duration = Duration::from_millis(5);
+/// The most it writes, in bytes: the name of a console.
+const ANSWER: u64 = 64;
 
 /// The program that reads CHD files, stopped when `interrupt` is set.
 #[derive(Clone, Copy)]
@@ -68,37 +68,28 @@ impl DiscReader<'_> {
     /// stopped, has not read the file.
     pub fn system(self, path: &Path) -> Result<Option<SystemId>, PackageError> {
         let file = File::open(path).map_err(package::from_io)?;
-        let output = self.run(file).map_err(|error| {
+        let reader = Reader {
+            program: self.program,
+            task: READ_DISC,
+            most: ANSWER,
+            deadline: DEADLINE,
+        };
+        let is_stopped = |time| self.interrupt.wait(time).is_some();
+        let ended = reader.read(file, is_stopped).map_err(|error| {
             error!(program = %self.program.display(), %error, "cannot run the reader of discs");
             PackageError::Unreadable
         })?;
-        if output.status.success() {
-            return Ok(str::from_utf8(&output.stdout)
+        if ended.status.success() {
+            return Ok(str::from_utf8(&ended.written)
                 .ok()
                 .and_then(|system| system.parse().ok()));
         }
-        Err(match output.status.code().map(u8::try_from) {
+        Err(match ended.status.code().map(u8::try_from) {
             Some(Ok(NOT_RECOGNISED)) => PackageError::NotRecognised,
             Some(Ok(UNREADABLE)) => PackageError::Unreadable,
-            _ if self.interrupt.get().is_some() => PackageError::Unreadable,
+            _ if ended.was_killed() || self.interrupt.get().is_some() => PackageError::Unreadable,
             _ => PackageError::Damaged,
         })
-    }
-
-    fn run(self, file: File) -> io::Result<Output> {
-        let mut program = Command::new(self.program)
-            .arg(READ_DISC)
-            .stdin(file)
-            .stdout(Stdio::piped())
-            .spawn()?;
-        let started = Instant::now();
-        while program.try_wait()?.is_none() {
-            if self.interrupt.wait(POLL).is_some() || started.elapsed() > DEADLINE {
-                program.kill()?;
-                break;
-            }
-        }
-        program.wait_with_output()
     }
 }
 
@@ -106,7 +97,7 @@ impl DiscReader<'_> {
 /// standard input, or nothing for a disc of none known. It confines the whole process, so
 /// another program that is started with [`READ_DISC`] calls it before anything else.
 pub fn read_disc() -> ExitCode {
-    if let Err(error) = confinement::confine(MEMORY, WORK) {
+    if let Err(error) = confine(MEMORY, WORK) {
         eprintln!("the reader of discs cannot be confined, so it reads nothing: {error}");
         return UNREADABLE.into();
     }
@@ -128,7 +119,7 @@ pub fn read_disc() -> ExitCode {
 }
 
 fn tell() -> Result<Option<SystemId>, PackageError> {
-    let file = confinement::standard_input().map_err(package::from_io)?;
+    let file = standard_input().map_err(package::from_io)?;
     let Some((mut chd, tracks)) = DiscChd::open(file)? else {
         return Ok(None);
     };
@@ -328,8 +319,6 @@ impl Seek for Watched {
 
 #[cfg(test)]
 mod tests {
-    use std::thread;
-
     use super::*;
 
     #[test]
@@ -368,20 +357,15 @@ mod tests {
     }
 
     #[test]
-    fn an_interrupt_stops_the_program() -> io::Result<()> {
+    fn a_disc_that_nobody_waits_for_is_not_damaged() -> io::Result<()> {
         let file = tempfile::NamedTempFile::new()?;
         let interrupt = Interrupt::new();
+        interrupt.stop();
         let reader = DiscReader {
             program: Path::new("yes"), // never ends
             interrupt: &interrupt,
         };
-        thread::scope(|scope| {
-            scope.spawn(|| {
-                thread::sleep(10 * POLL);
-                interrupt.stop();
-            });
-            assert_eq!(reader.system(file.path()), Err(PackageError::Unreadable));
-        });
+        assert_eq!(reader.system(file.path()), Err(PackageError::Unreadable));
         Ok(())
     }
 }

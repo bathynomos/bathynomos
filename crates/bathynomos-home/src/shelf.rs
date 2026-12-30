@@ -10,7 +10,6 @@
 //! dates: the clock of the machine may be wrong, and a copy may keep the date of its source.
 
 mod digests;
-mod files;
 mod look;
 mod sources;
 #[cfg(test)]
@@ -30,25 +29,9 @@ use bathynomos_id::{GameId, SystemId};
 use bathynomos_save::{Contents, Digest};
 use tracing::{debug, info};
 
+use crate::named::{self, LOOK_EVERY, READ_FOR, SETTLED_AFTER, Stamp};
 use digests::Digests;
-use files::Stamp;
 use look::{Looking, Reading, Seen, Unread, place_of};
-
-/// This program itself, to give [`Shelf::open`] as the reader of discs: `bathynomos-home` calls
-/// [`bathynomos_game_files::read_disc`] for the argument [`bathynomos_game_files::chd::READ_DISC`]. An update
-/// that replaces its file changes nothing for one that runs.
-pub const THIS_PROGRAM: &str = "/proc/self/exe";
-
-/// How long the files of a game stay the same before it is offered. The client of a network
-/// share may give the size and the date of a file up to a minute late.
-const SETTLED_AFTER: Duration = Duration::from_secs(90);
-
-/// How long a look reads files before it gives what it has. The first one of a large
-/// directory would otherwise offer nothing for hours.
-const READ_FOR: Duration = Duration::from_secs(120);
-
-/// How long to wait before looking again when nothing is under way.
-const LOOK_EVERY: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -334,7 +317,7 @@ impl Shelf {
 
     /// Opens the file at `path` of the directory if it is still as `stamp` says.
     fn open_as(&self, path: &Path, stamp: &Stamp) -> Result<File, OpenError> {
-        let file = files::open(&self.directory, path).map_err(|error| match error.kind() {
+        let file = named::open(&self.directory, path).map_err(|error| match error.kind() {
             io::ErrorKind::NotFound => OpenError::Changed,
             _ => error.into(),
         })?;

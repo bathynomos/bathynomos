@@ -11,8 +11,8 @@ use bathynomos_save::Digest;
 use rusqlite::{Connection, OptionalExtension as _, params};
 use tracing::warn;
 
-use super::files::Stamp;
 use super::sources::Place;
+use crate::named::Stamp;
 
 /// The version of the table. A file with another one is replaced.
 const VERSION: i64 = 1;

@@ -13,7 +13,6 @@
 
 pub mod catalog;
 pub mod chd;
-mod confinement;
 pub mod cover;
 mod cue;
 mod disc;
