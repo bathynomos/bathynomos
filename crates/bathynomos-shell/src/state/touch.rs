@@ -360,7 +360,10 @@ impl Shell {
                     self.home.show_recent(index);
                     true
                 }
-                (List::HomeButtons, HomeView::Recent) => self.home.focus_button_at(index),
+                (List::HomeButtons, HomeView::Recent) => {
+                    let buttons = self.system_row();
+                    self.home.focus_button_at(index, &buttons)
+                }
                 (List::LibraryTabs, HomeView::Library) => {
                     let tabs = self.library_tabs();
                     let other = tabs.get(index).filter(|&&tab| tab != self.home.library_tab);

@@ -1,88 +1,90 @@
-pragma ComponentBehavior: Bound
-
 import QtQuick
 import BathynomOS.Design
 import BathynomOS.Shell
 
 // A profile's page: its name and what can be changed, beside its avatar.
-Item {
+ProfileSheet {
     id: root
 
     required property ShellController shell
-    required property Metrics metrics
     // Whether the focused row is drawn focused.
     required property bool showsFocus
-    readonly property string name: Strings.profileName(shell.chosenProfile)
 
-    Column {
-        x: root.metrics.marginX
-        y: root.metrics.contentTop
-        width: avatar.x - root.metrics.space5 - x
-        spacing: root.metrics.space4
-
-        UiText {
-            x: root.metrics.rowPadding
-            width: parent.width - 2 * x
-            // On one line, elided text takes the font's own height.
-            height: root.metrics.titleLine
-            metrics: root.metrics
-            textStyle: UiText.Title
-            elide: Text.ElideRight
-            text: root.name
-        }
-
-        Column {
-            id: rows
-
-            width: parent.width
-
-            Repeater {
-                model: root.shell.profileRows
-
-                delegate: MenuRow {
-                    required property int index
-                    required property int modelData
-
-                    width: rows.width
-                    metrics: root.metrics
-                    text: {
-                        switch (modelData) {
-                        case Shell.ProfileNameRow:
-                            //: What a player is called.
-                            return qsTr("Name");
-                        case Shell.ProfilePictureRow:
-                            //: The picture that stands for a player.
-                            return qsTr("Picture");
-                        default:
-                            return qsTr("Delete profile");
-                        }
-                    }
-                    icon: {
-                        switch (modelData) {
-                        case Shell.ProfileNameRow:
-                            return "pencil-simple";
-                        case Shell.ProfilePictureRow:
-                            return "user";
-                        default:
-                            return "trash";
-                        }
-                    }
-                    value: modelData === Shell.ProfileNameRow ? root.name : ""
-                    cycles: false
-                    opensPage: modelData !== Shell.RemoveProfileRow
-                    focused: root.showsFocus && index === root.shell.profileRowFocus
-                }
-            }
+    function entry(row) {
+        switch (row) {
+        case Shell.ProfileNameRow:
+            return {
+                icon: "pencil-simple",
+                //: What a player is called.
+                text: qsTr("Name"),
+                value: name,
+                opensPage: true
+            };
+        case Shell.ProfilePictureRow:
+            return {
+                icon: "user",
+                //: The picture that stands for a player.
+                text: qsTr("Picture"),
+                opensPage: true
+            };
+        case Shell.ShowAchievementsRow:
+            return {
+                icon: "eye",
+                text: qsTr("Show achievements"),
+                toggles: true,
+                on: shell.chosenProfile.showsAchievements
+            };
+        case Shell.AllAchievementsRow:
+            return {
+                icon: "trophy",
+                //: Opens the achievements of all the games of a profile.
+                text: qsTr("All achievements"),
+                value: shell.achievementsKnown ? Strings.number(shell.achievementCounts.unlocked) : "",
+                opensPage: true
+            };
+        case Shell.SignInRow:
+            return signIn();
+        case Shell.SignOutRow:
+            return {
+                icon: "x",
+                //: Leaves the account of the service that has the achievements.
+                text: qsTr("Sign out"),
+                value: shell.achievementsAccountRefused ? "" : shell.achievementsAccount
+            };
+        default:
+            return {
+                icon: "trash",
+                text: qsTr("Delete profile")
+            };
         }
     }
 
-    Avatar {
-        id: avatar
-
-        x: root.metrics.narrow ? root.width - root.metrics.marginX - width : root.width / 2 + root.metrics.space5
-        y: root.metrics.contentTop
-        width: root.metrics.profileAvatar
-        metrics: root.metrics
-        picture: root.shell.avatarSource(root.shell.chosenProfile.avatar)
+    // The account of RetroAchievements, whose name is not translated.
+    function signIn() {
+        const row = {
+            icon: "globe",
+            opensPage: !shell.achievementsSigningIn,
+            busy: shell.achievementsSigningIn
+        };
+        if (!shell.achievementsAccountRefused)
+            return Object.assign(row, {
+                //: Opens the entry of the name and the password of the service that has the achievements.
+                text: qsTr("Sign in"),
+                value: "RetroAchievements",
+                //: %1 is the name of the service that has the achievements.
+                note: qsTr("The achievements of your games come from %1, which learns this console's internet address, its version, and which games are in its library.").arg("RetroAchievements")
+            });
+        return Object.assign(row, {
+            text: qsTr("Sign in again"),
+            value: shell.achievementsAccount,
+            //: %1 is the name of the service that has the achievements.
+            note: qsTr("%1 asks you to sign in again. What you unlock until then is kept, and sent afterwards.").arg("RetroAchievements"),
+            warns: true
+        });
     }
+
+    name: Strings.profileName(shell.chosenProfile)
+    picture: shell.avatarSource(shell.chosenProfile.avatar)
+    rows: shell.profileRows.map(entry)
+    focusIndex: showsFocus ? shell.profileRowFocus : -1
 }

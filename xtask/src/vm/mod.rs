@@ -6,6 +6,7 @@ mod film;
 mod games_drive;
 mod guest;
 mod journal;
+mod online;
 mod output;
 mod picture;
 mod players;
@@ -14,7 +15,6 @@ mod qemu;
 mod qmp;
 mod random;
 mod receiver;
-mod release;
 mod report;
 mod save;
 mod scenario;
@@ -39,13 +39,13 @@ use self::budget::Usage;
 use self::endurance::Endurance;
 use self::film::Film;
 use self::games_drive::GamesDrive;
+use self::online::Server;
 use self::output::Output;
 use self::picture::{Content, Picture};
 use self::power::PowerCuts;
 use self::qemu::{ARM64_FLASH_SIZE, Accel, Firmware, SharedNetwork};
 use self::qmp::Qmp;
 use self::receiver::{Excerpt, JournalFiles, JournalReceiver};
-use self::release::Release;
 use self::scenario::{
     Boot, CompositorRun, CoreDump, HOME_CONSOLES, Machine, Observations, Request, Scenario,
     TouchTarget, Verdict,
@@ -245,8 +245,8 @@ impl ResultsDir {
         self.0.join("bluetooth.sock")
     }
 
-    fn release_identity(&self) -> PathBuf {
-        self.0.join("release.pem")
+    fn server_identity(&self) -> PathBuf {
+        self.0.join("server.pem")
     }
 
     fn bluetooth_log(&self) -> PathBuf {
@@ -852,12 +852,18 @@ fn run_once(
     };
     // The download that the scenario pauses, and cuts with a restart.
     let in_parts = (args.scenario == Scenario::Catalogue).then_some(guest::CATALOGUE_DOWNLOAD_NAME);
-    let release = published
-        .map(|files| Release::publish(&files, &results.release_identity(), in_parts))
-        .transpose()?;
+    let identity = results.server_identity();
+    let server = match (published, &payload) {
+        (Some(files), _) => Some(Server::of_a_release(&files, &identity, in_parts)?),
+        (None, Some(payload)) if args.scenario == Scenario::Achievements => {
+            let game = payload.join(guest::TEST_ROM);
+            Some(Server::of_achievements(&game, &identity)?)
+        }
+        _ => None,
+    };
     let mut credentials = guest::credentials(args.scenario, machine, journal.port());
-    if let Some(release) = &release {
-        guest::trust_release(&mut credentials, &release.certificate);
+    if let Some(server) = &server {
+        guest::trust_server(&mut credentials, server);
     }
     if args.scenario == Scenario::Endurance {
         credentials.push(guest::length_credential(Duration::from_secs(args.length)));
@@ -884,8 +890,8 @@ fn run_once(
         payload: payload.as_deref(),
         usb_drive: usb_drive.as_deref(),
         bluetooth: bluetooth.as_ref().map(|devices| devices.adapter.as_path()),
-        cable: args.scenario.has_a_cable() || release.is_some(),
-        release: release.as_ref().map(|release| release.command.as_str()),
+        cable: args.scenario.has_a_cable() || server.is_some(),
+        server: server.as_ref().map(|server| server.command.as_str()),
         shared,
         keyboard,
         touch_screen: touch_screen.is_some(),

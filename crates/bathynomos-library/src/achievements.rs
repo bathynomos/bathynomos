@@ -8,7 +8,7 @@
 //! always that of the accounts the profile is signed in with, and a profile without one has no
 //! achievements. What a source says is bounded and cleaned before it is kept.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::fs;
 use std::io::{self, Read as _, Write as _};
 use std::path::Path;
@@ -98,6 +98,17 @@ pub struct AchievementProgress {
 pub struct AchievementCount {
     pub unlocked: u32,
     pub total: u32,
+}
+
+impl AchievementCount {
+    pub fn of(achievements: &[Achievement]) -> Self {
+        let is_unlocked = |it: &&Achievement| matches!(it.state, AchievementState::Unlocked(_));
+        let unlocked = achievements.iter().filter(is_unlocked).count();
+        Self {
+            unlocked: u32::try_from(unlocked).unwrap_or(u32::MAX),
+            total: u32::try_from(achievements.len()).unwrap_or(u32::MAX),
+        }
+    }
 }
 
 impl Library {
@@ -363,7 +374,7 @@ impl Library {
     /// Records what a profile unlocked in a game that was started with `session`: the ids
     /// and the times that `Unlocked` of `org.bathynomos.Game1` gives. Returns those that were
     /// not recorded yet, to tell the player: none once the profile left the account, and
-    /// none that the list no longer has.
+    /// none that the list no longer has. Nothing is recorded while achievements are off for it.
     pub fn record_unlocks(
         &self,
         profile: &ProfileId,
@@ -379,7 +390,8 @@ impl Library {
             let mut unlock = transaction.prepare(
                 "INSERT INTO achievement_unlocks
                      (profile, source, user, achievement, key, at, waiting)
-                 SELECT id, ?2, ?3, ?4, ?5, ?6, 1 FROM profiles WHERE id = ?1 AND removed = 0
+                 SELECT id, ?2, ?3, ?4, ?5, ?6, 1 FROM profiles
+                 WHERE id = ?1 AND removed = 0 AND shows_achievements <> 0
                  ON CONFLICT DO NOTHING",
             )?;
             for (achievement, at) in unlocked {
@@ -415,7 +427,7 @@ impl Library {
     /// Records how far a profile is in a game that was started with `session`: the ids,
     /// counts and targets that `Progress` of `org.bathynomos.Game1` gives. An achievement that
     /// is not among them keeps its progress: a game that has not loaded its save yet counts
-    /// nothing.
+    /// nothing. Nothing is recorded while achievements are off for the profile.
     pub fn record_achievement_progress(
         &self,
         profile: &ProfileId,
@@ -428,7 +440,8 @@ impl Library {
             let mut write = transaction.prepare(
                 "INSERT INTO achievement_progress
                      (profile, source, user, achievement, value, target)
-                 SELECT id, ?2, ?3, ?4, ?5, ?6 FROM profiles WHERE id = ?1 AND removed = 0
+                 SELECT id, ?2, ?3, ?4, ?5, ?6 FROM profiles
+                 WHERE id = ?1 AND removed = 0 AND shows_achievements <> 0
                  ON CONFLICT DO UPDATE SET value = excluded.value, target = excluded.target",
             )?;
             for (achievement, value, target) in progress {
@@ -528,11 +541,11 @@ impl Library {
     }
 
     /// How many achievements each game of the library has, and how many of them a profile
-    /// unlocked. A game without any is left out.
+    /// unlocked, the last played first. A game without any is left out.
     pub fn achievement_counts(
         &self,
         profile: &ProfileId,
-    ) -> Result<HashMap<GameId, AchievementCount>> {
+    ) -> Result<Vec<(GameId, AchievementCount)>> {
         let db = self.db();
         let mut statement = db.prepare(&format!(
             "SELECT COUNT(done.achievement), COUNT(*), known.game
@@ -547,8 +560,10 @@ impl Library {
              LEFT JOIN achievement_unlocks AS done
                  ON done.profile = account.profile AND done.source = account.source
                      AND done.user = account.user AND done.achievement = achievements.id
+             LEFT JOIN plays ON plays.profile = account.profile AND plays.game = known.game
              WHERE account.profile = ?1 AND {IN_LIBRARY}
-             GROUP BY known.game"
+             GROUP BY known.game
+             ORDER BY {LAST_USED} DESC, known.game"
         ))?;
         let counts = rows(&mut statement, [profile.to_string()], |row| {
             Ok((row.get::<_, String>(2)?, count_of_row(row)?))
@@ -559,26 +574,54 @@ impl Library {
             .collect())
     }
 
-    /// How many achievements a game has, and how many of them a profile unlocked.
-    pub fn achievement_count(
+    /// The last achievements that a profile unlocked in the games of the library, the last one
+    /// first, and those of an unknown date at the end: at most `of_each` for each game.
+    pub fn latest_unlocks(
         &self,
         profile: &ProfileId,
-        game: &GameId,
-    ) -> Result<AchievementCount> {
-        let achievements = self.achievements(profile, game)?;
-        let unlocked = achievements
-            .iter()
-            .filter(|achievement| matches!(achievement.state, AchievementState::Unlocked(_)))
-            .count();
-        Ok(AchievementCount {
-            unlocked: u32::try_from(unlocked).unwrap_or(u32::MAX),
-            total: u32::try_from(achievements.len()).unwrap_or(u32::MAX),
-        })
+        of_each: usize,
+    ) -> Result<Vec<(GameId, Achievement)>> {
+        let db = self.db();
+        // The cross join keeps the order: a game leads to its achievements, then to its unlocks.
+        let mut statement = db.prepare(&format!(
+            "SELECT * FROM (
+                 SELECT known.game, achievements.source, achievements.id, position,
+                     achievements.title, description, picture, 1 AS is_unlocked, at,
+                     NULL AS value, NULL AS target,
+                     ROW_NUMBER() OVER (
+                         PARTITION BY known.game ORDER BY at DESC, position) AS place
+                 FROM achievement_accounts AS account
+                 JOIN achievement_lists AS list
+                     ON list.profile = account.profile AND list.source = account.source
+                 JOIN achievement_games AS known
+                     ON known.source = list.source AND known.key = list.key
+                 JOIN games ON games.id = known.game
+                 JOIN achievements
+                     ON achievements.source = known.source AND achievements.key = known.key
+                 CROSS JOIN achievement_unlocks AS done
+                     ON done.profile = account.profile AND done.source = account.source
+                         AND done.user = account.user AND done.achievement = achievements.id
+                 WHERE account.profile = ?1 AND {IN_LIBRARY})
+             WHERE place <= ?2
+             ORDER BY at DESC, game, place"
+        ))?;
+        let unlocks = rows(
+            &mut statement,
+            params![
+                profile.to_string(),
+                i64::try_from(of_each).unwrap_or(i64::MAX)
+            ],
+            |row| Ok((row.get::<_, String>("game")?, achievement_of_row(row)?)),
+        )?;
+        Ok(unlocks
+            .into_iter()
+            .filter_map(|(game, achievement)| Some((game.parse().ok()?, achievement)))
+            .collect())
     }
 
-    /// The same for all the games of a profile: those of the library, and those removed from
-    /// it in which the profile unlocked something. An achievement that several games share
-    /// counts once.
+    /// How many achievements all the games of a profile have, and how many of them it
+    /// unlocked. A game removed from the library counts if the profile unlocked something in
+    /// it, and an achievement that several games share counts once.
     pub fn profile_achievement_count(&self, profile: &ProfileId) -> Result<AchievementCount> {
         Ok(self.db().query_row(
             &format!(

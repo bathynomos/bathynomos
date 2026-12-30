@@ -29,6 +29,8 @@ pub enum GameOption {
     Move(Place),
     /// Shows while the game has no unit.
     Remove,
+    /// Under the line. Shows while the game has achievements for the current player.
+    Achievements,
 }
 
 /// What the entries that do not always show depend on.
@@ -41,6 +43,7 @@ pub(super) struct GameConditions {
     pub(super) markable: bool,
     pub(super) has_buttons: bool,
     pub(super) has_earlier_saves: bool,
+    pub(super) has_achievements: bool,
     pub(super) sendable: bool,
     pub(super) moves_to: Vec<Place>,
     pub(super) has_additions: bool,
@@ -54,6 +57,8 @@ pub enum GamePage {
     Buttons(ButtonsPage),
     /// The earlier saves of the game, with the focus on that of this number.
     EarlierSaves(u64),
+    /// The achievements of the game, with the focus on the one at this place.
+    Achievements(usize),
 }
 
 /// The page of what was added to a game.
@@ -144,6 +149,8 @@ impl ButtonsPage {
 pub struct Options {
     pub game: usize,
     pub focus: GameOption,
+    /// The entry of the line that the focus left for the achievements under it.
+    pub(super) left: Option<GameOption>,
     pub page: Option<GamePage>,
 }
 
@@ -155,6 +162,7 @@ impl Options {
                 .first()
                 .copied()
                 .unwrap_or(GameOption::Play),
+            left: None,
             page: None,
         }
     }
@@ -173,17 +181,43 @@ impl Options {
             (GameOption::Additions, conditions.has_additions),
             (GameOption::Send, conditions.sendable),
         ];
-        let last = [(GameOption::Remove, conditions.removable)];
+        let last = [
+            (GameOption::Remove, conditions.removable),
+            (GameOption::Achievements, conditions.has_achievements),
+        ];
         (first.into_iter().chain(moves).chain(last))
             .filter_map(|(entry, shows)| shows.then_some(entry))
             .collect()
     }
 
-    /// Moves to the entry before or after; false at an end.
+    /// Moves along the line, to the entry before or after; false at an end.
     pub(super) fn move_focus(&mut self, direction: Direction, conditions: &GameConditions) -> bool {
-        step_in(&Self::entries(conditions), Some(self.focus), direction)
+        if self.focus == GameOption::Achievements {
+            return false;
+        }
+        let mut line = Self::entries(conditions);
+        line.retain(|&entry| entry != GameOption::Achievements);
+        step_in(&line, Some(self.focus), direction)
             .inspect(|&entry| self.focus = entry)
             .is_some()
+    }
+
+    /// Moves down from the line to the achievements, or back up to the entry left; false where
+    /// there is nothing.
+    pub(super) fn leave_line(&mut self, direction: Direction, conditions: &GameConditions) -> bool {
+        let entries = Self::entries(conditions);
+        let is_under = self.focus == GameOption::Achievements;
+        let next = match direction {
+            Direction::Down if !is_under && entries.contains(&GameOption::Achievements) => {
+                self.left = Some(self.focus);
+                Some(GameOption::Achievements)
+            }
+            Direction::Up if is_under => (self.left.filter(|left| entries.contains(left)))
+                .or(entries.first().copied())
+                .filter(|&entry| entry != self.focus),
+            _ => None,
+        };
+        next.inspect(|&entry| self.focus = entry).is_some()
     }
 
     /// Focus leaves an entry that went for the first one, and not for Remove

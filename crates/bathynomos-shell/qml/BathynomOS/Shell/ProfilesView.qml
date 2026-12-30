@@ -47,6 +47,13 @@ Item {
         };
         if (atStart)
             return [choose];
+        if (shell.profilesPlace === Shell.AtProfilePage && shell.profileRows[shell.profileRowFocus] === Shell.ShowAchievementsRow)
+            return [back,
+                {
+                    button: HintBar.Accept,
+                    label: shell.chosenProfile.showsAchievements ? Strings.turnOff : Strings.turnOn
+                }
+            ];
         if (shell.profilesPlace !== Shell.AtProfiles)
             return [back, choose];
         if (shell.profileFocus === shell.profiles.length)

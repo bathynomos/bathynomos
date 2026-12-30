@@ -471,6 +471,10 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `disk-to-prepare` | A drive that keeps no game of this console can be erased to keep some |
 | `buttons-placed` | The game's buttons can be moved ([Buttons of a game](content.md#buttons-of-a-game)) |
 | `earlier-saves` | The current player has earlier saves of the game |
+| `achievements-on` | The current player, or the profile of the page, turned achievements on ([Achievements](content.md#achievements)) |
+| `achievements-listed` | A game has achievements that the console knows: that of the page, or any of them |
+| `achievements-account` | The profile has an account that brings achievements |
+| `achievements-refused` | The service no longer takes that account |
 | `game-can-leave` | Another console can be sent the game ([Send a game](content.md#send-a-game)) |
 | `several-receivers` | There are two of them or more |
 | `receiver-on` | The console of the row is on |

@@ -19,6 +19,8 @@ WindowContent {
             return "buttons";
         if (shell.earlierSavesOpen)
             return "earlier saves";
+        if (shell.achievementListOpen)
+            return "achievements of a game";
         if (itemShows)
             return "game";
         if (shell.firstBootOpen)
@@ -31,6 +33,8 @@ WindowContent {
             return `import, step ${shell.importStep}`;
         if (shell.profilesOpen)
             return `profiles, place ${shell.profilesPlace}`;
+        if (shell.achievementsOpen)
+            return "achievements";
         if (!shell.settingsOpen)
             return shell.libraryOpen ? "library" : "recent";
         switch (shell.settingsPlace) {
@@ -48,16 +52,17 @@ WindowContent {
             return "settings";
         }
     }
-    readonly property bool takesFocus: [Shell.Home, Shell.SettingsScreen, Shell.InstallerScreen, Shell.FirstBoot, Shell.AddScreen, Shell.ImportScreen, Shell.ProfilesScreen].includes(shell.screen) && showsFocus
-    readonly property bool recentOpen: !shell.libraryOpen && !shell.settingsOpen && !setupOpen && !shell.addOpen && !shell.importOpen && !shell.profilesOpen && !shell.optionsOpen && !itemShows
+    readonly property bool takesFocus: [Shell.Home, Shell.SettingsScreen, Shell.InstallerScreen, Shell.FirstBoot, Shell.AddScreen, Shell.ImportScreen, Shell.ProfilesScreen, Shell.AchievementsScreen].includes(shell.screen) && showsFocus
+    readonly property bool recentOpen: !shell.libraryOpen && !shell.settingsOpen && !setupOpen && !shell.addOpen && !shell.importOpen && !shell.profilesOpen && !shell.achievementsOpen && !shell.optionsOpen && !itemShows
     readonly property bool libraryOpen: shell.libraryOpen && !shell.optionsOpen && !itemShows
     // Whether the page of a game is open, without one of those over it.
     readonly property bool itemOpen: shell.optionsOpen && !shell.additionsOpen && !shell.buttonsOpen
-                                     && !shell.earlierSavesOpen
+                                     && !shell.earlierSavesOpen && !shell.achievementListOpen
     // A game launched from its page goes black over it.
     readonly property bool itemShows: itemOpen || launch.leaving !== null && shell.launchedGame >= 0 && !shell.optionsOpen
     readonly property bool elsewhereOpen: shell.addOpen && shell.elsewhereOpen && !shell.elsewhereDetailsOpen
     readonly property bool elsewhereItemOpen: shell.addOpen && shell.elsewhereOpen && shell.elsewhereDetailsOpen
+    readonly property bool allAchievementsOpen: shell.achievementsOpen && !shell.achievementListOpen
     // The stages of Settings take its place.
     readonly property bool resetOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtFactoryReset
     readonly property bool updateOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtUpdateStage
@@ -338,6 +343,27 @@ WindowContent {
                 visible: root.shell.profilesOpen
             }
 
+            AllAchievements {
+                id: allAchievements
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                active: root.takesFocus && root.allAchievementsOpen
+                showsFocus: root.showsFocus && holdsFocus
+                visible: root.allAchievementsOpen
+            }
+
+            AchievementsPage {
+                id: achievementList
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                active: root.shell.achievementListOpen && !root.layered && !root.shell.textEntry.open
+                visible: root.shell.achievementListOpen
+            }
+
             GamePage {
                 id: gamePage
 
@@ -423,6 +449,8 @@ WindowContent {
                             return qsTr("Buttons");
                         if (root.shell.earlierSavesOpen)
                             return Strings.earlierSaves;
+                        if (root.shell.achievementsOpen || root.shell.achievementListOpen)
+                            return Strings.achievements;
                         if (root.shell.settingsOpen)
                             return metrics.narrow && settings.inControllerTest ? Strings.testButtons : qsTr("Settings");
                         return Strings.library;
@@ -431,11 +459,15 @@ WindowContent {
 
                 UiText {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: root.libraryOpen && !(metrics.narrow && root.shell.libraryTabs.length > 1) || root.elsewhereOpen && elsewhere.hasGames && !metrics.narrow
+                    visible: root.libraryOpen && !(metrics.narrow && root.shell.libraryTabs.length > 1) || root.elsewhereOpen && elsewhere.hasGames && !metrics.narrow || root.allAchievementsOpen || root.shell.achievementListOpen
                     metrics: metrics
                     textStyle: UiText.Label
                     color: Tokens.textTertiary
                     text: {
+                        if (root.shell.achievementListOpen)
+                            return achievementList.aside;
+                        if (root.allAchievementsOpen)
+                            return allAchievements.aside;
                         if (root.elsewhereOpen) {
                             const count = root.shell.elsewhereGames.length;
                             return elsewhere.showsRows || !root.shell.elsewhereFiltered ? Strings.gameCount(count) : Strings.filteredCount(root.shell.elsewhereOrder.length, count);
@@ -475,7 +507,7 @@ WindowContent {
                 id: hintBar
 
                 visible: root.takesFocus || gamePage.active || additions.active || gameButtons.active
-                         || earlierSaves.active
+                         || earlierSaves.active || achievementList.active
                 anchors.right: parent.right
                 anchors.rightMargin: metrics.marginX
                 metrics: metrics
@@ -507,6 +539,8 @@ WindowContent {
                         return gameButtons.hints;
                     if (root.shell.earlierSavesOpen)
                         return earlierSaves.hints;
+                    if (root.shell.achievementListOpen)
+                        return achievementList.hints;
                     if (root.itemOpen)
                         return gamePage.hints;
                     if (root.pairingOpen)
@@ -525,12 +559,14 @@ WindowContent {
                         return importView.hints;
                     if (root.shell.profilesOpen)
                         return profiles.hints;
+                    if (root.shell.achievementsOpen)
+                        return allAchievements.hints;
                     if (root.shell.libraryOpen) {
                         const game = root.shell.libraryGame;
                         return game < 0 ? [back] : metrics.narrow ? [options, root.playHint(game)] : [options, back, root.playHint(game)];
                     }
                     if (recent.inSystemRow)
-                        return [back, open];
+                        return metrics.narrow ? [open] : [back, open];
                     if (recent.focusedGame >= 0)
                         return [options, root.playHint(recent.focusedGame)];
                     return recent.libraryFocused || recent.focusedComing !== null ? [open] : [];

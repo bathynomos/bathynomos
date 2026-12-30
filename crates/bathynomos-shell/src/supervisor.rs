@@ -60,7 +60,7 @@ use bathynomos_games::{
     GameId, GameSettings, Games, Launch, OpenInstaller, PausedSave, ProfileId, ProgramSettings,
     Recovered, SaveError, Speed, SystemId, Unlocked,
 };
-use bathynomos_library::{Candidate, Interrupt, Place, TransferId};
+use bathynomos_library::{Achievement, Candidate, Interrupt, Place, TransferId};
 use bathynomos_machine_report::Machine;
 use bathynomos_recipe::{Kind, Recipe};
 use futures_util::future::{self, BoxFuture, Either};
@@ -68,6 +68,7 @@ use futures_util::stream::{self, BoxStream, Fuse, FuturesUnordered};
 use futures_util::{FutureExt, Stream, StreamExt};
 use tracing::{error, info, warn};
 
+use crate::achievements;
 use crate::engines::{InUse, Wanted};
 use crate::first_boot::{self, Step};
 use crate::importer::{Report, clear_caches};
@@ -581,9 +582,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 warn!(%error, "cannot read whether the console keeps up with the game");
             }
             Event::Unlocked(Ok(unlocked)) => {
-                if let Some(game) = self.game() {
-                    record_unlocks(&self.library, game, unlocked).await;
-                }
+                self.record_unlocks(unlocked).await;
             }
             Event::Progress(Ok(progress)) => {
                 if let Some(game) = self.game() {
@@ -1057,11 +1056,28 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         }
     }
 
+    /// Records what the current game unlocked, and reports what is new.
+    async fn record_unlocks(&self, unlocked: Vec<Unlocked>) {
+        let Some(game) = self.game() else {
+            return;
+        };
+        let mut new = record_unlocks(&self.library, game, unlocked).await;
+        if !new.is_empty() {
+            let pictures = self.paths.achievements.clone();
+            let new = blocking::unblock(move || {
+                (new.iter_mut()).for_each(|it| achievements::check_picture(&pictures, it));
+                new
+            })
+            .await;
+            (self.report)(Input::AchievementsUnlocked(new));
+        }
+    }
+
     /// The current game ended. The profile's new history of it reaches the
     /// state before the end.
     async fn ended(&mut self, input: Input) {
-        if let Some(game) = self.game() {
-            record_unlocks(&self.library, game, game.last_unlocked()).await;
+        if let Some(unlocked) = self.game().map(Game::last_unlocked) {
+            self.record_unlocks(unlocked).await;
         }
         self.current = None;
         self.record_play().await;
@@ -1430,18 +1446,19 @@ fn is_save_whole(exit: Exit) -> bool {
     matches!(exit, Exit::Normal | Exit::DisplayLost)
 }
 
-/// Records what `game` unlocked, for the account and the list it was started with.
+/// Records what `game` unlocked, for the account and the list it was started with, and returns
+/// what its player had not unlocked yet.
 async fn record_unlocks(
     library: &Arc<bathynomos_library::Library>,
     game: &Game,
     unlocked: Vec<Unlocked>,
-) {
+) -> Vec<Achievement> {
     let Some(session) = game
         .achievements()
         .filter(|_| !unlocked.is_empty())
         .cloned()
     else {
-        return;
+        return Vec::new();
     };
     let library = Arc::clone(library);
     let (id, profile) = (game.id(), game.profile());
@@ -1452,9 +1469,16 @@ async fn record_unlocks(
     let recorded =
         blocking::unblock(move || library.record_unlocks(&profile, &session, &unlocked)).await;
     match recorded {
-        Ok(new) if new.is_empty() => {}
-        Ok(new) => info!(game = %id, count = new.len(), "achievements unlocked"),
-        Err(error) => error!(game = %id, %error, "cannot record what the game unlocked"),
+        Ok(new) => {
+            if !new.is_empty() {
+                info!(game = %id, count = new.len(), "achievements unlocked");
+            }
+            new
+        }
+        Err(error) => {
+            error!(game = %id, %error, "cannot record what the game unlocked");
+            Vec::new()
+        }
     }
 }
 

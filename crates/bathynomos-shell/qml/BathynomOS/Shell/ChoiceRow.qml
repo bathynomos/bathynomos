@@ -1,5 +1,8 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import BathynomOS.Design
+import BathynomOS.Shell
 
 // A row of a list the player chooses from: a label, smaller under it what
 // tells it from its like, and on the right a value and a check, if any. They go
@@ -9,6 +12,11 @@ RowFrame {
 
     // The player whose dot leads the row; 0 for none.
     property int player: 0
+    // The file of the picture of an achievement, which leads its row; null for
+    // another row.
+    property var picture: null
+    // Whether that achievement is locked.
+    property bool locked: false
     property alias text: label.text
     property alias detail: detail.text
     // The file of the picture of the profile that the detail names; null without one.
@@ -30,13 +38,31 @@ RowFrame {
         return value !== "" && body.advanceWidth(text) + metrics.space3 + body.advanceWidth(value) + (checked ? trailing.spacing + metrics.chevronSize : 0) > room;
     }
 
-    leadingWidth: player > 0 || icon !== "" ? metrics.iconRow : 0
+    leadingWidth: {
+        if (picture !== null)
+            return metrics.rowArt;
+        return player > 0 || icon !== "" ? metrics.iconRow : 0;
+    }
     textHeight: metrics.bodyLine + (root.detail !== "" || stacked ? metrics.captionLine : 0)
 
     FontMetrics {
         id: body
 
         font: label.font
+    }
+
+    Loader {
+        x: root.metrics.rowPadding
+        anchors.verticalCenter: parent.verticalCenter
+        width: root.metrics.rowArt
+        height: width
+        active: root.picture !== null
+
+        sourceComponent: AchievementPicture {
+            metrics: root.metrics
+            picture: root.picture
+            locked: root.locked
+        }
     }
 
     PlayerDot {
@@ -67,7 +93,7 @@ RowFrame {
 
             anchors.top: label.bottom
             visible: text !== ""
-            x: picture.visible ? picture.width + root.metrics.space2 : 0
+            x: portrait.visible ? portrait.width + root.metrics.space2 : 0
             width: root.besideTrailing - x
             height: root.metrics.captionLine
             metrics: root.metrics
@@ -77,7 +103,7 @@ RowFrame {
         }
 
         Avatar {
-            id: picture
+            id: portrait
 
             anchors.top: label.bottom
             visible: root.avatar !== null

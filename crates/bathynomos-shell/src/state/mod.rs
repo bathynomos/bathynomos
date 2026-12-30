@@ -20,6 +20,7 @@
 //! The notice layer is mapped while notices or the level indicator show.
 
 mod about;
+mod achievements;
 mod add;
 mod additions;
 mod airplane;
@@ -96,6 +97,7 @@ use crate::clock::{ClockCommand, Date, Time, TimeZones};
 use crate::drawing::Drawing;
 use crate::drives::{Drive, DriveId, GamesDrives};
 use crate::home_devices::DeviceId;
+use crate::home_keeper::Local;
 use crate::importer::{Report, VersionCommand};
 use crate::installation::{self, Disk};
 use crate::language::Language;
@@ -110,6 +112,7 @@ use crate::settings::{
 };
 use crate::storage::{Command as StorageCommand, Report as StorageReport};
 use crate::updates::{self, Update};
+use achievements::{Achievements, AchievementsAccept};
 use add::Add;
 use airplane::Radios;
 use app_updates::AppUpdates;
@@ -142,6 +145,7 @@ use touch::Touched;
 use transfers::{Event, Order, Run, RunId, Transfers};
 
 pub use about::{ScrollStep, TextEnds};
+pub use achievements::{AccountState, Unlock};
 pub use add::{AddRow, Group, Listed, TransferAction};
 pub use battery::{Battery, Charge, ChargeLimit, CriticalButton, CriticalDialog, Warning};
 pub use catalogues::{Adding, CatalogueRow, NotAdded, ShelfRow, name_of, offered};
@@ -604,6 +608,9 @@ pub enum Input {
     Catalogue(crate::catalogues::Report),
     /// What becomes of the devices of the home.
     HomeDevices(crate::home_devices::Report),
+    Achievements(crate::achievements::Report),
+    /// The open game had its player unlock these, now recorded.
+    AchievementsUnlocked(Vec<bathynomos_library::Achievement>),
     /// What a run of a transfer tells of it.
     Transfer(TransferId, RunId, Event),
     /// The origin of a transfer is there again, or the drive that it needs.
@@ -814,6 +821,8 @@ pub enum Effect {
     Catalogue(crate::catalogues::Command),
     /// Answered by [`Input::HomeDevices`].
     HomeDevices(crate::home_devices::Command),
+    /// Answered by [`Input::Achievements`].
+    Achievements(crate::achievements::Command),
     /// Deletes a game from the console, but for its saves and its history.
     /// `Report::Removed` answers it.
     RemoveGame(GameId),
@@ -899,6 +908,10 @@ pub enum Milestone {
     GameResumed { game: usize },
     /// An installer that the player answers comes to the front.
     InstallerShown,
+    /// A notice tells the player what they have just unlocked.
+    AchievementTold,
+    /// The list of the achievements of a game shows them.
+    AchievementsShown { unlocked: usize, total: usize },
 }
 
 /// An entry of quick access. Each one shows only where it applies
@@ -1210,6 +1223,8 @@ pub enum Screen {
     /// The Profiles screen, with a confirm dialog over it or not;
     /// [`Shell::profiles`] tells what it shows.
     Profiles { dialog: Option<Dialog> },
+    /// The achievements of all the games of a profile, or the list of one of them.
+    Achievements,
     /// From the chosen game to its first frame.
     Launching(Launch),
     /// The game, nothing else.
@@ -1255,6 +1270,9 @@ pub enum TextSubject {
     /// The name of a network that does not show it.
     NetworkName,
     CatalogueAddress,
+    /// The name of the account that has the achievements of a profile.
+    AccountName,
+    AccountPassword,
     /// The name of this console, as the others show it.
     ConsoleName,
     /// That of another device of the home.
@@ -1336,6 +1354,7 @@ pub enum MenuOver {
     Profiles {
         dialog: Option<Dialog>,
     },
+    Achievements,
     /// A launch, which goes on under the menu.
     Launching(Launch),
 }
@@ -1390,6 +1409,7 @@ impl Screen {
             | Self::Profiles { dialog }
             | Self::QuickAccess { dialog, .. } => dialog.as_mut(),
             Self::Starting
+            | Self::Achievements
             | Self::FirstBoot
             | Self::Launching(_)
             | Self::Playing
@@ -1696,6 +1716,7 @@ enum Accepts {
     TransferAction(Listed, TransferAction),
     Import(ImportAccept),
     Profiles(ProfilesAccept),
+    Achievements(AchievementsAccept),
     About(AboutRow),
     /// Shows the licences of a component.
     Licence(usize),
@@ -1834,6 +1855,7 @@ pub struct Shell {
     home_saves: HomeSaves,
     sending: Sending,
     earlier_saves: EarlierSaves,
+    achievements: Achievements,
     elsewhere: Elsewhere,
     app_updates: AppUpdates,
     my_devices: MyDevices,
@@ -2000,6 +2022,7 @@ impl Shell {
             home_saves: HomeSaves::default(),
             sending: Sending::default(),
             earlier_saves: EarlierSaves::default(),
+            achievements: Achievements::default(),
             elsewhere: Elsewhere::default(),
             app_updates: AppUpdates::default(),
             my_devices: MyDevices::default(),
@@ -2212,6 +2235,7 @@ impl Shell {
             | Screen::Installer { .. }
             | Screen::Launching { .. }
             | Screen::Playing
+            | Screen::Achievements
             | Screen::Import { .. }
             | Screen::QuickAccess { .. }
             | Screen::ShuttingDown => None,
@@ -2269,6 +2293,7 @@ impl Shell {
                 && !self.library.get(game).is_some_and(Game::is_app),
             has_buttons: self.console_buttons(game).is_some(),
             has_earlier_saves: !self.earlier_saves(game).is_empty(),
+            has_achievements: !self.game_achievements(game).is_empty(),
             moves_to: self.places_to_move(game),
             sendable: self.is_sendable(game),
             has_additions: self.has_additions(game),
@@ -3042,6 +3067,7 @@ impl Shell {
             | Screen::Home { .. }
             | Screen::Settings { .. }
             | Screen::Profiles { .. }
+            | Screen::Achievements
             | Screen::FirstBoot
             | Screen::Installer { .. }
             | Screen::Add { .. }
@@ -3075,6 +3101,7 @@ impl Shell {
             | Screen::Home { .. }
             | Screen::Settings { .. }
             | Screen::Profiles { .. }
+            | Screen::Achievements
             | Screen::FirstBoot
             | Screen::Installer { .. }
             | Screen::Add { .. }
@@ -3309,6 +3336,8 @@ impl Shell {
                     | Input::Recipe(_)
                     | Input::Catalogue(_)
                     | Input::HomeDevices(_)
+                    | Input::Achievements(_)
+                    | Input::AchievementsUnlocked(_)
                     | Input::TransferOriginBack(_)
                     | Input::Bluetooth(_)
                     | Input::Network(_)
@@ -3330,6 +3359,10 @@ impl Shell {
         let power_menu_was_in_front = self.power_menu_in_front();
         let power_rows = self.power_menu.map(|_| self.power_rows());
         let storage_was_shown = self.storage_shown();
+        let library_changed = matches!(
+            input,
+            Input::Profile(crate::profiles::Report::ReadAgain(..)) | Input::AchievementsUnlocked(_)
+        ) || Local::of(&input) == Some(Local::Changed);
         let mut effects = self.dispatch(input);
         self.settle_import();
         self.settle_storage_room();
@@ -3411,6 +3444,8 @@ impl Shell {
         }
         effects.extend(self.follow_earlier_saves());
         self.settle_earlier_saves();
+        self.settle_achievements();
+        effects.extend(self.follow_achievements(library_changed));
         if let Some(game) = self.options().map(|options| options.game) {
             let conditions = self.game_conditions(game);
             if let Some(options) = self.options_mut() {
@@ -3733,7 +3768,8 @@ impl Shell {
             | Screen::Installer { .. }
             | Screen::Add { .. }
             | Screen::Import { .. }
-            | Screen::Profiles { .. } => true,
+            | Screen::Profiles { .. }
+            | Screen::Achievements => true,
             // Nobody plays a game that waits for a controller.
             Screen::Playing
             | Screen::QuickAccess {
@@ -4216,6 +4252,11 @@ impl Shell {
             Input::Recipe(report) => self.recipe_reported(report),
             Input::Catalogue(report) => self.catalogue_reported(report),
             Input::HomeDevices(report) => self.devices_reported(report),
+            Input::Achievements(report) => {
+                self.achievements_reported(report);
+                Vec::new()
+            }
+            Input::AchievementsUnlocked(unlocked) => self.achievements_unlocked(unlocked),
             Input::Transfers(kept) => self.keep_transfers(kept),
             Input::TransferAdded(transfer) => self.add_transfer(transfer),
             Input::NotMoved(game, why) => {
@@ -4821,9 +4862,10 @@ impl Shell {
                     open: self.suspended_program(),
                 },
                 GameOption::Favourite => Accepts::Favourite(options.game),
-                GameOption::Buttons | GameOption::EarlierSaves | GameOption::Additions => {
-                    Accepts::GamePage(options.focus)
-                }
+                GameOption::Buttons
+                | GameOption::EarlierSaves
+                | GameOption::Additions
+                | GameOption::Achievements => Accepts::GamePage(options.focus),
                 GameOption::Send => Accepts::Send(options.game),
                 GameOption::Move(to) => Accepts::MoveGame {
                     game: options.game,
@@ -4904,6 +4946,7 @@ impl Shell {
             Screen::Add { dialog: None } => self.add_accepts(),
             Screen::Import { dialog: None } => self.import_accepts(),
             Screen::Profiles { dialog: None } => self.profiles_accepts(),
+            Screen::Achievements => self.achievements_accepts(),
             Screen::QuickAccess { dialog: None, .. } => match self.menu_entry() {
                 Some(entry) if !entry.is_adjusted() => Accepts::Entry(entry),
                 _ => Accepts::Nothing,
@@ -5372,6 +5415,14 @@ impl Shell {
                 self.screen = Screen::Profiles { dialog: None };
                 Vec::new()
             }
+            Screen::Achievements
+            | Screen::QuickAccess {
+                over: MenuOver::Achievements,
+                ..
+            } => {
+                self.screen = Screen::Achievements;
+                Vec::new()
+            }
             Screen::Starting | Screen::ShuttingDown => Vec::new(),
         };
         self.release_all();
@@ -5797,6 +5848,7 @@ impl Shell {
             Screen::Add { .. } => self.act_add(action, repeat),
             Screen::Import { .. } => self.act_import(action, repeat),
             Screen::Profiles { .. } => self.act_profiles(action, repeat),
+            Screen::Achievements => self.act_achievements(action, repeat),
             Screen::Launching(launch) => match (action, launch.spinner) {
                 (Act::Back, Spinner::Shown { .. }) => self.cancel_launch(),
                 (Act::Accept, _) if self.starts_without_save() => self.start_with_save(),
@@ -5849,6 +5901,7 @@ impl Shell {
             Screen::Home { .. }
             | Screen::Settings { .. }
             | Screen::Profiles { .. }
+            | Screen::Achievements
             | Screen::FirstBoot
             | Screen::Installer { .. }
             | Screen::Add { .. }
@@ -5899,6 +5952,7 @@ impl Shell {
             },
             Screen::Settings { dialog } => MenuOver::Settings { dialog },
             Screen::Profiles { dialog } => MenuOver::Profiles { dialog },
+            Screen::Achievements => MenuOver::Achievements,
             Screen::FirstBoot => MenuOver::FirstBoot,
             Screen::Installer { dialog } => MenuOver::Installer { dialog },
             Screen::Add { dialog } => MenuOver::Add { dialog },
@@ -6093,7 +6147,14 @@ impl Shell {
                     self.boundary(Some(direction), repeat)
                 }
             }
-            Act::Move(direction) => self.boundary(Some(direction), repeat),
+            Act::Move(direction) => {
+                if options.leave_line(direction, &self.game_conditions(options.game)) {
+                    self.screen = Screen::home(Some(options));
+                    Vec::new()
+                } else {
+                    self.boundary(Some(direction), repeat)
+                }
+            }
             Act::Accept if !self.option_entries().contains(&options.focus) => Vec::new(),
             Act::Accept => match options.focus {
                 GameOption::Play => self.activate(options.game),
@@ -6114,6 +6175,11 @@ impl Shell {
                 }
                 GameOption::Additions => {
                     options.page = Some(GamePage::Additions(AdditionsPage::OPENED));
+                    self.screen = Screen::home(Some(options));
+                    Vec::new()
+                }
+                GameOption::Achievements => {
+                    options.page = Some(GamePage::Achievements(0));
                     self.screen = Screen::home(Some(options));
                     Vec::new()
                 }
@@ -6152,6 +6218,9 @@ impl Shell {
             }
             (_, GamePage::Additions(page)) => {
                 return self.act_additions(options, page, action, repeat);
+            }
+            (_, GamePage::Achievements(focus)) => {
+                return self.act_game_achievements(options, focus, action, repeat);
             }
             (Act::Back, _) => options.page = None,
             (Act::Move(direction), GamePage::Buttons(page)) => {
@@ -6363,7 +6432,10 @@ impl Shell {
     fn act_home(&mut self, action: Act, repeat: bool) -> Vec<Effect> {
         if let Act::Move(direction) = action {
             let moved = match self.home.view {
-                HomeView::Recent => self.home.move_recent(direction, self.recent().elements()),
+                HomeView::Recent => {
+                    let (buttons, slots) = (self.system_row(), self.recent().elements());
+                    self.home.move_recent(direction, slots, &buttons)
+                }
                 HomeView::Library => self.home.move_library(direction, self.in_tab().len()),
             };
             return if moved {
@@ -6411,6 +6483,11 @@ impl Shell {
         match (action, button) {
             (Act::Accept, SystemButton::Profile) => self.open_profiles(),
             (Act::Accept, SystemButton::Add) => self.open_add(),
+            (Act::Accept, SystemButton::Achievements) => {
+                if let Some(player) = self.profiles.current() {
+                    self.open_achievements(player, false);
+                }
+            }
             (Act::Accept, SystemButton::Power) if self.writing() => return self.ask_to_wait(),
             (Act::Accept, SystemButton::Power) => self.open_power_menu(false),
             (Act::Accept, SystemButton::Settings) => {
@@ -7639,6 +7716,7 @@ impl Shell {
             MenuOver::Add { dialog } => Screen::Add { dialog },
             MenuOver::Import { dialog } => Screen::Import { dialog },
             MenuOver::Profiles { dialog } => Screen::Profiles { dialog },
+            MenuOver::Achievements => Screen::Achievements,
             MenuOver::Launching(launch) => Screen::Launching(launch),
         };
     }
@@ -7683,6 +7761,10 @@ impl Shell {
             }
             MenuOver::Profiles { .. } => {
                 self.screen = Screen::Profiles { dialog: None };
+                stop
+            }
+            MenuOver::Achievements => {
+                self.screen = Screen::Achievements;
                 stop
             }
             MenuOver::FirstBoot => {
@@ -7898,11 +7980,16 @@ impl Shell {
                 *dialog = None;
             }
             Screen::QuickAccess {
-                over: MenuOver::Settings { .. } | MenuOver::Add { .. } | MenuOver::Import { .. },
+                over:
+                    MenuOver::Settings { .. }
+                    | MenuOver::Add { .. }
+                    | MenuOver::Import { .. }
+                    | MenuOver::Achievements,
                 dialog,
             } => *dialog = None,
             Screen::Starting
             | Screen::Settings { .. }
+            | Screen::Achievements
             | Screen::Launching(_)
             | Screen::FirstBoot
             | Screen::Installer { .. }

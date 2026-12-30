@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use async_channel::Sender;
+use bathynomos_achievements::talk::End;
 use bathynomos_components::Component;
 use bathynomos_design::avatars::{self, COLLECTIONS};
 use bathynomos_design::bridge::ControllerButton;
@@ -42,6 +43,8 @@ use cxx_qt_lib::{
 use tracing::{debug, error, info, warn};
 
 use crate::about::About;
+use crate::achievements::{self, NotSignedIn};
+use crate::achievements_view::AchievementsView;
 use crate::audio::VolumeSender;
 use crate::backlight::BrightnessCommand;
 use crate::callouts::{Callout, Control, Side};
@@ -127,6 +130,7 @@ pub struct Services {
     pub recipes: Sender<recipes::Command>,
     pub catalogues: Sender<catalogues::Command>,
     pub home_devices: Sender<home_devices::Command>,
+    pub achievements: Sender<achievements::Command>,
     pub updates: Sender<updates::Command>,
     /// The name of the disk to install the system on.
     pub installer: Sender<String>,
@@ -134,10 +138,12 @@ pub struct Services {
     pub network: Sender<network::Command>,
 }
 
-/// What the shell shows of the files that the image has.
+/// The files that the shell shows.
 pub struct Installed {
     /// The directory of the pictures of profiles.
     pub avatars: PathBuf,
+    /// The directory of the pictures of achievements, which the console fetches.
+    pub achievements: PathBuf,
     /// The directory of the pictures of the themes.
     pub themes: PathBuf,
     /// The directory of the sheets of the controls of machines.
@@ -798,6 +804,22 @@ impl ShellController {
                 Self::earlier_saves_changed,
             ),
             (
+                before.achievements.overview != after.achievements.overview,
+                Self::achievements_changed,
+            ),
+            (
+                before.achievements.place != after.achievements.place,
+                Self::achievements_place_changed,
+            ),
+            (
+                before.achievements.list != after.achievements.list,
+                Self::achievement_list_changed,
+            ),
+            (
+                before.achievements.list_focus != after.achievements.list_focus,
+                Self::achievement_focus_changed,
+            ),
+            (
                 before.my_devices != after.my_devices,
                 Self::my_devices_changed,
             ),
@@ -1139,6 +1161,12 @@ impl ShellController {
                 }
                 return;
             }
+            Effect::Achievements(command) => {
+                if self.services.achievements.try_send(command).is_err() {
+                    error!("nothing keeps the achievements any more");
+                }
+                return;
+            }
             Effect::HomeDevices(command) => {
                 if let Err(unsent) = self.services.home_devices.try_send(command) {
                     error!("nothing speaks to the devices of the home any more");
@@ -1369,6 +1397,14 @@ impl ShellController {
             }
             Milestone::InstallerShown => {
                 info!("installer shown");
+                return;
+            }
+            Milestone::AchievementTold => {
+                info!("achievement told");
+                return;
+            }
+            Milestone::AchievementsShown { unlocked, total } => {
+                info!(unlocked, total, "achievements shown");
                 return;
             }
             Milestone::GameLaunched { game } => ("game launched", game),
@@ -2456,6 +2492,10 @@ impl ShellController {
             notice.insert(QString::from("app"), QVariant::from(&shown.app));
             notice.insert(QString::from("count"), QVariant::from(&shown.count));
             notice.insert(QString::from("others"), QVariant::from(&shown.others));
+            notice.insert(
+                QString::from("picture"),
+                QVariant::from(&self.achievement_picture(shown.picture.as_deref())),
+            );
             notices.append(QVariant::from(&notice));
         }
         notices
@@ -3323,6 +3363,14 @@ impl ShellController {
         &self.view.earlier_saves
     }
 
+    pub(crate) fn achievements_view(&self) -> &AchievementsView {
+        &self.view.achievements
+    }
+
+    pub(crate) fn installed(&self) -> &Installed {
+        &self.installed
+    }
+
     pub(crate) fn storage_view(&self) -> &StorageView {
         &self.view.storage
     }
@@ -3500,6 +3548,7 @@ struct View {
     saves_to_choose: Vec<SaveView>,
     sending: SendingView,
     earlier_saves: EarlierSavesView,
+    achievements: AchievementsView,
     elsewhere: ElsewhereView,
     /// Whether A starts the game that launches without the save on its way.
     starts_without_save: bool,
@@ -4673,11 +4722,15 @@ pub struct ProfileView {
     /// The name the player chose; empty for a default name.
     name: String,
     avatar: String,
+    shows_achievements: bool,
 }
 
 impl ProfileView {
     pub fn of(profile: &Profile) -> Self {
-        Self::named(&profile.name, &profile.avatar)
+        Self {
+            shows_achievements: profile.shows_achievements,
+            ..Self::named(&profile.name, &profile.avatar)
+        }
     }
 
     pub fn named(name: &ProfileName, avatar: &str) -> Self {
@@ -4689,12 +4742,17 @@ impl ProfileView {
             number,
             name: name.to_owned(),
             avatar: avatar.to_owned(),
+            shows_achievements: false,
         }
     }
 
     pub fn to_map(&self) -> QVariantMap {
         let mut map = QMap::default();
         map.insert(QString::from("number"), QVariant::from(&self.number));
+        map.insert(
+            QString::from("showsAchievements"),
+            QVariant::from(&self.shows_achievements),
+        );
         for (key, value) in [("name", &self.name), ("avatar", &self.avatar)] {
             map.insert(
                 QString::from(key),
@@ -4741,6 +4799,10 @@ impl ProfilesView {
                 .map(|row| match row {
                     ProfileRow::Name => ffi::ProfileRow::ProfileNameRow,
                     ProfileRow::Picture => ffi::ProfileRow::ProfilePictureRow,
+                    ProfileRow::ShowAchievements => ffi::ProfileRow::ShowAchievementsRow,
+                    ProfileRow::AllAchievements => ffi::ProfileRow::AllAchievementsRow,
+                    ProfileRow::SignIn => ffi::ProfileRow::SignInRow,
+                    ProfileRow::SignOut => ffi::ProfileRow::SignOutRow,
                     ProfileRow::Remove => ffi::ProfileRow::RemoveProfileRow,
                 })
                 .collect(),
@@ -4969,6 +5031,8 @@ struct NoticeView {
     /// `ImportFailure`, and the games it sets against the first.
     count: i32,
     others: i32,
+    /// The name of the picture of the achievement that it tells.
+    picture: Option<String>,
 }
 
 impl NoticeView {
@@ -5032,6 +5096,7 @@ impl NoticeView {
                 | NoticeKind::ReceiverIsOff(name),
                 _,
             ) => name.clone(),
+            (NoticeKind::AchievementUnlocked(unlock), _) => unlock.title.clone(),
             (NoticeKind::CannotInstall(refusal), _) => refused_name(refusal).to_owned(),
             (_, Subject::Game(game)) => library
                 .get(game)
@@ -5092,6 +5157,7 @@ impl NoticeView {
                 Subject::Drive(DriveId(drive)) => numbered_subject(drive, -16),
                 Subject::UpdateOn(DriveId(drive)) => numbered_subject(drive, -17),
                 Subject::Transfer(id) => numbered_subject(id.number(), -18),
+                Subject::Achievement(number) => numbered_subject(u64::from(number), -19),
                 Subject::HomeDevice(DeviceId([first, second, third, ..])) => {
                     FIRST_HOME_DEVICE - i32::from_be_bytes([0, first, second, third])
                 }
@@ -5110,6 +5176,10 @@ impl NoticeView {
                 _ => index(count),
             },
             others: index(others),
+            picture: match &notice.kind {
+                NoticeKind::AchievementUnlocked(unlock) => unlock.picture.clone(),
+                _ => None,
+            },
         }
     }
 }
@@ -5136,11 +5206,16 @@ impl View {
                 dialog,
             } => (under, dialog),
             Screen::QuickAccess {
-                over: MenuOver::Game | MenuOver::FirstBoot | MenuOver::Launching(_),
+                over:
+                    MenuOver::Game
+                    | MenuOver::FirstBoot
+                    | MenuOver::Achievements
+                    | MenuOver::Launching(_),
                 dialog,
             } => (None, dialog),
             Screen::Starting
             | Screen::FirstBoot
+            | Screen::Achievements
             | Screen::Launching(_)
             | Screen::Playing
             | Screen::ShuttingDown => (None, None),
@@ -5174,6 +5249,7 @@ impl View {
                 Screen::Add { .. } => ffi::Screen::AddScreen,
                 Screen::Import { .. } => ffi::Screen::ImportScreen,
                 Screen::Profiles { .. } => ffi::Screen::ProfilesScreen,
+                Screen::Achievements => ffi::Screen::AchievementsScreen,
                 Screen::Launching(_) => ffi::Screen::Launching,
                 Screen::Playing => ffi::Screen::Playing,
                 Screen::QuickAccess { .. } => ffi::Screen::QuickAccess,
@@ -5366,6 +5442,7 @@ impl View {
             },
             sending: SendingView::of(shell),
             earlier_saves: EarlierSavesView::of(shell),
+            achievements: AchievementsView::of(shell),
             starts_without_save: shell.starts_without_save(),
             further_console: shell.further_console().unwrap_or_default().to_owned(),
             import: ImportView::of(shell),
@@ -5485,6 +5562,7 @@ impl View {
             self.option_title.clone_from(&before.option_title);
             self.additions.clone_from(&before.additions);
             self.additions.open = false;
+            self.achievements.list.held = before.achievements.list.held;
         }
         if !self.additions.has_previous {
             self.additions
@@ -5653,6 +5731,7 @@ fn game_option(entry: GameOption) -> ffi::GameOption {
         GameOption::Move(_) => ffi::GameOption::MoveOption,
         GameOption::Close => ffi::GameOption::CloseOption,
         GameOption::Remove => ffi::GameOption::RemoveOption,
+        GameOption::Achievements => ffi::GameOption::AchievementsOption,
     }
 }
 
@@ -5716,6 +5795,7 @@ fn system_button(button: Option<SystemButton>) -> ffi::SystemButton {
         None => ffi::SystemButton::NoButton,
         Some(SystemButton::Profile) => ffi::SystemButton::ProfileButton,
         Some(SystemButton::Add) => ffi::SystemButton::AddButton,
+        Some(SystemButton::Achievements) => ffi::SystemButton::AchievementsButton,
         Some(SystemButton::Settings) => ffi::SystemButton::SettingsButton,
         Some(SystemButton::Power) => ffi::SystemButton::PowerButton,
     }
@@ -5945,6 +6025,8 @@ fn text_subject(subject: TextSubject) -> ffi::TextSubject {
         TextSubject::WrongPassword => ffi::TextSubject::WrongPasswordText,
         TextSubject::NetworkName => ffi::TextSubject::NetworkNameText,
         TextSubject::CatalogueAddress => ffi::TextSubject::CatalogueAddressText,
+        TextSubject::AccountName => ffi::TextSubject::AccountNameText,
+        TextSubject::AccountPassword => ffi::TextSubject::AccountPasswordText,
         TextSubject::ConsoleName => ffi::TextSubject::ConsoleNameText,
         TextSubject::DeviceName => ffi::TextSubject::DeviceNameText,
         TextSubject::DeviceAddress => ffi::TextSubject::DeviceAddressText,
@@ -6273,6 +6355,18 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::ProfileNotAdded => ffi::NoticeKind::ProfileNotAdded,
         NoticeKind::ProfileNotChanged => ffi::NoticeKind::ProfileNotChanged,
         NoticeKind::ProfileNotRemoved => ffi::NoticeKind::ProfileNotRemoved,
+        NoticeKind::AchievementUnlocked(_) => ffi::NoticeKind::AchievementUnlocked,
+        NoticeKind::NotSignedIn(why) => match why {
+            NotSignedIn::Service(End::Refused) => ffi::NoticeKind::AccountRefused,
+            NotSignedIn::Service(End::Unconfirmed) => ffi::NoticeKind::AccountUnconfirmed,
+            NotSignedIn::Service(End::Unreachable | End::Busy) => {
+                ffi::NoticeKind::AccountUnanswered
+            }
+            NotSignedIn::Service(End::Outdated) => ffi::NoticeKind::AccountNeedsUpdate,
+            NotSignedIn::Service(End::Done) | NotSignedIn::Console => {
+                ffi::NoticeKind::AccountNotAdded
+            }
+        },
         NoticeKind::BatteryLow(_) => ffi::NoticeKind::BatteryLow,
         NoticeKind::BatteryAlmostEmpty(_) => ffi::NoticeKind::BatteryAlmostEmpty,
         NoticeKind::StorageAlmostFull(_) => ffi::NoticeKind::StorageAlmostFull,
@@ -6456,7 +6550,7 @@ const FIRST_HOME_DEVICE: i32 = i32::MIN / 2;
 /// drives and transfers; `first` is that of the number 0.
 fn numbered_subject(number: impl TryInto<i32>, first: i32) -> i32 {
     number.try_into().map_or(i32::MIN, |number| {
-        first.saturating_sub(number.saturating_mul(3))
+        first.saturating_sub(number.saturating_mul(4))
     })
 }
 
@@ -6723,6 +6817,7 @@ mod tests {
                     app: false,
                     count: 0,
                     others: 0,
+                    picture: None,
                 }]
         );
         Ok(())
@@ -6800,14 +6895,16 @@ mod tests {
         press(&mut shell, Action::Action);
         press(&mut shell, Action::Down);
         press(&mut shell, Action::Down);
+        press(&mut shell, Action::Down);
         press(&mut shell, Action::Accept);
         let page = as_shown(&shell, &row);
         assert!(page.profiles.place == ffi::ProfilesPlace::AtProfilePage);
         assert!(page.home_dialog == ffi::Dialog::RemoveProfileDialog);
         assert_eq!(page.profiles.chosen.number, 2);
-        assert_eq!((page.profiles.rows.len(), page.profiles.row_focus), (3, 2));
+        assert_eq!((page.profiles.rows.len(), page.profiles.row_focus), (4, 3));
 
         press(&mut shell, Action::Back);
+        press(&mut shell, Action::Up);
         press(&mut shell, Action::Up);
         press(&mut shell, Action::Accept);
         let pictures = as_shown(&shell, &page);
@@ -6820,6 +6917,7 @@ mod tests {
         press(&mut shell, Action::Back);
         assert_eq!(as_shown(&shell, &pictures).profiles.avatar_marked, marked);
         press(&mut shell, Action::Down);
+        press(&mut shell, Action::Down);
         press(&mut shell, Action::Accept);
 
         press(&mut shell, Action::Right);
@@ -6828,7 +6926,7 @@ mod tests {
         assert_eq!(removed.profiles.listed.len(), 2);
         assert_eq!(removed.profiles.focus, 1);
         assert_eq!(removed.profiles.chosen.number, 2);
-        assert_eq!(removed.profiles.row_focus, 2);
+        assert_eq!(removed.profiles.row_focus, 3);
 
         press(&mut shell, Action::Accept);
         shell.handle(6_000, Input::Tick);

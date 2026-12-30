@@ -416,6 +416,12 @@ impl Library {
             .find(|&index| self.games[index].id == *id)
     }
 
+    /// The indexes of all the games that are listed, for a caller that looks for many.
+    pub fn positions(&self) -> HashMap<GameId, usize> {
+        let rows = self.rows.iter();
+        rows.map(|&index| (self.games[index].id, index)).collect()
+    }
+
     /// The indexes of the games on the console and its drives, those that no engine runs
     /// among them, in title order.
     pub fn kept(&self) -> Vec<usize> {

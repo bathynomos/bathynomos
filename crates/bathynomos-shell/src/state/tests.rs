@@ -61,6 +61,7 @@ use crate::sheet;
 use crate::storage::{self, DriveReport};
 use crate::updates::{self, Failure, Update};
 
+mod achievements;
 mod at_start;
 mod earlier_saves;
 mod elsewhere;
@@ -118,6 +119,7 @@ fn panel(game: usize) -> Options {
         markable: false,
         has_buttons: false,
         has_earlier_saves: false,
+        has_achievements: false,
         moves_to: Vec::new(),
         has_additions: false,
         sendable: false,
@@ -134,6 +136,7 @@ fn markable(game: usize) -> Options {
         markable: true,
         has_buttons: false,
         has_earlier_saves: false,
+        has_achievements: false,
         moves_to: Vec::new(),
         has_additions: false,
         sendable: false,
@@ -359,6 +362,7 @@ impl Console {
                 | Subject::Import
                 | Subject::Transfer(_)
                 | Subject::Profiles
+                | Subject::Achievement(_)
                 | Subject::Catalogue
                 | Subject::HomeDevices
                 | Subject::HomeDevice(_)
@@ -11680,7 +11684,7 @@ impl Console {
 
     /// Removes the profile whose page shows.
     fn remove(&mut self) -> Vec<Effect> {
-        self.presses(Action::Down, 2);
+        self.presses(Action::Down, 3);
         assert_eq!(self.shell.profile_row(), ProfileRow::Remove);
         self.press(Action::Accept);
         self.confirm()
@@ -12244,7 +12248,11 @@ fn a_picture_opens_on_the_one_in_effect_and_changes_it() -> TestResult {
     console.open_page_after(0);
     assert_eq!(
         console.shell.profile_rows(),
-        [ProfileRow::Name, ProfileRow::Picture]
+        [
+            ProfileRow::Name,
+            ProfileRow::Picture,
+            ProfileRow::ShowAchievements
+        ]
     );
     console.open_pictures();
     assert_eq!(console.shell.profiles().picture(), 0, "none chosen yet");
@@ -12361,18 +12369,20 @@ fn the_pictures_open_on_the_tab_of_the_one_in_effect() -> TestResult {
 fn a_profile_whose_game_is_not_over_cannot_be_removed() -> TestResult {
     let mut console = Console::with_a_game_suspended()?;
     console.open_profiles();
-    let both = [ProfileRow::Name, ProfileRow::Picture, ProfileRow::Remove];
+    let rows = [
+        ProfileRow::Name,
+        ProfileRow::Picture,
+        ProfileRow::ShowAchievements,
+        ProfileRow::Remove,
+    ];
     console.open_page_after(1);
-    assert_eq!(console.shell.profile_rows(), both);
+    assert_eq!(console.shell.profile_rows(), rows);
     console.press(Action::Back);
     console.press(Action::Left);
     console.open_page_after(0);
-    assert_eq!(
-        console.shell.profile_rows(),
-        [ProfileRow::Name, ProfileRow::Picture]
-    );
+    assert_eq!(console.shell.profile_rows(), rows[..3]);
     console.exit(Exit::Normal, UNIT);
-    assert_eq!(console.shell.profile_rows(), both);
+    assert_eq!(console.shell.profile_rows(), rows);
     Ok(())
 }
 
@@ -12381,7 +12391,7 @@ fn a_profile_removed_goes_at_once_and_its_neighbour_takes_the_focus() -> TestRes
     let mut console = Console::with_profiles(3, 3)?;
     console.open_profiles();
     console.open_page_after(1);
-    console.presses(Action::Down, 2);
+    console.presses(Action::Down, 3);
     console.press(Action::Accept);
     let asks = Dialog::new(Confirm::RemoveProfile);
     assert_eq!(*console.screen(), Screen::Profiles { dialog: Some(asks) });
@@ -12410,9 +12420,9 @@ fn a_profile_removed_goes_at_once_and_its_neighbour_takes_the_focus() -> TestRes
         "the one before the last"
     );
     console.open_page_after(0);
-    assert_eq!(
-        console.shell.profile_rows(),
-        [ProfileRow::Name, ProfileRow::Picture],
+    let rows = console.shell.profile_rows();
+    assert!(
+        !rows.contains(&ProfileRow::Remove),
         "the last profile stays"
     );
     Ok(())
@@ -12473,6 +12483,13 @@ fn what_the_library_could_not_do_shows_a_notice_and_changes_nothing() -> TestRes
             ProfileRequest::Rename {
                 profile: profile(0).id,
                 name: "Ada".into(),
+            },
+            NoticeKind::ProfileNotChanged,
+        ),
+        (
+            ProfileRequest::ShowAchievements {
+                profile: profile(0).id,
+                shown: true,
             },
             NoticeKind::ProfileNotChanged,
         ),
@@ -19370,14 +19387,15 @@ fn a_tap_opens_the_screens_of_the_buttons_of_home() -> TestResult {
         let mut console = Console::new(3)?;
         console.input(Input::TouchScreen(true));
         console.tap(List::HomeButtons, index);
-        assert_eq!(console.shell.power_menu().is_some(), index == 3);
+        assert_eq!(console.shell.power_menu().is_some(), index == 4);
         Ok(*console.screen())
     };
     assert_eq!(opens(0)?, Screen::Profiles { dialog: None });
     assert_eq!(opens(1)?, Screen::Add { dialog: None });
-    assert_eq!(opens(2)?, Screen::SETTINGS);
-    assert_eq!(opens(3)?, Screen::HOME);
-    assert_eq!(opens(4)?, Screen::HOME, "no such button");
+    assert_eq!(opens(2)?, Screen::HOME, "achievements are off");
+    assert_eq!(opens(3)?, Screen::SETTINGS);
+    assert_eq!(opens(4)?, Screen::HOME);
+    assert_eq!(opens(5)?, Screen::HOME, "no such button");
     Ok(())
 }
 
@@ -19568,7 +19586,7 @@ fn a_touch_screen_is_enough_on_home() -> TestResult {
 
 #[test]
 fn what_needs_a_controller_says_so() -> TestResult {
-    for (list, index) in [(List::RecentRow, 1), (List::HomeButtons, 2)] {
+    for (list, index) in [(List::RecentRow, 1), (List::HomeButtons, 3)] {
         let mut console = Console::by_touch_alone(20)?;
         assert_eq!(console.tap(list, index), [LISTEN, Effect::MapNoController]);
         assert!(console.shell.touch_dismisses());
@@ -19647,7 +19665,7 @@ fn a_touch_screen_does_not_replace_a_controller_in_a_game_nor_in_settings() -> T
     let mut playing = Console::new(20)?;
     playing.play(0, UNIT);
     let mut settings = Console::new(20)?;
-    settings.tap(List::HomeButtons, 2);
+    settings.tap(List::HomeButtons, 3);
     assert_eq!(settings.screen(), &Screen::SETTINGS);
     for mut console in [playing, settings] {
         let screen = *console.screen();
@@ -19771,7 +19789,7 @@ fn a_controller_gone_during_a_launch_is_not_missed() -> TestResult {
 #[test]
 fn a_critical_battery_answers_a_finger_over_a_missing_controller() -> TestResult {
     let mut console = Console::new(20)?;
-    console.tap(List::HomeButtons, 2);
+    console.tap(List::HomeButtons, 3);
     console.input(Input::TouchScreen(true));
     console.unplug_keyboard();
     assert!(console.prompt().is_some());
@@ -21202,7 +21220,7 @@ fn a_folded_keyboard_does_not_stand_for_a_controller() -> TestResult {
     let mut console = folded(1)?;
     console.input(Input::TouchScreen(true));
     assert_eq!(console.prompt(), None, "a finger is enough on home");
-    console.tap(List::HomeButtons, 2);
+    console.tap(List::HomeButtons, 3);
     assert!(console.prompt().is_some());
     console.input(Input::Folded(Some(false)));
     assert_eq!(console.prompt(), None, "opened, the keyboard drives");
@@ -21444,7 +21462,7 @@ fn the_power_menu_leads_home_from_an_app_used_by_touch() -> TestResult {
     assert_eq!(console.screen(), &home());
     assert_eq!(console.shell.power_menu(), None);
 
-    console.tap(List::HomeButtons, 3);
+    console.tap(List::HomeButtons, 4);
     assert!(!console.shell.power_rows().contains(&PowerRow::Home));
     Ok(())
 }

@@ -85,6 +85,24 @@ const ONE_GAME_WAITS: Event = Event {
     fields: &[("IMPORTED", "1"), ("UPDATED", "1"), ("FAILED", "0")],
     ..IMPORT_FINISHED
 };
+const SIGNED_IN: Event = shell("signed in to the service of achievements");
+const LIST_FETCHED: Event = Event {
+    fields: &[("GAMES", "1")],
+    ..shell("the service of achievements answered")
+};
+const PICTURES_FETCHED: Event = Event {
+    fields: &[("PICTURES", "2")],
+    ..LIST_FETCHED
+};
+const UNLOCK_SENT: Event = Event {
+    fields: &[("UNLOCKS", "1")],
+    ..LIST_FETCHED
+};
+const ACHIEVEMENT_TOLD: Event = shell("achievement told");
+const ACHIEVEMENTS_SHOWN: Event = Event {
+    fields: &[("UNLOCKED", "1"), ("TOTAL", "2")],
+    ..shell("achievements shown")
+};
 const INSTALLER_WAITS: Event = shell("an installer waits for an answer");
 const INSTALLER_SHOWN: Event = shell("installer shown");
 const GAME_INSTALLED: Event = shell("game installed");
@@ -386,6 +404,12 @@ const CATALOGUE_ADDRESS: [Key; 10] = [
     O,
     (3, 8),
 ];
+
+const A: Key = (2, 0);
+const D: Key = (2, 2);
+/// The account of `tests/online/achievements.py`.
+const ACCOUNT_NAME: [Key; 3] = [A, D, A];
+const ACCOUNT_PASSWORD: [Key; 3] = [A, D, D];
 
 /// The places of the themes that the players choose, on the list that Settings opens on the first.
 pub const CANYON: usize = 3;
@@ -1228,12 +1252,23 @@ impl Driver {
     /// From the game to home, with Close game of quick access, whose dialog has the focus on
     /// Cancel.
     pub fn close_game(&mut self) -> Result<()> {
+        self.close_game_until(&[])
+    }
+
+    /// As `close_game`, for a game that unlocked an achievement, until the service has it. The
+    /// console sends it as soon as home is in front, while the game still ends.
+    pub fn close_game_with_an_unlock(&mut self) -> Result<()> {
+        self.close_game_until(&[UNLOCK_SENT])
+    }
+
+    fn close_game_until(&mut self, events: &[Event]) -> Result<()> {
         self.controller.hold(Press::Home)?;
         self.wait(&[INPUT_TO_SHELL])?;
         // Over Sleep and Power, the last two entries.
         self.press_all(&[Press::Down; LIST_END])?;
         self.press_all(&[Press::Up, Press::Up, Press::A, Press::Right, Press::A])?;
-        self.wait(&[self.engine.closed(), GAME_ENDED, HOME_SHOWN])?;
+        let closed = [self.engine.closed(), GAME_ENDED, HOME_SHOWN];
+        self.wait(&[&closed, events].concat())?;
         println!("game closed");
         Ok(())
     }
@@ -1484,6 +1519,49 @@ impl Driver {
         self.touch(DONE)?;
         self.capture("profiles")?;
         self.press_all(&[Press::B, Press::Down])
+    }
+
+    /// From home, turns achievements on for the player, signs in to their service, and waits until
+    /// the console has the list and the pictures of its game.
+    pub fn sign_in_to_achievements(&mut self) -> Result<()> {
+        // The profile button is over the recent row, and the switch under the name and the picture.
+        self.press_all(&[Press::Up, Press::A, Press::Y])?;
+        self.press_all(&[Press::Down, Press::Down, Press::A])?;
+        self.capture("achievements-on")?;
+        // Under all the achievements.
+        self.press_all(&[Press::Down, Press::Down, Press::A])?;
+        self.type_keys(&ACCOUNT_NAME)?;
+        self.capture("account-name")?;
+        self.controller.press(Press::Menu)?;
+        self.type_keys(&ACCOUNT_PASSWORD)?;
+        self.controller.press(Press::Menu)?;
+        self.wait(&[SIGNED_IN, LIST_FETCHED, PICTURES_FETCHED])?;
+        self.capture("signed-in")?;
+        // To Profiles, then to home.
+        self.press_all(&[Press::B, Press::B, Press::Down])
+    }
+
+    /// Holds a first button in the game that has just been launched, which unlocks an achievement.
+    pub fn unlock_an_achievement(&mut self) -> Result<()> {
+        // An achievement whose condition holds from the start of a game is not unlocked.
+        thread::sleep(REST_TIME);
+        self.controller.set(Press::A, true)?;
+        self.wait(&[ACHIEVEMENT_TOLD])?;
+        self.capture("unlocked")?;
+        self.controller.set(Press::A, false)
+    }
+
+    /// From home, opens the page of all the games, then the list of the one that was closed, and
+    /// goes back.
+    pub fn look_at_the_achievements(&mut self) -> Result<()> {
+        // Beside Add, under the recent row.
+        self.press_all(&[Press::Down, Press::Right, Press::A])?;
+        self.capture("all-achievements")?;
+        self.press_all(&[Press::Down, Press::A])?;
+        self.wait(&[ACHIEVEMENTS_SHOWN])?;
+        self.capture("achievements-of-the-game")?;
+        // To the page, to the system row, then to the recent row.
+        self.press_all(&[Press::B; 3])
     }
 
     /// From home, gives the current profile the theme at `place` in place of the first one, then

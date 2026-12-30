@@ -44,7 +44,8 @@ Item {
                     name: notice.name,
                     app: notice.app,
                     count: notice.count,
-                    others: notice.others
+                    others: notice.others,
+                    picture: notice.picture.toString()
                 });
                 return;
             }
@@ -56,6 +57,7 @@ Item {
             shown.setProperty(i, "app", notice.app);
             shown.setProperty(i, "count", notice.count);
             shown.setProperty(i, "others", notice.others);
+            shown.setProperty(i, "picture", notice.picture.toString());
         });
     }
 
@@ -204,11 +206,15 @@ Item {
             required property string name
             required property int count
             required property int others
+            // The file of the picture of an achievement; empty without one.
+            required property string picture
 
             readonly property string iconName: {
                 switch (kind) {
                 case Shell.Updated:
                     return "check";
+                case Shell.AchievementUnlocked:
+                    return "trophy";
                 case Shell.NowOnThisScreen:
                 case Shell.NowOnExternalScreen:
                 case Shell.NowOnDisplay:
@@ -323,7 +329,7 @@ Item {
                 }
             }
 
-            readonly property real natural: Math.min(metrics.noticeMaxWidth, list.rightEdge - metrics.marginX, sentence.implicitWidth + icon.width + row.spacing + 2 * metrics.space4)
+            readonly property real natural: Math.min(metrics.noticeMaxWidth, list.rightEdge - metrics.marginX, notice.implicitWidth)
 
             width: list.width
             height: notice.height
@@ -334,7 +340,7 @@ Item {
                 root.clearIfEmpty();
             }
 
-            Rectangle {
+            Notice {
                 id: notice
 
                 // The list places the slot; the notice drops inside it.
@@ -354,54 +360,12 @@ Item {
                 }
 
                 width: parent.width
-                height: Math.max(metrics.noticeHeight, sentence.height + 2 * metrics.space3)
-                radius: metrics.radiusMedium
-                color: Tokens.bgElevated
-                border.color: Qt.tint(color, Tokens.edge)
-                border.width: metrics.lineWidth
-
-                Row {
-                    id: row
-
-                    anchors.verticalCenter: parent.verticalCenter
-                    x: metrics.space4
-                    spacing: metrics.space3
-
-                    Item {
-                        id: icon
-
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: metrics.iconSize
-                        height: width
-
-                        ToneIcon {
-                            visible: !player.visible
-                            size: metrics.iconSize
-                            name: slot.iconName
-                            tone: slot.tone
-                        }
-
-                        PlayerDot {
-                            id: player
-
-                            visible: slot.kind === Shell.ControllerConnected
-                            anchors.centerIn: parent
-                            metrics: metrics
-                            player: slot.count
-                        }
-                    }
-
-                    UiText {
-                        id: sentence
-
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: notice.width - icon.width - row.spacing - 2 * metrics.space4
-                        metrics: metrics
-                        textStyle: UiText.Label
-                        wrapMode: Text.Wrap
-                        text: Strings.notice(slot.kind, slot.name, slot.app, slot.count, slot.others)
-                    }
-                }
+                metrics: metrics
+                icon: slot.iconName
+                tone: slot.tone
+                player: slot.kind === Shell.ControllerConnected ? slot.count : 0
+                picture: slot.picture !== "" ? slot.picture : null
+                text: Strings.notice(slot.kind, slot.name, slot.app, slot.count, slot.others)
             }
         }
     }

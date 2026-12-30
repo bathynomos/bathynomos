@@ -12,6 +12,33 @@
     </message>
 </context>
 <context>
+    <name>AllAchievements</name>
+    <message numerus="yes">
+        <source>%Ln games completed</source>
+        <extracomment>The games in which the player unlocked every achievement.</extracomment>
+        <translation>
+            <numerusform>%Ln game completed</numerusform>
+            <numerusform>%Ln games completed</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>achievements unlocked</source>
+        <extracomment>Under how many achievements a player unlocked.</extracomment>
+        <translation>
+            <numerusform>achievement unlocked</numerusform>
+            <numerusform>achievements unlocked</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln in all</source>
+        <extracomment>How many achievements there are, the locked ones included.</extracomment>
+        <translation>
+            <numerusform>%Ln in all</numerusform>
+            <numerusform>%Ln in all</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>CataloguesView</name>
     <message numerus="yes">
         <source>%Ln games and apps</source>

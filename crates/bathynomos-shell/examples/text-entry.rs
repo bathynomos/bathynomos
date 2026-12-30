@@ -143,6 +143,7 @@ fn main() -> anyhow::Result<()> {
         clock,
         catalogues: async_channel::unbounded().0,
         home_devices: async_channel::unbounded().0,
+        achievements: async_channel::unbounded().0,
         importer,
         engines: async_channel::unbounded().0,
         storage,
@@ -158,6 +159,7 @@ fn main() -> anyhow::Result<()> {
     let mut app = QGuiApplication::new();
     let installed = Installed {
         avatars: AVATARS.into(),
+        achievements: "".into(),
         themes: THEMES.into(),
         controllers: CONTROLLERS.into(),
         components: LIST.into(),

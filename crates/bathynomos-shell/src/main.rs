@@ -40,8 +40,8 @@ use bathynomos_shell::state::{Input, Shell};
 use bathynomos_shell::supervisor::{Command, Supervisor};
 use bathynomos_shell::transfers::Transfers;
 use bathynomos_shell::{
-    audio, backlight, clock, drives, first_boot, home_devices, installation, logind, machine,
-    player_engines, storage, updates, upower, wifi_files,
+    achievements, audio, backlight, clock, drives, first_boot, home_devices, installation, logind,
+    machine, player_engines, storage, updates, upower, wifi_files,
 };
 use bathynomos_system::{journal, service};
 use bathynomos_wireless::{bluetooth, network};
@@ -158,6 +158,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         false
     });
     let (avatars, themes) = (paths.avatars.clone(), paths.themes.clone());
+    let pictures = paths.achievements.clone();
     let settings = Settings::load(&paths.settings);
 
     // The supervisor thread opens the library and connects to systemd while
@@ -180,6 +181,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let (updates, update_commands) = async_channel::unbounded();
     let (installer, disks) = async_channel::unbounded();
     let (home_devices, home_commands) = async_channel::unbounded();
+    let (unlocks, achievement_commands) = async_channel::unbounded();
     let (changes, changed) = async_channel::unbounded();
     let under_way = installer.clone();
     let finds = Finds::default();
@@ -195,7 +197,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let supervisor = thread::Builder::new()
         .name("supervisor".into())
         .spawn(move || {
-            let keeper = async_io::block_on(async move {
+            let keepers = async_io::block_on(async move {
                 let (opened, language, installation) =
                     future::join3(open(&paths, wanted), language::current(), async {
                         if installs {
@@ -206,7 +208,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     })
                     .await;
                 let Ok(qt_thread) = controller_ready.recv() else {
-                    return None;
+                    return Vec::new();
                 };
                 let Opened {
                     engines,
@@ -224,7 +226,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                         if qt_thread.queue(ShellController::start_failed).is_err() {
                             warn!("the library failed to open after the shell closed");
                         }
-                        return None;
+                        return Vec::new();
                     }
                 };
                 info!(games = library.len(), "library opened");
@@ -264,13 +266,13 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     profiles,
                     current: player,
                 });
-                let keeper = if installs {
-                    None
+                let keepers = if installs {
+                    Vec::new()
                 } else {
                     let home_report = report.clone();
                     let engines = engines.clone();
                     let runs = move || machine::runs(&engines.get());
-                    keep_home(
+                    let home = keep_home(
                         Arc::clone(&store),
                         runs,
                         home_commands,
@@ -279,8 +281,17 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                             home_report(Input::HomeDevices(report));
                         },
                     )
-                    .inspect_err(|error| error!("no other device is spoken to: {error:#}"))
-                    .ok()
+                    .inspect_err(|error| error!("no other device is spoken to: {error:#}"));
+                    let unlocks_report = report.clone();
+                    let achievements = achievements::start(
+                        Arc::clone(&store),
+                        games.clone(),
+                        paths.achievements.clone(),
+                        achievement_commands,
+                        move |report| unlocks_report(Input::Achievements(report)),
+                    )
+                    .inspect_err(|error| error!(%error, "nothing keeps the achievements"));
+                    home.ok().into_iter().chain(achievements.ok()).collect()
                 };
                 let sound_report = report.clone();
                 let audio = audio::follow(volumes, move |event| {
@@ -452,13 +463,13 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 {
                     served.await;
                 }
-                keeper
+                keepers
             });
-            // The program that faces the network ends with the shell.
-            if let Some(keeper) = keeper
-                && keeper.join().is_err()
-            {
-                error!("the thread of the other devices failed");
+            // The programs that face the network end with the shell.
+            for keeper in keepers {
+                if keeper.join().is_err() {
+                    error!("the thread of a program that faces the network failed");
+                }
             }
         })
         .context("cannot start the supervisor thread")?;
@@ -483,6 +494,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         transfers,
         catalogues,
         home_devices,
+        achievements: unlocks,
         updates,
         installer,
         bluetooth,
@@ -490,6 +502,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     };
     let installed = Installed {
         avatars,
+        achievements: pictures,
         themes,
         controllers: cli.controllers,
         components: cli.components,

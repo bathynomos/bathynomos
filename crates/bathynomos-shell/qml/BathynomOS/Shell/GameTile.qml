@@ -39,8 +39,10 @@ Rectangle {
     Image {
         id: art
 
-        // Without a size, a cover would be read whole.
-        readonly property url wanted: sourceSize.width > 0 ? root.cover : ""
+        // Without a size, a cover would be read whole. Apart from `wanted`: Qt can tell the
+        // size again while the source changes.
+        readonly property bool sized: sourceSize.width > 0
+        readonly property url wanted: sized ? root.cover : ""
         // Whether there is a cover to draw, an earlier reading included.
         readonly property bool drawn: implicitWidth > 0 && status !== Image.Error
 

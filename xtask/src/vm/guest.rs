@@ -8,8 +8,8 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use serde_json::json;
 use vsock::VMADDR_CID_HOST;
 
+use super::online::{self, Server};
 use super::output::Output;
-use super::release;
 use super::scenario::{
     COMPOSITOR_UNIT, CONFIRM_UNIT, CONSOLES, DATA_IDENTIFIER, DATA_INTACT, DATA_LOST, DATA_UNIT,
     DATA_WRITTEN, FAILURE_UNIT, GAMEPAD_UNIT, GAMES_CHECK_IDENTIFIER, GAMES_CHECK_UNIT,
@@ -172,7 +172,7 @@ const GAMEPAD_RECORDING: &str = "every-control.rec";
 /// library, built like the gamepad, and the games to import.
 const PLAY_RECORDING: &str = "play.rec";
 const LIBRARY_BINARY: &str = "bathynomos-test-library";
-const TEST_ROM: &str = "games/bathynomos-test.gba";
+pub const TEST_ROM: &str = "games/bathynomos-test.gba";
 /// The drive of the import scenario: the same ROM with its cover, a package, and a
 /// damaged one.
 const IMPORTED_ROM: &str = "import/bathynomos-test.gba";
@@ -289,6 +289,7 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         | Scenario::RoundTrips
         | Scenario::ShellKilled
         | Scenario::Profiles
+        | Scenario::Achievements
         | Scenario::MyDevices
         | Scenario::InputPlumberKilled
         | Scenario::EmptyBattery => &[GAMEPAD_BINARY, PLAY_RECORDING, LIBRARY_BINARY, TEST_ROM],
@@ -601,6 +602,7 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         }
         Scenario::MachineFit => "machine-fit".to_owned(),
         Scenario::Profiles => format!("profiles /run/payload/{PLAY_RECORDING}"),
+        Scenario::Achievements => format!("achievements /run/payload/{PLAY_RECORDING}"),
         Scenario::MyDevices => {
             format!("my-devices /run/payload/{PLAY_RECORDING} --console ${{{CONSOLE_VARIABLE}}}")
         }
@@ -1103,12 +1105,13 @@ ExecStart=/usr/bin/sh -c '. /usr/lib/os-release; set -- /boot/FSCK*; if [ -e \"$
     )
 }
 
-/// System unit of the scenarios with a release online: adds the server of the harness to the hosts
-/// and its certificate to the authorities of the image, whose own files stay as they are.
-const RELEASE_SERVICE: &str = "bathynomos-vm-release.service";
-const RELEASE_CERTIFICATE: &str = "/run/bathynomos-vm-release.crt";
+/// System unit of the scenarios with a server of the internet: adds the names of the one of the
+/// harness to the hosts and its certificate to the authorities of the image, whose own files stay
+/// as they are.
+const SERVER_SERVICE: &str = "bathynomos-vm-server.service";
+const SERVER_CERTIFICATE: &str = "/run/bathynomos-vm-server.crt";
 
-fn release_unit() -> String {
+fn server_unit(hosts: &[&str]) -> String {
     let added = |line: &str, to: &str| {
         let whole = format!("/run/bathynomos-vm-{}", to.rsplit('/').next().unwrap_or(to));
         format!(
@@ -1117,17 +1120,17 @@ fn release_unit() -> String {
         )
     };
     let hosts = added(
-        &format!("echo {} {}", release::ADDRESS, release::HOST),
+        &format!("echo {} {}", online::ADDRESS, hosts.join(" ")),
         "/etc/hosts",
     );
     let authorities = added(
-        &format!("cat {RELEASE_CERTIFICATE}"),
+        &format!("cat {SERVER_CERTIFICATE}"),
         "/etc/ssl/certs/ca-certificates.crt",
     );
     format!(
         "\
 [Unit]
-Description=Answer for the server of the releases (VM scenarios with a release online)
+Description=Answer for a server of the internet (VM scenarios)
 ConditionPathExists=!/etc/initrd-release
 After=systemd-tmpfiles-setup.service
 Before=display-manager.service
@@ -1557,6 +1560,7 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
         | Scenario::RoundTrips
         | Scenario::ShellKilled
         | Scenario::Profiles
+        | Scenario::Achievements
         | Scenario::MyDevices
         | Scenario::InputPlumberKilled
         | Scenario::EmptyBattery => {
@@ -1575,6 +1579,9 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
                     gamepad_unit(scenario, machine),
                 ),
             ]);
+            if scenario.has_a_cable() {
+                add_tmpfiles(&mut credentials, &home_network_tmpfiles());
+            }
             if scenario.empties_battery() {
                 credentials.extend([
                     Credential::new(
@@ -1679,13 +1686,13 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
     credentials
 }
 
-/// Makes the guest take the server with `certificate` for the one of the releases.
-pub fn trust_release(credentials: &mut Vec<Credential>, certificate: &str) {
+/// Makes the guest take `server` for the one that has its names.
+pub fn trust_server(credentials: &mut Vec<Credential>, server: &Server) {
     credentials.push(Credential::new(
-        format!("systemd.extra-unit.{RELEASE_SERVICE}"),
-        release_unit(),
+        format!("systemd.extra-unit.{SERVER_SERVICE}"),
+        server_unit(server.hosts),
     ));
-    add_tmpfiles(credentials, &file(RELEASE_CERTIFICATE, certificate));
+    add_tmpfiles(credentials, &file(SERVER_CERTIFICATE, &server.certificate));
 }
 
 /// Adds tmpfiles.d lines to the one credential that holds them.
@@ -1723,7 +1730,7 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
         Scenario::OnlineUpdate => {
             let _ = write!(
                 cmdline,
-                " systemd.wants={VERSION_UNIT} systemd.wants={RELEASE_SERVICE} \
+                " systemd.wants={VERSION_UNIT} systemd.wants={SERVER_SERVICE} \
                  systemd.wants={GAMEPAD_UNIT}"
             );
         }
@@ -1788,6 +1795,7 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
         | Scenario::RoundTrips
         | Scenario::ShellKilled
         | Scenario::Profiles
+        | Scenario::Achievements
         | Scenario::MyDevices
         | Scenario::InputPlumberKilled
         | Scenario::EmptyBattery => {
@@ -1798,6 +1806,9 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
             );
             if scenario.empties_battery() {
                 let _ = write!(cmdline, " systemd.wants={BATTERY_SERVICE}");
+            }
+            if scenario == Scenario::Achievements {
+                let _ = write!(cmdline, " systemd.wants={SERVER_SERVICE}");
             }
         }
         Scenario::Import
@@ -1816,7 +1827,7 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
                 let _ = write!(cmdline, " systemd.wants={VULKAN_SERVICE}");
             }
             if matches!(scenario, Scenario::BathynomosApp | Scenario::Catalogue) {
-                let _ = write!(cmdline, " systemd.wants={RELEASE_SERVICE}");
+                let _ = write!(cmdline, " systemd.wants={SERVER_SERVICE}");
             }
         }
         Scenario::Boot

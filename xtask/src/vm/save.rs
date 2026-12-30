@@ -193,8 +193,9 @@ fn played(scenario: Scenario) -> u32 {
         Scenario::Play => PLAY_SECONDS,
         // Whole replays until the time is over, then one on the panel and one on both.
         Scenario::TwoScreens => (PLAY_SECONDS.div_ceil(RECORDING_SECONDS) + 2) * RECORDING_SECONDS,
-        // Once before the console restarts and once after it.
+        // Once before the console restarts, or the game does, and once after it.
         Scenario::ShellKilled
+        | Scenario::Achievements
         | Scenario::InputPlumberKilled
         | Scenario::Import
         | Scenario::GamesDrive => 2 * RECORDING_SECONDS,
@@ -214,7 +215,9 @@ pub fn check(scenario: Scenario, saves: &Path) -> Result<u32> {
         Scenario::BathynomosApp | Scenario::Catalogue => {
             (Save::read_native(&one_save::<GameId>(saves)?)?, 1)
         }
-        Scenario::Import | Scenario::GamesDrive => (Save::read(&one_save::<GameId>(saves)?)?, 2),
+        Scenario::Import | Scenario::GamesDrive | Scenario::Achievements => {
+            (Save::read(&one_save::<GameId>(saves)?)?, 2)
+        }
         _ => (Save::read(&one_save::<GameId>(saves)?)?, turns(scenario)),
     };
     save.check(starts, played(scenario))?;

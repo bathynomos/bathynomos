@@ -45,6 +45,12 @@ pub enum ProfileRow {
     #[default]
     Name,
     Picture,
+    /// Switches the achievements of the profile on or off.
+    ShowAchievements,
+    /// Opens the page of all its games. Shows while they are on, as the next two.
+    AllAchievements,
+    SignIn,
+    SignOut,
     Remove,
 }
 
@@ -344,6 +350,13 @@ impl Profiles {
         self.tile = self.current().map_or(Tile::Add, Tile::Profile);
     }
 
+    /// Shows the page of a profile, with the focus on `row`.
+    pub(super) fn open_page(&mut self, profile: ProfileId, row: ProfileRow) {
+        self.tile = Tile::Profile(profile);
+        self.row = row;
+        self.place = ProfilesPlace::Page;
+    }
+
     /// Opens the pictures on the one the focused profile has, in its tab, or
     /// on the first one of the first tab.
     pub(super) fn open_pictures(&mut self, place: ProfilesPlace) {
@@ -415,7 +428,12 @@ impl Shell {
         let focused = self.profiles.focused().map(|profile| profile.id);
         let in_game = focused == self.profiles.current()
             && (self.session_game().is_some() || self.recovering);
-        let mut rows = vec![ProfileRow::Name, ProfileRow::Picture];
+        let mut rows = vec![
+            ProfileRow::Name,
+            ProfileRow::Picture,
+            ProfileRow::ShowAchievements,
+        ];
+        rows.extend(self.achievement_rows());
         if self.profiles.several() && !in_game {
             rows.push(ProfileRow::Remove);
         }
@@ -425,11 +443,17 @@ impl Shell {
     /// The focused row of that page.
     pub fn profile_row(&self) -> ProfileRow {
         let row = self.profiles.row;
-        if self.profile_rows().contains(&row) {
-            row
-        } else {
-            ProfileRow::Name
-        }
+        // One takes the place of the other.
+        let other = match row {
+            ProfileRow::SignIn => ProfileRow::SignOut,
+            ProfileRow::SignOut => ProfileRow::SignIn,
+            _ => ProfileRow::Name,
+        };
+        let rows = self.profile_rows();
+        [row, other]
+            .into_iter()
+            .find(|row| rows.contains(row))
+            .unwrap_or_default()
     }
 
     /// Whether the console waits for who plays from now on, under quick access
@@ -620,6 +644,16 @@ impl Shell {
             ProfilesAccept::Row(ProfileRow::Picture) => {
                 self.profiles.open_pictures(ProfilesPlace::Picture);
             }
+            ProfilesAccept::Row(ProfileRow::ShowAchievements) => {
+                return self.switch_achievements();
+            }
+            ProfilesAccept::Row(ProfileRow::AllAchievements) => {
+                if let Some(profile) = self.profiles.focused().map(|profile| profile.id) {
+                    self.open_achievements(profile, true);
+                }
+            }
+            ProfilesAccept::Row(ProfileRow::SignIn) => return self.sign_in_to_achievements(),
+            ProfilesAccept::Row(ProfileRow::SignOut) => return self.sign_out_of_achievements(),
             ProfilesAccept::Row(ProfileRow::Remove) => {
                 self.screen = Screen::Profiles {
                     dialog: Some(Dialog::new(Confirm::RemoveProfile)),
@@ -771,6 +805,14 @@ impl Shell {
                 }
                 Vec::new()
             }
+            Report::AchievementsShown { profile, shown } => {
+                for listed in &mut self.profiles.list {
+                    if listed.id == profile {
+                        listed.shows_achievements = shown;
+                    }
+                }
+                Vec::new()
+            }
             Report::ThemeSet { profile, theme } => {
                 self.profiles
                     .theming
@@ -862,7 +904,9 @@ impl Shell {
                     .take_if(|chosen| *chosen == (profile, theme));
                 NoticeKind::ProfileNotChanged
             }
-            Request::SetAvatar { .. } | Request::Rename { .. } => NoticeKind::ProfileNotChanged,
+            Request::SetAvatar { .. }
+            | Request::Rename { .. }
+            | Request::ShowAchievements { .. } => NoticeKind::ProfileNotChanged,
             Request::Remove(profile) => {
                 profiles.removing.remove(&profile);
                 NoticeKind::ProfileNotRemoved

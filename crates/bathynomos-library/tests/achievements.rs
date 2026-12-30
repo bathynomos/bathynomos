@@ -358,6 +358,13 @@ fn a_game_is_not_watched_while_achievements_are_off() -> TestResult {
     assert!(console.library.show_achievements(&bob, false)?);
     assert_eq!(shows()?, [false, false]);
     assert!(console.watched(&bob, "a")?.is_empty());
+    // By a game that was open when they were turned off.
+    let session = session("bob", "da");
+    assert!(console.unlock(&bob, "bob", "da", &[(1, 2_000)])?.is_empty());
+    let progress = [(1, 5, 10)];
+    (console.library).record_achievement_progress(&bob, &session, &progress)?;
+    assert!(console.waiting(&bob)?.is_empty());
+    assert_eq!(console.states(&bob, "a")?[0], (1, LOCKED));
     assert!(console.library.show_achievements(&bob, true)?);
     assert_eq!(console.watched(&bob, "a")?, [1]);
 
@@ -542,8 +549,8 @@ fn a_list_that_changes_keeps_the_unlocks() -> TestResult {
     );
     assert_eq!(console.watched(&ada, "a")?, [3]);
     assert_eq!(console.waiting(&ada)?, [1, 2]);
-    let counted = console.library.achievement_count(&ada, &id_of("a"))?;
-    assert_eq!(counted, count(1, 2));
+    let counts = console.library.achievement_counts(&ada)?;
+    assert_eq!(counts, [(id_of("a"), count(1, 2))]);
 
     console.store(&ada, "ada", "da", &[], &[])?;
     assert!(console.states(&ada, "a")?.is_empty());
@@ -670,11 +677,35 @@ fn games_with_one_digest_share_their_list_and_count_once() -> TestResult {
     );
     let counts = console.library.achievement_counts(&ada)?;
     assert_eq!(counts.len(), 3);
-    assert!(counts.values().all(|counted| *counted == count(1, 2)));
+    assert!(counts.iter().all(|(_, counted)| *counted == count(1, 2)));
     assert_eq!(
         console.library.profile_achievement_count(&ada)?,
         count(1, 3)
     );
+    Ok(())
+}
+
+#[test]
+fn the_latest_unlocks_come_first_and_leave_room_for_each_game() -> TestResult {
+    let console = Console::new()?;
+    let ada = console.player("ada")?;
+    console.store(&ada, "ada", "da", &[1, 2, 3], &[])?;
+    console.store(&ada, "ada", "db", &[4, 5], &[])?;
+    console.unlock(
+        &ada,
+        "ada",
+        "da",
+        &[(1, 2_000), (2, 4_000), (3, 5_000), (4, 3_000)],
+    )?;
+    let ids = |of_each| -> Result<Vec<_>, Error> {
+        let latest = console.library.latest_unlocks(&ada, of_each)?;
+        let ids = latest.into_iter().map(|(_, achievement)| achievement.id);
+        Ok(ids.collect())
+    };
+    assert_eq!(ids(2)?, ["3", "2", "4"]);
+    assert_eq!(ids(3)?, ["3", "2", "4", "1"]);
+    assert!(console.library.sign_out_achievements(&ada)?);
+    assert!(ids(3)?.is_empty());
     Ok(())
 }
 
@@ -702,10 +733,21 @@ fn the_games_of_every_source_are_read_together() -> TestResult {
     assert_eq!(shown, [("2", LOCKED), ("480/ACH_WIN", unlocked_at(2_000))]);
     assert_eq!(console.states(&ada, "a")?, [(1, ELSEWHERE), (2, LOCKED)]);
     let counts = console.library.achievement_counts(&ada)?;
-    assert_eq!(counts[&game], count(1, 2));
+    assert!(counts.contains(&(game, count(1, 2))));
     assert_eq!(
         console.library.profile_achievement_count(&ada)?,
         count(2, 4)
+    );
+    let latest = console.library.latest_unlocks(&ada, 1)?;
+    let latest: Vec<_> = (latest.iter())
+        .map(|(game, achievement)| (*game, achievement.id.as_str(), achievement.state))
+        .collect();
+    assert_eq!(
+        latest,
+        [
+            (game, "480/ACH_WIN", unlocked_at(2_000)),
+            (id_of("a"), "1", ELSEWHERE)
+        ]
     );
 
     assert!(console.library.sign_out_achievements(&ada)?);
@@ -968,11 +1010,12 @@ fn a_large_library_stays_fast() -> TestResult {
     assert_eq!(console.to_fetch(&ada, 1_000)?.len(), 3);
     let counts = console.library.achievement_counts(&ada)?;
     assert_eq!(counts.len(), 2_000);
-    assert_eq!(counts[&id_of(&games[0])], count(200, 200));
+    assert!(counts.contains(&(id_of(&games[0]), count(200, 200))));
     assert_eq!(
         console.library.profile_achievement_count(&ada)?,
         count(10_195, 100_150)
     );
+    assert_eq!(console.library.latest_unlocks(&ada, 5)?.len(), 10_000);
     let missing = console
         .library
         .missing_achievement_pictures(&ada, console.dir.path())?;

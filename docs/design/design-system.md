@@ -183,6 +183,7 @@ Every size in `Metrics`, in units of the 1080-line design space. Type sizes and 
 | `playerDot` | 40 | Numbered player dot, beside the controllers icon, at the start of a controller's row and in a controller notice |
 | `readingWidth`, `bootMessageWidth` | 1040, 960 | Width of a paragraph (descriptions, body text, text pages); failure screen text block |
 | `dialogArt`, `panelArt`, `rowArt`, `jumpLetter` | 120, 96, 56, 160 | Art or avatar of dialogs; art of a panel header (quick access, the options of a transfer); a game's cover at the start of a row, and the picture at the start of a dialog's subtitle; jump letter |
+| `rowColumn` | 560 | The least width of a column of rows with something beside it: [a profile's page](content.md#profile-page), [Achievements](content.md#achievements) |
 | `keyboardMaxWidth` | 1600 | The [keyboard](keyboard.md) is as wide as the screen less `marginX` on both sides, and no wider than this; centred |
 | `keyboardMaxHeight` | 520 | Its five rows, from `contentBottom` upward; less where the interface size leaves less room above `textFieldZone` |
 | `keyGap` | 8 | Between two keys, inside the share of each |
@@ -317,10 +318,11 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Options of a download: Pause, Resume and Continue, Try again, Do this one first, Free up space, Remove | `pause`, `play`, `arrow-clockwise`, `arrow-fat-line-up`, `hard-drive`, `trash` |
 | "Sort and filter" on a small screen, where it has no words | `arrows-down-up` |
 | The page of a game: Close, Favourite, Buttons, Earlier saves, Updates, Send, Move, Remove | `x`, `star`, `game-controller`, `clock-counter-clockwise`, `plus`, `paper-plane-tilt`, `hard-drive`, `trash` |
+| Achievements: the button of Home, the row of a game, that of a profile, all the games, a completed game | `trophy` |
 | Avatar of a profile without a known picture | `user` |
 | Add a profile, a catalogue; "My list", among an item's actions | `plus` |
 | Remove a catalogue | `trash` |
-| A profile's page: Name, Picture, Delete profile | `pencil-simple`, `user`, `trash` |
+| A profile's page: Name, Picture, Show achievements, Sign in, Sign out, Delete profile | `pencil-simple`, `user`, `eye`, `globe`, `x`, `trash` |
 | Settings > Language and region | `globe` |
 | Notices of the battery: low, charging, charged | `battery-low`, `battery-charging`, `battery-full` |
 | Charging, before the battery of the status bar | `lightning` |

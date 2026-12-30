@@ -32,6 +32,8 @@ QtObject {
             return "x";
         case Shell.RemoveOption:
             return "trash";
+        case Shell.AchievementsOption:
+            return "trophy";
         default:
             return "play";
         }
@@ -64,6 +66,8 @@ QtObject {
         case Shell.RemoveOption:
             //: Removes the game or the app whose page is open from the console.
             return qsTr("Remove");
+        case Shell.AchievementsOption:
+            return Strings.achievements;
         default:
             return game === shell.suspendedGame ? qsTr("Resume") : app ? qsTr("Open") : qsTr("Play");
         }

@@ -324,6 +324,22 @@ Item {
             }
 
             HomeButton {
+                visible: root.shell.showsAchievements
+                icon: "trophy"
+                text: Strings.achievements
+                focused: root.showsFocus && root.shell.systemFocus === Shell.AchievementsButton
+                touched: achievementsTap.pressed
+
+                Tap {
+                    id: achievementsTap
+
+                    metrics: root.metrics
+                    enabled: root.takesTouch
+                    onTapped: point => root.shell.touchTapped(point.id, Shell.HomeButtons, 2)
+                }
+            }
+
+            HomeButton {
                 icon: "gear-six"
                 text: qsTr("Settings")
                 focused: root.showsFocus && root.shell.systemFocus === Shell.SettingsButton
@@ -334,7 +350,7 @@ Item {
 
                     metrics: root.metrics
                     enabled: root.takesTouch
-                    onTapped: point => root.shell.touchTapped(point.id, Shell.HomeButtons, 2)
+                    onTapped: point => root.shell.touchTapped(point.id, Shell.HomeButtons, 3)
                 }
             }
 
@@ -351,7 +367,7 @@ Item {
 
                     metrics: root.metrics
                     enabled: root.takesTouch
-                    onTapped: point => root.shell.touchTapped(point.id, Shell.HomeButtons, 3)
+                    onTapped: point => root.shell.touchTapped(point.id, Shell.HomeButtons, 4)
                 }
             }
         }

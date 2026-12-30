@@ -742,6 +742,7 @@ impl Console {
             clock: async_channel::unbounded().0,
             catalogues: async_channel::unbounded().0,
             home_devices,
+            achievements: async_channel::unbounded().0,
             importer: async_channel::unbounded().0,
             engines: async_channel::unbounded().0,
             storage: async_channel::unbounded().0,
@@ -754,6 +755,7 @@ impl Console {
         };
         let installed = Installed {
             avatars: AVATARS.into(),
+            achievements: "".into(),
             themes: THEMES.into(),
             controllers: CONTROLLERS.into(),
             components: LIST.into(),

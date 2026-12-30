@@ -28,7 +28,7 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 
 ### Off until the player turns it on
 - **One switch for each profile, off at first**, for every source together, on the page of the profile: the one place that mentions achievements while they are off.
-- **While it is off for the current profile**, no page, notice or button mentions them, no game is evaluated, and nothing is downloaded or sent. Turning it off deletes nothing.
+- **While it is off for the current profile**, no page, notice or button mentions them, no game starts evaluated, what a game that was already open unlocks is not recorded, and nothing is downloaded or sent. Turning it off deletes nothing.
 - **Accounts come after the switch**, on the same page, one for each source. RetroAchievements gives its lists only to a player who is signed in.
 - **Signing out** keeps the unlocks and deletes the token, and the conditions when no other profile is signed in. Unlocks that were not sent wait for the same account.
 - **Hardcore mode is not offered**, nor mentioned. Leaderboards, which exist only in it, and the live message about what a player does are left out: BathynomOS tells the service only what was unlocked.
@@ -82,11 +82,10 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 ## Consequences
 - **The conditions are kept on the console for offline play**, which the help for players of the service does not foresee, though its server takes what results from it. They are kept for the account that asked for them and never leave the console. The project owner asks for the service's agreement when registering the client, before the first release that offers achievements.
 - `rcheevos` is in the repository, unchanged, in `crates/bathynomos-rcheevos/rcheevos/`, at a release. Only what BathynomOS uses is there. It is C that reads files from outside, so finding a digest is apart from everything else. The engine only gives it conditions.
-- The tests use lists written for them, never those of the service, and a server of their own that checks requests as the real one does. No test talks to the service.
+- The tests use lists written for them, never those of the service, and a server of their own that checks requests as the real one does. No test talks to the service. In the scenario `achievements`, a player signs in to such a server with a gamepad, unlocks an achievement in a game, and finds it on the console once the server has it.
 - Rewinding, save states or cheats, if they ever come, are allowed in casual mode.
 
 ## To do
-- The pages, with the switch: a game is watched and its unlocks recorded for a profile that has it on, and nothing in the interface turns it on, signs in or starts the talks with the service yet.
 - A digest for the forms of discs that `rcheevos` does not read by itself.
 - An account and a registered `User-Agent`, which the project owner makes, then a first conversation with the real service. Until then every exchange is unverified.
 - What a frame costs with the largest lists on the weakest machines.
