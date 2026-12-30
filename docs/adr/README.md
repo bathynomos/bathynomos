@@ -73,7 +73,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0067](0067-how-a-raspberry-pi-4-starts.md) | A Raspberry Pi 4 starts through U-Boot | accepted, not tried on a machine |
 | [0068](0068-the-wifi-firmware-of-a-chromebook.md) | The Wi-Fi of a Snapdragon 7c Chromebook takes its firmware from ChromeOS | accepted, not tried on a machine |
 | [0069](0069-a-family-with-a-kernel-of-its-own.md) | A family of machines can have its own kernel, in an image of its own | proposed |
-| [0070](0070-one-home-of-paired-devices.md) | One home of paired devices, and one keeper for each thing they share | accepted, not built |
+| [0070](0070-one-home-of-paired-devices.md) | One home of paired devices, and one keeper for each thing they share | accepted, amended by 0106, not built |
 | [0071](0071-the-controls-a-machine-has.md) | The controls of a machine come from a sheet of data | accepted |
 | [0072](0072-keeping-every-part-current.md) | Every part is listed, and what depends on BathynomOS is tried against it | accepted |
 | [0073](0073-what-a-player-engine-may-declare.md) | What a player engine may declare | accepted |
@@ -82,10 +82,10 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0081](0081-a-machine-with-two-gpus.md) | On a machine with two GPUs, each game takes the one that suits it | accepted |
 | [0082](0082-how-a-chromebook-starts.md) | A Chromebook with a Snapdragon 7c starts through U-Boot | accepted, completed by 0097, not tried on a machine |
 | [0083](0083-the-network-of-a-program.md) | The network of a program is its own, joined to the console's by pasta | accepted, amended |
-| [0085](0085-the-home-service.md) | The home service: one static program that keeps saves and games as files | accepted |
+| [0085](0085-the-home-service.md) | The home service: one static program that keeps saves and games as files | accepted, amended by 0106 |
 | [0087](0087-a-theme-for-each-profile.md) | A theme for each profile: light, or a picture behind Home | accepted |
 | [0090](0090-achievements.md) | Achievements: a record of BathynomOS's own, filled by RetroAchievements in its casual mode | accepted |
-| [0091](0091-the-preparation-tool.md) | The preparation tool: packages made on a computer, with the console's own readers | accepted; sending waits for 0070 |
+| [0091](0091-the-preparation-tool.md) | The preparation tool: packages made on a computer, with the console's own readers | accepted, amended by 0106; sending waits for 0070 |
 | [0093](0093-the-protocol-between-devices.md) | The devices of a home speak QUIC with raw keys, and meet by six digits | accepted |
 | [0095](0095-boot-loaders-of-single-board-computers.md) | The boot loaders of single-board computers come from a table | accepted, not tried on a board |
 | [0096](0096-arm-laptops-with-uefi.md) | The kernel image gives an ARM laptop its device tree | accepted, not tried on a machine |
@@ -96,3 +96,4 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0103](0103-a-sleeping-console-looks-at-its-battery.md) | A sleeping console wakes to look at its battery | accepted, not tried on a machine |
 | [0104](0104-what-a-console-keeps-of-its-home.md) | What a console keeps of its home, and what it takes from it | accepted |
 | [0105](0105-who-plays-as-the-console-starts.md) | The console asks who plays as it starts, not before each game | accepted |
+| [0106](0106-the-app-of-the-home-service-and-its-books.md) | The home service has an app, and keeps books | accepted, not built |

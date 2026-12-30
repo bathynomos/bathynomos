@@ -1,6 +1,6 @@
 # 0085: The home service: one static program that keeps saves and games as files
 
-Status: accepted (2026-12-25). Delivers the home service of [0070](0070-one-home-of-paired-devices.md), over the protocol of "Local sync". Adds the setup of the service to the exceptions of [the controller is enough](../design/experience.md#principles).
+Status: accepted (2026-12-25), amended by [0106](0106-the-app-of-the-home-service-and-its-books.md): an app, a page for browsers, and books. Delivers the home service of [0070](0070-one-home-of-paired-devices.md), over the protocol of "Local sync". Adds the setup of the service to the exceptions of [the controller is enough](../design/experience.md#principles).
 
 ## Context
 [0070](0070-one-home-of-paired-devices.md) settles what the home service is for: a member of the home that is always on, without a screen or a player, which keeps every save with more earlier ones, and games. [0046](0046-saves-and-profiles-across-consoles.md) settles which of two saves is the newer. What is left is the program itself: what it runs on, how it stores what it is given, how many earlier saves it keeps, and what it refuses.

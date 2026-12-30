@@ -1,6 +1,6 @@
 # 0070: One home of paired devices, and one keeper for each thing they share
 
-Status: accepted (2026-12-25), not built. "Local sync" and "Home service" deliver it. Amends:
+Status: accepted (2026-12-25), not built. "Local sync" and "Home service" deliver it. Amended by [0106](0106-the-app-of-the-home-service-and-its-books.md): the home service lets applications in, and keeps books. Amends:
 - [0046](0046-saves-and-profiles-across-consoles.md): players are matched once for a home, favourites are shared, and a console carries saves of games it does not have;
 - [0047](0047-a-phone-as-second-screen.md): its devices are shown with those of the home;
 - [0051](0051-one-place-to-add-games-and-apps.md): one page for the games of all the player's devices, in place of a row for each, which may put forward the player's own games and search them;
