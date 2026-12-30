@@ -7,6 +7,7 @@ use quick_xml::events::{BytesStart, Event};
 use zip::ZipArchive;
 
 use crate::about::{About, Error, Kind, Result, add, text, whole, year};
+use crate::naming::person;
 use crate::xml::{Events, attribute, said};
 
 const CONTAINER: &str = "META-INF/container.xml";
@@ -102,7 +103,7 @@ impl Package {
         let about = &mut self.about;
         match name {
             "title" if about.title.is_empty() => about.title = value,
-            "creator" => add(&mut about.authors, &upright(&value)),
+            "creator" => add(&mut about.authors, &person(&value)),
             "subject" => add(&mut about.genres, &value),
             "description" => about.summary = plain(&value),
             "language" if about.language.is_empty() => about.language = value,
@@ -130,22 +131,6 @@ impl Package {
             }
             _ => {}
         }
-    }
-}
-
-/// What follows a name after a comma without being its start.
-const SUFFIXES: [&str; 14] = [
-    "Jr", "Jr.", "Sr", "Sr.", "II", "III", "IV", "MD", "M.D.", "PhD", "Ph.D.", "Inc.", "Ltd",
-    "Ltd.",
-];
-
-/// A name as it is said: "Morel, Ada" is Ada Morel.
-fn upright(name: &str) -> String {
-    match name.split_once(", ") {
-        Some((last, first)) if !first.contains(',') && !SUFFIXES.contains(&first) => {
-            format!("{first} {last}")
-        }
-        _ => name.to_owned(),
     }
 }
 

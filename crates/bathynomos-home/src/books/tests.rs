@@ -434,3 +434,32 @@ fn a_file_that_can_never_be_read_does_not_hold_the_others() -> Outcome {
     assert_eq!(home.id("01.cbz")?, id);
     Ok(())
 }
+
+#[test]
+fn books_are_listed_by_series() -> Outcome {
+    let mut home = Home::new()?;
+    fs::create_dir(home.path("Blake"))?;
+    for number in ["10", "2"] {
+        home.write(&format!("Blake/Blake T{number}.cbz"), "", number)?;
+    }
+    home.write("Alone.cbz", "Alone", "a")?;
+    home.look()?;
+    let List { books, series, .. } = home.books.list();
+    let told = series.iter().map(|series| {
+        let files = series.books.iter().map(|it| &books[it.index].files);
+        let files = files.flatten().map(|file| file.display().to_string());
+        format!(
+            "{}: {}",
+            series.heading.title,
+            files.collect::<Vec<_>>().join(", ")
+        )
+    });
+    assert_eq!(
+        told.collect::<Vec<_>>(),
+        [
+            "Alone: Alone.cbz",
+            "Blake: Blake/Blake T2.cbz, Blake/Blake T10.cbz"
+        ]
+    );
+    Ok(())
+}

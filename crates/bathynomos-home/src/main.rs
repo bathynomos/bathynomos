@@ -6,10 +6,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Context as _, anyhow, bail};
-use bathynomos_book_files::READ_BOOK;
+use bathynomos_book_files::{READ_BOOK, Shelf};
 use bathynomos_game_files::chd::READ_DISC;
 use bathynomos_home::control::{
-    Answer, Book, Connection, Control, Device, Request, Status, Unanswered,
+    Answer, Book, Connection, Control, Device, Request, Series, Status, Unanswered,
 };
 use bathynomos_home::service::Service;
 use bathynomos_home::settings::{Name, Settings, Size};
@@ -318,21 +318,22 @@ fn books(args: &DataArgs) -> anyhow::Result<()> {
     let mut connection = Connection::open(&args.data)?;
     let mut answer = connection.ask(&Request::Books)?;
     // The service does not wait for whoever reads them.
-    let mut books = Vec::new();
+    let mut lines = Vec::new();
     loop {
         match expected(answer)? {
-            Answer::Book(book) => books.push(book),
+            Answer::Series(series) => lines.push(told_series(&series)),
+            Answer::Book(book) => lines.push(told_book(&book)),
             Answer::NoMoreBooks => break,
             _ => return Err(misunderstood()),
         }
         answer = connection.receive()?.ok_or(Unanswered::Stopped)?;
     }
-    if books.is_empty() {
+    if lines.is_empty() {
         println!("No book yet. A new file is read once it has stayed the same for a while.");
     }
     let mut output = io::stdout().lock();
-    for book in &books {
-        match writeln!(output, "{}", told(book)) {
+    for line in &lines {
+        match writeln!(output, "{line}") {
             Err(error) if error.kind() == io::ErrorKind::BrokenPipe => break,
             written => written?,
         }
@@ -340,21 +341,33 @@ fn books(args: &DataArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The lines about a book: its file, then what it tells.
-fn told(book: &Book) -> String {
-    let path = printable(&book.path);
-    let series = format!("{} {}", book.series, book.number);
-    let parts = [series.trim(), &book.title, &book.authors.join(", ")];
-    let parts: Vec<_> = parts
-        .into_iter()
-        .filter(|part| !part.is_empty())
-        .map(printable)
-        .collect();
-    if parts.is_empty() {
-        path
-    } else {
-        format!("{path}\n    {}", parts.join(" · "))
-    }
+/// The line about a series: its title, its kind, who made it, and since when.
+fn told_series(series: &Series) -> String {
+    let edition = series.edition.as_deref().unwrap_or_default();
+    let title = format!("{} {edition}", series.title);
+    let shelf = match series.shelf {
+        Shelf::Novels => "novels",
+        Shelf::Manga => "manga",
+        Shelf::Comics => "comics",
+    };
+    let year = series.year.map(|year| year.to_string()).unwrap_or_default();
+    joined(&[title.trim(), shelf, &series.authors.join(", "), &year])
+}
+
+/// The line about a book, below that of its series.
+fn told_book(book: &Book) -> String {
+    let chapter = if book.is_chapter { "chapter " } else { "" };
+    let number = format!("{chapter}{}", book.number);
+    format!("    {}", joined(&[&number, &book.title, &book.path]))
+}
+
+/// The parts that are not empty, on one line.
+fn joined(parts: &[&str]) -> String {
+    let parts = parts.iter().filter(|part| !part.is_empty());
+    parts
+        .map(|part| printable(part))
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// A text of strangers without what would drive the terminal or reorder the line.

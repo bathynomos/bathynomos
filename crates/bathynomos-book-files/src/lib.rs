@@ -8,13 +8,16 @@ mod about;
 mod comic;
 mod confined;
 mod epub;
+pub mod naming;
 mod pictures;
+mod series;
 mod xml;
 
 use std::path::Path;
 
 pub use about::{About, Direction, Error, Kind, Result, read};
 pub use confined::{BookReader, READ_BOOK, Unread, read_book};
+pub use series::{Series, Shelf, Volume, arrange};
 
 /// The extensions of the files that are books, in small letters. What a file is called does
 /// not tell its format: many CBR are ZIP files.

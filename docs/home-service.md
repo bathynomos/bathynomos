@@ -87,7 +87,7 @@ Three more commands speak to the service, in the same way:
 
 | Command | What it does |
 |---|---|
-| `books` | Lists the books of the directory of books, and what each tells about itself |
+| `books` | Lists the books of the directory of books, by series |
 | `devices` | Lists the devices of the home, and says which are connected |
 | `remove <device>` | Takes a device out of the home, by its name or by the start of its key as `devices` shows it. That device can only come back by being paired again |
 
@@ -138,7 +138,9 @@ Compressed discs (`.chd`) are read by a process that first gives up every right 
 
 The service only reads the directory of `--books` too. It takes novels (`.epub`), comics and manga (`.cbz`, `.cbr`, or the same as `.zip` and `.rar`) and `.pdf`, in directories arranged as you like, up to 16 deep. It leaves out what starts with `.` and the directories that other systems put there, whose names start with `@`, `#` or `$`, and it follows no link.
 
-`bathynomos-home books` lists them, with the title, the series and the authors that each file tells. A book appears once its file has stayed the same for a minute and a half, and the first look at a large directory takes several rounds. A book stays the same one when its file is moved, renamed, or completed by another program.
+`bathynomos-home books` lists them by series. The books of a directory are a series, which has the name of the directory; its files tell their numbers, as in `Blake T2.cbz` or `Blake - Tome 12 - The Tower.cbz`. A novel that names its series goes in that one, wherever it is. One that names none, and whose file has no number, is alone. A comic that is in no directory of its own goes in the series that it names. Directories called `Manga`, `Comics` or `Novels` at the top hold series, or authors with their series. What a file tells of its authors counts more than the names of directories.
+
+A book appears once its file has stayed the same for a minute and a half, and the first look at a large directory takes several rounds. A book stays the same one when its file is moved, renamed, or completed by another program.
 
 Books are read by the same kind of process as compressed discs. Where it cannot give up its rights, no book is read, and `status` says so.
 

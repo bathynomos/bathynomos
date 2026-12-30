@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use bathynomos_book_files::{About, Unread, is_book};
+use bathynomos_book_files::{About, Series, Unread, arrange, is_book};
 use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_save::Digest;
 use tracing::{debug, error, info, warn};
@@ -63,6 +63,8 @@ pub struct Book {
 #[derive(Debug, Clone, Default)]
 pub struct List {
     pub books: Arc<Vec<Book>>,
+    /// The series that they make.
+    pub series: Arc<Vec<Series>>,
     /// Why no book can be read on this system.
     pub refused: Option<Unread>,
 }
@@ -309,6 +311,10 @@ impl Books {
                 }),
             }
         }
+        let first = |book: &Book| book.files.first().cloned().unwrap_or_default();
+        let paths: Vec<PathBuf> = books.iter().map(first).collect();
+        let abouts = books.iter().map(|book| &book.about);
+        let series = arrange(paths.iter().map(PathBuf::as_path).zip(abouts));
         let mut list = lock(&self.list);
         if refused.is_some() && list.refused.is_none() {
             error!("no book can be read: the system does not let a program give up its rights");
@@ -318,6 +324,7 @@ impl Books {
         }
         *list = List {
             books: Arc::new(books),
+            series: Arc::new(series),
             refused,
         };
     }
