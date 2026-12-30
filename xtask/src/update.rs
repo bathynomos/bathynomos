@@ -3,17 +3,17 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use anyhow::{Context, Result, bail};
+use bathynomos_release::arch::Arch;
+use bathynomos_release::files::{CHECKSUMS, compress, file_names, kernel_image, write_list};
 
-use crate::arch::Arch;
 use crate::family::image_id;
 use crate::image::{self, Variant};
-use crate::{recreate_dir, repo_root, run_command, spawn_error};
+use crate::{recreate_dir, repo_root, run_command};
 
-/// Name of the files' list of hashes, and of its detached signature.
-pub const CHECKSUMS: &str = "SHA256SUMS";
+/// Name of the detached signature of the list of hashes.
 pub const SIGNATURE: &str = "SHA256SUMS.gpg";
 
 /// The build of the image that an update is made from, as `image::output_dir` names it.
@@ -78,64 +78,15 @@ pub fn run(args: &Args) -> Result<()> {
     }
 
     let published: Vec<_> = files.into_iter().map(|(_, published)| published).collect();
-    sign_list(&update_dir, &published, &key_dir(&root))?;
+    write_list(&update_dir, &published)?;
+    run_command(
+        gpg(&key_dir(&root))
+            .args(["--detach-sign", "--output"])
+            .arg(update_dir.join(SIGNATURE))
+            .arg(update_dir.join(CHECKSUMS)),
+    )?;
     println!("update: {}", update_dir.display());
     Ok(())
-}
-
-/// Writes the list of hashes of `files`, which are in `dir`, and signs it with the key in the
-/// GnuPG directory `home`.
-pub fn sign_list(dir: &Path, files: &[String], home: &Path) -> Result<()> {
-    let checksums = Command::new("sha256sum")
-        .args(files)
-        .current_dir(dir)
-        .stderr(Stdio::inherit())
-        .output()
-        .map_err(|err| spawn_error("sha256sum", err))?;
-    if !checksums.status.success() {
-        bail!("`sha256sum` failed with {}", checksums.status);
-    }
-    fs::write(dir.join(CHECKSUMS), checksums.stdout)
-        .with_context(|| format!("failed to write {CHECKSUMS}"))?;
-    sign(&dir.join(CHECKSUMS), &dir.join(SIGNATURE), home)
-}
-
-/// Writes the detached signature of `file` by the key in the GnuPG directory `home`.
-pub fn sign(file: &Path, signature: &Path, home: &Path) -> Result<()> {
-    run_command(
-        gpg(home)
-            .args(["--detach-sign", "--output"])
-            .arg(signature)
-            .arg(file),
-    )
-}
-
-/// Compresses `file` into `compressed`, as systemd-sysupdate reads it.
-pub fn compress(file: &Path, compressed: &Path) -> Result<()> {
-    run_command(
-        Command::new("zstd")
-            .args(["--quiet", "--force", "-T0", "-10", "-o"])
-            .arg(compressed)
-            .arg(file),
-    )
-}
-
-/// The names of the files in `dir`, sorted.
-pub fn file_names(dir: &Path) -> Result<Vec<String>> {
-    let mut names = fs::read_dir(dir)
-        .and_then(|entries| {
-            entries
-                .map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned()))
-                .collect::<std::io::Result<Vec<_>>>()
-        })
-        .with_context(|| format!("failed to list {}", dir.display()))?;
-    names.sort_unstable();
-    Ok(names)
-}
-
-/// The name of the kernel image of `version` for `arch` in an update of `image`.
-pub fn kernel_image(image: &str, version: &str, arch: Arch) -> String {
-    format!("{image}_{version}.{}.efi", arch.name())
 }
 
 /// The built files that make up the update of `image` to `version` for `arch`, with their names

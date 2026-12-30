@@ -91,7 +91,7 @@ jobs:
             ^crates/bathynomos-compositor/src/backend/drm/
             ^crates/bathynomos-games/tests/systemd/
             ^crates/bathynomos-shell/src/(drives|installation|updates|state/(installer|settings|update))\.rs$
-            ^crates/bathynomos-(components|machine|recovery|report|self-test|shell-client|system)/(cpp|src)/
+            ^crates/bathynomos-(components|machine|recovery|release|report|self-test|shell-client|system)/(cpp|src)/
             ^crates/bathynomos-test-(dreamcast|gamecube-wii|ps1|psp|sega-8-bit)/
             ^image/
             ^rust-toolchain\.toml$
@@ -489,7 +489,8 @@ jobs:
           name: release-x86-64
           path: out/release
           compression-level: 0
-          retention-days: 1
+          # The job that signs their boot files waits up to 30 days for its approval.
+          retention-days: 31
 
   ready:
     # A draft's result has another name, so that it never stands for a passed run.

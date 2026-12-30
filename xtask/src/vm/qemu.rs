@@ -13,8 +13,8 @@ use super::guest::{Credential, PAYLOAD_MOUNT_TAG, RESULTS_MOUNT_TAG};
 use super::output::Output;
 use super::twin::Dmi;
 use super::{online, sound};
-use crate::arch::Arch;
 use crate::{run_command, video};
+use bathynomos_release::arch::Arch;
 
 /// QEMU's program for the machines of `arch`.
 pub fn program(arch: Arch) -> &'static str {

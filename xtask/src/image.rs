@@ -7,10 +7,10 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 use clap::ValueEnum;
 
-use crate::arch::Arch;
 use crate::boot_key::BootKey;
 use crate::family::Family;
 use crate::{recreate_dir, repo_root, run_command, update};
+use bathynomos_release::arch::Arch;
 
 #[derive(clap::Args)]
 pub struct Args {

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use anyhow::{Context, Result};
+use bathynomos_release::disk::partition_offset;
 
 use crate::{disk, repo_root, run_command};
 
@@ -51,7 +52,7 @@ pub fn make(image: &Path, drive: &Path) -> Result<()> {
 /// Copies the reports of the drive, the file `drive`, into the directory `to`.
 pub fn copy_reports(drive: &Path, to: &Path) -> Result<()> {
     fs::create_dir_all(to).with_context(|| format!("failed to create {}", to.display()))?;
-    let start = disk::partition_offset(drive, disk::DATA_PARTITION)?;
+    let start = partition_offset(drive, disk::DATA_PARTITION)?;
     run_command(
         Command::new("mcopy")
             .args(["-s", "-n", "-i"])

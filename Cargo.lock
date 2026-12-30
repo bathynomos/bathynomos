@@ -861,6 +861,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-release"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "goblin",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "bathynomos-remote"
 version = "0.0.0"
 dependencies = [
@@ -5073,6 +5084,7 @@ dependencies = [
  "bathynomos-games",
  "bathynomos-library",
  "bathynomos-linguist",
+ "bathynomos-release",
  "bathynomos-test-bluez",
  "bathynomos-test-dreamcast",
  "bathynomos-test-endurance",

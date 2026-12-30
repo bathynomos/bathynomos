@@ -1,6 +1,6 @@
 use std::io::Write as _;
 
-use bathynomos_book_files::{Error as BookError, read};
+use bathynomos_book_files::{Error as BookError, read, read_sheet};
 use tempfile::TempDir;
 
 use super::*;
@@ -15,8 +15,12 @@ struct Home {
 }
 
 /// Reads a book without a process, as the one of the service does.
-fn read_book(file: File, _: &Interrupt) -> io::Result<Result<About, Unread>> {
-    Ok(read(file).map_err(|error| match error {
+fn read_book(task: Task, file: File, _: &Interrupt) -> io::Result<Result<About, Unread>> {
+    let about = match task {
+        Task::Book => read(file),
+        Task::Sheet => read_sheet(file),
+    };
+    Ok(about.map_err(|error| match error {
         BookError::NotABook => Unread::NotABook,
         BookError::Closed(_) => Unread::Closed,
         BookError::Damaged(_) => Unread::Damaged,
@@ -129,7 +133,7 @@ fn a_restart_reads_nothing_again() -> Outcome {
     home.write("01.cbz", "One", "a")?;
     fs::write(home.path("broken.cbz"), "not a book")?;
     home.look()?;
-    let mut home = home.restart(Box::new(|_, _| Err(io::ErrorKind::Other.into())))?;
+    let mut home = home.restart(Box::new(|_, _, _| Err(io::ErrorKind::Other.into())))?;
     assert_eq!(home.look_after(Duration::ZERO)?, LOOK_EVERY);
     assert_eq!(home.shown(), [one("One", "01.cbz")]);
     Ok(())
@@ -239,7 +243,7 @@ fn books_that_are_gone_come_back_as_they_were() -> Outcome {
 fn no_book_is_read_where_the_reader_keeps_its_rights() -> Outcome {
     let home = Home::new()?;
     home.write("01.cbz", "One", "a")?;
-    let mut home = home.restart(Box::new(|_, _| Ok(Err(Unread::NotConfined))))?;
+    let mut home = home.restart(Box::new(|_, _, _| Ok(Err(Unread::NotConfined))))?;
     home.look()?;
     assert_eq!(home.shown(), []);
     assert_eq!(home.books.list().refused, Some(Unread::NotConfined));
@@ -346,9 +350,9 @@ fn a_large_change_is_read_over_several_looks() -> Outcome {
     let ids: Vec<Digest> = (0..10)
         .map(|it| home.id(&format!("{it}.cbz")))
         .collect::<Result<_, _>>()?;
-    let mut home = home.restart(Box::new(|file, interrupt| {
+    let mut home = home.restart(Box::new(|task, file, interrupt| {
         std::thread::sleep(Duration::from_millis(10));
-        read_book(file, interrupt)
+        read_book(task, file, interrupt)
     }))?;
     for number in 0..10 {
         home.write(&format!("{number}.cbz"), "After", &number.to_string())?;
@@ -411,11 +415,11 @@ fn a_file_that_can_never_be_read_does_not_hold_the_others() -> Outcome {
     const CLOSED: &[u8] = b"closed!";
     let home = Home::new()?;
     home.write("01.cbz", "One", "a")?;
-    let mut home = home.restart(Box::new(|file, interrupt| {
+    let mut home = home.restart(Box::new(|task, file, interrupt| {
         if file.metadata()?.len() == CLOSED.len() as u64 {
             return Ok(Err(Unread::Unreadable));
         }
-        read_book(file, interrupt)
+        read_book(task, file, interrupt)
     }))?;
     home.look()?;
     let id = home.id("01.cbz")?;
@@ -432,5 +436,125 @@ fn a_file_that_can_never_be_read_does_not_hold_the_others() -> Outcome {
     }
     assert!(is_named(&home)?);
     assert_eq!(home.id("01.cbz")?, id);
+    Ok(())
+}
+
+#[test]
+fn books_are_listed_by_series() -> Outcome {
+    let mut home = Home::new()?;
+    fs::create_dir(home.path("Blake"))?;
+    for number in ["10", "2"] {
+        home.write(&format!("Blake/Blake T{number}.cbz"), "", number)?;
+    }
+    home.write("Alone.cbz", "Alone", "a")?;
+    home.look()?;
+    let List { books, series, .. } = home.books.list();
+    let told = series.iter().map(|series| {
+        let files = series.books.iter().map(|it| &books[it.index].files);
+        let files = files.flatten().map(|file| file.display().to_string());
+        format!(
+            "{}: {}",
+            series.heading.title,
+            files.collect::<Vec<_>>().join(", ")
+        )
+    });
+    assert_eq!(
+        told.collect::<Vec<_>>(),
+        [
+            "Alone: Alone.cbz",
+            "Blake: Blake/Blake T2.cbz, Blake/Blake T10.cbz"
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_sheet_beside_a_book_tells_about_it() -> Outcome {
+    let mut home = Home::new()?;
+    let sheet = |title| format!("<package><metadata><title>{title}</title></metadata></package>");
+    home.write("Ada/Kite/Kite.cbz", "x1", "a")?;
+    fs::copy(
+        home.path("Ada/Kite/Kite.cbz"),
+        home.path("Ada/Kite/Kite.zip"),
+    )?;
+    fs::write(home.path("Ada/Kite/metadata.opf"), sheet("Kite"))?;
+    // It tells which of the two it is about.
+    for (name, page) in [("Bo/1.cbz", "b"), ("Bo/2.cbz", "c")] {
+        home.write(name, "x2", page)?;
+    }
+    fs::write(home.path("Bo/2.opf"), sheet("Two"))?;
+    fs::write(home.path("Bo/metadata.opf"), sheet("Neither"))?;
+    home.look()?;
+    let titles =
+        |home: &Home| -> Vec<String> { home.shown().into_iter().map(|(title, _)| title).collect() };
+    assert_eq!(titles(&home), ["Kite", "x2", "Two"]);
+
+    let id = home.id("Bo/2.cbz")?;
+    fs::write(home.path("Bo/2.opf"), sheet("Second"))?;
+    fs::remove_file(home.path("Ada/Kite/metadata.opf"))?;
+    home.look()?;
+    assert_eq!(titles(&home), ["x1", "x2", "Second"]);
+    assert_eq!(home.id("Bo/2.cbz")?, id);
+    Ok(())
+}
+
+#[test]
+fn comics_that_calibre_arranged_make_the_series_of_their_sheets() -> Outcome {
+    let mut home = Home::new()?;
+    for (title, number) in [("The Tower", 1), ("The Well", 2)] {
+        let directory = format!("Unknown/{title} ({number})");
+        home.write(&format!("{directory}/{title}.cbz"), "", title)?;
+        let sheet = format!(
+            r#"<package><metadata><title>{title}</title><meta name="calibre:series"
+            content="Blake"/><meta name="calibre:series_index" content="{number}"/>
+            </metadata></package>"#
+        );
+        fs::write(home.path(&format!("{directory}/metadata.opf")), sheet)?;
+    }
+    home.look()?;
+    let List { series, .. } = home.books.list();
+    assert_eq!(series.len(), 1);
+    assert_eq!(series[0].heading.title, "Blake");
+    let names = series[0].books.iter().map(|book| &*book.name.title);
+    assert_eq!(names.collect::<Vec<_>>(), ["The Tower", "The Well"]);
+    Ok(())
+}
+
+#[test]
+fn a_sheet_goes_with_its_book_and_is_none() -> Outcome {
+    let sheet = "<ComicInfo><Title>Kite</Title></ComicInfo>";
+    let mut home = Home::new()?;
+    home.write("a/1.cbz", "x", "a")?;
+    fs::write(home.path("a/1.xml"), sheet)?;
+    home.look()?;
+    assert_eq!(home.shown(), [one("Kite", "a/1.cbz")]);
+    assert!(home.id("a/1.xml").is_err());
+    fs::rename(home.path("a"), home.path("b"))?;
+    fs::write(home.path("b/1.xml"), sheet.replace("Kite", "Kites"))?;
+    home.look()?;
+    assert_eq!(home.shown(), [one("Kites", "b/1.cbz")]);
+    assert_eq!(kept::files(&home.books.database.lock())?.len(), 2);
+    // One that says nothing any more leaves the book as it was.
+    fs::write(home.path("b/1.xml"), "nothing")?;
+    home.look()?;
+    assert_eq!(home.shown(), [one("x", "b/1.cbz")]);
+    Ok(())
+}
+
+#[test]
+fn a_sheet_that_goes_on_changing_does_not_hold_the_books() -> Outcome {
+    let mut home = Home::new()?;
+    home.write("1.cbz", "One", "a")?;
+    fs::write(home.path("1.xml"), "<ComicInfo/>")?;
+    home.look()?;
+    let id = home.id("1.cbz")?;
+    home.write("1.cbz", "First", "a")?;
+    for size in 0..2 {
+        fs::write(home.path("1.xml"), vec![b' '; size])?;
+        home.look_after(SETTLED_AFTER)?;
+    }
+    let files = kept::files(&home.books.database.lock())?;
+    assert!(files[Path::new("1.cbz")].is_named);
+    assert_eq!(home.id("1.cbz")?, id);
     Ok(())
 }

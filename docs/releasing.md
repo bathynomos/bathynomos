@@ -1,6 +1,6 @@
 # Making a release
 
-CI builds and tests a release, and never signs it: the keys belong to the project owner, who also decides when there is one. [ADR 0060](adr/0060-releases-signed-outside-ci.md) says why.
+CI builds, tests and signs a release. The keys belong to the project owner, who decides when there is one, approves its signatures and publishes it. [ADR 0060](adr/0060-releases-signed-outside-ci.md) says how it is built, [ADR 0107](adr/0107-releases-signed-in-protected-jobs.md) how the keys are protected and what risk is left.
 
 ## Once: make the keys
 
@@ -13,11 +13,39 @@ openssl req -x509 -newkey rsa:2048 -days 3650 -subj "/CN=BathynomOS releases" \
     -keyout ~/bathynomos-keys/boot-key.pem -out ~/bathynomos-keys/boot-certificate.pem
 ```
 
-Both ask for a passphrase. Then propose the public half of the first key, and nothing else, in a pull request. In the repository:
+Both ask for a passphrase: give them the same one. Then propose the public half of the first key, and nothing else, in a pull request. In the repository:
 
 ```sh
 mkdir -p image/release-key
 gpg --homedir ~/bathynomos-keys/update --export --output image/release-key/update.pgp
+```
+
+## Once: give the keys to the jobs that sign
+
+In the [settings of the repository](https://github.com/bathynomos/bathynomos/settings/environments), under "Environments", create the environment `release`. Set its rules before its secrets:
+
+1. Tick "Required reviewers", and add the project owner alone. Leave "Prevent self-review" unticked: they start the release too.
+2. Untick "Allow administrators to bypass configured protection rules", then save the rules.
+3. Under "Deployment branches and tags", choose "Selected branches and tags", and add one rule: the branch `main`.
+
+Then, on the computer that has the keys, with [GitHub CLI](https://cli.github.com/) signed in as the project owner (`gh auth login`):
+
+```sh
+cd ~/bathynomos-keys
+gh secret set BOOT_KEY --env release --repo bathynomos/bathynomos < boot-key.pem
+gh secret set BOOT_CERTIFICATE --env release --repo bathynomos/bathynomos < boot-certificate.pem
+gpg --homedir update --armor --export-secret-keys | gh secret set UPDATE_KEY --env release --repo bathynomos/bathynomos
+gh secret set PASSPHRASE --env release --repo bathynomos/bathynomos
+```
+
+The last one asks for the passphrase of the keys. The page of the environment then lists four secrets. They go nowhere else: not in the secrets of the repository or the organization, which every workflow can read, nor in a message or an issue.
+
+Then take the keys and the access to GitHub off that computer. First open the offline copy on another one, and check that it holds everything: GitHub never shows a secret again.
+
+```sh
+gpgconf --homedir ~/bathynomos-keys/update --kill all
+rm -r ~/bathynomos-keys
+gh auth logout
 ```
 
 ## Once: let everyone read the sources
@@ -43,20 +71,16 @@ If another name is asked for, change it before the release.
 ## Each time
 
 1. **Rehearse.** Start the workflow `release` on `main` with the version, as `1.2.0`, and leave "rehearsal" ticked. It publishes nothing.
-2. **Prepare.** Start it again without "rehearsal". It builds the version for both processors, plays the scenarios, publishes the sources, and leaves the files in a draft release.
-3. **Sign.** On Linux, in this repository at the commit that the draft names, with systemd 257 or later, cryptsetup, OpenSSL, erofs-utils, mtools, GnuPG and zstd installed:
+2. **Build.** Start it again without "rehearsal". It builds the version for both processors, plays the scenarios and publishes the sources.
+3. **Approve, twice.** The job "Sign the boot files" then waits, and GitHub notifies the project owner: "Review deployments", tick `release`, "Approve and deploy". A few minutes later, "Sign the list" waits in the same way: from this approval on, every console accepts the files. Approve only a run that you started yourself, and reject any other: it gets the keys. Before the first approval, have somebody read what changed in these jobs since the last release:
 
    ```sh
-   gh release download v1.2.0 --dir out/draft
-   cargo xtask release sign 1.2.0 out/draft out/signed \
-       --boot-key ~/bathynomos-keys/boot-key.pem \
-       --boot-certificate ~/bathynomos-keys/boot-certificate.pem \
-       --update-key ~/bathynomos-keys/update
-   gh release upload v1.2.0 --clobber out/signed/*
+   git log --patch v1.1.0..main -- .github/workflows/release.yml .github/actions crates/bathynomos-release Cargo.lock
    ```
 
-   It asks for the passphrase of the boot key once to check it, then for each signature, and refuses files that do not belong together. If it stops, run it again: `out/draft` is left as it was. Where a tool is not found although it is installed, as `veritysetup` on Debian, add `/usr/sbin` to the `PATH`.
-
+   The signed files are then in a draft release. A run left waiting holds back the next ones, and fails after 30 days.
 4. **Publish.** Write the notes of the draft on GitHub, keep its link to the sources, then publish it as the latest release. Consoles find it within a day.
+
+If a signature fails because of a secret, set it again, then choose "Re-run failed jobs": nothing is built again.
 
 A published version is never changed: a mistake is repaired by the next one.

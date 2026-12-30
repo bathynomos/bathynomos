@@ -29,7 +29,7 @@ The switch is named for updates in general, and updates of installed apps share 
 - Updates that carry only what changed: worth it once the size of a download is a complaint. The whole system is about 1.9 GB today.
 
 ## Consequences
-- Consoles find an update online once a first release is published, signed with the key in their image. That key is the project owner's and does not exist yet; until then GitHub has nothing to answer with, and the stage says that the console could not look.
+- Consoles find an update online once a first release is published, signed with the key in their image. That key is the project owner's; until then GitHub has nothing to answer with, and the stage says that the console could not look.
 - A file of a release must stay under 2 GiB on GitHub. With Proton in it, `/usr` is at 2.3 GB, so the partitions of an update are compressed: 1.7 GB ([0060](0060-releases-signed-outside-ci.md)).
 - One release serves every processor: each file names its own, and one signed list covers them all ([0060](0060-releases-signed-outside-ci.md)).
 - The address is part of each version: should the repository move, GitHub's redirects must hold until every console has a version with the new one.
