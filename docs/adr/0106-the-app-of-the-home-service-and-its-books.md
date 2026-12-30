@@ -24,11 +24,12 @@ What a device may do on the service is a list that **the service keeps, for itse
 | See games; add and remove those of the service's own directory | as today | | yes | yes |
 | See the saves, choose between two, go back to an earlier one | as today | | yes | yes |
 | See the devices | as today | | yes | yes |
-| Add and remove applications, let one manage | | | yes | |
+| Add and remove applications | | | yes | if the owner trusts the network |
+| Let an application manage | | | yes | |
 | Remove a console, for the whole home | as today | | | |
 
 - **Managing is given device by device, and never comes with the pairing.** The first one is allowed at the terminal of the service, the next ones there or on a device that manages. It can be taken back the same way.
-- **The service adds applications itself**, with the six digits of [0093](0093-the-protocol-between-devices.md), shown by the terminal or by a device that manages. Consoles take no entry that the service signed, as today, so it lets nobody near them. A home of an e-reader, a phone and the service, without a console, so works.
+- **The service adds applications itself**, with the six digits of [0093](0093-the-protocol-between-devices.md), shown by the terminal, by a device that manages, or by the page for browsers if the owner trusts the network. Consoles take no entry that the service signed, as today, so it lets nobody near them. A home of an e-reader, a phone and the service, without a console, so works.
 - **These applications are listed by the service**, in the app and in `bathynomos-home devices`, not in "My devices" of a console, which has nothing to do with them. Every device that manages is told when another is allowed to.
 - **A service that leaves its home forgets them too**, with what they were allowed: its keys are new, and they pair again.
 - **It adds no console to a home that has one**, and removes none from the app: such a removal holds everywhere and for ever, so it stays on a console and at the terminal.
@@ -47,7 +48,8 @@ What a device may do on the service is a list that **the service keeps, for itse
 - **A page for browsers**, since a browser can neither hold such a key nor speak this protocol. It has a port of its own, closed until the owner sets a password with `bathynomos-home password`, and closed again when it is removed.
   - It answers the same addresses as the rest of the service, and only a request that names one of them, a name of the machine or one that the owner gave, so that a site elsewhere cannot reach it through the browser.
   - The password is kept as an Argon2id digest, wrong ones slow the next, and a session is a random cookie that scripts cannot read. Each change also checks where it comes from (`Origin`), since cookies are shared by all the ports of a machine. A new password ends every session.
-  - **It is plain HTTP**, like the media servers of a home: no authority vouches for an address of a local network, and a warning to dismiss teaches the wrong thing. Whoever listens on that network can read the password. The documentation says so, and that a private tunnel or a proxy with a certificate closes this. That is why the page changes no device. Behind a proxy on the same machine, every browser has one address: a wrong password then slows them all.
+  - **It is plain HTTP**, like the media servers of a home: no authority vouches for an address of a local network, and a warning to dismiss teaches the wrong thing. Whoever listens on that network can read the password. The documentation says so, and that a private tunnel or a proxy with a certificate closes this. That is why the page shows the devices and changes none, unless the owner trusts the network. Behind a proxy on the same machine, every browser has one address: a wrong password then slows them all.
+  - **"Trust the local network"** is an advanced option, off at first. With it, the page adds and removes applications too. It is turned on and off with `bathynomos-home trust-network`, or on a device that manages, never on the page, and one sentence says there what it risks: whoever listens on the network can add a device that reads the books. Such a device stays when the option is turned off, and is removed like any other. The page never lets a device manage, so what is learned by listening never becomes a lasting right over the saves.
   - **A book is not trusted there.** An EPUB is made of web pages: what is shown of it is cleaned, in a frame without scripts and of no origin, and the page loads nothing from elsewhere.
 - **Both call the same functions**, which check the rights. Neither holds a rule of its own.
 - **The window looks like the system it runs on.** With what it is written is for its own record.
@@ -82,6 +84,7 @@ What a device may do on the service is a list that **the service keeps, for itse
 **The service still opens no connection to it.** Completing a sheet from an online catalogue is a button of the app, which asks only when it is pressed, and sends the service what the person kept.
 
 ## Alternatives rejected
+- **Each change asked on the page confirmed on another device**, or a certificate brought by the owner to do without it: safe, but too much to build and to explain for something done a few times, which the terminal and the apps already do.
 - **Letting every application see the saves**: a tablet that is lent would show who plays what.
 - **Managing as a kind of device in the list of the home**: consoles would have to know it and agree on it, for a right that only the service honours.
 - **HTTP for the applications too**, as media servers do: one door less, but their keys and places would cross the network in clear when the pairing already gives them an encrypted link.
