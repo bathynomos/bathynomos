@@ -384,6 +384,16 @@ follow = { nothing = "the version of the image, which changes with the snapshot 
 test = "The fast checks"
 
 [[part]]
+name = "Qt Qml"
+source = "https://github.com/qt/qtdeclarative"
+version = { files = ["image/qt/build.sh"], text = "qtdeclarative.git # v{} commit=" }
+commit = { files = ["image/qt/build.sh"], text = "commit={}" }
+patches = "image/qt/patches"
+images = ["x86-64", "arm64"]
+follow = { nothing = "the version of the image, which changes with the snapshot of its packages" }
+test = "The test `garbage` of `bathynomos-shell`"
+
+[[part]]
 name = "aqtinstall, which installs that Qt"
 source = "https://github.com/miurahr/aqtinstall"
 version = { files = [".github/actions/workspace/action.yml"], text = "aqtinstall=={}" }

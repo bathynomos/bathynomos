@@ -182,6 +182,13 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = "InputPlumber contributors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
+# Changes to Qt Qml, from Qt itself.
+[[annotations]]
+path = ["image/qt/patches/**"]
+precedence = "override"
+SPDX-FileCopyrightText = "The Qt Company Ltd."
+SPDX-License-Identifier = "LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only"
+
 # Changes to Wine, whose licence they take.
 [[annotations]]
 path = ["image/proton/patches/**"]
