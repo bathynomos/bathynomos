@@ -81,7 +81,8 @@ impl Incoming {
         if !matches!(*stage, Stage::Partial) {
             let unneeded = self.from.with_extension("unneeded");
             let mut file = File::create(&unneeded)?;
-            fs::remove_file(&unneeded)?;
+            // Another arrival may clear the directory at this moment.
+            remove_if_exists(&unneeded)?;
             file.seek(SeekFrom::Start(offset))?;
             return Ok(file);
         }
