@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::naming::{self, Heading, Kind as Counted, Name};
-use crate::{About, Direction, Kind};
+use crate::{About, Direction, Kind, is_book};
 
 /// The kind of books that a series is shown among.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,6 +32,7 @@ pub struct Item<'a> {
 /// Books that go together, or one that is alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Series {
+    pub key: Key,
     pub heading: Heading,
     pub shelf: Shelf,
     /// In the order in which they are read.
@@ -76,7 +77,7 @@ pub fn arrange<'a>(books: impl IntoIterator<Item = Item<'a>>) -> Vec<Series> {
     }
     let mut series: Vec<Series> = groups
         .into_iter()
-        .map(|(key, group)| group.ended(matches!(key, Key::Told(..))))
+        .map(|(key, group)| group.ended(key))
         .collect();
     series.sort_by(|a, b| {
         let titles = naming::title_order(&a.heading.title, &b.heading.title);
@@ -85,13 +86,14 @@ pub fn arrange<'a>(books: impl IntoIterator<Item = Item<'a>>) -> Vec<Series> {
     series
 }
 
-/// What the books of a series have in common.
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
-enum Key {
+/// What the books of a series have in common, which tells it from the others.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Key {
     Directory(PathBuf),
     /// The author and the title that books tell, in small letters. Comics have no author here:
     /// those of a series change.
     Told(String, String),
+    /// The place of the book among those that were given.
     Alone(usize),
 }
 
@@ -121,7 +123,7 @@ struct Group<'a> {
 }
 
 impl Group<'_> {
-    fn ended(self, is_told: bool) -> Series {
+    fn ended(self, key: Key) -> Series {
         let Self {
             mut heading,
             shelf,
@@ -131,7 +133,7 @@ impl Group<'_> {
         books.sort_by(|a, b| naming::order(&a.file, &b.file).then_with(|| a.path.cmp(b.path)));
         // Volumes follow their numbers, whatever their files are called.
         let is_volume = |book: &Member| book.volume.name.kind == Counted::Volume;
-        if is_told || books.iter().all(is_volume) {
+        if matches!(key, Key::Told(..)) || books.iter().all(is_volume) {
             books.sort_by(|a, b| {
                 let numbers = naming::order(&a.volume.name.number, &b.volume.name.number);
                 is_volume(b).cmp(&is_volume(a)).then(numbers)
@@ -151,6 +153,7 @@ impl Group<'_> {
         let told = books.iter().filter_map(|it| it.about.year);
         heading.year = heading.year.or(named.min()).or(told.min());
         Series {
+            key,
             heading,
             shelf: shelf.unwrap_or_else(|| told_shelf(&books)),
             books: books.into_iter().map(|it| it.volume).collect(),
@@ -291,10 +294,15 @@ fn told_name(about: &About, file: &str) -> Name {
     Name { title, ..counted }
 }
 
-/// The name of a file without its extension.
+/// The name of a file without its extension. A directory of pictures may be a book, and have a
+/// point in its name.
 fn stem(path: &Path) -> String {
-    let stem = path.file_stem().unwrap_or_default();
-    stem.to_string_lossy().into_owned()
+    let name = if is_book(path) {
+        path.file_stem()
+    } else {
+        path.file_name()
+    };
+    name.unwrap_or_default().to_string_lossy().into_owned()
 }
 
 #[cfg(test)]
@@ -433,13 +441,17 @@ mod tests {
         let mut books: Vec<_> = books.collect();
         // Its name does not tell its number, but the book does.
         books[1].1.number = "10.5".to_owned();
+        books.push(("Blake/Blake 11.5", comic()));
         let numbers = |series: &Series| -> Vec<String> {
             let books = series.books.iter();
             books.map(|it| it.name.number.clone()).collect()
         };
-        assert_eq!(numbers(&arranged(&books)[0]), ["2", "10", "10.5", "11"]);
+        assert_eq!(
+            numbers(&arranged(&books)[0]),
+            ["2", "10", "10.5", "11", "11.5"]
+        );
         // With one that has none, they are in that of their files.
-        books.remove(1);
+        books.retain(|(path, _)| path.starts_with("Blake/Blake T"));
         books.push(("Blake/Blake Guide.cbz", comic()));
         assert_eq!(numbers(&arranged(&books)[0]), ["", "2", "10", "11"]);
     }

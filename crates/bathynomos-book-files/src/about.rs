@@ -109,7 +109,8 @@ pub struct About {
 }
 
 impl About {
-    pub(crate) fn nothing(kind: Kind) -> Self {
+    /// That of a book that tells nothing.
+    pub fn nothing(kind: Kind) -> Self {
         Self {
             kind,
             title: String::new(),

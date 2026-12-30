@@ -9,7 +9,7 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
-bathynomos-book-files = { path = "../bathynomos-book-files" }
+bathynomos-book-files = { path = "../bathynomos-book-files", features = ["confined"] }
 bathynomos-game-files = { path = "../bathynomos-game-files" }
 bathynomos-id = { path = "../bathynomos-id" }
 bathynomos-peer = { path = "../bathynomos-peer" }
