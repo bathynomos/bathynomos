@@ -16,7 +16,7 @@ use super::scenario::{
     INSTALLED_UNIT, MEDIUM_UNIT, Machine, RECOVERY_UNIT, ROUND_TRIPS, SERVICES_UNIT, SHELL_UNIT,
     Scenario, VERSION_IDENTIFIER, VERSION_UNIT, WIRELESS_UNIT,
 };
-use crate::arch::Arch;
+use bathynomos_release::arch::Arch;
 
 /// 9p mount tag of the results share exported by QEMU.
 pub const RESULTS_MOUNT_TAG: &str = "bathynomos-results";

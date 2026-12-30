@@ -1,6 +1,5 @@
 //! Developer tasks for the BathynomOS repository, run as `cargo xtask <command>`.
 
-mod arch;
 mod boot_key;
 mod chromebook_fit;
 mod cores;
@@ -26,11 +25,11 @@ mod update;
 mod video;
 mod vm;
 
-use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Command, ExitCode, Stdio};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
+use bathynomos_release::command::{recreate_dir, run_command, spawn_error};
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
@@ -127,16 +126,6 @@ fn repo_root() -> PathBuf {
     root
 }
 
-/// Runs a command to completion with inherited stdio and fails on a non-zero exit status.
-fn run_command(command: &mut Command) -> Result<()> {
-    let program = command.get_program().to_string_lossy().into_owned();
-    let status = command.status().map_err(|err| spawn_error(&program, err))?;
-    if !status.success() {
-        bail!("`{program}` failed with {status}");
-    }
-    Ok(())
-}
-
 /// Runs a command and returns what it prints. Fails on a non-zero exit status.
 fn output(command: &mut Command) -> Result<Vec<u8>> {
     let program = command.get_program().to_string_lossy().into_owned();
@@ -148,22 +137,4 @@ fn output(command: &mut Command) -> Result<Vec<u8>> {
         bail!("`{program}` failed with {}", output.status);
     }
     Ok(output.stdout)
-}
-
-/// Turns a spawn failure into an error that names the missing program.
-fn spawn_error(program: &str, err: io::Error) -> anyhow::Error {
-    if err.kind() == io::ErrorKind::NotFound {
-        anyhow::anyhow!("`{program}` was not found in PATH")
-    } else {
-        anyhow::Error::new(err).context(format!("failed to start `{program}`"))
-    }
-}
-
-/// Removes `dir` if it exists and creates it again, empty.
-fn recreate_dir(dir: &Path) -> Result<()> {
-    if dir.exists() {
-        std::fs::remove_dir_all(dir)
-            .with_context(|| format!("failed to remove {}", dir.display()))?;
-    }
-    std::fs::create_dir_all(dir).with_context(|| format!("failed to create {}", dir.display()))
 }

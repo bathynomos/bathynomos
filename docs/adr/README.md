@@ -63,7 +63,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0057](0057-games-on-a-second-drive.md) | Games on a second drive, which BathynomOS prepares and udisks2 mounts; saves stay on the console | accepted |
 | [0058](0058-home-by-touch.md) | An app opened by touch, and a built-in keyboard that turns off when it is folded back | accepted |
 | [0059](0059-arm-machines-from-device-trees.md) | The ARM machines are found in Linux's device trees | accepted, no machine tried |
-| [0060](0060-releases-signed-outside-ci.md) | A release is built and tested under its number, then signed outside CI | accepted |
+| [0060](0060-releases-signed-outside-ci.md) | A release is built and tested under its number, then signed outside CI | accepted, amended by 0107 |
 | [0061](0061-a-drive-that-tests-a-machine.md) | A drive that tests a machine, and writes its report on itself | accepted |
 | [0062](0062-music-behind-a-game.md) | Music goes on behind a game, from an app without a window | accepted, not built |
 | [0063](0063-stores-installed-apart.md) | A store is installed apart and puts its games in the library | proposed |
@@ -97,3 +97,4 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0104](0104-what-a-console-keeps-of-its-home.md) | What a console keeps of its home, and what it takes from it | accepted |
 | [0105](0105-who-plays-as-the-console-starts.md) | The console asks who plays as it starts, not before each game | accepted |
 | [0106](0106-the-app-of-the-home-service-and-its-books.md) | The home service has an app, and keeps books | accepted, not built |
+| [0107](0107-releases-signed-in-protected-jobs.md) | Releases are signed in protected jobs of CI | accepted |

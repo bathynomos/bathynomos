@@ -53,12 +53,13 @@ use self::scenario::{
 use self::sound::Sound;
 use self::television::Television;
 use self::twin::{Dmi, TWINS_DIR, Twin};
-use crate::arch::Arch;
-use crate::disk::{self, BOOT_PARTITION};
+use crate::disk;
 use crate::shell_screens::layout::Home;
 use crate::{
     boot_key, installer, recreate_dir, repo_root, run_command, self_test, spawn_error, text_entry,
 };
+use bathynomos_release::arch::Arch;
+use bathynomos_release::disk::{BOOT_PARTITION, partition_offset};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
 
@@ -1622,7 +1623,7 @@ fn make_usb_drive(drive: &Path, content: &[PathBuf]) -> Result<()> {
 /// erofs ignores what that sector holds and leaves it out of its own checksum, so without
 /// dm-verity the system would start as usual.
 fn damage_system(image: &Path, disk: &Path) -> Result<()> {
-    let offset = disk::partition_offset(image, Arch::HOST.system_partition())?;
+    let offset = partition_offset(image, Arch::HOST.system_partition())?;
     run_command(
         Command::new("qemu-io")
             .args(["-f", "qcow2", "-c"])
@@ -1636,7 +1637,7 @@ fn damage_system(image: &Path, disk: &Path) -> Result<()> {
 /// kernel image: without a signature the system would start as usual.
 fn alter_kernel(image: &Path, disk: &Path) -> Result<()> {
     const OPTION: &[u8] = b" loglevel=3";
-    let start = disk::partition_offset(image, BOOT_PARTITION)?;
+    let start = partition_offset(image, BOOT_PARTITION)?;
     let digit = disk::find(image, start, OPTION)? + OPTION.len() as u64 - 1;
     run_command(
         Command::new("qemu-io")
@@ -1652,7 +1653,7 @@ fn alter_kernel(image: &Path, disk: &Path) -> Result<()> {
 fn make_used_disk(image: &Path, disk: &Path) -> Result<()> {
     fs::copy(image, disk)
         .with_context(|| format!("failed to copy {} to {}", image.display(), disk.display()))?;
-    let boot_partition = disk::partition_offset(disk, BOOT_PARTITION)?;
+    let boot_partition = partition_offset(disk, BOOT_PARTITION)?;
     run_command(
         Command::new("mdeltree")
             .arg("-i")
