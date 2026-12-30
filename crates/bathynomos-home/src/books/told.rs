@@ -5,8 +5,8 @@ use std::io;
 
 use bathynomos_book_files::{Direction, Kind, Series, Shelf, Volume, naming};
 use bathynomos_peer::{
-    BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookShelf, Held, ListedBook,
-    ListedSeries, PlaceList, PlaceMove, PublicKey, StoreError, StoreResult,
+    BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookShelf, ListedBook,
+    ListedSeries, Moved, PlaceList, PlaceMove, PublicKey, StoreError, StoreResult,
 };
 use bathynomos_save::Digest;
 
@@ -86,14 +86,14 @@ impl BookKeeper for Books {
         }))
     }
 
-    fn move_place(&self, device: &PublicKey, asked: &PlaceMove) -> StoreResult<Option<Held>> {
+    fn move_place(&self, device: &PublicKey, asked: &PlaceMove) -> StoreResult<Option<Moved>> {
         let mut db = self.database.lock();
         let transaction = db.transaction().map_err(Error::from)?;
         let book = kept::book(&transaction, &asked.book).map_err(Error::from)?;
         let book = book.ok_or(StoreError::Gone)?;
-        let held = readers::move_place(&transaction, device, &book, asked)?;
+        let moved = readers::move_place(&transaction, device, &book, asked)?;
         transaction.commit().map_err(Error::from)?;
-        Ok(held)
+        Ok(moved)
     }
 }
 

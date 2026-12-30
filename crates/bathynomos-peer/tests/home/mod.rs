@@ -15,8 +15,8 @@ use std::time::Duration;
 use bathynomos_id::{GameId, ProfileId};
 use bathynomos_peer::{
     BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookPlace, BookShelf,
-    ChosenReader, Device, DeviceKind, Digits, Event, Friend, GameKey, Held, Introduction,
-    ListedBook, ListedSeries, Node, NodeSettings, Place, PlaceList, PlaceMove, PublicKey,
+    ChosenReader, Device, DeviceKind, Digits, Event, Friend, GameKey, Introduction, KeptPlace,
+    ListedBook, ListedSeries, Moved, Node, NodeSettings, Place, PlaceList, PlaceMove, PublicKey,
     SecretKey, Services, StoreError, StoreResult,
 };
 use bathynomos_save::Digest;
@@ -303,6 +303,13 @@ pub fn list_of(content: &[u8]) -> BookList {
     }
 }
 
+pub fn kept(place: Place) -> KeptPlace {
+    KeptPlace {
+        place,
+        version: Digest::of(&place.part.to_le_bytes()),
+    }
+}
+
 impl BookKeeper for OneBook {
     fn list(&self, known: Option<&Digest>, from: usize) -> StoreResult<Option<BookList>> {
         let mut list = self.list.clone();
@@ -331,7 +338,7 @@ impl BookKeeper for OneBook {
         let place = *self.place.lock().unwrap_or_else(PoisonError::into_inner);
         let places = place.map(|place| BookPlace {
             book: self.digest,
-            place,
+            kept: kept(place),
         });
         Ok(Some(PlaceList {
             reader: READER,
@@ -340,15 +347,19 @@ impl BookKeeper for OneBook {
         }))
     }
 
-    fn move_place(&self, _device: &PublicKey, asked: &PlaceMove) -> StoreResult<Option<Held>> {
+    fn move_place(&self, _device: &PublicKey, asked: &PlaceMove) -> StoreResult<Option<Moved>> {
         if asked.book != self.digest {
             return Err(StoreError::Gone);
         }
         let mut place = self.place.lock().unwrap_or_else(PoisonError::into_inner);
-        if *place == asked.from {
+        let is_done = place.map(|place| kept(place).version) == asked.from;
+        if is_done {
             *place = asked.to;
         }
-        Ok((asked.reader == READER).then_some(Held(*place)))
+        Ok((asked.reader == READER).then_some(Moved {
+            is_done,
+            kept: place.map(kept),
+        }))
     }
 }
 

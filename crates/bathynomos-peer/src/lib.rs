@@ -30,7 +30,8 @@ mod tests;
 pub use address::{InvalidNetwork, Network};
 pub use books::{
     BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookPart, BookPlace,
-    BookShelf, ChosenReader, Held, ListedBook, ListedSeries, Place, PlaceList, PlaceMove, Spot,
+    BookShelf, ChosenReader, KeptPlace, ListedBook, ListedSeries, Moved, Place, PlaceList,
+    PlaceMove,
 };
 pub use devices::{
     Changes, Device, DeviceKind, DeviceList, ListError, MAX_DEVICE_NAME, MAX_ENTRIES, Statement,

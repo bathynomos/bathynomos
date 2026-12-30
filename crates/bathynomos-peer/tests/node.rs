@@ -8,16 +8,16 @@ use std::sync::Arc;
 
 use bathynomos_peer::{
     Answer, BookDetails, BookList, BookPart, CandidateId, ChosenReader, CoverSize, DeviceKind,
-    Event, GameKey, GameList, Guests, Held, Item, PairingFailure, Part, Place, PlaceMove, Player,
-    PlayerLook, PublicKey, Request, RequestError, SMALL_FILES_COUNT, Spot, Statements, Store as _,
+    Event, GameKey, GameList, Guests, Item, Moved, PairingFailure, Part, Place, PlaceMove, Player,
+    PlayerLook, PublicKey, Request, RequestError, SMALL_FILES_COUNT, Statements, Store as _,
     TransferFailure, TransferState, Transport, TransportError, Use,
 };
 use bathynomos_save::{Digest, Revision, Shared};
 use home::relay::Relay;
 use home::store::{Called, MemoryStore};
 use home::{
-    Error, Member, OneBook, READER, TestResult, bytes, connect, game, introduce, list_of, player,
-    two_connected,
+    Error, Member, OneBook, READER, TestResult, bytes, connect, game, introduce, kept, list_of,
+    player, two_connected,
 };
 
 const MIB: usize = 1 << 20;
@@ -787,7 +787,8 @@ async fn an_application_moves_the_place_of_its_reader() -> TestResult {
     connect(&mut phone, &mut attic).await?;
     let (node, to) = (phone.node()?, attic.id());
     let page = |page| Place {
-        at: Spot::Page(page),
+        part: page,
+        share: 0,
         through: 500_000_000,
         is_finished: false,
     };
@@ -797,25 +798,29 @@ async fn an_application_moves_the_place_of_its_reader() -> TestResult {
         from: None,
         to: Some(page(4)),
     };
-    let held = Answer::Place(Held(Some(page(4))));
-    assert_eq!(node.request(&to, Request::MovePlace(asked)).await?, held);
+    let answer = |is_done| {
+        Answer::PlaceMoved(Moved {
+            is_done,
+            kept: Some(kept(page(4))),
+        })
+    };
+    let moved = node.request(&to, Request::MovePlace(asked)).await?;
+    assert_eq!(moved, answer(true));
     // It was not told of the fourth page before it moved.
     let late = PlaceMove {
         to: Some(page(2)),
         ..asked
     };
-    assert_eq!(node.request(&to, Request::MovePlace(late)).await?, held);
+    let refused = node.request(&to, Request::MovePlace(late)).await?;
+    assert_eq!(refused, answer(false));
     let answer = node.request(&to, Request::Places { known: None }).await?;
     let Answer::Places(list) = answer else {
         return Err(format!("{answer:?}").into());
     };
-    assert_eq!(list.places[0].place, page(4));
+    assert_eq!(list.places[0].kept, kept(page(4)));
 
     let too_far = Place {
-        at: Spot::Text {
-            part: 0,
-            share: 1_000_000_001,
-        },
+        share: 1_000_000_001,
         ..page(0)
     };
     for (refused, why) in [

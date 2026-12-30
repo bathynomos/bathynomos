@@ -3,7 +3,7 @@ use std::io::Write as _;
 use bathynomos_book_files::{Error as BookError, read, read_sheet};
 use bathynomos_id::ProfileId;
 use bathynomos_peer::{
-    BookKeeper, BookList, Held, Place, PlaceMove, Player, PlayerLook, PublicKey, Spot, StoreError,
+    BookKeeper, BookList, KeptPlace, Place, PlaceMove, Player, PlayerLook, PublicKey, StoreError,
     StoreResult,
 };
 use bathynomos_save::{Revision, Shared};
@@ -642,21 +642,24 @@ fn a_long_list_is_told_in_parts() -> Outcome {
     Ok(())
 }
 
-/// A player of the home, whom a console told of.
-fn meet(home: &Home, ids: &[ProfileId], name: &str) -> Outcome {
+fn player(ids: &[ProfileId], name: &str) -> io::Result<Player> {
     let look = PlayerLook {
         name: Some(name.to_owned()),
         number: None,
         avatar: "cat".to_owned(),
     };
-    let player = Player {
+    Ok(Player {
         ids: ids.iter().copied().collect(),
         look: Shared {
             value: look,
             revision: Revision::from_all([])?,
         },
-    };
-    players::learn(&home.books.database.lock(), &[player])?;
+    })
+}
+
+/// A console tells of a player.
+fn meet(home: &Home, ids: &[ProfileId], name: &str) -> Outcome {
+    players::learn(&home.books.database.lock(), &[player(ids, name)?])?;
     Ok(())
 }
 
@@ -667,7 +670,7 @@ const READER: PublicKey = PublicKey::from_bytes([2; 32]);
 struct Reading {
     device: PublicKey,
     book: Digest,
-    held: Option<Place>,
+    held: Option<KeptPlace>,
 }
 
 impl Reading {
@@ -682,8 +685,8 @@ impl Reading {
     /// The page that the service tells, once it has a reader for the device.
     fn learn(&mut self, home: &Home) -> Result<Option<u32>, Box<dyn std::error::Error>> {
         let list = home.books.places(&self.device, None)?.ok_or("no reader")?;
-        self.held = list.places.first().map(|it| it.place);
-        Ok(self.held.and_then(page))
+        self.held = list.places.first().map(|it| it.kept);
+        Ok(self.held.map(|held| held.place.part))
     }
 
     /// Turns to a page, and gives the one that the service then has.
@@ -692,24 +695,19 @@ impl Reading {
         let asked = PlaceMove {
             reader: list.reader,
             book: self.book,
-            from: self.held,
+            from: self.held.map(|held| held.version),
             to: Some(Place {
-                at: Spot::Page(to),
-                through: 0,
+                part: to,
+                share: 0,
+                through: to,
                 is_finished: false,
             }),
         };
         let moved = home.books.move_place(&self.device, &asked)?;
-        let Held(held) = moved.ok_or("another reader")?;
-        self.held = held;
-        Ok(held.and_then(page))
-    }
-}
-
-fn page(place: Place) -> Option<u32> {
-    match place.at {
-        Spot::Page(page) => Some(page),
-        Spot::Text { .. } => None,
+        let moved = moved.ok_or("another reader")?;
+        assert_eq!(moved.is_done, moved.kept.map(|kept| kept.place) == asked.to);
+        self.held = moved.kept;
+        Ok(self.held.map(|held| held.place.part))
     }
 }
 
@@ -794,9 +792,8 @@ fn whoever_is_chosen_first_takes_over_too() -> Outcome {
         let found = rows.find(|(_, it)| it.look.value.name.as_deref() == Some(name));
         Ok(found.ok_or("no such player")?.0)
     };
-    // Both come before the phone asks anything.
-    meet(&home, &ids[..1], "Ana")?;
-    meet(&home, &ids[1..], "Ben")?;
+    let both = [player(&ids[..1], "Ana")?, player(&ids[1..], "Ben")?];
+    players::learn(&home.books.database.lock(), &both)?;
     assert_eq!(phone.learn(&home)?, Some(4));
     let choose = |device, name| -> Outcome {
         let row = row(name)?;
@@ -814,7 +811,7 @@ fn whoever_is_chosen_first_takes_over_too() -> Outcome {
         reader: before.reader,
         book,
         from: None,
-        to: Some(before.places[0].place),
+        to: Some(before.places[0].kept.place),
     };
     assert_eq!(home.books.move_place(&PHONE, &late)?, None);
     choose(&READER, "Ben")?;
@@ -824,10 +821,25 @@ fn whoever_is_chosen_first_takes_over_too() -> Outcome {
     // Once they turn out to be one, so are their places.
     phone.turn_to(&home, 7)?;
     meet(&home, &ids, "Ana")?;
-    let joined = phone.learn(&home)?;
-    assert!(joined.is_some());
-    assert_eq!(reader.learn(&home)?, joined);
-    readers::forget_devices(&home.books.database.lock(), |device| *device == PHONE)?;
-    assert_eq!(readers::all(&home.books.database.lock())?.len(), 1);
+    assert_eq!(phone.learn(&home)?, Some(7));
+    assert_eq!(reader.learn(&home)?, Some(7));
+    Ok(())
+}
+
+#[test]
+fn what_was_read_on_a_device_that_is_gone_is_not_lost() -> Outcome {
+    let (home, book) = with_a_book()?;
+    Reading::new(PHONE, book).turn_to(&home, 4)?;
+    let ids = [ProfileId::generate(), ProfileId::generate()];
+    let both = [player(&ids[..1], "Ana")?, player(&ids[1..], "Ben")?];
+    {
+        let db = home.books.database.lock();
+        players::learn(&db, &both)?;
+        readers::forget_devices(&db, |device| *device == PHONE)?;
+        let ana = players::by_row(&db)?;
+        let (row, _) = ana.first_key_value().ok_or("nobody")?;
+        readers::choose(&db, &READER, *row)?;
+    }
+    assert_eq!(Reading::new(READER, book).learn(&home)?, Some(4));
     Ok(())
 }

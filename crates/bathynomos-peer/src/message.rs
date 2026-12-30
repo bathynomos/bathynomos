@@ -10,7 +10,7 @@ use bathynomos_save::Digest;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
-use crate::books::{BookDetails, BookId, BookList, BookPart, Held, PlaceList, PlaceMove};
+use crate::books::{BookDetails, BookId, BookList, BookPart, Moved, PlaceList, PlaceMove};
 use crate::devices::{Statement, Statements};
 use crate::key::PublicKey;
 use crate::shared::{CoverSize, GameKey, Layout, Marks, Player, SaveHead, SaveKey, SaveOffer};
@@ -80,6 +80,8 @@ pub enum Request {
     Places {
         known: Option<Digest>,
     },
+    /// Asked when the reader rests or leaves the book, not at each page: the other end writes it
+    /// on its disk each time.
     MovePlace(PlaceMove),
     /// A request of another program of the console, for whichever serves `service` there.
     Ask {
@@ -117,7 +119,7 @@ pub enum Answer {
     Books(Option<BookList>),
     Book(BookDetails),
     Places(PlaceList),
-    Place(Held),
+    PlaceMoved(Moved),
     /// Nobody was chosen as the reader of the device that asks, or another one was since: it
     /// asks for the places again.
     NoReader,

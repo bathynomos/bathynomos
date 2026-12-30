@@ -7,7 +7,7 @@ use bathynomos_peer::{Player, PlayerLook};
 use rusqlite::{Connection, OptionalExtension as _, params};
 use tracing::warn;
 
-use super::{PART_LIMIT, ROW, Room, merged, unknown};
+use super::{PART_LIMIT, ROW, Room, merged, readers, unknown};
 use crate::database::Result;
 use crate::saves;
 
@@ -71,6 +71,7 @@ pub(crate) fn learn(db: &Connection, players: &[Player]) -> saves::Result<()> {
             set_look(db, united, &look)?;
         }
     }
+    readers::players_changed(db)?;
     Ok(())
 }
 

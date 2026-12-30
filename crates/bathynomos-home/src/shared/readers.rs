@@ -2,10 +2,14 @@
 //!
 //! The readers are the players of the home. As long as none is known, a player of the service's
 //! own stands in, whom no console hears of: the first one who takes over takes its places too.
+//! There are no more places than books, each of a few numbers, so they need no limit.
 
 use std::collections::HashMap;
 
-use bathynomos_peer::{BookId, BookPlace, ChosenReader, Held, Place, PlaceMove, PublicKey};
+use bathynomos_peer::{
+    BookId, BookPlace, ChosenReader, KeptPlace, Moved, Place, PlaceMove, PublicKey,
+};
+use bathynomos_save::Digest;
 use rusqlite::{Connection, OptionalExtension as _, params};
 
 use crate::database::Result;
@@ -29,17 +33,10 @@ fn reader(db: &Connection, device: &PublicKey) -> Result<Option<Reader>> {
             })
             .optional()
     };
-    let players = db
-        .prepare_cached("SELECT player FROM looks LIMIT 2")?
-        .query_map([], |row| row.get(0))?
-        .collect::<rusqlite::Result<Vec<i64>>>()?;
-    if let [only] = players[..] {
-        take_over(db, only)?;
-    }
     if let Some(reader) = known(db)? {
         return Ok(Some(reader));
     }
-    let player = match players[..] {
+    let player = match some_players(db)?[..] {
         [] => stand_in(db)?,
         [only] => only,
         _ => return Ok(None),
@@ -48,14 +45,31 @@ fn reader(db: &Connection, device: &PublicKey) -> Result<Option<Reader>> {
     Ok(known(db)?)
 }
 
+/// Two of the players, or all when there are fewer.
+fn some_players(db: &Connection) -> Result<Vec<i64>> {
+    let mut query = db.prepare_cached("SELECT player FROM looks LIMIT 2")?;
+    let players = query.query_map([], |row| row.get(0))?;
+    Ok(players.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Other players are known. One who is alone is whoever read here before.
+pub(super) fn players_changed(db: &Connection) -> Result<()> {
+    match some_players(db)?[..] {
+        [only] => take_over(db, only),
+        _ => Ok(()),
+    }
+}
+
 /// Makes `player` the reader of `device`. The places of the former one stay with that one,
-/// unless it only stood in.
+/// unless it only stood in, there or on devices that are gone.
 pub(crate) fn choose(db: &Connection, device: &PublicKey, player: i64) -> Result<()> {
-    let is_stood_in = db
-        .prepare_cached("SELECT 1 FROM readers JOIN home ON player = stand_in WHERE device = ?1")?
-        .exists([device.as_bytes()])?;
-    if is_stood_in {
-        return take_over(db, player);
+    let mut query =
+        db.prepare_cached("SELECT device FROM readers JOIN home ON player = stand_in")?;
+    let stands_in_on = query
+        .query_map([], |row| Ok(PublicKey::from_bytes(row.get(0)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    if stands_in_on.is_empty() || stands_in_on.contains(device) {
+        take_over(db, player)?;
     }
     set(db, device, player)
 }
@@ -93,15 +107,20 @@ fn take_over(db: &Connection, player: i64) -> Result<()> {
     Ok(())
 }
 
-/// A device that is at another place than the one kept hears of it when it moves its own.
+/// Nobody is there to say which place in a book is right: the further one stays.
 pub(super) fn unite(db: &Connection, united: i64, other: i64) -> Result<()> {
-    for sql in [
-        "INSERT OR IGNORE INTO places SELECT ?1, book, place FROM places WHERE player = ?2",
-        "UPDATE readers SET player = ?1 WHERE player = ?2",
-    ] {
-        db.execute(sql, [united, other])?;
+    for BookPlace { book, kept } in places_of(db, other)? {
+        let further = |place: &Place| (place.is_finished, place.through);
+        let held = place(db, united, &book)?;
+        if held.is_none_or(|held| further(&held.place) < further(&kept.place)) {
+            set_place(db, united, &book, &kept.place)?;
+        }
     }
     db.execute("DELETE FROM places WHERE player = ?1", [other])?;
+    db.execute(
+        "UPDATE readers SET player = ?1 WHERE player = ?2",
+        [united, other],
+    )?;
     Ok(())
 }
 
@@ -130,6 +149,10 @@ pub(crate) fn places(
     let Some(Reader { player, chosen }) = reader(db, device)? else {
         return Ok(None);
     };
+    Ok(Some((chosen, places_of(db, player)?)))
+}
+
+fn places_of(db: &Connection, player: i64) -> Result<Vec<BookPlace>> {
     let mut query =
         db.prepare_cached("SELECT book, place FROM places WHERE player = ?1 ORDER BY book")?;
     let mut rows = query.query([player])?;
@@ -137,45 +160,66 @@ pub(crate) fn places(
     while let Some(row) = rows.next()? {
         places.push(BookPlace {
             book: BookId::from_bytes(row.get(0)?),
-            place: serde_json::from_str(&row.get::<_, String>(1)?)?,
+            kept: kept(&row.get::<_, String>(1)?)?,
         });
     }
-    Ok(Some((chosen, places)))
+    Ok(places)
 }
 
-/// Moves the place of the reader of `device` in `book`, if it is still where the device
-/// believes; `None` when nobody was chosen, or no longer the one that it names.
+fn place(db: &Connection, player: i64, book: &BookId) -> Result<Option<KeptPlace>> {
+    let stored: Option<String> = db
+        .prepare_cached("SELECT place FROM places WHERE player = ?1 AND book = ?2")?
+        .query_row(params![player, book.as_bytes()], |row| row.get(0))
+        .optional()?;
+    stored.map(|stored| kept(&stored)).transpose()
+}
+
+fn kept(stored: &str) -> Result<KeptPlace> {
+    Ok(KeptPlace {
+        place: serde_json::from_str(stored)?,
+        version: Digest::of(stored.as_bytes()),
+    })
+}
+
+fn set_place(db: &Connection, player: i64, book: &BookId, place: &Place) -> Result<()> {
+    db.prepare_cached("INSERT OR REPLACE INTO places (player, book, place) VALUES (?1, ?2, ?3)")?
+        .execute(params![
+            player,
+            book.as_bytes(),
+            serde_json::to_string(place)?
+        ])?;
+    Ok(())
+}
+
+/// Moves the place of the reader of `device` in `book`, if it is still the one that the device
+/// was told; `None` when nobody was chosen, or no longer the one that it names.
 pub(crate) fn move_place(
     db: &Connection,
     device: &PublicKey,
     book: &BookId,
     asked: &PlaceMove,
-) -> Result<Option<Held>> {
+) -> Result<Option<Moved>> {
     let reader = reader(db, device)?.filter(|reader| reader.chosen == asked.reader);
     let Some(Reader { player, .. }) = reader else {
         return Ok(None);
     };
-    let held: Option<String> = db
-        .prepare_cached("SELECT place FROM places WHERE player = ?1 AND book = ?2")?
-        .query_row(params![player, book.as_bytes()], |row| row.get(0))
-        .optional()?;
-    let held: Option<Place> = held.map(|held| serde_json::from_str(&held)).transpose()?;
-    if held != asked.from {
-        return Ok(Some(Held(held)));
+    let held = place(db, player, book)?;
+    let is_done = held.map(|held| held.version) == asked.from;
+    if !is_done {
+        return Ok(Some(Moved {
+            is_done,
+            kept: held,
+        }));
     }
     match &asked.to {
-        Some(place) => db
-            .prepare_cached(
-                "INSERT OR REPLACE INTO places (player, book, place) VALUES (?1, ?2, ?3)",
-            )?
-            .execute(params![
-                player,
-                book.as_bytes(),
-                serde_json::to_string(place)?
-            ])?,
-        None => db
-            .prepare_cached("DELETE FROM places WHERE player = ?1 AND book = ?2")?
-            .execute(params![player, book.as_bytes()])?,
-    };
-    Ok(Some(Held(asked.to)))
+        Some(to) => set_place(db, player, book, to)?,
+        None => {
+            db.prepare_cached("DELETE FROM places WHERE player = ?1 AND book = ?2")?
+                .execute(params![player, book.as_bytes()])?;
+        }
+    }
+    Ok(Some(Moved {
+        is_done,
+        kept: place(db, player, book)?,
+    }))
 }

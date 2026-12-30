@@ -73,7 +73,7 @@ impl Session {
     }
 
     /// Looks at everything again, also at what did not change there. An application keeps nothing
-    /// that this device could lack, and does not hear that something changed.
+    /// that this device could lack.
     pub(crate) fn look_again(&self) {
         if self.peer.role.is_keeper() {
             self.is_outdated.store(true, Ordering::Relaxed);

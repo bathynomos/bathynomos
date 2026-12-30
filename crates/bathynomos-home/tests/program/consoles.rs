@@ -561,6 +561,19 @@ async fn applications_are_paired_with_or_without_a_console() -> Outcome {
     let mut salon = Console::new("Salon")?;
     salon.turn_on().await?;
     service.pair(&mut salon).await?;
+    salon
+        .library
+        .answer_for_profile(&salon.player, ProfileAnswer::Add)?;
+    let told = service.running.log().len();
+    salon.node()?.changed();
+    service.learns(Part::Players, told).await?;
+    let devices = service.says(&["devices"])?;
+    assert!(devices.contains("\"Player 1\" reads on it"), "{devices}");
+    let chosen = service.says(&["reader", "Phone", "Player 1"])?;
+    assert!(
+        chosen.contains("\"Player 1\" reads on \"Phone\""),
+        "{chosen}"
+    );
     let mut reader = Console::application("Reader").await?;
     service.pair(&mut reader).await?;
     let known = salon.library.device_list()?;
@@ -579,7 +592,7 @@ async fn applications_are_paired_with_or_without_a_console() -> Outcome {
         let devices = service.says(&["devices"])?;
         Ok(devices
             .lines()
-            .any(|it| it.contains("Phone") && it.ends_with("not connected")))
+            .any(|it| it.contains("Phone") && it.contains("not connected")))
     })
     .await?;
     let removed = service.says(&["remove", "Reader"])?;

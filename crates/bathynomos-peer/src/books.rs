@@ -124,22 +124,16 @@ pub struct BookPart {
 /// Where a reader is in a book.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Place {
-    pub at: Spot,
+    /// The page, or the part of a text, from 0.
+    pub part: u32,
+    /// How much of this part of a text is before it, in billionths: no two devices lay a text
+    /// out in the same pages.
+    #[serde(default)]
+    pub share: u32,
     /// How much of the whole book is before it, in billionths.
     pub through: u32,
     #[serde(default, skip_serializing_if = "is_false")]
     pub is_finished: bool,
-}
-
-/// A place in what the format has.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Spot {
-    /// A page, from 0.
-    Page(u32),
-    /// How much of a part of a text, from 0, is before it, in billionths: no two devices lay a
-    /// text out in the same pages.
-    Text { part: u32, share: u32 },
 }
 
 /// The whole, for what [`Place`] counts in billionths.
@@ -148,12 +142,17 @@ const WHOLE: u32 = 1_000_000_000;
 impl Place {
     /// Whether no share is more than the whole.
     pub(crate) fn is_sound(&self) -> bool {
-        let share = match self.at {
-            Spot::Page(_) => 0,
-            Spot::Text { share, .. } => share,
-        };
-        share <= WHOLE && self.through <= WHOLE
+        self.share <= WHOLE && self.through <= WHOLE
     }
+}
+
+/// A place, as the device that keeps it has it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct KeptPlace {
+    pub place: Place,
+    /// Another one for another place. Only the device that keeps it works it out: a newer one may
+    /// know more of a place than what is read here.
+    pub version: Digest,
 }
 
 /// Names the reader that was chosen for a device. Another one is chosen under another number:
@@ -173,7 +172,8 @@ pub struct PlaceList {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct BookPlace {
     pub book: BookId,
-    pub place: Place,
+    #[serde(flatten)]
+    pub kept: KeptPlace,
 }
 
 /// A device moves the place of its reader in a book.
@@ -182,16 +182,21 @@ pub struct PlaceMove {
     pub reader: ChosenReader,
     /// The book, by its id or by the digest of one of its files.
     pub book: BookId,
-    /// The place that the other end told last. The move is only made if it still has that one.
-    pub from: Option<Place>,
+    /// The version of the place that the other end told last. The move is only made if it still
+    /// has that one.
+    pub from: Option<Digest>,
     /// `None` to forget that the book was begun.
     pub to: Option<Place>,
 }
 
-/// The place that the device which keeps it has after a [`PlaceMove`]. When it is not the one
-/// that was asked, another device moved it meanwhile, and only the reader can say which is right.
+/// What comes of a [`PlaceMove`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-pub struct Held(pub Option<Place>);
+pub struct Moved {
+    /// If not, another device moved it meanwhile, and only the reader can say which is right.
+    pub is_done: bool,
+    /// The place that is kept now.
+    pub kept: Option<KeptPlace>,
+}
 
 /// The books that a device gives. Its calls block, and may come from several threads at once.
 pub trait BookKeeper: Send + Sync {
@@ -213,8 +218,9 @@ pub trait BookKeeper: Send + Sync {
     fn places(&self, device: &PublicKey, known: Option<&Digest>) -> StoreResult<Option<PlaceList>>;
 
     /// `None` when the reader of `device` is not, or no longer, the one that `asked` names.
-    /// [`StoreError::Gone`] for a book that was never here.
+    /// [`StoreError::Gone`] for a book that was never here, or that was not recognised yet since
+    /// its file changed.
     ///
     /// [`StoreError::Gone`]: crate::StoreError::Gone
-    fn move_place(&self, device: &PublicKey, asked: &PlaceMove) -> StoreResult<Option<Held>>;
+    fn move_place(&self, device: &PublicKey, asked: &PlaceMove) -> StoreResult<Option<Moved>>;
 }

@@ -422,7 +422,7 @@ async fn answer(
             }
             let moved = ask_books(hub, move |books| books.move_place(&peer.key, &asked));
             match moved.await {
-                Ok(Some(held)) => held.map_or(Answer::NoReader, Answer::Place),
+                Ok(Some(moved)) => moved.map_or(Answer::NoReader, Answer::PlaceMoved),
                 Ok(None) => Answer::Unsupported,
                 Err(StoreError::Gone) => Answer::Gone,
                 Err(error) => return Err(error),

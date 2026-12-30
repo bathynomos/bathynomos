@@ -14,7 +14,8 @@ use tracing::error;
 use crate::disk;
 
 /// What makes each version of the schema from the one before, from none on. The last one is the
-/// one that this version writes, and the latest that it opens.
+/// one that this version writes, and the latest that it opens. Services have databases of each,
+/// so none ever changes: what is new is a schema more.
 const SCHEMAS: [&str; 2] = [FIRST_SCHEMA, PLACES];
 
 /// In `saves`, `held` counts the sessions still to come during which an earlier save is held.
