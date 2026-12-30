@@ -91,6 +91,7 @@ impl fmt::Display for Part {
             formatter.write_str(match image {
                 Image::X86_64 => ", in the x86-64 image",
                 Image::Arm64 => ", in the ARM image",
+                Image::Families => ", in the images of families of machines",
             })?;
         }
         Ok(())
@@ -103,6 +104,9 @@ pub enum Image {
     X86_64,
     #[serde(rename = "arm64")]
     Arm64,
+    /// Those of ADR 0069, whose boot loaders are part of them.
+    #[serde(rename = "families")]
+    Families,
 }
 
 /// What a newer version is compared with.
