@@ -2,16 +2,52 @@
 
 pub use system::{confine, standard_input};
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 mod system {
+    use std::collections::BTreeMap;
+    use std::env::consts::ARCH;
     use std::fs::File;
     use std::io;
     use std::os::fd::AsFd as _;
 
     use rustix::process::{DumpableBehavior, Resource, Rlimit, set_dumpable_behavior, setrlimit};
+    use seccompiler::{
+        BackendError, BpfProgram, SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition,
+        SeccompFilter, SeccompRule, apply_filter,
+    };
+
+    /// What a process needs to read and write the files it was given, to use its memory and to
+    /// end.
+    const ALLOWED: [libc::c_long; 23] = [
+        libc::SYS_brk,
+        libc::SYS_clock_gettime,
+        libc::SYS_close,
+        libc::SYS_exit,
+        libc::SYS_exit_group,
+        libc::SYS_fstat,
+        libc::SYS_futex,
+        libc::SYS_getrandom,
+        libc::SYS_lseek,
+        libc::SYS_madvise,
+        libc::SYS_mremap,
+        libc::SYS_munmap,
+        libc::SYS_pread64,
+        libc::SYS_read,
+        libc::SYS_readv,
+        libc::SYS_restart_syscall,
+        libc::SYS_rt_sigaction,
+        libc::SYS_rt_sigprocmask,
+        libc::SYS_rt_sigreturn,
+        libc::SYS_sched_yield,
+        libc::SYS_sigaltstack,
+        libc::SYS_write,
+        libc::SYS_writev,
+    ];
 
     /// Bounds what a file can make the process take, in bytes of memory and seconds of
-    /// processor time. Its end is expected, so no core is dumped.
+    /// processor time, and what it can do: from then on it only has the files that are open.
+    /// It is called before any other thread starts, which would keep its rights. Its end is
+    /// expected, so no core is dumped.
     pub fn confine(memory: u64, work: u64) -> io::Result<()> {
         for (resource, limit) in [(Resource::As, memory), (Resource::Cpu, work)] {
             let limit = Rlimit {
@@ -21,11 +57,101 @@ mod system {
             setrlimit(resource, limit)?;
         }
         set_dumpable_behavior(DumpableBehavior::NotDumpable)?;
-        Ok(())
+        keep_to_open_files()
+    }
+
+    /// Refuses the calling thread, and those it starts, all that is not in [`ALLOWED`]: another
+    /// file, the network, a new process, or memory that can be run.
+    fn keep_to_open_files() -> io::Result<()> {
+        let filter = filter().map_err(io::Error::other)?;
+        apply_filter(&filter).map_err(io::Error::other)
+    }
+
+    fn filter() -> Result<BpfProgram, BackendError> {
+        let mut rules: BTreeMap<_, _> = ALLOWED.map(|call| (call, Vec::new())).into();
+        // The standard library copies the file it is given, and checks that one is open.
+        let commands = [libc::F_DUPFD_CLOEXEC, libc::F_GETFD]
+            .map(|command| only_if(1, SeccompCmpOp::Eq, command as u64));
+        rules.insert(
+            libc::SYS_fcntl,
+            commands.into_iter().collect::<Result<_, _>>()?,
+        );
+        let cannot_run = || only_if(2, SeccompCmpOp::MaskedEq(libc::PROT_EXEC as u64), 0);
+        rules.insert(libc::SYS_mmap, vec![cannot_run()?]);
+        rules.insert(libc::SYS_mprotect, vec![cannot_run()?]);
+        SeccompFilter::new(
+            rules,
+            SeccompAction::Errno(libc::EPERM as u32),
+            SeccompAction::Allow,
+            ARCH.try_into()?,
+        )?
+        .try_into()
+    }
+
+    /// Allows a call when its argument at this index compares so with `value`.
+    fn only_if(index: u8, how: SeccompCmpOp, value: u64) -> Result<SeccompRule, BackendError> {
+        let condition = SeccompCondition::new(index, SeccompCmpArgLen::Dword, how, value)?;
+        SeccompRule::new(vec![condition])
     }
 
     pub fn standard_input() -> io::Result<File> {
         Ok(io::stdin().as_fd().try_clone_to_owned()?.into())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::fs;
+        use std::io::{ErrorKind, Read as _, Write as _};
+        use std::net::{TcpStream, UdpSocket};
+        use std::os::unix::net::UnixStream;
+        use std::process::Command;
+        use std::thread;
+
+        use super::*;
+
+        #[test]
+        fn only_open_files_are_left() -> Result<(), Box<dyn std::error::Error>> {
+            let directory = tempfile::tempdir()?;
+            let path = directory.path().join("disc");
+            fs::write(&path, vec![7; 1 << 20])?;
+            let mut open = File::open(&path)?;
+            let mut written = File::create(directory.path().join("answer"))?;
+            let refused = |done: Option<ErrorKind>| done == Some(ErrorKind::PermissionDenied);
+
+            thread::scope(|scope| {
+                let confined = scope.spawn(|| -> io::Result<()> {
+                    keep_to_open_files()?;
+                    let mut content = Vec::new();
+                    open.read_to_end(&mut content)?;
+                    assert_eq!(content.len(), 1 << 20);
+                    written.write_all(b"psx")?;
+
+                    assert!(refused(File::open(&path).err().map(|it| it.kind())));
+                    assert!(refused(fs::remove_file(&path).err().map(|it| it.kind())));
+                    assert!(refused(fs::metadata(&path).err().map(|it| it.kind())));
+                    let sockets = [
+                        TcpStream::connect("127.0.0.1:9").err(),
+                        UdpSocket::bind("127.0.0.1:0").err(),
+                        UnixStream::pair().err(),
+                    ];
+                    for error in sockets {
+                        assert!(refused(error.map(|it| it.kind())));
+                    }
+                    assert!(refused(
+                        Command::new("true").spawn().err().map(|it| it.kind())
+                    ));
+                    // Musl gives another reason.
+                    assert!(thread::Builder::new().spawn(|| ()).is_err());
+                    Ok(())
+                });
+                confined
+                    .join()
+                    .map_err(|_| "it did more than it may")?
+                    .map_err(Box::<dyn std::error::Error>::from)
+            })?;
+            assert_eq!(fs::read(directory.path().join("answer"))?, b"psx");
+            Ok(())
+        }
     }
 }
 
