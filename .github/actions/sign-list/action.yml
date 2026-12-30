@@ -11,6 +11,11 @@ inputs:
   passphrase:
     description: Its passphrase
     required: true
+  keyring:
+    description: >-
+      File of the public update key, from the repository for a release: what another job wrote
+      proves nothing
+    required: true
 
 runs:
   using: composite
@@ -19,15 +24,12 @@ runs:
       with:
         name: list
         path: list
-    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-      with:
-        name: release-key
-        path: release-key
 
     - shell: bash
       env:
         KEY: ${{ inputs.key }}
         PASSPHRASE: ${{ inputs.passphrase }}
+        KEYRING: ${{ inputs.keyring }}
       run: |
         : "${KEY:?is not set}" "${PASSPHRASE:?is not set}"
         # In memory.
@@ -37,10 +39,10 @@ runs:
         gpg --homedir "$home" --batch --pinentry-mode loopback --passphrase-fd 0 \
           --detach-sign --output SHA256SUMS.gpg list/SHA256SUMS <<< "$PASSPHRASE"
         # As a console does.
-        gpgv --keyring "$PWD/release-key/update.pgp" SHA256SUMS.gpg list/SHA256SUMS
+        gpgv --keyring "$PWD/$KEYRING" SHA256SUMS.gpg list/SHA256SUMS
 
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: signature
         path: SHA256SUMS.gpg
-        retention-days: 1
+        retention-days: 7

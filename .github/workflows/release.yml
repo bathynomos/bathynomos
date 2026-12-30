@@ -120,6 +120,7 @@ jobs:
           gpg() { command gpg --batch --pinentry-mode loopback --passphrase-file rehearsal-keys/passphrase "$@"; }
           gpg --quick-generate-key 'BathynomOS rehearsal' ed25519 sign never
           gpg --export --output release-key/update.pgp
+          cp release-key/update.pgp rehearsal-keys/
           gpg --armor --export-secret-keys --output rehearsal-keys/update-key.asc
           openssl req -x509 -newkey rsa:2048 -passout file:rehearsal-keys/passphrase -days 2 -subj '/CN=BathynomOS rehearsal' \
             -keyout rehearsal-keys/boot-key.pem -out rehearsal-keys/boot-certificate.pem
@@ -128,8 +129,7 @@ jobs:
         with:
           name: release-key
           path: release-key
-          # As long as the jobs that sign may wait.
-          retention-days: 31
+          retention-days: 1
 
       # Private keys that no console trusts, for the jobs that sign with them.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -186,9 +186,9 @@ jobs:
       - &read-keys
         name: Read the keys, as secrets give them
         id: keys
-        shell: sh -e {0}
+        shell: bash
         run: |
-          for file in rehearsal-keys/*; do
+          for file in rehearsal-keys/{boot-key.pem,boot-certificate.pem,update-key.asc,passphrase}; do
             name=${file##*/}
             { echo "${name%.*}<<END"; cat "$file"; echo END; } >> "$GITHUB_OUTPUT"
           done
@@ -198,6 +198,7 @@ jobs:
           key: ${{ steps.keys.outputs.boot-key }}
           certificate: ${{ steps.keys.outputs.boot-certificate }}
           passphrase: ${{ steps.keys.outputs.passphrase }}
+          keyring: rehearsal-keys/update.pgp
 
   rehearse-list:
     name: Sign the list with the key of the rehearsal
@@ -212,6 +213,7 @@ jobs:
         with:
           key: ${{ steps.keys.outputs.update-key }}
           passphrase: ${{ steps.keys.outputs.passphrase }}
+          keyring: rehearsal-keys/update.pgp
 
   install-rehearsal:
     name: Install what the rehearsal signed
@@ -286,6 +288,7 @@ jobs:
           key: ${{ secrets.BOOT_KEY }}
           certificate: ${{ secrets.BOOT_CERTIFICATE }}
           passphrase: ${{ secrets.PASSPHRASE }}
+          keyring: image/release-key/update.pgp
 
   sign-list:
     name: Sign the list
@@ -299,6 +302,7 @@ jobs:
         with:
           key: ${{ secrets.UPDATE_KEY }}
           passphrase: ${{ secrets.PASSPHRASE }}
+          keyring: image/release-key/update.pgp
 
   draft:
     name: Leave the signed files in a draft
@@ -313,9 +317,12 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: sign{ed-files,ature}
+          name: signed-files
           path: release
-          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: signature
+          path: release
       - name: Make the draft
         run: |
           if gh release view "v$VERSION" > /dev/null 2>&1; then

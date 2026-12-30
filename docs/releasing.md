@@ -72,7 +72,13 @@ If another name is asked for, change it before the release.
 
 1. **Rehearse.** Start the workflow `release` on `main` with the version, as `1.2.0`, and leave "rehearsal" ticked. It publishes nothing.
 2. **Build.** Start it again without "rehearsal". It builds the version for both processors, plays the scenarios and publishes the sources.
-3. **Approve, twice.** The job "Sign the boot files" then waits, and GitHub notifies the project owner: "Review deployments", tick `release`, "Approve and deploy". A few minutes later, "Sign the list" waits in the same way: from this approval on, every console accepts the files. Approve only a run that you started yourself, and reject any other: it gets the keys. The signed files are then in a draft release. A run left waiting holds back the next ones, and fails after 30 days.
+3. **Approve, twice.** The job "Sign the boot files" then waits, and GitHub notifies the project owner: "Review deployments", tick `release`, "Approve and deploy". A few minutes later, "Sign the list" waits in the same way: from this approval on, every console accepts the files. Approve only a run that you started yourself, and reject any other: it gets the keys. Before the first approval, have somebody read what changed in these jobs since the last release:
+
+   ```sh
+   git log --patch v1.1.0..main -- .github/workflows/release.yml .github/actions crates/bathynomos-release Cargo.lock
+   ```
+
+   The signed files are then in a draft release. A run left waiting holds back the next ones, and fails after 30 days.
 4. **Publish.** Write the notes of the draft on GitHub, keep its link to the sources, then publish it as the latest release. Consoles find it within a day.
 
 If a signature fails because of a secret, set it again, then choose "Re-run failed jobs": nothing is built again.
