@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use bathynomos_book_files::{
-    About, Item, Series, Task, Unread, arrange, is_book, is_sheet, sheets_of,
+    About, Item, Series, Source, Task, Unread, arrange, is_book, is_sheet, sheets_of,
 };
 use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_save::Digest;
@@ -324,19 +324,20 @@ impl Books {
                 }),
             }
         }
-        // Those whose sheets tell their series.
-        let mut chosen = vec![false; books.len()];
-        for (book, is_chosen) in books.iter_mut().zip(&mut chosen) {
+        let mut sources = vec![Source::Book; books.len()];
+        for (book, source) in books.iter_mut().zip(&mut sources) {
             let mut sheets = book.files.iter().flat_map(|file| sheets(file, &titles));
             if let Some(sheet) = sheets.find_map(|sheet| present.get(&sheet)?.about.as_ref()) {
                 book.about = book.about.clone().with(sheet);
-                *is_chosen = !sheet.series.is_empty();
+                if !sheet.series.is_empty() {
+                    *source = Source::Sheet;
+                }
             }
         }
-        let items = books.iter().zip(&chosen).map(|(book, is_chosen)| Item {
+        let items = books.iter().zip(&sources).map(|(book, source)| Item {
             path: book.files.first().map_or(Path::new(""), PathBuf::as_path),
             about: &book.about,
-            is_chosen: *is_chosen,
+            source: *source,
         });
         let series = arrange(items);
         let mut list = lock(&self.list);

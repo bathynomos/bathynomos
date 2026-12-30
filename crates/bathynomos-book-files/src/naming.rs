@@ -186,7 +186,7 @@ fn upright(title: &str) -> String {
 }
 
 /// A title without its article, which does not count in alphabetical order.
-fn without_article(title: &str) -> &str {
+pub fn without_article(title: &str) -> &str {
     if let Some(rest) = ["L'", "L’"].iter().find_map(|it| title.strip_prefix(it)) {
         return rest;
     }

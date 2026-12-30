@@ -24,9 +24,17 @@ pub struct Item<'a> {
     /// Its path below the directory that holds all the books.
     pub path: &'a Path,
     pub about: &'a About,
-    /// Whether someone chose the series that `about` tells. It then counts before the directory
-    /// of a comic too.
-    pub is_chosen: bool,
+    pub source: Source,
+}
+
+/// Where what is told of a book comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Source {
+    /// It is not read yet: only its kind is known.
+    Unread,
+    Book,
+    /// Someone chose its series, which counts before the directory of a comic too.
+    Sheet,
 }
 
 /// Books that go together, or one that is alone.
@@ -219,10 +227,11 @@ fn place(index: usize, item: &Item, file: &str, way: &Way) -> Place {
     let Item {
         path,
         about,
-        is_chosen,
+        source,
     } = *item;
     let is_novel = about.kind == Kind::Text;
-    if (is_novel || is_chosen || way.directory.is_none()) && !about.series.is_empty() {
+    if (is_novel || source == Source::Sheet || way.directory.is_none()) && !about.series.is_empty()
+    {
         let title = &about.series;
         let above = author_above(way.above.as_ref(), title);
         let author = about.authors.first().or(above.as_ref());
@@ -238,7 +247,12 @@ fn place(index: usize, item: &Item, file: &str, way: &Way) -> Place {
         };
     }
     if let Some(directory) = &way.directory {
-        let name = Name::told(file, directory, &about.number);
+        let name = if is_novel {
+            // Its number is that in a series that it does not name.
+            Name::read(file, directory)
+        } else {
+            Name::told(file, directory, &about.number)
+        };
         if !is_novel || name.kind != Counted::Other {
             let heading = Heading::read(directory);
             return Place {
@@ -256,9 +270,15 @@ fn place(index: usize, item: &Item, file: &str, way: &Way) -> Place {
         let is_said = |edition: &String| title.ends_with(&edition.to_lowercase());
         heading.edition = heading.edition.filter(|it| !is_said(it));
     }
+    // Until it is read, the directory may as well be that of its series.
+    let above = if source == Source::Unread {
+        &way.author
+    } else {
+        &way.above
+    };
     Place {
         key: Key::Alone(index),
-        above: author_above(way.above.as_ref(), &heading.title),
+        above: author_above(above.as_ref(), &heading.title),
         name: Name::titled(&heading.title),
         heading,
     }
@@ -333,7 +353,7 @@ mod tests {
         arrange(books.iter().map(|(path, about)| Item {
             path: Path::new(*path),
             about,
-            is_chosen: false,
+            source: Source::Book,
         }))
     }
 
@@ -524,6 +544,30 @@ mod tests {
                 ("Lantern", "Bo Lin", Some("Omnibus"))
             ]
         );
+    }
+
+    #[test]
+    fn a_novel_that_names_no_series_is_alone_whatever_its_number() {
+        let series = arranged(&[
+            ("Mixed/Even.epub", of("", "1", novel("Even", "Ada Morel"))),
+            ("Mixed/Odd.epub", of("", "1", novel("Odd", "Bo Lin"))),
+        ]);
+        assert_eq!(series.len(), 2);
+    }
+
+    #[test]
+    fn a_directory_is_not_taken_for_an_author_before_the_book_is_read() {
+        let authors = |source| {
+            let about = novel("", "");
+            let item = Item {
+                path: Path::new("Novels/Meridian/Dawn.epub"),
+                about: &about,
+                source,
+            };
+            arrange([item]).remove(0).heading.authors
+        };
+        assert!(authors(Source::Unread).is_empty());
+        assert_eq!(authors(Source::Book), ["Meridian"]);
     }
 
     #[test]

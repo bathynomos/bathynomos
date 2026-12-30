@@ -20,7 +20,7 @@ use std::path::Path;
 pub use about::{About, Direction, Error, Kind, Result, read};
 #[cfg(feature = "confined")]
 pub use confined::{BookReader, Task, Unread, read_confined};
-pub use series::{Item, Key, Series, Shelf, Volume, arrange};
+pub use series::{Item, Key, Series, Shelf, Source, Volume, arrange};
 pub use sheet::{is_sheet, read_sheet, sheets_of};
 
 /// The extensions of the files that are books, in small letters. What a file is called does
