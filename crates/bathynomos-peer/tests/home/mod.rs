@@ -6,16 +6,20 @@
 pub mod relay;
 pub mod store;
 
+use std::fs::File;
+use std::io::Write as _;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use bathynomos_id::{GameId, ProfileId};
 use bathynomos_peer::{
-    Device, DeviceKind, Digits, Event, Friend, GameKey, Introduction, Node, NodeSettings,
-    PublicKey, SecretKey, Services,
+    BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookShelf, Device, DeviceKind,
+    Digits, Event, Friend, GameKey, Introduction, ListedBook, ListedSeries, Node, NodeSettings,
+    PublicKey, SecretKey, Services, StoreError, StoreResult,
 };
 use bathynomos_save::Digest;
+use tempfile::NamedTempFile;
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::time::timeout;
 
@@ -34,6 +38,8 @@ pub struct Member {
     pub kind: DeviceKind,
     pub name: String,
     pub store: Arc<MemoryStore>,
+    /// Its one book, if it keeps books, given once it is on.
+    pub book: Option<OneBook>,
     address: SocketAddr,
     is_announced: bool,
     running: Option<(Node, UnboundedReceiver<Event>)>,
@@ -59,6 +65,7 @@ impl Member {
             transport: SecretKey::generate()?,
             kind,
             name: name.to_owned(),
+            book: None,
             address: SocketAddr::from(([127, 0, 0, 1], 0)),
             is_announced: false,
             running: None,
@@ -87,7 +94,9 @@ impl Member {
             is_announced: self.is_announced,
             allowed: Vec::new(),
         };
-        let services = Arc::new(Echo);
+        let services = Arc::new(Given {
+            books: self.book.clone(),
+        });
         let (node, events) = Node::start(settings, self.store.clone(), services).await?;
         self.address.set_port(node.port());
         self.running = Some((node, events));
@@ -235,9 +244,85 @@ pub async fn two_connected() -> Result<(Member, Member), Error> {
 }
 
 /// The program `echo` says back what it is told, in capitals; `long` says too much.
-struct Echo;
+struct Given {
+    books: Option<OneBook>,
+}
 
-impl Services for Echo {
+/// Keeps one book.
+#[derive(Clone)]
+pub struct OneBook {
+    pub file: Arc<NamedTempFile>,
+    digest: Digest,
+    list: BookList,
+}
+
+impl OneBook {
+    pub fn new(content: &[u8]) -> Result<Self, Error> {
+        let mut file = NamedTempFile::new()?;
+        file.write_all(content)?;
+        Ok(Self {
+            file: Arc::new(file),
+            digest: Digest::of(content),
+            list: list_of(content),
+        })
+    }
+}
+
+/// What a device tells that keeps one book, of this content.
+pub fn list_of(content: &[u8]) -> BookList {
+    let digest = Digest::of(content);
+    let book = ListedBook {
+        id: digest,
+        file: BookFile {
+            digest,
+            size: content.len() as u64,
+        },
+        format: BookFormat::Text,
+        number: "1".to_owned(),
+        is_chapter: false,
+        title: "The Tower".to_owned(),
+        is_right_to_left: None,
+    };
+    BookList {
+        version: digest,
+        series: vec![ListedSeries {
+            title: "Lantern".to_owned(),
+            edition: None,
+            shelf: BookShelf::Novels,
+            authors: vec!["A. Author".to_owned()],
+            year: None,
+            books: vec![book],
+        }],
+        next: None,
+    }
+}
+
+impl BookKeeper for OneBook {
+    fn list(&self, known: Option<&Digest>, from: usize) -> StoreResult<Option<BookList>> {
+        let mut list = self.list.clone();
+        if from > 0 || known == Some(&list.version) {
+            list.series.clear();
+        }
+        Ok(Some(list))
+    }
+
+    fn details(&self, book: &BookId) -> StoreResult<Option<BookDetails>> {
+        Ok((self.digest == *book).then(BookDetails::default))
+    }
+
+    fn open(&self, digest: &Digest) -> StoreResult<File> {
+        if self.digest != *digest {
+            return Err(StoreError::Gone);
+        }
+        Ok(self.file.reopen()?)
+    }
+}
+
+impl Services for Given {
+    fn books(&self) -> Option<&dyn BookKeeper> {
+        self.books.as_ref().map(|books| books as &dyn BookKeeper)
+    }
+
     fn answer(&self, _from: &PublicKey, service: &str, body: &str) -> Option<String> {
         match service {
             "echo" => Some(body.to_uppercase()),

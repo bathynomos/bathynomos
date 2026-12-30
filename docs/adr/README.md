@@ -96,5 +96,5 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0103](0103-a-sleeping-console-looks-at-its-battery.md) | A sleeping console wakes to look at its battery | accepted, not tried on a machine |
 | [0104](0104-what-a-console-keeps-of-its-home.md) | What a console keeps of its home, and what it takes from it | accepted |
 | [0105](0105-who-plays-as-the-console-starts.md) | The console asks who plays as it starts, not before each game | accepted |
-| [0106](0106-the-app-of-the-home-service-and-its-books.md) | The home service has an app, and keeps books | accepted, not built |
+| [0106](0106-the-app-of-the-home-service-and-its-books.md) | The home service has an app, and keeps books | accepted, built in part |
 | [0107](0107-releases-signed-in-protected-jobs.md) | Releases are signed in protected jobs of CI | accepted |

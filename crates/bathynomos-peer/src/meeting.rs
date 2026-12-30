@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::{Notify, Semaphore, oneshot, watch};
 use tokio::time::{sleep, timeout};
 
-use crate::devices::is_device_name;
+use crate::devices::{DeviceKind, is_device_name};
 use crate::hub::{Hub, lock, raised};
 use crate::key::PublicKey;
 use crate::node::{Candidate, CandidateId, Event, PairingFailure};
@@ -85,7 +85,7 @@ enum Reply {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 enum Obstacle {
-    /// The device pairs with another one.
+    /// The device pairs with another one, or with none of this kind.
     Busy,
     /// It asks the same of the other end, and its own attempt goes on.
     Crossed,
@@ -108,6 +108,8 @@ pub(crate) struct Meeting {
 #[derive(Default)]
 struct State {
     is_open: bool,
+    /// The only kind of device that may ask to pair, if the player awaits one.
+    awaited: Option<DeviceKind>,
     /// The number of the last connection, attempt or opening of the page.
     count: u64,
     /// The number of this opening of the page.
@@ -165,6 +167,7 @@ impl State {
         });
         Course {
             number,
+            is_asking,
             answer,
             halted,
         }
@@ -195,6 +198,7 @@ impl State {
 /// What an attempt follows while it goes on.
 struct Course {
     number: u64,
+    is_asking: bool,
     answer: oneshot::Receiver<bool>,
     halted: watch::Receiver<bool>,
 }
@@ -209,13 +213,14 @@ impl Meeting {
         self.look.notify_one();
     }
 
-    pub(crate) fn open(&self, hub: &Arc<Hub>) {
+    pub(crate) fn open(&self, hub: &Arc<Hub>, awaited: Option<DeviceKind>) {
         let opening = {
             let mut state = lock(&self.state);
             if state.is_open {
                 return;
             }
             state.is_open = true;
+            state.awaited = awaited;
             state.opening = state.next();
             state.opening
         };
@@ -356,10 +361,22 @@ impl Meeting {
         });
     }
 
-    /// Whether an attempt that the device `with` asks for goes on here.
-    fn accept(&self, own: &PublicKey, with: PublicKey) -> Result<Course, Obstacle> {
+    /// Whether an attempt that the device `with`, of this kind, asks for goes on here.
+    fn accept(
+        &self,
+        own: &PublicKey,
+        with: PublicKey,
+        kind: DeviceKind,
+    ) -> Result<Course, Obstacle> {
         let mut state = lock(&self.state);
         if !state.is_open {
+            return Err(Obstacle::Busy);
+        }
+        if state.awaited.is_some_and(|awaited| awaited != kind) {
+            tracing::info!(
+                ?kind,
+                "a device asks to pair, and is not of the awaited kind"
+            );
             return Err(Obstacle::Busy);
         }
         if let Some(present) = &state.attempt {
@@ -380,6 +397,10 @@ impl Meeting {
     /// The random value of this device is about to be given.
     fn gives_random(&self) {
         lock(&self.state).unanswered += 1;
+    }
+
+    fn takes_no_more(&self) -> bool {
+        lock(&self.state).unanswered >= MAX_UNANSWERED
     }
 
     /// The attempt of this number shows `digits`, if it still goes on.
@@ -601,7 +622,7 @@ async fn reply(
         Opening::Pair {
             introduction,
             commitment,
-        } => match hub.meeting.accept(&hub.own_transport, connection.peer) {
+        } => match (hub.meeting).accept(&hub.own_transport, connection.peer, introduction.kind) {
             Err(obstacle) => wire::send(&mut sending, &Reply::No(obstacle), LIMIT).await,
             Ok(course) => {
                 let streams = (sending, receiving);
@@ -630,6 +651,7 @@ async fn attempt(
 ) {
     let Course {
         number,
+        is_asking,
         answer,
         mut halted,
     } = course;
@@ -665,6 +687,9 @@ async fn attempt(
                 transport,
                 address,
             }
+        }
+        Err(_) if !is_asking && hub.meeting.takes_no_more() => {
+            Event::PairingFailed(PairingFailure::TooMany)
         }
         Err(failure) => Event::PairingFailed(failure),
     });
@@ -856,15 +881,19 @@ mod tests {
             state.unanswered = MAX_UNANSWERED;
         }
         assert!(matches!(
-            meeting.accept(&larger, smaller),
+            meeting.accept(&larger, smaller, DeviceKind::Console),
             Err(Obstacle::Busy)
         ));
         let course = lock(&meeting.state).begin(smaller, true);
-        assert!(meeting.accept(&larger, smaller).is_ok());
+        assert!(
+            meeting
+                .accept(&larger, smaller, DeviceKind::Console)
+                .is_ok()
+        );
         assert!(*course.halted.borrow(), "its own attempt gives way");
         let _course = lock(&meeting.state).begin(larger, true);
         assert!(matches!(
-            meeting.accept(&smaller, larger),
+            meeting.accept(&smaller, larger, DeviceKind::Console),
             Err(Obstacle::Crossed)
         ));
         Ok(())

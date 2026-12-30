@@ -1,6 +1,7 @@
 use std::io::Write as _;
 
 use bathynomos_book_files::{Error as BookError, read, read_sheet};
+use bathynomos_peer::{BookKeeper, BookList, StoreError, StoreResult};
 use tempfile::TempDir;
 
 use super::*;
@@ -86,7 +87,7 @@ impl Home {
         let books = self.books.list().books;
         let files = |book: &Book| {
             let files = book.files.iter();
-            files.map(|file| file.display().to_string()).collect()
+            files.map(|file| file.path.display().to_string()).collect()
         };
         books
             .iter()
@@ -451,7 +452,7 @@ fn books_are_listed_by_series() -> Outcome {
     let List { books, series, .. } = home.books.list();
     let told = series.iter().map(|series| {
         let files = series.books.iter().map(|it| &books[it.index].files);
-        let files = files.flatten().map(|file| file.display().to_string());
+        let files = files.flatten().map(|file| file.path.display().to_string());
         format!(
             "{}: {}",
             series.heading.title,
@@ -556,5 +557,81 @@ fn a_sheet_that_goes_on_changing_does_not_hold_the_books() -> Outcome {
     let files = kept::files(&home.books.database.lock())?;
     assert!(files[Path::new("1.cbz")].is_named);
     assert_eq!(home.id("1.cbz")?, id);
+    Ok(())
+}
+
+/// The numbers of the books of a part of the list.
+fn numbers_of(list: &BookList) -> Vec<&str> {
+    let books = list.series.iter().flat_map(|series| &series.books);
+    books.map(|book| book.number.as_str()).collect()
+}
+
+#[test]
+fn devices_are_told_of_the_books_and_given_their_files() -> Outcome {
+    let mut home = Home::new()?;
+    assert_eq!(BookKeeper::list(&home.books, None, 0)?, None);
+    home.write("Lantern/01.cbz", "One", "a")?;
+    home.write("Lantern/02.cbz", "Two", "b")?;
+    home.look()?;
+    let list = BookKeeper::list(&home.books, None, 0)?.ok_or("no list")?;
+    assert_eq!(numbers_of(&list), ["1", "2"]);
+    assert_eq!((&*list.series[0].title, list.next), ("Lantern", None));
+    let book = &list.series[0].books[0];
+    assert_eq!(book.id, home.id("Lantern/01.cbz")?);
+    let mut content = Vec::new();
+    home.books
+        .open(&book.file.digest)?
+        .read_to_end(&mut content)?;
+    assert_eq!(content, fs::read(home.path("Lantern/01.cbz"))?);
+    assert_eq!(content.len() as u64, book.file.size);
+    let title = |id| -> StoreResult<_> { Ok(home.books.details(id)?.map(|it| it.title)) };
+    assert_eq!(title(&book.id)?.as_deref(), Some("One"));
+
+    home.look()?;
+    let same = BookKeeper::list(&home.books, Some(&list.version), 0)?.ok_or("no list")?;
+    assert_eq!((same.version, same.series.len()), (list.version, 0));
+
+    // A file that changed is given to nobody until it is read again.
+    home.write("Lantern/01.cbz", "One and a half", "a")?;
+    let opened = home.books.open(&book.file.digest);
+    assert!(matches!(opened, Err(StoreError::Gone)));
+    home.look()?;
+    let changed = BookKeeper::list(&home.books, Some(&list.version), 0)?.ok_or("no list")?;
+    assert_eq!(numbers_of(&changed), ["1", "2"]);
+    let after = &changed.series[0].books[0];
+    assert_eq!(after.id, book.id);
+    assert_ne!(after.file.digest, book.file.digest);
+    Ok(())
+}
+
+#[test]
+fn a_long_list_is_told_in_parts() -> Outcome {
+    const BOOKS: usize = 30;
+    let mut home = Home::new()?;
+    let title = "x".repeat(400);
+    for number in 0..BOOKS {
+        let name = format!("{number:02}/1.epub");
+        fs::create_dir(home.path(&format!("{number:02}")))?;
+        fs::write(home.path(&name), name.as_bytes())?;
+    }
+    let about = About {
+        title,
+        authors: vec!["\u{1}".repeat(500); 50],
+        ..About::nothing(bathynomos_book_files::Kind::Text)
+    };
+    home = home.restart(Box::new(move |_, _, _| Ok(Ok(about.clone()))))?;
+    home.look()?;
+    let mut from = Some(0);
+    let mut parts = 0;
+    let mut told = 0;
+    while let Some(place) = from {
+        let part = BookKeeper::list(&home.books, None, place)?.ok_or("no list")?;
+        assert!(serde_json::to_vec(&part)?.len() < 2 * told::PART);
+        told += numbers_of(&part).len();
+        parts += 1;
+        from = part.next;
+    }
+    assert!(parts > 1, "{parts}");
+    assert_eq!(told, BOOKS);
     Ok(())
 }

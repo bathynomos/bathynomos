@@ -159,7 +159,7 @@ fn obey(node: &Node, command: Command) {
         Command::DevicesChanged => node.devices_changed(),
         Command::SetFriends(friends) => node.set_friends(friends),
         Command::Changed => node.changed(),
-        Command::OpenPairing => node.open_pairing(),
+        Command::OpenPairing => node.open_pairing(None),
         Command::ClosePairing => node.close_pairing(),
         Command::Pair(with) => node.pair(with),
         Command::PairAt(address) => node.pair_at(address),

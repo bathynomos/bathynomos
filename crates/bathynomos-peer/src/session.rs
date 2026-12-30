@@ -78,16 +78,9 @@ impl Session {
         self.look();
     }
 
-    /// Tells the other end that something changed here, if it may look at `part`: any, when
-    /// it is not known.
-    pub(crate) fn tell_changed(&self, part: Option<Part>) {
-        let may_look = match self.peer.role {
-            Role::Friend => false,
-            role => role.is_keeper() || part.is_none_or(|part| part == Part::Devices),
-        };
-        if may_look {
-            self.changed.notify_one();
-        }
+    /// Tells the other end that something changed here.
+    pub(crate) fn tell_changed(&self) {
+        self.changed.notify_one();
     }
 
     async fn ask(&self, request: &Request) -> Result<Answer, RequestError> {

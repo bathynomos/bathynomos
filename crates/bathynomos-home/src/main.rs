@@ -14,7 +14,7 @@ use bathynomos_home::control::{
 use bathynomos_home::service::Service;
 use bathynomos_home::settings::{Name, Settings, Size};
 use bathynomos_id::is_bidi_format;
-use bathynomos_peer::Network;
+use bathynomos_peer::{DeviceKind, Network};
 use clap::{Arg, Args, CommandFactory as _, FromArgMatches as _, Parser, Subcommand};
 use tokio::signal::unix::{SignalKind, signal};
 use tracing_subscriber::EnvFilter;
@@ -33,8 +33,8 @@ enum Command {
     Serve(ServeArgs),
     /// Show the service that runs.
     Status(DataArgs),
-    /// Pair the service that runs with a console, to put it in its home.
-    Pair(DataArgs),
+    /// Pair the service that runs with a console, to put it in its home, or with an application.
+    Pair(PairArgs),
     /// List the devices of the home.
     Devices(DataArgs),
     /// List the books of the directory of books.
@@ -53,6 +53,15 @@ struct DataArgs {
         default_value = "/var/lib/bathynomos-home"
     )]
     data: PathBuf,
+}
+
+#[derive(Args)]
+struct PairArgs {
+    #[command(flatten)]
+    data: DataArgs,
+    /// Pair with an application, such as that of a phone or an e-reader, which reads the books.
+    #[arg(long)]
+    application: bool,
 }
 
 #[derive(Args)]
@@ -251,30 +260,40 @@ fn show(status: &Status) {
     println!("Answers:  {}", networks.join(", "));
 }
 
-fn pair(args: &DataArgs) -> anyhow::Result<()> {
-    let mut connection = Connection::open(&args.data)?;
-    let mut answer = connection.ask(&Request::Pair)?;
+fn pair(args: &PairArgs) -> anyhow::Result<()> {
+    let kind = if args.application {
+        DeviceKind::Application
+    } else {
+        DeviceKind::Console
+    };
+    let mut connection = Connection::open(&args.data.data)?;
+    let mut answer = connection.ask(&Request::Pair { kind })?;
     connection.wait_for_a_person()?;
     loop {
         match expected(answer)? {
+            Answer::Waiting if args.application => {
+                println!("In the application, choose to add this service.");
+                println!("It will read the books, and see neither saves nor games.");
+            }
             Answer::Waiting => {
                 println!(
                     "On the console, open Settings, Network, My devices, Add a console, and choose this service."
                 );
             }
-            Answer::Compare { digits, console } => {
+            Answer::Compare { digits, name } => {
                 let (first, last) = digits.split_at_checked(3).unwrap_or((&digits, ""));
-                println!("\n\"{console}\" has to show the same digits:\n\n    {first} {last}\n");
+                println!("\n\"{name}\" has to show the same digits:\n\n    {first} {last}\n");
                 let are_the_same = agrees("Are they the same? [y/N] ")?;
                 connection.send(&Request::Compared { are_the_same })?;
                 if are_the_same {
-                    println!("Now say so on the console too.");
+                    println!("Now say so on \"{name}\" too.");
                 }
             }
-            Answer::Paired { console } => {
-                println!(
-                    "Paired with \"{console}\". The other consoles of its home follow by themselves."
-                );
+            Answer::Paired { name } => {
+                println!("Paired with \"{name}\".");
+                if !args.application {
+                    println!("The other consoles of its home follow by themselves.");
+                }
                 return Ok(());
             }
             _ => return Err(misunderstood()),
@@ -297,7 +316,9 @@ fn devices(args: &DataArgs) -> anyhow::Result<()> {
         return Err(misunderstood());
     };
     if devices.is_empty() {
-        println!("No device yet. `bathynomos-home pair` pairs this service with a console.");
+        println!(
+            "No device yet. `bathynomos-home pair` pairs this service with a console, and `bathynomos-home pair --application` with an application."
+        );
     }
     let width = devices
         .iter()
@@ -380,10 +401,11 @@ fn printable(text: &str) -> String {
 fn line(device: &Device) -> String {
     /// Enough to tell the devices of a home apart.
     const KEY_SHOWN: usize = 12;
-    let kind = if device.is_console {
-        "console"
-    } else {
-        "device"
+    let kind = match device.kind {
+        DeviceKind::Console => "console",
+        DeviceKind::HomeService => "home service",
+        DeviceKind::Application => "application",
+        DeviceKind::Unknown => "device",
     };
     let state = match (device.is_undecided, device.is_connected) {
         (true, _) => "set aside until a console says whether it stays",
@@ -402,7 +424,7 @@ fn remove(args: RemoveArgs) -> anyhow::Result<()> {
         return Err(misunderstood());
     };
     println!(
-        "\"{name}\" is out of the home. The other devices know as soon as they are connected."
+        "\"{name}\" is out of the home. The devices that know it are told as soon as they are connected."
     );
     if !kept.is_empty() {
         println!("It had added these, which stay: {}", kept.join(", "));

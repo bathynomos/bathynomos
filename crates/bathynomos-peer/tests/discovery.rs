@@ -13,8 +13,8 @@ async fn devices_find_each_other_and_only_then_pair() -> TestResult {
     let mut other = Member::off("Other", DeviceKind::Console)?.announced();
     one.start().await?;
     other.start().await?;
-    one.node()?.open_pairing();
-    other.node()?.open_pairing();
+    one.node()?.open_pairing(None);
+    other.node()?.open_pairing(None);
     let id = one
         .wait_for("the other console", |event| match event {
             Event::Candidates(all) => all.iter().find(|it| it.name == "Other").map(|it| it.id),

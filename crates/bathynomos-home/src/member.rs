@@ -7,13 +7,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bathynomos_peer::{
-    Device, DeviceKind, Digits, Event, GameKey, Introduction, KeyError, Network, Node,
+    BookKeeper, Device, DeviceKind, Digits, Event, GameKey, Introduction, KeyError, Network, Node,
     NodeSettings, PORT, PairingFailure, Part, PublicKey, Services, StoreError, StoreResult,
     TransferFailure, TransferState, TransportError,
 };
 use tokio::sync::mpsc;
 use tracing::{debug, error, info, warn};
 
+use crate::books::Books;
 use crate::settings::Name;
 use crate::store::HomeStore;
 
@@ -65,7 +66,7 @@ pub enum Error {
 /// What the terminal hears of a pairing.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Step {
-    /// The console of this name shows these digits too, if nobody is in between.
+    /// The device of this name shows these digits too, if nobody is in between.
     Compare {
         digits: Digits,
         name: String,
@@ -74,9 +75,7 @@ pub enum Step {
         name: String,
     },
     Failed(PairingFailure),
-    /// It is no console, which alone adds others to a home.
-    NotAConsole,
-    /// The console cannot be kept.
+    /// The device cannot be kept.
     NotKept,
 }
 
@@ -86,7 +85,7 @@ enum Order {
     DevicesChanged,
     /// The games of the service changed.
     GamesChanged,
-    Pair(Box<dyn Fn(Step) + Send>),
+    Pair(DeviceKind, Box<dyn Fn(Step) + Send>),
     /// The person at the terminal compared the digits.
     Answer {
         digits: Digits,
@@ -110,7 +109,7 @@ struct State {
 
 impl Member {
     /// The member, and the work that has it on the network until it is dropped or fails.
-    pub fn new(store: Arc<HomeStore>, place: Place) -> (Self, Work) {
+    pub fn new(store: Arc<HomeStore>, books: Option<Arc<Books>>, place: Place) -> (Self, Work) {
         let (sender, orders) = mpsc::unbounded_channel();
         let member = Self {
             orders: sender,
@@ -118,6 +117,7 @@ impl Member {
         };
         let work = Work {
             store,
+            given: Arc::new(Given { books }),
             place,
             orders,
             state: member.state.clone(),
@@ -146,10 +146,10 @@ impl Member {
         self.order(Order::GamesChanged);
     }
 
-    /// Lets a console find the service to add it. `hear` is told what comes of it, and ends
-    /// with any step but [`Step::Compare`].
-    pub fn pair(&self, hear: impl Fn(Step) + Send + 'static) {
-        self.order(Order::Pair(Box::new(hear)));
+    /// Lets a device of this kind find the service to add it. `hear` is told what comes of it,
+    /// and ends with any step but [`Step::Compare`].
+    pub fn pair(&self, kind: DeviceKind, hear: impl Fn(Step) + Send + 'static) {
+        self.order(Order::Pair(kind, Box::new(hear)));
     }
 
     pub fn answer_pairing(&self, digits: Digits, are_the_same: bool) {
@@ -178,24 +178,34 @@ fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
     state.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// No program of the service answers those of the consoles.
-struct NoServices;
+/// What the service gives besides what its store holds. None of its programs answers those of the
+/// consoles.
+struct Given {
+    books: Option<Arc<Books>>,
+}
 
-impl Services for NoServices {
+impl Services for Given {
     fn answer(&self, _from: &PublicKey, _service: &str, _body: &str) -> Option<String> {
         None
+    }
+
+    fn books(&self) -> Option<&dyn BookKeeper> {
+        self.books.as_deref().map(|books| books as &dyn BookKeeper)
     }
 }
 
 struct Pairing {
+    /// What the person at the terminal adds.
+    kind: DeviceKind,
     hear: Box<dyn Fn(Step) + Send>,
-    /// Who showed digits last.
+    /// Who shows digits.
     with: Option<Introduction>,
 }
 
 /// What a [`Member`] does on the network.
 pub struct Work {
     store: Arc<HomeStore>,
+    given: Arc<Given>,
     place: Place,
     orders: mpsc::UnboundedReceiver<Order>,
     state: Arc<Mutex<State>>,
@@ -263,7 +273,7 @@ impl Work {
             is_announced: self.place.is_announced,
             allowed: self.place.allowed.clone(),
         };
-        Ok(Node::start(settings, self.store.clone(), Arc::new(NoServices)).await?)
+        Ok(Node::start(settings, self.store.clone(), self.given.clone()).await?)
     }
 
     /// Runs `call`, which blocks, on the store.
@@ -283,7 +293,7 @@ impl Work {
         if let Some(pairing) = &mut self.pairing {
             // It was asked for while the service left its former home.
             pairing.with = None;
-            node.open_pairing();
+            node.open_pairing(Some(pairing.kind));
         }
         loop {
             tokio::select! {
@@ -302,9 +312,13 @@ impl Work {
         match order {
             Order::DevicesChanged => node.devices_changed(),
             Order::GamesChanged => node.changed(),
-            Order::Pair(hear) => {
-                self.pairing = Some(Pairing { hear, with: None });
-                node.open_pairing();
+            Order::Pair(kind, hear) => {
+                self.pairing = Some(Pairing {
+                    kind,
+                    hear,
+                    with: None,
+                });
+                node.open_pairing(Some(kind));
             }
             Order::Answer {
                 digits,
@@ -329,7 +343,7 @@ impl Work {
             Event::Paired {
                 with, transport, ..
             } => self.paired(node, *with, transport).await,
-            Event::PairingFailed(why) => self.say(node, Step::Failed(why)),
+            Event::PairingFailed(why) => self.pairing_failed(node, why),
             Event::Online { device, .. } => {
                 lock(&self.state).online.insert(device);
                 info!(name = self.name_of(&device), "a device is connected");
@@ -368,18 +382,24 @@ impl Work {
     }
 
     fn compare(&mut self, node: &Node, digits: Digits, with: Introduction) {
-        if with.kind != DeviceKind::Console {
-            node.answer_pairing(digits, false);
-            return self.say(node, Step::NotAConsole);
-        }
+        let Some(pairing) = &mut self.pairing else {
+            return;
+        };
         let step = Step::Compare {
             digits,
             name: with.name.clone(),
         };
-        if let Some(pairing) = &mut self.pairing {
-            pairing.with = Some(with);
-        }
+        pairing.with = Some(with);
         self.say(node, step);
+    }
+
+    /// After an attempt that nobody was shown, the awaited device can still come, as long as
+    /// others may ask.
+    fn pairing_failed(&mut self, node: &Node, why: PairingFailure) {
+        let is_shown = (self.pairing.as_ref()).is_some_and(|pairing| pairing.with.is_some());
+        if is_shown || matches!(why, PairingFailure::SameKey | PairingFailure::TooMany) {
+            self.say(node, Step::Failed(why));
+        }
     }
 
     async fn paired(&mut self, node: &Node, with: Introduction, transport: PublicKey) {
@@ -388,7 +408,7 @@ impl Work {
         if !self.pairing.as_ref().is_some_and(is_awaited) {
             return;
         }
-        let name = with.name.clone();
+        let (name, kind) = (with.name.clone(), with.kind);
         let device = Device {
             key: with.key,
             transport,
@@ -399,12 +419,12 @@ impl Work {
         };
         match self.store(move |store| store.pair_with(&device)).await {
             Ok(()) => {
-                info!(name, "paired with a console");
+                info!(name, ?kind, "paired");
                 node.devices_changed();
                 self.say(node, Step::Paired { name });
             }
             Err(error) => {
-                error!(%error, "a console cannot be kept");
+                error!(%error, "a device cannot be kept");
                 self.say(node, Step::NotKept);
             }
         }

@@ -1,6 +1,6 @@
 # 0106: The home service has an app, and keeps books
 
-Status: accepted (2026-12-30), not built. Amends:
+Status: accepted (2026-12-30), built in part. Amends:
 - [0070](0070-one-home-of-paired-devices.md): the home service adds applications, for itself alone, and shows them itself; it lets those that a person chose see and choose saves, so the rights there no longer follow from the kind alone; it keeps books and the places in them;
 - [0085](0085-the-home-service.md): the service pairs with applications while it is in a home, has a page for browsers, off until its owner sets a password, takes a choice between saves from the app, and makes covers and pages smaller;
 - [0091](0091-the-preparation-tool.md): its window is that of the home service, where preparing games is one task, which still needs neither the service nor a network. A computer may see saves, on the service and if it manages.
@@ -29,8 +29,10 @@ What a device may do on the service is a list that **the service keeps, for itse
 | Remove a console, for the whole home | as today | | | |
 
 - **Managing is given device by device, and never comes with the pairing.** The first one is allowed at the terminal of the service, the next ones there or on a device that manages. It can be taken back the same way.
-- **The service adds applications itself**, with the six digits of [0093](0093-the-protocol-between-devices.md), shown by the terminal, by a device that manages, or by the page for browsers if the owner trusts the network. Consoles take no entry that the service signed, as today, so it lets nobody near them. A home of an e-reader, a phone and the service, without a console, so works.
+- **The service adds applications itself**, when it is asked for one and not for a console, with the six digits of [0093](0093-the-protocol-between-devices.md), shown by the terminal, by a device that manages, or by the page for browsers if the owner trusts the network. Consoles take no entry that the service signed, as today, so it lets nobody near them. A home of an e-reader, a phone and the service, without a console, so works.
 - **These applications are listed by the service**, in the app and in `bathynomos-home devices`, not in "My devices" of a console, which has nothing to do with them. Every device that manages is told when another is allowed to.
+- **It tells an application of no other device**, unlike a console (0070).
+- **An application takes nobody out of the home**: when it forgets the service, the service keeps its home, and lists the application until it is removed.
 - **A service that leaves its home forgets them too**, with what they were allowed: its keys are new, and they pair again.
 - **It adds no console to a home that has one**, and removes none from the app: such a removal holds everywhere and for ever, so it stays on a console and at the terminal.
 - **What the app removes waits 30 days** in `<data>/removed/` and can be brought back. It leaves sooner only when a save needs the room.
@@ -69,6 +71,10 @@ What a device may do on the service is a list that **the service keeps, for itse
 - **What strangers made is read by a process that can only read it.** Like the one that reads compressed discs ([0018](0018-game-library.md)), it is given the open file and a pipe, has limits of memory and time, then gives up all the rest (seccomp): no other file, no network, no new process. Where that is refused, the service keeps no book, and says why.
 - **That process also makes covers small**, and pages no larger than the screen that asks. Covers are kept in `<data>/covers/` and made again if lost; pages are not kept.
 - **The index is made again from the files and the sheets** if it is lost. Places are not: they are in `home.db`, and in the backup.
+
+### Books over the link
+- **The list comes in parts of about 1 MiB**, each of whole series, with a version: an application that has this version is told so and gets nothing again, and one that sees it change between two parts begins again. What only the page of a book shows, such as its summary, is asked for apart.
+- **A file is asked for by its digest and a range of bytes**, so that a cut download goes on where it stopped, and a page of a comic is read without the rest. One that changes while it is sent does not arrive whole, and it is given to nobody until it is looked at again. A PDF or a CBR of which only the middle changed, at the same size, keeps its digest: whoever has it, or a part of it, does not hear of it.
 
 ### Places
 - **A place belongs to a reader and a book.** The readers are the players of the home. A home without a console has none, so the service has one of its own, and others can be added.

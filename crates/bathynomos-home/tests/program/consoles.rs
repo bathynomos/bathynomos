@@ -36,6 +36,7 @@ impl Services for NoServices {
 }
 
 struct Console {
+    kind: DeviceKind,
     library: Arc<Library>,
     player: ProfileId,
     on: Option<(Node, UnboundedReceiver<Event>)>,
@@ -56,6 +57,7 @@ impl Console {
         assert!(library.set_device_name(name)?);
         let player = library.create_profile("cat")?.id;
         Ok(Self {
+            kind: DeviceKind::Console,
             library: Arc::new(library),
             player,
             on: None,
@@ -63,10 +65,27 @@ impl Console {
         })
     }
 
+    fn introduction(&self) -> Outcome<Introduction> {
+        let told = self.library.introduction()?;
+        let transport = self.library.home_transport()?;
+        let introduction = self.library.change_devices(|_, key| {
+            Ok(Introduction::new(key, &transport, self.kind, &told.name))
+        })??;
+        Ok(introduction)
+    }
+
+    /// An application that is on. It keeps what it knows of its home as a console does.
+    async fn application(name: &str) -> Outcome<Self> {
+        let mut application = Self::new(name)?;
+        application.kind = DeviceKind::Application;
+        application.turn_on().await?;
+        Ok(application)
+    }
+
     async fn turn_on(&mut self) -> Outcome {
         let settings = NodeSettings {
             transport: self.library.home_transport()?,
-            introduction: self.library.introduction()?,
+            introduction: self.introduction()?,
             address: SocketAddr::from(([127, 0, 0, 1], 0)),
             is_announced: false,
             allowed: Vec::new(),
@@ -133,8 +152,10 @@ impl Console {
     }
 
     fn device(&self) -> Outcome<Device> {
-        let introduction = self.library.introduction()?;
-        device(introduction, self.library.home_transport()?.public())
+        device(
+            self.introduction()?,
+            self.library.home_transport()?.public(),
+        )
     }
 
     fn adds(&self, device: &Device) -> Outcome {
@@ -214,8 +235,9 @@ struct Asking {
 }
 
 impl Asking {
-    fn start(data: &Path, command: &str) -> Outcome<Self> {
+    fn start(data: &Path, command: &str, option: Option<&str>) -> Outcome<Self> {
         let mut process = program(data, command)
+            .args(option)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()?;
@@ -242,18 +264,25 @@ impl Asking {
 /// A service that runs, with its directory.
 struct Service {
     root: TempDir,
+    _books: TempDir,
     running: Running,
 }
 
 impl Service {
     fn start(root: TempDir) -> Outcome<Self> {
+        let books = tempfile::tempdir()?;
         let running = Running::start(
             program(root.path(), "serve")
                 .args(["--name", "Attic"])
+                .env("BATHYNOMOS_HOME_BOOKS", books.path())
                 .env("RUST_LOG", "bathynomos_home=debug,info")
                 .env("NO_COLOR", "1"),
         )?;
-        Ok(Self { root, running })
+        Ok(Self {
+            root,
+            _books: books,
+            running,
+        })
     }
 
     /// Where it listens, once it is on the network.
@@ -288,9 +317,20 @@ impl Service {
 
     /// Pairs `console`, whose player compares the digits and adds what it was paired with.
     async fn pair(&self, console: &mut Console) -> Outcome<PublicKey> {
-        let mut command = Asking::start(self.root.path(), "pair")?;
-        command.line(|line| line.starts_with("On the console"))?;
-        console.node()?.open_pairing();
+        let command = self.asks_for(console.kind)?;
+        self.pair_with(command, console).await
+    }
+
+    /// A command that waits for a device of this kind.
+    fn asks_for(&self, kind: DeviceKind) -> Outcome<Asking> {
+        let option = (kind == DeviceKind::Application).then_some("--application");
+        let mut command = Asking::start(self.root.path(), "pair", option)?;
+        command.line(|line| line.contains(" choose"))?;
+        Ok(command)
+    }
+
+    async fn pair_with(&self, mut command: Asking, console: &mut Console) -> Outcome<PublicKey> {
+        console.node()?.open_pairing(None);
         console.node()?.pair_at(self.address().await?);
         let compare = console
             .hears(|event| matches!(event, Event::Compare { .. }))
@@ -439,8 +479,6 @@ async fn a_game_that_a_console_no_longer_asks_for_leaves_the_service() -> Outcom
 async fn a_device_is_taken_out_and_the_service_changes_home() -> Outcome {
     let service = Service::start(tempfile::tempdir()?)?;
     let (salon, mut bedroom) = home(&service).await?;
-    let again = service.says(&["pair"])?;
-    assert!(again.contains("already in a home, with"), "{again}");
 
     let removed = service.says(&["remove", "Bedroom"])?;
     assert!(
@@ -474,6 +512,89 @@ async fn a_device_is_taken_out_and_the_service_changes_home() -> Outcome {
     assert!(
         devices.contains("Kitchen") && !devices.contains("Salon"),
         "{devices}"
+    );
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn applications_are_paired_with_or_without_a_console() -> Outcome {
+    let service = Service::start(tempfile::tempdir()?)?;
+    let mut phone = Console::application("Phone").await?;
+    let mut thief = Console::new("Thief")?;
+    thief.turn_on().await?;
+    let command = service.asks_for(DeviceKind::Application)?;
+    thief.node()?.open_pairing(None);
+    thief.node()?.pair_at(service.address().await?);
+    // It is no application, and the command goes on waiting for one.
+    thief
+        .hears(|event| matches!(event, Event::PairingFailed(_)))
+        .await?;
+    thief.turn_off().await;
+    let attic = service.pair_with(command, &mut phone).await?;
+    phone
+        .hears(|event| matches!(event, Event::Online { device, .. } if *device == attic))
+        .await?;
+    let node = phone.node()?;
+    let books = Request::Books {
+        known: None,
+        from: 0,
+    };
+    let is_told = async {
+        while node.request(&attic, books.clone()).await? == Answer::Books(None) {
+            sleep(Duration::from_millis(20)).await;
+        }
+        let answer = node.request(&attic, books).await?;
+        assert!(matches!(answer, Answer::Books(Some(_))), "{answer:?}");
+        Ok::<_, Box<dyn std::error::Error>>(())
+    };
+    timeout(LIMIT, is_told).await??;
+    for refused in [Request::Overview, Request::Players, Request::Saves] {
+        assert_eq!(node.request(&attic, refused).await?, Answer::Refused);
+    }
+
+    // A console comes, and the phone stays; then another reader, but no other console.
+    let mut salon = Console::new("Salon")?;
+    salon.turn_on().await?;
+    service.pair(&mut salon).await?;
+    let mut reader = Console::application("Reader").await?;
+    service.pair(&mut reader).await?;
+    let known = salon.library.device_list()?;
+    assert!(known.devices().all(|it| it.kind == DeviceKind::HomeService));
+    let again = service.says(&["pair"])?;
+    assert!(again.contains("a home that has a console"), "{again}");
+    let known = phone.library.device_list()?;
+    assert!(known.devices().all(|it| it.key == attic));
+
+    // The word of an application takes nothing out; that of the terminal does.
+    phone
+        .library
+        .change_devices(|list, key| list.remove(key, &attic))??;
+    phone.node()?.devices_changed();
+    until("the phone left", || {
+        let devices = service.says(&["devices"])?;
+        Ok(devices
+            .lines()
+            .any(|it| it.contains("Phone") && it.ends_with("not connected")))
+    })
+    .await?;
+    let removed = service.says(&["remove", "Reader"])?;
+    assert!(
+        removed.contains("\"Reader\" is out of the home"),
+        "{removed}"
+    );
+    reader
+        .hears(|event| matches!(event, Event::RemovedFromHome { .. }))
+        .await?;
+    let devices = service.says(&["devices"])?;
+    assert!(
+        devices.contains("Salon") && !devices.contains("Reader"),
+        "{devices}"
+    );
+    assert_eq!(
+        service
+            .pair(&mut Console::application("Tablet").await?)
+            .await?,
+        attic
     );
     Ok(())
 }

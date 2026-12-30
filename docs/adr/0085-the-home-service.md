@@ -15,7 +15,7 @@ It runs on a machine that BathynomOS knows nothing about: a small board beside a
 - **Two ways to install it**: a container image that holds the program and nothing else, or the program with a systemd unit. In a container it needs the network of the host, since announcements on the local network do not enter that of a container.
 - **It has no settings file and no page.** Its options are arguments, or environment variables of the same names, which is what a container is given.
 - **`serve` runs it; `status`, `pair`, `devices` and `remove` speak to the one that runs**, over a socket in its directory of data. Only `serve` opens the store, so there is never a second writer.
-- **`pair` only pairs a service that is in no home.** The entries that it signs count for itself alone, so the other consoles would not follow one that it added: a console adds them.
+- **`pair` only adds a console to a service whose home has none** ([0106](0106-the-app-of-the-home-service-and-its-books.md): applications come at any time). The entries that it signs count for itself alone, so the other consoles would not follow one that it added: a console adds them.
 - **It uses little**: files are read and written as they pass, never held whole in memory, and it runs behind everything else of the machine.
 
 ### What it stores
