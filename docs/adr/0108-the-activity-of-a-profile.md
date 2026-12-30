@@ -19,5 +19,5 @@ The library keeps one total of the play time and the date of the last session, f
 - **Days in UTC, turned into local ones when read**: a journey would move the past.
 
 ## Consequences
-- The schema grows by two tables, which versions without it leave alone.
+- The schema grows by two tables, which versions without it leave alone. Such a version, rolled back to, keeps the activity of a profile that it removes, and leaves under the old id that of one whose id it changes.
 - The activity starts with this change: what was played before has a total only.

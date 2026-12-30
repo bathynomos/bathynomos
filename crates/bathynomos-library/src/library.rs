@@ -504,7 +504,7 @@ impl Library {
         length: Duration,
     ) -> Result<Option<Play>> {
         let seconds = i64::try_from(length.as_secs()).unwrap_or(i64::MAX);
-        let ended_shown = unix_seconds(ended).saturating_add(self.home.wall_clock());
+        let ended_shown = unix_seconds(ended).saturating_add(self.home.wall_clock(ended));
         self.write_play(
             profile,
             id,

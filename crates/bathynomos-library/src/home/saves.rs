@@ -124,7 +124,7 @@ impl Library {
             session,
             console,
             console_name,
-            written: unix_seconds(written).saturating_add(self.home.wall_clock()),
+            written: unix_seconds(written).saturating_add(self.home.wall_clock(written)),
             play_time,
         })
     }

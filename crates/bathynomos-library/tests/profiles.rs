@@ -365,7 +365,7 @@ fn play_time_is_kept_by_day_and_part_of_day_until_the_profile_goes() -> TestResu
     let library = &console.library;
     let a = id_of("a");
     // Two hours ahead of UTC, so that the second session straddles midnight there.
-    library.set_wall_clock(7200);
+    library.set_wall_clock(|_| 7200);
     let midnight = 100 * 86_400 - 7200;
     library.record_session(&ada, &a, at(midnight - 3600), Duration::from_secs(60))?;
     library.record_session(&ada, &a, at(midnight + 30), Duration::from_secs(90))?;

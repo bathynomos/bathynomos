@@ -67,10 +67,9 @@ pub(crate) fn delete_profile(db: &Connection, profile: &ProfileId) -> rusqlite::
         "DELETE FROM activity WHERE profile = ?1",
         [profile.to_string()],
     )?;
+    // One pass over the activity, which has no index by item.
     db.execute(
-        "DELETE FROM activity_items WHERE NOT EXISTS (
-             SELECT 1 FROM activity
-             WHERE activity.kind = activity_items.kind AND activity.item = activity_items.item)",
+        "DELETE FROM activity_items WHERE (kind, item) NOT IN (SELECT kind, item FROM activity)",
         [],
     )?;
     Ok(())
