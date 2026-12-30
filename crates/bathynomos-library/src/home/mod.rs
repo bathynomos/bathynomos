@@ -87,7 +87,7 @@ impl Home {
         }
     }
 
-    fn wall_clock(&self) -> i64 {
+    pub(crate) fn wall_clock(&self) -> i64 {
         self.ahead.load(Ordering::Relaxed).into()
     }
 }
