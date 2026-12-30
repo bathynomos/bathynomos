@@ -6,10 +6,12 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use bathynomos_id::{GameId, ProfileId};
+use quinn::RecvStream;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
 
 use crate::address::Network;
+use crate::books::{BookKeeper, BookPart};
 use crate::devices::DeviceKind;
 use crate::discovery::Discovery;
 use crate::hub::Hub;
@@ -19,6 +21,7 @@ use crate::pairing::{Digits, Introduction};
 use crate::shared::GameKey;
 use crate::store::Store;
 use crate::transport::{Guests, Transport, TransportError};
+use crate::wire::CHUNK;
 use crate::{dial, session, wire};
 
 pub struct NodeSettings {
@@ -45,10 +48,15 @@ pub struct Friend {
     pub games: BTreeSet<GameKey>,
 }
 
-/// Answers what other devices ask of the programs of this console. Blocks.
+/// What other devices may ask of this one besides what its [`Store`] holds. Blocks.
 pub trait Services: Send + Sync + 'static {
-    /// `None` when nothing serves `service`.
+    /// What a program of this console answers; `None` when nothing serves `service`.
     fn answer(&self, from: &PublicKey, service: &str, body: &str) -> Option<String>;
+
+    /// The books that this device keeps, if it keeps any.
+    fn books(&self) -> Option<&dyn BookKeeper> {
+        None
+    }
 }
 
 /// Names a [`Candidate`], as long as the player adds a device.
@@ -179,11 +187,33 @@ pub enum RequestError {
     Lost,
     #[error("the device answered nothing that this one understands")]
     Misunderstood,
-    /// Files come with the save or the game that they belong to.
+    /// Files come with the save or the game that they belong to, and [`Node::read`] gives those
+    /// of books.
     #[error("not a request to send alone")]
     NotAlone,
     #[error("what the device gave cannot be kept: {0}")]
     NotKept(String),
+}
+
+/// Bytes that come from another device. Dropped before their end, they stop coming.
+pub struct Bytes {
+    stream: RecvStream,
+    left: u64,
+}
+
+impl Bytes {
+    /// The next ones, none after the last.
+    pub async fn next(&mut self) -> Result<Option<Vec<u8>>, RequestError> {
+        if self.left == 0 {
+            return Ok(None);
+        }
+        let wanted = usize::try_from(self.left).map_or(CHUNK, |left| left.min(CHUNK));
+        let bytes = wire::receive_bytes(&mut self.stream, wanted)
+            .await
+            .map_err(|_| RequestError::Lost)?;
+        self.left -= bytes.len() as u64;
+        Ok(Some(bytes))
+    }
 }
 
 /// A device of the home on the network. Cheap to clone; everything runs on tokio, and ends when
@@ -357,7 +387,9 @@ impl Node {
             request => request,
         };
         match request {
-            Request::File { .. } | Request::SmallFiles { .. } => Err(RequestError::NotAlone),
+            Request::File { .. } | Request::SmallFiles { .. } | Request::BookPart(_) => {
+                Err(RequestError::NotAlone)
+            }
             Request::Cover { game, size } => session::fetch_cover(hub, &session, game, size).await,
             request => {
                 match &request {
@@ -371,6 +403,24 @@ impl Node {
                 Ok(wire::ask(&session.connection, &request).await?.0)
             }
         }
+    }
+
+    /// Some bytes of a book of a device that is connected. The answer says how many there are;
+    /// there are none when it is not [`Answer::Bytes`].
+    pub async fn read(
+        &self,
+        device: &PublicKey,
+        part: BookPart,
+    ) -> Result<(Answer, Bytes), RequestError> {
+        let session = (self.0.hub.session_with(device)).ok_or(RequestError::Offline)?;
+        let request = Request::BookPart(part);
+        let (answer, stream) = wire::ask(&session.connection, &request).await?;
+        let left = match answer {
+            Answer::Bytes(length) if length <= part.length => length,
+            Answer::Bytes(_) => return Err(RequestError::Misunderstood),
+            _ => 0,
+        };
+        Ok((answer, Bytes { stream, left }))
     }
 
     /// Leaves the network, and returns once nothing reads or writes the store any more. The port

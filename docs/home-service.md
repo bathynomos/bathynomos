@@ -1,6 +1,6 @@
 # The home service
 
-`bathynomos-home` is an optional program for a machine of the home that is always on, such as a small board, a NAS or an old computer. It keeps the saves of every console, with more earlier ones than a console does, and games. It finds the books of a directory too, which no app reads from it yet. Two consoles that are never on together share their saves through it. BathynomOS never needs it, and consoles go on without it. It has no account, no web page, and makes no connection to the Internet. [ADR 0085](adr/0085-the-home-service.md) describes how it works.
+`bathynomos-home` is an optional program for a machine of the home that is always on, such as a small board, a NAS or an old computer. It keeps the saves of every console, with more earlier ones than a console does, and games. It gives the books of a directory to applications too, though none asks it for them yet. Two consoles that are never on together share their saves through it. BathynomOS never needs it, and consoles go on without it. It has no account, no web page, and makes no connection to the Internet. [ADR 0085](adr/0085-the-home-service.md) describes how it works.
 
 > No version is published yet: the program is built from this repository.
 
@@ -70,7 +70,7 @@ Environment="BATHYNOMOS_HOME_NAME=Living room"
 
 `BindReadOnlyPaths=` shows the service one directory, even one in a home, which it cannot see otherwise. Its account belongs to nobody, so every account must be able to read the files there.
 
-## Pair it with a console
+## Pair it with a console or an application
 
 On the machine, in a terminal:
 
@@ -80,6 +80,8 @@ sudo bathynomos-home pair                                              # with sy
 ```
 
 On the console, open Settings, Network, My devices, Add a console, and choose the service. Both then show six digits. If they are the same, say so in the terminal and on the console. The command waits for ten minutes.
+
+An application is paired in the same way, from its own settings, whether the service has a home or not. It reads the books of the service, and sees neither saves nor games. The service alone knows it: the consoles do not show it.
 
 One console is enough: the others of its home get to know the service through it, and the service gets to know them. Each still has to be connected to it once.
 
@@ -91,7 +93,7 @@ Three more commands speak to the service, in the same way:
 | `devices` | Lists the devices of the home, and says which are connected |
 | `remove <device>` | Takes a device out of the home, by its name or by the start of its key as `devices` shows it. That device can only come back by being paired again |
 
-A removal is for ever and holds for the whole home: use `remove` for a device that is lost or sold. To put the service itself in another home, take it out on one of its consoles, in My devices. A service that is taken out keeps its saves and its games. It can be paired again, with the same home or with another one: whoever pairs it gets access to all that it keeps.
+A removal is for ever and holds for the whole home: use `remove` for a device that is lost or sold. To put the service itself in another home, take it out on one of its consoles, in My devices. A service that is taken out keeps its saves and its games. It can be paired again, with the same home or with another one: the consoles of that home get access to all that it keeps.
 
 ### When a console does not find it
 

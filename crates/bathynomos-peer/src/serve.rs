@@ -7,6 +7,7 @@
 //! | Players, saves, lists of games, files | yes | yes | | the games sent to it |
 //! | Sending a game here | yes | yes | | yes |
 //! | Removing a game | yes | | | |
+//! | Books | yes | | yes | |
 //! | Asking a program | yes | yes | yes | yes |
 
 use std::fs::File;
@@ -18,6 +19,7 @@ use quinn::{RecvStream, SendStream, VarInt};
 use tokio::sync::Semaphore;
 use tokio::time::timeout;
 
+use crate::books::BookKeeper;
 use crate::devices::{DeviceKind, Statements};
 use crate::games;
 use crate::hub::{Hub, Peer, Role};
@@ -45,9 +47,27 @@ const SMALL_FILES_OF_GAMES: usize = games::AT_ONCE;
 enum Body {
     Nothing,
     Bytes(Vec<u8>),
-    /// The end of a file, of this length, for this item.
-    File(File, u64, Item),
-    SmallFiles(Vec<u8>, Item),
+    /// The next bytes of a file, as many as this.
+    File(File, u64, Haste),
+    SmallFiles(Vec<u8>, Haste),
+}
+
+/// Which bytes go first, also among those of the same moment. All go behind the messages.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Haste {
+    /// Saves, and books, for which someone waits.
+    Soon,
+    /// Games, which also stop while another in front uses the network.
+    Later,
+}
+
+impl Haste {
+    fn of(item: &Item) -> Self {
+        match item {
+            Item::Save(_) => Self::Soon,
+            Item::Game(_) => Self::Later,
+        }
+    }
 }
 
 /// What the answers to one connection may hold in memory.
@@ -172,18 +192,18 @@ async fn reply(
         .await
         .map_err(WireError::lost)?
         .map_err(WireError::lost)?,
-        Body::File(file, length, item) => {
+        Body::File(file, length, haste) => {
             timeout(
                 time_for(length),
-                send_file(hub, &mut sending.stream, file, length, &item),
+                send_file(hub, &mut sending.stream, file, length, haste),
             )
             .await
             .map_err(WireError::lost)??;
         }
-        Body::SmallFiles(bytes, item) => {
+        Body::SmallFiles(bytes, haste) => {
             timeout(
                 time_for(bytes.len() as u64),
-                send_small_files(hub, &mut sending.stream, &bytes, &item),
+                send_small_files(hub, &mut sending.stream, &bytes, haste),
             )
             .await
             .map_err(WireError::lost)??;
@@ -192,19 +212,17 @@ async fn reply(
     sending.finish()
 }
 
-/// Saves go before games, also those of the same moment.
-fn put_behind(stream: &SendStream, item: &Item) -> Result<(), WireError> {
-    let priority = if matches!(item, Item::Save(_)) {
-        -1
-    } else {
-        -2
+fn put_behind(stream: &SendStream, haste: Haste) -> Result<(), WireError> {
+    let priority = match haste {
+        Haste::Soon => -1,
+        Haste::Later => -2,
     };
     stream.set_priority(priority).map_err(WireError::lost)
 }
 
 /// Fails for a game while another in front uses the network.
-fn check_not_held(hub: &Hub, item: &Item) -> Result<(), WireError> {
-    if matches!(item, Item::Game(_)) && hub.jobs.are_held() {
+fn check_not_held(hub: &Hub, haste: Haste) -> Result<(), WireError> {
+    if haste == Haste::Later && hub.jobs.are_held() {
         return Err(WireError::lost("a game in front uses the network"));
     }
     Ok(())
@@ -214,11 +232,11 @@ async fn send_small_files(
     hub: &Hub,
     stream: &mut SendStream,
     bytes: &[u8],
-    item: &Item,
+    haste: Haste,
 ) -> Result<(), WireError> {
-    put_behind(stream, item)?;
+    put_behind(stream, haste)?;
     for chunk in bytes.chunks(CHUNK) {
-        check_not_held(hub, item)?;
+        check_not_held(hub, haste)?;
         stream.write_all(chunk).await.map_err(WireError::lost)?;
     }
     Ok(())
@@ -229,11 +247,11 @@ async fn send_file(
     stream: &mut SendStream,
     mut file: File,
     mut left: u64,
-    item: &Item,
+    haste: Haste,
 ) -> Result<(), WireError> {
-    put_behind(stream, item)?;
+    put_behind(stream, haste)?;
     while left > 0 {
-        check_not_held(hub, item)?;
+        check_not_held(hub, haste)?;
         let wanted = usize::try_from(left).map_or(CHUNK, |left| left.min(CHUNK));
         let read = hub.blocking(move || {
             let mut bytes = Vec::with_capacity(wanted);
@@ -304,7 +322,10 @@ async fn answer(
                 Ok(length.map(|length| (file, length)))
             });
             return Ok(match opened.await {
-                Ok(Some((file, length))) => (Answer::Bytes(length), Body::File(file, length, item)),
+                Ok(Some((file, length))) => (
+                    Answer::Bytes(length),
+                    Body::File(file, length, Haste::of(&item)),
+                ),
                 Ok(None) | Err(StoreError::Gone) => Answer::Gone.into(),
                 Err(error) => return Err(error),
             });
@@ -318,7 +339,7 @@ async fn answer(
             return Ok(match read.await {
                 Ok(bytes) => (
                     Answer::Bytes(bytes.len() as u64),
-                    Body::SmallFiles(bytes, item),
+                    Body::SmallFiles(bytes, Haste::of(&item)),
                 ),
                 Err(StoreError::Gone) => Answer::Gone.into(),
                 Err(error) => return Err(error),
@@ -348,6 +369,30 @@ async fn answer(
         Request::RemoveGame(game) => {
             yes_or_no(change_games(hub, move |store| store.remove_game(&game)).await?)
         }
+        Request::Books { known, from } => {
+            let list = ask_books(hub, move |books| books.list(known.as_ref(), from));
+            list.await?.map_or(Answer::Unsupported, Answer::Books)
+        }
+        Request::Book(book) => match ask_books(hub, move |books| books.details(&book)).await? {
+            Some(details) => details.map_or(Answer::Gone, Answer::Book),
+            None => Answer::Unsupported,
+        },
+        Request::BookPart(part) => {
+            let opened = ask_books(hub, move |books| {
+                let mut file = books.open(&part.file)?;
+                let left = file.metadata()?.len().saturating_sub(part.offset);
+                file.seek(SeekFrom::Start(part.offset))?;
+                Ok((file, left.min(part.length)))
+            });
+            return Ok(match opened.await {
+                Ok(Some((file, length))) => {
+                    (Answer::Bytes(length), Body::File(file, length, Haste::Soon))
+                }
+                Ok(None) => Answer::Unsupported.into(),
+                Err(StoreError::Gone) => Answer::Gone.into(),
+                Err(error) => return Err(error),
+            });
+        }
         Request::Ask { service, body } => {
             if service.len() > SERVICE_LIMIT || body.len() > ASK_LIMIT {
                 return Ok(Answer::Refused.into());
@@ -375,6 +420,10 @@ fn may_ask(hub: &Hub, peer: &Peer, request: &Request) -> bool {
         Request::Devices(_) => matches!(peer.role, Role::Member(_)),
         Request::TakeGame(_) => peer.role.is_keeper() || peer.role == Role::Friend,
         Request::RemoveGame(_) => peer.role == Role::Member(DeviceKind::Console),
+        Request::Books { .. } | Request::Book(_) | Request::BookPart(_) => matches!(
+            peer.role,
+            Role::Member(DeviceKind::Console | DeviceKind::Application)
+        ),
         Request::Offer(item) | Request::File { item, .. } | Request::SmallFiles { item, .. } => {
             peer.role.is_keeper() || (peer.role == Role::Friend && hub.was_sent(peer.key, item))
         }
@@ -408,6 +457,16 @@ async fn learn_devices(
         Some(peer) => Answer::Devices(hub.statements_for(peer.role)),
         None => Answer::Refused,
     })
+}
+
+/// Asks something of the books of this device; `None` when it keeps none.
+async fn ask_books<T: Send + 'static>(
+    hub: &Hub,
+    ask: impl FnOnce(&dyn BookKeeper) -> StoreResult<T> + Send + 'static,
+) -> StoreResult<Option<T>> {
+    let services = hub.services.clone();
+    hub.blocking(move || services.books().map(ask).transpose())
+        .await
 }
 
 /// Does what another device asks of the games of this one. Those connected are told of the new

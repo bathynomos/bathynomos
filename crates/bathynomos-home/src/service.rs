@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use bathynomos_book_files::{BookReader, naming};
 use bathynomos_game_files::interrupt::Interrupt;
-use bathynomos_peer::{DeviceKind, PairingFailure, StoreResult};
+use bathynomos_peer::{PairingFailure, StoreResult};
 use tracing::{error, info};
 
 use crate::books::Books;
@@ -28,7 +28,7 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// arguments ask for it. An update that replaces its file changes nothing for one that runs.
 const THIS_PROGRAM: &str = "/proc/self/exe";
 
-/// How long a console may take to find the service, once a person asked for it.
+/// How long another device may take to find the service, once a person asked for it.
 const PAIRING: Duration = Duration::from_secs(10 * 60);
 
 /// Before a directory of games or of books that could not be read is looked at again.
@@ -52,7 +52,7 @@ pub struct Service(Arc<Parts>);
 struct Parts {
     settings: Settings,
     store: Arc<HomeStore>,
-    books: Option<Books>,
+    books: Option<Arc<Books>>,
     member: Member,
     /// Held by the command that pairs.
     pairing: Mutex<()>,
@@ -91,10 +91,10 @@ impl Service {
                 let is_stopped = |time| interrupt.wait(time).is_some();
                 BookReader { program }.about(task, file, is_stopped)
             };
-            Books::new(books, Box::new(read_book), store.database())
+            Arc::new(Books::new(books, Box::new(read_book), store.database()))
         });
         let place = Place::everywhere(settings.name.clone(), settings.allow.clone());
-        let (member, work) = Member::new(store.clone(), place);
+        let (member, work) = Member::new(store.clone(), books.clone(), place);
         let service = Self(Arc::new(Parts {
             settings,
             store,
@@ -241,9 +241,9 @@ impl Service {
             }))?;
             for volume in &series.books {
                 let book = list.books.get(volume.index);
-                let path = book.and_then(|book| book.files.first());
+                let file = book.and_then(|book| book.files.first());
                 connection.send(&Answer::Book(control::Book {
-                    path: path.map_or_else(String::new, |path| path.display().to_string()),
+                    path: file.map_or_else(String::new, |file| file.path.display().to_string()),
                     number: volume.name.number.clone(),
                     is_chapter: volume.name.kind == naming::Kind::Chapter,
                     title: volume.name.title.clone(),
@@ -262,7 +262,7 @@ impl Service {
                      device,
                      is_undecided,
                  }| control::Device {
-                    is_console: device.kind == DeviceKind::Console,
+                    kind: device.kind,
                     key: device.key.to_string(),
                     is_connected: online.contains(&device.key),
                     is_undecided,
@@ -305,26 +305,16 @@ impl Service {
         }
     }
 
-    /// Pairs with a console, as the person at the terminal and the one at the console agree.
+    /// Pairs with a console or an application, as the person at the terminal and the one who holds
+    /// it agree.
     fn pair(&self, mut connection: Connection) -> io::Result<()> {
         let _turn = match self.0.pairing.try_lock() {
             Ok(turn) => turn,
             Err(TryLockError::Poisoned(poisoned)) => PoisonError::into_inner(poisoned),
             Err(TryLockError::WouldBlock) => {
-                return connection.send(&failed("Another command is pairing a console."));
+                return connection.send(&failed("Another command is pairing a device."));
             }
         };
-        let names: Vec<_> = (self.0.store.home_devices().into_iter())
-            .map(|known| format!("\"{}\"", known.device.name))
-            .collect();
-        if !names.is_empty() {
-            return connection.send(&failed(format!(
-                "This service is already in a home, with {}. Add other consoles from one of \
-                 these. To put it in another home, take it out of this one first, in My devices \
-                 on one of its consoles.",
-                names.join(", ")
-            )));
-        }
         let mut writer = connection.writer()?;
         connection.wait_for_a_person()?;
         let (sender, heard) = mpsc::channel();
@@ -358,7 +348,8 @@ impl Service {
         connection: &mut Connection,
         heard: &mpsc::Receiver<Heard>,
     ) -> io::Result<Option<Answer>> {
-        connection.send(&Answer::Waiting)?;
+        let for_consoles = !self.0.store.has_a_console();
+        connection.send(&Answer::Waiting { for_consoles })?;
         let mut shown = None;
         loop {
             let step = match heard.recv_timeout(PAIRING) {
@@ -370,26 +361,31 @@ impl Service {
                     continue;
                 }
                 Ok(Heard::Left) => return Ok(None),
-                Err(_) => return Ok(Some(failed("No console came. Try again."))),
+                Err(_) => return Ok(Some(failed("No device came. Try again."))),
             };
             return Ok(Some(match step {
-                Step::Compare { digits, name } => {
+                Step::Compare { digits, name, kind } => {
                     shown = Some(digits);
-                    connection.send(&Answer::Compare {
-                        digits: digits.to_string(),
-                        console: name,
-                    })?;
+                    let digits = digits.to_string();
+                    connection.send(&Answer::Compare { digits, name, kind })?;
                     continue;
                 }
-                Step::Paired { name } => Answer::Paired { console: name },
-                Step::NotAConsole => failed("Only a console can add this service to its home."),
-                Step::NotKept => failed("The console cannot be kept: the log says why."),
+                Step::Paired { name, kind } => Answer::Paired { name, kind },
+                Step::HasAConsole => failed(
+                    "This service is in a home that has a console: add the others from that one. \
+                     To put the service in another home, take it out of this one first, in My \
+                     devices on one of its consoles.",
+                ),
+                Step::OfNoUse => {
+                    failed("Only a console or an application can be paired with this service.")
+                }
+                Step::NotKept => failed("The device cannot be kept: the log says why."),
                 Step::Failed(why) => failed(match why {
                     PairingFailure::Different => {
                         "The digits are not the same on both: nothing was paired."
                     }
                     PairingFailure::Refused | PairingFailure::Lost | PairingFailure::NotFound => {
-                        "The console went away, or nobody answered on it in time. Try again."
+                        "The other device went away, or nobody answered on it in time. Try again."
                     }
                     PairingFailure::SameKey => {
                         "Another service on the network is a copy of this one, keys included. \
@@ -429,7 +425,9 @@ impl Service {
             );
         }
         if self.0.store.home_devices().is_empty() {
-            info!("in no home yet: `bathynomos-home pair` pairs it with a console");
+            info!(
+                "in no home yet: `bathynomos-home pair` pairs it with a console or an application"
+            );
         }
     }
 }

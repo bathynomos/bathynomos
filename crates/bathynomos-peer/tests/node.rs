@@ -6,14 +6,17 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use bathynomos_peer::{
-    Answer, CandidateId, CoverSize, DeviceKind, Event, GameKey, GameList, Guests, Item,
-    PairingFailure, Part, Player, PlayerLook, PublicKey, Request, RequestError, SMALL_FILES_COUNT,
-    Store as _, TransferFailure, TransferState, Transport, TransportError, Use,
+    Answer, BookDetails, BookList, BookPart, CandidateId, CoverSize, DeviceKind, Event, GameKey,
+    GameList, Guests, Item, PairingFailure, Part, Player, PlayerLook, PublicKey, Request,
+    RequestError, SMALL_FILES_COUNT, Store as _, TransferFailure, TransferState, Transport,
+    TransportError, Use,
 };
 use bathynomos_save::{Digest, Revision, Shared};
 use home::relay::Relay;
 use home::store::{Called, MemoryStore};
-use home::{Error, Member, TestResult, bytes, connect, game, introduce, player, two_connected};
+use home::{
+    Error, Member, TestResult, bytes, connect, game, introduce, list_of, player, two_connected,
+};
 
 const MIB: usize = 1 << 20;
 
@@ -704,6 +707,105 @@ async fn an_application_learns_of_keepers_alone() -> TestResult {
     phone.remove(&phone.id())?;
     let id = phone.id();
     one.wait_offline(&id).await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_application_reads_the_books_of_a_service() -> TestResult {
+    let content = bytes(21, 600_000);
+    let mut attic = Member::off("Attic", DeviceKind::HomeService)?;
+    attic.book = Some(content.clone());
+    attic.start().await?;
+    let mut phone = Member::new("Phone", DeviceKind::Application).await?;
+    introduce(&attic, &phone)?;
+    connect(&mut phone, &mut attic).await?;
+    let (node, to) = (phone.node()?, attic.id());
+    let list = list_of(&content);
+    let books = |known, from| Request::Books { known, from };
+    let version = list.version;
+    let told = Answer::Books(Some(list.clone()));
+    assert_eq!(node.request(&to, books(None, 0)).await?, told);
+    let same = BookList {
+        series: Vec::new(),
+        ..list
+    };
+    let answer = node.request(&to, books(Some(version), 0)).await?;
+    assert_eq!(answer, Answer::Books(Some(same)));
+    let answer = node.request(&to, Request::Book(version)).await?;
+    assert_eq!(answer, Answer::Book(BookDetails::default()));
+    let nothing = Digest::of(b"nothing");
+    let answer = node.request(&to, Request::Book(nothing)).await?;
+    assert_eq!(answer, Answer::Gone);
+
+    for (offset, length) in [(0, u64::MAX), (0, 10), (599_990, 100), (700_000, 1)] {
+        let part = BookPart {
+            file: version,
+            offset,
+            length,
+        };
+        let (answer, mut coming) = node.read(&to, part).await?;
+        let mut came = Vec::new();
+        while let Some(bytes) = coming.next().await? {
+            came.extend(bytes);
+        }
+        let start = usize::try_from(offset)?.min(content.len());
+        let end = usize::try_from(length)?.saturating_add(start);
+        let expected = &content[start..end.min(content.len())];
+        assert_eq!(answer, Answer::Bytes(expected.len() as u64));
+        assert!(came == expected, "from {offset}, {length} bytes");
+    }
+    let part = BookPart {
+        file: nothing,
+        offset: 0,
+        length: 1,
+    };
+    let (answer, mut coming) = node.read(&to, part).await?;
+    assert_eq!((answer, coming.next().await?), (Answer::Gone, None));
+    assert!(matches!(
+        node.request(&to, Request::BookPart(part)).await,
+        Err(RequestError::NotAlone)
+    ));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_device_without_books_and_one_without_the_right_are_told_apart() -> TestResult {
+    let mut one = Member::console("One").await?;
+    let mut phone = Member::new("Phone", DeviceKind::Application).await?;
+    introduce(&one, &phone)?;
+    connect(&mut phone, &mut one).await?;
+    let asked = Request::Books {
+        known: None,
+        from: 0,
+    };
+    let answer = phone.node()?.request(&one.id(), asked.clone()).await?;
+    assert_eq!(answer, Answer::Unsupported);
+
+    let mut attic = Member::off("Attic", DeviceKind::HomeService)?;
+    attic.book = Some(bytes(22, 10));
+    attic.start().await?;
+    let mut friend = Member::console("Friend").await?;
+    attic.node()?.set_friends(vec![friend.as_friend(&[])]);
+    friend.node()?.set_friends(vec![attic.as_friend(&[])]);
+    connect(&mut friend, &mut attic).await?;
+    let answer = friend.node()?.request(&attic.id(), asked).await?;
+    assert_eq!(answer, Answer::Refused);
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_application_takes_no_device_out_of_its_home() -> TestResult {
+    let mut one = Member::console("One").await?;
+    let mut phone = Member::new("Phone", DeviceKind::Application).await?;
+    introduce(&one, &phone)?;
+    connect(&mut phone, &mut one).await?;
+    phone.remove(&one.id())?;
+    let is_left = one.wait_for("the end of the connection", |event| match event {
+        Event::RemovedFromHome { .. } => Some(false),
+        Event::Offline { .. } => Some(true),
+        _ => None,
+    });
+    assert!(is_left.await?, "the word of an application counts");
     Ok(())
 }
 

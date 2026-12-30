@@ -411,10 +411,10 @@ impl Hub {
         }
     }
 
-    /// `peer` refuses this device because it was removed, which is told once.
+    /// `peer` refuses this device because it was removed, which is told once. The word of an
+    /// application counts for itself alone.
     pub(crate) fn removed_by(&self, peer: &Peer) {
-        let is_of_the_home = matches!(peer.role, Role::Member(_));
-        if is_of_the_home && lock(&self.people).removed_by.insert(peer.key) {
+        if peer.role.is_keeper() && lock(&self.people).removed_by.insert(peer.key) {
             self.tell(Event::RemovedFromHome { by: peer.key });
         }
     }

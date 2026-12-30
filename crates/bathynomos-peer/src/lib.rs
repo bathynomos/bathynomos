@@ -3,6 +3,7 @@
 //! [ADR 0093](../../../docs/adr/0093-the-protocol-between-devices.md)).
 
 mod address;
+mod books;
 mod devices;
 mod dial;
 mod discovery;
@@ -27,6 +28,10 @@ extern crate self as bathynomos_peer;
 mod tests;
 
 pub use address::{InvalidNetwork, Network};
+pub use books::{
+    BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookPart, BookShelf,
+    ListedBook, ListedSeries,
+};
 pub use devices::{
     Changes, Device, DeviceKind, DeviceList, ListError, MAX_DEVICE_NAME, MAX_ENTRIES, Statement,
     Statements, is_device_name,
@@ -35,8 +40,8 @@ pub use key::{InvalidHex, KeyError, PublicKey, SecretKey, Signature};
 pub use meeting::MAX_CANDIDATES;
 pub use message::{ANSWER_LIMIT, ASK_LIMIT, Answer, COVER_LIMIT, REQUEST_LIMIT, Request};
 pub use node::{
-    Candidate, CandidateId, Event, Friend, Node, NodeSettings, PairingFailure, Part, RequestError,
-    Services, TransferFailure, TransferState,
+    Bytes, Candidate, CandidateId, Event, Friend, Node, NodeSettings, PairingFailure, Part,
+    RequestError, Services, TransferFailure, TransferState,
 };
 pub use pairing::{Digits, Introduction, Proof, Random, Side};
 pub use shared::{

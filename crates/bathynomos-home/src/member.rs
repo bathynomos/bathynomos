@@ -7,13 +7,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use bathynomos_peer::{
-    Device, DeviceKind, Digits, Event, GameKey, Introduction, KeyError, Network, Node,
+    BookKeeper, Device, DeviceKind, Digits, Event, GameKey, Introduction, KeyError, Network, Node,
     NodeSettings, PORT, PairingFailure, Part, PublicKey, Services, StoreError, StoreResult,
     TransferFailure, TransferState, TransportError,
 };
 use tokio::sync::mpsc;
 use tracing::{debug, error, info, warn};
 
+use crate::books::Books;
 use crate::settings::Name;
 use crate::store::HomeStore;
 
@@ -65,18 +66,22 @@ pub enum Error {
 /// What the terminal hears of a pairing.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Step {
-    /// The console of this name shows these digits too, if nobody is in between.
+    /// The device of this name shows these digits too, if nobody is in between.
     Compare {
         digits: Digits,
         name: String,
+        kind: DeviceKind,
     },
     Paired {
         name: String,
+        kind: DeviceKind,
     },
     Failed(PairingFailure),
-    /// It is no console, which alone adds others to a home.
-    NotAConsole,
-    /// The console cannot be kept.
+    /// It is a console, and the home has one, which adds the others.
+    HasAConsole,
+    /// It is neither a console nor an application.
+    OfNoUse,
+    /// The device cannot be kept.
     NotKept,
 }
 
@@ -110,7 +115,7 @@ struct State {
 
 impl Member {
     /// The member, and the work that has it on the network until it is dropped or fails.
-    pub fn new(store: Arc<HomeStore>, place: Place) -> (Self, Work) {
+    pub fn new(store: Arc<HomeStore>, books: Option<Arc<Books>>, place: Place) -> (Self, Work) {
         let (sender, orders) = mpsc::unbounded_channel();
         let member = Self {
             orders: sender,
@@ -118,6 +123,7 @@ impl Member {
         };
         let work = Work {
             store,
+            given: Arc::new(Given { books }),
             place,
             orders,
             state: member.state.clone(),
@@ -146,7 +152,7 @@ impl Member {
         self.order(Order::GamesChanged);
     }
 
-    /// Lets a console find the service to add it. `hear` is told what comes of it, and ends
+    /// Lets another device find the service to add it. `hear` is told what comes of it, and ends
     /// with any step but [`Step::Compare`].
     pub fn pair(&self, hear: impl Fn(Step) + Send + 'static) {
         self.order(Order::Pair(Box::new(hear)));
@@ -178,12 +184,19 @@ fn lock(state: &Mutex<State>) -> MutexGuard<'_, State> {
     state.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// No program of the service answers those of the consoles.
-struct NoServices;
+/// What the service gives besides what its store holds. None of its programs answers those of the
+/// consoles.
+struct Given {
+    books: Option<Arc<Books>>,
+}
 
-impl Services for NoServices {
+impl Services for Given {
     fn answer(&self, _from: &PublicKey, _service: &str, _body: &str) -> Option<String> {
         None
+    }
+
+    fn books(&self) -> Option<&dyn BookKeeper> {
+        self.books.as_deref().map(|books| books as &dyn BookKeeper)
     }
 }
 
@@ -196,6 +209,7 @@ struct Pairing {
 /// What a [`Member`] does on the network.
 pub struct Work {
     store: Arc<HomeStore>,
+    given: Arc<Given>,
     place: Place,
     orders: mpsc::UnboundedReceiver<Order>,
     state: Arc<Mutex<State>>,
@@ -263,7 +277,7 @@ impl Work {
             is_announced: self.place.is_announced,
             allowed: self.place.allowed.clone(),
         };
-        Ok(Node::start(settings, self.store.clone(), Arc::new(NoServices)).await?)
+        Ok(Node::start(settings, self.store.clone(), self.given.clone()).await?)
     }
 
     /// Runs `call`, which blocks, on the store.
@@ -368,13 +382,19 @@ impl Work {
     }
 
     fn compare(&mut self, node: &Node, digits: Digits, with: Introduction) {
-        if with.kind != DeviceKind::Console {
+        let refused = match with.kind {
+            DeviceKind::Console if self.store.has_a_console() => Some(Step::HasAConsole),
+            DeviceKind::Console | DeviceKind::Application => None,
+            DeviceKind::HomeService | DeviceKind::Unknown => Some(Step::OfNoUse),
+        };
+        if let Some(refused) = refused {
             node.answer_pairing(digits, false);
-            return self.say(node, Step::NotAConsole);
+            return self.say(node, refused);
         }
         let step = Step::Compare {
             digits,
             name: with.name.clone(),
+            kind: with.kind,
         };
         if let Some(pairing) = &mut self.pairing {
             pairing.with = Some(with);
@@ -388,7 +408,7 @@ impl Work {
         if !self.pairing.as_ref().is_some_and(is_awaited) {
             return;
         }
-        let name = with.name.clone();
+        let (name, kind) = (with.name.clone(), with.kind);
         let device = Device {
             key: with.key,
             transport,
@@ -399,12 +419,12 @@ impl Work {
         };
         match self.store(move |store| store.pair_with(&device)).await {
             Ok(()) => {
-                info!(name, "paired with a console");
+                info!(name, ?kind, "paired");
                 node.devices_changed();
-                self.say(node, Step::Paired { name });
+                self.say(node, Step::Paired { name, kind });
             }
             Err(error) => {
-                error!(%error, "a console cannot be kept");
+                error!(%error, "a device cannot be kept");
                 self.say(node, Step::NotKept);
             }
         }

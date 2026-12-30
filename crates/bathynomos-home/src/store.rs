@@ -28,9 +28,9 @@ use std::time::{Duration, Instant, SystemTime};
 
 use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_peer::{
-    CoverSize, Device, DeviceList, GameKey, GameList, GameOffer, Item, Layout, ListError, Marks,
-    MissingFile, Offer, Overview, Player, PublicKey, Reception, SaveHead, SaveKey, SaveOffer,
-    SecretKey, Statement, Statements, Store, StoreError, StoreResult,
+    CoverSize, Device, DeviceKind, DeviceList, GameKey, GameList, GameOffer, Item, Layout,
+    ListError, Marks, MissingFile, Offer, Overview, Player, PublicKey, Reception, SaveHead,
+    SaveKey, SaveOffer, SecretKey, Statement, Statements, Store, StoreError, StoreResult,
 };
 use bathynomos_save::Digest;
 use rusqlite::Connection;
@@ -180,8 +180,15 @@ impl HomeStore {
         devices.chain(undecided).collect()
     }
 
-    /// Signs the entry of a device that the service was just paired with. What a console says
-    /// of the devices of the home is believed from then on.
+    /// Whether a console is in the home, or waits for a player to say if it stays.
+    pub fn has_a_console(&self) -> bool {
+        let mut devices = self.home_devices().into_iter();
+        devices.any(|known| known.device.kind == DeviceKind::Console)
+    }
+
+    /// Signs the entry of a device that the service was just paired with, which counts
+    /// for the service alone. What a console says of the devices of the home is believed from
+    /// then on.
     pub fn pair_with(&self, device: &Device) -> StoreResult<()> {
         self.change_devices(|list, key| list.add(key, device).map(drop))
     }

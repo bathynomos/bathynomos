@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use bathynomos_book_files::Shelf;
+use bathynomos_peer::DeviceKind;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -33,9 +34,9 @@ const PATIENCE: Duration = Duration::from_secs(10);
 #[serde(tag = "request", rename_all = "kebab-case")]
 pub enum Request {
     Status,
-    /// Pair with a console. It goes on until the last answer, or until the command leaves.
+    /// Pair with a console or an application. It goes on until the last answer, or until the command leaves.
     Pair,
-    /// Whether the console shows the digits of [`Answer::Compare`].
+    /// Whether the other device shows the digits of [`Answer::Compare`].
     Compared {
         are_the_same: bool,
     },
@@ -54,15 +55,19 @@ pub enum Request {
 #[serde(tag = "answer", rename_all = "kebab-case")]
 pub enum Answer {
     Status(Status),
-    /// Consoles can find the service now.
-    Waiting,
-    /// The digits that the console of this name has to show too.
+    /// Applications can find the service now, and consoles if its home has none.
+    Waiting {
+        for_consoles: bool,
+    },
+    /// The digits that the device of this name has to show too.
     Compare {
         digits: String,
-        console: String,
+        name: String,
+        kind: DeviceKind,
     },
     Paired {
-        console: String,
+        name: String,
+        kind: DeviceKind,
     },
     Devices {
         devices: Vec<Device>,
@@ -87,7 +92,7 @@ pub enum Answer {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Device {
     pub name: String,
-    pub is_console: bool,
+    pub kind: DeviceKind,
     /// The key that names it, in hexadecimal digits.
     pub key: String,
     pub is_connected: bool,

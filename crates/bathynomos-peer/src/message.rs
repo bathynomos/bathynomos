@@ -1,15 +1,15 @@
 //! What two devices of a home say to each other once connected.
 //!
 //! Each request has a stream of its own: its size on four bytes, big-endian, then JSON; the
-//! answer in the same form, then the end of the stream. The answer to [`Request::File`], to
-//! [`Request::SmallFiles`] and to [`Request::Cover`] is followed by the bytes themselves. A
-//! device pulls what it lacks, so what enters is always checked by the one that keeps it.
+//! answer in the same form, then the end of the stream. [`Answer::Bytes`] is followed by the bytes
+//! themselves. A device pulls what it lacks, so what enters is always checked by the one that keeps it.
 //! Unknown fields are ignored; an unknown request is answered by [`Answer::Unsupported`].
 
 use bathynomos_save::Digest;
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
+use crate::books::{BookDetails, BookId, BookList, BookPart};
 use crate::devices::{Statement, Statements};
 use crate::key::PublicKey;
 use crate::shared::{CoverSize, GameKey, Layout, Marks, Player, SaveHead, SaveKey, SaveOffer};
@@ -66,6 +66,14 @@ pub enum Request {
     TakeGame(GameKey),
     KeepsGame(GameKey),
     RemoveGame(GameKey),
+    /// The books that the other end keeps, from this place in the list. Nothing of it comes at
+    /// its beginning when it is still the one `known`.
+    Books {
+        known: Option<Digest>,
+        from: usize,
+    },
+    Book(BookId),
+    BookPart(BookPart),
     /// A request of another program of the console, for whichever serves `service` there.
     Ask {
         service: String,
@@ -98,6 +106,9 @@ pub enum Answer {
     Games(Option<Statement>),
     Wanted(Vec<GameKey>),
     Offer(Option<Offer>),
+    /// `None` until the device has looked at what it has.
+    Books(Option<BookList>),
+    Book(BookDetails),
     /// The bytes that follow, from the offset that was asked.
     Bytes(u64),
     Yes,
@@ -108,7 +119,7 @@ pub enum Answer {
     Gone,
     /// The other end has no right to ask this.
     Refused,
-    /// This version does not know the request.
+    /// This version does not know the request, or the device has nothing of the kind.
     Unsupported,
     /// It failed here, whatever was asked.
     Failed,

@@ -10,6 +10,7 @@ mod kept;
 mod naming;
 #[cfg(test)]
 mod tests;
+mod told;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, DirEntry, File};
@@ -49,6 +50,8 @@ pub enum Error {
     Directory(#[source] io::Error),
     #[error("cannot run the program that reads books: {0}")]
     Reader(#[source] io::Error),
+    #[error("cannot list the books: {0}")]
+    Told(#[source] io::Error),
     #[error("cannot keep what books tell: {0}")]
     Database(#[from] rusqlite::Error),
 }
@@ -56,9 +59,20 @@ pub enum Error {
 /// A book of the directory.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Book {
-    /// Its files, below the directory: several when it has copies.
-    pub files: Vec<PathBuf>,
+    /// The digest that it had when it was first seen.
+    pub id: Digest,
+    /// Several when it has copies.
+    pub files: Vec<BookFile>,
     pub about: About,
+}
+
+/// A file of a book, as the last look found it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BookFile {
+    /// Below the directory.
+    pub path: PathBuf,
+    pub(crate) digest: Digest,
+    pub(crate) stamp: Stamp,
 }
 
 /// The books as the last look found them.
@@ -67,6 +81,8 @@ pub struct List {
     pub books: Arc<Vec<Book>>,
     /// The series that they make.
     pub series: Arc<Vec<Series>>,
+    /// Tells this list from any other; `None` before the first look.
+    pub version: Option<Digest>,
     /// Why no book can be read on this system.
     pub refused: Option<Unread>,
 }
@@ -236,7 +252,7 @@ impl Books {
         if !unread.any {
             self.forget_moved(before, &present)?;
         }
-        self.show(present, refused);
+        self.show(present, refused)?;
         Ok(Some(next))
     }
 
@@ -301,7 +317,11 @@ impl Books {
     }
 
     /// Puts what the look found in the place of the list.
-    fn show(&self, present: BTreeMap<PathBuf, Known>, refused: Option<Unread>) {
+    fn show(
+        &self,
+        present: BTreeMap<PathBuf, Known>,
+        refused: Option<Unread>,
+    ) -> Result<(), Error> {
         let mut books: Vec<Book> = Vec::new();
         let mut places = HashMap::new();
         let titles = titles(present.keys());
@@ -316,17 +336,26 @@ impl Books {
             let id = known.book.filter(|_| known.is_named);
             let id = id.unwrap_or(known.digest);
             let place = *places.entry(id).or_insert(books.len());
+            let file = BookFile {
+                path: path.clone(),
+                digest: known.digest,
+                stamp: known.stamp,
+            };
             match books.get_mut(place) {
-                Some(book) => book.files.push(path.clone()),
+                Some(book) => book.files.push(file),
                 None => books.push(Book {
-                    files: vec![path.clone()],
+                    id,
+                    files: vec![file],
                     about,
                 }),
             }
         }
         let mut sources = vec![Source::Book; books.len()];
         for (book, source) in books.iter_mut().zip(&mut sources) {
-            let mut sheets = book.files.iter().flat_map(|file| sheets(file, &titles));
+            let mut sheets = book
+                .files
+                .iter()
+                .flat_map(|file| sheets(&file.path, &titles));
             if let Some(sheet) = sheets.find_map(|sheet| present.get(&sheet)?.about.as_ref()) {
                 book.about = book.about.clone().with(sheet);
                 if !sheet.series.is_empty() {
@@ -335,11 +364,12 @@ impl Books {
             }
         }
         let items = books.iter().zip(&sources).map(|(book, source)| Item {
-            path: book.files.first().map_or(Path::new(""), PathBuf::as_path),
+            path: (book.files.first()).map_or(Path::new(""), |file| &file.path),
             about: &book.about,
             source: *source,
         });
         let series = arrange(items);
+        let version = told::version(&books, &series).map_err(Error::Told)?;
         let mut list = lock(&self.list);
         if refused.is_some() && list.refused.is_none() {
             error!("no book can be read: the system does not let a program give up its rights");
@@ -350,8 +380,10 @@ impl Books {
         *list = List {
             books: Arc::new(books),
             series: Arc::new(series),
+            version: Some(version),
             refused,
         };
+        Ok(())
     }
 
     /// The files that may be books.
