@@ -317,7 +317,7 @@ fn devices(args: &DataArgs) -> anyhow::Result<()> {
     };
     if devices.is_empty() {
         println!(
-            "No device yet. `bathynomos-home pair` pairs this service with a console or an application."
+            "No device yet. `bathynomos-home pair` pairs this service with a console, and `bathynomos-home pair --application` with an application."
         );
     }
     let width = devices

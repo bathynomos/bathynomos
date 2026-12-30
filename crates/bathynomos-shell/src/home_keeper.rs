@@ -615,7 +615,7 @@ impl<R: Fn(Report)> Keeper<R> {
                     PairingFailure::Different => NotAdded::DigitsDiffer,
                     PairingFailure::Refused => NotAdded::Refused,
                     PairingFailure::SameKey => NotAdded::SameConsole,
-                    PairingFailure::Lost => NotAdded::Lost,
+                    PairingFailure::Lost | PairingFailure::TooMany => NotAdded::Lost,
                     PairingFailure::NotFound => NotAdded::NotFound,
                 });
             }

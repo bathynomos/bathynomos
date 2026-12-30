@@ -21,7 +21,7 @@ Status: accepted (2026-12-28). Carries out [0070](0070-one-home-of-paired-device
 ### Pairing
 - **Six digits that both show and that both players compare**, as in the numeric comparison of Bluetooth. They come from the keys of both ends and from a random value of each. The one that asks commits to its value before it knows the other's, so a machine in between has one chance in a million at each attempt, and no use for the keys that it could look for beforehand.
 - **Three attempts in a row that end before the player compared close the door** until the page is opened again (0070).
-- **What a device says of itself**, its name and its kind, is shown and never trusted: the player says what it is added as.
+- **What a device says of itself**, its name and its kind, is shown and never trusted: the player says what it is added as. One that awaits a single kind, as the home service does, refuses the others before it gives its random value.
 
 ### Exchanges
 - **Each end first gives its list of devices**, so that a removal acts before anything else is given.

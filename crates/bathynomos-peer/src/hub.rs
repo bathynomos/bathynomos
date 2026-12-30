@@ -252,12 +252,28 @@ impl Hub {
         let people = lock(&self.people);
         match role {
             Role::Member(kind) if kind.is_keeper() => people.list.statements(),
-            // Whoever may see the devices of its home is a choice made on the service.
-            Role::Member(_) if self.introduction.kind == DeviceKind::HomeService => {
-                Statements::default()
+            Role::Member(_) if self.tells_applications_of_devices() => {
+                people.list.statements_for_applications()
             }
-            Role::Member(_) => people.list.statements_for_applications(),
-            Role::Friend => Statements::default(),
+            Role::Member(_) | Role::Friend => Statements::default(),
+        }
+    }
+
+    /// Whoever may see the devices of the home of a service is a choice made on the service.
+    fn tells_applications_of_devices(&self) -> bool {
+        self.introduction.kind != DeviceKind::HomeService
+    }
+
+    /// Tells the other end that something changed here, if it may look at `part`; `None` for
+    /// anything but the list of devices.
+    pub(crate) fn tell_changed(&self, session: &Session, part: Option<Part>) {
+        let may_look = match session.peer.role {
+            Role::Member(kind) if kind.is_keeper() => true,
+            Role::Member(_) => part == Some(Part::Devices) && self.tells_applications_of_devices(),
+            Role::Friend => false,
+        };
+        if may_look {
+            session.tell_changed();
         }
     }
 
@@ -358,7 +374,7 @@ impl Hub {
                 session.look_again();
             }
             if session.connection.peer != *from {
-                session.tell_changed(Some(part));
+                self.tell_changed(&session, Some(part));
             }
         }
     }

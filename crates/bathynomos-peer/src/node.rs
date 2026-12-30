@@ -85,6 +85,9 @@ pub enum PairingFailure {
     Lost,
     /// Nothing answers there.
     NotFound,
+    /// Too many attempts in a row ended before the player compared their digits: no other device
+    /// may ask until pairing is opened again.
+    TooMany,
 }
 
 /// A part of what a device keeps of its home.
@@ -291,7 +294,7 @@ impl Node {
             hub.refresh().await;
             for session in hub.sessions() {
                 session.look_again();
-                session.tell_changed(Some(Part::Devices));
+                hub.tell_changed(&session, Some(Part::Devices));
             }
         });
     }
@@ -306,13 +309,14 @@ impl Node {
         for session in self.0.hub.sessions() {
             // A player who was added here makes saves of the others wanted.
             session.look_again();
-            session.tell_changed(None);
+            self.0.hub.tell_changed(&session, None);
         }
     }
 
-    /// The player adds a device: this one looks for those that do too, and shows itself.
-    pub fn open_pairing(&self) {
-        self.0.hub.meeting.open(&self.0.hub);
+    /// The player adds a device: this one looks for those that do too, and shows itself. When
+    /// it is known which kind of device comes, no other may ask to pair.
+    pub fn open_pairing(&self, awaited: Option<DeviceKind>) {
+        self.0.hub.meeting.open(&self.0.hub, awaited);
     }
 
     /// Ends the pairing under way too. No event follows here.
@@ -362,7 +366,7 @@ impl Node {
         if !held {
             // They try again once they are told of something.
             for session in hub.sessions() {
-                session.tell_changed(None);
+                self.0.hub.tell_changed(&session, None);
             }
         }
     }

@@ -330,7 +330,7 @@ impl Service {
     }
 
     async fn pair_with(&self, mut command: Asking, console: &mut Console) -> Outcome<PublicKey> {
-        console.node()?.open_pairing();
+        console.node()?.open_pairing(None);
         console.node()?.pair_at(self.address().await?);
         let compare = console
             .hears(|event| matches!(event, Event::Compare { .. }))
@@ -523,7 +523,7 @@ async fn applications_are_paired_with_or_without_a_console() -> Outcome {
     let mut thief = Console::new("Thief")?;
     thief.turn_on().await?;
     let command = service.asks_for(DeviceKind::Application)?;
-    thief.node()?.open_pairing();
+    thief.node()?.open_pairing(None);
     thief.node()?.pair_at(service.address().await?);
     // It is no application, and the command goes on waiting for one.
     thief

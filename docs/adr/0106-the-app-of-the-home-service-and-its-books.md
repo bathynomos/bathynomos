@@ -74,7 +74,7 @@ What a device may do on the service is a list that **the service keeps, for itse
 
 ### Books over the link
 - **The list comes in parts of about 1 MiB**, each of whole series, with a version: an application that has this version is told so and gets nothing again, and one that sees it change between two parts begins again. What only the page of a book shows, such as its summary, is asked for apart.
-- **A file is asked for by its digest and a range of bytes**, so that a cut download goes on where it stopped, and a page of a comic is read without the rest. One that changes is given to nobody until it is looked at again, and a transfer that it cuts begins again. A PDF or a CBR of which only the middle changed, at the same size, keeps its digest: whoever has it does not hear of it.
+- **A file is asked for by its digest and a range of bytes**, so that a cut download goes on where it stopped, and a page of a comic is read without the rest. One that changes while it is sent does not arrive whole, and it is given to nobody until it is looked at again. A PDF or a CBR of which only the middle changed, at the same size, keeps its digest: whoever has it, or a part of it, does not hear of it.
 
 ### Places
 - **A place belongs to a reader and a book.** The readers are the players of the home. A home without a console has none, so the service has one of its own, and others can be added.

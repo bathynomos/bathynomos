@@ -24,8 +24,8 @@ const MIB: usize = 1 << 20;
 
 /// Both players add a device, and one of them types the address of the other.
 async fn both_look(one: &Member, other: &Member) -> TestResult {
-    one.node()?.open_pairing();
-    other.node()?.open_pairing();
+    one.node()?.open_pairing(None);
+    other.node()?.open_pairing(None);
     one.node()?.pair_at(other.address());
     Ok(())
 }
@@ -120,7 +120,7 @@ async fn a_player_who_says_no_ends_it_for_both() -> TestResult {
     one.node()?.pair_at(other.address());
     assert_eq!(wait_failure(&mut one).await?, PairingFailure::Refused);
     // A device that stops is lost.
-    other.node()?.open_pairing();
+    other.node()?.open_pairing(None);
     one.node()?.pair_at(other.address());
     one.wait_digits().await?;
     other.stop().await;
@@ -132,7 +132,7 @@ async fn a_player_who_says_no_ends_it_for_both() -> TestResult {
 async fn candidate(member: &mut Member, name: &str) -> Result<CandidateId, Error> {
     // The list is told again with each connection, so that of a third device is enough.
     let mut third = Member::console("Third").await?;
-    third.node()?.open_pairing();
+    third.node()?.open_pairing(None);
     third.node()?.pair_at(member.address());
     let found = member
         .wait_for("the list of candidates", |event| match event {

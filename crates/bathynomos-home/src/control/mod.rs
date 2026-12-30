@@ -34,7 +34,8 @@ const PATIENCE: Duration = Duration::from_secs(10);
 #[serde(tag = "request", rename_all = "kebab-case")]
 pub enum Request {
     Status,
-    /// Pair with a device of this kind. It goes on until the last answer, or until the command leaves.
+    /// Pair with a device of this kind. It goes on until the last answer, or until the command
+    /// leaves.
     Pair {
         kind: DeviceKind,
     },

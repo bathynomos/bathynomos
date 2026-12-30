@@ -11,7 +11,7 @@
 //! | Asking a program | yes | yes | yes | yes |
 
 use std::fs::{File, Metadata};
-use std::io::{Read as _, Seek as _, SeekFrom};
+use std::io::{self, Read as _, Seek as _, SeekFrom};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -47,9 +47,50 @@ const SMALL_FILES_OF_GAMES: usize = games::AT_ONCE;
 enum Body {
     Nothing,
     Bytes(Vec<u8>),
-    /// The next bytes of a file, as many as this.
-    File(File, u64, Haste),
+    File(Opened, Haste),
     SmallFiles(Vec<u8>, Haste),
+}
+
+/// The bytes of a file that are to be sent.
+struct Opened {
+    file: File,
+    /// What it was before any was read.
+    before: Metadata,
+    left: u64,
+}
+
+impl Opened {
+    /// The bytes from `offset` on, `length` at most; `None` past the end.
+    fn new(mut file: File, offset: u64, length: u64) -> io::Result<Option<Self>> {
+        let before = file.metadata()?;
+        let Some(left) = before.len().checked_sub(offset) else {
+            return Ok(None);
+        };
+        file.seek(SeekFrom::Start(offset))?;
+        Ok(Some(Self {
+            file,
+            before,
+            left: left.min(length),
+        }))
+    }
+
+    /// The last ones only come from a file that nothing wrote in meanwhile: whoever receives
+    /// them all does not have half of one content and half of another.
+    fn next(&mut self) -> io::Result<Vec<u8>> {
+        let wanted = self.left.min(CHUNK as u64);
+        let mut bytes = Vec::with_capacity(CHUNK);
+        (&mut self.file).take(wanted).read_to_end(&mut bytes)?;
+        self.left -= wanted;
+        if (bytes.len() as u64) < wanted || self.left == 0 && self.has_changed()? {
+            return Err(io::Error::other("a file changed while it was sent"));
+        }
+        Ok(bytes)
+    }
+
+    fn has_changed(&self) -> io::Result<bool> {
+        let now = self.file.metadata()?;
+        Ok(now.len() != self.before.len() || now.modified()? != self.before.modified()?)
+    }
 }
 
 /// Which bytes go first, also among those of the same moment. All go behind the messages.
@@ -192,10 +233,10 @@ async fn reply(
         .await
         .map_err(WireError::lost)?
         .map_err(WireError::lost)?,
-        Body::File(file, length, haste) => {
+        Body::File(opened, haste) => {
             timeout(
-                time_for(length),
-                send_file(hub, &mut sending.stream, file, length, haste),
+                time_for(opened.left),
+                send_file(hub, &mut sending.stream, opened, haste),
             )
             .await
             .map_err(WireError::lost)??;
@@ -242,40 +283,21 @@ async fn send_small_files(
     Ok(())
 }
 
-/// Whether nothing wrote in `file` since. Without its last bytes, the other end keeps nothing of a
-/// file that is half of one content and half of another.
-fn is_as_it_was(before: &Metadata, file: &File) -> bool {
-    file.metadata().is_ok_and(|after| {
-        after.len() == before.len() && after.modified().ok() == before.modified().ok()
-    })
-}
-
 async fn send_file(
     hub: &Hub,
     stream: &mut SendStream,
-    mut file: File,
-    mut left: u64,
+    mut opened: Opened,
     haste: Haste,
 ) -> Result<(), WireError> {
     put_behind(stream, haste)?;
-    let before = file.metadata().map_err(WireError::lost)?;
-    while left > 0 {
+    while opened.left > 0 {
         check_not_held(hub, haste)?;
-        let wanted = usize::try_from(left).map_or(CHUNK, |left| left.min(CHUNK));
         let read = hub.blocking(move || {
-            let mut bytes = Vec::with_capacity(wanted);
-            (&mut file).take(wanted as u64).read_to_end(&mut bytes)?;
-            Ok((file, bytes))
+            let bytes = opened.next()?;
+            Ok((opened, bytes))
         });
         let (back, bytes) = read.await.map_err(WireError::lost)?;
-        if bytes.len() < wanted {
-            return Err(WireError::lost("a file became shorter"));
-        }
-        file = back;
-        left -= bytes.len() as u64;
-        if left == 0 && !is_as_it_was(&before, &file) {
-            return Err(WireError::lost("a file changed"));
-        }
+        opened = back;
         stream.write_all(&bytes).await.map_err(WireError::lost)?;
     }
     Ok(())
@@ -328,15 +350,12 @@ async fn answer(
         } => {
             let of = item.clone();
             let opened = hub.store(move |store| {
-                let mut file = store.source(&of, &digest)?;
-                let length = file.metadata()?.len().checked_sub(offset);
-                file.seek(SeekFrom::Start(offset))?;
-                Ok(length.map(|length| (file, length)))
+                Ok(Opened::new(store.source(&of, &digest)?, offset, u64::MAX)?)
             });
             return Ok(match opened.await {
-                Ok(Some((file, length))) => (
-                    Answer::Bytes(length),
-                    Body::File(file, length, Haste::of(&item)),
+                Ok(Some(opened)) => (
+                    Answer::Bytes(opened.left),
+                    Body::File(opened, Haste::of(&item)),
                 ),
                 Ok(None) | Err(StoreError::Gone) => Answer::Gone.into(),
                 Err(error) => return Err(error),
@@ -391,16 +410,17 @@ async fn answer(
         },
         Request::BookPart(part) => {
             let opened = ask_books(hub, move |books| {
-                let mut file = books.open(&part.file)?;
-                let size = file.metadata()?.len();
-                let offset = part.offset.min(size);
-                file.seek(SeekFrom::Start(offset))?;
-                Ok((file, part.length.min(size - offset)))
+                Ok(Opened::new(
+                    books.open(&part.file)?,
+                    part.offset,
+                    part.length,
+                )?)
             });
             return Ok(match opened.await {
-                Ok(Some((file, length))) => {
-                    (Answer::Bytes(length), Body::File(file, length, Haste::Soon))
+                Ok(Some(Some(opened))) => {
+                    (Answer::Bytes(opened.left), Body::File(opened, Haste::Soon))
                 }
+                Ok(Some(None)) => Answer::Bytes(0).into(),
                 Ok(None) => Answer::Unsupported.into(),
                 Err(StoreError::Gone) => Answer::Gone.into(),
                 Err(error) => return Err(error),

@@ -385,6 +385,10 @@ impl Service {
                     PairingFailure::Refused | PairingFailure::Lost | PairingFailure::NotFound => {
                         "The other device went away, or nobody answered on it in time. Try again."
                     }
+                    PairingFailure::TooMany => {
+                        "Devices began to pair and left, several times in a row. If that was not \
+                         yours, someone else on the network tries to. Try again."
+                    }
                     PairingFailure::SameKey => {
                         "Another service on the network is a copy of this one, keys included. \
                          Stop it first."
@@ -424,7 +428,8 @@ impl Service {
         }
         if self.0.store.home_devices().is_empty() {
             info!(
-                "in no home yet: `bathynomos-home pair` pairs it with a console or an application"
+                "in no home yet: `bathynomos-home pair` pairs it with a console, and with an \
+                 application if `--application` is added"
             );
         }
     }

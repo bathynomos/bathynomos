@@ -132,7 +132,7 @@ async fn connection_as(one: &Member, other: Member) -> Result<(Stranger, Connect
 #[tokio::test]
 async fn a_changed_random_value_shows_no_digits() -> TestResult {
     let mut one = Member::console("One").await?;
-    one.node()?.open_pairing();
+    one.node()?.open_pairing(None);
     let stranger = Stranger::new()?;
     let introduction = stranger.introduction("Stranger");
     let (_connection, mut sending, mut receiving) = stranger
@@ -152,7 +152,7 @@ async fn a_changed_random_value_shows_no_digits() -> TestResult {
 #[tokio::test]
 async fn a_device_that_proves_no_key_is_refused_and_not_told_of() -> TestResult {
     let mut one = Member::console("One").await?;
-    one.node()?.open_pairing();
+    one.node()?.open_pairing(None);
     let stranger = Stranger::new()?;
     let stolen = Introduction {
         key: SecretKey::generate()?.public(),
@@ -185,7 +185,7 @@ async fn a_device_that_proves_no_key_is_refused_and_not_told_of() -> TestResult 
 #[tokio::test]
 async fn one_device_pairs_at_a_time() -> TestResult {
     let mut one = Member::console("One").await?;
-    one.node()?.open_pairing();
+    one.node()?.open_pairing(None);
     let (first, second) = (Stranger::new()?, Stranger::new()?);
     let random = Random::generate()?;
     let introduction = first.introduction("First");
@@ -234,7 +234,7 @@ async fn a_stranger_can_leave_little_unread() -> TestResult {
 #[tokio::test]
 async fn whoever_leaves_with_the_digits_tries_only_a_few_times() -> TestResult {
     let mut one = Member::console("One").await?;
-    one.node()?.open_pairing();
+    one.node()?.open_pairing(None);
     let stranger = Stranger::new()?;
     let introduction = stranger.introduction("Stranger");
     let mut given = 0;
@@ -249,14 +249,16 @@ async fn whoever_leaves_with_the_digits_tries_only_a_few_times() -> TestResult {
         // The stranger now knows the digits, and the player saw nothing.
         given += 1;
         connection.close(crate::transport::Closing::Done);
-        assert_eq!(
-            next_step(&mut one).await?,
-            Event::PairingFailed(PairingFailure::Lost)
-        );
+        let why = if given < 3 {
+            PairingFailure::Lost
+        } else {
+            PairingFailure::TooMany
+        };
+        assert_eq!(next_step(&mut one).await?, Event::PairingFailed(why));
     }
     assert_eq!(given, 3);
     one.node()?.close_pairing();
-    one.node()?.open_pairing();
+    one.node()?.open_pairing(None);
     let (_connection, _sending, mut receiving) = stranger
         .ask_to_pair(&one, &introduction, &Random::generate()?)
         .await?;
@@ -266,9 +268,42 @@ async fn whoever_leaves_with_the_digits_tries_only_a_few_times() -> TestResult {
 }
 
 #[tokio::test]
+async fn a_device_of_another_kind_learns_no_digits() -> TestResult {
+    let mut one = Member::console("One").await?;
+    one.node()?.open_pairing(Some(DeviceKind::Application));
+    let stranger = Stranger::new()?;
+    let console = stranger.introduction("Console");
+    let application = Introduction::new(
+        &stranger.key,
+        &stranger.transport_key,
+        DeviceKind::Application,
+        "Application",
+    );
+    for why in [
+        PairingFailure::Lost,
+        PairingFailure::Lost,
+        PairingFailure::TooMany,
+    ] {
+        let random = Random::generate()?;
+        let (_connection, _sending, mut receiving) =
+            stranger.ask_to_pair(&one, &console, &random).await?;
+        let reply: Value = wire::receive(&mut receiving, LIMIT).await?;
+        assert_eq!(reply, json!({ "no": "busy" }));
+        // Nor does it make room for more attempts of the awaited kind.
+        let (connection, _sending, mut receiving) =
+            stranger.ask_to_pair(&one, &application, &random).await?;
+        let reply: Value = wire::receive(&mut receiving, LIMIT).await?;
+        assert_eq!(reply["pair"]["introduction"]["name"], "One");
+        connection.close(crate::transport::Closing::Done);
+        assert_eq!(next_step(&mut one).await?, Event::PairingFailed(why));
+    }
+    Ok(())
+}
+
+#[tokio::test]
 async fn a_device_that_says_nothing_is_given_up() -> TestResult {
     let mut one = Member::console("One").await?;
-    one.node()?.open_pairing();
+    one.node()?.open_pairing(None);
     let stranger = Stranger::new()?;
     let introduction = stranger.introduction("Silent");
     let _asked = stranger

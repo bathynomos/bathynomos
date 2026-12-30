@@ -146,8 +146,8 @@ impl Member {
         self.order(Order::GamesChanged);
     }
 
-    /// Lets a device of this kind find the service to add it. `hear` is told what comes of it, and ends
-    /// with any step but [`Step::Compare`].
+    /// Lets a device of this kind find the service to add it. `hear` is told what comes of it,
+    /// and ends with any step but [`Step::Compare`].
     pub fn pair(&self, kind: DeviceKind, hear: impl Fn(Step) + Send + 'static) {
         self.order(Order::Pair(kind, Box::new(hear)));
     }
@@ -293,7 +293,7 @@ impl Work {
         if let Some(pairing) = &mut self.pairing {
             // It was asked for while the service left its former home.
             pairing.with = None;
-            node.open_pairing();
+            node.open_pairing(Some(pairing.kind));
         }
         loop {
             tokio::select! {
@@ -318,7 +318,7 @@ impl Work {
                     hear,
                     with: None,
                 });
-                node.open_pairing();
+                node.open_pairing(Some(kind));
             }
             Order::Answer {
                 digits,
@@ -385,10 +385,6 @@ impl Work {
         let Some(pairing) = &mut self.pairing else {
             return;
         };
-        if with.kind != pairing.kind {
-            // Not the one that is awaited, which can still come.
-            return node.answer_pairing(digits, false);
-        }
         let step = Step::Compare {
             digits,
             name: with.name.clone(),
@@ -397,10 +393,11 @@ impl Work {
         self.say(node, step);
     }
 
-    /// An attempt that nobody was shown is not the one that is awaited.
+    /// After an attempt that nobody was shown, the awaited device can still come, as long as
+    /// others may ask.
     fn pairing_failed(&mut self, node: &Node, why: PairingFailure) {
         let is_shown = (self.pairing.as_ref()).is_some_and(|pairing| pairing.with.is_some());
-        if is_shown || why == PairingFailure::SameKey {
+        if is_shown || matches!(why, PairingFailure::SameKey | PairingFailure::TooMany) {
             self.say(node, Step::Failed(why));
         }
     }
