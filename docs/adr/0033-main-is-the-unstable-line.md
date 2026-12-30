@@ -60,7 +60,7 @@ On its first day the queue waited. From 08:51 to 10:46 UTC, 20 jobs ran at a tim
 - **A run by hand makes ten power cuts,** like the others, and a hundred only when asked: they hold a runner for more than an hour.
 - **Snapshots of `main` are taken twice a day** and by hand, no longer at each merge. A defect that only a snapshot shows is found up to half a day later, among more PRs, or later still: GitHub started the first scheduled run seven hours late.
 - **`ARM` runs on `main` once a night:** each PR has run it already.
-- **What is short shares a job:** the game host is tested in the job of the cores, before them, and one job copies the four repositories to GitLab.
+- **What is short shares a job:** the game host is tested in the job of the cores, before them, and one job copies the public repositories to GitLab.
 
 From 07:05 UTC that day, right after the repositories moved to the organization, only five jobs ran at a time, and 20 again from 09:47. GitHub reported no incident. [Another organization](https://github.com/devantler-tech/monorepo/issues/5520) saw the same on 2026-12-20, without finding why.
 
