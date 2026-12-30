@@ -59,13 +59,15 @@ jobs:
       - name: The container starts, answers and stops
         run: |
           docker build --tag bathynomos-home --file crates/bathynomos-home/dist/Containerfile "$RUNNER_TEMP/tree"
+          install -D --mode=0644 --target-directory="$RUNNER_TEMP/games" "$DISC"
           docker run --detach --name bathynomos-home --network host --read-only --cap-drop ALL \
-            --security-opt no-new-privileges --volume bathynomos-home:/data bathynomos-home
+            --security-opt no-new-privileges --volume bathynomos-home:/data \
+            --volume "$RUNNER_TEMP/games:/games:ro" bathynomos-home
           # It shows its port once it is on the network.
           timeout 30 sh -c 'until docker exec bathynomos-home bathynomos-home status | grep Port; do sleep 1; done'
-          # The reader of discs gives up its rights there too.
-          system="$(docker exec --interactive bathynomos-home bathynomos-home read-disc < "$DISC")"
-          test "$system" = ps1
+          # It offers a compressed disc once its file stays the same for a while, and only if the
+          # reader of discs could give up its rights.
+          timeout 180 sh -c 'until docker logs bathynomos-home 2>&1 | grep games=1; do sleep 1; done'
           docker stop bathynomos-home
           # 137 if it had to be killed.
           test "$(docker inspect --format '{{.State.ExitCode}}' bathynomos-home)" = 0
