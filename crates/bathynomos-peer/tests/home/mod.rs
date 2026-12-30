@@ -7,6 +7,7 @@ pub mod relay;
 pub mod store;
 
 use std::fs::File;
+use std::io::Read as _;
 use std::io::Write as _;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -14,10 +15,10 @@ use std::time::Duration;
 
 use bathynomos_id::{GameId, ProfileId};
 use bathynomos_peer::{
-    BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookPlace, BookShelf,
-    ChosenReader, Device, DeviceKind, Digits, Event, Friend, GameKey, Introduction, KeptPlace,
-    ListedBook, ListedSeries, Moved, Node, NodeSettings, Place, PlaceList, PlaceMove, PublicKey,
-    SecretKey, Services, StoreError, StoreResult,
+    BookCover, BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookPlace,
+    BookShelf, ChosenReader, Device, DeviceKind, Digits, Event, Friend, GameKey, Introduction,
+    KeptPlace, ListedBook, ListedSeries, Moved, Node, NodeSettings, Place, PlaceList, PlaceMove,
+    PublicKey, SecretKey, Services, StoreError, StoreResult,
 };
 use bathynomos_save::Digest;
 use tempfile::NamedTempFile;
@@ -328,6 +329,13 @@ impl BookKeeper for OneBook {
             return Err(StoreError::Gone);
         }
         Ok(self.file.reopen()?)
+    }
+
+    /// Its whole file stands for its cover.
+    fn cover(&self, digest: &Digest) -> StoreResult<BookCover> {
+        let mut cover = Vec::new();
+        self.open(digest)?.read_to_end(&mut cover)?;
+        Ok(BookCover::Picture(cover))
     }
 
     fn places(

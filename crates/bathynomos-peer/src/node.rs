@@ -6,6 +6,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use bathynomos_id::{GameId, ProfileId};
+use bathynomos_save::Digest;
 use quinn::RecvStream;
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
@@ -16,7 +17,7 @@ use crate::devices::DeviceKind;
 use crate::discovery::Discovery;
 use crate::hub::Hub;
 use crate::key::{PublicKey, SecretKey};
-use crate::message::{ASK_LIMIT, Answer, Request, SERVICE_LIMIT};
+use crate::message::{ASK_LIMIT, Answer, BOOK_COVER_LIMIT, Request, SERVICE_LIMIT};
 use crate::pairing::{Digits, Introduction};
 use crate::shared::GameKey;
 use crate::store::Store;
@@ -190,8 +191,8 @@ pub enum RequestError {
     Lost,
     #[error("the device answered nothing that this one understands")]
     Misunderstood,
-    /// Files come with the save or the game that they belong to, and [`Node::read`] gives those
-    /// of books.
+    /// Files come with the save or the game that they belong to, and [`Node::read`] and
+    /// [`Node::book_cover`] give what books have.
     #[error("not a request to send alone")]
     NotAlone,
     #[error("what the device gave cannot be kept: {0}")]
@@ -391,9 +392,10 @@ impl Node {
             request => request,
         };
         match request {
-            Request::File { .. } | Request::SmallFiles { .. } | Request::BookPart(_) => {
-                Err(RequestError::NotAlone)
-            }
+            Request::File { .. }
+            | Request::SmallFiles { .. }
+            | Request::BookPart(_)
+            | Request::BookCover(_) => Err(RequestError::NotAlone),
             Request::Cover { game, size } => session::fetch_cover(hub, &session, game, size).await,
             request => {
                 match &request {
@@ -416,11 +418,33 @@ impl Node {
         device: &PublicKey,
         part: BookPart,
     ) -> Result<(Answer, Bytes), RequestError> {
-        let session = (self.0.hub.session_with(device)).ok_or(RequestError::Offline)?;
         let request = Request::BookPart(part);
-        let (answer, stream) = wire::ask(&session.connection, &request).await?;
+        self.ask_for_bytes(device, &request, part.length).await
+    }
+
+    /// The small cover of the book whose file has this digest, from a device that is connected:
+    /// a JPEG, or no bytes for a book without one. [`Answer::Later`] when it cannot be made now.
+    /// Whoever needs many asks for a few at once, else its other
+    /// requests wait behind them. The rest is as in [`Node::read`].
+    pub async fn book_cover(
+        &self,
+        device: &PublicKey,
+        file: Digest,
+    ) -> Result<(Answer, Bytes), RequestError> {
+        let request = Request::BookCover(file);
+        self.ask_for_bytes(device, &request, BOOK_COVER_LIMIT).await
+    }
+
+    async fn ask_for_bytes(
+        &self,
+        device: &PublicKey,
+        request: &Request,
+        most: u64,
+    ) -> Result<(Answer, Bytes), RequestError> {
+        let session = (self.0.hub.session_with(device)).ok_or(RequestError::Offline)?;
+        let (answer, stream) = wire::ask(&session.connection, request).await?;
         let left = match answer {
-            Answer::Bytes(length) if length <= part.length => length,
+            Answer::Bytes(length) if length <= most => length,
             Answer::Bytes(_) => return Err(RequestError::Misunderstood),
             _ => 0,
         };

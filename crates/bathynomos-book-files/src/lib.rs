@@ -8,6 +8,8 @@ mod about;
 mod comic;
 #[cfg(feature = "confined")]
 mod confined;
+#[cfg(feature = "confined")]
+mod cover;
 mod epub;
 pub mod naming;
 mod pictures;
@@ -19,7 +21,7 @@ use std::path::Path;
 
 pub use about::{About, Direction, Error, Kind, Result, read};
 #[cfg(feature = "confined")]
-pub use confined::{BookReader, Task, Unread, read_confined};
+pub use confined::{BookReader, Task, Unread, Work, read_confined};
 pub use series::{Item, Key, Series, Shelf, Source, Volume, arrange};
 pub use sheet::{is_sheet, read_sheet, sheets_of};
 

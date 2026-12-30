@@ -29,9 +29,9 @@ mod tests;
 
 pub use address::{InvalidNetwork, Network};
 pub use books::{
-    BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookPart, BookPlace,
-    BookShelf, ChosenReader, KeptPlace, ListedBook, ListedSeries, Moved, Place, PlaceList,
-    PlaceMove,
+    BookCover, BookDetails, BookFile, BookFormat, BookId, BookKeeper, BookList, BookPart,
+    BookPlace, BookShelf, ChosenReader, KeptPlace, ListedBook, ListedSeries, Moved, Place,
+    PlaceList, PlaceMove,
 };
 pub use devices::{
     Changes, Device, DeviceKind, DeviceList, ListError, MAX_DEVICE_NAME, MAX_ENTRIES, Statement,
@@ -39,7 +39,9 @@ pub use devices::{
 };
 pub use key::{InvalidHex, KeyError, PublicKey, SecretKey, Signature};
 pub use meeting::MAX_CANDIDATES;
-pub use message::{ANSWER_LIMIT, ASK_LIMIT, Answer, COVER_LIMIT, REQUEST_LIMIT, Request};
+pub use message::{
+    ANSWER_LIMIT, ASK_LIMIT, Answer, BOOK_COVER_LIMIT, COVER_LIMIT, REQUEST_LIMIT, Request,
+};
 pub use node::{
     Bytes, Candidate, CandidateId, Event, Friend, Node, NodeSettings, PairingFailure, Part,
     RequestError, Services, TransferFailure, TransferState,

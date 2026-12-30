@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Context as _, anyhow, bail};
-use bathynomos_book_files::{Shelf, Task, read_confined};
+use bathynomos_book_files::{Shelf, Work, read_confined};
 use bathynomos_game_files::chd::READ_DISC;
 use bathynomos_home::control::{
     Answer, Book, Connection, Control, Device, Request, Series, Status, Unanswered,
@@ -139,8 +139,8 @@ fn main() -> ExitCode {
     if task.as_deref() == Some(READ_DISC.as_ref()) {
         return bathynomos_game_files::read_disc();
     }
-    if let Some(task) = task.as_deref().and_then(Task::asked) {
-        return read_confined(task);
+    if let Some(work) = task.as_deref().and_then(Work::asked) {
+        return read_confined(work);
     }
     let command = Cli::command().mut_subcommands(|command| command.mut_args(unless_empty));
     let cli = Cli::from_arg_matches(&command.get_matches()).unwrap_or_else(|error| error.exit());

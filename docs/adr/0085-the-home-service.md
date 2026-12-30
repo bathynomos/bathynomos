@@ -25,6 +25,7 @@ It runs on a machine that BathynomOS knows nothing about: a small board beside a
 <data>/games/<system>/<title>/      a game, its files as they came
 <data>/games/<system>/<title>/bathynomos.json
 <data>/covers/<sha256>              the small covers that the lists of games name
+<data>/book-covers/<digest>         the small covers of books; made again if lost
 <data>/incoming/                    what is being received
 <data>/files.lost-<n>/              files of saves put aside, when home.db was lost
 <data>/shelf.db                     digests of the directory its owner names; made again if lost
@@ -59,7 +60,7 @@ It runs on a machine that BathynomOS knows nothing about: a small board beside a
 
 ### What it tells of games
 - **One list**, of its own directory and of the named one, whose number only grows. It is told once the named directory was looked at after a start: until then its games would seem gone.
-- **It makes no picture smaller**, since it would have to decode images that others made. A cover of up to 128 KiB serves as its own small one; a larger one beside a game of the named directory is not shown in the lists of the others.
+- **It makes no picture of a game smaller**, since it would have to decode images that others made ([0106](0106-the-app-of-the-home-service-and-its-books.md) does it for books). A cover of up to 128 KiB serves as its own small one; a larger one beside a game of the named directory is not shown in the lists of the others.
 
 ### What it refuses
 - **It answers only the machines of its network**: private and link-local addresses, and the IPv6 prefixes of its own interfaces. A prefix is at most as wide as a /64. An option names other ranges, for a private tunnel. This holds before any key is looked at. On a rented server, neighbours can be in those ranges: only the keys keep them out there.

@@ -6,6 +6,7 @@
 //! for a while. Books are then named: each keeps its id when its file is moved, renamed or
 //! completed.
 
+mod covers;
 mod kept;
 mod naming;
 #[cfg(test)]
@@ -26,6 +27,7 @@ use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_save::Digest;
 use tracing::{debug, error, info, warn};
 
+pub use self::covers::{Covers, ReadCover};
 use crate::database::Database;
 use crate::named::{self, LOOK_EVERY, READ_FOR, SETTLED_AFTER, Stamp};
 
@@ -97,6 +99,7 @@ pub struct Books {
     directory: PathBuf,
     read_book: ReadBook,
     database: Database,
+    covers: Covers,
     list: Mutex<List>,
     /// Held for the whole of a look.
     looked: Mutex<Looked>,
@@ -136,11 +139,12 @@ struct Found {
 
 impl Books {
     /// The books of `directory`, none before the first look.
-    pub fn new(directory: &Path, read_book: ReadBook, database: Database) -> Self {
+    pub fn new(directory: &Path, read_book: ReadBook, database: Database, covers: Covers) -> Self {
         Self {
             directory: directory.to_owned(),
             read_book,
             database,
+            covers,
             list: Mutex::default(),
             looked: Mutex::default(),
         }
@@ -377,12 +381,18 @@ impl Books {
         if list.books.len() != books.len() {
             info!(books = books.len(), "the directory of books changed");
         }
+        let is_new = list.version != Some(version);
         *list = List {
             books: Arc::new(books),
             series: Arc::new(series),
             version: Some(version),
             refused,
         };
+        drop(list);
+        if is_new {
+            let files = kept::digests(&self.database.lock())?;
+            self.covers.retain(&files);
+        }
         Ok(())
     }
 

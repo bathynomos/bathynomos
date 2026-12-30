@@ -20,12 +20,13 @@ use quinn::{RecvStream, SendStream, VarInt};
 use tokio::sync::Semaphore;
 use tokio::time::timeout;
 
-use crate::books::BookKeeper;
+use crate::books::{BookCover, BookKeeper};
 use crate::devices::{DeviceKind, Statements};
 use crate::games;
 use crate::hub::{Hub, Peer, Role};
 use crate::message::{
-    ANSWER_LIMIT, ASK_LIMIT, Answer, COVER_LIMIT, REQUEST_LIMIT, Request, SERVICE_LIMIT,
+    ANSWER_LIMIT, ASK_LIMIT, Answer, BOOK_COVER_LIMIT, COVER_LIMIT, REQUEST_LIMIT, Request,
+    SERVICE_LIMIT,
 };
 use crate::node::Part;
 use crate::session::Session;
@@ -446,6 +447,23 @@ async fn answer(
                 Err(error) => return Err(error),
             });
         }
+        Request::BookCover(file) => {
+            let cover = ask_books(hub, move |books| books.cover(&file));
+            return Ok(match cover.await {
+                Ok(Some(BookCover::Missing)) => Answer::Bytes(0).into(),
+                Ok(Some(BookCover::Later)) => Answer::Later.into(),
+                Ok(Some(BookCover::Picture(cover))) => {
+                    if cover.len() as u64 > BOOK_COVER_LIMIT {
+                        tracing::warn!(size = cover.len(), "the cover of a book is too large");
+                        return Ok(Answer::Failed.into());
+                    }
+                    (Answer::Bytes(cover.len() as u64), Body::Bytes(cover))
+                }
+                Ok(None) => Answer::Unsupported.into(),
+                Err(StoreError::Gone) => Answer::Gone.into(),
+                Err(error) => return Err(error),
+            });
+        }
         Request::Ask { service, body } => {
             if service.len() > SERVICE_LIMIT || body.len() > ASK_LIMIT {
                 return Ok(Answer::Refused.into());
@@ -473,10 +491,12 @@ fn may_ask(hub: &Hub, peer: &Peer, request: &Request) -> bool {
         Request::Devices(_) => matches!(peer.role, Role::Member(_)),
         Request::TakeGame(_) => peer.role.is_keeper() || peer.role == Role::Friend,
         Request::RemoveGame(_) => peer.role == Role::Member(DeviceKind::Console),
-        Request::Books { .. } | Request::Book(_) | Request::BookPart(_) => matches!(
-            peer.role,
-            Role::Member(DeviceKind::Console | DeviceKind::Application)
-        ),
+        Request::Books { .. } | Request::Book(_) | Request::BookPart(_) | Request::BookCover(_) => {
+            matches!(
+                peer.role,
+                Role::Member(DeviceKind::Console | DeviceKind::Application)
+            )
+        }
         Request::Places { .. } | Request::MovePlace(_) => {
             peer.role == Role::Member(DeviceKind::Application)
         }

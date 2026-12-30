@@ -3,8 +3,8 @@ use std::io::Write as _;
 use bathynomos_book_files::{Error as BookError, read, read_sheet};
 use bathynomos_id::ProfileId;
 use bathynomos_peer::{
-    BookKeeper, BookList, KeptPlace, Place, PlaceMove, Player, PlayerLook, PublicKey, StoreError,
-    StoreResult,
+    BookCover, BookKeeper, BookList, KeptPlace, Place, PlaceMove, Player, PlayerLook, PublicKey,
+    StoreError, StoreResult,
 };
 use bathynomos_save::{Revision, Shared};
 use tempfile::TempDir;
@@ -35,6 +35,15 @@ fn read_book(task: Task, file: File, _: &Interrupt) -> io::Result<Result<About, 
     }))
 }
 
+/// Gives the title of a comic as its cover, but for one whose title is empty.
+fn read_cover(file: File) -> io::Result<Result<Option<Vec<u8>>, Unread>> {
+    let about = read_book(Task::Book, file, &Interrupt::new())?;
+    Ok(match about {
+        Ok(about) if about.title == "Late" => Err(Unread::Unreadable),
+        about => about.map(|about| Some(about.title.into_bytes()).filter(|it| !it.is_empty())),
+    })
+}
+
 impl Home {
     fn new() -> Result<Self, Box<dyn std::error::Error>> {
         let root = tempfile::tempdir()?;
@@ -45,8 +54,11 @@ impl Home {
     }
 
     fn open(root: &TempDir, read_book: ReadBook) -> crate::database::Result<Books> {
-        let database = Database::open(&root.path().join("data"))?;
-        Ok(Books::new(&root.path().join("books"), read_book, database))
+        let data = root.path().join("data");
+        let database = Database::open(&data)?;
+        let covers = Covers::open(&data, Box::new(read_cover))?;
+        let directory = root.path().join("books");
+        Ok(Books::new(&directory, read_book, database, covers))
     }
 
     /// The service stops, and starts again with this reader of books.
@@ -841,5 +853,52 @@ fn what_was_read_on_a_device_that_is_gone_is_not_lost() -> Outcome {
         readers::choose(&db, &READER, *row)?;
     }
     assert_eq!(Reading::new(READER, book).learn(&home)?, Some(4));
+    Ok(())
+}
+
+#[test]
+fn a_cover_is_made_once_and_leaves_with_its_file() -> Outcome {
+    let picture = |title: &str| BookCover::Picture(title.as_bytes().to_vec());
+    let mut home = Home::new()?;
+    home.write("1.cbz", "One", "a")?;
+    home.write("2.cbz", "", "b")?;
+    home.write("3.cbz", "Late", "c")?;
+    home.look()?;
+    let digest = |home: &Home, name: &str| {
+        let books = home.books.list().books;
+        let mut files = books.iter().flat_map(|book| &book.files);
+        let file = files.find(|file| file.path == Path::new(name));
+        file.map(|file| file.digest).ok_or("not known")
+    };
+    let made = || -> io::Result<HashSet<String>> {
+        let made = fs::read_dir(home.root.path().join("data/book-covers"))?;
+        made.map(|file| Ok(file?.file_name().to_string_lossy().into_owned()))
+            .collect()
+    };
+    let (one, two) = (digest(&home, "1.cbz")?, digest(&home, "2.cbz")?);
+    assert_eq!(home.books.cover(&one)?, picture("One"));
+    assert_eq!(home.books.cover(&two)?, BookCover::Missing);
+    // It is not the fault of this one, which may be asked for again.
+    let late = home.books.cover(&digest(&home, "3.cbz")?)?;
+    assert_eq!(late, BookCover::Later);
+    assert_eq!(made()?, HashSet::from([one.to_string(), two.to_string()]));
+    let unknown = home.books.cover(&Digest::of(b"unknown"));
+    assert!(matches!(unknown, Err(StoreError::Gone)));
+
+    // Both are known without the files, until another look.
+    fs::remove_file(home.path("2.cbz"))?;
+    assert_eq!(home.books.cover(&two)?, BookCover::Missing);
+    home.write("1.cbz", "Another", "a")?;
+    assert_eq!(home.books.cover(&one)?, picture("One"));
+
+    let data = home.root.path().join("data/book-covers");
+    home.look()?;
+    assert!(matches!(home.books.cover(&one), Err(StoreError::Gone)));
+    // A file that is gone may come back with its drive, and its cover stays.
+    let left = fs::read_dir(&data)?.collect::<io::Result<Vec<_>>>()?;
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].file_name(), *two.to_string());
+    let another = digest(&home, "1.cbz")?;
+    assert_eq!(home.books.cover(&another)?, picture("Another"));
     Ok(())
 }
