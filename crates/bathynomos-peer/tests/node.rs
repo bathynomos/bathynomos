@@ -773,6 +773,16 @@ async fn an_application_reads_the_books_of_a_service() -> TestResult {
         node.request(&to, Request::BookPart(part)).await,
         Err(RequestError::NotAlone)
     ));
+
+    let (answer, mut coming) = node.book_cover(&to, version).await?;
+    let mut came = Vec::new();
+    while let Some(bytes) = coming.next().await? {
+        came.extend(bytes);
+    }
+    assert_eq!(answer, Answer::Bytes(content.len() as u64));
+    assert!(came == content);
+    let (answer, mut coming) = node.book_cover(&to, nothing).await?;
+    assert_eq!((answer, coming.next().await?), (Answer::Gone, None));
     Ok(())
 }
 

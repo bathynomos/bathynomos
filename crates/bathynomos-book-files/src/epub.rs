@@ -36,13 +36,96 @@ pub(crate) fn is_one<R: Read + Seek>(files: &ZipArchive<R>) -> bool {
 }
 
 pub(crate) fn read<R: Read + Seek>(files: &mut ZipArchive<R>) -> Result<About> {
+    let (_, package) = open(files)?;
+    Ok(package_about(&package))
+}
+
+/// The name and the text of the file that tells about the book.
+fn open<R: Read + Seek>(files: &mut ZipArchive<R>) -> Result<(String, String)> {
     if is_protected(files) {
         return Err(Error::Closed("it is protected".to_owned()));
     }
     let container = text(&whole(files, CONTAINER, LARGEST)?);
-    let package = package_name(&container)
+    let name = package_name(&container)
         .ok_or_else(|| Error::Damaged("it does not say what it holds".to_owned()))?;
-    Ok(package_about(&text(&whole(files, &package, LARGEST)?)))
+    let package = text(&whole(files, &name, LARGEST)?);
+    Ok((name, package))
+}
+
+/// The name of the picture that is the cover, if the book has it.
+#[cfg(feature = "confined")]
+pub(crate) fn cover<R: Read + Seek>(files: &mut ZipArchive<R>) -> Result<Option<String>> {
+    let (package_name, package) = open(files)?;
+    let Some(href) = cover_link(&package) else {
+        return Ok(None);
+    };
+    let name = linked(&package_name, &href);
+    Ok(files.index_for_name(&name).map(|_| name))
+}
+
+/// Where the file that tells about a book says that its cover is: in the way of EPUB 3, in that
+/// of EPUB 2, or by a name.
+#[cfg(feature = "confined")]
+fn cover_link(package: &str) -> Option<String> {
+    let mut told = None;
+    let mut pictures = Vec::new();
+    for event in Events::of(package) {
+        let Event::Start(tag) = event else {
+            continue;
+        };
+        let value = |name| attribute(&tag, name).unwrap_or_default();
+        match tag.local_name().as_ref() {
+            "meta" if value("name") == "cover" => told = Some(value("content")),
+            "item" if value("media-type").starts_with("image/") => {
+                pictures.push((value("id"), value("href"), value("properties")));
+            }
+            _ => {}
+        }
+    }
+    let is_cover = |properties: &str| properties.split(' ').any(|it| it == "cover-image");
+    let is_called_so = |name: &str| name.to_lowercase().contains("cover");
+    let mut all = pictures.iter();
+    let found = (all.clone().find(|(_, _, properties)| is_cover(properties)))
+        .or_else(|| all.clone().find(|(id, ..)| Some(id) == told.as_ref()))
+        .or_else(|| all.find(|(id, href, _)| is_called_so(id) || is_called_so(href)));
+    found.map(|(_, href, _)| href.clone())
+}
+
+/// The name of the file that `href` leads to, from the file `from`.
+#[cfg(feature = "confined")]
+fn linked(from: &str, href: &str) -> String {
+    let mut parts: Vec<&str> = from.split('/').collect();
+    parts.pop();
+    let href = unescaped(href);
+    for part in href.split('/') {
+        match part {
+            "." | "" => {}
+            ".." => {
+                parts.pop();
+            }
+            part => parts.push(part),
+        }
+    }
+    parts.join("/")
+}
+
+/// The text of a link, where `%20` stands for a space.
+#[cfg(feature = "confined")]
+fn unescaped(link: &str) -> String {
+    let mut bytes = Vec::with_capacity(link.len());
+    let mut rest = link.as_bytes();
+    while let Some((first, after)) = rest.split_first() {
+        let digits = after.get(..2).filter(|_| *first == b'%');
+        let digits = digits.and_then(|digits| str::from_utf8(digits).ok());
+        let escaped = digits.and_then(|digits| u8::from_str_radix(digits, 16).ok());
+        bytes.push(escaped.unwrap_or(*first));
+        rest = if escaped.is_some() {
+            &after[2..]
+        } else {
+            after
+        };
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 /// What the file that tells about a book says (OPF), as far as it is well written.

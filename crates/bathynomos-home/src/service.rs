@@ -12,7 +12,7 @@ use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_peer::{Device, DeviceKind, PairingFailure, Player, StoreResult};
 use tracing::{error, info};
 
-use crate::books::Books;
+use crate::books::{Books, Covers};
 use crate::control::{self, Answer, Connection, Request, Status};
 use crate::disk;
 use crate::member::{Member, Place, Step, Work};
@@ -85,14 +85,27 @@ impl Service {
         };
         let Size(history_limit) = settings.history_limit;
         let store = Arc::new(HomeStore::open(&settings.data, shelf, history_limit)?);
-        let books = settings.books.as_ref().map(|books| {
-            let read_book = |task, file, interrupt: &Interrupt| {
-                let program = Path::new(THIS_PROGRAM);
-                let is_stopped = |time| interrupt.wait(time).is_some();
-                BookReader { program }.about(task, file, is_stopped)
-            };
-            Arc::new(Books::new(books, Box::new(read_book), store.database()))
-        });
+        let books = match &settings.books {
+            Some(books) => {
+                let reader = BookReader {
+                    program: Path::new(THIS_PROGRAM),
+                };
+                let read_book = move |task, file, interrupt: &Interrupt| {
+                    reader.about(task, file, |time| interrupt.wait(time).is_some())
+                };
+                let read_cover = move |file| {
+                    reader.cover(file, |time| {
+                        thread::sleep(time);
+                        false
+                    })
+                };
+                let covers = Covers::open(&settings.data, Box::new(read_cover))?;
+                let database = store.database();
+                let books = Books::new(books, Box::new(read_book), database, covers);
+                Some(Arc::new(books))
+            }
+            None => None,
+        };
         let place = Place::everywhere(settings.name.clone(), settings.allow.clone());
         let (member, work) = Member::new(store.clone(), books.clone(), place);
         let service = Self(Arc::new(Parts {

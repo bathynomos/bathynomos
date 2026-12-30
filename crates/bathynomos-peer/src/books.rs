@@ -215,6 +215,13 @@ pub trait BookKeeper: Send + Sync {
     /// [`StoreError::Gone`]: crate::StoreError::Gone
     fn open(&self, digest: &Digest) -> StoreResult<File>;
 
+    /// A small JPEG of the cover of the book whose file has this digest, of
+    /// [`BOOK_COVER_LIMIT`](crate::BOOK_COVER_LIMIT) bytes at most. `None` when it has none.
+    /// [`StoreError::Gone`] as for [`BookKeeper::open`].
+    ///
+    /// [`StoreError::Gone`]: crate::StoreError::Gone
+    fn cover(&self, digest: &Digest) -> StoreResult<Option<Vec<u8>>>;
+
     /// The places of the reader of `device`, without any when they are still those of `known`.
     /// `None` when nobody was chosen as its reader.
     fn places(&self, device: &PublicKey, known: Option<&Digest>) -> StoreResult<Option<PlaceList>>;

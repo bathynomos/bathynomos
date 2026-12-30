@@ -31,6 +31,9 @@ pub(crate) const SERVICE_LIMIT: usize = 128;
 /// Bytes of a cover at most.
 pub const COVER_LIMIT: u64 = 16 << 20;
 
+/// Bytes of the small cover of a book at most.
+pub const BOOK_COVER_LIMIT: u64 = 1 << 20;
+
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Request {
@@ -75,6 +78,9 @@ pub enum Request {
     },
     Book(BookId),
     BookPart(BookPart),
+    /// A small JPEG of the cover of the book whose file has this digest: whoever keeps it never
+    /// asks for it again. No bytes come for a book without one.
+    BookCover(Digest),
     /// The places in the books of whoever reads on the device that asks. None of them comes when
     /// they are still those of the version `known`.
     Places {

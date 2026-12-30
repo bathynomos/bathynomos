@@ -10,9 +10,10 @@ use std::time::Duration;
 use bathynomos_confined::{Ended, Reader, confine, standard_input};
 
 use crate::about::{About, Error, read_telling};
+use crate::cover;
 use crate::sheet::read_sheet;
 
-/// What a process reads.
+/// What a process reads to tell of a book.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Task {
     Book,
@@ -20,31 +21,52 @@ pub enum Task {
     Sheet,
 }
 
-impl Task {
+/// What a process is started for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Work {
+    Tell(Task),
+    /// Makes the cover of a book small.
+    Cover,
+}
+
+impl Work {
+    const ALL: [Self; 3] = [Self::Tell(Task::Book), Self::Tell(Task::Sheet), Self::Cover];
+
     /// The argument that a program which calls [`read_confined`] is started with.
     fn argument(self) -> &'static str {
         match self {
-            Self::Book => "read-book",
-            Self::Sheet => "read-sheet",
+            Self::Tell(Task::Book) => "read-book",
+            Self::Tell(Task::Sheet) => "read-sheet",
+            Self::Cover => "read-cover",
         }
     }
 
-    /// The task that a program was started for with this argument, if it was.
+    /// What a program was started for with this argument, if it was for that.
     pub fn asked(argument: &OsStr) -> Option<Self> {
-        let mut all = [Self::Book, Self::Sheet].into_iter();
-        all.find(|task| argument == task.argument())
+        let mut all = Self::ALL.into_iter();
+        all.find(|work| argument == work.argument())
+    }
+
+    /// The most processor time it takes, in seconds. What tells about a book may only be reached
+    /// by unpacking all of it, while someone waits for a cover.
+    fn seconds(self) -> u64 {
+        match self {
+            Self::Tell(_) => 60,
+            Self::Cover => 15,
+        }
+    }
+
+    /// How long it may take in all, for a slow disk.
+    fn deadline(self) -> Duration {
+        match self {
+            Self::Tell(_) => Duration::from_secs(5 * 60),
+            Self::Cover => Duration::from_secs(20),
+        }
     }
 }
 
 /// The most memory it takes, in bytes. Unpacking a RAR takes half of it at most.
 const MEMORY: u64 = 256 << 20;
-
-/// The most processor time it takes, in seconds: what tells about a book may only be reached
-/// by unpacking all of it.
-const WORK: u64 = 60;
-
-/// How long it may take in all, for a slow disk.
-const DEADLINE: Duration = Duration::from_secs(5 * 60);
 
 /// The most it writes, in bytes.
 const ANSWER: u64 = 1 << 20;
@@ -72,7 +94,8 @@ pub enum Unread {
     NotConfined,
 }
 
-/// The program that reads books: one that calls [`read_confined`] when it is asked a [`Task`].
+/// The program that reads books: one that calls [`read_confined`] when it is started for a
+/// [`Work`].
 #[derive(Debug, Clone, Copy)]
 pub struct BookReader<'a> {
     pub program: &'a Path,
@@ -88,44 +111,82 @@ impl BookReader<'_> {
         file: File,
         is_stopped: impl FnMut(Duration) -> bool,
     ) -> io::Result<Result<About, Unread>> {
+        Ok(understand(&self.run(Work::Tell(task), file, is_stopped)?))
+    }
+
+    /// A small JPEG of the cover of the book in `file`, `None` when it has none that is read. The
+    /// rest is as in [`BookReader::about`].
+    pub fn cover(
+        self,
+        file: File,
+        is_stopped: impl FnMut(Duration) -> bool,
+    ) -> io::Result<Result<Option<Vec<u8>>, Unread>> {
+        let ended = self.run(Work::Cover, file, is_stopped)?;
+        Ok(if ended.status.success() {
+            Ok(Some(ended.written).filter(|cover| !cover.is_empty()))
+        } else {
+            Err(refusal(&ended).unwrap_or_else(|| blame(&ended)))
+        })
+    }
+
+    fn run(
+        self,
+        work: Work,
+        file: File,
+        is_stopped: impl FnMut(Duration) -> bool,
+    ) -> io::Result<Ended> {
         let reader = Reader {
             program: self.program,
-            task: task.argument(),
+            task: work.argument(),
             most: ANSWER,
-            deadline: DEADLINE,
+            deadline: work.deadline(),
         };
-        let ended = reader.read(file, is_stopped)?;
-        Ok(understand(&ended))
+        reader.read(file, is_stopped)
+    }
+}
+
+/// Why nothing that a process wrote counts, if so.
+fn refusal(ended: &Ended) -> Option<Unread> {
+    match ended.status.code().map(u8::try_from) {
+        Some(Ok(NOT_A_BOOK)) => Some(Unread::NotABook),
+        Some(Ok(CLOSED)) => Some(Unread::Closed),
+        Some(Ok(UNREADABLE)) => Some(Unread::Unreadable),
+        Some(Ok(NOT_CONFINED)) => Some(Unread::NotConfined),
+        _ if ended.was_killed() => Some(Unread::Unreadable),
+        _ => None,
+    }
+}
+
+/// Why a process that ended in another way wrote nothing that can be used.
+fn blame(ended: &Ended) -> Unread {
+    if ended.is_late {
+        Unread::Unreadable
+    } else {
+        Unread::Damaged
     }
 }
 
 /// What a process tells by what it wrote and how it ended.
 fn understand(ended: &Ended) -> Result<About, Unread> {
-    let why = match ended.status.code().map(u8::try_from) {
-        Some(Ok(NOT_A_BOOK)) => return Err(Unread::NotABook),
-        Some(Ok(CLOSED)) => return Err(Unread::Closed),
-        Some(Ok(UNREADABLE)) => return Err(Unread::Unreadable),
-        Some(Ok(NOT_CONFINED)) => return Err(Unread::NotConfined),
-        _ if ended.was_killed() => return Err(Unread::Unreadable),
-        _ if ended.is_late => Unread::Unreadable,
-        _ => Unread::Damaged,
-    };
+    if let Some(why) = refusal(ended) {
+        return Err(why);
+    }
     // Each line says more than the one before, and the last may be cut.
     let lines = ended.written.split_inclusive(|byte| *byte == b'\n').rev();
     let told = lines.filter(|line| line.ends_with(b"\n"));
     let about = told.map(serde_json::from_slice).find_map(Result::ok);
-    about.ok_or(why)
+    about.ok_or_else(|| blame(ended))
 }
 
 /// Writes what the file that is the standard input tells about a book, a line of JSON. One
 /// that takes long to unpack gets a line that names its kind first, which is left if the rest
-/// is too much for the limits of the process. It confines the process, so the program calls it
-/// before anything else.
-pub fn read_confined(task: Task) -> ExitCode {
-    if confine(MEMORY, WORK).is_err() {
+/// is too much for the limits of the process. For [`Work::Cover`], writes the JPEG, or nothing.
+/// It confines the process, so the program calls it before anything else.
+pub fn read_confined(work: Work) -> ExitCode {
+    if confine(MEMORY, work.seconds()).is_err() {
         return NOT_CONFINED.into();
     }
-    match tell(task) {
+    match answer(work) {
         Ok(()) => ExitCode::SUCCESS,
         Err(Error::NotABook) => NOT_A_BOOK.into(),
         Err(Error::Closed(_)) => CLOSED.into(),
@@ -134,12 +195,16 @@ pub fn read_confined(task: Task) -> ExitCode {
     }
 }
 
-fn tell(task: Task) -> Result<(), Error> {
+fn answer(work: Work) -> Result<(), Error> {
     let file = standard_input().map_err(Error::File)?;
-    write(&match task {
-        Task::Book => read_telling(file, &mut write)?,
-        Task::Sheet => read_sheet(file)?,
-    })
+    match work {
+        Work::Tell(Task::Book) => write(&read_telling(file, &mut write)?),
+        Work::Tell(Task::Sheet) => write(&read_sheet(file)?),
+        Work::Cover => {
+            let cover = cover::read(file)?.unwrap_or_default();
+            io::stdout().write_all(&cover).map_err(Error::File)
+        }
+    }
 }
 
 fn write(about: &About) -> Result<(), Error> {

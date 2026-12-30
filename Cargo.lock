@@ -300,6 +300,7 @@ name = "bathynomos-book-files"
 version = "0.0.0"
 dependencies = [
  "bathynomos-confined",
+ "image",
  "quick-xml 0.43.0",
  "rar-reader",
  "serde",

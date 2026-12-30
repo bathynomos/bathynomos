@@ -7,6 +7,7 @@ pub mod relay;
 pub mod store;
 
 use std::fs::File;
+use std::io::Read as _;
 use std::io::Write as _;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -328,6 +329,13 @@ impl BookKeeper for OneBook {
             return Err(StoreError::Gone);
         }
         Ok(self.file.reopen()?)
+    }
+
+    /// Its whole file stands for its cover.
+    fn cover(&self, digest: &Digest) -> StoreResult<Option<Vec<u8>>> {
+        let mut cover = Vec::new();
+        self.open(digest)?.read_to_end(&mut cover)?;
+        Ok(Some(cover))
     }
 
     fn places(

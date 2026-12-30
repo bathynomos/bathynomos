@@ -67,6 +67,15 @@ impl BookKeeper for Books {
         Err(StoreError::Gone)
     }
 
+    fn cover(&self, digest: &Digest) -> StoreResult<Option<Vec<u8>>> {
+        let books = self.list().books;
+        let mut files = books.iter().flat_map(|book| &book.files);
+        if !files.any(|file| file.digest == *digest) {
+            return Err(StoreError::Gone);
+        }
+        self.covers.get(digest, || self.open(digest))
+    }
+
     fn places(&self, device: &PublicKey, known: Option<&Digest>) -> StoreResult<Option<PlaceList>> {
         let mut db = self.database.lock();
         let transaction = db.transaction().map_err(Error::from)?;

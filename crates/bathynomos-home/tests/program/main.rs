@@ -164,7 +164,8 @@ fn the_program_reads_books_itself() -> Outcome {
 
     let mut book = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default();
-    book.start_file("01.jpg", options)?;
+    book.start_file("01.bmp", options)?;
+    book.write_all(ONE_POINT)?;
     book.start_file("ComicInfo.xml", options)?;
     let sheet = b"<ComicInfo><Series>Lantern</Series><Number>3</Number></ComicInfo>";
     book.write_all(sheet)?;
@@ -177,5 +178,22 @@ fn the_program_reads_books_itself() -> Outcome {
     assert_eq!(read(Task::Book, b"some text")?, Err(Unread::NotABook));
     let cut = &book[..book.len() / 2];
     assert_eq!(read(Task::Book, cut)?, Err(Unread::Damaged));
+
+    let cover = |content: &[u8]| -> std::io::Result<_> {
+        std::fs::write(&path, content)?;
+        BookReader { program }.cover(File::open(&path)?, |time| {
+            std::thread::sleep(time);
+            false
+        })
+    };
+    let made = cover(&book)??.ok_or("no cover")?;
+    assert!(made.starts_with(b"\xff\xd8\xff"), "not a JPEG");
+    assert_eq!(cover(b"%PDF-1.7")?, Ok(None));
+    assert_eq!(cover(cut)?, Err(Unread::Damaged));
+    assert_eq!(cover(b"some text")?, Err(Unread::NotABook));
     Ok(())
 }
+
+/// A BMP of one red point.
+const ONE_POINT: &[u8] = b"BM\x3a\0\0\0\0\0\0\0\x36\0\0\0\x28\0\0\0\x01\0\0\0\x01\0\0\0\
+    \x01\0\x18\0\0\0\0\0\x04\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\xff\0";

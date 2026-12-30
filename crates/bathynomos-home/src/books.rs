@@ -6,6 +6,7 @@
 //! for a while. Books are then named: each keeps its id when its file is moved, renamed or
 //! completed.
 
+mod covers;
 mod kept;
 mod naming;
 #[cfg(test)]
@@ -26,6 +27,7 @@ use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_save::Digest;
 use tracing::{debug, error, info, warn};
 
+pub use self::covers::{Covers, ReadCover};
 use crate::database::Database;
 use crate::named::{self, LOOK_EVERY, READ_FOR, SETTLED_AFTER, Stamp};
 
@@ -97,6 +99,7 @@ pub struct Books {
     directory: PathBuf,
     read_book: ReadBook,
     database: Database,
+    covers: Covers,
     list: Mutex<List>,
     /// Held for the whole of a look.
     looked: Mutex<Looked>,
@@ -136,11 +139,12 @@ struct Found {
 
 impl Books {
     /// The books of `directory`, none before the first look.
-    pub fn new(directory: &Path, read_book: ReadBook, database: Database) -> Self {
+    pub fn new(directory: &Path, read_book: ReadBook, database: Database, covers: Covers) -> Self {
         Self {
             directory: directory.to_owned(),
             read_book,
             database,
+            covers,
             list: Mutex::default(),
             looked: Mutex::default(),
         }
@@ -370,6 +374,10 @@ impl Books {
         });
         let series = arrange(items);
         let version = told::version(&books, &series).map_err(Error::Told)?;
+        if self.list().version != Some(version) {
+            let files = kept::digests(&self.database.lock())?;
+            self.covers.retain(&files);
+        }
         let mut list = lock(&self.list);
         if refused.is_some() && list.refused.is_none() {
             error!("no book can be read: the system does not let a program give up its rights");

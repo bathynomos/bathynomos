@@ -195,26 +195,43 @@ pub(crate) fn read_telling(file: impl Read + Seek, tell: Tell<'_>) -> Result<Abo
 
 pub(crate) type Tell<'a> = &'a mut dyn FnMut(&About) -> Result<()>;
 
-fn read_whole(mut file: impl Read + Seek, tell: Tell<'_>) -> Result<About> {
+fn read_whole(file: impl Read + Seek, tell: Tell<'_>) -> Result<About> {
+    let mut file = BufReader::new(file);
+    match format(&mut file)? {
+        Format::Rar => pictures::in_rar(file, tell),
+        Format::Zip => {
+            let mut files = ZipArchive::new(file)?;
+            if epub::is_one(&files) {
+                epub::read(&mut files)
+            } else {
+                pictures::in_zip(&mut files)
+            }
+        }
+        Format::Pdf => Ok(About::nothing(Kind::Pdf)),
+    }
+}
+
+/// What the file of a book is made as, whatever it is called.
+pub(crate) enum Format {
+    Rar,
+    Zip,
+    Pdf,
+}
+
+/// The format of `file`, which is left at its start.
+pub(crate) fn format(file: &mut (impl Read + Seek)) -> Result<Format> {
     let mut start = Vec::new();
     file.by_ref().take(START).read_to_end(&mut start)?;
     file.rewind()?;
-    let file = BufReader::new(file);
     if start.starts_with(RAR) {
-        return pictures::in_rar(file, tell);
+        Ok(Format::Rar)
+    } else if start.starts_with(ZIP) {
+        Ok(Format::Zip)
+    } else if start.windows(PDF.len()).any(|part| part == PDF) {
+        Ok(Format::Pdf)
+    } else {
+        Err(Error::NotABook)
     }
-    if start.starts_with(ZIP) {
-        let mut files = ZipArchive::new(file)?;
-        return if epub::is_one(&files) {
-            epub::read(&mut files)
-        } else {
-            pictures::in_zip(&mut files)
-        };
-    }
-    if start.windows(PDF.len()).any(|part| part == PDF) {
-        return Ok(About::nothing(Kind::Pdf));
-    }
-    Err(Error::NotABook)
 }
 
 /// Adds a name that is not there yet.

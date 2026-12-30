@@ -149,6 +149,8 @@ What another program wrote beside a book counts before what the book tells: `Boa
 
 A book appears once its file has stayed the same for a minute and a half, and the first look at a large directory takes several rounds. A book stays the same one when its file is moved, renamed, or completed by another program.
 
+Applications get a small cover of each book: the picture that a novel names as such, or the first page of a comic. A PDF has none. The service makes a cover when it is first asked for, and keeps it in its own directory.
+
 Books are read by the same kind of process as compressed discs. Where it cannot give up its rights, no book is read, and `status` says so.
 
 ## Backups

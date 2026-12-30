@@ -1,6 +1,6 @@
 //! What `home.db` keeps of the files of books.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::path::PathBuf;
@@ -43,6 +43,13 @@ pub(super) fn files(db: &Connection) -> Result<HashMap<PathBuf, Known>> {
         files.insert(path, Known { about, ..known });
     }
     Ok(files)
+}
+
+/// The digests of every file, those that are gone included.
+pub(super) fn digests(db: &Connection) -> Result<HashSet<Digest>> {
+    let mut statement = db.prepare_cached("SELECT digest FROM book_files")?;
+    let digests = statement.query_map([], |row| row.get(0).map(Digest::from_bytes))?;
+    digests.collect()
 }
 
 /// The book that has, or once had, this digest.
