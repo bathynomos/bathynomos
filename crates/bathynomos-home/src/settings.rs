@@ -19,6 +19,8 @@ pub struct Settings {
     pub data: PathBuf,
     /// A directory of games that the service only reads.
     pub games: Option<PathBuf>,
+    /// A directory of books that the service only reads.
+    pub books: Option<PathBuf>,
     /// What the consoles call the service.
     pub name: Name,
     /// The addresses it answers besides those of its own network.
@@ -38,13 +40,13 @@ pub enum Unusable {
     NotAllowed(PathBuf),
     #[error("{0} is not a directory")]
     NotADirectory(PathBuf),
-    #[error("the directory of data {data} and that of games {games} are inside one another")]
-    Nested { data: PathBuf, games: PathBuf },
+    #[error("the directory of data {data} and {named} are inside one another")]
+    Nested { data: PathBuf, named: PathBuf },
 }
 
 impl Settings {
-    /// Makes the directory of data if it is missing, for this account alone, and checks both
-    /// directories.
+    /// Makes the directory of data if it is missing, for this account alone, and checks the
+    /// others.
     pub fn prepare(&self) -> Result<(), Unusable> {
         match DirBuilder::new().mode(0o700).create(&self.data) {
             Err(error) if error.kind() != io::ErrorKind::AlreadyExists => {
@@ -56,12 +58,12 @@ impl Settings {
             _ => {}
         }
         let data = directory(&self.data)?;
-        if let Some(games) = &self.games {
-            let real = directory(games)?;
+        for named in [&self.games, &self.books].into_iter().flatten() {
+            let real = directory(named)?;
             if real.starts_with(&data) || data.starts_with(&real) {
                 return Err(Unusable::Nested {
                     data: self.data.clone(),
-                    games: games.clone(),
+                    named: named.clone(),
                 });
             }
         }
@@ -195,6 +197,7 @@ mod tests {
         Ok(Settings {
             data,
             games,
+            books: None,
             name: "server".parse()?,
             allow: Vec::new(),
             history_limit: Size(0),

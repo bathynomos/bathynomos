@@ -7,24 +7,31 @@ use std::sync::{Arc, Mutex, PoisonError, TryLockError};
 use std::thread;
 use std::time::Duration;
 
+use bathynomos_book_files::BookReader;
 use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_peer::{DeviceKind, PairingFailure, StoreResult};
 use tracing::{error, info};
 
+use crate::books::{self, Books};
 use crate::control::{self, Answer, Connection, Request, Status};
 use crate::disk;
 use crate::member::{Member, Place, Step, Work};
 use crate::settings::{Settings, Size};
-use crate::shelf::{Shelf, THIS_PROGRAM};
+use crate::shelf::Shelf;
 use crate::store::{HomeDevice, HomeStore};
 
 /// The version of the program.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// This program itself, which reads the discs and the books: it runs
+/// [`bathynomos_game_files::read_disc`] and [`bathynomos_book_files::read_book`] when their arguments ask
+/// for it. An update that replaces its file changes nothing for one that runs.
+const THIS_PROGRAM: &str = "/proc/self/exe";
+
 /// How long a console may take to find the service, once a person asked for it.
 const PAIRING: Duration = Duration::from_secs(10 * 60);
 
-/// Before a directory of games that could not be read is looked at again.
+/// Before a directory of games or of books that could not be read is looked at again.
 const LOOK_AGAIN: Duration = Duration::from_secs(60);
 
 /// Why a service cannot start.
@@ -45,6 +52,7 @@ pub struct Service(Arc<Parts>);
 struct Parts {
     settings: Settings,
     store: Arc<HomeStore>,
+    books: Option<Books>,
     member: Member,
     /// Held by the command that pairs.
     pairing: Mutex<()>,
@@ -65,6 +73,7 @@ impl Service {
         let settings = Settings {
             data: path::absolute(&settings.data)?,
             games: settings.games.map(path::absolute).transpose()?,
+            books: settings.books.map(path::absolute).transpose()?,
             ..settings
         };
         let shelf = match &settings.games {
@@ -76,16 +85,26 @@ impl Service {
         };
         let Size(history_limit) = settings.history_limit;
         let store = Arc::new(HomeStore::open(&settings.data, shelf, history_limit)?);
+        let books = settings.books.as_ref().map(|books| {
+            let read_book = |file, interrupt: &Interrupt| {
+                let program = Path::new(THIS_PROGRAM);
+                let is_stopped = |time| interrupt.wait(time).is_some();
+                BookReader { program }.about(file, is_stopped)
+            };
+            Books::new(books, Box::new(read_book), store.database())
+        });
         let place = Place::everywhere(settings.name.clone(), settings.allow.clone());
         let (member, work) = Member::new(store.clone(), place);
         let service = Self(Arc::new(Parts {
             settings,
             store,
+            books,
             member,
             pairing: Mutex::default(),
         }));
         service.announce();
         service.watch_games()?;
+        service.watch_books()?;
         Ok((service, work))
     }
 
@@ -114,6 +133,28 @@ impl Service {
         };
         thread::Builder::new()
             .name("games".to_owned())
+            .spawn(look)?;
+        Ok(())
+    }
+
+    /// Follows the books of the directory that the owner names, for as long as the process lives.
+    fn watch_books(&self) -> io::Result<()> {
+        if self.0.books.is_none() {
+            return Ok(());
+        }
+        let service = self.clone();
+        let look = move || {
+            let interrupt = Interrupt::new();
+            while let Some(books) = &service.0.books {
+                let next = books.look(&interrupt).unwrap_or_else(|error| {
+                    error!(%error, "cannot look at the books");
+                    None
+                });
+                thread::sleep(next.unwrap_or(LOOK_AGAIN));
+            }
+        };
+        thread::Builder::new()
+            .name("books".to_owned())
             .spawn(look)?;
         Ok(())
     }
@@ -152,6 +193,7 @@ impl Service {
             Request::Devices => Answer::Devices {
                 devices: self.devices(),
             },
+            Request::Books => return self.tell_books(connection),
             Request::Remove { device } => self.remove(&device),
         };
         connection.send(&answer)
@@ -165,9 +207,40 @@ impl Service {
             data: settings.data.clone(),
             room: disk::room(&settings.data, disk::RESERVE)?,
             games: settings.games.clone(),
+            books: self.0.books.as_ref().map(|books| {
+                let list = books.list();
+                control::Books {
+                    directory: books.directory().to_owned(),
+                    count: list.books.len(),
+                    refused: list.refused.map(|why| why.to_string()),
+                }
+            }),
             port: self.0.member.port(),
             networks: settings.allow.iter().map(ToString::to_string).collect(),
         })
+    }
+
+    fn tell_books(&self, mut connection: Connection) -> io::Result<()> {
+        let Some(books) = &self.0.books else {
+            return connection.send(&failed(
+                "This service has no directory of books: --books names one.",
+            ));
+        };
+        let list = books.list();
+        if let Some(why) = list.refused {
+            return connection.send(&failed(format!("No book can be read: {why}.")));
+        }
+        for books::Book { files, about } in list.books.iter() {
+            let path = files.first().map(|path| path.display().to_string());
+            connection.send(&Answer::Book(control::Book {
+                path: path.unwrap_or_default(),
+                title: about.title.clone(),
+                series: about.series.clone(),
+                number: about.number.clone(),
+                authors: about.authors.clone(),
+            }))?;
+        }
+        connection.send(&Answer::NoMoreBooks)
     }
 
     fn devices(&self) -> Vec<control::Device> {
@@ -322,6 +395,7 @@ impl Service {
         let Settings {
             data,
             games,
+            books,
             name,
             history_limit,
             allow,
@@ -332,6 +406,9 @@ impl Service {
         );
         if let Some(games) = games {
             info!("reads the games of {}", games.display());
+        }
+        if let Some(books) = books {
+            info!("reads the books of {}", books.display());
         }
         info!("earlier saves may take {history_limit}");
         if !allow.is_empty() {

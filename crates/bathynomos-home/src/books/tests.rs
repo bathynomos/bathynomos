@@ -1,0 +1,436 @@
+use std::io::Write as _;
+
+use bathynomos_book_files::{Error as BookError, read};
+use tempfile::TempDir;
+
+use super::*;
+
+type Outcome = Result<(), Box<dyn std::error::Error>>;
+
+/// A service with a directory of books, whose clock is that of the test.
+struct Home {
+    root: TempDir,
+    books: Books,
+    now: Instant,
+}
+
+/// Reads a book without a process, as the one of the service does.
+fn read_book(file: File, _: &Interrupt) -> io::Result<Result<About, Unread>> {
+    Ok(read(file).map_err(|error| match error {
+        BookError::NotABook => Unread::NotABook,
+        BookError::Closed(_) => Unread::Closed,
+        BookError::Damaged(_) => Unread::Damaged,
+        BookError::File(_) => Unread::Unreadable,
+    }))
+}
+
+impl Home {
+    fn new() -> Result<Self, Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        fs::create_dir(root.path().join("books"))?;
+        let books = Self::open(&root, Box::new(read_book))?;
+        let now = Instant::now();
+        Ok(Self { root, books, now })
+    }
+
+    fn open(root: &TempDir, read_book: ReadBook) -> crate::database::Result<Books> {
+        let database = Database::open(&root.path().join("data"))?;
+        Ok(Books::new(&root.path().join("books"), read_book, database))
+    }
+
+    /// The service stops, and starts again with this reader of books.
+    fn restart(self, read_book: ReadBook) -> crate::database::Result<Self> {
+        let Self { root, books, now } = self;
+        drop(books);
+        let books = Self::open(&root, read_book)?;
+        Ok(Self { root, books, now })
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.root.path().join("books").join(name)
+    }
+
+    /// Writes a comic of this title, whose content depends on `page` too.
+    fn write(&self, name: &str, title: &str, page: &str) -> Outcome {
+        let path = self.path(name);
+        fs::create_dir_all(path.parent().ok_or("no directory")?)?;
+        let mut book = zip::ZipWriter::new(File::create(path)?);
+        let options = zip::write::SimpleFileOptions::default();
+        book.start_file("01.jpg", options)?;
+        book.write_all(page.as_bytes())?;
+        book.start_file("ComicInfo.xml", options)?;
+        write!(book, "<ComicInfo><Title>{title}</Title></ComicInfo>")?;
+        book.finish()?;
+        Ok(())
+    }
+
+    fn look_after(&mut self, time: Duration) -> Result<Duration, Box<dyn std::error::Error>> {
+        self.now += time;
+        let next = self.books.look_at(self.now, READ_FOR, &Interrupt::new())?;
+        Ok(next.ok_or("interrupted")?)
+    }
+
+    /// Looks until what changed is read.
+    fn look(&mut self) -> Outcome {
+        self.look_after(Duration::ZERO)?;
+        assert_eq!(self.look_after(SETTLED_AFTER)?, LOOK_EVERY);
+        Ok(())
+    }
+
+    /// The titles of the books, each with its files.
+    fn shown(&self) -> Vec<(String, Vec<String>)> {
+        let books = self.books.list().books;
+        let files = |book: &Book| {
+            let files = book.files.iter();
+            files.map(|file| file.display().to_string()).collect()
+        };
+        books
+            .iter()
+            .map(|book| (book.about.title.clone(), files(book)))
+            .collect()
+    }
+
+    /// The id of the book in this file.
+    fn id(&self, name: &str) -> Result<Digest, Box<dyn std::error::Error>> {
+        let files = kept::files(&self.books.database.lock())?;
+        let known = files.get(Path::new(name)).ok_or("not known")?;
+        Ok(known.book.ok_or("not named")?)
+    }
+}
+
+fn one(title: &str, file: &str) -> (String, Vec<String>) {
+    (title.to_owned(), vec![file.to_owned()])
+}
+
+#[test]
+fn books_are_found_once_they_stay_the_same() -> Outcome {
+    let mut home = Home::new()?;
+    home.write("Lantern/01.cbz", "One", "a")?;
+    home.write(".hidden/02.cbz", "Hidden", "b")?;
+    home.write("@eaDir/03.cbz", "Of the system", "c")?;
+    fs::write(home.path("notes.txt"), "notes")?;
+    fs::write(home.path("broken.cbz"), "not a book")?;
+    std::os::unix::fs::symlink(home.path("Lantern/01.cbz"), home.path("link.cbz"))?;
+
+    assert_eq!(home.look_after(Duration::ZERO)?, SETTLED_AFTER);
+    assert_eq!(home.shown(), []);
+    home.look_after(SETTLED_AFTER / 2)?;
+    home.write("Lantern/01.cbz", "One and a half", "a")?;
+    home.look_after(SETTLED_AFTER / 2)?;
+    assert_eq!(home.shown(), []);
+    assert_eq!(home.look_after(SETTLED_AFTER)?, LOOK_EVERY);
+    assert_eq!(home.shown(), [one("One and a half", "Lantern/01.cbz")]);
+    Ok(())
+}
+
+#[test]
+fn a_restart_reads_nothing_again() -> Outcome {
+    let mut home = Home::new()?;
+    home.write("01.cbz", "One", "a")?;
+    fs::write(home.path("broken.cbz"), "not a book")?;
+    home.look()?;
+    let mut home = home.restart(Box::new(|_, _| Err(io::ErrorKind::Other.into())))?;
+    assert_eq!(home.look_after(Duration::ZERO)?, LOOK_EVERY);
+    assert_eq!(home.shown(), [one("One", "01.cbz")]);
+    Ok(())
+}
+
+#[test]
+fn a_book_that_is_moved_or_completed_stays_the_same() -> Outcome {
+    let mut home = Home::new()?;
+    home.write("01.cbz", "One", "a")?;
+    home.look()?;
+    let id = home.id("01.cbz")?;
+
+    fs::create_dir(home.path("Lantern"))?;
+    fs::rename(home.path("01.cbz"), home.path("Lantern/1.cbz"))?;
+    home.look()?;
+    assert_eq!(home.shown(), [one("One", "Lantern/1.cbz")]);
+    assert_eq!(home.id("Lantern/1.cbz")?, id);
+
+    home.write("Lantern/1.cbz", "The first", "a")?;
+    home.look_after(Duration::ZERO)?;
+    // Until it is read again, it is what it was.
+    assert_eq!(home.shown(), [one("One", "Lantern/1.cbz")]);
+    home.look_after(SETTLED_AFTER)?;
+    assert_eq!(home.shown(), [one("The first", "Lantern/1.cbz")]);
+    assert_eq!(home.id("Lantern/1.cbz")?, id);
+
+    // It is known by what it became, too.
+    fs::rename(home.path("Lantern/1.cbz"), home.path("again.cbz"))?;
+    home.look()?;
+    assert_eq!(home.id("again.cbz")?, id);
+    Ok(())
+}
+
+#[test]
+fn books_that_change_names_keep_their_ids() -> Outcome {
+    let mut home = Home::new()?;
+    home.write("01.cbz", "One", "a")?;
+    home.write("02.cbz", "Two", "b")?;
+    home.look()?;
+    let (one, two) = (home.id("01.cbz")?, home.id("02.cbz")?);
+    assert_ne!(one, two);
+
+    fs::rename(home.path("01.cbz"), home.path("aside"))?;
+    fs::rename(home.path("02.cbz"), home.path("01.cbz"))?;
+    fs::rename(home.path("aside"), home.path("02.cbz"))?;
+    home.look()?;
+    assert_eq!((home.id("02.cbz")?, home.id("01.cbz")?), (one, two));
+
+    // A new book under the name of one that moved is not that one.
+    fs::rename(home.path("01.cbz"), home.path("03.cbz"))?;
+    home.write("01.cbz", "New", "c")?;
+    home.look()?;
+    assert_eq!(home.id("03.cbz")?, two);
+    assert!(![one, two].contains(&home.id("01.cbz")?));
+    Ok(())
+}
+
+#[test]
+fn copies_are_one_book() -> Outcome {
+    let mut home = Home::new()?;
+    home.write("a.cbz", "One", "a")?;
+    fs::copy(home.path("a.cbz"), home.path("b.cbz"))?;
+    home.look()?;
+    let files = vec!["a.cbz".to_owned(), "b.cbz".to_owned()];
+    assert_eq!(home.shown(), [("One".to_owned(), files)]);
+    let id = home.id("a.cbz")?;
+
+    // Both corrected in the same way, they still are, and the same one.
+    home.write("a.cbz", "First", "a")?;
+    fs::copy(home.path("a.cbz"), home.path("b.cbz"))?;
+    home.look()?;
+    assert_eq!((home.id("a.cbz")?, home.id("b.cbz")?), (id, id));
+
+    // One of them alone becomes another.
+    home.write("b.cbz", "Second", "a")?;
+    home.look()?;
+    assert_eq!(home.id("a.cbz")?, id);
+    assert_ne!(home.id("b.cbz")?, id);
+    Ok(())
+}
+
+#[test]
+fn books_that_are_gone_come_back_as_they_were() -> Outcome {
+    let mut home = Home::new()?;
+    home.write("01.cbz", "One", "a")?;
+    home.look()?;
+    let id = home.id("01.cbz")?;
+    let (books, elsewhere) = (home.path(""), home.root.path().join("elsewhere"));
+    fs::rename(&books, &elsewhere)?;
+    let missing = home.books.look_at(home.now, READ_FOR, &Interrupt::new());
+    assert!(matches!(missing, Err(Error::Directory(_))));
+    assert_eq!(home.shown(), [one("One", "01.cbz")]);
+
+    // As where a share is mounted, while it is not.
+    fs::create_dir(&books)?;
+    home.look()?;
+    assert_eq!(home.shown(), []);
+    fs::remove_dir(&books)?;
+    fs::rename(&elsewhere, &books)?;
+    assert_eq!(home.look_after(Duration::ZERO)?, LOOK_EVERY);
+    assert_eq!(home.shown(), [one("One", "01.cbz")]);
+    assert_eq!(home.id("01.cbz")?, id);
+    Ok(())
+}
+
+#[test]
+fn no_book_is_read_where_the_reader_keeps_its_rights() -> Outcome {
+    let home = Home::new()?;
+    home.write("01.cbz", "One", "a")?;
+    let mut home = home.restart(Box::new(|_, _| Ok(Err(Unread::NotConfined))))?;
+    home.look()?;
+    assert_eq!(home.shown(), []);
+    assert_eq!(home.books.list().refused, Some(Unread::NotConfined));
+
+    let mut home = home.restart(Box::new(read_book))?;
+    home.look()?;
+    assert_eq!(home.shown(), [one("One", "01.cbz")]);
+    assert_eq!(home.books.list().refused, None);
+    Ok(())
+}
+
+#[test]
+fn a_look_that_reads_for_long_goes_on_in_the_next() -> Outcome {
+    let mut home = Home::new()?;
+    home.write("01.cbz", "One", "a")?;
+    home.look_after(Duration::ZERO)?;
+    home.now += SETTLED_AFTER;
+    let look = |time| home.books.look_at(home.now, time, &Interrupt::new());
+    assert_eq!(look(Duration::ZERO)?, Some(Duration::ZERO));
+    assert_eq!(look(READ_FOR)?, Some(LOOK_EVERY));
+    assert_eq!(home.shown(), [one("One", "01.cbz")]);
+    Ok(())
+}
+
+#[test]
+fn a_book_that_is_completed_then_copied_stays_the_same() -> Outcome {
+    let mut home = Home::new()?;
+    home.write("b.cbz", "One", "a")?;
+    home.look()?;
+    let id = home.id("b.cbz")?;
+    home.write("b.cbz", "First", "a")?;
+    fs::copy(home.path("b.cbz"), home.path("a.cbz"))?;
+    home.look()?;
+    assert_eq!((home.id("a.cbz")?, home.id("b.cbz")?), (id, id));
+    Ok(())
+}
+
+#[test]
+fn a_book_is_not_mistaken_for_one_that_is_still_unread() -> Outcome {
+    let mut home = Home::new()?;
+    home.write("01.cbz", "One", "a")?;
+    home.look()?;
+    let id = home.id("01.cbz")?;
+    fs::rename(home.path("01.cbz"), home.path("03.cbz"))?;
+    home.write("01.cbz", "New", "b")?;
+    home.look_after(Duration::ZERO)?;
+    // The one that moved changes again, so it is read later than the new one.
+    File::open(home.path("03.cbz"))?.set_modified(std::time::SystemTime::UNIX_EPOCH)?;
+    assert_eq!(home.look_after(SETTLED_AFTER)?, SETTLED_AFTER);
+    assert_eq!(home.shown(), [one("New", "01.cbz")]);
+    home.look_after(SETTLED_AFTER)?;
+    assert_eq!(home.shown(), [one("New", "01.cbz"), one("One", "03.cbz")]);
+    assert_eq!(home.id("03.cbz")?, id);
+    assert_ne!(home.id("01.cbz")?, id);
+    Ok(())
+}
+
+#[test]
+fn a_file_that_never_settles_does_not_hold_the_others() -> Outcome {
+    let mut home = Home::new()?;
+    home.write("01.cbz", "One", "a")?;
+    home.look()?;
+    let id = home.id("01.cbz")?;
+    home.write("01.cbz", "First", "a")?;
+    home.write("02.cbz", "Two", "b")?;
+    for size in 0..4 {
+        fs::write(home.path("received.cbz"), vec![0; size])?;
+        home.look_after(SETTLED_AFTER)?;
+    }
+    assert_eq!(home.shown(), [one("First", "01.cbz"), one("Two", "02.cbz")]);
+    assert!(home.id("02.cbz").is_ok());
+    fs::remove_file(home.path("received.cbz"))?;
+    home.look()?;
+    assert_eq!(home.id("01.cbz")?, id);
+    Ok(())
+}
+
+#[test]
+fn a_file_is_only_a_book_once_it_has_its_content() -> Outcome {
+    let mut home = Home::new()?;
+    for name in ["a.cbz", "b.cbz"] {
+        fs::write(home.path(name), "")?;
+    }
+    home.look()?;
+    home.write("a.cbz", "One", "a")?;
+    home.look()?;
+    fs::remove_file(home.path("a.cbz"))?;
+    home.write("b.cbz", "Two", "b")?;
+    home.look()?;
+    assert_eq!(home.shown(), [one("Two", "b.cbz")]);
+    home.write("a.cbz", "One", "a")?;
+    home.look()?;
+    assert_ne!(home.id("a.cbz")?, home.id("b.cbz")?);
+    Ok(())
+}
+
+#[test]
+fn a_large_change_is_read_over_several_looks() -> Outcome {
+    let mut home = Home::new()?;
+    for number in 0..10 {
+        home.write(&format!("{number}.cbz"), "Before", &number.to_string())?;
+    }
+    home.look()?;
+    let ids: Vec<Digest> = (0..10)
+        .map(|it| home.id(&format!("{it}.cbz")))
+        .collect::<Result<_, _>>()?;
+    let mut home = home.restart(Box::new(|file, interrupt| {
+        std::thread::sleep(Duration::from_millis(10));
+        read_book(file, interrupt)
+    }))?;
+    for number in 0..10 {
+        home.write(&format!("{number}.cbz"), "After", &number.to_string())?;
+    }
+    home.look_after(Duration::ZERO)?;
+    home.now += SETTLED_AFTER;
+    let mut looks = 0;
+    while home
+        .books
+        .look_at(home.now, Duration::from_millis(25), &Interrupt::new())?
+        == Some(Duration::ZERO)
+    {
+        looks += 1;
+        assert!(looks < 20);
+    }
+    assert!(looks > 1);
+    assert!(home.shown().iter().all(|(title, _)| title == "After"));
+    for (number, id) in ids.iter().enumerate() {
+        assert_eq!(home.id(&format!("{number}.cbz"))?, *id);
+    }
+    Ok(())
+}
+
+#[test]
+fn files_that_moved_are_forgotten_at_their_old_place() -> Outcome {
+    let mut home = Home::new()?;
+    home.write("01.cbz", "One", "a")?;
+    home.write("02.cbz", "Two", "b")?;
+    home.look()?;
+    fs::rename(home.path("01.cbz"), home.path("1.cbz"))?;
+    fs::remove_file(home.path("02.cbz"))?;
+    home.look()?;
+    let known = kept::files(&home.books.database.lock())?;
+    let mut known: Vec<_> = known.into_keys().collect();
+    known.sort();
+    assert_eq!(known, [Path::new("02.cbz"), Path::new("1.cbz")]);
+    Ok(())
+}
+
+#[test]
+fn a_book_that_moves_before_it_is_decided_stays_the_same() -> Outcome {
+    let mut home = Home::new()?;
+    home.write("01.cbz", "One", "a")?;
+    home.look()?;
+    let id = home.id("01.cbz")?;
+    home.write("01.cbz", "First", "a")?;
+    for size in 0..3 {
+        fs::write(home.path("received.cbz"), vec![0; size])?;
+        home.look_after(SETTLED_AFTER)?;
+    }
+    fs::remove_file(home.path("received.cbz"))?;
+    fs::rename(home.path("01.cbz"), home.path("1.cbz"))?;
+    home.look()?;
+    assert_eq!(home.id("1.cbz")?, id);
+    Ok(())
+}
+
+#[test]
+fn a_file_that_can_never_be_read_does_not_hold_the_others() -> Outcome {
+    const CLOSED: &[u8] = b"closed!";
+    let home = Home::new()?;
+    home.write("01.cbz", "One", "a")?;
+    let mut home = home.restart(Box::new(|file, interrupt| {
+        if file.metadata()?.len() == CLOSED.len() as u64 {
+            return Ok(Err(Unread::Unreadable));
+        }
+        read_book(file, interrupt)
+    }))?;
+    home.look()?;
+    let id = home.id("01.cbz")?;
+    fs::write(home.path("closed.cbz"), CLOSED)?;
+    home.write("01.cbz", "First", "a")?;
+    let is_named = |home: &Home| -> Result<bool, Box<dyn std::error::Error>> {
+        let files = kept::files(&home.books.database.lock())?;
+        Ok(files.get(Path::new("01.cbz")).ok_or("not known")?.is_named)
+    };
+    home.look()?;
+    assert!(!is_named(&home)?);
+    for _ in 1..TRIES {
+        home.look_after(LOOK_EVERY)?;
+    }
+    assert!(is_named(&home)?);
+    assert_eq!(home.id("01.cbz")?, id);
+    Ok(())
+}

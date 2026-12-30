@@ -1,0 +1,23 @@
+[package]
+name = "bathynomos-book-files"
+description = "The files of books: novels, comics and manga, and what they tell about themselves."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bathynomos-confined = { path = "../bathynomos-confined" }
+quick-xml = { version = "0.43", features = ["escape-html"] }
+rar-reader = "0.1"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -6,10 +6,14 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Context as _, anyhow, bail};
+use bathynomos_book_files::READ_BOOK;
 use bathynomos_game_files::chd::READ_DISC;
-use bathynomos_home::control::{Answer, Connection, Control, Device, Request, Status, Unanswered};
+use bathynomos_home::control::{
+    Answer, Book, Connection, Control, Device, Request, Status, Unanswered,
+};
 use bathynomos_home::service::Service;
 use bathynomos_home::settings::{Name, Settings, Size};
+use bathynomos_id::is_bidi_format;
 use bathynomos_peer::Network;
 use clap::{Arg, Args, CommandFactory as _, FromArgMatches as _, Parser, Subcommand};
 use tokio::signal::unix::{SignalKind, signal};
@@ -33,6 +37,8 @@ enum Command {
     Pair(DataArgs),
     /// List the devices of the home.
     Devices(DataArgs),
+    /// List the books of the directory of books.
+    Books(DataArgs),
     /// Take a device out of the home, for every other device too.
     Remove(RemoveArgs),
 }
@@ -64,6 +70,9 @@ struct ServeArgs {
     /// A directory of games to offer to the consoles. It is only read.
     #[arg(long, value_name = "DIRECTORY", env = "BATHYNOMOS_HOME_GAMES")]
     games: Option<PathBuf>,
+    /// A directory of books. It is only read.
+    #[arg(long, value_name = "DIRECTORY", env = "BATHYNOMOS_HOME_BOOKS")]
+    books: Option<PathBuf>,
     /// What the consoles call this service [default: the name of the machine].
     #[arg(long, env = "BATHYNOMOS_HOME_NAME")]
     name: Option<Name>,
@@ -96,6 +105,7 @@ impl ServeArgs {
         Ok(Settings {
             data: self.data.data,
             games: self.games,
+            books: self.books,
             name,
             allow: self.allow,
             history_limit: self.history_limit,
@@ -104,8 +114,12 @@ impl ServeArgs {
 }
 
 fn main() -> ExitCode {
-    if std::env::args_os().nth(1).as_deref() == Some(READ_DISC.as_ref()) {
+    let task = std::env::args_os().nth(1);
+    if task.as_deref() == Some(READ_DISC.as_ref()) {
         return bathynomos_game_files::read_disc();
+    }
+    if task.as_deref() == Some(READ_BOOK.as_ref()) {
+        return bathynomos_book_files::read_book();
     }
     let command = Cli::command().mut_subcommands(|command| command.mut_args(unless_empty));
     let cli = Cli::from_arg_matches(&command.get_matches()).unwrap_or_else(|error| error.exit());
@@ -114,6 +128,7 @@ fn main() -> ExitCode {
         Command::Status(args) => status(&args),
         Command::Pair(args) => pair(&args),
         Command::Devices(args) => devices(&args),
+        Command::Books(args) => books(&args),
         Command::Remove(args) => remove(args),
     };
     match done {
@@ -222,6 +237,13 @@ fn show(status: &Status) {
     if let Some(games) = &status.games {
         println!("Games:    {}", games.display());
     }
+    if let Some(books) = &status.books {
+        let directory = books.directory.display();
+        match &books.refused {
+            Some(why) => println!("Books:    {directory}, none can be read: {why}"),
+            None => println!("Books:    {directory}, {} so far", books.count),
+        }
+    }
     if let Some(port) = status.port {
         println!("Port:     {port} (UDP)");
     }
@@ -290,6 +312,55 @@ fn devices(args: &DataArgs) -> anyhow::Result<()> {
         );
     }
     Ok(())
+}
+
+fn books(args: &DataArgs) -> anyhow::Result<()> {
+    let mut connection = Connection::open(&args.data)?;
+    let mut answer = connection.ask(&Request::Books)?;
+    // The service does not wait for whoever reads them.
+    let mut books = Vec::new();
+    loop {
+        match expected(answer)? {
+            Answer::Book(book) => books.push(book),
+            Answer::NoMoreBooks => break,
+            _ => return Err(misunderstood()),
+        }
+        answer = connection.receive()?.ok_or(Unanswered::Stopped)?;
+    }
+    if books.is_empty() {
+        println!("No book yet. A new file is read once it has stayed the same for a while.");
+    }
+    let mut output = io::stdout().lock();
+    for book in &books {
+        match writeln!(output, "{}", told(book)) {
+            Err(error) if error.kind() == io::ErrorKind::BrokenPipe => break,
+            written => written?,
+        }
+    }
+    Ok(())
+}
+
+/// The lines about a book: its file, then what it tells.
+fn told(book: &Book) -> String {
+    let path = printable(&book.path);
+    let series = format!("{} {}", book.series, book.number);
+    let parts = [series.trim(), &book.title, &book.authors.join(", ")];
+    let parts: Vec<_> = parts
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .map(printable)
+        .collect();
+    if parts.is_empty() {
+        path
+    } else {
+        format!("{path}\n    {}", parts.join(" · "))
+    }
+}
+
+/// A text of strangers without what would drive the terminal or reorder the line.
+fn printable(text: &str) -> String {
+    let is_unsafe = |character: char| character.is_control() || is_bidi_format(character);
+    text.replace(is_unsafe, "\u{fffd}")
 }
 
 /// What a line says of a device after its name.

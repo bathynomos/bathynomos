@@ -6,11 +6,12 @@ COPY usr /usr
 # A new volume takes the owner of the directory that it covers. No account of a machine
 # should have this number.
 COPY --chown=65532:65532 --chmod=0700 data /data
-# Empty unless a directory of games is mounted there.
+# Both are empty unless a directory is mounted there.
+WORKDIR /books
 WORKDIR /games
 
 USER 65532:65532
-ENV BATHYNOMOS_HOME_DATA=/data BATHYNOMOS_HOME_GAMES=/games
+ENV BATHYNOMOS_HOME_DATA=/data BATHYNOMOS_HOME_GAMES=/games BATHYNOMOS_HOME_BOOKS=/books
 VOLUME /data
 
 ENTRYPOINT ["/usr/bin/bathynomos-home"]

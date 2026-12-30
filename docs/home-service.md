@@ -1,6 +1,6 @@
 # The home service
 
-`bathynomos-home` is an optional program for a machine of the home that is always on, such as a small board, a NAS or an old computer. It keeps the saves of every console, with more earlier ones than a console does, and games. Two consoles that are never on together share their saves through it. BathynomOS never needs it, and consoles go on without it. It has no account, no web page, and makes no connection to the Internet. [ADR 0085](adr/0085-the-home-service.md) describes how it works.
+`bathynomos-home` is an optional program for a machine of the home that is always on, such as a small board, a NAS or an old computer. It keeps the saves of every console, with more earlier ones than a console does, and games. It finds the books of a directory too, which no app reads from it yet. Two consoles that are never on together share their saves through it. BathynomOS never needs it, and consoles go on without it. It has no account, no web page, and makes no connection to the Internet. [ADR 0085](adr/0085-the-home-service.md) describes how it works.
 
 > No version is published yet: the program is built from this repository.
 
@@ -30,7 +30,7 @@ docker build --tag bathynomos-home --file crates/bathynomos-home/dist/Containerf
 
 Before you give the image to anyone else, `cargo xtask licenses home --destdir out/home` adds the licences of what the program is made of, and the image is made again.
 
-Then start it, with your directory of games in place of `/srv/games`, or without that line:
+Then start it, with your directories of games and of books in place of those of `/srv`, or without these lines:
 
 ```sh
 docker run --detach --name bathynomos-home --restart unless-stopped \
@@ -38,12 +38,13 @@ docker run --detach --name bathynomos-home --restart unless-stopped \
     --cpu-shares 128 \
     --volume bathynomos-home:/data \
     --volume /srv/games:/games:ro \
+    --volume /srv/books:/books:ro \
     bathynomos-home
 docker exec bathynomos-home bathynomos-home status
 ```
 
 - **`--network host` is needed**: consoles find the service by announcements, which do not enter the network of a container, and the service would take every address for that of the container's router.
-- **It does not run as root**, but as the user 65532, to whom a new volume belongs. That user must be able to read the directory of games.
+- **It does not run as root**, but as the user 65532, to whom a new volume belongs. That user must be able to read the directories of games and of books.
 - **To keep the data in a directory of yours**, make it first, then run the container as its owner: `--user "$(id -u):$(id -g)" --volume "$HOME/bathynomos-home:/data"`. Podman without root also needs `--userns keep-id`.
 
 ## Install it with systemd
@@ -82,10 +83,11 @@ On the console, open Settings, Network, My devices, Add a console, and choose th
 
 One console is enough: the others of its home get to know the service through it, and the service gets to know them. Each still has to be connected to it once.
 
-Two more commands speak to the service, in the same way:
+Three more commands speak to the service, in the same way:
 
 | Command | What it does |
 |---|---|
+| `books` | Lists the books of the directory of books, and what each tells about itself |
 | `devices` | Lists the devices of the home, and says which are connected |
 | `remove <device>` | Takes a device out of the home, by its name or by the start of its key as `devices` shows it. That device can only come back by being paired again |
 
@@ -105,6 +107,7 @@ A removal is for ever and holds for the whole home: use `remove` for a device th
 |---|---|---|
 | `--data` | `BATHYNOMOS_HOME_DATA` | The directory where it keeps everything: `/var/lib/bathynomos-home`, and `/data` in the container |
 | `--games` | `BATHYNOMOS_HOME_GAMES` | A directory of games: none, and `/games` in the container |
+| `--books` | `BATHYNOMOS_HOME_BOOKS` | A directory of books: none, and `/books` in the container |
 | `--name` | `BATHYNOMOS_HOME_NAME` | The name that consoles show: that of the machine |
 | `--allow` | `BATHYNOMOS_HOME_ALLOW` | More addresses to answer, such as `10.8.0.0/24`: none. Several are separated by commas |
 | `--history-limit` | `BATHYNOMOS_HOME_HISTORY_LIMIT` | What the earlier saves of all games may take, in K, M, G or T: `20G` |
@@ -131,6 +134,14 @@ Consoles see its games among those of the home, and import the one that a player
 
 Compressed discs (`.chd`) are read by a process that first gives up every right but reading its file, with the seccomp filters of Linux. Docker and the unit above allow it. Where it is refused, these discs are not offered, and the log says that the reader of discs cannot be confined.
 
+## The books directory
+
+The service only reads the directory of `--books` too. It takes novels (`.epub`), comics and manga (`.cbz`, `.cbr`, or the same as `.zip` and `.rar`) and `.pdf`, in directories arranged as you like, up to 16 deep. It leaves out what starts with `.` and the directories that other systems put there, whose names start with `@`, `#` or `$`, and it follows no link.
+
+`bathynomos-home books` lists them, with the title, the series and the authors that each file tells. A book appears once its file has stayed the same for a minute and a half, and the first look at a large directory takes several rounds. A book stays the same one when its file is moved, renamed, or completed by another program.
+
+Books are read by the same kind of process as compressed discs. Where it cannot give up its rights, no book is read, and `status` says so.
+
 ## Backups
 
 Stop the service first: a copy made while it runs may miss what is being written. Then copy the whole directory of data, and start the service again.
@@ -155,7 +166,7 @@ The saves are stored as they are, not encrypted. Whoever administers the machine
 
 ## Remove it
 
-This deletes the saves and the games that the service keeps. The directory of `--games` stays.
+This deletes the saves and the games that the service keeps. The directories of `--games` and `--books` stay.
 
 ```sh
 docker rm --force bathynomos-home

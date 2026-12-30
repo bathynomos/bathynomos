@@ -1,4 +1,4 @@
-//! What keeps `bathynomos-disc` within bounds, on each system it runs on.
+//! What keeps a process within bounds, on each system it runs on.
 
 pub use system::{confine, standard_input};
 
@@ -6,7 +6,7 @@ pub use system::{confine, standard_input};
 mod system {
     use std::collections::BTreeMap;
     use std::env::consts::ARCH;
-    use std::fs::File;
+    use std::fs::{self, File};
     use std::io;
     use std::os::fd::AsFd as _;
 
@@ -49,13 +49,20 @@ mod system {
     /// It is called before any other thread starts, which would keep its rights. Its end is
     /// expected, so no core is dumped.
     pub fn confine(memory: u64, work: u64) -> io::Result<()> {
-        for (resource, limit) in [(Resource::As, memory), (Resource::Cpu, work)] {
+        // The second one of the time kills, which would look like a system short of memory.
+        for (resource, limit, last) in [
+            (Resource::As, memory, memory),
+            (Resource::Cpu, work, work + 1),
+        ] {
             let limit = Rlimit {
                 current: Some(limit),
-                maximum: Some(limit),
+                maximum: Some(last),
             };
             setrlimit(resource, limit)?;
         }
+        // A system short of memory ends it before any other. Where it cannot ask for that, it is
+        // no less confined.
+        let _ = fs::write("/proc/self/oom_score_adj", "1000");
         set_dumpable_behavior(DumpableBehavior::NotDumpable)?;
         keep_to_open_files()
     }
@@ -100,7 +107,6 @@ mod system {
 
     #[cfg(test)]
     mod tests {
-        use std::fs;
         use std::io::{ErrorKind, Read as _, Write as _};
         use std::net::{TcpStream, UdpSocket};
         use std::os::unix::net::UnixStream;

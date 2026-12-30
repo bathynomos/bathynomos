@@ -296,6 +296,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-book-files"
+version = "0.0.0"
+dependencies = [
+ "bathynomos-confined",
+ "quick-xml 0.43.0",
+ "rar-reader",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+ "zip",
+]
+
+[[package]]
 name = "bathynomos-components"
 version = "0.0.0"
 dependencies = [
@@ -337,6 +351,17 @@ dependencies = [
  "wayland-server",
  "yaml_serde",
  "zbus",
+]
+
+[[package]]
+name = "bathynomos-confined"
+version = "0.0.0"
+dependencies = [
+ "libc",
+ "rustix 1.1.6",
+ "seccompiler",
+ "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -494,13 +519,11 @@ dependencies = [
 name = "bathynomos-game-files"
 version = "0.0.0"
 dependencies = [
+ "bathynomos-confined",
  "bathynomos-id",
  "bathynomos-toml",
  "chd",
  "flate2",
- "libc",
- "rustix 1.1.6",
- "seccompiler",
  "serde",
  "tempfile",
  "thiserror 2.0.21",
@@ -572,6 +595,7 @@ name = "bathynomos-home"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "bathynomos-book-files",
  "bathynomos-container",
  "bathynomos-game-files",
  "bathynomos-id",
@@ -589,6 +613,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "zip",
 ]
 
 [[package]]
@@ -3347,6 +3372,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "quick-xml"
+version = "0.43.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2163a4eb88ec81db00536d33b0a98bc395555c95c6df9da1e5e12b9733b40d7"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "quinn"
 version = "0.11.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3484,6 +3518,12 @@ checksum = "eb95882a1e14462c69aea9984bb261293ccfe6022ef8de0eda18bd5afb0052df"
 dependencies = [
  "rand_core 0.10.1",
 ]
+
+[[package]]
+name = "rar-reader"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c7fe14c4af845152fdef04b4b16be2745c7539d946972cd6c72f7fae58982f7"
 
 [[package]]
 name = "realfft"
@@ -4612,7 +4652,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "338e30461b3a2b67d70eb30a6d89f8e0c93a833e07d2ae89085cd070c4a00ac0"
 dependencies = [
  "proc-macro2",
- "quick-xml",
+ "quick-xml 0.41.0",
  "quote",
 ]
 

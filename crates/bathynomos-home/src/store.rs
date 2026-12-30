@@ -158,6 +158,11 @@ impl HomeStore {
         Ok(store)
     }
 
+    /// `home.db`, for the parts of the service that no other device asks this store about.
+    pub(crate) fn database(&self) -> Database {
+        self.database.clone()
+    }
+
     /// The two private keys of the service, which it proves itself with.
     pub fn keys(&self) -> StoreResult<Keys> {
         Ok(Keys::stored(&self.database.lock())?)

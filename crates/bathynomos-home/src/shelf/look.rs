@@ -15,9 +15,9 @@ use bathynomos_save::{Contents, Digest, Entry};
 use tracing::warn;
 
 use super::digests::{Digests, Known};
-use super::files::{self, Stamp};
 use super::sources::{self, Data, Stoppable};
-use super::{Game, SETTLED_AFTER, Sources};
+use super::{Game, Sources};
+use crate::named::{self, SETTLED_AFTER, Stamp};
 
 /// Why a look does not offer a game.
 #[derive(Debug)]
@@ -82,7 +82,7 @@ impl Looking<'_> {
 
         let contents = self.reading.contents(&folder, &sources)?;
         let (id, version) = self.reading.imported(&found, &folder, &sources)?;
-        let added = files::added(&place).map_err(|error| failed(&place, &error))?;
+        let added = named::added(&place).map_err(|error| failed(&place, &error))?;
         Ok(Game {
             id,
             version,
@@ -241,7 +241,7 @@ impl Reading<'_> {
                     Some(data) => self.read_data(data)?,
                     None => self.read(path)?,
                 };
-                let after = files::open(self.directory, path)
+                let after = named::open(self.directory, path)
                     .and_then(|file| file.metadata())
                     .map_err(|error| failed(path, &error))?;
                 if Stamp::of(&after) != *stamp {
@@ -258,7 +258,7 @@ impl Reading<'_> {
     }
 
     fn read(&self, path: &Path) -> Result<Known, Unread> {
-        files::open(self.directory, path)
+        named::open(self.directory, path)
             .and_then(|file| Digest::of_reader(Stoppable::new(file, self.interrupt)))
             .map(|(digest, _)| Known::Digest(digest))
             .map_err(|error| match self.interrupt.get() {

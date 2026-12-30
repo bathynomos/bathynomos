@@ -3,9 +3,12 @@
 mod consoles;
 mod running;
 
+use std::fs::File;
+use std::io::{Cursor, Write as _};
 use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 
+use bathynomos_book_files::{BookReader, Unread};
 use bathynomos_game_files::format::GameTypes;
 use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_game_files::scan::{FoundGame, MAX_DEPTH, Search};
@@ -19,11 +22,14 @@ fn a_service_answers_the_terminal_until_it_is_told_to_stop() -> Outcome {
     let root = tempfile::tempdir()?;
     let data = root.path().join("data");
     let games = root.path().join("games");
+    let books = root.path().join("books");
     std::fs::create_dir(&games)?;
+    std::fs::create_dir(&books)?;
     let mut service = Running::start(
         program(&data, "serve")
             .args(["--name", "Attic", "--allow", "100.64.0.0/10"])
-            .env("BATHYNOMOS_HOME_GAMES", &games),
+            .env("BATHYNOMOS_HOME_GAMES", &games)
+            .env("BATHYNOMOS_HOME_BOOKS", &books),
     )?;
 
     let answer = status(&data)?;
@@ -34,10 +40,15 @@ fn a_service_answers_the_terminal_until_it_is_told_to_stop() -> Outcome {
         env!("CARGO_PKG_VERSION"),
         &data.display().to_string(),
         &games.display().to_string(),
+        &format!("{}, 0 so far", books.display()),
         "100.64.0.0/10",
     ] {
         assert!(shown.contains(expected), "no {expected} in:\n{shown}");
     }
+
+    let answer = program(&data, "books").output()?;
+    assert!(answer.status.success(), "{}", text(&answer.stderr));
+    assert!(text(&answer.stdout).contains("No book yet"));
 
     let (ended, log) = service.end(Signal::TERM)?;
     assert_eq!(ended.code(), Some(0), "{log}");
@@ -75,7 +86,7 @@ fn a_second_service_is_refused_and_a_killed_one_is_replaced() -> Outcome {
 fn an_empty_variable_is_not_a_setting() -> Outcome {
     let root = tempfile::tempdir()?;
     let mut serve = program(root.path(), "serve");
-    for name in ["GAMES", "NAME", "ALLOW", "HISTORY_LIMIT"] {
+    for name in ["GAMES", "BOOKS", "NAME", "ALLOW", "HISTORY_LIMIT"] {
         serve.env(format!("BATHYNOMOS_HOME_{name}"), "");
     }
     let _service = Running::start(&mut serve)?;
@@ -83,6 +94,10 @@ fn an_empty_variable_is_not_a_setting() -> Outcome {
     let shown = text(&answer.stdout);
     assert!(answer.status.success(), "{}", text(&answer.stderr));
     assert!(!shown.contains("Games:"), "{shown}");
+    assert!(!shown.contains("Books:"), "{shown}");
+    let answer = program(root.path(), "books").output()?;
+    assert!(!answer.status.success());
+    assert!(text(&answer.stderr).contains("--books names one"));
     Ok(())
 }
 
@@ -131,5 +146,33 @@ fn the_program_reads_the_discs_of_the_directory_itself() -> Outcome {
     let games = found.examined.iter().flat_map(|examined| &examined.games);
     let systems: Vec<_> = games.map(FoundGame::system).collect();
     assert_eq!(systems, [SystemId::Ps1]);
+    Ok(())
+}
+
+#[test]
+fn the_program_reads_books_itself() -> Outcome {
+    let program = Path::new(env!("CARGO_BIN_EXE_bathynomos-home"));
+    let root = tempfile::tempdir()?;
+    let path = root.path().join("book");
+    let read = |content: &[u8]| -> std::io::Result<_> {
+        std::fs::write(&path, content)?;
+        BookReader { program }.about(File::open(&path)?, |time| {
+            std::thread::sleep(time);
+            false
+        })
+    };
+
+    let mut book = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    book.start_file("01.jpg", options)?;
+    book.start_file("ComicInfo.xml", options)?;
+    book.write_all(b"<ComicInfo><Series>Lantern</Series><Number>3</Number></ComicInfo>")?;
+    let book = book.finish()?.into_inner();
+    let about = read(&book)??;
+    assert_eq!((&*about.series, &*about.number), ("Lantern", "3"));
+
+    assert_eq!(read(b"some text")?, Err(Unread::NotABook));
+    let cut = &book[..book.len() / 2];
+    assert_eq!(read(cut)?, Err(Unread::Damaged));
     Ok(())
 }
