@@ -18,7 +18,8 @@ QtObject {
     readonly property int leastWidth: 800
     readonly property int leastHeight: 600
     readonly property real readableUnit: panelHeight > 0 ? handheldUnit * viewHeight / panelHeight : 0
-    // Set, as `narrow` is, by a program whose layouts are its own for such a screen.
+    // An application with layouts of its own for windows of any shape sets this
+    // and `narrow` itself.
     property real unit: Math.min(Math.max(viewHeight / 1080, readableUnit) * uiScale, viewHeight / leastHeight, viewWidth / leastWidth)
     // Whether the screen has the layouts of a small one: two columns do not fit
     // side by side, or the others are too high.

@@ -14,7 +14,7 @@ Sizes are designed on a 1080-line screen. Each window creates `Metrics { viewWid
 
 A built-in panel smaller than 7 inches is held at the same distance, so its unit is not smaller there: `panelHeight`, which `Panels.height(Screen.name)` gives, is the real height of the panel, 0 for any other screen, and a unit has at least the 0.087 mm that it has on a 7-inch 1280x800 panel. Whatever the panel and the interface size, a screen has 800 x 600 units at least. Under 1100 units wide or 700 high, `narrow` is true and the page has its [small layout](templates.md#small-screens) ([ADR 0099](../adr/0099-layouts-of-their-own-for-small-screens.md)). A 640x480 panel of 3.5 inches has 810 x 608 units, a 720x480 panel of 3.4 inches 900 x 600, and a 720x720 panel of 4 inches 814 x 814; "Interface size" changes little or nothing there.
 
-An application whose windows take any shape, a phone held upright among them, has layouts of its own for them: its `Metrics` sets `unit` and `narrow` instead.
+An application whose windows take any shape, a phone held upright among them, has layouts of its own for them. Its `Metrics` sets `unit` and `narrow` itself: `panelHeight`, `uiScale` and the least of 800 x 600 units then have no part in them.
 
 ## Colour
 
