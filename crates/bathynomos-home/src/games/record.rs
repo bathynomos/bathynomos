@@ -220,7 +220,6 @@ pub(super) struct GameRecord {
     /// Whether it leaves once it is delivered.
     pub is_passing: bool,
     /// Whether a file was found without its digest.
-    #[serde(default)]
     pub is_damaged: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cover: Option<Cover>,
