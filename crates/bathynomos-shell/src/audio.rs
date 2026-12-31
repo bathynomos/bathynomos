@@ -17,13 +17,13 @@ use std::time::Duration;
 
 use anyhow::{Context, Result, anyhow};
 use pipewire as pw;
-use pw::device::{Device, DeviceListener};
+use pw::device::{Device, DeviceChangeMask, DeviceListener};
 use pw::metadata::{Metadata, MetadataListener};
 use pw::node::{Node, NodeChangeMask, NodeListener};
 use pw::registry::{GlobalObject, RegistryRc};
 use pw::spa;
 use pw::types::ObjectType;
-use spa::param::ParamType;
+use spa::param::{ParamInfoFlags, ParamType};
 use spa::pod::deserialize::PodDeserializer;
 use spa::pod::serialize::PodSerializer;
 use spa::pod::{Object, Pod, Property, Value, ValueArray};
@@ -31,6 +31,9 @@ use spa::utils::dict::DictRef;
 use tracing::{debug, error, warn};
 
 use crate::state::{SoundOutput, Volume};
+
+#[cfg(test)]
+mod test_card;
 
 /// Between two attempts to reach a sound server that is gone.
 const RECONNECT_AFTER: Duration = Duration::from_secs(1);
@@ -194,7 +197,7 @@ struct Card {
 }
 
 /// The active routes of a card, by the `card.profile.device` each serves. The
-/// server sends the whole list again at each change, one route at a time in
+/// server sends the whole list each time it is asked, one route at a time in
 /// the order of their places, which may leave gaps.
 #[derive(Default)]
 struct Routes {
@@ -329,7 +332,6 @@ impl Mixer {
                     _listener: Self::follow_device(mixer, id, &device),
                     proxy: device,
                 };
-                device.proxy.subscribe_params(&[ParamType::Route]);
                 let card = Card {
                     device,
                     description: text(props, *pw::keys::DEVICE_DESCRIPTION),
@@ -390,9 +392,21 @@ impl Mixer {
     }
 
     fn follow_device(mixer: &Weak<RefCell<Self>>, id: u32, device: &Device) -> DeviceListener {
+        let of_routes = Weak::clone(mixer);
         let mixer = Weak::clone(mixer);
         device
             .add_listener_local()
+            // The server never sends the new routes of a card to those who
+            // subscribed to them, since the card lives in WirePlumber: it only
+            // says that parameters changed, for each to ask again.
+            .info(move |info| {
+                let has_routes = info.params().iter().any(|param| {
+                    param.id() == ParamType::Route && param.flags().contains(ParamInfoFlags::READ)
+                });
+                if info.change_mask().contains(DeviceChangeMask::PARAMS) && has_routes {
+                    Self::ask_routes(&of_routes, id);
+                }
+            })
             .param(move |_, kind, place, _, pod| {
                 if kind != ParamType::Route {
                     return;
@@ -406,6 +420,15 @@ impl Mixer {
                 }
             })
             .register()
+    }
+
+    fn ask_routes(mixer: &Weak<RefCell<Self>>, id: u32) {
+        if let Some(mixer) = mixer.upgrade()
+            && let Some(card) = mixer.borrow().cards.get(&id)
+        {
+            let device = &card.device.proxy;
+            device.enum_params(0, Some(ParamType::Route), 0, u32::MAX);
+        }
     }
 
     fn remove(&mut self, id: u32) {
@@ -463,8 +486,8 @@ impl Mixer {
             .or(sink.level)
     }
 
-    /// Changes the level of the output in use, on every channel; its new
-    /// `Props` report it.
+    /// Changes the level of the output in use, on every channel; its new route
+    /// or `Props` report it.
     fn set(&self, volume: Volume) {
         let (Some(sink), Some(level)) = (self.sink(), self.level()) else {
             debug!("no output to change the volume of");
@@ -651,6 +674,7 @@ mod tests {
 
     use bathynomos_test_pipewire::PipeWire;
 
+    use super::test_card::TestCard;
     use super::*;
 
     const TIMEOUT: Duration = Duration::from_secs(15);
@@ -787,6 +811,47 @@ mod tests {
         served
             .join()
             .map_err(|_| anyhow!("the audio thread panicked"))?
+    }
+
+    /// The level is that of the card's route, which the server does not tell
+    /// of by itself.
+    #[test]
+    fn the_volume_of_a_card_is_followed_and_changed() -> Result<()> {
+        const SINK: &str = "sink-of-the-card";
+        let dir = tempfile::tempdir()?;
+        let graph = PipeWire::start(dir.path())?;
+        let socket = dir.path().join("pipewire-0");
+        let card = TestCard::plug(
+            &socket,
+            Level {
+                volume: heard(40),
+                channels: 2,
+            },
+        );
+        graph.add_sink_of_card(SINK, test_card::NAME, test_card::POSITION)?;
+        let (volume, volumes) = channel();
+        let (report, reports) = mpsc::channel();
+        thread::spawn(move || {
+            let mixer = Mixer::shared(move |event| {
+                if let Event::Volume(volume) = event {
+                    // The test may have ended.
+                    let _ = report.send(volume);
+                }
+            });
+            serve(socket.to_str(), volumes, &mixer).1
+        });
+        while reports.recv_timeout(TIMEOUT)? != Some(heard(40)) {}
+        let quiet = Volume {
+            percent: 50,
+            muted: true,
+        };
+        for asked in [heard(45), heard(50), quiet, heard(55)] {
+            volume
+                .send(asked)
+                .map_err(|_| anyhow!("the audio thread ended"))?;
+            assert_eq!(reports.recv_timeout(TIMEOUT)?, Some(asked));
+        }
+        card.unplug()
     }
 
     #[test]

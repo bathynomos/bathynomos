@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 anyhow.workspace = true
 rustix = { version = "1", features = ["process"] }
+serde_json.workspace = true
 
 [lints]
 workspace = true

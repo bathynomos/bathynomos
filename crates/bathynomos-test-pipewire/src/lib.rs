@@ -94,9 +94,40 @@ impl PipeWire {
     /// Adds a null sink called `name`, which WirePlumber prefers to the one
     /// in use, as it does Bluetooth headphones that connect.
     pub fn add_sink(&self, name: &str) -> anyhow::Result<()> {
+        self.create_sink(name, "")
+    }
+
+    /// Adds a null sink as [`PipeWire::add_sink`] does, at the position
+    /// `position` of the sound card `card`, which may be about to appear.
+    pub fn add_sink_of_card(&self, name: &str, card: &str, position: i32) -> anyhow::Result<()> {
+        let mut id = None;
+        self.wait_until(
+            || {
+                id = self.device_id(card);
+                id.is_some()
+            },
+            card,
+        )?;
+        let id = id.context("the card is gone")?;
+        self.create_sink(
+            name,
+            &format!("device.id = {id}, card.profile.device = {position},"),
+        )
+    }
+
+    fn device_id(&self, name: &str) -> Option<u64> {
+        let objects: serde_json::Value = serde_json::from_str(&self.dump().ok()?).ok()?;
+        let device = objects
+            .as_array()?
+            .iter()
+            .find(|object| object["info"]["props"]["device.name"] == name)?;
+        device["id"].as_u64()
+    }
+
+    fn create_sink(&self, name: &str, more: &str) -> anyhow::Result<()> {
         let props = format!(
             "{{ factory.name = support.null-audio-sink, node.name = {name}, \
-             node.description = {name}, \
+             node.description = {name}, {more} \
              media.class = Audio/Sink, audio.position = [ FL FR ], \
              priority.session = 2000, object.linger = true }}"
         );
