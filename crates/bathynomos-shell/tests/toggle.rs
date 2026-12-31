@@ -1,4 +1,4 @@
-//! The knob of a toggle has the same room on every side, at any size.
+//! The knob of a toggle has the same room on every side, at the sizes of a phone.
 
 mod common;
 
