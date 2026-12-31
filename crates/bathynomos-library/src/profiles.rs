@@ -179,14 +179,15 @@ impl Library {
     /// whose play times stay. False when the console has no such profile.
     pub fn erase_activity(&self, id: &ProfileId) -> Result<bool> {
         let _saves = lock(&self.saves_lock);
-        let mut db = self.db();
-        let transaction = db.transaction()?;
-        if !is_listed(&transaction, id)? {
+        if !is_listed(&self.db(), id)? {
             return Ok(false);
         }
+        // The files first: should one stay, the profile's history is not yet said erased.
+        activity::erase_applications(&self.profile_saves_dir(id))?;
+        let mut db = self.db();
+        let transaction = db.transaction()?;
         activity::delete_profile(&transaction, id)?;
         transaction.commit()?;
-        activity::erase_applications(&self.profile_saves_dir(id))?;
         Ok(true)
     }
 

@@ -423,6 +423,14 @@ fn erasing_a_history_erases_what_the_applications_keep_of_it() -> TestResult {
         fs::write(file, "")?;
     }
 
+    // A link that a program made leads nowhere.
+    let linked = console.save_dir(&ada, "b").join("home/.local");
+    fs::create_dir_all(&linked)?;
+    symlink(
+        console.save_dir(&alan, "a").join("home/.local/state"),
+        linked.join("state"),
+    )?;
+
     assert!(console.library.erase_activity(&ada)?);
     assert!(!erased.exists());
     assert_eq!(kept.map(|file| file.exists()), [true; 4]);

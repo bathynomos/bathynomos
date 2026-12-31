@@ -1286,6 +1286,8 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let game = title.clone();
         let player_engine = engine.player().map(|_| engine.id().to_owned());
         let (save_dir, recipe, keeps_history) = blocking::unblock(move || {
+            // Asked first: nothing is opened yet for a failure to leave behind.
+            let keeps_history = library.records_activity(&profile)?;
             let save_dir = match player_engine {
                 // Its saves are for no other engine, on no other device.
                 Some(engine) => library.create_save_dir(&profile, &game.id, Some(&engine)),
@@ -1293,7 +1295,6 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                     .begin_session(&profile, &game.id)
                     .map(|session| session.map(|session| session.save_dir)),
             };
-            let keeps_history = library.records_activity(&profile)?;
             save_dir.map(|save_dir| (save_dir, library.recipe(&game), keeps_history))
         })
         .await?;
