@@ -494,8 +494,8 @@ impl Library {
     /// returns the profile's new history of the game. `None` when no such game is installed
     /// or the console has no such profile. An app has the date and no play time.
     ///
-    /// The play time of a game also goes into the activity of the profile, by the day and
-    /// the part of it that the player's clock showed.
+    /// The play time of a game also goes into the activity of the profile, as the session
+    /// that it is part of.
     pub fn record_session(
         &self,
         profile: &ProfileId,
@@ -504,7 +504,13 @@ impl Library {
         length: Duration,
     ) -> Result<Option<Play>> {
         let seconds = i64::try_from(length.as_secs()).unwrap_or(i64::MAX);
-        let ended_shown = unix_seconds(ended).saturating_add(self.home.wall_clock(ended));
+        let started = ended.checked_sub(length).unwrap_or(SystemTime::UNIX_EPOCH);
+        let stretch = activity::Stretch {
+            started: unix_seconds(started),
+            ended: unix_seconds(ended),
+            seconds,
+            ahead: self.home.wall_clock(started),
+        };
         self.write_play(
             profile,
             id,
@@ -526,7 +532,7 @@ impl Library {
                 seconds,
                 unix_seconds(ended)
             ],
-            |transaction| activity::record(transaction, profile, id, ended_shown, seconds),
+            |transaction| activity::record(transaction, profile, id, stretch),
         )
     }
 

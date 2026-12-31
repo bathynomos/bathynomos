@@ -374,7 +374,7 @@ impl Library {
             [&from, &to],
         )?;
         transaction.execute(
-            "UPDATE activity SET profile = ?2 WHERE profile = ?1",
+            "UPDATE activity_sessions SET profile = ?2 WHERE profile = ?1",
             [&from, &to],
         )?;
         transaction.execute(

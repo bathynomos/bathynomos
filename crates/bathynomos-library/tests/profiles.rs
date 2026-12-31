@@ -16,8 +16,8 @@ use tempfile::TempDir;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-/// The day, the part of it and the seconds of a row of the activity.
-type Spent = (i64, i64, i64);
+/// The start, the end, the seconds and the clock's lead on UTC of a session.
+type Spent = (i64, i64, i64, i64);
 
 struct Console {
     dir: TempDir,
@@ -118,9 +118,12 @@ impl Console {
     fn activity(&self, profile: &ProfileId) -> Result<Vec<Spent>, Box<dyn std::error::Error>> {
         let (_copy, database) = self.database_copy()?;
         let rows = database
-            .prepare("SELECT day, part, seconds FROM activity WHERE profile = ?1 ORDER BY 1, 2")?
+            .prepare(
+                "SELECT started, ended, seconds, ahead FROM activity_sessions
+                 WHERE profile = ?1 ORDER BY started",
+            )?
             .query_map([profile.to_string()], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
             })?
             .collect::<rusqlite::Result<_>>()?;
         Ok(rows)
@@ -359,29 +362,34 @@ fn each_profile_has_its_own_history() -> TestResult {
 }
 
 #[test]
-fn play_time_is_kept_by_day_and_part_of_day_until_the_profile_goes() -> TestResult {
+fn each_session_is_kept_until_the_profile_goes() -> TestResult {
     let console = Console::new(&["a"])?;
     let (ada, alan) = (console.profile("Ada")?, console.profile("Alan")?);
     let library = &console.library;
     let a = id_of("a");
-    // Two hours ahead of UTC, so that the second session straddles midnight there.
     library.set_wall_clock(|_| 7200);
-    let midnight = 100 * 86_400 - 7200;
-    library.record_session(&ada, &a, at(midnight - 3600), Duration::from_secs(60))?;
-    library.record_session(&ada, &a, at(midnight + 30), Duration::from_secs(90))?;
-    library.record_session(&alan, &a, at(midnight), Duration::from_secs(5))?;
+    let minute = Duration::from_secs(60);
+    library.record_session(&ada, &a, at(1_060), minute)?;
+    // Taken up again fifteen minutes later, then a second more than that later.
+    library.record_session(&ada, &a, at(2_020), minute)?;
+    library.record_session(&ada, &a, at(2_981), minute)?;
+    library.record_session(&alan, &a, at(5_000), Duration::from_secs(5))?;
     let kept = console.activity(&ada)?;
-    assert_eq!(kept, [(99, 3, 120), (100, 0, 30)]);
-
-    assert_eq!(console.rows("activity_items")?, 1);
+    assert_eq!(kept, [(1_000, 2_020, 120, 7200), (2_921, 2_981, 60, 7200)]);
+    let (_copy, database) = console.database_copy()?;
+    let titles: (String, String) =
+        database.query_row("SELECT title, details FROM activity_titles", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })?;
+    assert_eq!(titles, ("a".to_owned(), r#"{"system":"gba"}"#.to_owned()));
 
     assert!(library.remove_profile(&ada)?);
     assert_eq!(console.activity(&ada)?, []);
-    assert_eq!(console.activity(&alan)?, [(99, 3, 5)]);
-    assert_eq!(console.rows("activity_items")?, 1);
+    assert_eq!(console.activity(&alan)?, [(4_995, 5_000, 5, 7200)]);
+    assert_eq!(console.rows("activity_titles")?, 1);
     assert!(console.profile("Grace").is_ok());
     assert!(library.remove_profile(&alan)?);
-    assert_eq!(console.rows("activity_items")?, 0);
+    assert_eq!(console.rows("activity_titles")?, 0);
     Ok(())
 }
 

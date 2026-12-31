@@ -226,6 +226,32 @@ fn unlocked_at(seconds: u64) -> AchievementState {
 }
 
 #[test]
+fn a_session_counts_the_achievements_unlocked_in_it() -> TestResult {
+    let console = Console::new()?;
+    let ada = console.player("ada")?;
+    assert!(console.store(&ada, "ada", "da", &[1, 2, 3], &[])?);
+    let minutes = Duration::from_secs(10 * 60);
+    let play = |ended| {
+        console
+            .library
+            .record_session(&ada, &id_of("a"), at(ended), minutes)
+    };
+    console.unlock(&ada, "ada", "da", &[(1, 1_500)])?;
+    play(2_000)?;
+    console.unlock(&ada, "ada", "da", &[(2, 2_500)])?;
+    play(3_000)?;
+    play(10_000)?;
+
+    let counted = |count| {
+        console.rows(&format!(
+            "activity_sessions WHERE json_extract(details, '$.achievements') IS {count}"
+        ))
+    };
+    assert_eq!((counted("2")?, counted("NULL")?), (1, 1));
+    Ok(())
+}
+
+#[test]
 fn an_unlock_is_recorded_once_and_sent_in_the_order_of_the_play() -> TestResult {
     let console = Console::new()?;
     let ada = console.player("ada")?;
