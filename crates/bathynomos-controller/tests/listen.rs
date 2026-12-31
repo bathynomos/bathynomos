@@ -1,6 +1,7 @@
 //! Listens to a virtual controller, made with uinput. Needs /dev/uinput and
 //! udev: `cargo test --package bathynomos-controller --test listen -- --ignored`.
 
+use std::env;
 use std::process::Command;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
@@ -16,6 +17,10 @@ use evdev::{
 };
 
 const TIMEOUT: Duration = Duration::from_secs(10);
+
+const TEST: &str = "every_press_of_a_controller_is_heard";
+/// Has gilrs follow `/dev/input` itself.
+const WITHOUT_UDEV: &str = "GILRS_DISABLE_UDEV";
 
 const USED: &[Button] = &[
     Button::Confirm,
@@ -34,24 +39,23 @@ fn every_press_of_a_controller_is_heard() -> Result<(), Box<dyn std::error::Erro
     for (product, version) in [(0x028e, 0x0114), (0x0b00, 0x0001)] {
         hear_presses(product, version)?;
     }
+    // One after the other: each listener hears every controller.
+    if env::var_os(WITHOUT_UDEV).is_none() {
+        hear_without_udev()?;
+    }
     Ok(())
 }
 
-/// BathynomOS sets the variable for the programs of recipes, whose sandbox udev does not reach.
-#[test]
-#[ignore = "needs /dev/uinput"]
-fn every_press_is_heard_where_udev_does_not_reach() -> Result<(), Box<dyn std::error::Error>> {
+/// Runs this test again where the events of udev do not arrive, as in the sandbox of a recipe's
+/// program, which gets the same variable.
+fn hear_without_udev() -> Result<(), Box<dyn std::error::Error>> {
     let status = Command::new("unshare")
         .args(["--user", "--map-current-user", "--net"])
-        .arg(std::env::current_exe()?)
-        .args([
-            "--exact",
-            "--ignored",
-            "every_press_of_a_controller_is_heard",
-        ])
-        .env("GILRS_DISABLE_UDEV", "1")
+        .arg(env::current_exe()?)
+        .args(["--exact", "--ignored", TEST])
+        .env(WITHOUT_UDEV, "1")
         .status()?;
-    assert!(status.success());
+    assert!(status.success(), "nothing is heard without udev");
     Ok(())
 }
 
