@@ -19,7 +19,7 @@ pub const NAME: &str = "bathynomos-test-card";
 /// The `card.profile.device` that the route serves.
 pub const POSITION: i32 = 1;
 
-/// A card that is plugged in, until it is dropped.
+/// A card that is plugged in, until [`TestCard::unplug`].
 pub struct TestCard {
     unplug: pw::channel::Sender<()>,
     thread: Option<JoinHandle<Result<()>>>,
@@ -38,7 +38,7 @@ impl TestCard {
     }
 
     pub fn unplug(mut self) -> Result<()> {
-        // A thread that failed has dropped its end, and says why below.
+        // A thread that failed says why below.
         let _ = self.unplug.send(());
         let thread = self.thread.take().context("already unplugged")?;
         thread
@@ -68,8 +68,8 @@ fn export(socket: &Path, level: Level, unplugged: pw::channel::Receiver<()>) -> 
             *pw::keys::DEVICE_DESCRIPTION => NAME,
         };
         // SAFETY: `served` starts with an `spa_device` whose methods and data
-        // stay valid until it is freed below, once `core` is gone; the server's
-        // library copies `props`.
+        // stay valid until it is freed below, once `core` is gone; `props` is
+        // written to the server before the call returns.
         let proxy = unsafe {
             let device = &raw mut (*served).device;
             let funcs = &raw const (*served).methods;

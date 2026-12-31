@@ -197,7 +197,7 @@ struct Card {
 }
 
 /// The active routes of a card, by the `card.profile.device` each serves. The
-/// server sends the whole list again at each change, one route at a time in
+/// server sends the whole list each time it is asked, one route at a time in
 /// the order of their places, which may leave gaps.
 #[derive(Default)]
 struct Routes {
@@ -486,8 +486,8 @@ impl Mixer {
             .or(sink.level)
     }
 
-    /// Changes the level of the output in use, on every channel; its new
-    /// `Props` report it.
+    /// Changes the level of the output in use, on every channel; its new route
+    /// or `Props` report it.
     fn set(&self, volume: Volume) {
         let (Some(sink), Some(level)) = (self.sink(), self.level()) else {
             debug!("no output to change the volume of");
