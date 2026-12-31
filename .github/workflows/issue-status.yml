@@ -1,0 +1,36 @@
+# The issues that a pull request moves forward are in progress. GitHub itself does this only for a
+# request that closes them ("Closes #N"), not for one that is a part of them ("Part of #N").
+name: Issue status
+
+on:
+  pull_request:
+    types: [opened, reopened, edited]
+
+permissions: {}
+
+jobs:
+  start:
+    name: Put the issues in progress
+    # A request from a fork has no right to change an issue.
+    if: github.event.pull_request.state == 'open' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BODY: ${{ github.event.pull_request.body }}
+    steps:
+      - name: Move those that wait
+        run: |
+          printf '%s\n' "$BODY" | sed --quiet --regexp-extended "s,^Part of ($GH_REPO)?#([0-9]+).*,\2,p" | sort --unique |
+            while read -r issue; do
+              status=$(gh api "repos/$GH_REPO/issues/$issue" --jq 'select(.pull_request == null) | .status.name')
+              case $status in
+                Backlog | Todo)
+                  gh api --method PATCH "repos/$GH_REPO/issues/$issue" -f status='In progress' --silent
+                  echo "#$issue: $status, now in progress"
+                  ;;
+              esac
+            done
