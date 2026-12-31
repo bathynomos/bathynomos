@@ -1268,7 +1268,7 @@
     <message>
         <source>Erase %1&apos;s history?</source>
         <extracomment>%1 is the name of a profile.</extracomment>
-        <translation>Geschiedenis van %1 wissen?</translation>
+        <translation>Historie van %1 wissen?</translation>
     </message>
 </context>
 <context>
@@ -2871,11 +2871,11 @@
     <message>
         <source>Keep my history</source>
         <extracomment>A switch: whether what the player does is kept, day by day.</extracomment>
-        <translation>Mijn geschiedenis bewaren</translation>
+        <translation>Historie bewaren</translation>
     </message>
     <message>
         <source>Erase history</source>
-        <translation>Geschiedenis wissen</translation>
+        <translation>Historie wissen</translation>
     </message>
     <message>
         <source>Delete profile</source>

@@ -2151,7 +2151,7 @@
     </message>
     <message>
         <source>Connect the charger to install.</source>
-        <translation>Schließe zum Installieren das Ladegerät an.</translation>
+        <translation>Schließe zuerst das Ladegerät an.</translation>
     </message>
     <message>
         <source>Language</source>
@@ -2195,7 +2195,7 @@
     </message>
     <message>
         <source>The system couldn&apos;t be copied. The USB drive or the internal storage may be damaged.</source>
-        <translation>Das System konnte nicht kopiert werden. Der USB-Stick oder der interne Speicher ist vielleicht beschädigt.</translation>
+        <translation>Kopieren nicht möglich. USB-Stick oder interner Speicher ist vielleicht defekt.</translation>
     </message>
 </context>
 <context>
@@ -2871,7 +2871,7 @@
     <message>
         <source>Keep my history</source>
         <extracomment>A switch: whether what the player does is kept, day by day.</extracomment>
-        <translation>Meinen Verlauf speichern</translation>
+        <translation>Verlauf speichern</translation>
     </message>
     <message>
         <source>Erase history</source>
@@ -5391,7 +5391,7 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>RetroAchievements username</source>
         <extracomment>The title of the screen where the player types the name of their account of RetroAchievements.</extracomment>
-        <translation>RetroAchievements-Benutzername</translation>
+        <translation>RetroAchievements-Name</translation>
     </message>
     <message>
         <source>RetroAchievements password</source>

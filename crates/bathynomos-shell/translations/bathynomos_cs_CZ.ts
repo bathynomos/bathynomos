@@ -2886,7 +2886,7 @@
     <message>
         <source>Keep my history</source>
         <extracomment>A switch: whether what the player does is kept, day by day.</extracomment>
-        <translation>Uchovávat mou historii</translation>
+        <translation>Uchovávat historii</translation>
     </message>
     <message>
         <source>Erase history</source>
