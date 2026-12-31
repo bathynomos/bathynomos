@@ -87,6 +87,16 @@ jobs:
             found=1
           fi
           exit "$found"
+      - name: The issue that the pull request moves forward
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.type != 'Bot'
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          pattern='^(No issue|(Closes|Part of) ([[:alnum:]_.-]+/[[:alnum:]_.-]+)?#[0-9]+)'
+          if ! printf '%s\n' "$BODY" | grep --quiet --extended-regexp "$pattern"; then
+            echo 'The text of the pull request names no issue. Begin a line of it with "Closes #N" when nothing is left of the issue, "Part of #N" otherwise, or "No issue" (AGENTS.md). For an issue of another repository, write owner/repository#N. Once corrected, it is read at the next push.'
+            exit 1
+          fi
       - uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5 # v6.0.0
 
   navigation:
