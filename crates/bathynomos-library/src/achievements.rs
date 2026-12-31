@@ -751,10 +751,12 @@ fn replace_list(db: &Connection, game: &talk::Game) -> Result<()> {
         "DELETE FROM achievement_conditions WHERE digest = ?1",
         [digest],
     )?;
-    db.execute(
-        "DELETE FROM achievements WHERE source = ?1 AND key = ?2",
-        [RETRO_ACHIEVEMENTS, digest],
-    )?;
+    for table in ["achievements", "achievement_types"] {
+        db.execute(
+            &format!("DELETE FROM {table} WHERE source = ?1 AND key = ?2"),
+            [RETRO_ACHIEVEMENTS, digest],
+        )?;
+    }
     if game.achievements.len() > ACHIEVEMENT_LIMIT {
         warn!(
             digest,
@@ -766,6 +768,9 @@ fn replace_list(db: &Connection, game: &talk::Game) -> Result<()> {
         "INSERT INTO achievements (source, key, id, position, title, description, picture)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT DO NOTHING",
     )?;
+    let mut insert_type = db.prepare(
+        "INSERT INTO achievement_types (source, key, id, toward) VALUES (?1, ?2, ?3, ?4)",
+    )?;
     let mut watched = Vec::new();
     let mut room = CONDITIONS_LIMIT;
     let listed = game.achievements.iter().take(ACHIEVEMENT_LIMIT);
@@ -776,6 +781,7 @@ fn replace_list(db: &Connection, game: &talk::Game) -> Result<()> {
             description,
             condition,
             picture,
+            toward,
         } = achievement;
         let is_new = *id != 0
             && insert.execute(params![
@@ -790,6 +796,13 @@ fn replace_list(db: &Connection, game: &talk::Game) -> Result<()> {
         if !is_new {
             warn!(digest, id, "achievement without an id of its own left out");
             continue;
+        }
+        if let Some(toward) = toward {
+            let toward = match toward {
+                talk::Toward::Progression => "progression",
+                talk::Toward::Win => "win",
+            };
+            insert_type.execute(params![RETRO_ACHIEVEMENTS, digest, id.to_string(), toward])?;
         }
         if is_line(condition, room.min(CONDITION_LIMIT)) {
             room -= condition.len();

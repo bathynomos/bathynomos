@@ -5,7 +5,7 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime};
 
-use bathynomos_achievements::talk::{self, SignedIn, Unlock};
+use bathynomos_achievements::talk::{self, SignedIn, Toward, Unlock};
 use bathynomos_achievements::watch::Session;
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_library::{
@@ -208,6 +208,7 @@ fn list(digest: &str, ids: &[u32], unlocked: &[u32]) -> talk::Game {
                 description: format!("Description {id}"),
                 condition: format!("0xH0010={id}"),
                 picture: format!("p{id}"),
+                toward: None,
             })
             .collect(),
         unlocked: unlocked.to_vec(),
@@ -248,6 +249,42 @@ fn a_session_counts_the_achievements_unlocked_in_it() -> TestResult {
         ))
     };
     assert_eq!((counted("2")?, counted("NULL")?), (1, 1));
+    Ok(())
+}
+
+#[test]
+fn a_session_finishes_a_game_when_its_unlocks_first_beat_it() -> TestResult {
+    let console = Console::new()?;
+    let ada = console.player("ada")?;
+    // 1 and 2 make its progression, 3 and 4 are winning conditions; 1 was unlocked elsewhere.
+    let mut game = list("da", &[1, 2, 3, 4], &[1]);
+    for achievement in &mut game.achievements {
+        achievement.toward = Some(match achievement.id {
+            1 | 2 => Toward::Progression,
+            _ => Toward::Win,
+        });
+    }
+    assert!(
+        console
+            .library
+            .store_achievements(&ada, "ada", &game, at(1_000))?
+    );
+    let finished = || console.rows("activity_sessions WHERE details LIKE '%finished%'");
+    let play = |ended| {
+        console
+            .library
+            .record_session(&ada, &id_of("a"), at(ended), Duration::from_secs(600))
+    };
+
+    console.unlock(&ada, "ada", "da", &[(3, 1_900)])?;
+    play(2_000)?;
+    assert_eq!(finished()?, 0);
+    console.unlock(&ada, "ada", "da", &[(2, 9_900)])?;
+    play(10_000)?;
+    assert_eq!(finished()?, 1);
+    console.unlock(&ada, "ada", "da", &[(4, 19_900)])?;
+    play(20_000)?;
+    assert_eq!(finished()?, 1);
     Ok(())
 }
 

@@ -50,10 +50,33 @@ pub(crate) fn record(
     let added = db.execute(
         "INSERT INTO activity_sessions
              (profile, kind, item, started, ended, seconds, ahead, details)
-         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, json_patch('{}', json_object('achievements',
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, json_patch('{}', json_object(
+             'achievements',
              (SELECT nullif(count(DISTINCT achievement), 0)
               FROM achievement_unlocks JOIN achievement_games USING (source, key)
-              WHERE profile = ?1 AND game = ?3 AND at BETWEEN ?4 AND ?5)))
+              WHERE profile = ?1 AND game = ?3 AND at BETWEEN ?4 AND ?5),
+             -- Beaten by the unlocks up to the end of the session, and not by those made
+             -- before it or elsewhere, which have no date.
+             'finished',
+             (SELECT 1
+              FROM achievement_games AS g
+              JOIN achievement_types AS t USING (source, key)
+              LEFT JOIN achievement_accounts AS a ON a.profile = ?1 AND a.source = t.source
+              LEFT JOIN achievement_unlocks AS u ON u.profile = ?1 AND u.source = t.source
+                  AND u.user = a.user AND u.achievement = t.id
+              WHERE g.game = ?3
+              GROUP BY t.source, t.key
+              HAVING sum(t.toward = 'progression'
+                         AND (u.achievement IS NULL OR ifnull(u.at > ?5, 0))) = 0
+                  AND (sum(t.toward = 'win') = 0
+                       OR sum(t.toward = 'win' AND u.achievement IS NOT NULL
+                              AND ifnull(u.at <= ?5, 1)) > 0)
+                  AND NOT (sum(t.toward = 'progression'
+                               AND (u.achievement IS NULL OR ifnull(u.at >= ?4, 0))) = 0
+                           AND (sum(t.toward = 'win') = 0
+                                OR sum(t.toward = 'win' AND u.achievement IS NOT NULL
+                                       AND ifnull(u.at < ?4, 1)) > 0))
+              LIMIT 1)))
          WHERE ?6 > 0
              AND NOT EXISTS (SELECT 1 FROM programs WHERE game = ?3 AND kind = 'app')
              AND NOT EXISTS (SELECT 1 FROM activity_off WHERE profile = ?1)

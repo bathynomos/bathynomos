@@ -117,6 +117,7 @@ fn list(digest: &str) -> talk::Game {
         description: String::new(),
         condition: format!("0xH0010={id}"),
         picture: format!("p{id}"),
+        toward: None,
     };
     talk::Game {
         digest: digest.to_owned(),
