@@ -142,14 +142,14 @@ CREATE TABLE IF NOT EXISTS activity_sessions (
     ended INTEGER NOT NULL,
     seconds INTEGER NOT NULL,
     ahead INTEGER NOT NULL,
-    details TEXT NOT NULL,
+    details TEXT NOT NULL CHECK (json_valid(details)),
     PRIMARY KEY (profile, kind, item, started)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS activity_titles (
     kind TEXT NOT NULL,
     item TEXT NOT NULL,
     title TEXT NOT NULL,
-    details TEXT NOT NULL,
+    details TEXT NOT NULL CHECK (json_valid(details)),
     PRIMARY KEY (kind, item)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS activity_off (
