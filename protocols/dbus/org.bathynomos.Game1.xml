@@ -15,7 +15,10 @@
 
     menu:   map the overlay; the game goes on under it.
     pause:  Pause(); FreezeUnit. If Pause() has not
-            returned within 2 s, the shell freezes the unit anyway.
+            returned within 2 s, the shell freezes the unit anyway, unless
+            State changed to "paused" meanwhile: only the save is left to
+            write, and the engine has 60 s more for it, or until the player
+            resumes or closes the game.
     resume: ThawUnit; Resume().
     settings: ThawUnit; write the writable properties; FreezeUnit. The game
             stays paused. If the writes have not returned within 2 s, the
@@ -94,7 +97,11 @@
     </method>
 
     <!--
-      "running" or "paused". Changes are announced with PropertiesChanged.
+      "running" or "paused". Changes are announced with PropertiesChanged. An
+      engine that stops the game itself is "paused" as soon as the game no
+      longer runs, before Pause() returns: the save may still be on its way to
+      the storage. One whose program only stops with the freeze says so once
+      the save is written.
       The socket is created once the core is loaded, so a connected client
       never sees a loading engine.
     -->

@@ -58,7 +58,8 @@ const ACCEPT_BACKOFF: Duration = Duration::from_millis(100);
 pub enum State {
     /// The game runs.
     Running,
-    /// `Pause()` was obeyed.
+    /// `Pause()` stopped it. Its save may still be on its way to the storage until
+    /// the call returns.
     Paused,
 }
 
@@ -192,6 +193,16 @@ impl Publisher {
     /// stays what the last pause reported, as the interface promises.
     pub fn publish_save_error(&self, save_error: Option<SaveError>) {
         self.shared.update(|stored| stored.save_error = save_error);
+    }
+
+    /// Stores that the game no longer runs, after `play_time`, announced like the
+    /// save error. For a pause that has yet to write the save: called before
+    /// [`Request::reply`], it tells the shell that only the save is waited for.
+    pub fn publish_paused(&self, play_time: Duration) {
+        self.shared.update(|stored| {
+            stored.state = State::Paused;
+            stored.play_time = play_time;
+        });
     }
 
     /// Stores what the drive did on its own, announced like the save error.
@@ -1412,6 +1423,21 @@ mod tests {
         assert!(pause_is_unanswered(&path));
         run(async move {
             assert_eq!(client(&path).await?.state().await?, "running");
+            Ok(())
+        });
+        Ok(())
+    }
+
+    #[test]
+    fn a_pause_that_still_writes_the_save_shows_before_it_is_answered() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (_control, publisher, path) = serve(dir.path(), Behaviour::Drop)?;
+        publisher.publish_paused(Duration::from_secs(5));
+        assert!(pause_is_unanswered(&path));
+        run(async move {
+            let game = client(&path).await?;
+            assert_eq!(game.state().await?, "paused");
+            assert_eq!(game.play_time().await?, 5);
             Ok(())
         });
         Ok(())

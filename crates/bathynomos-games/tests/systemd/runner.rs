@@ -378,6 +378,7 @@ pub fn run(player_data: PathBuf, windows: Option<&WindowsPrograms>) -> anyhow::R
         run.disc_changed().await;
         run.achievements().await;
         run.uncooperative().await;
+        run.slow_to_save().await;
         run.stubborn().await;
         run.slow_save().await;
         run.endless_stop().await;
@@ -708,7 +709,7 @@ impl Run {
 
     /// Pauses `game` and checks what the pause reports of its save.
     async fn pause_with(&self, game: &Game, expected: PausedSave) -> Outcome {
-        match game.pause().await.map_err(fail)? {
+        match game.pause(future::pending()).await.map_err(fail)? {
             save if save == expected => Ok(()),
             save => Err(format!("pause reported {save:?}, expected {expected:?}")),
         }
@@ -970,6 +971,47 @@ impl Run {
         self.clean_up();
     }
 
+    /// A paused engine whose storage stalls writes its save before it is frozen, unless the
+    /// game is wanted meanwhile.
+    async fn slow_to_save(&mut self) {
+        let written = async {
+            let game = self
+                .start(&["--pause-delay-ms", "3000"])
+                .await
+                .map_err(fail)?;
+            self.pause_with(&game, PausedSave::Written).await?;
+            self.expect_state(&game, GameState::Frozen).await?;
+            self.stop_normally(&game).await
+        }
+        .await;
+        self.record("pause-slow-save", written);
+        self.clean_up();
+
+        let wanted = async {
+            let game = self
+                .start(&["--pause-delay-ms", "30000"])
+                .await
+                .map_err(fail)?;
+            let begun = Instant::now();
+            let wanted = async {
+                async_io::Timer::after(Duration::from_secs(3)).await;
+            };
+            match game.pause(wanted).await.map_err(fail)? {
+                PausedSave::Unanswered => {}
+                save => return Err(format!("pause reported {save:?}")),
+            }
+            let elapsed = begun.elapsed();
+            if !(Duration::from_secs(2)..Duration::from_secs(6)).contains(&elapsed) {
+                return Err(format!("frozen after {elapsed:?}"));
+            }
+            self.expect_state(&game, GameState::Frozen).await?;
+            self.stop_normally(&game).await
+        }
+        .await;
+        self.record("pause-slow-save-wanted", wanted);
+        self.clean_up();
+    }
+
     async fn stubborn(&mut self) {
         let stopped = async {
             let game = self.start(&["--stubborn"]).await.map_err(fail)?;
@@ -1019,7 +1061,7 @@ impl Run {
             within(Duration::from_secs(3), game.ending())
                 .await?
                 .map_err(fail)?;
-            match game.pause().await {
+            match game.pause(future::pending()).await {
                 Err(Error::Ending) => {}
                 result => return Err(format!("a pause gave {result:?}")),
             }

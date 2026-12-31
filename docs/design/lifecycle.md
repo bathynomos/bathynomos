@@ -104,7 +104,7 @@ Details:
 
 **Going to sleep**, on `PrepareForSleep(true)`:
 
-1. The layers close as [Closing layers](navigation.md#navigation-stack) states, whatever asked for sleep. If a game is in the foreground, under quick access or not: `Pause()`, then `FreezeUnit` (2 s at most). If a game is launching: stop it, as a cancelled launch.
+1. The layers close as [Closing layers](navigation.md#navigation-stack) states, whatever asked for sleep. If a game is in the foreground, under quick access or not: `Pause()`, then `FreezeUnit` (2 s at most; on a storage too slow for the save, later, but logind does not wait more than its 5 s). If a game is launching: stop it, as a cancelled launch.
 2. Notices are withdrawn. The ball of the logo fades in over the picture of the primary output, on `bgBase`, and its eye shuts, in half a second.
 3. Every output fades to black in `durationSlow` and turns off (compositor), and the shell releases its delay inhibitor: the system suspends. logind's `InhibitDelayMaxSec` (5 s) bounds the whole sequence.
 
@@ -190,7 +190,7 @@ Focus starts on Sleep, which keeps everything, including the game. Where Sleep i
 
 **Sequence**, on `PrepareForShutdown(true)`:
 
-1. If a game is open: `Pause()` (writes its save; 2 s at most), then stop its unit.
+1. If a game is open: `Pause()` (writes its save; 2 s at most, or until logind goes on after 5 s where the storage is too slow for the save), then stop its unit.
 2. Every output cross-fades to the boot scene in `durationSlow` (shell). Where a frame of the shell takes more than 120 ms, too long for a fade to show, its scene covers the output at once: the display is soon taken from it. Notices are withdrawn; no hint shows. The ball of the logo shows alone, in the middle, or the logo as it stands if the scene showed already: the letters fade, then the ball, and its eye shuts and goes last, 0.65 s after logind's signal; then all is `bgBase`. With reduced motion, where frames are that slow, and in the recovery client, which reads no setting, the logo stays, still.
 3. The shell releases its delay inhibitor as soon as the scene covers the primary output, without waiting for the logo to go. logind's `InhibitDelayMaxSec` (5 s) alone bounds that wait, as when no output is on. logind takes the display from the compositor as the session closes, 0.7 to 0.8 s after its signal in the test machine: the eye is out before, and where a machine stops faster, the screen goes dark over what is left of it. The boot scene stays, drawn by the compositor, until the session stops. No component takes over after the compositor ([ADR 0014](../adr/0014-no-splash-before-the-compositor.md)).
 4. The session stops and the kernel's screen shows: dark, or where the driver reused the firmware's framebuffer, possibly the firmware's logo (unverified). Power off: the machine powers off. Restart: the screen stays so until the firmware takes over, then [Boot](#boot) runs.

@@ -19,6 +19,9 @@ use signal_hook::consts::{SIGTERM, SIGUSR1};
 use zbus::object_server::SignalEmitter;
 use zbus::{Guid, interface};
 
+/// How long the game runs on after `Pause`, until its last frame is done.
+const LAST_FRAME: Duration = Duration::from_millis(200);
+
 pub const REPORT: &str = "sandbox-report";
 
 /// Written to the save directory when `Pause` is received.
@@ -40,6 +43,9 @@ pub struct Options {
     /// Never answer `Pause`.
     #[arg(long)]
     ignore_pause: bool,
+    /// Take this long to write the save on `Pause`, once paused, as on a storage that stalls.
+    #[arg(long, default_value_t = 0)]
+    pause_delay_ms: u64,
     /// Fail every save with this `SaveError` until the game is first resumed, as an engine
     /// whose storage is full until the player frees some.
     #[arg(long)]
@@ -102,6 +108,7 @@ pub fn run(options: Options) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("RUNTIME_DIRECTORY unset"))?;
     let listener = UnixListener::bind(Path::new(&runtime_dir).join("game.sock"))?;
     let ignore_pause = options.ignore_pause;
+    let pause_delay = Duration::from_millis(options.pause_delay_ms);
     let save_dir = options.save_dir.clone();
     let save_delay = Duration::from_millis(options.save_delay_ms);
     let never_ends = options.never_ends;
@@ -111,7 +118,7 @@ pub fn run(options: Options) -> anyhow::Result<()> {
         error: String::new(),
     }));
     let served = Arc::clone(&play);
-    thread::spawn(move || serve(listener, ignore_pause, &save_dir, served));
+    thread::spawn(move || serve(listener, ignore_pause, pause_delay, &save_dir, served));
 
     // SIGUSR1 stands for the loss of the Wayland connection: exit with status 6.
     let mut signals = signal_hook::iterator::Signals::new([SIGUSR1])?;
@@ -359,13 +366,20 @@ fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn serve(listener: UnixListener, ignore_pause: bool, save_dir: &Path, play: Arc<Mutex<Play>>) {
+fn serve(
+    listener: UnixListener,
+    ignore_pause: bool,
+    pause_delay: Duration,
+    save_dir: &Path,
+    play: Arc<Mutex<Play>>,
+) {
     let started = Instant::now();
     let mut connections = Vec::new();
     for stream in listener.incoming() {
         let Ok(stream) = stream else { continue };
         let game = Game1 {
             ignore_pause,
+            pause_delay,
             started,
             pause_received: save_dir.join(PAUSE_RECEIVED),
             settings: Settings {
@@ -380,7 +394,7 @@ fn serve(listener: UnixListener, ignore_pause: bool, save_dir: &Path, play: Arc<
             },
             play: Arc::clone(&play),
             disc: 1,
-            progress: Vec::new(),
+            progress: Mutex::default(),
         };
         let connection = zbus::block_on(
             zbus::connection::Builder::unix_stream(stream)
@@ -398,6 +412,7 @@ fn serve(listener: UnixListener, ignore_pause: bool, save_dir: &Path, play: Arc<
 
 struct Game1 {
     ignore_pause: bool,
+    pause_delay: Duration,
     started: Instant,
     pause_received: PathBuf,
     settings: Settings,
@@ -405,7 +420,7 @@ struct Game1 {
     /// The disc in the drive.
     disc: u32,
     /// The `Progress` property.
-    progress: Vec<(u32, u32, u32)>,
+    progress: Mutex<Vec<(u32, u32, u32)>>,
 }
 
 /// The settings the shell wrote, copied to `file` at every write.
@@ -445,7 +460,7 @@ impl Settings {
 #[interface(name = "org.bathynomos.Game1")]
 impl Game1 {
     async fn pause(
-        &mut self,
+        &self,
         #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
     ) -> zbus::fdo::Result<()> {
         fs::write(&self.pause_received, b"")
@@ -453,17 +468,16 @@ impl Game1 {
         if self.ignore_pause {
             std::future::pending::<()>().await
         }
-        let changed = {
-            let mut play = locked(&self.play);
-            play.paused = true;
-            play.write()
-        };
+        async_io::Timer::after(LAST_FRAME).await;
+        locked(&self.play).paused = true;
+        self.state_changed(&emitter).await?;
+        async_io::Timer::after(self.pause_delay).await;
+        let changed = locked(&self.play).write();
         if changed {
             self.save_error_changed(&emitter).await?;
         }
-        self.state_changed(&emitter).await?;
         self.play_time_changed(&emitter).await?;
-        self.progress = vec![PROGRESS];
+        *locked(&self.progress) = vec![PROGRESS];
         self.progress_changed(&emitter).await?;
         Ok(())
     }
@@ -609,6 +623,6 @@ impl Game1 {
 
     #[zbus(property)]
     fn progress(&self) -> Vec<(u32, u32, u32)> {
-        self.progress.clone()
+        locked(&self.progress).clone()
     }
 }

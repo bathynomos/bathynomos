@@ -36,9 +36,12 @@ use crate::{
     Termination,
 };
 
+/// The time an engine has to write its save on a storage that is slow to take it.
+const SAVE_GRACE: Duration = Duration::from_secs(60);
+
 /// How long a stopping unit has to end, whether it was told to or says so itself: the 5 s of
-/// the unit, then the minute that an honest engine asks for to write its save.
-const STOP_GRACE: Duration = Duration::from_secs(65);
+/// the unit, then the time that an honest engine asks for to write its save.
+const STOP_GRACE: Duration = SAVE_GRACE.saturating_add(Duration::from_secs(5));
 
 /// Time a cooperative engine has to answer the shell.
 const COOPERATION_BUDGET: Duration = Duration::from_secs(2);
@@ -517,7 +520,7 @@ impl Games {
                 if !paused {
                     return Ok(Some(Recovered::Running(game)));
                 }
-                match game.pause().await {
+                match game.pause(future::pending()).await {
                     Ok(save) => Recovered::Paused(game, save),
                     Err(Error::Ended(exit)) => game.0.identity.clone().exited(exit),
                     Err(error) => return Err(error),
@@ -1012,23 +1015,34 @@ impl UnitHandle {
         method: &str,
         call: impl Future<Output = zbus::Result<T>>,
     ) -> Result<Option<T>> {
+        let budget = async_io::Timer::after(COOPERATION_BUDGET);
+        self.obeyed_before(budget, method, call).await
+    }
+
+    /// As [`Self::obeyed`], until `limit` ends.
+    async fn obeyed_before<T>(
+        &self,
+        limit: impl Future,
+        method: &str,
+        call: impl Future<Output = zbus::Result<T>>,
+    ) -> Result<Option<T>> {
         // A failed call still waits out the budget: an engine that is exiting answers
         // nothing, and its exit status says more than the error.
         let answer = pin!(async {
             match call.await {
-                Ok(answer) => answer,
+                Ok(answer) => Some(answer),
                 Err(error) => {
                     tracing::warn!(unit = %self.name, "{method} failed: {error}");
-                    future::pending().await
+                    async_io::Timer::after(COOPERATION_BUDGET).await;
+                    None
                 }
             }
         });
-        let budget = async_io::Timer::after(COOPERATION_BUDGET);
         let ended = pin!(self.ended());
-        match future::select(future::select(answer, budget), ended).await {
-            Either::Left((Either::Left((answer, _)), _)) => Ok(Some(answer)),
+        match future::select(future::select(answer, pin!(limit)), ended).await {
+            Either::Left((Either::Left((answer, _)), _)) => Ok(answer),
             Either::Left((Either::Right(_), _)) => {
-                tracing::warn!(unit = %self.name, "{method} not acknowledged within {COOPERATION_BUDGET:?}");
+                tracing::warn!(unit = %self.name, "{method} not acknowledged in time");
                 Ok(None)
             }
             Either::Right((exit, _)) => Err(Error::Ended(exit?)),
@@ -1109,7 +1123,7 @@ pub enum PausedSave {
     Written,
     /// The engine paused without making the save durable.
     Unwritten(SaveError),
-    /// The engine did not answer `Pause` and report its save within the budget.
+    /// The engine did not answer `Pause` and report its save in time.
     Unanswered,
     /// The unit was frozen already: it was left as it is, and its engine was not asked.
     AlreadyPaused,
@@ -1262,30 +1276,32 @@ impl Game {
     }
 
     /// Pauses in two phases: `Pause` within 2 s if the engine cooperates, then the unit's
-    /// cgroup is frozen whatever the engine did. Returns what the engine says of the save
-    /// once `Pause` returns. An already frozen unit is left as it is. Fails with
-    /// [`Error::Ended`] if the game ended instead.
-    pub async fn pause(&self) -> Result<PausedSave> {
+    /// cgroup is frozen whatever the engine did. An engine that stopped the game in time but
+    /// still writes the save has [`SAVE_GRACE`] more, or until the game is `wanted` for
+    /// something else. Returns what the engine says of the save once `Pause` returns. An
+    /// already frozen unit is left as it is. Fails with [`Error::Ended`] if the game ended
+    /// instead.
+    pub async fn pause(&self, wanted: impl Future<Output = ()>) -> Result<PausedSave> {
         let _operation = self.0.operation.lock().await;
         let unit = &self.0.unit;
         if unit.frozen().await? {
             return Ok(PausedSave::AlreadyPaused);
         }
-        let save = self.write_save().await?;
+        let save = self.write_save(self.pause_limit(wanted)).await?;
         unit.freeze().await?;
         Ok(save)
     }
 
     /// Has the engine of a thawed unit pause, if it is not paused already, and write the
-    /// save. Never [`PausedSave::AlreadyPaused`].
-    async fn write_save(&self) -> Result<PausedSave> {
+    /// save, until `limit` ends. Never [`PausedSave::AlreadyPaused`].
+    async fn write_save(&self, limit: impl Future) -> Result<PausedSave> {
         let answer = match &self.0.link {
             Some(Link { control, .. }) => {
                 let save = async {
                     control.pause().await?;
                     control.save_error().await
                 };
-                self.0.unit.obeyed("Pause", save).await?
+                self.0.unit.obeyed_before(limit, "Pause", save).await?
             }
             None => None,
         };
@@ -1296,6 +1312,31 @@ impl Game {
             },
             None => PausedSave::Unanswered,
         })
+    }
+
+    /// Ends when the engine has had its time to pause. One whose `State` changes to "paused"
+    /// before it answers is writing the save: frozen then, it would leave the storage without
+    /// it. One that was "paused" before may not answer at all.
+    async fn pause_limit(&self, wanted: impl Future<Output = ()>) {
+        let budget = async_io::Timer::after(COOPERATION_BUDGET);
+        let Some(Link { watch, .. }) = &self.0.link else {
+            return;
+        };
+        let paused = pin!(async {
+            let was_paused = matches!(watch.cached_state(), Ok(Some(state)) if state == "paused");
+            let mut changes = watch.receive_state_changed().await;
+            while let Some(change) = changes.next().await {
+                if !was_paused && change.get().await.is_ok_and(|state| state == "paused") {
+                    return;
+                }
+            }
+            future::pending().await
+        });
+        if let Either::Left(((), budget)) = future::select(paused, budget).await {
+            budget.await;
+            tracing::warn!(unit = %self.0.unit.name, "the save takes long to write");
+            future::select(pin!(wanted), async_io::Timer::after(SAVE_GRACE)).await;
+        }
     }
 
     /// Thaws the unit, then asks the engine to take the settings it is `owed`, if any, and
@@ -1403,7 +1444,9 @@ impl Game {
         if unit.frozen().await? {
             unit.thaw().await?;
         }
-        let PausedSave::Unwritten(error) = self.write_save().await? else {
+        // One that needs longer has it as it stops.
+        let budget = async_io::Timer::after(COOPERATION_BUDGET);
+        let PausedSave::Unwritten(error) = self.write_save(budget).await? else {
             return Ok(None);
         };
         unit.freeze().await?;
