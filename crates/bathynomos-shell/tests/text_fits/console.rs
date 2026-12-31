@@ -82,6 +82,7 @@ pub fn profile(index: usize) -> Result<Profile, Box<dyn Error>> {
         theme: String::new(),
         created: SystemTime::UNIX_EPOCH,
         shows_achievements: false,
+        records_activity: true,
     })
 }
 

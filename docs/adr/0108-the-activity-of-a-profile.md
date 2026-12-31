@@ -1,6 +1,6 @@
 # 0108: The console keeps the activity of each profile, by the day
 
-Status: accepted (2026-12-30). Built in part: the record is written. Turning it off, erasing it and the pages that show it come later.
+Status: accepted (2026-12-30). Built in part: the record is written, and a profile can turn it off or erase it. The pages that show it come later.
 
 ## Context
 The library keeps one total of the play time and the date of the last session, for each profile and game. A page that looks back on a week, a month or a year ([issue 562](https://github.com/bathynomos/bathynomos/issues/562)) needs what was played when, and a total can never be taken apart again.
@@ -11,6 +11,7 @@ The library keeps one total of the play time and the date of the last session, f
 - Day and part are those of the player's clock at the time, so that a change of time zone moves nothing that is kept.
 - The play time of a game is written with the total, in the same transaction, each time a game stops running. Time spent paused does not count. Apps have no play time.
 - It stays on the console: nothing sends it to another device or a server.
+- It is on until a player turns it off, on the page of the profile, where it can also be erased. Neither touches the play time of the games.
 - It goes with its profile, and follows it when the home changes its id.
 - No engine tells that a game was finished, so the console marks none.
 
@@ -19,5 +20,5 @@ The library keeps one total of the play time and the date of the last session, f
 - **Days in UTC, turned into local ones when read**: a journey would move the past.
 
 ## Consequences
-- The schema grows by two tables, which versions without it leave alone. Such a version, rolled back to, keeps the activity of a profile that it removes, and leaves under the old id that of one whose id it changes.
+- The schema grows by two tables, which versions without it leave alone. Such a version, rolled back to, may record a profile that turned its history off, keeps the activity of a profile that it removes, and leaves under the old id that of one whose id it changes.
 - The activity starts with this change: what was played before has a total only.

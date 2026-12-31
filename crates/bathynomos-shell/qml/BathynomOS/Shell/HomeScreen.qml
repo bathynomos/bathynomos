@@ -758,6 +758,12 @@ WindowContent {
         active: root.shell.screen === Shell.ProfilesScreen && !root.shell.systemLayerOpen
     }
 
+    EraseActivityDialog {
+        shell: root.shell
+        metrics: metrics
+        active: root.shell.screen === Shell.ProfilesScreen && !root.shell.systemLayerOpen
+    }
+
     ChooseButtonDialog {
         shell: root.shell
         metrics: metrics

@@ -2522,9 +2522,22 @@ fn profiles(check: &mut Check, scale: UiScale) -> Result<()> {
     check.home(&mut console, "ProfileTiles", "profiles");
     console.presses(&[Action::Right, Action::Action]);
     check.home(&mut console, "ProfilePage", "the page of a profile");
-    console.presses(&[Action::Down, Action::Down, Action::Down, Action::Accept]);
+    console.presses(&[Action::Down; 5]);
+    console.press(Action::Accept);
     check.home(&mut console, "RemoveProfileDialog", "removing a profile");
-    console.presses(&[Action::Back, Action::Up, Action::Up, Action::Accept]);
+    console.presses(&[Action::Back, Action::Up, Action::Accept]);
+    check.home(
+        &mut console,
+        "EraseActivityDialog",
+        "erasing the activity of a profile",
+    );
+    console.presses(&[
+        Action::Back,
+        Action::Up,
+        Action::Up,
+        Action::Up,
+        Action::Accept,
+    ]);
     check.home(&mut console, "AvatarGrid", "the first pictures of profiles");
     console.presses(&[Action::R1; COLLECTIONS.len() - 1]);
     check.home(&mut console, "AvatarGrid", "the last pictures of profiles");

@@ -11684,7 +11684,7 @@ impl Console {
 
     /// Removes the profile whose page shows.
     fn remove(&mut self) -> Vec<Effect> {
-        self.presses(Action::Down, 3);
+        self.presses(Action::Down, 5);
         assert_eq!(self.shell.profile_row(), ProfileRow::Remove);
         self.press(Action::Accept);
         self.confirm()
@@ -12251,7 +12251,9 @@ fn a_picture_opens_on_the_one_in_effect_and_changes_it() -> TestResult {
         [
             ProfileRow::Name,
             ProfileRow::Picture,
-            ProfileRow::ShowAchievements
+            ProfileRow::ShowAchievements,
+            ProfileRow::RecordActivity,
+            ProfileRow::EraseActivity
         ]
     );
     console.open_pictures();
@@ -12373,6 +12375,8 @@ fn a_profile_whose_game_is_not_over_cannot_be_removed() -> TestResult {
         ProfileRow::Name,
         ProfileRow::Picture,
         ProfileRow::ShowAchievements,
+        ProfileRow::RecordActivity,
+        ProfileRow::EraseActivity,
         ProfileRow::Remove,
     ];
     console.open_page_after(1);
@@ -12380,9 +12384,36 @@ fn a_profile_whose_game_is_not_over_cannot_be_removed() -> TestResult {
     console.press(Action::Back);
     console.press(Action::Left);
     console.open_page_after(0);
-    assert_eq!(console.shell.profile_rows(), rows[..3]);
+    assert_eq!(console.shell.profile_rows(), rows[..5]);
     console.exit(Exit::Normal, UNIT);
     assert_eq!(console.shell.profile_rows(), rows);
+    Ok(())
+}
+
+#[test]
+fn the_activity_of_a_profile_is_turned_off_and_erased_from_its_page() -> TestResult {
+    let mut console = Console::with_profiles(1, 1)?;
+    console.open_profiles();
+    console.open_page_after(0);
+    let profile = profile(0).id;
+    console.presses(Action::Down, 3);
+    assert_eq!(console.shell.profile_row(), ProfileRow::RecordActivity);
+    let turned_off = ProfileRequest::RecordActivity {
+        profile,
+        recorded: false,
+    };
+    assert_eq!(console.press(Action::Accept), [Effect::Profile(turned_off)]);
+
+    console.press(Action::Down);
+    assert_eq!(console.press(Action::Accept), []);
+    let asks = Dialog::new(Confirm::EraseActivity);
+    assert_eq!(*console.screen(), Screen::Profiles { dialog: Some(asks) });
+    console.press(Action::Right);
+    assert_eq!(
+        console.press(Action::Accept),
+        [Effect::Profile(ProfileRequest::EraseActivity(profile))]
+    );
+    assert_eq!(*console.screen(), Screen::Profiles { dialog: None });
     Ok(())
 }
 
@@ -12391,7 +12422,7 @@ fn a_profile_removed_goes_at_once_and_its_neighbour_takes_the_focus() -> TestRes
     let mut console = Console::with_profiles(3, 3)?;
     console.open_profiles();
     console.open_page_after(1);
-    console.presses(Action::Down, 3);
+    console.presses(Action::Down, 5);
     console.press(Action::Accept);
     let asks = Dialog::new(Confirm::RemoveProfile);
     assert_eq!(*console.screen(), Screen::Profiles { dialog: Some(asks) });

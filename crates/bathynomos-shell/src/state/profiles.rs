@@ -51,6 +51,9 @@ pub enum ProfileRow {
     AllAchievements,
     SignIn,
     SignOut,
+    /// Switches the activity of the profile on or off.
+    RecordActivity,
+    EraseActivity,
     Remove,
 }
 
@@ -434,6 +437,7 @@ impl Shell {
             ProfileRow::ShowAchievements,
         ];
         rows.extend(self.achievement_rows());
+        rows.extend([ProfileRow::RecordActivity, ProfileRow::EraseActivity]);
         if self.profiles.several() && !in_game {
             rows.push(ProfileRow::Remove);
         }
@@ -654,6 +658,14 @@ impl Shell {
             }
             ProfilesAccept::Row(ProfileRow::SignIn) => return self.sign_in_to_achievements(),
             ProfilesAccept::Row(ProfileRow::SignOut) => return self.sign_out_of_achievements(),
+            ProfilesAccept::Row(ProfileRow::RecordActivity) => {
+                return self.switch_activity();
+            }
+            ProfilesAccept::Row(ProfileRow::EraseActivity) => {
+                self.screen = Screen::Profiles {
+                    dialog: Some(Dialog::new(Confirm::EraseActivity)),
+                };
+            }
             ProfilesAccept::Row(ProfileRow::Remove) => {
                 self.screen = Screen::Profiles {
                     dialog: Some(Dialog::new(Confirm::RemoveProfile)),
@@ -760,6 +772,24 @@ impl Shell {
         vec![Effect::Profile(Request::Remove(removed))]
     }
 
+    /// The switch of the activity on the page of a profile.
+    fn switch_activity(&mut self) -> Vec<Effect> {
+        let focused = self.profiles.focused();
+        let request = focused.map(|profile| Request::RecordActivity {
+            profile: profile.id,
+            recorded: !profile.records_activity,
+        });
+        request.map(Effect::Profile).into_iter().collect()
+    }
+
+    /// The player confirmed that the activity of the profile whose page shows goes.
+    pub(super) fn erase_activity(&mut self) -> Vec<Effect> {
+        self.dismiss_dialog();
+        let focused = self.profiles.focused().map(|profile| profile.id);
+        let request = focused.map(Request::EraseActivity);
+        request.map(Effect::Profile).into_iter().collect()
+    }
+
     /// Has the library make the profile chosen the current one, unless a
     /// game's unit is left: its end calls this again.
     pub(super) fn change_profile(&mut self) -> Vec<Effect> {
@@ -813,6 +843,16 @@ impl Shell {
                 }
                 Vec::new()
             }
+            Report::ActivityRecorded { profile, recorded } => {
+                for listed in &mut self.profiles.list {
+                    if listed.id == profile {
+                        listed.records_activity = recorded;
+                    }
+                }
+                Vec::new()
+            }
+            // Nothing shows it.
+            Report::ActivityErased(_) => Vec::new(),
             Report::ThemeSet { profile, theme } => {
                 self.profiles
                     .theming
@@ -906,7 +946,9 @@ impl Shell {
             }
             Request::SetAvatar { .. }
             | Request::Rename { .. }
-            | Request::ShowAchievements { .. } => NoticeKind::ProfileNotChanged,
+            | Request::ShowAchievements { .. }
+            | Request::RecordActivity { .. }
+            | Request::EraseActivity(_) => NoticeKind::ProfileNotChanged,
             Request::Remove(profile) => {
                 profiles.removing.remove(&profile);
                 NoticeKind::ProfileNotRemoved

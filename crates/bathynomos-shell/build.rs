@@ -19,7 +19,7 @@ const PROTOCOLS: [&str; 4] = [
 ];
 
 /// The `BathynomOS.Shell` QML module.
-const QML_FILES: [&str; 174] = [
+const QML_FILES: [&str; 175] = [
     "qml/BathynomOS/Shell/ShellWindow.qml",
     "qml/BathynomOS/Shell/WindowContent.qml",
     "qml/BathynomOS/Shell/HomeScreen.qml",
@@ -126,6 +126,7 @@ const QML_FILES: [&str; 174] = [
     "qml/BathynomOS/Shell/EnginePages.qml",
     "qml/BathynomOS/Shell/StorageUsage.qml",
     "qml/BathynomOS/Shell/RemoveProfileDialog.qml",
+    "qml/BathynomOS/Shell/EraseActivityDialog.qml",
     "qml/BathynomOS/Shell/StageTemplate.qml",
     "qml/BathynomOS/Shell/StepDots.qml",
     "qml/BathynomOS/Shell/ProgressBar.qml",

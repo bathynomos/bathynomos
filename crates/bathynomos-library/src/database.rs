@@ -33,8 +33,8 @@ const SCHEMA: i64 = 1;
 /// `themes` holds the theme of each profile whose player chose one.
 ///
 /// `activity` has how long each profile spent on each item in each part of a day, and whether
-/// it finished it then; `activity_items` has what each item is (ADR 0108). Like `plays`,
-/// they declare no reference.
+/// it finished it then; `activity_items` has what each item is, and `activity_off` the
+/// profiles that keep none (ADR 0108). Like `plays`, they declare no reference.
 ///
 /// `transfers` never gives an id twice, since partial files are named after it, unless a repair
 /// lost the last rows. `transfers_first` holds those that the player put before the others, the
@@ -150,6 +150,9 @@ CREATE TABLE IF NOT EXISTS activity_items (
     title TEXT NOT NULL,
     series TEXT,
     PRIMARY KEY (kind, item)
+) STRICT;
+CREATE TABLE IF NOT EXISTS activity_off (
+    profile TEXT PRIMARY KEY
 ) STRICT;
 CREATE TABLE IF NOT EXISTS achievement_games (
     game TEXT NOT NULL REFERENCES games (id),
@@ -369,6 +372,10 @@ const TABLES: &[Table] = &[
     Table {
         name: "activity_items",
         columns: "kind, item, title, series",
+    },
+    Table {
+        name: "activity_off",
+        columns: "profile",
     },
     Table {
         name: "achievement_games",

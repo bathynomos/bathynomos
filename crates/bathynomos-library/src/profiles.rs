@@ -45,6 +45,8 @@ pub struct Profile {
     pub created: SystemTime,
     /// Whether the player turned achievements on: nothing mentions them before.
     pub shows_achievements: bool,
+    /// Whether its activity is kept: it is until the player turns that off.
+    pub records_activity: bool,
 }
 
 impl Library {
@@ -145,6 +147,37 @@ impl Library {
         Ok(changed == 1)
     }
 
+    /// Keeps the activity of a profile from now on or not, which erases none of it. False
+    /// when the console has no such profile.
+    pub fn record_activity(&self, id: &ProfileId, recorded: bool) -> Result<bool> {
+        let mut db = self.db();
+        let transaction = db.transaction()?;
+        if !is_listed(&transaction, id)? {
+            return Ok(false);
+        }
+        let change = if recorded {
+            "DELETE FROM activity_off WHERE profile = ?1"
+        } else {
+            "INSERT INTO activity_off (profile) VALUES (?1) ON CONFLICT DO NOTHING"
+        };
+        transaction.execute(change, [id.to_string()])?;
+        transaction.commit()?;
+        Ok(true)
+    }
+
+    /// Erases the activity of a profile, whose play times stay. False when the console has
+    /// no such profile.
+    pub fn erase_activity(&self, id: &ProfileId) -> Result<bool> {
+        let mut db = self.db();
+        let transaction = db.transaction()?;
+        if !is_listed(&transaction, id)? {
+            return Ok(false);
+        }
+        activity::delete_profile(&transaction, id)?;
+        transaction.commit()?;
+        Ok(true)
+    }
+
     /// Changes the theme of a profile. False when the console has no such profile.
     pub fn set_theme(&self, id: &ProfileId, theme: &str) -> Result<bool> {
         let changed = self.db().execute(
@@ -213,6 +246,10 @@ impl Library {
         transaction.execute("DELETE FROM plays WHERE profile = ?1", [id.to_string()])?;
         activity::delete_profile(&transaction, id)?;
         achievements::delete_profile(&transaction, id)?;
+        transaction.execute(
+            "DELETE FROM activity_off WHERE profile = ?1",
+            [id.to_string()],
+        )?;
         transaction.execute("DELETE FROM themes WHERE profile = ?1", [id.to_string()])?;
         transaction.execute("DELETE FROM profiles WHERE id = ?1", [id.to_string()])?;
         home::forget_profile(&transaction, id)?;
@@ -236,6 +273,15 @@ impl Library {
     }
 }
 
+/// Whether the console has the profile.
+fn is_listed(db: &Connection, id: &ProfileId) -> rusqlite::Result<bool> {
+    db.query_row(
+        "SELECT EXISTS (SELECT 1 FROM profiles WHERE id = ?1 AND removed = 0)",
+        [id.to_string()],
+        |row| row.get(0),
+    )
+}
+
 /// The profiles that are not removed, in the order they were created.
 pub(crate) fn listed(db: &Connection) -> rusqlite::Result<Vec<Profile>> {
     // The clock can be set back between two creations; row ids only grow.
@@ -246,7 +292,8 @@ pub(crate) fn listed(db: &Connection) -> rusqlite::Result<Vec<Profile>> {
 /// left out.
 fn select(db: &Connection, order: &str) -> rusqlite::Result<Vec<Profile>> {
     db.prepare(&format!(
-        "SELECT id, name, number, avatar, theme, created, shows_achievements
+        "SELECT id, name, number, avatar, theme, created, shows_achievements,
+             NOT EXISTS (SELECT 1 FROM activity_off WHERE profile = id) AS records_activity
          FROM profiles LEFT JOIN themes ON profile = id
          WHERE removed = 0 ORDER BY {order}"
     ))?
@@ -274,6 +321,7 @@ pub(crate) fn insert_profile(db: &Connection, id: ProfileId, avatar: &str) -> Re
         theme: String::new(),
         created: from_unix_seconds(created),
         shows_achievements: false,
+        records_activity: true,
     })
 }
 
@@ -314,6 +362,7 @@ fn profile_of_row(row: &Row<'_>) -> rusqlite::Result<Profile> {
             .unwrap_or_default(),
         created: from_unix_seconds(row.get("created")?),
         shows_achievements: decoded(row.get("shows_achievements"))?.unwrap_or(false),
+        records_activity: row.get("records_activity")?,
     })
 }
 

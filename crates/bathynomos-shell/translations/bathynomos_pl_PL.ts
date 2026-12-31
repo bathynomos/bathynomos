@@ -1265,6 +1265,19 @@
     </message>
 </context>
 <context>
+    <name>EraseActivityDialog</name>
+    <message>
+        <source>Erase</source>
+        <extracomment>A button: erases the activity of a profile.</extracomment>
+        <translation>Wyczyść</translation>
+    </message>
+    <message>
+        <source>Erase %1&apos;s history?</source>
+        <extracomment>%1 is the name of a profile.</extracomment>
+        <translation>Wyczyścić historię profilu %1?</translation>
+    </message>
+</context>
+<context>
     <name>FactoryResetStage</name>
     <message>
         <source>Erase everything</source>
@@ -2869,6 +2882,15 @@
         <source>Sign out</source>
         <extracomment>Leaves the account of the service that has the achievements.</extracomment>
         <translation>Wyloguj się</translation>
+    </message>
+    <message>
+        <source>Keep my history</source>
+        <extracomment>A switch: whether what the player does is kept, day by day.</extracomment>
+        <translation>Zachowuj moją historię</translation>
+    </message>
+    <message>
+        <source>Erase history</source>
+        <translation>Wyczyść historię</translation>
     </message>
     <message>
         <source>Delete profile</source>
