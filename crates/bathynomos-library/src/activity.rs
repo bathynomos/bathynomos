@@ -3,12 +3,9 @@
 use bathynomos_games::{GameId, ProfileId};
 use rusqlite::{Connection, OptionalExtension, params};
 
-/// A game taken up again this soon after it stopped running goes on with its session.
+/// A game taken up again this soon after it stopped running goes on with its session. So does
+/// one whose clock was set back by no more than this.
 const SAME_SESSION: i64 = 15 * 60;
-
-/// How far the clock may be corrected between two stretches that go on with one another. A
-/// session that ends later than that after a stretch started is another one.
-const CLOCK_SLACK: i64 = 60;
 
 /// The kind of the items that are games, whose key is the id of the game.
 const GAME: &str = "game";
@@ -36,16 +33,9 @@ pub(crate) fn record(
         .query_row(
             "SELECT started FROM activity_sessions
              WHERE profile = ?1 AND kind = ?2 AND item = ?3
-                 AND started <= ?4 AND ended BETWEEN ?4 - ?5 AND ?4 + ?6
+                 AND started <= ?4 AND ended BETWEEN ?4 - ?5 AND ?4 + ?5
              ORDER BY started DESC LIMIT 1",
-            params![
-                profile,
-                GAME,
-                item,
-                stretch.started,
-                SAME_SESSION,
-                CLOCK_SLACK
-            ],
+            params![profile, GAME, item, stretch.started, SAME_SESSION],
             |row| row.get(0),
         )
         .optional()?;
@@ -60,7 +50,7 @@ pub(crate) fn record(
              AND NOT EXISTS (SELECT 1 FROM programs WHERE game = ?3 AND kind = 'app')
              AND NOT EXISTS (SELECT 1 FROM activity_off WHERE profile = ?1)
          ON CONFLICT (profile, kind, item, started) DO UPDATE SET
-             ended = excluded.ended,
+             ended = max(ended, excluded.ended),
              seconds = seconds + excluded.seconds,
              details = json_patch(details, excluded.details)",
         params![

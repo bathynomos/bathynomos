@@ -375,14 +375,14 @@ fn each_session_is_kept_until_the_profile_goes() -> TestResult {
     library.record_session(&ada, &a, at(2_981), minute)?;
     // A run too short to count, then the clock set back into an earlier session.
     library.record_session(&ada, &a, at(9_000), Duration::ZERO)?;
-    library.record_session(&ada, &a, at(1_560), minute)?;
+    library.record_session(&ada, &a, at(1_100), minute)?;
     library.record_session(&alan, &a, at(5_000), Duration::from_secs(5))?;
     let kept = console.activity(&ada)?;
     assert_eq!(
         kept,
         [
             (1_000, 2_020, 120, 7200),
-            (1_500, 1_560, 60, 7200),
+            (1_040, 1_100, 60, 7200),
             (2_921, 2_981, 60, 7200)
         ]
     );

@@ -10,7 +10,7 @@ One format serves games, books, films and music, in two parts.
 - A **session** is the time that a profile spent on an item: the item's kind and a key that stays the same, when it started and ended in UTC, the seconds it lasted without the time spent paused, the seconds that the player's clock was ahead of UTC when it started, and details.
 - An **item** is told by its kind and key, and is described once, with its title and details, so that the activity outlives the item's removal.
 
-What is taken up again within 15 minutes of the end of its last session goes on with that session.
+What is taken up again within 15 minutes of the end of its last session goes on with that session. A clock set back by more than that starts a new one.
 
 Details are a JSON object, so that a new one needs no new format. An absent detail is unknown or zero, and what does not know a detail keeps the known value.
 
@@ -28,7 +28,7 @@ Details are a JSON object, so that a new one needs no new format. An absent deta
 | session | `finished` | how many times the item was finished in it |
 | session | `pages` | how many pages were read |
 | session | `from`, `to` | the share of a book, from 0 to 1, where the session began and ended; one that goes on keeps its `from` |
-| session | `plays`, `skipped` | how many times a song was started, and left for another before it counted as heard |
+| session | `plays`, `skipped` | how many times a song was started, and left for another before it counted as heard; written for music only |
 
 - The console writes the kind `game`, whose key is the id of the game, with its `system` and its `achievements`. The applications and BathynomOS Paper are to write their kinds in the same format, with the details that their files and servers give.
 - The console writes a session with the total play time, in the same transaction, each time a game stops running. Apps have no play time.
