@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::{BufRead, BufReader};
+use std::io::{self, BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
@@ -10,6 +10,9 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail};
 use serde_json::Value;
+
+/// The field that tells where an entry is in the journal.
+const CURSOR: &str = "__CURSOR";
 
 /// A journal entry's text fields.
 type Entry = HashMap<String, String>;
@@ -58,16 +61,25 @@ impl Journal {
         let stdout = child.stdout.take().context("journalctl has no output")?;
         let (sender, entries) = mpsc::channel();
         thread::spawn(move || {
+            let this_boot = |entry: &Entry| field(entry, "_BOOT_ID") == Some(&boot);
+            let mut last = None;
             for line in BufReader::new(stdout).lines() {
-                let entry = line
+                let read = line
                     .context("reading journalctl's output")
-                    .and_then(|line| parse(&line));
-                let other_boot = |entry| field(entry, "_BOOT_ID") != Some(&boot);
-                if entry.as_ref().is_ok_and(other_boot) {
-                    continue;
-                }
-                if sender.send(entry).is_err() {
-                    break;
+                    .and_then(|line| parse(&line))
+                    .and_then(|entry| with_skipped(last.as_ref(), entry));
+                let read = match read {
+                    Ok(read) => read,
+                    Err(error) => {
+                        let _ = sender.send(Err(error));
+                        break;
+                    }
+                };
+                last = read.last().filter(|entry| this_boot(entry)).cloned();
+                for entry in read {
+                    if this_boot(&entry) && sender.send(Ok(entry)).is_err() {
+                        return;
+                    }
                 }
             }
         });
@@ -122,6 +134,50 @@ impl Drop for Journal {
     }
 }
 
+/// `entry`, after those that journalctl skipped since `last`. The programs of the player log to
+/// a file of their own, and journalctl looks at one file after the other: an entry written to
+/// the first once it has looked there, before one that it then finds in the second, is never
+/// shown. journald numbers all of them in one sequence, which tells once a later entry comes,
+/// and a journalctl that starts after both finds them.
+fn with_skipped(last: Option<&Entry>, entry: Entry) -> Result<Vec<Entry>> {
+    let Some(cursor) = last.and_then(|last| skipped_after(last, &entry)) else {
+        return Ok(vec![entry]);
+    };
+    let mut child = Command::new("journalctl")
+        .args(["--merge", "--output=json", "--after-cursor", cursor])
+        .stdout(Stdio::piped())
+        .spawn()
+        .context("starting journalctl for the entries that it skipped")?;
+    let stdout = child.stdout.take().context("journalctl has no output")?;
+    let entries = up_to(&entry, BufReader::new(stdout).lines());
+    child.kill().context("stopping journalctl")?;
+    child.wait().context("waiting for journalctl")?;
+    entries
+}
+
+/// The entries of `lines` until `entry`, included.
+fn up_to(entry: &Entry, lines: impl Iterator<Item = io::Result<String>>) -> Result<Vec<Entry>> {
+    let mut entries = Vec::new();
+    for line in lines {
+        let read = parse(&line.context("reading the entries that journalctl skipped")?)?;
+        let found = field(&read, CURSOR) == field(entry, CURSOR);
+        entries.push(read);
+        if found {
+            return Ok(entries);
+        }
+    }
+    bail!("journalctl does not show again an entry that it showed")
+}
+
+/// The cursor of `last` if entries of the same sequence are missing between it and `entry`.
+fn skipped_after<'a>(last: &'a Entry, entry: &Entry) -> Option<&'a str> {
+    let number = |entry| field(entry, "__SEQNUM")?.parse::<u64>().ok();
+    let same_sequence = field(last, "__SEQNUM_ID") == field(entry, "__SEQNUM_ID");
+    (same_sequence && number(entry)? > number(last)? + 1)
+        .then(|| field(last, CURSOR))
+        .flatten()
+}
+
 /// Fails if `entry` is any of `refused`.
 fn check(entry: &Entry, refused: &[Event]) -> Result<()> {
     match refused.iter().find(|event| event.matches(entry)) {
@@ -170,6 +226,32 @@ mod tests {
         assert_eq!(field(&entry, "MESSAGE"), Some("home shown"));
         assert_eq!(field(&entry, "SYSLOG_IDENTIFIER"), Some("bathynomos-shell"));
         assert_eq!(field(&entry, "RAW"), None);
+        Ok(())
+    }
+
+    #[test]
+    fn tells_a_gap_in_a_sequence() -> Result<()> {
+        let entry = |id: &str, number: u64| {
+            parse(&format!(
+                r#"{{"__CURSOR":"{id}{number}","__SEQNUM":"{number}","__SEQNUM_ID":"{id}"}}"#
+            ))
+        };
+        let last = entry("a", 7)?;
+        assert_eq!(skipped_after(&last, &entry("a", 8)?), None);
+        assert_eq!(skipped_after(&last, &entry("a", 9)?), Some("a7"));
+        assert_eq!(skipped_after(&last, &entry("b", 9)?), None);
+        Ok(())
+    }
+
+    #[test]
+    fn reads_the_skipped_entries_in_order_up_to_the_known_one() -> Result<()> {
+        let line = |number: u32| format!(r#"{{"__CURSOR":"{number}"}}"#);
+        let lines = |numbers: [u32; 3]| numbers.map(|number| Ok(line(number)));
+        let entry = parse(&line(9))?;
+        let read = up_to(&entry, lines([8, 9, 10]).into_iter())?;
+        let cursors: Vec<_> = read.iter().map(|entry| field(entry, CURSOR)).collect();
+        assert_eq!(cursors, [Some("8"), Some("9")]);
+        assert!(up_to(&entry, lines([6, 7, 8]).into_iter()).is_err());
         Ok(())
     }
 
