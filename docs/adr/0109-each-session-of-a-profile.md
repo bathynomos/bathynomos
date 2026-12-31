@@ -36,7 +36,7 @@ Details are a JSON object, so that a new one needs no new format. An absent deta
 - It is on until a player turns it off, on the page of the profile, where it can also be erased. Neither touches the play time of the games.
 - Both reach the applications of BathynomOS, which keep their record among their saves: they are started with `BATHYNOMOS_HISTORY=off`, so one that is already open follows at its next start, and erasing removes their files ([recipe protocol](../../protocols/recipe.md)). Earlier saves that were set aside keep what they had.
 - It goes with its profile, and follows it when the home changes its id.
-- A game is finished in the session whose unlocks first beat it, by the types that RetroAchievements gives the achievements of its core set: every one of its progression, and one of its winning conditions, each only if the set has some. What was unlocked on another machine does not count as a finish here, and a game without these types is never marked.
+- A game is finished in the session whose unlocks first beat it, by the types that RetroAchievements gives the achievements: every one of its progression, and one of its winning conditions, each only if the set has some. What was unlocked on another machine does not count as a finish here, and a game without these types is never marked.
 
 ## Alternatives rejected
 - **Totals by day and part of day** (0108): more discreet, but what it leaves out is lost for good.
