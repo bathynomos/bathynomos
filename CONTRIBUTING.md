@@ -54,7 +54,7 @@ The first command compiles a whole kernel, and does it again only when the recip
 
 ## Propose a change
 
-1. Make one change per pull request, on a branch of its own.
+1. Make one change per pull request, on a branch of its own. Name its issue on a line of its text: `Closes #N`, `Part of #N`, or `No issue`.
 2. Follow the [working rules](AGENTS.md). They are short, and hold for people and coding agents alike.
 3. Run the [checks](AGENTS.md#verification) that your change touches.
 4. For a change to a screen, go through the [design review checklist](docs/design/review-checklist.md).
