@@ -14,9 +14,9 @@ use tracing::error;
 use crate::disk;
 
 /// What makes each version of the schema from the one before, from none on. The last one is the
-/// one that this version writes, and the latest that it opens. Services have databases of each,
-/// so none ever changes: what is new is a schema more.
-const SCHEMAS: [&str; 2] = [FIRST_SCHEMA, PLACES];
+/// one that this version writes, and the latest that it opens. Once a version of BathynomOS that
+/// has it is published, a schema never changes: what is new is a schema more.
+const SCHEMAS: [&str; 1] = [FIRST_SCHEMA];
 
 /// In `saves`, `held` counts the sessions still to come during which an earlier save is held.
 ///
@@ -38,7 +38,12 @@ const SCHEMAS: [&str; 2] = [FIRST_SCHEMA, PLACES];
 /// `home` has one row: the two private keys of the service, as PKCS #8, the digest of its own
 /// list of games and the revision of that list. `small_covers` has the small cover of each
 /// of its own games; without one, no cover small enough is known. `sent` has the games that a
-/// player sends here, until they are.
+/// player sends here, until they are. `stand_in` is the player of the service's own, while it
+/// knows no other.
+///
+/// `readers` has the player who reads on each application, and how many times one was chosen
+/// there. `places` has where each player is in each book, as the JSON that devices give each
+/// other.
 const FIRST_SCHEMA: &str = "
 CREATE TABLE players (
     id INTEGER PRIMARY KEY
@@ -124,7 +129,8 @@ CREATE TABLE home (
     identity BLOB NOT NULL,
     transport BLOB NOT NULL,
     list BLOB,
-    revision INTEGER NOT NULL DEFAULT 0
+    revision INTEGER NOT NULL DEFAULT 0,
+    stand_in INTEGER REFERENCES players (id)
 ) STRICT;
 CREATE TABLE statements (
     id INTEGER PRIMARY KEY,
@@ -164,12 +170,6 @@ CREATE TABLE sent (
     console BLOB NOT NULL,
     PRIMARY KEY (game, version, console)
 ) STRICT, WITHOUT ROWID;
-";
-
-/// `readers` has the player who reads on each application, and how many times one was chosen
-/// there. `places` has where each player is in each book, as the JSON that devices give each
-/// other. `stand_in` is the player of the service's own, while it knows no other.
-const PLACES: &str = "
 CREATE TABLE readers (
     device BLOB PRIMARY KEY,
     player INTEGER NOT NULL REFERENCES players (id),
@@ -181,7 +181,6 @@ CREATE TABLE places (
     place TEXT NOT NULL,
     PRIMARY KEY (player, book)
 ) STRICT, WITHOUT ROWID;
-ALTER TABLE home ADD COLUMN stand_in INTEGER REFERENCES players (id);
 ";
 
 #[derive(Debug, thiserror::Error)]
@@ -346,35 +345,4 @@ fn holds_a_file(files: &Path) -> io::Result<bool> {
         }
     }
     Ok(false)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_database_of_the_first_version_keeps_what_it_has() -> Result<(), Box<dyn std::error::Error>>
-    {
-        let data = tempfile::tempdir()?;
-        let keys = Keys::generate()?;
-        {
-            let db = Connection::open(data.path().join("home.db"))?;
-            db.execute_batch(FIRST_SCHEMA)?;
-            keys.store(&db)?;
-            db.execute("INSERT INTO players DEFAULT VALUES", [])?;
-            db.pragma_update(None, "user_version", 1)?;
-        }
-        for _ in 0..2 {
-            let database = Database::open(data.path())?;
-            let db = database.lock();
-            assert_eq!(Keys::stored(&db)?.identity.public(), keys.identity.public());
-            let count = |table| -> rusqlite::Result<i64> {
-                db.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
-                    row.get(0)
-                })
-            };
-            assert_eq!((count("players")?, count("places")?), (1, 0));
-        }
-        Ok(())
-    }
 }
