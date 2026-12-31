@@ -1,6 +1,6 @@
 # 0108: The console keeps the activity of each profile, by the day
 
-Status: accepted (2026-12-30). Built in part: the record is written, and a profile can turn it off or erase it. The pages that show it come later.
+Status: Superseded by [0109](0109-each-session-of-a-profile.md) (2026-12-31).
 
 ## Context
 The library keeps one total of the play time and the date of the last session, for each profile and game. A page that looks back on a week, a month or a year ([issue 562](https://github.com/bathynomos/bathynomos/issues/562)) needs what was played when, and a total can never be taken apart again.

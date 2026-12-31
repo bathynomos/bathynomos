@@ -32,9 +32,9 @@ const SCHEMA: i64 = 1;
 ///
 /// `themes` holds the theme of each profile whose player chose one.
 ///
-/// `activity` has how long each profile spent on each item in each part of a day, and whether
-/// it finished it then; `activity_items` has what each item is, and `activity_off` the
-/// profiles that keep none (ADR 0108). Like `plays`, they declare no reference.
+/// `activity_sessions` has each session of each profile, `activity_titles` what each was spent
+/// on, and `activity_off` the profiles that keep none (ADR 0109). Like `plays`, they declare no
+/// reference.
 ///
 /// `transfers` never gives an id twice, since partial files are named after it, unless a repair
 /// lost the last rows. `transfers_first` holds those that the player put before the others, the
@@ -134,21 +134,22 @@ CREATE TABLE IF NOT EXISTS plays (
     last_played INTEGER,
     PRIMARY KEY (profile, game)
 ) STRICT;
-CREATE TABLE IF NOT EXISTS activity (
+CREATE TABLE IF NOT EXISTS activity_sessions (
     profile TEXT NOT NULL,
     kind TEXT NOT NULL,
     item TEXT NOT NULL,
-    day INTEGER NOT NULL,
-    part INTEGER NOT NULL,
+    started INTEGER NOT NULL,
+    ended INTEGER NOT NULL,
     seconds INTEGER NOT NULL,
-    finished INTEGER NOT NULL DEFAULT 0,
-    PRIMARY KEY (profile, kind, item, day, part)
+    ahead INTEGER NOT NULL,
+    details TEXT NOT NULL CHECK (json_valid(details)),
+    PRIMARY KEY (profile, kind, item, started)
 ) STRICT;
-CREATE TABLE IF NOT EXISTS activity_items (
+CREATE TABLE IF NOT EXISTS activity_titles (
     kind TEXT NOT NULL,
     item TEXT NOT NULL,
     title TEXT NOT NULL,
-    series TEXT,
+    details TEXT NOT NULL CHECK (json_valid(details)),
     PRIMARY KEY (kind, item)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS activity_off (
@@ -366,12 +367,12 @@ const TABLES: &[Table] = &[
         columns: "profile, game, favourite, play_seconds, last_played",
     },
     Table {
-        name: "activity",
-        columns: "profile, kind, item, day, part, seconds, finished",
+        name: "activity_sessions",
+        columns: "profile, kind, item, started, ended, seconds, ahead, details",
     },
     Table {
-        name: "activity_items",
-        columns: "kind, item, title, series",
+        name: "activity_titles",
+        columns: "kind, item, title, details",
     },
     Table {
         name: "activity_off",
