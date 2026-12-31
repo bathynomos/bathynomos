@@ -88,7 +88,9 @@ A key that is not below is an error, so a key added later raises `format`.
 
 BathynomOS sets, and a recipe cannot: `HOME`, `LANG`, `WAYLAND_DISPLAY`, those that
 start with `XDG_` or `BATHYNOMOS_`, `SDL_JOYSTICK_DISABLE_UDEV`, `APPDIR` when a
-download is an AppImage, and the variables of systemd.
+download is an AppImage, and the variables of systemd. It also sets
+`GILRS_DISABLE_UDEV`, for programs that read controllers with gilrs. BathynomOS 0.2.0
+does not, so a recipe for it may set `GILRS_DISABLE_UDEV = "1"` itself.
 
 An app of a player who turned their history off finds `BATHYNOMOS_HISTORY=off`, and then keeps
 none. When the player erases it, BathynomOS removes the files that the applications of its own

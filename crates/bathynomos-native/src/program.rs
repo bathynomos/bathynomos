@@ -56,9 +56,10 @@ pub fn process(command: &bathynomos_recipe::Command) -> Option<Command> {
         )
         .env("HOME", HOME)
         .env("XDG_CACHE_HOME", CACHE)
-        // The sandbox has no udev to tell of a controller that connects during
-        // the game; SDL then follows /dev/input (ADR 0032).
+        // The sandbox has no udev to tell of the controllers; SDL (ADR 0032) and
+        // gilrs, which BathynomOS's applications use, then follow /dev/input.
         .env("SDL_JOYSTICK_DISABLE_UDEV", "1")
+        .env("GILRS_DISABLE_UDEV", "1")
         .envs(&command.environment);
     Some(process)
 }

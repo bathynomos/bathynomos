@@ -36,7 +36,7 @@ fn a_program_gets_what_its_recipe_says() -> TestResult {
     let script = r#"
         for argument; do echo "$argument"; done > ~/arguments
         env | cut -d= -f1 | sort | grep -vx -e _ -e PWD -e SHLVL -e OLDPWD > ~/names
-        echo "$QUEST_SIZE $HOME $SDL_JOYSTICK_DISABLE_UDEV $(pwd)" > ~/values
+        echo "$QUEST_SIZE $HOME $SDL_JOYSTICK_DISABLE_UDEV $GILRS_DISABLE_UDEV $(pwd)" > ~/values
         cat "$1" > ~/original
     "#;
     assert_eq!(console.play("ann", script)?.status()?, 0);
@@ -47,7 +47,7 @@ fn a_program_gets_what_its_recipe_says() -> TestResult {
     );
     assert_eq!(
         fs::read_to_string(home.join("values"))?,
-        "large /run/bathynomos/home 1 /run/bathynomos/program\n"
+        "large /run/bathynomos/home 1 1 /run/bathynomos/program\n"
     );
     assert_eq!(fs::read_to_string(home.join("original"))?, "the original");
     let names = fs::read_to_string(home.join("names"))?;
