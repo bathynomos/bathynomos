@@ -772,7 +772,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 self.report_session();
                 false
             }
-            Command::Pause => self.pause().await,
+            Command::Pause => self.pause(game_wanted(commands, waiting)).await,
             Command::Resume => self.resume().await,
             Command::ReleaseInhibitor => {
                 self.inhibitor = None;
@@ -1141,8 +1141,9 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
     }
 
     /// Pauses the current game; returns whether it ended instead, as a game
-    /// that cannot write its save does. That end is reported like any other.
-    async fn pause(&mut self) -> bool {
+    /// that cannot write its save does. That end is reported like any other. A
+    /// save that takes long is not waited for once the game is `wanted`.
+    async fn pause(&mut self, wanted: impl Future<Output = ()>) -> bool {
         if let Some(Open::Installer { installer, .. }) = &self.current {
             return match installer.pause().await {
                 Ok(()) => false,
@@ -1153,7 +1154,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             return false;
         };
         self.report_session();
-        match game.pause().await {
+        match game.pause(wanted).await {
             Ok(save) => {
                 log_paused_save(game, save);
                 (self.report)(Input::GameFrozen);
@@ -1565,6 +1566,25 @@ async fn stop_asked(commands: &async_channel::Receiver<Command>, waiting: &mut V
     future::pending().await
 }
 
+/// Resolves when a command that ends the pause of the game waits: a save that is
+/// still being written then goes on. All commands are left in `waiting`. Never once
+/// the shell closes, which then waits for the save: the next one would freeze the
+/// game before its end.
+async fn game_wanted(commands: &async_channel::Receiver<Command>, waiting: &mut VecDeque<Command>) {
+    let ends_pause = |command: &Command| {
+        matches!(
+            command,
+            Command::Resume | Command::Close | Command::Stop | Command::Kill
+        )
+    };
+    while !waiting.iter().any(ends_pause) {
+        match commands.recv().await {
+            Ok(command) => waiting.push_back(command),
+            Err(_) => future::pending().await,
+        }
+    }
+}
+
 /// Logs a pause that did not make the game's save durable; the game keeps
 /// it in memory and writes it at its next save.
 fn log_paused_save(game: &Game, save: PausedSave) {
@@ -1632,6 +1652,28 @@ mod tests {
             ));
         }
         drop(sender);
+    }
+
+    #[test]
+    fn a_pause_is_cut_short_only_by_what_ends_it() {
+        let (sender, commands) = async_channel::unbounded();
+        let mut waiting = VecDeque::from([Command::ReadSession]);
+        assert!(sender.try_send(Command::ReleaseInhibitor).is_ok());
+        let wanted = game_wanted(&commands, &mut waiting).now_or_never();
+        assert_eq!(wanted, None);
+
+        assert!(sender.try_send(Command::Resume).is_ok());
+        async_io::block_on(game_wanted(&commands, &mut waiting));
+        assert!(matches!(
+            waiting.make_contiguous(),
+            [
+                Command::ReadSession,
+                Command::ReleaseInhibitor,
+                Command::Resume
+            ]
+        ));
+        let wanted = game_wanted(&commands, &mut waiting).now_or_never();
+        assert_eq!(wanted, Some(()), "it waits already");
     }
 
     #[test]

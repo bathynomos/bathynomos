@@ -660,6 +660,7 @@ impl App {
         if let Err(error) = self.host.audio.pause() {
             tracing::error!("cannot pause the audio: {error:#}");
         }
+        self.publisher.publish_paused(self.played);
         self.write_save_at_pause();
         self.publisher.publish_progress(self.console.progress());
         self.adjustment.paused();
