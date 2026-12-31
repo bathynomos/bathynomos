@@ -272,6 +272,8 @@ pub(crate) struct UnitPlan<'a> {
     pub achievements: Option<(&'a str, &'a Session)>,
     /// Whether the unit has the USB drives.
     pub drives: bool,
+    /// Whether the unit is that of an app whose player keeps no history.
+    pub history_off: bool,
     /// Whether an engine of BathynomOS can ask for the console's network. One of the player says so
     /// itself.
     pub network: bool,
@@ -286,6 +288,8 @@ pub(crate) const ENV_ACHIEVEMENTS: &str = "BATHYNOMOS_ACHIEVEMENTS";
 /// Only in the units of the engines that nothing can be asked of, as `none`.
 pub(crate) const ENV_CONTROL: &str = "BATHYNOMOS_CONTROL";
 pub(crate) const NO_CONTROL: &str = "none";
+/// Only in the units of the apps whose player keeps no history.
+const HISTORY_OFF: &str = "BATHYNOMOS_HISTORY=off";
 
 /// PID 1 of the units whose program knows nothing of BathynomOS. It passes SIGTERM on, which the
 /// kernel would keep from a program in its place, and reaps what the program leaves behind.
@@ -311,6 +315,7 @@ impl UnitPlan<'_> {
             self.achievements
                 .map(|(_, session)| format!("{ENV_ACHIEVEMENTS}={}", json!(session))),
         );
+        environment.extend(self.history_off.then(|| HISTORY_OFF.to_owned()));
         let mut written = vec![
             bind(self.save_dir),
             bind(&wayland_socket),
@@ -826,6 +831,7 @@ mod tests {
         save_dir: String,
         achievements: Option<(String, Session)>,
         drives: bool,
+        history_off: bool,
         network: bool,
         control: Control,
         player: Option<PlayerEngine>,
@@ -845,6 +851,7 @@ mod tests {
                 save_dir: "/saves/a".into(),
                 achievements: None,
                 drives: false,
+                history_off: false,
                 network: false,
                 control: Control::Game1,
                 player: None,
@@ -874,6 +881,7 @@ mod tests {
                     .as_ref()
                     .map(|(file, session)| (file.as_str(), session)),
                 drives: self.drives,
+                history_off: self.history_off,
                 network: self.network,
                 paths: &self.paths,
             };
@@ -1262,6 +1270,16 @@ mod tests {
         );
         let whose = r#"BATHYNOMOS_ACHIEVEMENTS={"digest":"0123","user":"Ada"}"#;
         assert!(elements(&properties, "Environment")?.contains(&whose.into()));
+        Ok(())
+    }
+
+    #[test]
+    fn the_unit_of_an_app_says_that_its_player_keeps_no_history() -> TestResult {
+        let mut fixture = Fixture::new();
+        let off = "BATHYNOMOS_HISTORY=off".into();
+        assert!(!elements(&fixture.properties()?, "Environment")?.contains(&off));
+        fixture.history_off = true;
+        assert!(elements(&fixture.properties()?, "Environment")?.contains(&off));
         Ok(())
     }
 

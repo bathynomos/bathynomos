@@ -1,7 +1,15 @@
-//! The activity of the profiles: each session, of what and for how long (ADR 0109).
+//! The activity of the profiles: each session, of what and for how long (ADR 0109). The
+//! applications of BathynomOS keep theirs among their saves.
+
+use std::fs;
+use std::io;
+use std::path::Path;
 
 use bathynomos_games::{GameId, ProfileId};
 use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::library::sync_dir;
+use crate::saves::entries;
 
 /// A game taken up again this soon after it stopped running goes on with its session. So does
 /// one whose clock was set back by no more than this.
@@ -74,6 +82,49 @@ pub(crate) fn record(
         )?;
     }
     Ok(())
+}
+
+/// Erases what the applications of BathynomOS keep in the saves of a profile, `saves` being
+/// their directory: the files of `home/.local/state/bathynomos-*/activity/`, but for `off`,
+/// which is the player's choice in the application. A failure in one save leaves the others
+/// to be erased, and is returned at the end.
+pub(crate) fn erase_applications(saves: &Path) -> io::Result<()> {
+    let mut erased = Ok(());
+    for save in entries(saves)? {
+        erased = erased.and(erase_save(&save.path()));
+    }
+    erased
+}
+
+fn erase_save(save: &Path) -> io::Result<()> {
+    let states = save.canonicalize()?.join("home/.local/state");
+    if !is_own_directory(&states) {
+        return Ok(());
+    }
+    for application in entries(&states)? {
+        let name = application.file_name();
+        let activity = application.path().join("activity");
+        if !name.as_encoded_bytes().starts_with(b"bathynomos-") || !is_own_directory(&activity) {
+            continue;
+        }
+        for file in entries(&activity)? {
+            if file.file_type()?.is_file() && file.file_name() != "off" {
+                match fs::remove_file(file.path()) {
+                    // An application that is open renames the files that it writes.
+                    Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+                    _ => {}
+                }
+            }
+        }
+        sync_dir(&activity)?;
+    }
+    Ok(())
+}
+
+/// Whether `path`, below a canonical directory, is a directory reached without a link: one
+/// that a program made must not lead the console out of its saves.
+fn is_own_directory(path: &Path) -> bool {
+    path.canonicalize().is_ok_and(|real| real == path) && path.is_dir()
 }
 
 /// Deletes the activity of `profile`, and the titles that no other profile has.

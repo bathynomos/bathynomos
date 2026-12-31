@@ -34,6 +34,7 @@ Details are a JSON object, so that a new one needs no new format. An absent deta
 - The console writes a session with the total play time, in the same transaction, each time a game stops running. Apps have no play time.
 - It stays on the console: nothing sends it to another device or a server. A record does not name its device; whatever puts several together does.
 - It is on until a player turns it off, on the page of the profile, where it can also be erased. Neither touches the play time of the games.
+- Both reach the applications of BathynomOS, which keep their record among their saves: they are started with `BATHYNOMOS_HISTORY=off`, so one that is already open follows at its next start, and erasing removes their files ([recipe protocol](../../protocols/recipe.md)). Earlier saves that were set aside keep what they had.
 - It goes with its profile, and follows it when the home changes its id.
 - No engine tells that a game was finished, so the console marks none.
 

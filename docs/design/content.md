@@ -157,7 +157,7 @@ T6 Dialog over the profile's page: its avatar, "Delete <name>?", "Its saves and 
 
 ### Erase a history
 
-T6 Dialog over the profile's page: "Erase <name>'s history?", buttons Cancel (focused) and Erase. Erase closes the dialog, with the page's focus on "Erase history". What goes is what the console kept day by day; the play time of each game stays. No notice on success. B or Cancel returns to the page.
+T6 Dialog over the profile's page: "Erase <name>'s history?", buttons Cancel (focused) and Erase. Erase closes the dialog, with the page's focus on "Erase history". What goes is what the console and the applications of BathynomOS kept of each session; the play time of each game stays. No notice on success. B or Cancel returns to the page.
 
 ## Achievements
 

@@ -1576,6 +1576,8 @@ impl Driver {
         self.controller.press(Press::A)?;
         // To the system row, then to the recent row.
         self.press_all(&[Press::B, Press::B])?;
+        // The picture of a theme loads behind home, which shows without it meanwhile.
+        thread::sleep(REST_TIME);
         self.capture(name)
     }
 

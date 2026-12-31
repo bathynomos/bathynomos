@@ -161,6 +161,8 @@ pub struct Launch<'a> {
 pub struct App {
     /// Whether it reads the USB drives that are mounted, in [`DRIVES_DIR`](crate::DRIVES_DIR).
     pub drives: bool,
+    /// Whether the player has their history kept, which an app may keep among its saves.
+    pub keeps_history: bool,
 }
 
 /// A game unit found by [`Games::recover`].
@@ -333,6 +335,7 @@ impl Games {
             save_dir,
             achievements: session.map(|session| (achievements_file.as_str(), session)),
             drives: app.is_some_and(|app| app.drives),
+            history_off: app.is_some_and(|app| !app.keeps_history),
             network,
             paths,
         }
