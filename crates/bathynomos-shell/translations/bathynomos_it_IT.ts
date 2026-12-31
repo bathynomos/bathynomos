@@ -2871,7 +2871,7 @@
     <message>
         <source>Keep my history</source>
         <extracomment>A switch: whether what the player does is kept, day by day.</extracomment>
-        <translation>Conserva la mia cronologia</translation>
+        <translation>Conserva cronologia</translation>
     </message>
     <message>
         <source>Erase history</source>

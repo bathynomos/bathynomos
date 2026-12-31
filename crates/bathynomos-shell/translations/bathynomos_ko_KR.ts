@@ -5316,7 +5316,7 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>The Great Wave</source>
         <extracomment>A theme: the print by Hokusai; use the name that it is known by.</extracomment>
-        <translation>가나가와 해변의 높은 파도 아래</translation>
+        <translation>가나가와의 큰 파도</translation>
     </message>
     <message>
         <source>Dark</source>
