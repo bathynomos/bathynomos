@@ -14,6 +14,8 @@ Sizes are designed on a 1080-line screen. Each window creates `Metrics { viewWid
 
 A built-in panel smaller than 7 inches is held at the same distance, so its unit is not smaller there: `panelHeight`, which `Panels.height(Screen.name)` gives, is the real height of the panel, 0 for any other screen, and a unit has at least the 0.087 mm that it has on a 7-inch 1280x800 panel. Whatever the panel and the interface size, a screen has 800 x 600 units at least. Under 1100 units wide or 700 high, `narrow` is true and the page has its [small layout](templates.md#small-screens) ([ADR 0099](../adr/0099-layouts-of-their-own-for-small-screens.md)). A 640x480 panel of 3.5 inches has 810 x 608 units, a 720x480 panel of 3.4 inches 900 x 600, and a 720x720 panel of 4 inches 814 x 814; "Interface size" changes little or nothing there.
 
+An application whose windows take any shape, a phone held upright among them, has layouts of its own for them: its `Metrics` sets `unit` and `narrow` instead.
+
 ## Colour
 
 Neutral, and dark unless the player chooses otherwise: a console is used in dim rooms and next to game art, so the interface is a graphite frame with white type and no hue of its own. The [theme](content.md#themes) "Light" turns it into a white frame with black type, for a bright room or for taste ([ADR 0087](../adr/0087-a-theme-for-each-profile.md)). Colour on screen comes from the games' art, never made up for a game without any, from the avatars that players choose and from status (failure, success, warning), never from decoration. The one exception is the player's: the picture of a theme behind Home.
