@@ -1,7 +1,7 @@
 //! What the service answers, read as `rcheevos` does but trusted in nothing. None stands for an
 //! answer that makes no sense.
 
-use bathynomos_achievements::talk::{Achievement, SignedIn};
+use bathynomos_achievements::talk::{Achievement, SignedIn, Toward};
 use serde::Deserialize;
 
 /// The category of a finished achievement.
@@ -67,6 +67,8 @@ pub(crate) fn sets(body: &[u8]) -> Option<Vec<Set>> {
         flags: u32,
         mem_addr: Option<String>,
         badge_name: Option<String>,
+        #[serde(rename = "Type")]
+        kind: Option<String>,
     }
     let reply: Reply = serde_json::from_slice(body).ok()?;
     reply.success.then(|| {
@@ -91,6 +93,11 @@ pub(crate) fn sets(body: &[u8]) -> Option<Vec<Set>> {
                                 .badge_name
                                 .filter(|name| is_picture(name))
                                 .unwrap_or_default(),
+                            toward: match achievement.kind.as_deref() {
+                                Some("progression") => Some(Toward::Progression),
+                                Some("win_condition") => Some(Toward::Win),
+                                _ => None,
+                            },
                         })
                     })
                     .collect(),
@@ -189,6 +196,7 @@ mod tests {
             description: String::new(),
             condition: format!("0xH0010={id}"),
             picture: picture.to_owned(),
+            toward: None,
         };
         assert_eq!(
             sets(body.as_bytes()),

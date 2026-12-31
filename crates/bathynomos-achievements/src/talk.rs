@@ -104,6 +104,17 @@ pub struct Achievement {
     pub condition: String,
     /// The name of its picture.
     pub picture: String,
+    /// What it shows of the game being beaten, for the few that show it.
+    pub toward: Option<Toward>,
+}
+
+/// A game is beaten once every achievement of its progression is unlocked, and one of its
+/// winning conditions, each only if the set has some.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Toward {
+    Progression,
+    Win,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]

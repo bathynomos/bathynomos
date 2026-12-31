@@ -208,6 +208,7 @@ fn a_password_opens_an_account_whose_games_are_then_given() -> TestResult {
         description: format!("Description {id}"),
         condition: format!("0xH0010={id}"),
         picture: format!("p{id}"),
+        toward: None,
     };
     assert_eq!(
         answers,

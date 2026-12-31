@@ -39,6 +39,7 @@ const SCHEMA: i64 = 1;
 /// `transfers` never gives an id twice, since partial files are named after it, unless a repair
 /// lost the last rows. `transfers_first` holds those that the player put before the others, the
 /// last one put there first.
+/// `achievement_types` holds what some achievements of a list show of their game being beaten.
 /// `achievement_games` holds the key by which a source of achievements knows a game, null for
 /// one it cannot know. `achievements` are the lists by that key, which several games can
 /// share, and `achievement_lists` those that a profile got for its account. The id of an
@@ -170,6 +171,13 @@ CREATE TABLE IF NOT EXISTS achievements (
     title TEXT NOT NULL,
     description TEXT NOT NULL,
     picture TEXT,
+    PRIMARY KEY (source, key, id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS achievement_types (
+    source TEXT NOT NULL,
+    key TEXT NOT NULL,
+    id TEXT NOT NULL,
+    toward TEXT NOT NULL,
     PRIMARY KEY (source, key, id)
 ) STRICT;
 CREATE TABLE IF NOT EXISTS achievement_conditions (
@@ -385,6 +393,10 @@ const TABLES: &[Table] = &[
     Table {
         name: "achievements",
         columns: "source, key, id, position, title, description, picture",
+    },
+    Table {
+        name: "achievement_types",
+        columns: "source, key, id, toward",
     },
     Table {
         name: "achievement_conditions",
