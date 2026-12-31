@@ -370,7 +370,7 @@ impl Library {
         Ok(())
     }
 
-    fn profile_saves_dir(&self, profile: &ProfileId) -> PathBuf {
+    pub(crate) fn profile_saves_dir(&self, profile: &ProfileId) -> PathBuf {
         self.saves_dir().join(profile.to_string())
     }
 

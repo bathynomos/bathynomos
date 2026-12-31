@@ -165,9 +165,20 @@ impl Library {
         Ok(true)
     }
 
-    /// Erases the activity of a profile, whose play times stay. False when the console has
-    /// no such profile.
+    /// Whether the activity of a profile is kept: false once the player turned that off.
+    pub fn records_activity(&self, id: &ProfileId) -> Result<bool> {
+        let off = self.db().query_row(
+            "SELECT EXISTS (SELECT 1 FROM activity_off WHERE profile = ?1)",
+            [id.to_string()],
+            |row| row.get::<_, bool>(0),
+        )?;
+        Ok(!off)
+    }
+
+    /// Erases the activity of a profile, that of the applications of BathynomOS included,
+    /// whose play times stay. False when the console has no such profile.
     pub fn erase_activity(&self, id: &ProfileId) -> Result<bool> {
+        let _saves = lock(&self.saves_lock);
         let mut db = self.db();
         let transaction = db.transaction()?;
         if !is_listed(&transaction, id)? {
@@ -175,6 +186,7 @@ impl Library {
         }
         activity::delete_profile(&transaction, id)?;
         transaction.commit()?;
+        activity::erase_applications(&self.profile_saves_dir(id))?;
         Ok(true)
     }
 

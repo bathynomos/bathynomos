@@ -1,7 +1,14 @@
-//! The activity of the profiles: each session, of what and for how long (ADR 0109).
+//! The activity of the profiles: each session, of what and for how long (ADR 0109). The
+//! applications of BathynomOS keep theirs among their saves.
+
+use std::fs;
+use std::io;
+use std::path::Path;
 
 use bathynomos_games::{GameId, ProfileId};
 use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::saves::entries;
 
 /// A game taken up again this soon after it stopped running goes on with its session. So does
 /// one whose clock was set back by no more than this.
@@ -72,6 +79,38 @@ pub(crate) fn record(
                  details = json_patch(details, excluded.details)",
             [GAME, &item],
         )?;
+    }
+    Ok(())
+}
+
+/// Erases what the applications of BathynomOS keep in the saves of a profile, `saves` being
+/// their directory: the files of `home/.local/state/bathynomos-*/activity/`, but for `off`,
+/// which is the player's choice in the application.
+pub(crate) fn erase_applications(saves: &Path) -> io::Result<()> {
+    for save in entries(saves)? {
+        let states = save.path().join("home/.local/state");
+        for application in entries(&states)? {
+            if !application
+                .file_name()
+                .as_encoded_bytes()
+                .starts_with(b"bathynomos-")
+            {
+                continue;
+            }
+            let activity = application.path().join("activity");
+            // A link that a program made must not lead the console out of its saves.
+            if !activity
+                .symlink_metadata()
+                .is_ok_and(|found| found.is_dir())
+            {
+                continue;
+            }
+            for file in entries(&activity)? {
+                if file.file_type()?.is_file() && file.file_name() != "off" {
+                    fs::remove_file(file.path())?;
+                }
+            }
+        }
     }
     Ok(())
 }

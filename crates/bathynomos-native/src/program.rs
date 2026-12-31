@@ -13,7 +13,8 @@ use crate::layers::CACHE;
 
 /// The variables of the engine that the program gets too. The others are the
 /// engine's own, such as its sockets.
-const INHERITED: [&str; 6] = [
+const INHERITED: [&str; 7] = [
+    "BATHYNOMOS_HISTORY",
     "LANG",
     "LOGNAME",
     "PATH",

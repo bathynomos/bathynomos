@@ -90,6 +90,10 @@ BathynomOS sets, and a recipe cannot: `HOME`, `LANG`, `WAYLAND_DISPLAY`, those t
 start with `XDG_` or `BATHYNOMOS_`, `SDL_JOYSTICK_DISABLE_UDEV`, `APPDIR` when a
 download is an AppImage, and the variables of systemd.
 
+An app of a player who turned their history off finds `BATHYNOMOS_HISTORY=off`, and then keeps
+none. When the player erases it, BathynomOS removes the files that the applications of its own
+keep in `{home}/.local/state/bathynomos-*/activity/`, but for `off`.
+
 The program starts in `{program}`. What it writes there and in `{home}` is
 kept for each player apart, over files that never change; what it writes in
 `XDG_CACHE_HOME` can go at any time. The program ends with its last process. A first

@@ -404,6 +404,32 @@ fn each_session_is_kept_until_the_profile_goes() -> TestResult {
 }
 
 #[test]
+fn erasing_a_history_erases_what_the_applications_keep_of_it() -> TestResult {
+    let console = Console::new(&["a"])?;
+    let (ada, alan) = (console.profile("Ada")?, console.profile("Alan")?);
+    let state = |profile, name: &str| {
+        let dir = console.save_dir(profile, "a").join("home/.local/state");
+        dir.join(name)
+    };
+    let kept = [
+        state(&ada, "bathynomos-cinema/activity/off"),
+        state(&ada, "bathynomos-cinema/position.json"),
+        state(&ada, "another/activity/2026-12.json"),
+        state(&alan, "bathynomos-cinema/activity/2026-12.json"),
+    ];
+    let erased = state(&ada, "bathynomos-cinema/activity/2026-12.json");
+    for file in kept.iter().chain([&erased]) {
+        fs::create_dir_all(file.parent().ok_or("no directory")?)?;
+        fs::write(file, "")?;
+    }
+
+    assert!(console.library.erase_activity(&ada)?);
+    assert!(!erased.exists());
+    assert_eq!(kept.map(|file| file.exists()), [true; 4]);
+    Ok(())
+}
+
+#[test]
 fn a_game_that_the_console_does_not_keep_up_with_is_known_until_it_does() -> TestResult {
     let console = Console::new(&["a", "b"])?;
     let library = &console.library;
