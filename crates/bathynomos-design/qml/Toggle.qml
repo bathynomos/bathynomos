@@ -32,7 +32,8 @@ Rectangle {
     }
 
     Rectangle {
-        anchors.verticalCenter: parent.verticalCenter
+        // An anchor would round this to a logical pixel, which is several of a phone's.
+        y: root.metrics.space1
         x: root.metrics.space1 + root.position * (parent.width - width - 2 * root.metrics.space1)
         width: height
         height: parent.height - 2 * root.metrics.space1

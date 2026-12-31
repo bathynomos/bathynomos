@@ -53,7 +53,8 @@ RowFrame {
             id: knob
 
             visible: root.adjustable
-            anchors.verticalCenter: parent.verticalCenter
+            // Not an anchor, which rounds to a logical pixel.
+            y: (parent.height - height) / 2
             x: (parent.width - width) * root.position / 100
             width: root.metrics.sliderKnob
             height: width
