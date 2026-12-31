@@ -2151,7 +2151,7 @@
     </message>
     <message>
         <source>Connect the charger to install.</source>
-        <translation>Zum Installieren Ladegerät anschließen.</translation>
+        <translation>Schließe zuerst das Ladegerät an.</translation>
     </message>
     <message>
         <source>Language</source>
@@ -2195,7 +2195,7 @@
     </message>
     <message>
         <source>The system couldn&apos;t be copied. The USB drive or the internal storage may be damaged.</source>
-        <translation>Das System wurde nicht kopiert. USB-Stick oder interner Speicher sind vielleicht defekt.</translation>
+        <translation>Kopieren nicht möglich. USB-Stick oder interner Speicher ist vielleicht defekt.</translation>
     </message>
 </context>
 <context>
