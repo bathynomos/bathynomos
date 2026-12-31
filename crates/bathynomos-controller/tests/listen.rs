@@ -18,7 +18,6 @@ use evdev::{
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 
-const TEST: &str = "every_press_of_a_controller_is_heard";
 /// Has gilrs follow `/dev/input` itself.
 const WITHOUT_UDEV: &str = "GILRS_DISABLE_UDEV";
 
@@ -46,13 +45,13 @@ fn every_press_of_a_controller_is_heard() -> Result<(), Box<dyn std::error::Erro
     Ok(())
 }
 
-/// Runs this test again where the events of udev do not arrive, as in the sandbox of a recipe's
+/// Runs the test again where the events of udev do not arrive, as in the sandbox of a recipe's
 /// program, which gets the same variable.
 fn hear_without_udev() -> Result<(), Box<dyn std::error::Error>> {
     let status = Command::new("unshare")
         .args(["--user", "--map-current-user", "--net"])
         .arg(env::current_exe()?)
-        .args(["--exact", "--ignored", TEST])
+        .arg("--ignored")
         .env(WITHOUT_UDEV, "1")
         .status()?;
     assert!(status.success(), "nothing is heard without udev");
