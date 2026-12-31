@@ -1036,6 +1036,8 @@ pub enum Confirm {
     SwitchProfile { to: ProfileId },
     /// Remove the profile whose page shows; over it.
     RemoveProfile,
+    /// Erase the activity of the profile whose page shows; over it.
+    EraseActivity,
     /// Erase everything and restart; over Settings.
     Erase,
     /// Erase the disk chosen and install the system on it; over the installer.
@@ -1084,6 +1086,7 @@ impl Confirm {
             Self::Switch { .. }
             | Self::SwitchProfile { .. }
             | Self::RemoveProfile
+            | Self::EraseActivity
             | Self::Close
             | Self::TakeGame { .. }
             | Self::RemoveGame { .. }
@@ -7441,6 +7444,7 @@ impl Shell {
             (Confirm::Install, _) => self.install(),
             (Confirm::SwitchProfile { to }, _) => self.close_and_switch(to),
             (Confirm::RemoveProfile, _) => self.remove_profile(),
+            (Confirm::EraseActivity, _) => self.erase_activity(),
             (Confirm::ForgetNetwork, _) => self.forget_network(),
             (Confirm::JoinFailed, _) => self.retry_join(),
             // They have no such button, or answer it apart.

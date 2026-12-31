@@ -4723,12 +4723,14 @@ pub struct ProfileView {
     name: String,
     avatar: String,
     shows_achievements: bool,
+    records_activity: bool,
 }
 
 impl ProfileView {
     pub fn of(profile: &Profile) -> Self {
         Self {
             shows_achievements: profile.shows_achievements,
+            records_activity: profile.records_activity,
             ..Self::named(&profile.name, &profile.avatar)
         }
     }
@@ -4743,6 +4745,7 @@ impl ProfileView {
             name: name.to_owned(),
             avatar: avatar.to_owned(),
             shows_achievements: false,
+            records_activity: true,
         }
     }
 
@@ -4752,6 +4755,10 @@ impl ProfileView {
         map.insert(
             QString::from("showsAchievements"),
             QVariant::from(&self.shows_achievements),
+        );
+        map.insert(
+            QString::from("recordsActivity"),
+            QVariant::from(&self.records_activity),
         );
         for (key, value) in [("name", &self.name), ("avatar", &self.avatar)] {
             map.insert(
@@ -4770,7 +4777,7 @@ impl ProfilesView {
         let first_boot = shell.first_boot();
         let asked = matches!(
             dialog.map(|dialog| dialog.confirm),
-            Some(Confirm::SwitchProfile { .. } | Confirm::RemoveProfile)
+            Some(Confirm::SwitchProfile { .. } | Confirm::RemoveProfile | Confirm::EraseActivity)
         );
         Self {
             listed: profiles.listed().map(ProfileView::of).collect(),
@@ -4803,6 +4810,8 @@ impl ProfilesView {
                     ProfileRow::AllAchievements => ffi::ProfileRow::AllAchievementsRow,
                     ProfileRow::SignIn => ffi::ProfileRow::SignInRow,
                     ProfileRow::SignOut => ffi::ProfileRow::SignOutRow,
+                    ProfileRow::RecordActivity => ffi::ProfileRow::RecordActivityRow,
+                    ProfileRow::EraseActivity => ffi::ProfileRow::EraseActivityRow,
                     ProfileRow::Remove => ffi::ProfileRow::RemoveProfileRow,
                 })
                 .collect(),
@@ -5681,6 +5690,7 @@ fn dialog_kind(dialog: Option<Dialog>) -> ffi::Dialog {
         Some(Confirm::OpenInstaller) => ffi::Dialog::OpenInstallerDialog,
         Some(Confirm::SwitchProfile { .. }) => ffi::Dialog::SwitchProfileDialog,
         Some(Confirm::RemoveProfile) => ffi::Dialog::RemoveProfileDialog,
+        Some(Confirm::EraseActivity) => ffi::Dialog::EraseActivityDialog,
         Some(Confirm::Erase) => ffi::Dialog::EraseDialog,
         Some(Confirm::Install) => ffi::Dialog::InstallDialog,
         Some(Confirm::ForgetNetwork) => ffi::Dialog::ForgetNetworkDialog,
@@ -6893,19 +6903,20 @@ mod tests {
         assert_eq!(row.profiles.focus, 1);
 
         press(&mut shell, Action::Action);
-        press(&mut shell, Action::Down);
-        press(&mut shell, Action::Down);
-        press(&mut shell, Action::Down);
+        for _ in 0..5 {
+            press(&mut shell, Action::Down);
+        }
         press(&mut shell, Action::Accept);
         let page = as_shown(&shell, &row);
         assert!(page.profiles.place == ffi::ProfilesPlace::AtProfilePage);
         assert!(page.home_dialog == ffi::Dialog::RemoveProfileDialog);
         assert_eq!(page.profiles.chosen.number, 2);
-        assert_eq!((page.profiles.rows.len(), page.profiles.row_focus), (4, 3));
+        assert_eq!((page.profiles.rows.len(), page.profiles.row_focus), (6, 5));
 
         press(&mut shell, Action::Back);
-        press(&mut shell, Action::Up);
-        press(&mut shell, Action::Up);
+        for _ in 0..4 {
+            press(&mut shell, Action::Up);
+        }
         press(&mut shell, Action::Accept);
         let pictures = as_shown(&shell, &page);
         assert!(pictures.profiles.place == ffi::ProfilesPlace::AtProfilePicture);
@@ -6916,8 +6927,9 @@ mod tests {
         assert_eq!(as_shown(&shell, &pictures).profiles.avatar_tab, 1);
         press(&mut shell, Action::Back);
         assert_eq!(as_shown(&shell, &pictures).profiles.avatar_marked, marked);
-        press(&mut shell, Action::Down);
-        press(&mut shell, Action::Down);
+        for _ in 0..4 {
+            press(&mut shell, Action::Down);
+        }
         press(&mut shell, Action::Accept);
 
         press(&mut shell, Action::Right);
@@ -6926,7 +6938,7 @@ mod tests {
         assert_eq!(removed.profiles.listed.len(), 2);
         assert_eq!(removed.profiles.focus, 1);
         assert_eq!(removed.profiles.chosen.number, 2);
-        assert_eq!(removed.profiles.row_focus, 3);
+        assert_eq!(removed.profiles.row_focus, 5);
 
         press(&mut shell, Action::Accept);
         shell.handle(6_000, Input::Tick);

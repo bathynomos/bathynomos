@@ -51,6 +51,19 @@ ProfileSheet {
                 text: qsTr("Sign out"),
                 value: shell.achievementsAccountRefused ? "" : shell.achievementsAccount
             };
+        case Shell.RecordActivityRow:
+            return {
+                icon: "clock-counter-clockwise",
+                //: A switch: whether what the player does is kept, day by day.
+                text: qsTr("Keep my history"),
+                toggles: true,
+                on: shell.chosenProfile.recordsActivity
+            };
+        case Shell.EraseActivityRow:
+            return {
+                icon: "x",
+                text: qsTr("Erase history")
+            };
         default:
             return {
                 icon: "trash",

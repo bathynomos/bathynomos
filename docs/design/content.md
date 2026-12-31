@@ -132,6 +132,8 @@ T3 List without tabs, status bar title "Profile", in two columns: on the left, t
 - **All achievements** `trophy`, how many the profile unlocked as its value, `caret-right`: opens [Achievements](#achievements). B there returns to this row.
 - **Sign in** `globe`, "RetroAchievements" as its value, `caret-right`: opens [text entry](keyboard.md#text-entry) for the name, "RetroAchievements username", then for the password, hidden, "RetroAchievements password". Under the row: "The achievements of your games come from RetroAchievements, which learns this console's internet address, its version, and which games are in its library." While the service answers, the row shows the [Spinner](design-system.md#components) and does nothing. The password is never kept. What went wrong is a [notice](feedback.md#achievements), and the name typed stays for the next try of this profile. When the service no longer takes the account, the row says "Sign in again", with the name of the account, which is typed already, and under it "RetroAchievements asks you to sign in again. What you unlock until then is kept, and sent afterwards."
 - **Sign out** `x`, once there is an account, whose name is its value unless Sign in says it already: forgets the account on this console. What was unlocked stays with the profile, and shows again once the same account is back.
+- **Keep my history** `clock-counter-clockwise`, a toggle, on at first ([ADR 0108](../adr/0108-the-activity-of-a-profile.md)). Turned off, the console no longer keeps what the profile plays day by day; what is kept stays, and the play time of each game goes on.
+- **Erase history** `x`: opens [Erase a history](#erase-a-history).
 - **Delete profile** `trash`: opens [Delete a profile](#delete-a-profile). [Hidden](navigation.md#within-a-screen) for the last profile, and for the current one while a game is starting, open or [closing](navigation.md#end-of-a-game).
 
 Hints: B Back, A Choose. Back: B returns to Profiles with the profile focused.
@@ -152,6 +154,10 @@ Hints: B Back, A Choose.
 ### Delete a profile
 
 T6 Dialog over the profile's page: its avatar, "Delete <name>?", "Its saves and play history will be deleted. This can't be undone.", buttons Cancel (focused) and Delete, since nothing brings them back, unlike [Remove game](#remove-a-game). Delete closes the dialog and the page: Profiles shows, with focus on the next profile, otherwise the previous one, never on "Add a profile". When the profile was the current one, the oldest one left becomes the current one and takes the mark ([ADR 0029](../adr/0029-player-profiles.md)). Games stay on the console. No notice on success. B or Cancel returns to the page with "Delete profile" focused.
+
+### Erase a history
+
+T6 Dialog over the profile's page: "Erase <name>'s history?", buttons Cancel (focused) and Erase. Erase closes the dialog, with the page's focus on "Erase history". What goes is what the console kept day by day; the play time of each game stays. No notice on success. B or Cancel returns to the page.
 
 ## Achievements
 

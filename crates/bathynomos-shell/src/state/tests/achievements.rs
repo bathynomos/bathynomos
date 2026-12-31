@@ -143,6 +143,8 @@ fn nothing_shows_until_a_profile_turns_achievements_on() -> TestResult {
         ProfileRow::Name,
         ProfileRow::Picture,
         ProfileRow::ShowAchievements,
+        ProfileRow::RecordActivity,
+        ProfileRow::EraseActivity,
     ];
     assert_eq!(console.shell.profile_rows(), rows);
     console.focus_row(ProfileRow::ShowAchievements);
@@ -165,7 +167,12 @@ fn nothing_shows_until_a_profile_turns_achievements_on() -> TestResult {
     console.overview_is(Overview::default());
     assert_eq!(
         console.shell.profile_rows()[3..],
-        [ProfileRow::AllAchievements, ProfileRow::SignIn]
+        [
+            ProfileRow::AllAchievements,
+            ProfileRow::SignIn,
+            ProfileRow::RecordActivity,
+            ProfileRow::EraseActivity,
+        ]
     );
 
     assert_eq!(console.press(Action::Accept), switch(false));
@@ -262,7 +269,9 @@ fn an_account_that_is_refused_can_sign_in_again_or_leave() -> TestResult {
         [
             ProfileRow::AllAchievements,
             ProfileRow::SignIn,
-            ProfileRow::SignOut
+            ProfileRow::SignOut,
+            ProfileRow::RecordActivity,
+            ProfileRow::EraseActivity
         ]
     );
     Ok(())

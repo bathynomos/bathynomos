@@ -243,6 +243,8 @@ pub mod ffi {
         AllAchievementsRow,
         SignInRow,
         SignOutRow,
+        RecordActivityRow,
+        EraseActivityRow,
         RemoveProfileRow,
     }
 
@@ -747,6 +749,7 @@ pub mod ffi {
         OpenInstallerDialog,
         SwitchProfileDialog,
         RemoveProfileDialog,
+        EraseActivityDialog,
         EraseDialog,
         InstallDialog,
         ForgetNetworkDialog,

@@ -23,7 +23,8 @@ struct Slice {
 }
 
 /// Adds the `seconds` that `profile` played `game` until `ended`, in seconds since 1 January
-/// 1970 as the player's clock showed them. An app has no play time.
+/// 1970 as the player's clock showed them. An app has no play time, and a profile may keep no
+/// activity.
 pub(crate) fn record(
     db: &Connection,
     profile: &ProfileId,
@@ -36,6 +37,7 @@ pub(crate) fn record(
         "INSERT INTO activity (profile, kind, item, day, part, seconds)
          SELECT ?1, ?2, ?3, ?4, ?5, ?6
          WHERE NOT EXISTS (SELECT 1 FROM programs WHERE game = ?3 AND kind = 'app')
+             AND NOT EXISTS (SELECT 1 FROM activity_off WHERE profile = ?1)
          ON CONFLICT (profile, kind, item, day, part) DO UPDATE SET
              seconds = seconds + excluded.seconds",
     )?;

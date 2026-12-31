@@ -41,6 +41,12 @@ pub enum Request {
         profile: ProfileId,
         shown: bool,
     },
+    /// Keeps the activity of a profile from now on, or no longer does.
+    RecordActivity {
+        profile: ProfileId,
+        recorded: bool,
+    },
+    EraseActivity(ProfileId),
     /// Never the profile of a game whose unit is alive.
     Remove(ProfileId),
     /// Never while a game's unit is alive.
@@ -69,6 +75,11 @@ pub enum Report {
         profile: ProfileId,
         shown: bool,
     },
+    ActivityRecorded {
+        profile: ProfileId,
+        recorded: bool,
+    },
+    ActivityErased(ProfileId),
     /// `player` is the profile that became current, when the one removed was.
     Removed {
         profile: ProfileId,
@@ -138,6 +149,14 @@ impl Request {
                 known(profile, library.show_achievements(&profile, shown)?)?;
                 Ok(Report::AchievementsShown { profile, shown })
             }
+            Self::RecordActivity { profile, recorded } => {
+                known(profile, library.record_activity(&profile, recorded)?)?;
+                Ok(Report::ActivityRecorded { profile, recorded })
+            }
+            Self::EraseActivity(profile) => {
+                known(profile, library.erase_activity(&profile)?)?;
+                Ok(Report::ActivityErased(profile))
+            }
             Self::Remove(profile) => {
                 let current = library.current_profile()?.map(|current| current.id);
                 let oldest = library
@@ -193,6 +212,7 @@ pub(crate) mod tests {
             theme: String::new(),
             created: SystemTime::UNIX_EPOCH,
             shows_achievements: false,
+            records_activity: true,
         }
     }
 
@@ -363,6 +383,11 @@ pub(crate) mod tests {
                 profile: unknown,
                 shown: true,
             },
+            Request::RecordActivity {
+                profile: unknown,
+                recorded: false,
+            },
+            Request::EraseActivity(unknown),
             Request::Rename {
                 profile: before.1.profile,
                 name: " ".into(),

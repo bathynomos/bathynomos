@@ -971,7 +971,13 @@ impl Session<'_> {
         )?;
         press(plumber, "ui_back")?;
         if profiles > 1 {
-            for _ in ["Picture", "Show achievements", "Delete profile"] {
+            for _ in [
+                "Picture",
+                "Show achievements",
+                "Keep my history",
+                "Erase history",
+                "Delete profile",
+            ] {
                 press(plumber, "ui_down")?;
             }
             press(plumber, "ui_accept")?;

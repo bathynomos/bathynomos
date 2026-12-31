@@ -92,7 +92,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 122] = [
+const IMPLEMENTED: [&str; 123] = [
     DEVELOPER_MODE,
     ENGINES,
     ADD_ENGINES,
@@ -196,6 +196,7 @@ const IMPLEMENTED: [&str; 122] = [
     PROGRAM_KEYBOARD,
     REMOVE_GAME,
     REMOVE_PROFILE,
+    ERASE_ACTIVITY,
     SETTINGS,
     SHUTTING_DOWN,
     SORTING,
@@ -2738,7 +2739,7 @@ const PLANS: [Plan; 60] = [
                 game_open: false,
             },
         ],
-        depth: 5,
+        depth: 4,
         displays: false,
         can_sleep: true,
         power_key_held: true,
@@ -3382,6 +3383,7 @@ const PROFILE_PAGE: &str = "Profile page";
 const PROFILE_PICTURE: &str = "Profile picture";
 const ADD_PROFILE: &str = "Add a profile";
 const REMOVE_PROFILE: &str = "Delete profile";
+const ERASE_ACTIVITY: &str = "Erase history";
 const CONFIRM_SWITCH_PROFILE: &str = "Confirm (switch profile)";
 const WHO_PLAYS: &str = "Who's playing";
 const UPDATE_NONE: &str = "Update (none)";
@@ -3971,6 +3973,7 @@ fn view(shell: &Shell) -> View {
             Confirm::OpenInstaller => (OPEN_INSTALLER, "Install"),
             Confirm::SwitchProfile { .. } => (CONFIRM_SWITCH_PROFILE, "Close and switch"),
             Confirm::RemoveProfile => (REMOVE_PROFILE, "Delete"),
+            Confirm::EraseActivity => (ERASE_ACTIVITY, "Erase"),
             Confirm::Erase => (CONFIRM_RESET, "Erase"),
             Confirm::Install => (INSTALLER_CONFIRM, "Erase and install"),
             Confirm::ForgetNetwork => (FORGET_NETWORK, "Forget"),
@@ -4716,6 +4719,11 @@ fn profiles_view(shell: &Shell) -> View {
                 ProfileRow::AllAchievements => Element::named("row", "All achievements"),
                 ProfileRow::SignIn => Element::named("row", "Sign in"),
                 ProfileRow::SignOut => Element::named("row", "Sign out"),
+                ProfileRow::RecordActivity => Element {
+                    class: Some("toggle"),
+                    ..Element::named("row", "Keep my history")
+                },
+                ProfileRow::EraseActivity => Element::named("row", "Erase history"),
                 ProfileRow::Remove => Element::named("row", "Delete profile"),
             });
             (PROFILE_PAGE, elements.collect(), focus.unwrap_or(0))
@@ -8426,6 +8434,13 @@ impl State {
                 profile,
                 shown: false,
             },
+            // The switch stays on: a walk with both values for each profile does not end, and
+            // the tests of the state turn it off.
+            ProfileRequest::RecordActivity { profile, .. } => ProfileReport::ActivityRecorded {
+                profile,
+                recorded: true,
+            },
+            ProfileRequest::EraseActivity(profile) => ProfileReport::ActivityErased(profile),
             ProfileRequest::Remove(removed) => {
                 self.histories.remove(&removed);
                 let oldest = self.shell.profiles().listed().next();

@@ -642,7 +642,8 @@ PROFILES = [
            actions=[accept("row:Name", "Choose", "Text entry"),
                     accept("row:Picture", "Choose", "Profile picture"),
                     *toggle("Turn on", "Turn off",
-                            effect="show the achievements of the profile, or everything about them hides"),
+                            effect="the setting of the row turns on or off: the achievements of the profile, whose "
+                                   "pages and notices hide with them, or whether its activity is kept"),
                     accept("row:All achievements", "Choose", "All achievements", when="achievements-on"),
                     accept("row:Sign in", "Choose", "Text entry",
                            when="achievements-on, not achievements-account",
@@ -651,6 +652,7 @@ PROFILES = [
                            effect="the same, for the account that the service no longer takes"),
                     accept("row:Sign out", "Choose", when="achievements-on, achievements-account",
                            effect="the profile leaves its account"),
+                    accept("row:Erase history", "Choose", "Erase history"),
                     accept("row:Delete profile", "Choose", "Delete profile",
                            when="several-profiles, not profile-in-game")]),
     screen("Profile picture", "T2", "content.md#pictures", "current-value",
@@ -664,6 +666,8 @@ PROFILES = [
                           effect="the entry starts with the default name; the profile's tile is the stored focus of "
                                  "Profiles (stable-id)"),
                     *PICTURE_TABS]),
+    dialog("Erase history", "content.md#erase-a-history",
+           accept("button:Erase", "Erase", "pop", effect="erase the activity of the profile; its play times stay")),
     dialog("Delete profile", "content.md#delete-a-profile",
            accept("button:Delete", "Delete", "pop-to:Profiles",
                   effect="delete the profile, its saves and its play history; the oldest profile left becomes the "
