@@ -12,6 +12,10 @@ Item {
     required property real drawingSize
     property real drawingOffset: 0
     property color color
+    // Prepared beside the scene, and seen one picture later. For the rows that a list
+    // creates: Qt 6.8 never draws a shape that the scene prepared before it was
+    // complete. A binding would tell it too late: write `true` itself.
+    property alias asynchronous: shape.asynchronous
 
     readonly property real factor: size / drawingSize
 
@@ -19,6 +23,8 @@ Item {
     implicitHeight: size
 
     Shape {
+        id: shape
+
         x: -root.drawingOffset * root.factor
         y: x
         preferredRendererType: Shape.CurveRenderer
