@@ -5,27 +5,27 @@
     <name>BookControls</name>
     <message>
         <source>Read from here</source>
-        <translation type="unfinished"></translation>
+        <translation>Читати звідси</translation>
     </message>
     <message>
         <source>Previous book</source>
         <extracomment>The book before this one.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Попередня книга</translation>
     </message>
     <message>
         <source>Next book</source>
         <extracomment>The book after this one.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Наступна книга</translation>
     </message>
     <message>
         <source>Back to page %1</source>
         <extracomment>Back to the page that the reader left for another. %1 is its number.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Повернутися на сторінку %1</translation>
     </message>
     <message>
         <source>Go back</source>
         <extracomment>Back to the place that the reader left for another.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Повернутися</translation>
     </message>
     <message>
         <source>Two pages</source>
@@ -66,19 +66,19 @@
     <message>
         <source>Text</source>
         <extracomment>How the text of a novel looks.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Текст</translation>
     </message>
     <message>
         <source>last page of the chapter</source>
         <extracomment>Of the chapter of a novel.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>остання сторінка розділу</translation>
     </message>
     <message numerus="yes">
         <source>%Ln pages left in the chapter</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln сторінка до кінця розділу</numerusform>
+            <numerusform>%Ln сторінки до кінця розділу</numerusform>
+            <numerusform>%Ln сторінок до кінця розділу</numerusform>
         </translation>
     </message>
     <message>
@@ -89,10 +89,10 @@
     <message numerus="yes">
         <source>%Ln pages</source>
         <extracomment>How long a book is.</extracomment>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln сторінка</numerusform>
+            <numerusform>%Ln сторінки</numerusform>
+            <numerusform>%Ln сторінок</numerusform>
         </translation>
     </message>
 </context>
@@ -117,7 +117,7 @@
     <message>
         <source>Text</source>
         <extracomment>How the text of a novel looks.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Текст</translation>
     </message>
     <message>
         <source>Size</source>
@@ -165,7 +165,7 @@
     <message>
         <source>Paper</source>
         <extracomment>The colours of the page of a novel.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Папір</translation>
     </message>
     <message>
         <source>Dark</source>
@@ -199,11 +199,11 @@
     </message>
     <message>
         <source>Read from here</source>
-        <translation type="unfinished"></translation>
+        <translation>Читати звідси</translation>
     </message>
     <message>
         <source>Change</source>
-        <translation type="unfinished"></translation>
+        <translation>Змінити</translation>
     </message>
     <message>
         <source>Hide</source>
@@ -253,7 +253,7 @@
     <message>
         <source>Voices</source>
         <extracomment>The voices of a film, in the languages that it speaks.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Озвучення</translation>
     </message>
     <message>
         <source>Paused</source>
@@ -272,7 +272,7 @@
     <message>
         <source>%1 s</source>
         <extracomment>How many seconds a film goes back or on, with its sign, such as &quot;+20 s&quot;.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 с</translation>
     </message>
 </context>
 <context>
@@ -398,22 +398,22 @@
     </message>
     <message>
         <source>This video cannot be played</source>
-        <translation type="unfinished"></translation>
+        <translation>Не вдається відтворити це відео</translation>
     </message>
 </context>
 <context>
     <name>HomePage</name>
     <message>
         <source>Continue</source>
-        <translation type="unfinished"></translation>
+        <translation>Продовжити</translation>
     </message>
     <message>
         <source>New</source>
-        <translation type="unfinished"></translation>
+        <translation>Новинки</translation>
     </message>
     <message>
         <source>Library</source>
-        <translation type="unfinished"></translation>
+        <translation>Бібліотека</translation>
     </message>
 </context>
 <context>
@@ -436,11 +436,11 @@
     </message>
     <message>
         <source>Books and comics</source>
-        <translation type="unfinished"></translation>
+        <translation>Книги й комікси</translation>
     </message>
     <message>
         <source>Continue</source>
-        <translation type="unfinished"></translation>
+        <translation>Продовжити</translation>
     </message>
     <message>
         <source>Up next</source>
@@ -448,7 +448,7 @@
     </message>
     <message>
         <source>New</source>
-        <translation type="unfinished"></translation>
+        <translation>Новинки</translation>
     </message>
     <message>
         <source>All films</source>
@@ -460,15 +460,15 @@
     </message>
     <message>
         <source>All the music</source>
-        <translation type="unfinished"></translation>
+        <translation>Уся музика</translation>
     </message>
     <message>
         <source>All podcasts</source>
-        <translation type="unfinished"></translation>
+        <translation>Усі подкасти</translation>
     </message>
     <message>
         <source>All books and comics</source>
-        <translation type="unfinished"></translation>
+        <translation>Усі книги й комікси</translation>
     </message>
     <message>
         <source>More like this</source>
@@ -496,35 +496,35 @@
     </message>
     <message>
         <source>Now playing</source>
-        <translation type="unfinished"></translation>
+        <translation>Зараз грає</translation>
     </message>
     <message>
         <source>OK</source>
-        <translation type="unfinished"></translation>
+        <translation>OK</translation>
     </message>
     <message>
         <source>This book did not open</source>
-        <translation type="unfinished"></translation>
+        <translation>Не вдалося відкрити цю книгу</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>
-        <translation type="unfinished"></translation>
+        <translation>Файл пошкоджений або не є книгою.</translation>
     </message>
     <message>
         <source>Its format cannot be read.</source>
-        <translation type="unfinished"></translation>
+        <translation>Цей формат неможливо прочитати.</translation>
     </message>
     <message>
         <source>Its server asks you to sign in again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Сервер просить увійти ще раз.</translation>
     </message>
     <message>
         <source>Its server is not answering.</source>
-        <translation type="unfinished"></translation>
+        <translation>Сервер не відповідає.</translation>
     </message>
     <message>
         <source>Something went wrong. Try again in a moment.</source>
-        <translation type="unfinished"></translation>
+        <translation>Щось пішло не так. Спробуйте ще раз за мить.</translation>
     </message>
 </context>
 <context>
@@ -601,15 +601,15 @@
     <message>
         <source>Sleep timer</source>
         <extracomment>Stops the sound by itself for someone who falls asleep.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Таймер сну</translation>
     </message>
     <message>
         <source>At the end of the chapter</source>
-        <translation type="unfinished"></translation>
+        <translation>У кінці розділу</translation>
     </message>
     <message>
         <source>Never</source>
-        <translation type="unfinished"></translation>
+        <translation>Ніколи</translation>
     </message>
     <message>
         <source>Speed</source>
@@ -618,17 +618,17 @@
     </message>
     <message>
         <source>Stop the sound</source>
-        <translation type="unfinished"></translation>
+        <translation>Зупинити звук</translation>
     </message>
     <message>
         <source>Nothing comes next</source>
         <extracomment>The queue of songs is empty.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Далі нічого немає</translation>
     </message>
     <message>
         <source>%1 · %2 left in the book</source>
         <extracomment>%1 is how long the chapter of a book is, and %2 what is left of the book, such as &quot;3 h 12 min&quot;.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 · до кінця книги %2</translation>
     </message>
 </context>
 <context>
@@ -663,7 +663,7 @@
     <message>
         <source>Season %1, episode %2</source>
         <extracomment>The numbers of a season and of an episode of a series.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Сезон %1, серія %2</translation>
     </message>
     <message>
         <source>Specials</source>
@@ -678,7 +678,7 @@
     <message>
         <source>%1 · Scene %2</source>
         <extracomment>%1 is a place in a film such as 1:02:45, and %2 the number of the scene that is there.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 · Сцена %2</translation>
     </message>
     <message>
         <source>%1 min</source>
@@ -693,7 +693,7 @@
     <message>
         <source>%1 h %2 min</source>
         <extracomment>A length of time, in hours and minutes.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 год %2 хв</translation>
     </message>
     <message>
         <source>%1×</source>
@@ -708,7 +708,7 @@
     <message>
         <source>Pages %1 and %2</source>
         <extracomment>Two pages of a book that are side by side.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Сторінки %1 і %2</translation>
     </message>
     <message>
         <source>Page %1</source>

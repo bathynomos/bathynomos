@@ -5,27 +5,27 @@
     <name>BookControls</name>
     <message>
         <source>Read from here</source>
-        <translation type="unfinished"></translation>
+        <translation>Číst odtud</translation>
     </message>
     <message>
         <source>Previous book</source>
         <extracomment>The book before this one.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Předchozí kniha</translation>
     </message>
     <message>
         <source>Next book</source>
         <extracomment>The book after this one.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Další kniha</translation>
     </message>
     <message>
         <source>Back to page %1</source>
         <extracomment>Back to the page that the reader left for another. %1 is its number.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Zpět na stránku %1</translation>
     </message>
     <message>
         <source>Go back</source>
         <extracomment>Back to the place that the reader left for another.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Jít zpět</translation>
     </message>
     <message>
         <source>Two pages</source>
@@ -66,19 +66,19 @@
     <message>
         <source>Text</source>
         <extracomment>How the text of a novel looks.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Text</translation>
     </message>
     <message>
         <source>last page of the chapter</source>
         <extracomment>Of the chapter of a novel.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>poslední stránka kapitoly</translation>
     </message>
     <message numerus="yes">
         <source>%Ln pages left in the chapter</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln stránka do konce kapitoly</numerusform>
+            <numerusform>%Ln stránky do konce kapitoly</numerusform>
+            <numerusform>%Ln stránek do konce kapitoly</numerusform>
         </translation>
     </message>
     <message>
@@ -89,10 +89,10 @@
     <message numerus="yes">
         <source>%Ln pages</source>
         <extracomment>How long a book is.</extracomment>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln stránka</numerusform>
+            <numerusform>%Ln stránky</numerusform>
+            <numerusform>%Ln stránek</numerusform>
         </translation>
     </message>
 </context>
@@ -117,7 +117,7 @@
     <message>
         <source>Text</source>
         <extracomment>How the text of a novel looks.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Text</translation>
     </message>
     <message>
         <source>Size</source>
@@ -165,7 +165,7 @@
     <message>
         <source>Paper</source>
         <extracomment>The colours of the page of a novel.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Papír</translation>
     </message>
     <message>
         <source>Dark</source>
@@ -199,11 +199,11 @@
     </message>
     <message>
         <source>Read from here</source>
-        <translation type="unfinished"></translation>
+        <translation>Číst odtud</translation>
     </message>
     <message>
         <source>Change</source>
-        <translation type="unfinished"></translation>
+        <translation>Změnit</translation>
     </message>
     <message>
         <source>Hide</source>
@@ -253,7 +253,7 @@
     <message>
         <source>Voices</source>
         <extracomment>The voices of a film, in the languages that it speaks.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Hlasy</translation>
     </message>
     <message>
         <source>Paused</source>
@@ -272,7 +272,7 @@
     <message>
         <source>%1 s</source>
         <extracomment>How many seconds a film goes back or on, with its sign, such as &quot;+20 s&quot;.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 s</translation>
     </message>
 </context>
 <context>
@@ -398,22 +398,22 @@
     </message>
     <message>
         <source>This video cannot be played</source>
-        <translation type="unfinished"></translation>
+        <translation>Toto video nelze přehrát</translation>
     </message>
 </context>
 <context>
     <name>HomePage</name>
     <message>
         <source>Continue</source>
-        <translation type="unfinished"></translation>
+        <translation>Pokračovat</translation>
     </message>
     <message>
         <source>New</source>
-        <translation type="unfinished"></translation>
+        <translation>Novinky</translation>
     </message>
     <message>
         <source>Library</source>
-        <translation type="unfinished"></translation>
+        <translation>Knihovna</translation>
     </message>
 </context>
 <context>
@@ -436,11 +436,11 @@
     </message>
     <message>
         <source>Books and comics</source>
-        <translation type="unfinished"></translation>
+        <translation>Knihy a komiksy</translation>
     </message>
     <message>
         <source>Continue</source>
-        <translation type="unfinished"></translation>
+        <translation>Pokračovat</translation>
     </message>
     <message>
         <source>Up next</source>
@@ -448,7 +448,7 @@
     </message>
     <message>
         <source>New</source>
-        <translation type="unfinished"></translation>
+        <translation>Novinky</translation>
     </message>
     <message>
         <source>All films</source>
@@ -460,15 +460,15 @@
     </message>
     <message>
         <source>All the music</source>
-        <translation type="unfinished"></translation>
+        <translation>Všechna hudba</translation>
     </message>
     <message>
         <source>All podcasts</source>
-        <translation type="unfinished"></translation>
+        <translation>Všechny podcasty</translation>
     </message>
     <message>
         <source>All books and comics</source>
-        <translation type="unfinished"></translation>
+        <translation>Všechny knihy a komiksy</translation>
     </message>
     <message>
         <source>More like this</source>
@@ -496,35 +496,35 @@
     </message>
     <message>
         <source>Now playing</source>
-        <translation type="unfinished"></translation>
+        <translation>Právě hraje</translation>
     </message>
     <message>
         <source>OK</source>
-        <translation type="unfinished"></translation>
+        <translation>OK</translation>
     </message>
     <message>
         <source>This book did not open</source>
-        <translation type="unfinished"></translation>
+        <translation>Tuto knihu se nepodařilo otevřít</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>
-        <translation type="unfinished"></translation>
+        <translation>Její soubor je poškozený nebo to není kniha.</translation>
     </message>
     <message>
         <source>Its format cannot be read.</source>
-        <translation type="unfinished"></translation>
+        <translation>Její formát nelze přečíst.</translation>
     </message>
     <message>
         <source>Its server asks you to sign in again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Její server žádá o nové přihlášení.</translation>
     </message>
     <message>
         <source>Its server is not answering.</source>
-        <translation type="unfinished"></translation>
+        <translation>Její server neodpovídá.</translation>
     </message>
     <message>
         <source>Something went wrong. Try again in a moment.</source>
-        <translation type="unfinished"></translation>
+        <translation>Něco se pokazilo. Zkuste to za chvíli znovu.</translation>
     </message>
 </context>
 <context>
@@ -601,15 +601,15 @@
     <message>
         <source>Sleep timer</source>
         <extracomment>Stops the sound by itself for someone who falls asleep.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Časovač vypnutí</translation>
     </message>
     <message>
         <source>At the end of the chapter</source>
-        <translation type="unfinished"></translation>
+        <translation>Na konci kapitoly</translation>
     </message>
     <message>
         <source>Never</source>
-        <translation type="unfinished"></translation>
+        <translation>Nikdy</translation>
     </message>
     <message>
         <source>Speed</source>
@@ -618,17 +618,17 @@
     </message>
     <message>
         <source>Stop the sound</source>
-        <translation type="unfinished"></translation>
+        <translation>Zastavit zvuk</translation>
     </message>
     <message>
         <source>Nothing comes next</source>
         <extracomment>The queue of songs is empty.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Dál už nic není</translation>
     </message>
     <message>
         <source>%1 · %2 left in the book</source>
         <extracomment>%1 is how long the chapter of a book is, and %2 what is left of the book, such as &quot;3 h 12 min&quot;.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 · do konce knihy %2</translation>
     </message>
 </context>
 <context>
@@ -663,7 +663,7 @@
     <message>
         <source>Season %1, episode %2</source>
         <extracomment>The numbers of a season and of an episode of a series.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1. řada, %2. díl</translation>
     </message>
     <message>
         <source>Specials</source>
@@ -678,7 +678,7 @@
     <message>
         <source>%1 · Scene %2</source>
         <extracomment>%1 is a place in a film such as 1:02:45, and %2 the number of the scene that is there.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 · Scéna %2</translation>
     </message>
     <message>
         <source>%1 min</source>
@@ -693,7 +693,7 @@
     <message>
         <source>%1 h %2 min</source>
         <extracomment>A length of time, in hours and minutes.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 h %2 min</translation>
     </message>
     <message>
         <source>%1×</source>
@@ -708,7 +708,7 @@
     <message>
         <source>Pages %1 and %2</source>
         <extracomment>Two pages of a book that are side by side.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Stránky %1 a %2</translation>
     </message>
     <message>
         <source>Page %1</source>

@@ -5,27 +5,27 @@
     <name>BookControls</name>
     <message>
         <source>Read from here</source>
-        <translation type="unfinished"></translation>
+        <translation>여기부터 읽기</translation>
     </message>
     <message>
         <source>Previous book</source>
         <extracomment>The book before this one.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>이전 책</translation>
     </message>
     <message>
         <source>Next book</source>
         <extracomment>The book after this one.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>다음 책</translation>
     </message>
     <message>
         <source>Back to page %1</source>
         <extracomment>Back to the page that the reader left for another. %1 is its number.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1쪽으로 돌아가기</translation>
     </message>
     <message>
         <source>Go back</source>
         <extracomment>Back to the place that the reader left for another.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>돌아가기</translation>
     </message>
     <message>
         <source>Two pages</source>
@@ -66,17 +66,17 @@
     <message>
         <source>Text</source>
         <extracomment>How the text of a novel looks.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>글자</translation>
     </message>
     <message>
         <source>last page of the chapter</source>
         <extracomment>Of the chapter of a novel.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>장의 마지막 쪽</translation>
     </message>
     <message numerus="yes">
         <source>%Ln pages left in the chapter</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>장의 남은 쪽수 %Ln</numerusform>
         </translation>
     </message>
     <message>
@@ -87,8 +87,8 @@
     <message numerus="yes">
         <source>%Ln pages</source>
         <extracomment>How long a book is.</extracomment>
-        <translation type="unfinished">
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln쪽</numerusform>
         </translation>
     </message>
 </context>
@@ -113,7 +113,7 @@
     <message>
         <source>Text</source>
         <extracomment>How the text of a novel looks.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>글자</translation>
     </message>
     <message>
         <source>Size</source>
@@ -161,7 +161,7 @@
     <message>
         <source>Paper</source>
         <extracomment>The colours of the page of a novel.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>종이</translation>
     </message>
     <message>
         <source>Dark</source>
@@ -195,11 +195,11 @@
     </message>
     <message>
         <source>Read from here</source>
-        <translation type="unfinished"></translation>
+        <translation>여기부터 읽기</translation>
     </message>
     <message>
         <source>Change</source>
-        <translation type="unfinished"></translation>
+        <translation>변경</translation>
     </message>
     <message>
         <source>Hide</source>
@@ -249,7 +249,7 @@
     <message>
         <source>Voices</source>
         <extracomment>The voices of a film, in the languages that it speaks.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>음성</translation>
     </message>
     <message>
         <source>Paused</source>
@@ -268,7 +268,7 @@
     <message>
         <source>%1 s</source>
         <extracomment>How many seconds a film goes back or on, with its sign, such as &quot;+20 s&quot;.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1초</translation>
     </message>
 </context>
 <context>
@@ -394,22 +394,22 @@
     </message>
     <message>
         <source>This video cannot be played</source>
-        <translation type="unfinished"></translation>
+        <translation>이 동영상을 재생할 수 없습니다</translation>
     </message>
 </context>
 <context>
     <name>HomePage</name>
     <message>
         <source>Continue</source>
-        <translation type="unfinished"></translation>
+        <translation>이어서 보기</translation>
     </message>
     <message>
         <source>New</source>
-        <translation type="unfinished"></translation>
+        <translation>새로 나온 항목</translation>
     </message>
     <message>
         <source>Library</source>
-        <translation type="unfinished"></translation>
+        <translation>라이브러리</translation>
     </message>
 </context>
 <context>
@@ -432,11 +432,11 @@
     </message>
     <message>
         <source>Books and comics</source>
-        <translation type="unfinished"></translation>
+        <translation>책과 만화</translation>
     </message>
     <message>
         <source>Continue</source>
-        <translation type="unfinished"></translation>
+        <translation>이어서 보기</translation>
     </message>
     <message>
         <source>Up next</source>
@@ -444,7 +444,7 @@
     </message>
     <message>
         <source>New</source>
-        <translation type="unfinished"></translation>
+        <translation>새로 나온 항목</translation>
     </message>
     <message>
         <source>All films</source>
@@ -456,15 +456,15 @@
     </message>
     <message>
         <source>All the music</source>
-        <translation type="unfinished"></translation>
+        <translation>모든 음악</translation>
     </message>
     <message>
         <source>All podcasts</source>
-        <translation type="unfinished"></translation>
+        <translation>모든 팟캐스트</translation>
     </message>
     <message>
         <source>All books and comics</source>
-        <translation type="unfinished"></translation>
+        <translation>모든 책과 만화</translation>
     </message>
     <message>
         <source>More like this</source>
@@ -492,35 +492,35 @@
     </message>
     <message>
         <source>Now playing</source>
-        <translation type="unfinished"></translation>
+        <translation>지금 재생 중</translation>
     </message>
     <message>
         <source>OK</source>
-        <translation type="unfinished"></translation>
+        <translation>확인</translation>
     </message>
     <message>
         <source>This book did not open</source>
-        <translation type="unfinished"></translation>
+        <translation>이 책을 열지 못했습니다</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>
-        <translation type="unfinished"></translation>
+        <translation>파일이 손상되었거나 책이 아닙니다.</translation>
     </message>
     <message>
         <source>Its format cannot be read.</source>
-        <translation type="unfinished"></translation>
+        <translation>이 형식은 읽을 수 없습니다.</translation>
     </message>
     <message>
         <source>Its server asks you to sign in again.</source>
-        <translation type="unfinished"></translation>
+        <translation>서버에서 다시 로그인하라고 요청합니다.</translation>
     </message>
     <message>
         <source>Its server is not answering.</source>
-        <translation type="unfinished"></translation>
+        <translation>서버가 응답하지 않습니다.</translation>
     </message>
     <message>
         <source>Something went wrong. Try again in a moment.</source>
-        <translation type="unfinished"></translation>
+        <translation>문제가 발생했습니다. 잠시 후 다시 시도하세요.</translation>
     </message>
 </context>
 <context>
@@ -597,15 +597,15 @@
     <message>
         <source>Sleep timer</source>
         <extracomment>Stops the sound by itself for someone who falls asleep.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>취침 타이머</translation>
     </message>
     <message>
         <source>At the end of the chapter</source>
-        <translation type="unfinished"></translation>
+        <translation>장이 끝날 때</translation>
     </message>
     <message>
         <source>Never</source>
-        <translation type="unfinished"></translation>
+        <translation>안 함</translation>
     </message>
     <message>
         <source>Speed</source>
@@ -614,17 +614,17 @@
     </message>
     <message>
         <source>Stop the sound</source>
-        <translation type="unfinished"></translation>
+        <translation>소리 멈추기</translation>
     </message>
     <message>
         <source>Nothing comes next</source>
         <extracomment>The queue of songs is empty.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>다음 곡이 없습니다</translation>
     </message>
     <message>
         <source>%1 · %2 left in the book</source>
         <extracomment>%1 is how long the chapter of a book is, and %2 what is left of the book, such as &quot;3 h 12 min&quot;.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 · 책 끝까지 %2</translation>
     </message>
 </context>
 <context>
@@ -659,7 +659,7 @@
     <message>
         <source>Season %1, episode %2</source>
         <extracomment>The numbers of a season and of an episode of a series.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>시즌 %1, %2화</translation>
     </message>
     <message>
         <source>Specials</source>
@@ -674,7 +674,7 @@
     <message>
         <source>%1 · Scene %2</source>
         <extracomment>%1 is a place in a film such as 1:02:45, and %2 the number of the scene that is there.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 · 장면 %2</translation>
     </message>
     <message>
         <source>%1 min</source>
@@ -689,7 +689,7 @@
     <message>
         <source>%1 h %2 min</source>
         <extracomment>A length of time, in hours and minutes.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1시간 %2분</translation>
     </message>
     <message>
         <source>%1×</source>
@@ -704,7 +704,7 @@
     <message>
         <source>Pages %1 and %2</source>
         <extracomment>Two pages of a book that are side by side.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1쪽과 %2쪽</translation>
     </message>
     <message>
         <source>Page %1</source>

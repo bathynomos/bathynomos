@@ -5,27 +5,27 @@
     <name>BookControls</name>
     <message>
         <source>Read from here</source>
-        <translation type="unfinished"></translation>
+        <translation>Ab hier lesen</translation>
     </message>
     <message>
         <source>Previous book</source>
         <extracomment>The book before this one.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Voriger Band</translation>
     </message>
     <message>
         <source>Next book</source>
         <extracomment>The book after this one.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Nächster Band</translation>
     </message>
     <message>
         <source>Back to page %1</source>
         <extracomment>Back to the page that the reader left for another. %1 is its number.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Zurück zu Seite %1</translation>
     </message>
     <message>
         <source>Go back</source>
         <extracomment>Back to the place that the reader left for another.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Zurückgehen</translation>
     </message>
     <message>
         <source>Two pages</source>
@@ -66,18 +66,18 @@
     <message>
         <source>Text</source>
         <extracomment>How the text of a novel looks.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Text</translation>
     </message>
     <message>
         <source>last page of the chapter</source>
         <extracomment>Of the chapter of a novel.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>letzte Seite des Kapitels</translation>
     </message>
     <message numerus="yes">
         <source>%Ln pages left in the chapter</source>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>noch %Ln Seite im Kapitel</numerusform>
+            <numerusform>noch %Ln Seiten im Kapitel</numerusform>
         </translation>
     </message>
     <message>
@@ -88,9 +88,9 @@
     <message numerus="yes">
         <source>%Ln pages</source>
         <extracomment>How long a book is.</extracomment>
-        <translation type="unfinished">
-            <numerusform></numerusform>
-            <numerusform></numerusform>
+        <translation>
+            <numerusform>%Ln Seite</numerusform>
+            <numerusform>%Ln Seiten</numerusform>
         </translation>
     </message>
 </context>
@@ -115,7 +115,7 @@
     <message>
         <source>Text</source>
         <extracomment>How the text of a novel looks.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Text</translation>
     </message>
     <message>
         <source>Size</source>
@@ -163,7 +163,7 @@
     <message>
         <source>Paper</source>
         <extracomment>The colours of the page of a novel.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Papier</translation>
     </message>
     <message>
         <source>Dark</source>
@@ -197,11 +197,11 @@
     </message>
     <message>
         <source>Read from here</source>
-        <translation type="unfinished"></translation>
+        <translation>Ab hier lesen</translation>
     </message>
     <message>
         <source>Change</source>
-        <translation type="unfinished"></translation>
+        <translation>Ändern</translation>
     </message>
     <message>
         <source>Hide</source>
@@ -251,7 +251,7 @@
     <message>
         <source>Voices</source>
         <extracomment>The voices of a film, in the languages that it speaks.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Stimmen</translation>
     </message>
     <message>
         <source>Paused</source>
@@ -270,7 +270,7 @@
     <message>
         <source>%1 s</source>
         <extracomment>How many seconds a film goes back or on, with its sign, such as &quot;+20 s&quot;.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 s</translation>
     </message>
 </context>
 <context>
@@ -396,22 +396,22 @@
     </message>
     <message>
         <source>This video cannot be played</source>
-        <translation type="unfinished"></translation>
+        <translation>Dieses Video kann nicht abgespielt werden</translation>
     </message>
 </context>
 <context>
     <name>HomePage</name>
     <message>
         <source>Continue</source>
-        <translation type="unfinished"></translation>
+        <translation>Fortsetzen</translation>
     </message>
     <message>
         <source>New</source>
-        <translation type="unfinished"></translation>
+        <translation>Neu</translation>
     </message>
     <message>
         <source>Library</source>
-        <translation type="unfinished"></translation>
+        <translation>Bibliothek</translation>
     </message>
 </context>
 <context>
@@ -434,11 +434,11 @@
     </message>
     <message>
         <source>Books and comics</source>
-        <translation type="unfinished"></translation>
+        <translation>Bücher und Comics</translation>
     </message>
     <message>
         <source>Continue</source>
-        <translation type="unfinished"></translation>
+        <translation>Fortsetzen</translation>
     </message>
     <message>
         <source>Up next</source>
@@ -446,7 +446,7 @@
     </message>
     <message>
         <source>New</source>
-        <translation type="unfinished"></translation>
+        <translation>Neu</translation>
     </message>
     <message>
         <source>All films</source>
@@ -458,15 +458,15 @@
     </message>
     <message>
         <source>All the music</source>
-        <translation type="unfinished"></translation>
+        <translation>Alle Musik</translation>
     </message>
     <message>
         <source>All podcasts</source>
-        <translation type="unfinished"></translation>
+        <translation>Alle Podcasts</translation>
     </message>
     <message>
         <source>All books and comics</source>
-        <translation type="unfinished"></translation>
+        <translation>Alle Bücher und Comics</translation>
     </message>
     <message>
         <source>More like this</source>
@@ -494,35 +494,35 @@
     </message>
     <message>
         <source>Now playing</source>
-        <translation type="unfinished"></translation>
+        <translation>Aktuelle Wiedergabe</translation>
     </message>
     <message>
         <source>OK</source>
-        <translation type="unfinished"></translation>
+        <translation>OK</translation>
     </message>
     <message>
         <source>This book did not open</source>
-        <translation type="unfinished"></translation>
+        <translation>Dieses Buch lässt sich nicht öffnen</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>
-        <translation type="unfinished"></translation>
+        <translation>Seine Datei ist beschädigt oder kein Buch.</translation>
     </message>
     <message>
         <source>Its format cannot be read.</source>
-        <translation type="unfinished"></translation>
+        <translation>Sein Format kann nicht gelesen werden.</translation>
     </message>
     <message>
         <source>Its server asks you to sign in again.</source>
-        <translation type="unfinished"></translation>
+        <translation>Sein Server verlangt eine neue Anmeldung.</translation>
     </message>
     <message>
         <source>Its server is not answering.</source>
-        <translation type="unfinished"></translation>
+        <translation>Sein Server antwortet nicht.</translation>
     </message>
     <message>
         <source>Something went wrong. Try again in a moment.</source>
-        <translation type="unfinished"></translation>
+        <translation>Etwas ist schiefgegangen. Versuche es gleich noch einmal.</translation>
     </message>
 </context>
 <context>
@@ -599,15 +599,15 @@
     <message>
         <source>Sleep timer</source>
         <extracomment>Stops the sound by itself for someone who falls asleep.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Einschlaftimer</translation>
     </message>
     <message>
         <source>At the end of the chapter</source>
-        <translation type="unfinished"></translation>
+        <translation>Am Ende des Kapitels</translation>
     </message>
     <message>
         <source>Never</source>
-        <translation type="unfinished"></translation>
+        <translation>Nie</translation>
     </message>
     <message>
         <source>Speed</source>
@@ -616,17 +616,17 @@
     </message>
     <message>
         <source>Stop the sound</source>
-        <translation type="unfinished"></translation>
+        <translation>Ton anhalten</translation>
     </message>
     <message>
         <source>Nothing comes next</source>
         <extracomment>The queue of songs is empty.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Danach kommt nichts</translation>
     </message>
     <message>
         <source>%1 · %2 left in the book</source>
         <extracomment>%1 is how long the chapter of a book is, and %2 what is left of the book, such as &quot;3 h 12 min&quot;.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 · noch %2 im Buch</translation>
     </message>
 </context>
 <context>
@@ -661,7 +661,7 @@
     <message>
         <source>Season %1, episode %2</source>
         <extracomment>The numbers of a season and of an episode of a series.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Staffel %1, Folge %2</translation>
     </message>
     <message>
         <source>Specials</source>
@@ -676,7 +676,7 @@
     <message>
         <source>%1 · Scene %2</source>
         <extracomment>%1 is a place in a film such as 1:02:45, and %2 the number of the scene that is there.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 · Szene %2</translation>
     </message>
     <message>
         <source>%1 min</source>
@@ -691,7 +691,7 @@
     <message>
         <source>%1 h %2 min</source>
         <extracomment>A length of time, in hours and minutes.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>%1 Std. %2 Min.</translation>
     </message>
     <message>
         <source>%1×</source>
@@ -706,7 +706,7 @@
     <message>
         <source>Pages %1 and %2</source>
         <extracomment>Two pages of a book that are side by side.</extracomment>
-        <translation type="unfinished"></translation>
+        <translation>Seiten %1 und %2</translation>
     </message>
     <message>
         <source>Page %1</source>
