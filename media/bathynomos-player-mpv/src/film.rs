@@ -57,9 +57,14 @@ pub struct Film {
 }
 
 impl Film {
-    /// Tells `wire` what happens to the film, from other threads.
-    pub fn new(wire: &Arc<Wire>) -> anyhow::Result<Self> {
+    /// Tells `wire` what happens to the film, from other threads. The chip of this render node
+    /// draws it, if it can.
+    pub fn new(wire: &Arc<Wire>, chip: Option<String>) -> anyhow::Result<Self> {
         let mpv = Mpv::with_initializer(|options| {
+            // One pass for each picture suits the chip of a console. The several that libmpv
+            // makes otherwise also leave a paused film black at times, with the finer filters
+            // and the drivers that draw with the processor.
+            options.set_option("profile", "fast")?;
             options.set_option("vo", "libmpv")?;
             options.set_option("hwdec", "auto-safe")?;
             // Without a sound output, the film still goes on.
@@ -90,7 +95,7 @@ impl Film {
         mpv.observe_property(STARVED, Format::Flag, 0)?;
         let files = Files::of(&mpv)?;
         let mpv = Arc::new(mpv);
-        let screen = Screen::new(Arc::clone(&mpv), Arc::clone(wire))?;
+        let screen = Screen::new(Arc::clone(&mpv), Arc::clone(wire), chip)?;
         let has_clear_voices = Arc::<AtomicBool>::default();
         let subtitles = Arc::<Mutex<Vec<String>>>::default();
         let follower = {

@@ -27,7 +27,7 @@ use crate::title::Title;
 /// How many episodes follow each other by themselves while the viewer presses nothing: they
 /// may sleep.
 const MOST_UNATTENDED: u32 = 3;
-/// The pictures are drawn by the processor: larger ones would come late.
+/// Of pictures that the processor draws: larger ones would come late.
 const MOST_PIXELS: f64 = 1920.0 * 1080.0;
 
 /// What comes from other threads, about one film.
@@ -66,8 +66,10 @@ pub struct Cinema {
     /// Gives the orders, in order, as a drive may be slow.
     worker: Worker,
     projector: Arc<Mutex<Option<Projector>>>,
-    /// Of the pictures, in pixels.
-    size: (u32, u32),
+    /// The render node of the chip that draws the pages, if the films can be drawn there too.
+    chip: Option<String>,
+    /// The size in which the films are seen, in pixels.
+    size: (f64, f64),
     started: Instant,
     /// Counts the films: what comes about an earlier one is out of date.
     number: u64,
@@ -109,7 +111,8 @@ impl Cinema {
             show: Arc::new(show),
             worker: Worker::new("cinema")?,
             projector: Arc::default(),
-            size: (0, 0),
+            chip: None,
+            size: (0.0, 0.0),
             started: Instant::now(),
             number: 0,
             screening: None,
@@ -160,7 +163,8 @@ impl Cinema {
         let (film, projector) = (video.file.clone(), Arc::clone(&self.projector));
         let subtitles = video.subtitles.iter();
         let subtitles: Vec<_> = subtitles.map(|it| PathBuf::from(&it.location)).collect();
-        let (width, height) = self.size;
+        let (width, height) = self.drawn_size();
+        let chip = self.chip.clone();
         self.worker.run(move || {
             let report = Arc::clone(&tell);
             let start = || {
@@ -168,6 +172,7 @@ impl Cinema {
                 let subtitles = subtitles.iter().map(File::open);
                 let projector = Projector::start(
                     &program,
+                    chip.as_deref(),
                     move |told| report(number, News::Told(told)),
                     move |picture| show(number, picture),
                 )?;
@@ -194,13 +199,32 @@ impl Cinema {
 
     /// The pictures are seen in this size, in pixels.
     pub fn fit(&mut self, width: f64, height: f64) {
-        let share = (MOST_PIXELS / (width * height).max(1.0)).sqrt().min(1.0);
-        let side = |side: f64| (side * share).round().max(0.0) as u32;
-        let size = (side(width), side(height));
-        if self.size != size {
-            self.size = size;
-            self.order(film::Order::Fit(size.0, size.1));
+        let before = self.drawn_size();
+        self.size = (width, height);
+        let (width, height) = self.drawn_size();
+        if before != (width, height) {
+            self.order(film::Order::Fit(width, height));
         }
+    }
+
+    fn drawn_size(&self) -> (u32, u32) {
+        let (width, height) = self.size;
+        let most = (MOST_PIXELS / (width * height).max(1.0)).sqrt().min(1.0);
+        let share = if self.chip.is_some() { 1.0 } else { most };
+        let side = |side: f64| (side * share).round().max(0.0) as u32;
+        (side(width), side(height))
+    }
+
+    /// The pages are drawn by the chip with this render node, which takes pictures that are in
+    /// its memory. With `None`, it has refused them: a film that plays is opened again.
+    pub fn draw_on(&mut self, chip: Option<String>) -> Change {
+        let is_refused = chip.is_none() && self.chip.is_some();
+        self.chip = chip;
+        if !is_refused || self.screening.is_none() {
+            return Change::Nothing;
+        }
+        warn!("the chip does not take the pictures of the film");
+        self.follow(Report::Gone, self.started.elapsed())
     }
 
     pub fn press(&mut self, device: Device, button: Button) -> Change {

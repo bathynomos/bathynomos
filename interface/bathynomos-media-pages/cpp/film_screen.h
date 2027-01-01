@@ -3,7 +3,6 @@
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
 #include <QtCore/QVariant>
-#include <QtGui/QImage>
 #include <QtQml/qqmlregistration.h>
 #include <QtQuick/QQuickItem>
 
@@ -13,6 +12,7 @@
 
 namespace bathynomos::media {
 
+struct Listener;
 struct Shown;
 
 // The picture of a film that is to be seen now. Only the thread of the views uses it.
@@ -21,7 +21,12 @@ class FilmScreen : public QObject
     Q_OBJECT
 
 public:
-    const QImage &picture() const { return m_picture; }
+    explicit FilmScreen(::rust::Box<Listener> listener);
+    ~FilmScreen() override;
+
+    // None while there is nothing to see.
+    const std::shared_ptr<::rust::Box<Shown>> &picture() const { return m_picture; }
+    const Listener &listener() const { return *m_listener; }
     // The program that draws the film has the picture before back once no view shows it.
     void show(::rust::Box<Shown> picture);
     void clear();
@@ -32,10 +37,11 @@ Q_SIGNALS:
     void changed();
 
 private:
-    QImage m_picture;
+    ::rust::Box<Listener> m_listener;
+    std::shared_ptr<::rust::Box<Shown>> m_picture;
 };
 
-std::unique_ptr<FilmScreen> newFilmScreen();
+std::unique_ptr<FilmScreen> newFilmScreen(::rust::Box<Listener> listener);
 
 // What is on a screen, over the whole of the item.
 class FilmPicture : public QQuickItem
@@ -54,12 +60,14 @@ Q_SIGNALS:
     void screenChanged();
 
 protected:
+    void itemChange(ItemChange change, const ItemChangeData &data) override;
     QSGNode *updatePaintNode(QSGNode *node, UpdatePaintNodeData *data) override;
 
 private:
+    // Tells the screen which chip draws the window, once it is known.
+    void lookForChip();
+
     QPointer<FilmScreen> m_screen;
-    // Of the picture that the node has.
-    qint64 m_drawn = 0;
 };
 
 } // namespace bathynomos::media

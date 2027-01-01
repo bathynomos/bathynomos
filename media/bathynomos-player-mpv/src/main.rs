@@ -17,9 +17,12 @@ use tracing_subscriber::EnvFilter;
 use film::Film;
 use sound::Sound;
 
+mod chip;
 mod events;
 mod files;
 mod film;
+mod memory;
+mod renderer;
 mod screen;
 mod sound;
 mod voices;
@@ -46,9 +49,10 @@ fn run() -> anyhow::Result<()> {
     }
     let wire = Wire::from(OwnedFd::from(bathynomos_confined::standard_input()?));
     let wire = Arc::new(wire);
-    match std::env::args().nth(1).as_deref() {
+    let mut arguments = std::env::args().skip(1);
+    match arguments.next().as_deref() {
         Some(SOUND) => play_sound(&wire),
-        Some(FILM) => play_film(&wire),
+        Some(FILM) => play_film(&wire, arguments.next()),
         _ => bail!("nothing tells what to play"),
     }
 }
@@ -68,8 +72,8 @@ fn play_sound(wire: &Arc<Wire>) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn play_film(wire: &Arc<Wire>) -> anyhow::Result<()> {
-    let film = Film::new(wire)?;
+fn play_film(wire: &Arc<Wire>, chip: Option<String>) -> anyhow::Result<()> {
+    let film = Film::new(wire, chip)?;
     while let Some((order, files)) = wire.receive::<bathynomos_player::film::Order>()? {
         // A film refuses some without any harm, as to go to a place once it is over.
         if let Err(error) = film.obey(order, files) {

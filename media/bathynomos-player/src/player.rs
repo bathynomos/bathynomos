@@ -73,7 +73,7 @@ impl<T> Player<T> {
         let opens = matches!(order, Order::Open(..));
         if opens && self.running.as_ref().is_none_or(Process::has_ended) {
             let report = Arc::clone(&self.report);
-            let running = Process::start(&self.program, SOUND, move |told| {
+            let running = Process::start(&self.program, &[SOUND], move |told| {
                 report(told.map_or(Report::Gone, |(told, _)| told));
             })?;
             pass(&running, Order::Speed(self.speed))?;

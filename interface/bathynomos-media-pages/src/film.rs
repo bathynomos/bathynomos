@@ -21,7 +21,7 @@ use crate::book::place;
 use crate::bridge::{MediaSpace, ffi};
 use crate::language;
 use crate::pictures::{self, MOMENTS};
-use crate::screen::{FilmScreen, Shown, new_film_screen};
+use crate::screen::{FilmScreen, Listener, Shown, new_film_screen};
 use crate::space::tell_number;
 use crate::told::{List, Map, list, map, number, text};
 
@@ -54,6 +54,7 @@ impl MediaSpace {
         engine: Pin<&mut QQmlEngine>,
     ) -> io::Result<()> {
         let (there, screen_there) = (self.qt_thread(), self.qt_thread());
+        let chip_there = self.qt_thread();
         let Equipment {
             films,
             reader,
@@ -72,7 +73,11 @@ impl MediaSpace {
                 let _ = screen_there.queue(move |space| space.show_picture(film, picture));
             },
         )?;
-        let mut screen = new_film_screen();
+        let mut screen = new_film_screen(Box::new(Listener(Box::new(move |chip| {
+            let _ = chip_there.queue(move |space| {
+                space.with_cinema(|cinema| cinema.draw_on(chip));
+            });
+        }))));
         let moments = Moments::default();
         pictures::provide_moments(engine, Arc::clone(&moments));
         let object = screen.pin_mut().object();

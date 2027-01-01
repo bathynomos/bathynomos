@@ -2,6 +2,7 @@
 
 use std::fs::File;
 use std::io;
+use std::iter;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -9,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use tracing::error;
 
 use crate::process::{FILM, Process};
-use crate::surfaces::{Picture, Screen, Shape};
+use crate::surfaces::{Layout, Picture, Screen, Shape};
 
 /// What the program has to do.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -115,6 +116,8 @@ pub enum Told {
     Report(Report),
     /// The next pictures are in the files that come with it.
     Surfaces(Shape),
+    /// As above, in the memory of the chip.
+    Buffers(Shape, Vec<Layout>),
     /// The picture in this place of the last surfaces is the one to show.
     Drawn(usize),
 }
@@ -124,21 +127,23 @@ pub struct Projector(Process);
 
 impl Projector {
     /// Starts the program. Calls `report` with what happens to the film, and `show` with its
-    /// pictures, from another thread.
+    /// pictures, from another thread. They are in the memory of the `chip`, told by the path
+    /// of its render node, if the program can draw there.
     pub fn start(
         program: &Path,
+        chip: Option<&str>,
         report: impl Fn(Report) + Send + 'static,
         show: impl Fn(Picture) + Send + 'static,
     ) -> io::Result<Self> {
         let screen = Arc::new(Screen::default());
         let seen = Arc::clone(&screen);
-        let process = Process::start(program, FILM, move |told| match told {
+        let task: Vec<_> = iter::once(FILM).chain(chip).collect();
+        let process = Process::start(program, &task, move |told| match told {
             None => report(Report::Gone),
             Some((Told::Report(told), _)) => report(told),
-            Some((Told::Surfaces(shape), files)) => {
-                if let Err(error) = seen.take(shape, files) {
-                    error!(%error, "the pictures of the film are not shown");
-                }
+            Some((Told::Surfaces(shape), files)) => complain(seen.take(shape, files)),
+            Some((Told::Buffers(shape, layouts), files)) => {
+                complain(seen.take_buffers(shape, layouts, files));
             }
             Some((Told::Drawn(place), _)) => {
                 if let Some(picture) = seen.picture(place) {
@@ -160,5 +165,11 @@ impl Projector {
         if let Err(error) = self.0.order(&order, &[] as &[File]) {
             error!(?order, %error, "the film did not obey");
         }
+    }
+}
+
+fn complain(taken: io::Result<()>) {
+    if let Err(error) = taken {
+        error!(%error, "the pictures of the film are not shown");
     }
 }

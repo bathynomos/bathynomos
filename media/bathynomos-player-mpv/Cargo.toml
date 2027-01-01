@@ -11,6 +11,9 @@ publish.workspace = true
 anyhow.workspace = true
 bathynomos-confined = { path = "../../system/bathynomos-confined" }
 bathynomos-player = { path = "../bathynomos-player" }
+gbm = { version = "0.18", default-features = false }
+glow = "0.18"
+khronos-egl = { version = "6", features = ["static"] }
 libmpv2 = { version = "7", default-features = false }
 libmpv2-sys = "4"
 serde.workspace = true
@@ -26,6 +29,7 @@ libmpv2-sys = { version = "4", features = ["use-bindgen"] }
 pkg-config = "0.3"
 
 [dev-dependencies]
+rustix = { version = "1", features = ["mm"] }
 tempfile.workspace = true
 
 [lints]

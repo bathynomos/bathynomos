@@ -58,6 +58,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .file("src/language.rs")
         .file("src/pictures.rs")
         .file("src/screen.rs")
+        .cpp_file("cpp/chip.cpp")
         .cpp_file("cpp/film_screen.h")
         .cpp_file("cpp/film_screen.cpp")
         .cpp_file("cpp/language.cpp")

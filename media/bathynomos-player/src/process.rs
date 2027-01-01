@@ -15,8 +15,9 @@ use crate::wire::Wire;
 
 /// The name of the program, which is beside the application.
 pub const PROGRAM: &str = "bathynomos-player-mpv";
-/// What it is started for, its only argument.
+/// What it is started for, its first argument.
 pub const SOUND: &str = "sound";
+/// The path of the render node of the chip that draws may follow.
 pub const FILM: &str = "film";
 
 /// Ends the program once it is dropped.
@@ -37,12 +38,12 @@ impl Process {
     /// another thread; with `None` if it ends by itself.
     pub fn start<R: for<'a> Deserialize<'a>>(
         program: &Path,
-        task: &str,
+        task: &[&str],
         mut take: impl FnMut(Option<(R, Vec<File>)>) + Send + 'static,
     ) -> io::Result<Self> {
         let (wire, other) = Wire::pair()?;
         let child = Command::new(program)
-            .arg(task)
+            .args(task)
             .stdin(Stdio::from(OwnedFd::from(other)))
             .stdout(Stdio::null())
             .spawn()?;

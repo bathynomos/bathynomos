@@ -1,20 +1,22 @@
-//! Has libmpv draw the pictures of a film in memory that the application sees.
+//! Has libmpv draw the pictures of a film where the application finds them.
 
-#![allow(unsafe_code)]
-
-use std::ffi::{c_int, c_void};
 use std::fs::File;
-use std::ptr;
+use std::io;
+use std::os::fd::OwnedFd;
+use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 
 use anyhow::Context as _;
 use bathynomos_player::film::Told;
-use bathynomos_player::surfaces::{COUNT, Shape, Surface};
+use bathynomos_player::surfaces::Shape;
 use bathynomos_player::wire::Wire;
 use libmpv2::Mpv;
-use libmpv2_sys as sys;
-use tracing::error;
+use tracing::{debug, error, warn};
+
+use crate::chip::Chip;
+use crate::memory::Memory;
+use crate::renderer::Renderer;
 
 /// Draws until it is dropped, which is before the player ends.
 pub struct Screen {
@@ -24,7 +26,7 @@ pub struct Screen {
 
 /// What the thread that draws waits for.
 #[derive(Default)]
-struct Board {
+pub struct Board {
     state: Mutex<State>,
     changed: Condvar,
 }
@@ -36,34 +38,53 @@ struct State {
     /// libmpv has something new.
     is_due: bool,
     /// The application looks at those of the last surfaces that are false.
-    free: [bool; COUNT],
+    free: Vec<bool>,
     surfaces: u64,
     is_over: bool,
 }
 
-/// What libmpv draws with.
-struct Renderer(*mut sys::mpv_render_context);
+/// Where the pictures are drawn. One thread makes it, uses it and drops it.
+pub trait Canvas {
+    fn renderer(&self, mpv: &Mpv, board: &Board) -> anyhow::Result<Renderer>;
 
-// SAFETY: libmpv lets any thread use it, one at a time.
-unsafe impl Send for Renderer {}
+    /// Makes places for pictures of this shape. Gives what tells the application of them.
+    fn fit(&mut self, shape: Shape) -> anyhow::Result<(Told, Vec<OwnedFd>)>;
+
+    fn count(&self) -> usize;
+
+    /// The picture is whole when it returns.
+    fn draw(&self, renderer: &Renderer, shape: &Shape, place: usize) -> anyhow::Result<()>;
+}
 
 impl Screen {
-    /// Tells `wire` of the pictures of what `mpv` plays. Nothing plays before that.
-    pub fn new(mpv: Arc<Mpv>, wire: Arc<Wire>) -> anyhow::Result<Self> {
+    /// Tells `wire` of the pictures of what `mpv` plays. Nothing plays before that. The chip
+    /// of this render node draws them, or the processor.
+    pub fn new(mpv: Arc<Mpv>, wire: Arc<Wire>, chip: Option<String>) -> anyhow::Result<Self> {
         let board = Arc::new(Board::default());
-        let renderer = Renderer::new(&mpv, &board).context("libmpv draws nothing")?;
+        let (tell, ready) = mpsc::channel();
         let drawer = {
             let board = Arc::clone(&board);
             thread::Builder::new()
                 .name("screen".into())
                 .spawn(move || {
-                    if let Err(error) = draw(&renderer, &board, &wire) {
-                        error!("the film is not drawn any more: {error:#}");
+                    let (mut canvas, renderer) = match prepare(&mpv, &board, chip.as_deref()) {
+                        Ok(prepared) => prepared,
+                        Err(error) => return drop(tell.send(Err(error))),
+                    };
+                    // Whoever made this waits for it.
+                    let _ = tell.send(Ok(()));
+                    match draw(&mut *canvas, &renderer, &board, &wire) {
+                        Err(error) if is_alone(&error) => debug!("nobody watches the film"),
+                        Err(error) => error!("the film is not drawn any more: {error:#}"),
+                        Ok(()) => {}
                     }
-                    // libmpv wants what draws to end before it does.
-                    drop((renderer, mpv));
+                    // What draws uses the canvas until it ends, and libmpv wants both to end
+                    // before it does.
+                    drop(renderer);
+                    drop(canvas);
                 })?
         };
+        ready.recv().context("what draws the film failed")??;
         Ok(Self {
             board,
             drawer: Some(drawer),
@@ -103,6 +124,32 @@ impl Board {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    /// libmpv has something new.
+    pub fn tell_due(&self) {
+        self.lock().is_due = true;
+        self.changed.notify_one();
+    }
+}
+
+fn prepare(
+    mpv: &Mpv,
+    board: &Board,
+    chip: Option<&str>,
+) -> anyhow::Result<(Box<dyn Canvas>, Renderer)> {
+    let on_chip = chip.map(|node| {
+        let chip = Chip::open(node)?;
+        let renderer = chip.renderer(mpv, board)?;
+        anyhow::Ok((Box::new(chip) as Box<dyn Canvas>, renderer))
+    });
+    match on_chip {
+        Some(Ok(prepared)) => return Ok(prepared),
+        Some(Err(error)) => warn!("the chip does not draw the film: {error:#}"),
+        None => {}
+    }
+    let memory = Memory::default();
+    let renderer = memory.renderer(mpv, board);
+    Ok((Box::new(memory), renderer.context("libmpv draws nothing")?))
 }
 
 /// What is to be done next.
@@ -136,144 +183,48 @@ fn next(board: &Board, has_surfaces: bool) -> Work {
     }
 }
 
-fn draw(renderer: &Renderer, board: &Board, wire: &Wire) -> anyhow::Result<()> {
-    let mut surfaces: Option<(Shape, Vec<Surface>)> = None;
+/// The application has ended.
+fn is_alone(error: &anyhow::Error) -> bool {
+    let error = error.downcast_ref::<io::Error>();
+    error.is_some_and(|error| error.kind() == io::ErrorKind::BrokenPipe)
+}
+
+fn draw(
+    canvas: &mut dyn Canvas,
+    renderer: &Renderer,
+    board: &Board,
+    wire: &Wire,
+) -> anyhow::Result<()> {
+    let mut shape: Option<Shape> = None;
     let mut has_drawn = false;
     loop {
-        match next(board, surfaces.is_some()) {
+        match next(board, shape.is_some()) {
             Work::End => return Ok(()),
             Work::Fit(width, height) => {
-                let number = surfaces.as_ref().map_or(0, |(shape, _)| shape.number) + 1;
-                let shape = Shape {
+                let number = shape.map_or(0, |shape| shape.number) + 1;
+                let new = Shape {
                     number,
                     width,
                     height,
                 };
-                let mut made = Vec::new();
-                let mut files = Vec::new();
-                for _ in 0..COUNT {
-                    let (surface, file) = Surface::new(&shape)?;
-                    made.push(surface);
-                    files.push(file);
-                }
-                wire.send(&Told::Surfaces(shape), &files)?;
-                surfaces = Some((shape, made));
+                let (told, files) = canvas.fit(new)?;
+                wire.send(&told, &files)?;
+                shape = Some(new);
                 let mut state = board.lock();
-                (state.surfaces, state.free) = (number, [true; COUNT]);
+                (state.surfaces, state.free) = (number, vec![true; canvas.count()]);
                 // The film may be paused: its picture is drawn again at this size.
                 state.is_due |= has_drawn;
             }
             Work::Draw(place) => {
-                let Some((shape, surfaces)) = &surfaces else {
+                // Something else than a picture may be new.
+                let Some(shape) = shape.filter(|_| renderer.has_picture() || has_drawn) else {
                     continue;
                 };
-                // Something else than a picture may be new.
-                if !renderer.has_picture() && !has_drawn {
-                    continue;
-                }
-                renderer.draw(shape, &surfaces[place])?;
+                canvas.draw(renderer, &shape, place)?;
                 has_drawn = true;
                 board.lock().free[place] = false;
                 wire.send(&Told::Drawn(place), &[] as &[File])?;
             }
         }
     }
-}
-
-impl Renderer {
-    fn new(mpv: &Mpv, board: &Arc<Board>) -> Result<Self, libmpv2::Error> {
-        let mut renderer = ptr::null_mut();
-        let mut parameters = [
-            parameter(
-                sys::mpv_render_param_type_MPV_RENDER_PARAM_API_TYPE,
-                sys::MPV_RENDER_API_TYPE_SW.as_ptr().cast_mut(),
-            ),
-            END,
-        ];
-        // SAFETY: the client is valid and outlives what is made, and so do the parameters
-        // the call.
-        check(unsafe {
-            sys::mpv_render_context_create(
-                &raw mut renderer,
-                mpv.ctx.as_ptr(),
-                parameters.as_mut_ptr(),
-            )
-        })?;
-        let renderer = Self(renderer);
-        let board = Arc::as_ptr(board).cast_mut().cast();
-        // SAFETY: the board outlives the renderer, which the thread that has it drops first.
-        unsafe { sys::mpv_render_context_set_update_callback(renderer.0, Some(update), board) };
-        Ok(renderer)
-    }
-
-    /// Whether there is a new picture, or the same to draw again.
-    fn has_picture(&self) -> bool {
-        // SAFETY: the renderer is valid.
-        let told = unsafe { sys::mpv_render_context_update(self.0) };
-        told & u64::from(sys::mpv_render_update_flag_MPV_RENDER_UPDATE_FRAME) != 0
-    }
-
-    /// Waits for the time of the picture.
-    fn draw(&self, shape: &Shape, surface: &Surface) -> Result<(), libmpv2::Error> {
-        let side = |side: u32| c_int::try_from(side).unwrap_or(c_int::MAX);
-        let mut size = [side(shape.width), side(shape.height)];
-        let mut stride = shape.stride();
-        let mut parameters = [
-            parameter(
-                sys::mpv_render_param_type_MPV_RENDER_PARAM_SW_SIZE,
-                size.as_mut_ptr(),
-            ),
-            parameter(
-                sys::mpv_render_param_type_MPV_RENDER_PARAM_SW_FORMAT,
-                c"rgb0".as_ptr().cast_mut(),
-            ),
-            parameter(
-                sys::mpv_render_param_type_MPV_RENDER_PARAM_SW_STRIDE,
-                &raw mut stride,
-            ),
-            parameter(
-                sys::mpv_render_param_type_MPV_RENDER_PARAM_SW_POINTER,
-                surface.pixels(),
-            ),
-            END,
-        ];
-        // SAFETY: the renderer is valid, the surface has this shape, and every parameter is
-        // of the type that libmpv reads.
-        check(unsafe { sys::mpv_render_context_render(self.0, parameters.as_mut_ptr()) })
-    }
-}
-
-impl Drop for Renderer {
-    fn drop(&mut self) {
-        // SAFETY: nothing uses it any more, and the client still is.
-        unsafe { sys::mpv_render_context_free(self.0) };
-    }
-}
-
-const END: sys::mpv_render_param = parameter(
-    sys::mpv_render_param_type_MPV_RENDER_PARAM_INVALID,
-    ptr::null_mut::<c_void>(),
-);
-
-const fn parameter<T>(kind: sys::mpv_render_param_type, data: *mut T) -> sys::mpv_render_param {
-    sys::mpv_render_param {
-        type_: kind,
-        data: data.cast(),
-    }
-}
-
-fn check(result: c_int) -> Result<(), libmpv2::Error> {
-    if result < 0 {
-        Err(libmpv2::Error::Raw(result))
-    } else {
-        Ok(())
-    }
-}
-
-/// Called by libmpv, which must not be called from here.
-unsafe extern "C" fn update(board: *mut c_void) {
-    // SAFETY: it is what was given with this function.
-    let board = unsafe { &*board.cast::<Board>() };
-    board.lock().is_due = true;
-    board.changed.notify_one();
 }

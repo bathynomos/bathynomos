@@ -2,6 +2,7 @@
 
 #![allow(unsafe_code)]
 
+use std::ffi::c_int;
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsFd, OwnedFd};
@@ -17,7 +18,11 @@ use crate::wire::Wire;
 
 /// One is shown, one is ready, and one is drawn.
 pub const COUNT: usize = 3;
-/// Of a pixel: red, green, blue, and one that means nothing.
+/// And the chip may still read one that is not shown any more.
+pub const COUNT_ON_CHIP: usize = 4;
+/// The most parts that a picture has in the memory of a chip.
+const MOST_PLANES: usize = 4;
+/// Of a pixel: red, green, blue, and one that is always 255.
 const PIXEL: u32 = 4;
 /// What libmpv wants lines to be a multiple of, in bytes.
 const ALIGNMENT: u32 = 64;
@@ -34,7 +39,12 @@ pub struct Shape {
 }
 
 impl Shape {
-    /// Of a line, in bytes.
+    /// Its width and its height, for what wants them so.
+    pub fn sides(&self) -> [c_int; 2] {
+        [self.width, self.height].map(|side| c_int::try_from(side).unwrap_or(c_int::MAX))
+    }
+
+    /// In memory: of a line, in bytes.
     pub fn stride(&self) -> usize {
         (self.width * PIXEL).next_multiple_of(ALIGNMENT) as usize
     }
@@ -53,6 +63,43 @@ impl Shape {
             Err(io::Error::other("no picture has this size"))
         }
     }
+}
+
+/// How a chip keeps a picture, in the words of Linux.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Layout {
+    /// Its `DRM_FORMAT`.
+    pub format: u32,
+    /// Its `DRM_FORMAT_MOD`, where the driver tells it.
+    pub modifier: Option<u64>,
+    pub planes: Vec<Plane>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Plane {
+    /// In bytes, from the start of its file.
+    pub offset: u32,
+    /// From a line to the next, in bytes.
+    pub pitch: u32,
+}
+
+/// Memory of a chip, which draws there for one process and reads for another.
+pub struct Buffer {
+    pub layout: Layout,
+    /// A `dma-buf` for each plane.
+    pub files: Vec<File>,
+}
+
+/// Where the pixels of a picture are.
+pub enum Pixels<'a> {
+    /// The first of them. A program that is faulty may change them at any time.
+    Memory(*const u8),
+    Chip(&'a Buffer),
+}
+
+enum Place {
+    Memory(Surface),
+    Chip(Buffer),
 }
 
 /// Memory that two processes see.
@@ -112,7 +159,7 @@ impl Drop for Surface {
 
 /// A picture of the film. The program draws on it again once this is dropped.
 pub struct Picture {
-    surface: Arc<Surface>,
+    surface: Arc<Place>,
     shape: Shape,
     place: usize,
     wire: Weak<Wire>,
@@ -123,10 +170,12 @@ impl Picture {
         &self.shape
     }
 
-    /// Its first pixel, for as long as this lasts. A program that is faulty may change it
-    /// meanwhile.
-    pub fn pixels(&self) -> *const u8 {
-        self.surface.pixels()
+    /// They are there for as long as this lasts.
+    pub fn pixels(&self) -> Pixels<'_> {
+        match &*self.surface {
+            Place::Memory(surface) => Pixels::Memory(surface.pixels()),
+            Place::Chip(buffer) => Pixels::Chip(buffer),
+        }
     }
 }
 
@@ -149,7 +198,7 @@ pub(crate) struct Screen(Mutex<State>);
 
 #[derive(Default)]
 struct State {
-    surfaces: Vec<Arc<Surface>>,
+    surfaces: Vec<Arc<Place>>,
     shape: Option<Shape>,
     wire: Weak<Wire>,
 }
@@ -163,12 +212,37 @@ impl Screen {
     pub fn take(&self, shape: Shape, files: Vec<File>) -> io::Result<()> {
         shape.check()?;
         let surfaces = files.iter().map(|file| Surface::given(file, &shape));
-        let surfaces = surfaces
-            .map(|it| it.map(Arc::new))
-            .collect::<io::Result<_>>()?;
-        let mut state = self.state();
-        (state.surfaces, state.shape) = (surfaces, Some(shape));
+        let surfaces = surfaces.map(|it| it.map(Place::Memory));
+        self.replace(shape, surfaces.collect::<io::Result<_>>()?);
         Ok(())
+    }
+
+    /// The files of each are after those of the one before.
+    pub fn take_buffers(
+        &self,
+        shape: Shape,
+        layouts: Vec<Layout>,
+        files: Vec<File>,
+    ) -> io::Result<()> {
+        shape.check()?;
+        let mut files = files.into_iter();
+        let mut buffers = Vec::new();
+        for layout in layouts {
+            let count = layout.planes.len();
+            let files: Vec<_> = files.by_ref().take(count).collect();
+            if !(1..=MOST_PLANES).contains(&count) || files.len() != count {
+                return Err(io::Error::other("the pictures have other parts"));
+            }
+            buffers.push(Place::Chip(Buffer { layout, files }));
+        }
+        self.replace(shape, buffers);
+        Ok(())
+    }
+
+    fn replace(&self, shape: Shape, surfaces: Vec<Place>) {
+        let mut state = self.state();
+        state.surfaces = surfaces.into_iter().map(Arc::new).collect();
+        state.shape = Some(shape);
     }
 
     pub fn picture(&self, place: usize) -> Option<Picture> {
@@ -209,8 +283,11 @@ mod tests {
         screen.take(SHAPE, vec![file.into()])?;
         assert!(screen.picture(1).is_none());
         let picture = screen.picture(0).ok_or(io::ErrorKind::NotFound)?;
+        let Pixels::Memory(pixels) = picture.pixels() else {
+            return Err(io::ErrorKind::InvalidData.into());
+        };
         // SAFETY: as above.
-        assert_eq!(unsafe { picture.pixels().read() }, 7);
+        assert_eq!(unsafe { pixels.read() }, 7);
         // It outlives the surfaces that replace it.
         screen.take(SHAPE, Vec::new())?;
         assert_eq!(picture.shape(), &SHAPE);
@@ -238,6 +315,35 @@ mod tests {
             ..SHAPE
         };
         assert!(screen.take(huge, Vec::new()).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_buffer_has_a_file_for_each_part() -> io::Result<()> {
+        let screen = Screen::default();
+        let plane = Plane {
+            offset: 0,
+            pitch: 128,
+        };
+        let layout = |count| Layout {
+            format: 0,
+            modifier: None,
+            planes: vec![plane; count],
+        };
+        let files = |count: usize| -> io::Result<Vec<File>> {
+            let file = |_| File::open("/dev/null");
+            (0..count).map(file).collect()
+        };
+        for (parts, count) in [(vec![1, 2], 2), (vec![0], 0), (vec![5], 5)] {
+            let layouts = parts.into_iter().map(layout).collect();
+            assert!(screen.take_buffers(SHAPE, layouts, files(count)?).is_err());
+        }
+        screen.take_buffers(SHAPE, vec![layout(1), layout(2)], files(3)?)?;
+        let picture = screen.picture(1).ok_or(io::ErrorKind::NotFound)?;
+        let Pixels::Chip(buffer) = picture.pixels() else {
+            return Err(io::ErrorKind::InvalidData.into());
+        };
+        assert_eq!(buffer.files.len(), 2);
         Ok(())
     }
 }
