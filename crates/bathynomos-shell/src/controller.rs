@@ -6614,6 +6614,33 @@ mod tests {
     }
 
     #[test]
+    fn a_program_on_a_drive_stands_by_the_version_of_the_console()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let drive = crate::recipes::tests::with_recipes(&*found(&[])?)?;
+        let mut found = drive.contents.recipes[0].clone();
+        let revision = found.recipe.revision;
+        let standing = |installed: Option<u64>, found: &FoundRecipe| {
+            let mut games = vec![game(0)?];
+            games[0].id = GameId::of_recipe(&found.recipe.id);
+            games[0].program = installed.map(|revision| bathynomos_library::InstalledProgram {
+                revision,
+                ..crate::library::tests::app()
+            });
+            games.truncate(usize::from(installed.is_some()));
+            let library = crate::library::Library::new(games, HashMap::new());
+            let shell = opened(library, Settings::default());
+            Ok::<_, InvalidGameId>(program_standing(&shell, found))
+        };
+        assert!(standing(None, &found)? == ffi::ProgramStanding::NewProgram);
+        assert!(standing(Some(revision), &found)? == ffi::ProgramStanding::ProgramOnConsole);
+        assert!(standing(Some(revision - 1), &found)? == ffi::ProgramStanding::ProgramUpdate);
+        found.offer = Offer::Outdated;
+        assert!(standing(Some(revision), &found)? == ffi::ProgramStanding::ProgramOnConsole);
+        assert!(standing(Some(revision - 1), &found)? == ffi::ProgramStanding::ProgramOutdated);
+        Ok(())
+    }
+
+    #[test]
     fn the_view_follows_settings() -> Result<(), InvalidGameId> {
         let mut shell = opened(library(3)?, Settings::default());
         shell.handle(0, Input::Recovered(None));

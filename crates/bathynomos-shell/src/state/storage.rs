@@ -37,7 +37,7 @@ impl Room {
 }
 
 /// What games may take of the `free` bytes of the console: the rest is for saves.
-fn free_for_games(free: u64) -> u64 {
+pub(super) fn free_for_games(free: u64) -> u64 {
     free.saturating_sub(GamesPlace::Console.reserve())
 }
 
@@ -92,20 +92,23 @@ impl Shell {
     /// Bytes that games may still take on the console, as measured with the rest.
     pub fn storage_free(&self) -> u64 {
         let usage = self.storage.usage.as_ref();
-        usage.map_or(0, |usage| free_for_games(usage.free))
+        usage.map_or(0, |usage| free_for_games(self.left_on_console(usage.free)))
     }
 
     pub fn storage_room(&self) -> Room {
         let usage = self.storage.usage.as_ref();
-        usage.map_or(Room::Enough, |usage| Room::left(usage.free))
+        usage.map_or(Room::Enough, |usage| {
+            Room::left(self.left_on_console(usage.free))
+        })
     }
 
     /// Tells the player that the storage fills up, outside of a game and of Import,
     /// which says itself what does not fit.
     pub(super) fn settle_storage_room(&mut self) {
-        let Some(free) = self.drives.free(GamesPlace::Console) else {
+        let Some(free) = self.drives.signed_free(GamesPlace::Console) else {
             return;
         };
+        let free = self.left_on_console(free);
         // The room it leaves is read before its end.
         if self.import.copying().is_some() {
             return;
@@ -148,9 +151,9 @@ impl Shell {
         self.notify(kind, Subject::Storage);
     }
 
-    /// The bytes taken by neither games nor saves, once measured, with those that stay free
-    /// for the saves. What goes or comes
-    /// since changes the sums of those at once, and the free space only later.
+    /// The bytes taken by neither games nor saves, once measured, and those kept free for more
+    /// saves. A game or a save that goes or comes since changes the sums of the games and of
+    /// the saves at once, and the free space only later.
     pub fn storage_other(&self) -> u64 {
         self.storage.other
     }
@@ -254,6 +257,7 @@ impl Shell {
                     && !self.import.removes_games()
                     && let Some(usage) = usage
                 {
+                    let free = free_for_games(self.left_on_console(usage.free));
                     let games = self.storage_games().into_iter();
                     let games = games.filter_map(|game| self.library.get(game));
                     let previous = |game: &Game| usage.previous.get(&game.id).copied();
@@ -262,10 +266,7 @@ impl Shell {
                         .map(|game| game.size + previous(game).unwrap_or(0))
                         .chain(saves)
                         .chain([self.storage.carried])
-                        .fold(
-                            usage.total.saturating_sub(free_for_games(usage.free)),
-                            u64::saturating_sub,
-                        );
+                        .fold(usage.total.saturating_sub(free), u64::saturating_sub);
                     self.storage_measured(usage);
                 }
                 let read = self.storage.unanswered == 0 && self.transfers.lacks_room();

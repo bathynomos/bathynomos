@@ -591,19 +591,22 @@ impl Import {
         Step::Drive {
             id,
             choice: Choice {
-                focus: self.first_focus(id, !included.is_empty()),
                 included,
+                focus: self.first_focus(id),
                 destinations,
                 destination: None,
             },
         }
     }
 
-    /// The focus on a drive just read: on the button when it has games to import, then on
-    /// what else the drive brings.
-    fn first_focus(&self, id: DriveId, has_games_to_import: bool) -> ChoiceFocus {
-        match self.source(id).map(|source| &source.scan) {
-            Some(Scan::Ended(found)) if !has_games_to_import => {
+    /// The focus on a drive just read: on the button when it has new games, then on what
+    /// else the drive brings.
+    fn first_focus(&self, id: DriveId) -> ChoiceFocus {
+        match self
+            .source(id)
+            .map(|source| (source.new_games(), &source.scan))
+        {
+            Some((0, Scan::Ended(found))) => {
                 if !found.contents.recipes.is_empty() {
                     ChoiceFocus::Recipe(0)
                 } else if !found.contents.catalogues.is_empty() {

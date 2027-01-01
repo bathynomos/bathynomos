@@ -70,7 +70,7 @@ pub struct Usage {
     /// connected drives.
     pub previous: HashMap<GameId, u64>,
     /// Bytes free on the console, as [`Library::free_space`] counts them.
-    pub free: u64,
+    pub free: i64,
     /// Bytes that the console can fill, those used included.
     pub total: u64,
 }
@@ -200,7 +200,7 @@ impl Library {
         Ok(Usage {
             saves: self.saves()?,
             previous: self.previous_sizes()?,
-            free: u64::try_from(self.free_at(&self.console())?).unwrap_or(0),
+            free: self.free_at(&self.console())?,
             total: space(self.root())?.total,
         })
     }

@@ -6872,6 +6872,8 @@ fn a_transfer_without_room_goes_on_once_it_fits() -> ImportResult {
     assert_eq!(free, Some(room));
     let on_console = console.shell.free_on_console();
     assert_eq!(on_console, free);
+    console.measured(&[], STORAGE_RESERVE - 4);
+    assert_eq!(console.shell.storage_free(), room, "as on the other pages");
     assert!(!console.import(beside(0)).contains(&start), "none removed");
     console.import(Report::Removed {
         id: game(0)?.id,
@@ -8149,8 +8151,8 @@ fn a_catalogue_on_a_drive_comes_after_its_games_and_recipes() -> ImportResult {
 #[test]
 fn a_drive_without_a_new_game_starts_on_what_else_it_brings() -> ImportResult {
     let known = found(&[Finding::on_console("One")])?;
-    let with_recipes = recipes::tests::with_recipes(&*known)?;
-    let with_a_catalogue = drive_with_a_catalogue(&*known)?;
+    let with_recipes = recipes::tests::with_recipes(&known)?;
+    let with_a_catalogue = drive_with_a_catalogue(&known)?;
     for (drive, recipe, source) in [
         (known, None, None),
         (with_recipes, Some(0), None),
@@ -8163,25 +8165,6 @@ fn a_drive_without_a_new_game_starts_on_what_else_it_brings() -> ImportResult {
         assert_eq!(console.shell.import().focused_recipe(), recipe);
         assert_eq!(console.shell.import().focused_source(), source);
         assert_eq!(console.shell.import().focused_game(), None);
-    }
-    Ok(())
-}
-
-#[test]
-fn a_drive_updates_the_older_version_of_a_program() -> ImportResult {
-    let drive = drive_with_recipes()?;
-    let recipe = &drive.contents.recipes[0].recipe;
-    let origin = RecipeOrigin::BathynomosApps;
-    for (revision, is_update) in [(recipe.revision - 1, true), (recipe.revision, false)] {
-        let mut app = installed(0, &recipe.id, &origin)?;
-        app.program = app.program.map(|program| InstalledProgram {
-            revision,
-            ..program
-        });
-        let library = Library::new(vec![app], HashMap::new());
-        let console = Console::with(ready(Shell::new(attended()), library, players(1)));
-        assert!(console.shell.has_program(recipe));
-        assert_eq!(console.shell.has_older_program(recipe), is_update);
     }
     Ok(())
 }
@@ -9363,7 +9346,7 @@ impl Console {
         self.input(Input::Storage(storage::Report::Measured(Some(Usage {
             saves: saves.to_vec(),
             previous: HashMap::new(),
-            free,
+            free: free.cast_signed(),
             total: 100_000_000_000,
         }))))
     }
@@ -20755,7 +20738,7 @@ fn a_game_counts_with_the_previous_version_that_it_keeps() -> TestResult {
     console.input(Input::Storage(storage::Report::Measured(Some(Usage {
         saves: Vec::new(),
         previous: HashMap::from([(game(0)?.id, 40), (game(1)?.id, 7)]),
-        free: STORAGE_RESERVE,
+        free: STORAGE_RESERVE.cast_signed(),
         total: 100_000_000_000,
     }))));
     assert_eq!(console.shell.storage_games(), [0, 2]);
