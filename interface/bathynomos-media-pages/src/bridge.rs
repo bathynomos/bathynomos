@@ -63,17 +63,12 @@ pub mod ffi {
         All,
         Parts,
         Season,
-        Alike,
     }
 
     /// What can be done with a title.
     #[qenum(MediaSpace)]
     enum Action {
         Open,
-        Keep,
-        Download,
-        Finish,
-        More,
     }
 
     /// The buttons that a key stands for, in the order of a controller's.
@@ -268,9 +263,6 @@ pub mod ffi {
         /// A finger touched an entry.
         #[qinvokable]
         fn touch(self: Pin<&mut MediaSpace>, section: i32, entry: i32);
-        /// A finger stayed on an entry.
-        #[qinvokable]
-        fn hold(self: Pin<&mut MediaSpace>, section: i32, entry: i32);
         /// A key of the keyboard went down or up.
         #[qinvokable]
         fn key(self: Pin<&mut MediaSpace>, button: Button, pressed: bool);

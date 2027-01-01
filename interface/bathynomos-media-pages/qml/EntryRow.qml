@@ -21,9 +21,8 @@ Item {
     property real tail: 0
     property bool focused: false
 
-    // A finger touched it, or stayed on it.
+    // A finger touched it.
     signal chosen
-    signal held
 
     implicitHeight: Math.max(metrics.rowHeight, words.height + 2 * metrics.space3)
 
@@ -32,7 +31,6 @@ Item {
 
         acceptedDevices: PointerDevice.TouchScreen
         onTapped: root.chosen()
-        onLongPressed: root.held()
     }
 
     RowFrame {

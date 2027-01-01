@@ -469,10 +469,6 @@
         <translation>Alla böcker och serier</translation>
     </message>
     <message>
-        <source>More like this</source>
-        <translation>Liknande titlar</translation>
-    </message>
-    <message>
         <source>Listen</source>
         <translation>Lyssna</translation>
     </message>

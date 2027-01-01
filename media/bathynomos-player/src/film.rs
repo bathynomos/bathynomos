@@ -35,8 +35,6 @@ pub enum Order {
         second: Option<i64>,
     },
     PutSubtitles(Height),
-    /// How many times larger than usual the subtitles are.
-    SizeSubtitles(f64),
     /// The pictures have this size from now on, in pixels.
     Fit(u32, u32),
     /// The application has no more use for the picture in this place of these surfaces.

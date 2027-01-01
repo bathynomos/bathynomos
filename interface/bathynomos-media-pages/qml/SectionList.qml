@@ -60,9 +60,8 @@ ListView {
     }
     readonly property int focusLine: focusSection < 0 || focusIndex < 0 ? -1 : lines.findIndex(line => line.section === focusSection && focusIndex >= line.first && focusIndex < line.first + line.count)
 
-    // A finger touched an entry, or stayed on it.
+    // A finger touched an entry.
     signal chosen(section: int, index: int)
-    signal held(section: int, index: int)
 
     // Whether a finger took the list from where it was put.
     property bool taken: false
@@ -164,7 +163,6 @@ ListView {
                 tileHeight: root.metrics.mediaTileMiddle
                 named: true
                 onChosen: index => root.chosen(line.modelData.section, index)
-                onHeld: index => root.held(line.modelData.section, index)
             }
         }
 
@@ -189,7 +187,6 @@ ListView {
                     cover: parent.about.cover ?? ""
                     focused: line.index === root.focusLine
                     onChosen: root.chosen(line.modelData.section, line.modelData.first)
-                    onHeld: root.held(line.modelData.section, line.modelData.first)
                 }
             }
         }
@@ -227,7 +224,6 @@ ListView {
                             share: cell.about.share ?? -1
                             focused: line.index === root.focusLine && cell.place === root.focusIndex
                             onChosen: root.chosen(line.modelData.section, cell.place)
-                            onHeld: root.held(line.modelData.section, cell.place)
                         }
 
                         Column {

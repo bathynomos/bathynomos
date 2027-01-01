@@ -24,7 +24,6 @@ pub enum Heading {
     Parts,
     /// The episodes of one; `None` for those that are apart from the seasons.
     Season(Option<u32>),
-    Alike,
 }
 
 impl Heading {
@@ -51,12 +50,6 @@ pub enum Layout {
 pub enum Action {
     /// Play, read or listen, from the place that was left.
     Open,
-    /// Put in the list of the player, or take out of it.
-    Keep,
-    Download,
-    /// Tell that it is finished, or that it is not.
-    Finish,
-    More,
 }
 
 #[derive(Debug, Clone, PartialEq)]

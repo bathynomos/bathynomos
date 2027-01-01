@@ -16,9 +16,8 @@ Rectangle {
 
     readonly property bool covered: art.covered
 
-    // A finger touched it, or stayed on it.
+    // A finger touched it.
     signal chosen
-    signal held
 
     radius: metrics.radiusMedium
     color: Tokens.bgTile
@@ -35,7 +34,6 @@ Rectangle {
 
         acceptedDevices: PointerDevice.TouchScreen
         onTapped: root.chosen()
-        onLongPressed: root.held()
     }
 
     CoverArt {

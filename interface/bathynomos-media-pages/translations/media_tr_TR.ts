@@ -467,10 +467,6 @@
         <translation>Tüm kitaplar ve çizgi romanlar</translation>
     </message>
     <message>
-        <source>More like this</source>
-        <translation>Benzerleri</translation>
-    </message>
-    <message>
         <source>Listen</source>
         <translation>Dinle</translation>
     </message>

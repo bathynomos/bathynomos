@@ -467,10 +467,6 @@
         <translation>すべての本とコミック</translation>
     </message>
     <message>
-        <source>More like this</source>
-        <translation>関連作品</translation>
-    </message>
-    <message>
         <source>Listen</source>
         <translation>聴く</translation>
     </message>

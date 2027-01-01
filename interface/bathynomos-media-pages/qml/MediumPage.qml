@@ -16,9 +16,8 @@ Item {
     property real headHeight: metrics.tabbedContentTop
     property real footHeight: metrics.viewHeight - metrics.contentBottom
 
-    // A finger touched an entry, or stayed on it.
+    // A finger touched an entry.
     signal chosen(section: int, index: int)
-    signal held(section: int, index: int)
 
     SectionList {
         id: list
@@ -28,7 +27,6 @@ Item {
         headHeight: root.headHeight
         footHeight: root.footHeight
         onChosen: (section, index) => root.chosen(section, index)
-        onHeld: (section, index) => root.held(section, index)
     }
 
     // What scrolls goes under the tabs and the hints.

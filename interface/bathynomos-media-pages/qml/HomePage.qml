@@ -34,9 +34,8 @@ Item {
     property var told: started[0] ?? fresh[0] ?? null
     readonly property var aimed: focusIndex < 0 ? null : focusLine === HomePage.Started ? started[focusIndex] : focusLine === HomePage.Fresh ? fresh[focusIndex] : null
 
-    // A finger touched a title or a medium, or stayed on a title.
+    // A finger touched a title or a medium.
     signal chosen(line: int, index: int)
-    signal held(line: int, index: int)
 
     // A line that has the focus is whole on the screen, with the first under the head.
     function follow(): void {
@@ -114,7 +113,6 @@ Item {
                 tileHeight: root.upright ? root.metrics.mediaTileLarge : root.metrics.mediaTile
                 named: root.upright
                 onChosen: index => root.chosen(HomePage.Started, index)
-                onHeld: index => root.held(HomePage.Started, index)
             }
 
             TileRow {
@@ -129,7 +127,6 @@ Item {
                 tileHeight: root.upright ? root.metrics.mediaTileMiddle : root.metrics.mediaTile
                 named: root.upright
                 onChosen: index => root.chosen(HomePage.Fresh, index)
-                onHeld: index => root.held(HomePage.Fresh, index)
             }
 
             Column {

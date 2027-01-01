@@ -36,10 +36,6 @@ pub enum Ask {
     Tell(Id),
     /// To play it from the place that was left.
     Open(Box<Title>),
-    /// To do this with the title of the page.
-    Act(Action, Box<Title>),
-    /// To show what can be done with it.
-    Options(Id),
     /// To leave multimedia.
     Leave,
 }
@@ -143,7 +139,6 @@ impl Space {
                 Outcome::Moved
             }
             Button::Back => Outcome::Asked(Ask::Leave),
-            Button::Menu => self.options(),
             Button::Previous | Button::Next => self.turn(button == Button::Next),
             _ if self.page_mut().walk(button, columns) => Outcome::Moved,
             _ => Outcome::Still,
@@ -154,15 +149,6 @@ impl Space {
     pub fn touch(&mut self, section: usize, place: usize) -> Outcome {
         if self.page_mut().point(section, place) {
             self.confirm()
-        } else {
-            Outcome::Still
-        }
-    }
-
-    /// A finger stayed on an entry.
-    pub fn hold(&mut self, section: usize, place: usize) -> Outcome {
-        if self.page_mut().point(section, place) {
-            self.options()
         } else {
             Outcome::Still
         }
@@ -186,8 +172,8 @@ impl Space {
                 self.go_to(medium);
                 Outcome::Moved
             }
-            Entry::Action(action) => match &self.page().about {
-                About::Title(title) => Outcome::Asked(Ask::Act(action, title.clone())),
+            Entry::Action(Action::Open) => match &self.page().about {
+                About::Title(title) => Outcome::Asked(Ask::Open(title.clone())),
                 _ => Outcome::Still,
             },
             Entry::Title(title) if heading.plays() => Outcome::Asked(Ask::Open(title)),
@@ -198,15 +184,6 @@ impl Space {
                 Outcome::Asked(Ask::Tell(id))
             }
         }
-    }
-
-    fn options(&self) -> Outcome {
-        let id = match (self.page().focused(), &self.page().about) {
-            (Some((_, Entry::Title(title))), _) => &title.id,
-            (Some((_, Entry::Action(_))), About::Title(title)) => &title.id,
-            _ => return Outcome::Still,
-        };
-        Outcome::Asked(Ask::Options(id.clone()))
     }
 
     /// Goes from the page of a medium to the one beside it.
@@ -370,16 +347,10 @@ mod tests {
         let act = space.press(Button::Confirm, 2);
         assert_eq!(
             act,
-            Outcome::Asked(Ask::Act(
-                Action::Open,
-                Box::new(title(Medium::Books, "Zig"))
-            ))
+            Outcome::Asked(Ask::Open(Box::new(title(Medium::Books, "Zig"))))
         );
         space.press(Button::Back, 2);
-        let options = space.press(Button::Menu, 2);
-        assert_eq!(options, Outcome::Asked(Ask::Options(id("Zig"))));
         space.press(Button::Back, 2);
-        assert_eq!(space.press(Button::Menu, 2), Outcome::Still);
         assert_eq!(space.press(Button::Back, 2), Outcome::Asked(Ask::Leave));
     }
 

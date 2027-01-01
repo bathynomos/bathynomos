@@ -469,10 +469,6 @@
         <translation>Tous les livres et BD</translation>
     </message>
     <message>
-        <source>More like this</source>
-        <translation>Dans le même genre</translation>
-    </message>
-    <message>
         <source>Listen</source>
         <translation>Écouter</translation>
     </message>

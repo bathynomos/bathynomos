@@ -35,7 +35,6 @@ pub struct MediaSpaceRust {
     space: Space,
     reading: Option<Reading>,
     /// What the program does of what the player asks.
-    asked: Option<Box<dyn Fn(Ask)>>,
     addresses: Arc<Mutex<Addresses>>,
     seen: [Seen; 3],
     /// What is new was opened once.
@@ -91,7 +90,6 @@ impl Default for MediaSpaceRust {
         Self {
             space: Space::new(Collection::default(), Timestamp::now()),
             reading: None,
-            asked: None,
             addresses: Arc::default(),
             seen: [None, None, None],
             is_read: false,
@@ -133,15 +131,10 @@ impl Default for MediaSpaceRust {
 
 impl MediaSpace {
     /// Has the pages show what `source` has, and the views of `engine` get its covers.
-    /// `asked` does what the player asks for, but to read, and to leave, which [`left`]
-    /// tells.
-    ///
-    /// [`left`]: ffi::MediaSpace::left
     pub fn open(
         mut self: Pin<&mut Self>,
         source: Arc<dyn Source>,
         engine: Pin<&mut QQmlEngine>,
-        asked: impl Fn(Ask) + 'static,
     ) -> io::Result<()> {
         let worker = Worker::new("media")?;
         let opener = Worker::new("media-inside")?;
@@ -151,7 +144,6 @@ impl MediaSpace {
             worker,
             opener,
         });
-        state.asked = Some(Box::new(asked));
         pictures::provide_covers(engine, source, Arc::clone(&state.addresses))?;
         self.as_mut().read_again();
         self.read_inside();
@@ -319,13 +311,6 @@ impl MediaSpace {
         }
     }
 
-    pub(crate) fn hold(mut self: Pin<&mut Self>, section: i32, entry: i32) {
-        if let (Ok(section), Ok(entry)) = (section.try_into(), entry.try_into()) {
-            let outcome = self.as_mut().rust_mut().space.hold(section, entry);
-            self.follow(outcome);
-        }
-    }
-
     pub(crate) fn go_to(mut self: Pin<&mut Self>, medium: ffi::Medium) {
         let all = Medium::ALL.into_iter();
         if let Some(medium) = all.into_iter().find(|it| shown_medium(*it) == medium) {
@@ -353,13 +338,12 @@ impl MediaSpace {
                 self.left();
             }
             Outcome::Asked(Ask::Tell(id)) => self.tell(id),
-            Outcome::Asked(Ask::Open(title) | Ask::Act(Action::Open, title))
-                if self.as_mut().read(&title)
+            Outcome::Asked(Ask::Open(title)) => {
+                let is_there = self.as_mut().read(&title)
                     || self.as_mut().listen(&title)
-                    || self.as_mut().watch(&title) => {}
-            Outcome::Asked(ask) => {
-                if let Some(asked) = &self.rust().asked {
-                    asked(ask);
+                    || self.as_mut().watch(&title);
+                if !is_there {
+                    self.read_again();
                 }
             }
             Outcome::Still | Outcome::Moved => {}
@@ -620,16 +604,11 @@ fn shown_heading(heading: Heading) -> ffi::Heading {
         Heading::All => ffi::Heading::All,
         Heading::Parts => ffi::Heading::Parts,
         Heading::Season(_) => ffi::Heading::Season,
-        Heading::Alike => ffi::Heading::Alike,
     }
 }
 
 fn shown_action(action: Action) -> ffi::Action {
     match action {
         Action::Open => ffi::Action::Open,
-        Action::Keep => ffi::Action::Keep,
-        Action::Download => ffi::Action::Download,
-        Action::Finish => ffi::Action::Finish,
-        Action::More => ffi::Action::More,
     }
 }

@@ -471,10 +471,6 @@
         <translation>Všechny knihy a komiksy</translation>
     </message>
     <message>
-        <source>More like this</source>
-        <translation>Podobné tituly</translation>
-    </message>
-    <message>
         <source>Listen</source>
         <translation>Poslouchat</translation>
     </message>

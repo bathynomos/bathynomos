@@ -53,8 +53,6 @@ Item {
             return qsTr("New");
         case MediaSpace.All:
             return [qsTr("All films"), qsTr("All series"), qsTr("All the music"), qsTr("All podcasts"), qsTr("All books and comics")][space.openMedium];
-        case MediaSpace.Alike:
-            return qsTr("More like this");
         case MediaSpace.Season:
             return Words.season(section);
         default:
@@ -128,7 +126,6 @@ Item {
             focusLine: [MediaSpace.Resumed, MediaSpace.New, MediaSpace.Media].indexOf(home.focused)
             focusIndex: root.space.homeFocus.y
             onChosen: (line, index) => root.space.touch(home.place(line), index)
-            onHeld: (line, index) => root.space.hold(home.place(line), index)
         }
     }
 
@@ -146,7 +143,6 @@ Item {
             focusSection: root.space.mediumFocus.x
             focusIndex: root.space.mediumFocus.y
             onChosen: (section, index) => root.space.touch(section, index)
-            onHeld: (section, index) => root.space.hold(section, index)
         }
 
         Tabs {
@@ -188,7 +184,6 @@ Item {
             focusIndex: root.space.titleFocus.y
             onActed: index => root.space.touch(0, index)
             onChosen: (section, index) => root.space.touch(section + 1, index)
-            onHeld: (section, index) => root.space.hold(section + 1, index)
         }
     }
 

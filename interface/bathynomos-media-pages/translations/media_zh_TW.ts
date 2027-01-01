@@ -467,10 +467,6 @@
         <translation>所有書籍與漫畫</translation>
     </message>
     <message>
-        <source>More like this</source>
-        <translation>類似作品</translation>
-    </message>
-    <message>
         <source>Listen</source>
         <translation>聆聽</translation>
     </message>

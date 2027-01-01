@@ -19,9 +19,8 @@ Column {
     // Whether the names are under the covers, where nothing else tells them.
     property bool named: false
 
-    // A finger touched a tile, or stayed on it.
+    // A finger touched a tile.
     signal chosen(index: int)
-    signal held(index: int)
     // It moves the tiles.
     signal moved
 
@@ -90,7 +89,6 @@ Column {
                 share: entry.modelData.share ?? -1
                 focused: entry.index === root.focusIndex
                 onChosen: root.chosen(entry.index)
-                onHeld: root.held(entry.index)
             }
 
             UiText {

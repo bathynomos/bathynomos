@@ -469,10 +469,6 @@
         <translation>Todos os livros e quadrinhos</translation>
     </message>
     <message>
-        <source>More like this</source>
-        <translation>Títulos parecidos</translation>
-    </message>
-    <message>
         <source>Listen</source>
         <translation>Ouvir</translation>
     </message>

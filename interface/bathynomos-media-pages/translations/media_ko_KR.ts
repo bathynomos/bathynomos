@@ -467,10 +467,6 @@
         <translation>모든 책과 만화</translation>
     </message>
     <message>
-        <source>More like this</source>
-        <translation>비슷한 작품</translation>
-    </message>
-    <message>
         <source>Listen</source>
         <translation>듣기</translation>
     </message>

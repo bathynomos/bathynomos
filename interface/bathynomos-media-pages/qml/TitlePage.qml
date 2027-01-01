@@ -34,10 +34,9 @@ Item {
     // How far the page went from its start.
     readonly property real scrolled: list.contentY - list.originY
 
-    // A finger touched an action, by its place, or an entry, or stayed on an entry.
+    // A finger touched an action, by its place, or an entry.
     signal acted(index: int)
     signal chosen(section: int, index: int)
-    signal held(section: int, index: int)
 
     Artwork {
         y: root.upright ? -Math.max(0, root.scrolled) : 0
@@ -66,7 +65,6 @@ Item {
         footHeight: root.footHeight
         entryWidth: Math.min(width - 2 * root.metrics.marginX, root.metrics.readingWidth)
         onChosen: (section, index) => root.chosen(section, index)
-        onHeld: (section, index) => root.held(section, index)
 
         // The first row under it shows whole.
         header: Item {

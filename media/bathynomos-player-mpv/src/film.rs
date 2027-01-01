@@ -142,7 +142,6 @@ impl Film {
                 self.show("secondary-sid", second)?;
             }
             Order::PutSubtitles(height) => self.put_subtitles(height)?,
-            Order::SizeSubtitles(scale) => self.mpv.set_property("sub-scale", scale)?,
             Order::Fit(width, height) => {
                 if let Some(screen) = &self.screen {
                     screen.fit(width, height);

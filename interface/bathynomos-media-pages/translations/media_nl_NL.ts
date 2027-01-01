@@ -469,10 +469,6 @@
         <translation>Alle boeken en strips</translation>
     </message>
     <message>
-        <source>More like this</source>
-        <translation>Meer zoals dit</translation>
-    </message>
-    <message>
         <source>Listen</source>
         <translation>Luisteren</translation>
     </message>

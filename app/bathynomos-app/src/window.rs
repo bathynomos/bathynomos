@@ -21,12 +21,12 @@ use cxx_qt_lib::{
     QGuiApplication, QMap, QMapPair_QString_QVariant, QObjectMutPtr, QQmlApplicationEngine,
     QString, QUrl, QVariant,
 };
-use tracing::info;
 
 const VIEW: &str = "qrc:/qt/qml/BathynomOS/App/qml/Main.qml";
 
 /// Shows the pages of what `source` has until the player leaves, and the books of
-/// `library` and the `songs` in them; the `equipment` plays the films. `listen` has the controllers drive them.
+/// `library` and the `songs` in them; the `equipment` plays the films. `listen` has the
+/// controllers drive them.
 pub fn run(
     source: Arc<dyn Source>,
     library: Arc<Library>,
@@ -57,9 +57,7 @@ pub fn run(
     let mut views = engine.as_mut().context("the views could not be made")?;
     pages
         .as_mut()
-        .open(source, views.as_mut().upcast_pin(), |ask| {
-            info!(?ask, "nothing plays it yet");
-        })
+        .open(source, views.as_mut().upcast_pin())
         .context("cannot start a thread")?;
     let preferences = Preferences {
         pairs: true,

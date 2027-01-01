@@ -471,10 +471,6 @@
         <translation>Усі книги й комікси</translation>
     </message>
     <message>
-        <source>More like this</source>
-        <translation>Схоже</translation>
-    </message>
-    <message>
         <source>Listen</source>
         <translation>Слухати</translation>
     </message>
