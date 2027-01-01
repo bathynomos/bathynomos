@@ -1,6 +1,6 @@
 # 0047: A phone, a tablet or a laptop as the second screen
 
-Status: accepted (2026-12-24), to be delivered after the beta, as "Companion screen", amended by [0053](0053-catalogues-for-every-player.md) (a phone can send the address of a catalogue) and by [0070](0070-one-home-of-paired-devices.md) (its devices are shown with those of the home), amended (2026-12-25: the two screens of a game trade places). Amends [0020](0020-offline-first-and-player-engines.md) (one service listens on the network), [0026](0026-display-switching-without-dialogs.md) (where screen 1 of a game goes, and displays that are never primary), [0023](0023-controllers-in-the-shell-protocol.md) (who is player 1) and [0008](0008-no-in-house-privileged-code.md) (a second use of Wayland between processes)
+Status: accepted (2026-12-24), to be delivered after the beta, as "Companion screen", amended by [0053](0053-catalogues-for-every-player.md) (a phone can send the address of a catalogue) and by [0070](0070-one-home-of-paired-devices.md) (its devices are shown with those of the home), amended (2026-12-25: the two screens of a game trade places; 2027-01-01: [the chip encodes](#the-chip-encodes)). Amends [0020](0020-offline-first-and-player-engines.md) (one service listens on the network), [0026](0026-display-switching-without-dialogs.md) (where screen 1 of a game goes, and displays that are never primary), [0023](0023-controllers-in-the-shell-protocol.md) (who is player 1) and [0008](0008-no-in-house-privileged-code.md) (a second use of Wayland between processes)
 
 ## Context
 Games of two screens are played on one display side by side, or on two ([multi-screen.md](../design/multi-screen.md)). A console in a dock often has one display, the television, and no touch screen in reach. Its player usually has one in a pocket.
@@ -12,7 +12,7 @@ A prototype was written and tried first, outside the product. The upper screen o
 ## Decision
 **A device shows one more display, with a touch screen.** The compositor calls it a remote display. Games and engines do not change: they already put their second screen on another output and read touches from Wayland.
 
-**A program of its own sends the pictures.** It asks the compositor for the display, gets its pictures, encodes them in H.264 and sends them over WebRTC. The touches come back the same way.
+**A program of its own sends the pictures.** It asks the compositor for the display, gets its pictures, has the chip [encode them](#the-chip-encodes) in H.264 and sends them over WebRTC. The touches come back the same way.
 - It talks to the compositor through a private Wayland protocol on a socket of its own, which offers nothing else: create a display, capture the next picture, touch. 0008 keeps Wayland for the compositor and the shell, and D-Bus for the rest; pictures in shared buffers are what Wayland is for.
 - The shell starts and stops it through systemd, and keeps the setting and the list of devices in its own settings. The service receives that list and answers over D-Bus, as the game host does.
 - It is the one part that faces the network, so it is a sandboxed unit that sees no game, save, setting or other client. The compositor and the shell never open a network socket.
@@ -51,6 +51,27 @@ A prototype was written and tried first, outside the product. The upper screen o
 - **It knows screens, not consoles.** The compositor exchanges screen 0 and screen 1 of [`bathynomos-game-v1`](../../protocols/wayland/bathynomos-game-v1.xml), whatever engine draws them, so a later engine of two screens gets it with nothing to add but the pace above.
 - **There is no combination of buttons for it.** No game of two screens has one in BathynomOS today: the engines' own are off, as the consoles had none and a game may use every button.
 
+### The chip encodes
+**The encoder of the graphics chip makes the stream, not the processor** (2027-01-01). The first version of this record encoded in software. That is cheap on a PC and not on a small console: on a Cortex-A57 at 1 GHz, a 1280x960 picture takes up to 48 million instructions. At one instruction a cycle, an assumption, that is 48 ms, when two pictures are 33 ms apart at 30 a second, and its copy and the conversion of its colours come on top. The game needs that time.
+
+**One interface, VA-API, through FFmpeg**: `scale_vaapi` converts the picture and `h264_vaapi` encodes it. Mesa has it for AMD and Intel's own driver for Intel.
+- **No copy through memory.** The compositor draws in a buffer that the chip's video engine can read, and the program hands that same buffer over as a dma-buf. The chip converts the colours and encodes.
+- **The compositor answers a capture once its picture is drawn**, as some video engines do not wait for the graphics engine by themselves.
+- **Each picture leaves at once**: no picture refers to a later one, and the encoder holds none back. A full picture is sent first and when the device asks for one, never at an interval.
+- **Only a picture that changed is encoded.** Many second screens are a map or a menu. After the last change, the same picture is encoded a few more times, until its quality is the best the stream gives, then nothing is sent until the next.
+
+| Machine | Encoder |
+|---|---|
+| AMD, the Steam Deck among them | VA-API, in Mesa. In Mesa's code most take the compositor's RGB as it is; unverified on a machine |
+| Intel | VA-API, in Intel's driver, which the image must gain |
+| Switch | The chip has one, and its kernel drives it. A VA-API driver was brought to it for this record. No console has run it yet |
+| NVIDIA | None yet: the open driver of [0080](0080-the-open-driver-for-nvidia-cards.md) does not encode |
+| RG35XX 2024 | None yet: the chip has one, Linux has no driver for it |
+
+**Without an encoder, the second screen still works, reduced.** The processor encodes, in 640 pixels at most on the longest side and at 30 pictures a second at most. On that same Cortex-A57, by the same count, it is 3 to 12 ms a picture at 640x480, a third of a core at worst.
+- Refusing would take the feature from a PC with an NVIDIA card, where it costs little, and from the virtual machines that test it. The reduced size still holds the lower screen of a DS or 3DS game twice over.
+- It is the last resort, not a second choice: a machine whose chip encodes never falls back to it. If its encoder fails, the second screen stops and says so, and the failure is a defect to correct.
+
 ## What the prototype showed
 On a cloud machine of 4 cores without a GPU, which also ran the browser, with 60 touches sent by the browser's debugging protocol. Medians, with the 95th percentile in brackets.
 
@@ -61,11 +82,15 @@ On a cloud machine of 4 cores without a GPU, which also ran the browser, with 60
 | of which added by the way there and back, and by the browser | 32 (59) |
 
 - **The goal is 50 ms at most added by the device, on a home's Wi-Fi.** The median is under it here, the slowest touches are not. These figures leave out the Wi-Fi, the touch panel and the refresh of the device's display. They include a browser that drew without a GPU: the console sent about 55 pictures a second, it showed 44. A real phone on real Wi-Fi remains to be measured before the feature is announced.
-- **Encoding in software is enough for this size.** OpenH264 took 2 ms for the picture of the test game, flat colours. Alone on the same machine, on one core at 20 Mbit/s, with 240 frames of two moving test patterns of FFmpeg, it took 2 to 6 ms, and 9 ms for the slowest, from 1024x768 to 1280x800.
+- **Encoding in software is quick enough on a PC.** OpenH264 took 2 ms for the picture of the test game, flat colours. Alone on the same machine, on one core at 20 Mbit/s, with 240 frames of two moving test patterns of FFmpeg, it took 2 to 6 ms, and 9 ms for the slowest, from 1024x768 to 1280x800.
 - **WebRTC notices a lost device too late.** With the browser killed and no limit of ours, the display was still there after 30 s, when the test stopped waiting. With the limit of 3 s it left after 3 s, and the game went on.
 - **The key of a device can stay in the browser.** Chromium keeps the certificate across loads of a page served without encryption, where the usual cryptography of the web is not offered. Other browsers were not tried.
 - **A remote display needs a kind of its own**, in the compositor and in `bathynomos_display_v1`. The prototype used an ordinary display, which by the rules in force can become the primary output, shows the interface and changes the display mode.
 - **Not tried**: pairing, the sandbox of the unit, controllers, and pictures drawn by a GPU.
+
+The path through the chip was tried apart, without a chip: FFmpeg, the driver for the Switch and a model of its video engines, written from the same documents as the driver. An RGB dma-buf becomes an H.264 stream that software decodes to the same picture, and no pixel goes through the processor. The real hardware may still differ.
+
+**The median delay should stay under the goal, with little to spare.** The same encoder, in NVIDIA's Shield TV, was seen to take 0.4 to 0.7 ms for 256x256. In proportion, that is 5 to 8 ms at 1024x768, and 8 to 13 ms at 1280x960, the largest picture of a tablet of 4:3. With the median of 32 ms of the way there and back, 5 to 13 ms are left for the Wi-Fi. The slowest touches were over the goal already, and stay so. The time of the conversion and the clock of the engine on a Switch are not known: a console has to measure them.
 
 ## Alternatives rejected
 - **The game host sends its own picture**: each engine would need it, and Windows games have no game host.
@@ -79,16 +104,17 @@ On a cloud machine of 4 cores without a GPU, which also ran the browser, with 60
 - **An application first**: nobody can try the feature without installing something.
 
 ## Consequences
-- New parts: a protocol, a program with its unit and a page in Settings. The image gains an H.264 encoder and a WebRTC library.
-- **An exception to "GPU end to end"** ([AGENTS.md](../../AGENTS.md)): the software encoder reads each picture in memory, so the compositor copies it out of the GPU. It concerns the remote display alone; the console's own displays keep their path. The cost of this copy on a GPU is not measured. Encoding by the GPU, from the same buffer, removes it and saves power on a portable console; it can come later without changing the rest.
+- New parts: a protocol, a program with its unit and a page in Settings. The image gains FFmpeg, Intel's VA-API driver, an H.264 encoder in software and a WebRTC library, and the Switch's VA-API driver once a console has tried it.
+- **"GPU end to end"** ([AGENTS.md](../../AGENTS.md)) holds where the chip encodes. The reduced mode is an exception: the compositor copies the picture out of the GPU for the processor.
 - The level 3 scenario that checks that nothing listens (0020) has more than one state. With no device added, nothing listens, except while that page of Settings is open. With one, a device that was not added, a game with the network and a website of another origin are refused.
 - Level 2 can cover the whole path without a network or a browser, by a client of the protocol and one of WebRTC.
 - The pairing and the listening rule serve "Play on another screen" as they are. "Local sync" and "Home service" pair consoles and servers, whose own programs can check each other: their ADRs reuse the code, the key and the refusal of others, not the web page.
 - `bathynomos_shell_v1` gains a request for the places of the two screens, on one display and on two, the layout and the swap together, which also answers [open question 2](../design/README.md#open-questions) of the design. The layouts lose one value, since the swap chooses which screen "One screen" shows. The navigation graph gains the row with the code, and the descriptions of `bathynomos-game-v1` and of the stylus change with it.
 - From a web page, the buttons of the device do not reach quick access: a swap then needs a controller of the console, or an application on the device.
 - Level 2 covers the swap on one and two displays, a finger down as the menu opens, a remote display that falls silent or leaves while it shows screen 0, and screen 0 hidden by a layout. It has no `/dev/uinput`, so a unit test covers the stylus that any controller moves.
-- To settle before delivery: whether H.264 can be distributed in the image under its patents, for which VP8 is the fallback that every browser plays.
+- To settle before delivery: whether H.264 can be distributed in the image under its patents. VP8 is the fallback that every browser plays, but few chips encode it, neither AMD's nor the Switch's driver among them.
 
 ## What would change it
 - A delay above 50 ms on ordinary Wi-Fi with real phones: the web page would give way to applications, which control their own buffer.
+- A console whose encoder is slower than that, or whose pictures are poor at the rate of a home's Wi-Fi.
 - Browsers that refuse WebRTC to pages of the local network.
