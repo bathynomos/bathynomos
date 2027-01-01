@@ -150,7 +150,16 @@ fn a_processor_gets_the_recipes_that_are_for_it() -> TestResult {
         // One that this version does not know leaves the others.
         assert_eq!(on("[\"riscv64\", \"aarch64\"]", Processor::Aarch64)?, 1);
         assert_eq!(on("[\"riscv64\"]", Processor::X86_64)?, 0);
-        assert!(matches!(of(index, "3"), Err(RecipeError::Syntax(..))));
+        for wrong in ["3", "[]", "[\"x86_64\", \"x86_64\"]"] {
+            let refused = of(index, wrong);
+            assert!(
+                matches!(
+                    refused,
+                    Err(RecipeError::Invalid(_) | RecipeError::Syntax(..))
+                ),
+                "{wrong}"
+            );
+        }
     }
     Ok(())
 }

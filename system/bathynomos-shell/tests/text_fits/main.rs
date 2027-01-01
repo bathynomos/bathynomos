@@ -1048,7 +1048,9 @@ fn engines_of_a_catalogue(check: &mut Check, scale: UiScale) -> Result<()> {
     let mut console = Console::new(1, scale)?;
     let index = format!(
         "format = 1\nname = \"{GAME}\"\n[[recipe]]\nid = \"new\"\ntitle = \"{ENGINE}\"\n\
-         type = \"engine\"\nrevision = 1\nfile = \"new.bathynomos-recipe\"\nsize = 1\n\
+         type = \"engine\"\nrevision = 1\n\
+         processors = [\"x86_64\", \"aarch64\"]\n\
+         file = \"new.bathynomos-recipe\"\nsize = 1\n\
          sha256 = \"{:064}\"\n",
         0
     );

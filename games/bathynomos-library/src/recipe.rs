@@ -156,6 +156,16 @@ impl RecipeFile {
         Ok((recipe, engine))
     }
 
+    /// The same, with the downloads for this console alone.
+    pub(crate) fn engine_here(
+        &mut self,
+        dirs: &PlayerEngineDirs,
+    ) -> Result<(EngineRecipe, Engine), RecipeFileError> {
+        let (recipe, engine) = self.engine(dirs)?;
+        let recipe = recipe.on(Processor::HERE);
+        Ok((recipe.ok_or(RecipeFileError::OtherProcessor)?, engine))
+    }
+
     /// The text of the manifest of its engine.
     pub(crate) fn manifest(&mut self) -> Result<String, RecipeFileError> {
         read_text(&mut self.archive, ENGINE_MANIFEST, MANIFEST_LIMIT)

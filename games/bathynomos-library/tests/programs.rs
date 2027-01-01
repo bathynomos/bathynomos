@@ -1211,7 +1211,7 @@ fn a_program_is_installed_from_the_downloads_for_its_console() -> TestResult {
     assert_eq!(found.recipe.downloads.len(), 2);
     assert_eq!(found.lacks_download(), None);
     let game = place.install(&[])?.map_err(|error| format!("{error:?}"))?;
-    assert_eq!(read(&content_of(&game)?, "program/List")?, "here");
+    assert_eq!(read(&content_of(&game)?, "content/program/List")?, "here");
     Ok(())
 }
 

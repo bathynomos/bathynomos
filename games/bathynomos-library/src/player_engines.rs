@@ -17,7 +17,7 @@ use bathynomos_games::{
     ENGINE_MANIFEST, Engine, Engines, ManifestError, PlayerEngine, PlayerEngineDirs,
     PlayerEngineError, PlayerEngines, is_storable,
 };
-use bathynomos_recipe::{Download, EngineRecipe, Processor};
+use bathynomos_recipe::{Download, EngineRecipe};
 use rustix::fs::{AtFlags, CWD, FileType, Mode, OFlags, ResolveFlags};
 use rustix::io::Errno;
 use tracing::{error, info, warn};
@@ -70,9 +70,7 @@ impl FoundEngine {
         path: PathBuf,
         dirs: &PlayerEngineDirs,
     ) -> Result<Self, RecipeFileError> {
-        let (recipe, engine) = RecipeFile::open(&path)?.engine(dirs)?;
-        let recipe = recipe.on(Processor::HERE);
-        let recipe = recipe.ok_or(RecipeFileError::OtherProcessor)?;
+        let (recipe, engine) = RecipeFile::open(&path)?.engine_here(dirs)?;
         if let Some(claim) = recipe.claim_to_be_bathynomos() {
             return Err(RecipeFileError::Content(format!(
                 "only a recipe of BathynomOS's own may bear its name: {claim}"
@@ -522,7 +520,7 @@ impl Library {
 
         let mut file = parts::take_recipe(path, found.digest, &work)?;
         let refuse = |error: RecipeFileError| NotInstalled::Failed(error.into());
-        let (recipe, manifest) = file.engine(&self.engine_dirs()).map_err(refuse)?;
+        let (recipe, manifest) = file.engine_here(&self.engine_dirs()).map_err(refuse)?;
         if recipe != found.recipe || manifest != *engine {
             return Err(NotInstalled::Failed(Reason::Damaged));
         }

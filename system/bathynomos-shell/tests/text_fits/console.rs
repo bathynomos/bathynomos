@@ -207,6 +207,7 @@ pub fn with_engines(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
     let refused = [
         Reason::Damaged,
         Reason::NeedsNewerBathynomos,
+        Reason::NotForThisConsole,
         Reason::NotRecognised,
     ];
     engines.extend(refused.map(|reason| FoundEngine {

@@ -60,6 +60,7 @@ impl Listed {
     /// Whether `recipe` is what the index says of its file.
     pub fn describes(&self, recipe: &Recipe) -> bool {
         (&self.id, self.kind, self.revision) == (&recipe.id, recipe.kind, recipe.revision)
+            && self.processors == recipe.processors
     }
 }
 
@@ -67,6 +68,7 @@ impl ListedEngine {
     /// Whether `recipe` is what the index says of its file.
     pub fn describes(&self, recipe: &EngineRecipe) -> bool {
         (&self.id, self.revision) == (&recipe.id, recipe.revision)
+            && self.processors == recipe.processors
     }
 }
 
@@ -198,6 +200,10 @@ impl RawListed {
             _ => id(&format!("{at}, id"), self.id)?,
         };
         let title = text(&format!("{at}, title"), self.title)?;
+        need(!self.processors.is_empty(), || {
+            format!("{at} has no processor")
+        })?;
+        unique(&self.processors, &format!("{at}, processors has twice"))?;
         let file = path(&format!("{at}, file"), self.file)?;
         let sha256 = digest(&self.sha256)
             .ok_or_else(|| invalid(format!("{at}, sha256 is not 64 hexadecimal digits")))?;
