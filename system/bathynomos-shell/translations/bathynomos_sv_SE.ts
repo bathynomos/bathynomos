@@ -3642,11 +3642,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Om</translation>
     </message>
     <message>
-        <source>Run games directly</source>
-        <extracomment>A switch. On, the processor of the console runs the code of some games itself, without translating it first.</extracomment>
-        <translation>Kör spel direkt</translation>
-    </message>
-    <message>
         <source>Factory reset</source>
         <translation>Fabriksåterställning</translation>
     </message>
@@ -3790,10 +3785,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Söker på nätet, även i dina kataloger, och meddelar när det finns en uppdatering. Inget laddas ned förrän du väljer det.</translation>
     </message>
     <message>
-        <source>Runs some games on the processor itself, which can be faster. Some may not work.</source>
-        <translation>Kör vissa spel direkt på processorn, vilket kan gå snabbare. En del kanske inte fungerar.</translation>
-    </message>
-    <message>
         <source>Erases games, profiles, saves and settings.</source>
         <translation>Raderar spel, profiler, sparfiler och inställningar.</translation>
     </message>
@@ -3912,6 +3903,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Utvecklarläge</translation>
     </message>
     <message>
+        <source>Speed trials</source>
+        <extracomment>A switch, off at first. On, games run in ways that should be faster and are still being tried out. Not a test that measures the speed.</extracomment>
+        <translation>Hastighetsförsök</translation>
+    </message>
+    <message>
         <source>Runs games with engines that you bring.</source>
         <translation>Kör spel med motorer som du själv lägger till.</translation>
     </message>
@@ -3927,6 +3923,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The consoles that share games and saves with this one.</source>
         <translation>Konsolerna som delar spel och sparfiler med den här.</translation>
+    </message>
+    <message>
+        <source>Runs some games in new ways that can be faster. Some may not work as they should.</source>
+        <translation>Kör vissa spel på nya sätt som kan gå snabbare. En del kanske inte fungerar som de ska.</translation>
     </message>
     <message numerus="yes">
         <source>%Ln devices</source>

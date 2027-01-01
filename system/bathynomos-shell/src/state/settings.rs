@@ -74,8 +74,8 @@ pub(super) struct Conditions {
     /// Whether the charge of the battery can be limited.
     pub(super) charge_limit: bool,
     pub(super) developer_mode: bool,
-    /// Whether this console can run the code of some games on its processor itself.
-    pub(super) can_run_directly: bool,
+    /// Whether an engine in use has ways of running games that are still on trial.
+    pub(super) has_trials: bool,
 }
 
 /// A section, in the order of the tabs.
@@ -156,9 +156,7 @@ impl Section {
                 SettingsRow::NewGamesPlace => conditions.places,
                 SettingsRow::ChargeLimit => conditions.charge_limit,
                 SettingsRow::Engines => conditions.developer_mode,
-                SettingsRow::RunDirectly => {
-                    conditions.developer_mode && conditions.can_run_directly
-                }
+                SettingsRow::Trials => conditions.developer_mode && conditions.has_trials,
                 _ => true,
             })
             .collect();
@@ -262,8 +260,9 @@ pub enum SettingsRow {
     DeveloperMode,
     /// Those that the player brings; shows in developer mode.
     Engines,
-    /// Shows in developer mode, where the processor can run the code of some games itself.
-    RunDirectly,
+    /// The ways of running games that are still on trial; shows in developer mode, while an
+    /// engine in use has some.
+    Trials,
     FactoryReset,
 }
 
@@ -370,7 +369,7 @@ impl SettingsRow {
         Self::About,
         Self::DeveloperMode,
         Self::Engines,
-        Self::RunDirectly,
+        Self::Trials,
         Self::FactoryReset,
     ];
 
@@ -425,7 +424,7 @@ impl SettingsRow {
             | Self::About
             | Self::DeveloperMode
             | Self::Engines
-            | Self::RunDirectly
+            | Self::Trials
             | Self::FactoryReset => Section::System,
         }
     }
@@ -457,7 +456,7 @@ impl SettingsRow {
             | Self::ReducedMotion
             | Self::LookForUpdates
             | Self::DeveloperMode
-            | Self::RunDirectly => RowKind::Toggle,
+            | Self::Trials => RowKind::Toggle,
             Self::Controller(_) | Self::Device(_) | Self::Headphones(_) => RowKind::Device,
             Self::PlayerOrder => RowKind::PlayerOrder,
             Self::PairHeadphones | Self::PairController => RowKind::Pairing,
@@ -527,7 +526,7 @@ impl Preferences {
             }
             SettingsRow::ReducedMotion => self.reduced_motion = !self.reduced_motion,
             SettingsRow::LookForUpdates => self.look_for_updates = !self.look_for_updates,
-            SettingsRow::RunDirectly => self.run_directly = !self.run_directly,
+            SettingsRow::Trials => self.trials = !self.trials,
             SettingsRow::Theme
             | SettingsRow::Screen
             | SettingsRow::Volume
@@ -989,7 +988,7 @@ mod tests {
         disks: 0,
         charge_limit: true,
         developer_mode: true,
-        can_run_directly: true,
+        has_trials: true,
     };
     const FEW: Conditions = Conditions {
         screen_choice: false,
@@ -1019,7 +1018,7 @@ mod tests {
         disks: 0,
         charge_limit: false,
         developer_mode: false,
-        can_run_directly: false,
+        has_trials: false,
     };
 
     #[test]
@@ -1039,19 +1038,19 @@ mod tests {
     }
 
     #[test]
-    fn running_directly_is_offered_in_developer_mode_on_a_console_that_can() {
-        for (developer_mode, can_run_directly) in
+    fn speed_trials_are_offered_in_developer_mode_with_an_engine_that_has_some() {
+        for (developer_mode, has_trials) in
             [(false, false), (false, true), (true, false), (true, true)]
         {
             let conditions = Conditions {
                 developer_mode,
-                can_run_directly,
+                has_trials,
                 ..ALL
             };
             let rows = Section::System.focusable_rows(conditions);
             assert_eq!(
-                rows.contains(&SettingsRow::RunDirectly),
-                developer_mode && can_run_directly
+                rows.contains(&SettingsRow::Trials),
+                developer_mode && has_trials
             );
         }
     }

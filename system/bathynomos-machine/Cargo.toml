@@ -14,7 +14,6 @@ glow = "0.18"
 bathynomos-machine-report = { path = "../bathynomos-machine-report" }
 bathynomos-system = { path = "../bathynomos-system" }
 khronos-egl = { version = "6", features = ["static"] }
-nix = { version = "0.31", default-features = false, features = ["personality"] }
 rustix = { version = "1", features = ["fs"] }
 tracing.workspace = true
 wayland-backend = "0.3"

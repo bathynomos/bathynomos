@@ -3642,11 +3642,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Over</translation>
     </message>
     <message>
-        <source>Run games directly</source>
-        <extracomment>A switch. On, the processor of the console runs the code of some games itself, without translating it first.</extracomment>
-        <translation>Games direct draaien</translation>
-    </message>
-    <message>
         <source>Factory reset</source>
         <translation>Fabrieksreset</translation>
     </message>
@@ -3790,10 +3785,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Zoekt online, ook in je catalogi, en meldt als er een update is. Er wordt niets gedownload tot je dat zelf kiest.</translation>
     </message>
     <message>
-        <source>Runs some games on the processor itself, which can be faster. Some may not work.</source>
-        <translation>Draait sommige games rechtstreeks op de processor, wat sneller kan zijn. Sommige werken misschien niet.</translation>
-    </message>
-    <message>
         <source>Erases games, profiles, saves and settings.</source>
         <translation>Wist games, profielen, opgeslagen data en instellingen.</translation>
     </message>
@@ -3912,6 +3903,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Ontwikkelaarsmodus</translation>
     </message>
     <message>
+        <source>Speed trials</source>
+        <extracomment>A switch, off at first. On, games run in ways that should be faster and are still being tried out. Not a test that measures the speed.</extracomment>
+        <translation>Snelheidsproeven</translation>
+    </message>
+    <message>
         <source>Runs games with engines that you bring.</source>
         <translation>Draait games met engines die je zelf toevoegt.</translation>
     </message>
@@ -3927,6 +3923,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The consoles that share games and saves with this one.</source>
         <translation>De consoles die games en opgeslagen data met deze delen.</translation>
+    </message>
+    <message>
+        <source>Runs some games in new ways that can be faster. Some may not work as they should.</source>
+        <translation>Draait sommige games op nieuwe manieren die sneller kunnen zijn. Sommige werken misschien niet zoals het hoort.</translation>
     </message>
     <message numerus="yes">
         <source>%Ln devices</source>

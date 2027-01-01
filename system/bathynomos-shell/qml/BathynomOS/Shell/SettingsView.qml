@@ -480,9 +480,9 @@ Item {
             return qsTr("Developer mode");
         case Shell.EnginesRow:
             return Strings.engines;
-        case Shell.RunDirectlyRow:
-            //: A switch. On, the processor of the console runs the code of some games itself, without translating it first.
-            return qsTr("Run games directly");
+        case Shell.TrialsRow:
+            //: A switch, off at first. On, games run in ways that should be faster and are still being tried out. Not a test that measures the speed.
+            return qsTr("Speed trials");
         case Shell.FactoryResetRow:
             return qsTr("Factory reset");
         default:
@@ -570,8 +570,8 @@ Item {
             return qsTr("Runs games with engines that you bring.");
         case Shell.EnginesRow:
             return qsTr("Add, remove and choose the engines that you bring.");
-        case Shell.RunDirectlyRow:
-            return qsTr("Runs some games on the processor itself, which can be faster. Some may not work.");
+        case Shell.TrialsRow:
+            return qsTr("Runs some games in new ways that can be faster. Some may not work as they should.");
         case Shell.FactoryResetRow:
             return qsTr("Erases games, profiles, saves and settings.");
         default:
@@ -759,7 +759,7 @@ Item {
     function toggles(row) {
         return [Shell.FillScreenRow, Shell.InterfaceSoundsRow, Shell.VibrationRow, Shell.FoldedKeyboardRow, Shell.AirplaneModeRow,
             Shell.BluetoothRow, Shell.WiredRow, Shell.WifiRow, Shell.ReducedMotionRow, Shell.LookForUpdatesRow, Shell.ChargeLimitRow,
-            Shell.DeveloperModeRow, Shell.RunDirectlyRow].includes(row);
+            Shell.DeveloperModeRow, Shell.TrialsRow].includes(row);
     }
 
     function isOn(row) {
@@ -788,8 +788,8 @@ Item {
             return shell.chargeLimited;
         case Shell.DeveloperModeRow:
             return shell.developerMode;
-        case Shell.RunDirectlyRow:
-            return shell.runDirectly;
+        case Shell.TrialsRow:
+            return shell.trials;
         default:
             return false;
         }

@@ -3660,11 +3660,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Відомості</translation>
     </message>
     <message>
-        <source>Run games directly</source>
-        <extracomment>A switch. On, the processor of the console runs the code of some games itself, without translating it first.</extracomment>
-        <translation>Прямий запуск</translation>
-    </message>
-    <message>
         <source>Factory reset</source>
         <translation>Заводське скидання</translation>
     </message>
@@ -3808,10 +3803,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Шукає в мережі, зокрема у ваших каталогах, і сповіщає про оновлення. Нічого не завантажується без вашої згоди.</translation>
     </message>
     <message>
-        <source>Runs some games on the processor itself, which can be faster. Some may not work.</source>
-        <translation>Запускає деякі ігри безпосередньо на процесорі, що може бути швидше. Деякі можуть не працювати.</translation>
-    </message>
-    <message>
         <source>Erases games, profiles, saves and settings.</source>
         <translation>Стирає ігри, профілі, збереження й налаштування.</translation>
     </message>
@@ -3931,6 +3922,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Режим розробника</translation>
     </message>
     <message>
+        <source>Speed trials</source>
+        <extracomment>A switch, off at first. On, games run in ways that should be faster and are still being tried out. Not a test that measures the speed.</extracomment>
+        <translation>Проби швидкості</translation>
+    </message>
+    <message>
         <source>Runs games with engines that you bring.</source>
         <translation>Запускає ігри на рушіях, які ви додаєте.</translation>
     </message>
@@ -3946,6 +3942,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The consoles that share games and saves with this one.</source>
         <translation>Консолі, що обмінюються іграми та збереженнями з цією.</translation>
+    </message>
+    <message>
+        <source>Runs some games in new ways that can be faster. Some may not work as they should.</source>
+        <translation>Запускає деякі ігри новими способами, які можуть бути швидшими. Деякі можуть працювати неправильно.</translation>
     </message>
     <message numerus="yes">
         <source>%Ln devices</source>

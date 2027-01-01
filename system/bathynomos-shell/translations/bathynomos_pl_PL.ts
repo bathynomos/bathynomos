@@ -3660,11 +3660,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Informacje</translation>
     </message>
     <message>
-        <source>Run games directly</source>
-        <extracomment>A switch. On, the processor of the console runs the code of some games itself, without translating it first.</extracomment>
-        <translation>Tryb bezpośredni</translation>
-    </message>
-    <message>
         <source>Factory reset</source>
         <translation>Reset fabryczny</translation>
     </message>
@@ -3808,10 +3803,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Szuka w sieci, także w twoich katalogach, i powiadamia o aktualizacji. Nic nie zostanie pobrane bez twojej zgody.</translation>
     </message>
     <message>
-        <source>Runs some games on the processor itself, which can be faster. Some may not work.</source>
-        <translation>Uruchamia niektóre gry bezpośrednio na procesorze, co może być szybsze. Niektóre mogą nie działać.</translation>
-    </message>
-    <message>
         <source>Erases games, profiles, saves and settings.</source>
         <translation>Wymazuje gry, profile, zapisy i ustawienia.</translation>
     </message>
@@ -3931,6 +3922,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Tryb programisty</translation>
     </message>
     <message>
+        <source>Speed trials</source>
+        <extracomment>A switch, off at first. On, games run in ways that should be faster and are still being tried out. Not a test that measures the speed.</extracomment>
+        <translation>Próby szybkości</translation>
+    </message>
+    <message>
         <source>Runs games with engines that you bring.</source>
         <translation>Uruchamia gry na silnikach, które dostarczasz.</translation>
     </message>
@@ -3946,6 +3942,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The consoles that share games and saves with this one.</source>
         <translation>Konsole, z którymi ta udostępnia gry i zapisy.</translation>
+    </message>
+    <message>
+        <source>Runs some games in new ways that can be faster. Some may not work as they should.</source>
+        <translation>Uruchamia niektóre gry na nowe sposoby, które mogą być szybsze. Niektóre mogą nie działać jak należy.</translation>
     </message>
     <message numerus="yes">
         <source>%Ln devices</source>

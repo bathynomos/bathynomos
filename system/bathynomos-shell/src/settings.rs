@@ -235,9 +235,9 @@ pub struct Preferences {
     pub look_for_updates: bool,
     /// Whether the engines that the player brings are in use.
     pub developer_mode: bool,
-    /// Whether the player wants the engines that can to run the code of games on the processor
-    /// itself ([`Preferences::runs_directly`]).
-    pub run_directly: bool,
+    /// Whether the player wants the ways of running games that are still on trial
+    /// ([`Preferences::uses_trials`]).
+    pub trials: bool,
     /// None until the player chooses: the one of the language.
     pub hour_cycle: Option<HourCycle>,
     /// Where the player put the letters of the on-screen keyboard; none
@@ -253,10 +253,10 @@ pub struct Preferences {
 }
 
 impl Preferences {
-    /// Whether an engine that can runs the code of a game on the processor itself. The choice
+    /// Whether engines use the ways of running games that are still on trial. The choice
     /// outlives developer mode, which alone gives it an effect.
-    pub fn runs_directly(&self) -> bool {
-        self.developer_mode && self.run_directly
+    pub fn uses_trials(&self) -> bool {
+        self.developer_mode && self.trials
     }
 }
 
@@ -287,7 +287,7 @@ impl Default for Preferences {
             reduced_motion: false,
             look_for_updates: true,
             developer_mode: false,
-            run_directly: false,
+            trials: false,
             hour_cycle: None,
             keyboard: None,
             library_sort: LibrarySort::default(),
@@ -317,7 +317,7 @@ struct Stored {
     reduced_motion: bool,
     look_for_updates: bool,
     developer_mode: bool,
-    run_directly: bool,
+    trials: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     time_format: Option<HourCycle>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -434,7 +434,7 @@ impl Settings {
             reduced_motion: reader.take("reduced-motion", default.reduced_motion),
             look_for_updates: reader.take("look-for-updates", default.look_for_updates),
             developer_mode: reader.take("developer-mode", default.developer_mode),
-            run_directly: reader.take("run-directly", default.run_directly),
+            trials: reader.take("trials", default.trials),
             hour_cycle: reader.take("time-format", default.hour_cycle),
             keyboard: reader.take("keyboard", default.keyboard),
             library_sort: reader.take("library-sort", default.library_sort),
@@ -484,7 +484,7 @@ impl Settings {
             reduced_motion,
             look_for_updates,
             developer_mode,
-            run_directly,
+            trials,
             hour_cycle,
             keyboard,
             library_sort,
@@ -508,7 +508,7 @@ impl Settings {
             reduced_motion,
             look_for_updates,
             developer_mode,
-            run_directly,
+            trials,
             time_format: hour_cycle,
             keyboard,
             library_sort,
@@ -694,8 +694,8 @@ mod tests {
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
     #[test]
-    fn games_run_directly_in_developer_mode_only() {
-        for (developer_mode, run_directly, runs) in [
+    fn trials_are_used_in_developer_mode_only() {
+        for (developer_mode, trials, uses) in [
             (false, false, false),
             (false, true, false),
             (true, false, false),
@@ -703,10 +703,10 @@ mod tests {
         ] {
             let preferences = Preferences {
                 developer_mode,
-                run_directly,
+                trials,
                 ..Preferences::default()
             };
-            assert_eq!(preferences.runs_directly(), runs);
+            assert_eq!(preferences.uses_trials(), uses);
         }
     }
 
@@ -735,7 +735,7 @@ mod tests {
             reduced_motion: true,
             look_for_updates: false,
             developer_mode: true,
-            run_directly: true,
+            trials: true,
             hour_cycle: Some(HourCycle::Twelve),
             keyboard: Some(Arrangement::Qwertz),
             library_sort: LibrarySort::PlayTime,
@@ -884,7 +884,7 @@ layout = "stacked"
                 reduced_motion: true,
                 look_for_updates: false,
                 developer_mode: false,
-                run_directly: false,
+                trials: false,
                 hour_cycle: None,
                 keyboard: Some(Arrangement::Azerty),
                 library_sort: LibrarySort::PlayTime,

@@ -554,7 +554,7 @@ impl Run {
             vulkan: None,
             program: &program_settings(),
             achievements: Some((ACHIEVEMENTS, &achievement_session())),
-            run_directly: false,
+            trials: false,
             network: false,
             app: None,
         };

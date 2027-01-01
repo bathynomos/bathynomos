@@ -3660,11 +3660,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>O konzoli</translation>
     </message>
     <message>
-        <source>Run games directly</source>
-        <extracomment>A switch. On, the processor of the console runs the code of some games itself, without translating it first.</extracomment>
-        <translation>Spouštět hry přímo</translation>
-    </message>
-    <message>
         <source>Factory reset</source>
         <translation>Tovární reset</translation>
     </message>
@@ -3808,10 +3803,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Hledá online i ve vašich katalozích a upozorní na aktualizaci. Bez vašeho souhlasu se nic nestáhne.</translation>
     </message>
     <message>
-        <source>Runs some games on the processor itself, which can be faster. Some may not work.</source>
-        <translation>Spouští některé hry přímo na procesoru, což může být rychlejší. Některé nemusí fungovat.</translation>
-    </message>
-    <message>
         <source>Erases games, profiles, saves and settings.</source>
         <translation>Vymaže hry, profily, uložené pozice a nastavení.</translation>
     </message>
@@ -3931,6 +3922,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Režim pro vývojáře</translation>
     </message>
     <message>
+        <source>Speed trials</source>
+        <extracomment>A switch, off at first. On, games run in ways that should be faster and are still being tried out. Not a test that measures the speed.</extracomment>
+        <translation>Zkušební zrychlení</translation>
+    </message>
+    <message>
         <source>Runs games with engines that you bring.</source>
         <translation>Spouští hry pomocí vlastních enginů.</translation>
     </message>
@@ -3946,6 +3942,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The consoles that share games and saves with this one.</source>
         <translation>Konzole, které s touto sdílejí hry a uložené pozice.</translation>
+    </message>
+    <message>
+        <source>Runs some games in new ways that can be faster. Some may not work as they should.</source>
+        <translation>Spouští některé hry novými způsoby, které mohou být rychlejší. Některé nemusí fungovat správně.</translation>
     </message>
     <message numerus="yes">
         <source>%Ln devices</source>

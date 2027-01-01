@@ -32,8 +32,6 @@ pub struct Machine {
     pub vulkan: Option<bool>,
     /// The extensions of the processor, as the kernel names them.
     pub processor: Option<BTreeSet<String>>,
-    /// Whether the processor runs 32-bit ARM code in a virtual machine.
-    pub runs_arm32: Option<bool>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -107,7 +105,6 @@ mod tests {
             opengl_es: Some(OpenGlEs { major: 3, minor: 2 }),
             vulkan: Some(false),
             processor: Some(BTreeSet::from(["avx".to_owned(), "sse4_2".to_owned()])),
-            runs_arm32: Some(true),
         };
         for machine in [known, Machine::default()] {
             machine.write_to(&path)?;

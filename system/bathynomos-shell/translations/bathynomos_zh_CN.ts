@@ -3624,11 +3624,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>关于</translation>
     </message>
     <message>
-        <source>Run games directly</source>
-        <extracomment>A switch. On, the processor of the console runs the code of some games itself, without translating it first.</extracomment>
-        <translation>直接运行游戏</translation>
-    </message>
-    <message>
         <source>Factory reset</source>
         <translation>恢复出厂设置</translation>
     </message>
@@ -3772,10 +3767,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>在线检查（包括你的目录），有更新时通知你。在你选择下载前不会下载任何内容。</translation>
     </message>
     <message>
-        <source>Runs some games on the processor itself, which can be faster. Some may not work.</source>
-        <translation>直接在处理器上运行部分游戏，速度可能更快。有些游戏可能无法运行。</translation>
-    </message>
-    <message>
         <source>Erases games, profiles, saves and settings.</source>
         <translation>清除游戏、用户、存档和设置。</translation>
     </message>
@@ -3893,6 +3884,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>开发者模式</translation>
     </message>
     <message>
+        <source>Speed trials</source>
+        <extracomment>A switch, off at first. On, games run in ways that should be faster and are still being tried out. Not a test that measures the speed.</extracomment>
+        <translation>提速试用</translation>
+    </message>
+    <message>
         <source>Runs games with engines that you bring.</source>
         <translation>使用自备引擎运行游戏。</translation>
     </message>
@@ -3908,6 +3904,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The consoles that share games and saves with this one.</source>
         <translation>与此主机共享游戏和存档的主机。</translation>
+    </message>
+    <message>
+        <source>Runs some games in new ways that can be faster. Some may not work as they should.</source>
+        <translation>以可能更快的新方式运行部分游戏。有些游戏可能无法正常运行。</translation>
     </message>
     <message numerus="yes">
         <source>%Ln devices</source>

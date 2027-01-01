@@ -149,9 +149,9 @@ pub struct Launch<'a> {
     /// The file of the achievements to watch (`protocols/achievements.md`), if there are any,
     /// and whose they are. An engine that watches none does without.
     pub achievements: Option<(&'a str, &'a Session)>,
-    /// Whether an engine that can is to run the game's code on the processor itself
+    /// Whether the engine is to use the ways of running games that are still on trial
     /// ([ADR 0111](../../../docs/adr/0111-the-code-of-a-game-on-the-processor.md)).
-    pub run_directly: bool,
+    pub trials: bool,
     /// Whether a program of a recipe has the console's network. An engine of the player says so
     /// itself.
     pub network: bool,
@@ -263,11 +263,11 @@ impl Games {
             vulkan,
             program,
             achievements,
-            run_directly,
+            trials,
             network,
             app,
         } = launch;
-        let run_directly = run_directly && engine.runs_directly();
+        let trials = trials && engine.has_trials();
         if !engine.systems().contains(&system) {
             return Err(Error::UnsupportedSystem {
                 engine: engine.id().to_owned(),
@@ -330,7 +330,7 @@ impl Games {
                 vulkan,
                 program,
                 achievements: session.map(|_| ACHIEVEMENTS),
-                run_directly,
+                trials,
             }),
             game,
             profile,
@@ -340,7 +340,7 @@ impl Games {
             files,
             save_dir,
             achievements: session.map(|session| (achievements_file.as_str(), session)),
-            virtual_machine: run_directly,
+            virtual_machine: trials && engine.makes_virtual_machines(),
             drives: app.is_some_and(|app| app.drives),
             history_off: app.is_some_and(|app| !app.keeps_history),
             network,

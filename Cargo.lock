@@ -870,7 +870,6 @@ dependencies = [
  "bathynomos-system",
  "glow",
  "khronos-egl",
- "nix 0.31.4",
  "rustix 1.1.6",
  "tempfile",
  "tracing",

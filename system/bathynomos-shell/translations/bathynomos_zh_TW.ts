@@ -3624,11 +3624,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>關於</translation>
     </message>
     <message>
-        <source>Run games directly</source>
-        <extracomment>A switch. On, the processor of the console runs the code of some games itself, without translating it first.</extracomment>
-        <translation>直接執行遊戲</translation>
-    </message>
-    <message>
         <source>Factory reset</source>
         <translation>恢復原廠設定</translation>
     </message>
@@ -3772,10 +3767,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>線上檢查（包括您的目錄）並在有更新時通知您。未經您同意不會下載。</translation>
     </message>
     <message>
-        <source>Runs some games on the processor itself, which can be faster. Some may not work.</source>
-        <translation>直接在處理器上執行部分遊戲，速度可能更快。有些遊戲可能無法執行。</translation>
-    </message>
-    <message>
         <source>Erases games, profiles, saves and settings.</source>
         <translation>清除遊戲、使用者、存檔和設定。</translation>
     </message>
@@ -3893,6 +3884,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>開發人員模式</translation>
     </message>
     <message>
+        <source>Speed trials</source>
+        <extracomment>A switch, off at first. On, games run in ways that should be faster and are still being tried out. Not a test that measures the speed.</extracomment>
+        <translation>提速試用</translation>
+    </message>
+    <message>
         <source>Runs games with engines that you bring.</source>
         <translation>使用您自備的引擎執行遊戲。</translation>
     </message>
@@ -3908,6 +3904,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The consoles that share games and saves with this one.</source>
         <translation>與此主機分享遊戲和存檔的主機。</translation>
+    </message>
+    <message>
+        <source>Runs some games in new ways that can be faster. Some may not work as they should.</source>
+        <translation>以可能更快的新方式執行部分遊戲。有些遊戲可能無法正常執行。</translation>
     </message>
     <message numerus="yes">
         <source>%Ln devices</source>

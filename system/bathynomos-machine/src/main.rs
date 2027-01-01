@@ -1,7 +1,6 @@
 //! bathynomos-machine: asks the drivers what the machine can run, and writes the answer for the
 //! shell. It is a process of its own because a driver can crash the one that asks it.
 
-mod arm32;
 mod compositor;
 mod drm;
 mod gpu;
@@ -37,7 +36,6 @@ fn run() -> anyhow::Result<()> {
             "the processor",
             processor::extensions(Path::new("/proc/cpuinfo")),
         ),
-        runs_arm32: Some(arm32::runs(Path::new("/dev/kvm"))),
         ..Machine::default()
     };
     machine.write().context("cannot write the report")?;
@@ -59,7 +57,6 @@ fn run() -> anyhow::Result<()> {
         gpu = machine.gpu,
         opengl_es = machine.opengl_es.map(tracing::field::display),
         vulkan = machine.vulkan,
-        runs_arm32 = machine.runs_arm32,
         "the machine is known"
     );
     Ok(())
