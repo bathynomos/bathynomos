@@ -22,6 +22,9 @@ Item {
         x: -root.drawingOffset * root.factor
         y: x
         preferredRendererType: Shape.CurveRenderer
+        // In step with the scene, Qt 6.8 drops a drawing that changes twice before
+        // it is drawn, and one that a list creates may then stay empty.
+        asynchronous: true
 
         ShapePath {
             scale: Qt.size(root.factor, root.factor)
