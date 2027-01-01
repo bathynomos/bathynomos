@@ -33,15 +33,27 @@ type ImageToTexture = unsafe extern "system" fn(u32, *mut c_void);
 /// The functions of OpenGL are called on the thread that made it, where its context is
 /// current until it is dropped.
 pub struct Chip {
-    egl: Egl,
-    display: egl::Display,
-    context: egl::Context,
     gl: glow::Context,
     image_to_texture: ImageToTexture,
     targets: Vec<Target>,
+    display: Display,
     /// What decodes opens the chip through its file too. The display is of it: it is closed
     /// last.
     device: Device<File>,
+}
+
+/// Its contexts end with it.
+struct Display {
+    egl: Egl,
+    it: egl::Display,
+}
+
+impl Drop for Display {
+    fn drop(&mut self) {
+        // What fails here ends with the process.
+        let _ = self.egl.make_current(self.it, None, None, None);
+        let _ = self.egl.terminate(self.it);
+    }
 }
 
 /// A picture, and what has it drawn on.
@@ -57,9 +69,12 @@ impl Chip {
         let device = Device::new(File::options().read(true).write(true).open(node)?)?;
         let egl = Egl::new(egl::Static);
         let native = gbm::AsRaw::as_raw(&device).cast_mut().cast();
-        // SAFETY: the device is valid, and closed after the display.
+        // SAFETY: the device is valid, and closed after the display: here it is made before, and
+        // in what is given it comes last.
         let display =
             unsafe { egl.get_platform_display(PLATFORM_GBM, native, &[egl::ATTRIB_NONE]) }?;
+        let owned = Display { egl, it: display };
+        let egl = &owned.egl;
         egl.initialize(display)?;
         let extensions = egl.query_string(Some(display), egl::EXTENSIONS)?;
         let extensions = extensions.to_string_lossy();
@@ -92,12 +107,10 @@ impl Chip {
         let image_to_texture =
             unsafe { mem::transmute::<extern "system" fn(), ImageToTexture>(image_to_texture) };
         let chip = Self {
-            egl,
-            display,
-            context,
             gl,
             image_to_texture,
             targets: Vec::new(),
+            display: owned,
             device,
         };
         // Some drivers only refuse once they are asked for memory.
@@ -118,8 +131,8 @@ impl Chip {
             .create_buffer_object(width, height, Format::Xrgb8888, usage)?;
         // SAFETY: the buffer is valid, and the image is only used while it is.
         let image = unsafe {
-            self.egl.create_image(
-                self.display,
+            self.display.egl.create_image(
+                self.display.it,
                 egl::Context::from_ptr(egl::NO_CONTEXT),
                 NATIVE_PIXMAP,
                 egl::ClientBuffer::from_ptr(gbm::AsRaw::as_raw(&buffer).cast_mut().cast()),
@@ -141,7 +154,7 @@ impl Chip {
             }
         };
         // The texture keeps the memory.
-        self.egl.destroy_image(self.display, image)?;
+        self.display.egl.destroy_image(self.display.it, image)?;
         // SAFETY: as above.
         let status = unsafe {
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.framebuffer));
@@ -203,7 +216,6 @@ fn share(buffer: &BufferObject<()>) -> anyhow::Result<(Layout, Vec<OwnedFd>)> {
         pitch: buffer.stride_for_plane(place),
     });
     let layout = Layout {
-        format: buffer.format() as u32,
         modifier: Some(buffer.modifier())
             .filter(|it| *it != Modifier::Invalid)
             .map(u64::from),
@@ -217,7 +229,7 @@ impl Canvas for Chip {
     fn renderer(&self, mpv: &Mpv, board: &Board) -> anyhow::Result<Renderer> {
         let mut functions = sys::mpv_opengl_init_params {
             get_proc_address: Some(find),
-            get_proc_address_ctx: ptr::from_ref(&self.egl).cast_mut().cast(),
+            get_proc_address_ctx: ptr::from_ref(&self.display.egl).cast_mut().cast(),
         };
         let mut decoder = sys::mpv_opengl_drm_params_v2 {
             fd: -1,
@@ -284,10 +296,6 @@ impl Canvas for Chip {
 impl Drop for Chip {
     fn drop(&mut self) {
         self.clear();
-        // The process is about to end: what fails here ends with it.
-        let _ = self.egl.make_current(self.display, None, None, None);
-        let _ = self.egl.destroy_context(self.display, self.context);
-        let _ = self.egl.terminate(self.display);
     }
 }
 

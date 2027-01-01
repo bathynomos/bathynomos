@@ -8,6 +8,7 @@ use rand::Rng;
 use serde::{Deserialize, Serialize};
 
 use crate::queue::{Queue, Repeat};
+use crate::times;
 
 /// Past this much, in seconds, a song was heard: going back starts it again.
 const STARTED: f64 = 3.0;
@@ -23,6 +24,7 @@ pub type Ticket = u64;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Mark {
     pub title: Option<String>,
+    #[serde(deserialize_with = "times::duration")]
     pub start: Duration,
 }
 
@@ -33,7 +35,7 @@ pub enum Report {
     /// It has these chapters, in order.
     Marked(Ticket, Vec<Mark>),
     /// In seconds.
-    Reached(Ticket, f64),
+    Reached(Ticket, #[serde(deserialize_with = "times::seconds")] f64),
     /// It does not play, or was cut before its end: the player goes on with the next
     /// one.
     Failed(Ticket),

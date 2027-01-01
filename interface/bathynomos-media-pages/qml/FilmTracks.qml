@@ -45,22 +45,48 @@ ListView {
             return qsTr("All languages");
         }
         const language = track.language ?? qsTr("Unknown language");
-        //: The voices in which a film was made; %1 is their language, written as in the middle of a sentence.
-        const parts = [track.original && voices ? qsTr("Original: %1").arg(language) : language];
-        if (track.impaired)
-            //: After the language: subtitles that also describe what is heard, and voices that also tell what is seen.
-            parts.push(voices ? qsTr("audio description") : qsTr("for the hard of hearing"));
-        if (track.commentary)
-            //: Voices or subtitles where the makers of a film comment on it.
-            parts.push(qsTr("commentary"));
-        if (track.partial)
-            //: After the language: subtitles that only translate what is said in a language other than that of the voices.
-            parts.push(qsTr("foreign passages only"));
-        if (track.title)
-            parts.push(track.title);
-        const told = capitalized(parts.join(", "));
+        const name = capitalized((voices ? voiced(track) : written(track)).arg(language));
+        if (!track.title && !track.number)
+            return name;
         // Only a number tells it from another.
-        return track.number ? `${told} (${Words.number(track.number)})` : told;
+        if (!track.title)
+            //: One of several tracks that are alike: %1 is the language and what the track is for, %2 its number.
+            return qsTr("%1 (%2)").arg(name).arg(Words.number(track.number));
+        if (!track.number)
+            //: A track of a film: %1 is the language and what the track is for, %2 the name that the file gives it.
+            return qsTr("%1, %2").arg(name).arg(track.title);
+        //: One of several tracks that are alike: %1 is the language and what the track is for, %2 the name that the file gives it, %3 its number.
+        return qsTr("%1, %2 (%3)").arg(name).arg(track.title).arg(Words.number(track.number));
+    }
+
+    function voiced(track: var): string {
+        if (track.impaired)
+            return track.original ?
+            //: Voices that also tell what is seen, in the language in which a film was made; %1 is this language, written as in the middle of a sentence.
+            qsTr("Original: %1, audio description") :
+            //: Voices that also tell what is seen; %1 is their language.
+            qsTr("%1, audio description");
+        if (track.commentary)
+            return track.original ?
+            //: Voices where the makers of a film comment on it, in the language in which it was made; %1 is this language, written as in the middle of a sentence.
+            qsTr("Original: %1, commentary") :
+            //: Voices or subtitles where the makers of a film comment on it; %1 is their language.
+            qsTr("%1, commentary");
+        //: The voices in which a film was made; %1 is their language, written as in the middle of a sentence.
+        return track.original ? qsTr("Original: %1") : "%1";
+    }
+
+    function written(track: var): string {
+        if (track.partial)
+            //: Subtitles that only translate what is said in a language other than that of the voices; %1 is their language.
+            return qsTr("%1, foreign passages only");
+        if (track.impaired)
+            //: Subtitles that also describe what is heard; %1 is their language.
+            return qsTr("%1, for the hard of hearing");
+        if (track.commentary)
+            //: Voices or subtitles where the makers of a film comment on it; %1 is their language.
+            return qsTr("%1, commentary");
+        return "%1";
     }
 
     function told(track: var): string {

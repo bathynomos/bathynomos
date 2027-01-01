@@ -4,7 +4,7 @@
 
 use std::ffi::c_int;
 use std::fs::File;
-use std::io;
+use std::io::{self, Seek as _, SeekFrom};
 use std::os::fd::{AsFd, OwnedFd};
 use std::ptr::{self, NonNull};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -26,6 +26,10 @@ const MOST_PLANES: usize = 4;
 const PIXEL: u32 = 4;
 /// What libmpv wants lines to be a multiple of, in bytes.
 const ALIGNMENT: u32 = 64;
+/// `DRM_FORMAT_XRGB8888`: as [`PIXEL`], with blue first.
+pub const XRGB8888: u32 = u32::from_le_bytes(*b"XR24");
+/// `DRM_FORMAT_MOD_LINEAR`: line after line.
+const LINEAR: u64 = 0;
 /// More than any screen has, on a side.
 const LARGEST: u32 = 8192;
 
@@ -65,11 +69,9 @@ impl Shape {
     }
 }
 
-/// How a chip keeps a picture, in the words of Linux.
+/// How a chip keeps a picture, in the words of Linux. Its pixels are [`XRGB8888`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Layout {
-    /// Its `DRM_FORMAT`.
-    pub format: u32,
     /// Its `DRM_FORMAT_MOD`, where the driver tells it.
     pub modifier: Option<u64>,
     pub planes: Vec<Plane>,
@@ -100,6 +102,13 @@ pub enum Pixels<'a> {
 enum Place {
     Memory(Surface),
     Chip(Buffer),
+}
+
+/// Whether the lines of a picture are all in this memory. Only the driver knows, where it has
+/// an order of its own.
+fn holds(mut file: &File, plane: &Plane, shape: &Shape) -> bool {
+    let end = u64::from(plane.offset) + u64::from(plane.pitch) * u64::from(shape.height);
+    plane.pitch >= shape.width * PIXEL && file.seek(SeekFrom::End(0)).is_ok_and(|size| end <= size)
 }
 
 /// Memory that two processes see.
@@ -185,9 +194,11 @@ impl Drop for Picture {
             surfaces: self.shape.number,
             place: self.place,
         };
-        // A program that is gone draws nothing more.
-        if let Some(wire) = self.wire.upgrade() {
-            let _ = wire.send(&free, &[] as &[File]);
+        // A program that is gone draws nothing more, nor does one that reads nothing.
+        if let Some(wire) = self.wire.upgrade()
+            && wire.send(&free, &[] as &[File]).is_err()
+        {
+            let _ = wire.close();
         }
     }
 }
@@ -232,6 +243,14 @@ impl Screen {
             let files: Vec<_> = files.by_ref().take(count).collect();
             if !(1..=MOST_PLANES).contains(&count) || files.len() != count {
                 return Err(io::Error::other("the pictures have other parts"));
+            }
+            if layout.modifier.is_none_or(|it| it == LINEAR) {
+                let holds = |(file, plane)| holds(file, plane, &shape);
+                if !files.iter().zip(&layout.planes).all(holds) {
+                    return Err(io::Error::other(
+                        "the pictures are larger than their memory",
+                    ));
+                }
             }
             buffers.push(Place::Chip(Buffer { layout, files }));
         }
@@ -326,12 +345,11 @@ mod tests {
             pitch: 128,
         };
         let layout = |count| Layout {
-            format: 0,
             modifier: None,
             planes: vec![plane; count],
         };
         let files = |count: usize| -> io::Result<Vec<File>> {
-            let file = |_| File::open("/dev/null");
+            let file = |_| Ok(Surface::new(&SHAPE)?.1.into());
             (0..count).map(file).collect()
         };
         for (parts, count) in [(vec![1, 2], 2), (vec![0], 0), (vec![5], 5)] {
@@ -344,6 +362,11 @@ mod tests {
             return Err(io::ErrorKind::InvalidData.into());
         };
         assert_eq!(buffer.files.len(), 2);
+        for wrong in [Plane { offset: 1, ..plane }, Plane { pitch: 64, ..plane }] {
+            let mut layout = layout(1);
+            layout.planes = vec![wrong];
+            assert!(screen.take_buffers(SHAPE, vec![layout], files(1)?).is_err());
+        }
         Ok(())
     }
 }

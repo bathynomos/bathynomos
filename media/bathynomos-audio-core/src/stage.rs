@@ -447,11 +447,6 @@ impl Stage {
         }
     }
 
-    /// Forgets the place that was looked for.
-    pub fn cancel_slide(&mut self) {
-        self.sought = None;
-    }
-
     /// Goes on from the place that was looked for.
     pub fn arrive(&mut self) {
         if let Some(position) = self.sought.take() {
@@ -1122,8 +1117,6 @@ mod tests {
         playing.take(Report::Reached(1, 10.0), Instant::now());
         playing.slide(0.5);
         assert_eq!(playing.position(), 50.0);
-        playing.cancel_slide();
-        assert_eq!(playing.position(), 10.0);
         playing.slide(0.7);
         playing.arrive();
         assert_eq!(playing.position(), 70.0);

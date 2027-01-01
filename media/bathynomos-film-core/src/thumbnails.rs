@@ -12,6 +12,8 @@ use crate::playback::STEP;
 
 /// How wide they are, in pixels, when the film is as wide.
 pub const WIDTH: u32 = 320;
+/// For a day, which is longer than a film.
+const MOST: usize = 24 * 3600 / STEP as usize;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -169,7 +171,7 @@ impl Thumbnails {
 
 /// How many thumbnails a film of `length` seconds has.
 pub fn count(length: f64) -> usize {
-    index_at(length) + 1
+    (index_at(length) + 1).min(MOST)
 }
 
 /// The thumbnail shown for a position in the film.
@@ -231,5 +233,6 @@ mod tests {
         assert_eq!(index_at(9.9), 0);
         assert_eq!(index_at(10.0), 1);
         assert_eq!(index_at(888.0), 88);
+        assert_eq!((count(888.0), count(1e12)), (89, MOST));
     }
 }

@@ -8,7 +8,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 
 use anyhow::Context as _;
-use bathynomos_player::film::Told;
+use bathynomos_player::film::{Report, Told};
 use bathynomos_player::surfaces::Shape;
 use bathynomos_player::wire::Wire;
 use libmpv2::Mpv;
@@ -67,15 +67,20 @@ impl Screen {
             thread::Builder::new()
                 .name("screen".into())
                 .spawn(move || {
-                    let (mut canvas, renderer) = match prepare(&mpv, &board, chip.as_deref()) {
-                        Ok(prepared) => prepared,
-                        Err(error) => return drop(tell.send(Err(error))),
-                    };
+                    let (mut canvas, renderer, trouble) =
+                        match prepare(&mpv, &board, chip.as_deref()) {
+                            Ok(prepared) => prepared,
+                            Err(error) => return drop(tell.send(Err(error))),
+                        };
                     // Whoever made this waits for it.
                     let _ = tell.send(Ok(()));
                     match draw(&mut *canvas, &renderer, &board, &wire) {
                         Err(error) if is_alone(&error) => debug!("nobody watches the film"),
-                        Err(error) => error!("the film is not drawn any more: {error:#}"),
+                        Err(error) => {
+                            error!("the film is not drawn any more: {error:#}");
+                            // The application may have ended meanwhile.
+                            let _ = wire.send(&Told::Report(trouble), &[] as &[File]);
+                        }
                         Ok(()) => {}
                     }
                     // What draws uses the canvas until it ends, and libmpv wants both to end
@@ -132,15 +137,16 @@ impl Board {
     }
 }
 
+/// With what tells the application that it draws no more.
 fn prepare(
     mpv: &Mpv,
     board: &Board,
     chip: Option<&str>,
-) -> anyhow::Result<(Box<dyn Canvas>, Renderer)> {
+) -> anyhow::Result<(Box<dyn Canvas>, Renderer, Report)> {
     let on_chip = chip.map(|node| {
         let chip = Chip::open(node)?;
         let renderer = chip.renderer(mpv, board)?;
-        anyhow::Ok((Box::new(chip) as Box<dyn Canvas>, renderer))
+        anyhow::Ok((Box::new(chip) as Box<dyn Canvas>, renderer, Report::Undrawn))
     });
     match on_chip {
         Some(Ok(prepared)) => return Ok(prepared),
@@ -149,7 +155,8 @@ fn prepare(
     }
     let memory = Memory::default();
     let renderer = memory.renderer(mpv, board);
-    Ok((Box::new(memory), renderer.context("libmpv draws nothing")?))
+    let renderer = renderer.context("libmpv draws nothing")?;
+    Ok((Box::new(memory), renderer, Report::Failed))
 }
 
 /// What is to be done next.

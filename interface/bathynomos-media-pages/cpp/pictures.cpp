@@ -99,12 +99,29 @@ Reply::~Reply()
     m_picture.finish();
 }
 
+/// Nothing else is read: a file chooses no other reader of the system by what it holds.
+static QByteArray formatOf(const QByteArray &content)
+{
+    if (content.startsWith("\xff\xd8\xff")) {
+        return "jpeg";
+    }
+    if (content.startsWith("\x89PNG\r\n\x1a\n")) {
+        return "png";
+    }
+    return content.startsWith("GIF8") ? "gif" : "";
+}
+
 void Reply::finishFile(::rust::Slice<const std::uint8_t> file)
 {
     QByteArray content = QByteArray::fromRawData(reinterpret_cast<const char *>(file.data()),
                                                  static_cast<qsizetype>(file.size()));
+    const QByteArray format = formatOf(content);
+    if (format.isEmpty()) {
+        return;
+    }
     QBuffer buffer(&content);
-    QImageReader reader(&buffer);
+    QImageReader reader(&buffer, format);
+    reader.setAutoDetectImageFormat(false);
     const QSize size = reader.size();
     const QSize wanted = size.scaled(m_size, Qt::KeepAspectRatioByExpanding);
     // A JPEG is read smaller at once.

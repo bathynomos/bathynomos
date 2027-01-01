@@ -11,13 +11,18 @@ use tracing::error;
 
 use crate::process::{FILM, Process};
 use crate::surfaces::{Layout, Picture, Screen, Shape};
+use crate::times;
 
 /// What the program has to do.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Order {
-    /// Opens the film that comes with it, with the subtitles of the other files, and waits
-    /// at this place, in seconds, for the order to play.
-    Open(f64),
+    /// Opens the film that comes with it, and waits for the order to play.
+    Open {
+        /// In seconds.
+        position: f64,
+        /// What tells the other files, which are subtitles, in [`Track::file`].
+        subtitles: Vec<usize>,
+    },
     Play,
     Pause,
     /// Goes to this place, in seconds.
@@ -62,15 +67,17 @@ pub enum Height {
 pub enum Report {
     Opened(Opened),
     /// It is this long, in seconds, as far as is known now.
-    Lasts(f64),
+    Lasts(#[serde(deserialize_with = "times::seconds")] f64),
     /// The picture at this place, in seconds, is shown.
-    Reached(f64),
+    Reached(#[serde(deserialize_with = "times::seconds")] f64),
     /// It shows its first picture, or the one where it was last sent.
     Arrived,
     /// It stands still until more of it is read, or no more.
     Starved(bool),
     Ended,
     Failed,
+    /// The chip draws no more pictures: it is to be opened again without.
+    Undrawn,
     /// The program itself failed, as a damaged film can make it.
     Gone,
 }
@@ -82,6 +89,7 @@ pub struct Opened {
     /// Whether it can go to another place.
     pub seekable: bool,
     /// Where each scene starts, in order.
+    #[serde(deserialize_with = "times::all_seconds")]
     pub scenes: Vec<f64>,
     pub voices: Vec<Track>,
     pub subtitles: Vec<Track>,
@@ -103,8 +111,7 @@ pub struct Track {
     pub lines: Option<u64>,
     /// They are pictures, which have a size and a place of their own.
     pub is_drawn: bool,
-    /// The place, among the files of subtitles that came with the film, of the one that it
-    /// is in.
+    /// What told the file of subtitles that it is in, as in [`Order::Open`].
     pub file: Option<usize>,
 }
 
@@ -153,10 +160,16 @@ impl Projector {
         Ok(Self(process))
     }
 
-    /// Opens a film with these subtitles, and waits at `position`, in seconds.
-    pub fn open(&self, film: File, subtitles: Vec<File>, position: f64) -> io::Result<()> {
-        let files: Vec<_> = [film].into_iter().chain(subtitles).collect();
-        self.0.order(&Order::Open(position), &files)
+    /// Opens a film and waits at `position`, in seconds. What is with each file of subtitles
+    /// tells it in [`Track::file`].
+    pub fn open(&self, film: File, subtitles: Vec<(usize, File)>, position: f64) -> io::Result<()> {
+        let (subtitles, files): (_, Vec<_>) = subtitles.into_iter().unzip();
+        let files: Vec<_> = [film].into_iter().chain(files).collect();
+        let order = Order::Open {
+            position,
+            subtitles,
+        };
+        self.0.order(&order, &files)
     }
 
     pub fn obey(&self, order: Order) {

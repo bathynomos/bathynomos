@@ -51,6 +51,11 @@ impl Files {
         ))
     }
 
+    /// The one at this address will not be opened, unless it is already.
+    pub fn forget(&self, address: &str) {
+        self.take(address);
+    }
+
     /// Those that are not open yet will not be.
     pub fn clear(&self) {
         self.lock().clear();

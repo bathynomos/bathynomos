@@ -19,11 +19,12 @@ const LONGEST: usize = 128 << 10;
 /// That come with a message.
 pub const MOST_FILES: usize = 32;
 
-/// One end.
-pub struct Wire(OwnedFd);
+/// One end, and how it sends.
+pub struct Wire(OwnedFd, SendFlags);
 
 impl Wire {
-    /// Both ends.
+    /// Both ends: that of the application, and that of the program. The first never waits to
+    /// send: it fails when the program has left too much unread.
     pub fn pair() -> io::Result<(Self, Self)> {
         let (one, other) = socketpair(
             AddressFamily::UNIX,
@@ -31,7 +32,8 @@ impl Wire {
             SocketFlags::CLOEXEC,
             None,
         )?;
-        Ok((Self(one), Self(other)))
+        let application = Self(one, SendFlags::NOSIGNAL | SendFlags::DONTWAIT);
+        Ok((application, other.into()))
     }
 
     /// Nothing more passes: who waits for a message at either end gets none.
@@ -49,7 +51,7 @@ impl Wire {
             return Err(io::Error::other("too many files for a message"));
         }
         let message = [IoSlice::new(&message)];
-        calls::retry_on_intr(|| sendmsg(&self.0, &message, &mut with, SendFlags::NOSIGNAL))?;
+        calls::retry_on_intr(|| sendmsg(&self.0, &message, &mut with, self.1))?;
         Ok(())
     }
 
@@ -80,7 +82,7 @@ impl Wire {
 
 impl From<OwnedFd> for Wire {
     fn from(end: OwnedFd) -> Self {
-        Self(end)
+        Self(end, SendFlags::NOSIGNAL)
     }
 }
 
@@ -95,6 +97,15 @@ mod tests {
     use std::io::Read as _;
 
     use super::*;
+
+    #[test]
+    fn a_program_that_reads_nothing_holds_nobody() -> io::Result<()> {
+        let (application, _program) = Wire::pair()?;
+        let sent = (0..100_000).try_for_each(|it| application.send(&it, &[] as &[File]));
+        let error = sent.err().map(|error| error.kind());
+        assert_eq!(error, Some(io::ErrorKind::WouldBlock));
+        Ok(())
+    }
 
     #[test]
     fn a_message_arrives_with_its_files() -> io::Result<()> {

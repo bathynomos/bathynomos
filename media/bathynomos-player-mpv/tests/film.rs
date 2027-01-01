@@ -177,12 +177,12 @@ fn draw_film(chip: Option<&str>) -> TestResult {
     fs::write(&paths[1], "1\n00:00:01,000 --> 00:00:02,000\nAhoy\n")?;
     let viewer = Viewer::new(chip)?;
     viewer.projector.obey(Order::Fit(128, 72));
-    let files = (File::open(&paths[0])?, vec![File::open(&paths[1])?]);
+    let files = (File::open(&paths[0])?, vec![(3, File::open(&paths[1])?)]);
     viewer.projector.open(files.0, files.1, 5.0)?;
     let opened = viewer.opened()?;
     assert!(opened.seekable && opened.voices.is_empty());
     let files: Vec<_> = opened.subtitles.iter().map(|it| it.file).collect();
-    assert_eq!(files, [Some(0)]);
+    assert_eq!(files, [Some(3)]);
     let is_on_chip = viewer.until(|seen| match seen {
         Seen::Picture { is_on_chip, .. } => Some(is_on_chip),
         Seen::Told(_) => None,

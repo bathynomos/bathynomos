@@ -7,6 +7,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use bathynomos_player::playback::{Mark, Order, Report, Ticket};
+use bathynomos_player::times::is_likely;
 use libmpv2::{Mpv, mpv_error};
 use tracing::{error, warn};
 
@@ -31,6 +32,8 @@ pub struct Sound {
     mpv: Arc<Mpv>,
     tickets: Tickets,
     files: &'static Files,
+    /// The address of the song that comes next, which may not be open yet.
+    following: Option<String>,
     follower: Option<JoinHandle<()>>,
 }
 
@@ -74,27 +77,32 @@ impl Sound {
             mpv,
             tickets,
             files,
+            following: None,
             follower: Some(follower),
         })
     }
 
     /// Does what the playback asks.
-    pub fn obey(&self, order: Order<File>) -> anyhow::Result<()> {
+    pub fn obey(&mut self, order: Order<File>) -> anyhow::Result<()> {
         match order {
             Order::Open(file, ticket, start) => {
                 let mut tickets = lock(&self.tickets);
                 self.files.clear();
                 let start = format!("start={start}");
                 self.load(file, "replace", &start)?;
+                self.following = None;
                 tickets.clear();
                 tickets.insert(self.last_entry()?, ticket);
             }
             Order::FollowWith(next) => {
                 // Takes out all but the song that plays.
                 self.mpv.command("playlist-clear", &[])?;
+                if let Some(address) = self.following.take() {
+                    self.files.forget(&address);
+                }
                 if let Some((file, ticket)) = next {
                     let mut tickets = lock(&self.tickets);
-                    self.load(file, "append", "")?;
+                    self.following = Some(self.load(file, "append", "")?);
                     tickets.insert(self.last_entry()?, ticket);
                 }
             }
@@ -108,7 +116,8 @@ impl Sound {
         Ok(())
     }
 
-    fn load(&self, file: File, how: &str, options: &str) -> anyhow::Result<()> {
+    /// Gives the address of the file.
+    fn load(&self, file: File, how: &str, options: &str) -> anyhow::Result<String> {
         let (address, is_fetched) = self.files.put(file)?;
         let cache = if is_fetched {
             "cache=yes"
@@ -116,7 +125,8 @@ impl Sound {
             "cache=auto"
         };
         let options = format!("{cache},{options}");
-        Ok(events::load(&self.mpv, &address, how, &options)?)
+        events::load(&self.mpv, &address, how, &options)?;
+        Ok(address)
     }
 
     /// Goes to a place in the song, in seconds, unless it has just ended.
@@ -184,10 +194,10 @@ fn follow(mpv: &Mpv, tickets: &Tickets, report: impl Fn(Report)) {
             }
             Event::Finished(_) => None,
             Event::Measured(told) => {
-                length = told;
+                length = if is_likely(told) { told } else { 0.0 };
                 None
             }
-            Event::Reached(told) => {
+            Event::Reached(told) if is_likely(told.max(0.0)) => {
                 // libmpv starts some songs a little before their beginning.
                 position = told.max(0.0);
                 let is_near = |it: f64| (position - it).abs() < TOLD_EVERY;
@@ -198,7 +208,7 @@ fn follow(mpv: &Mpv, tickets: &Tickets, report: impl Fn(Report)) {
                 current.map(|it| Report::Reached(it, position))
             }
             Event::Idle => current.take().map(Report::Ended),
-            Event::Other => None,
+            Event::Reached(_) | Event::Other => None,
         };
         if let Some(told) = told {
             report(told);
@@ -215,7 +225,10 @@ fn marks(mpv: &Mpv) -> Vec<Mark> {
         let title = title.map(|it| it.trim().chars().take(LONGEST_TITLE).collect::<String>());
         Some(Mark {
             // The first one of an MP3 is before its sound, which starts a little late.
-            start: Duration::try_from_secs_f64(start.ok()?.max(0.0)).ok()?,
+            start: Duration::try_from_secs_f64(
+                start.ok().filter(|it| is_likely(it.max(0.0)))?.max(0.0),
+            )
+            .ok()?,
             title: title.ok().filter(|it| !it.is_empty()),
         })
     });

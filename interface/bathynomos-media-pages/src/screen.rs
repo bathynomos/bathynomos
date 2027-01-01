@@ -5,7 +5,7 @@
 use std::os::fd::AsRawFd as _;
 use std::ptr;
 
-use bathynomos_player::surfaces::{Buffer, Picture, Pixels};
+use bathynomos_player::surfaces::{Buffer, Picture, Pixels, XRGB8888};
 
 #[cxx::bridge(namespace = "bathynomos::media")]
 mod ffi {
@@ -42,6 +42,7 @@ mod ffi {
         fn pixels(self: &Shown) -> *const u8;
         /// Nothing tells its stride nor its pixels then, but what follows.
         fn is_on_chip(self: &Shown) -> bool;
+        /// That of all those on the chip, in the words of Linux.
         fn format(self: &Shown) -> u32;
         fn has_modifier(self: &Shown) -> bool;
         fn modifier(self: &Shown) -> u64;
@@ -99,8 +100,9 @@ impl Shown {
         self.buffer().is_some()
     }
 
+    #[expect(clippy::unused_self, reason = "C++ asks a picture for it")]
     fn format(&self) -> u32 {
-        self.buffer().map_or(0, |buffer| buffer.layout.format)
+        XRGB8888
     }
 
     fn has_modifier(&self) -> bool {

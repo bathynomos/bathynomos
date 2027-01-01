@@ -9,6 +9,7 @@ use std::thread::{self, JoinHandle};
 
 use anyhow::Context as _;
 use bathynomos_player::film::{Height, Opened, Order, Report, Told, Track};
+use bathynomos_player::times::is_likely;
 use bathynomos_player::wire::Wire;
 use libmpv2::events::{Event, PropertyData};
 use libmpv2::{EndFileReason, Format, Mpv, mpv_end_file_reason, mpv_error};
@@ -46,11 +47,13 @@ const DRAWN_SUBTITLES: [&str; 5] = [
 /// The type of the tracks that are subtitles.
 const SUBTITLES: &str = "sub";
 
+/// The files of subtitles of the film: what the application calls them, and their addresses.
+type Subtitles = Vec<(usize, String)>;
+
 pub struct Film {
     mpv: Arc<Mpv>,
     files: &'static Files,
-    /// The addresses of the files of subtitles of the film.
-    subtitles: Arc<Mutex<Vec<String>>>,
+    subtitles: Arc<Mutex<Subtitles>>,
     /// Whether the voices are raised over the rest of the sound.
     has_clear_voices: Arc<AtomicBool>,
     /// `None` once it is closed.
@@ -99,7 +102,7 @@ impl Film {
         let mpv = Arc::new(mpv);
         let screen = Screen::new(Arc::clone(&mpv), Arc::clone(wire), chip)?;
         let has_clear_voices = Arc::<AtomicBool>::default();
-        let subtitles = Arc::<Mutex<Vec<String>>>::default();
+        let subtitles = Arc::<Mutex<Subtitles>>::default();
         let follower = {
             let (mpv, wire) = (Arc::clone(&mpv), Arc::clone(wire));
             let (clear, subtitles) = (Arc::clone(&has_clear_voices), Arc::clone(&subtitles));
@@ -122,9 +125,12 @@ impl Film {
     }
 
     /// Does what the application asks, with the files that came with it.
-    pub fn obey(&self, order: Order, files: Vec<File>) -> anyhow::Result<()> {
-        match order {
-            Order::Open(position) => self.open(files, position)?,
+    pub fn obey(&self, order: &Order, files: Vec<File>) -> anyhow::Result<()> {
+        match *order {
+            Order::Open {
+                position,
+                ref subtitles,
+            } => self.open(files, subtitles, position)?,
             Order::Play => self.mpv.set_property("pause", false)?,
             Order::Pause => self.mpv.set_property("pause", true)?,
             Order::Seek(position) => self
@@ -156,19 +162,19 @@ impl Film {
         Ok(())
     }
 
-    fn open(&self, files: Vec<File>, position: f64) -> anyhow::Result<()> {
+    fn open(&self, files: Vec<File>, subtitles: &[usize], position: f64) -> anyhow::Result<()> {
         let mut addresses = files.into_iter().map(|file| self.files.put(file));
         let (film, is_fetched) = addresses
             .next()
             .context("an order came without its film")??;
-        let subtitles = addresses
-            .map(|it| Ok(it?.0))
-            .collect::<io::Result<Vec<_>>>()?;
+        let subtitles = subtitles.iter().zip(addresses);
+        let subtitles = subtitles.map(|(file, put)| Ok((*file, put?.0)));
+        let subtitles = subtitles.collect::<io::Result<Subtitles>>()?;
         let cache = if is_fetched { "yes" } else { "auto" };
         self.mpv.set_property("cache", cache)?;
         self.mpv.set_property("start", position.to_string())?;
         self.mpv.set_property("pause", true)?;
-        for file in &subtitles {
+        for (_, file) in &subtitles {
             self.mpv.command("change-list", &[FILES, "append", file])?;
         }
         *self
@@ -230,7 +236,7 @@ fn filter_sound(mpv: &Mpv, has_clear_voices: bool) -> Result<(), libmpv2::Error>
 fn follow(
     mpv: &Mpv,
     has_clear_voices: &AtomicBool,
-    subtitles: &Mutex<Vec<String>>,
+    subtitles: &Mutex<Subtitles>,
     report: impl Fn(Report),
 ) {
     loop {
@@ -241,8 +247,12 @@ fn follow(
                 report(Report::Opened(describe(mpv, &files)));
             }
             Some(Ok(Event::PropertyChange { name, change, .. })) => match (name, change) {
-                (POSITION, PropertyData::Double(position)) => report(Report::Reached(position)),
-                (LENGTH, PropertyData::Double(length)) => report(Report::Lasts(length)),
+                (POSITION, PropertyData::Double(position)) if is_likely(position.abs()) => {
+                    report(Report::Reached(position))
+                }
+                (LENGTH, PropertyData::Double(length)) if is_likely(length) => {
+                    report(Report::Lasts(length))
+                }
                 (STARVED, PropertyData::Flag(is_starved)) => report(Report::Starved(is_starved)),
                 (LAYOUT, _) => {
                     let is_clear = has_clear_voices.load(Ordering::Relaxed);
@@ -301,7 +311,7 @@ struct Described {
 }
 
 impl Described {
-    fn track(self, files: &[String]) -> Track {
+    fn track(self, files: &[(usize, String)]) -> Track {
         // Matroska files count what shows; older tools name the language of the
         // count.
         let lines = ["NUMBER_OF_FRAMES", "NUMBER_OF_FRAMES-eng"]
@@ -322,7 +332,10 @@ impl Described {
             channels: self.demux_channel_count,
             lines,
             is_drawn: DRAWN_SUBTITLES.contains(&&*self.codec),
-            file: file.and_then(|file| files.iter().position(|it| *it == file)),
+            file: file.and_then(|file| {
+                let mut files = files.iter();
+                files.find(|(_, it)| *it == file).map(|(name, _)| *name)
+            }),
         }
     }
 }
@@ -332,7 +345,7 @@ fn short(text: &str) -> String {
 }
 
 /// The voices and the subtitles of the film.
-fn read_tracks(mpv: &Mpv, files: &[String]) -> (Vec<Track>, Vec<Track>) {
+fn read_tracks(mpv: &Mpv, files: &[(usize, String)]) -> (Vec<Track>, Vec<Track>) {
     let described: Vec<Described> = mpv
         .get_property::<String>("track-list")
         .map_err(|error| error.to_string())
@@ -353,7 +366,7 @@ fn read_tracks(mpv: &Mpv, files: &[String]) -> (Vec<Track>, Vec<Track>) {
 }
 
 /// What a film does not tell is left out: it plays all the same.
-fn describe(mpv: &Mpv, files: &[String]) -> Opened {
+fn describe(mpv: &Mpv, files: &[(usize, String)]) -> Opened {
     let title: Option<String> = mpv.get_property("metadata/by-key/title").ok();
     let (voices, subtitles) = read_tracks(mpv, files);
     let scenes: i64 = mpv.get_property("chapter-list/count").unwrap_or_default();
@@ -362,7 +375,9 @@ fn describe(mpv: &Mpv, files: &[String]) -> Opened {
         seekable: mpv.get_property("seekable").unwrap_or_default(),
         scenes: (0..scenes.min(MOST_SCENES))
             .map(|scene| mpv.get_property(&format!("chapter-list/{scene}/time")))
-            .collect::<Result<_, _>>()
+            .collect::<Result<Vec<f64>, _>>()
+            .ok()
+            .filter(|scenes| scenes.iter().all(|it| is_likely(it.abs())))
             .unwrap_or_default(),
         voices,
         subtitles,

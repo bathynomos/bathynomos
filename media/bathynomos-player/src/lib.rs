@@ -9,4 +9,5 @@ pub mod player;
 pub mod process;
 pub mod queue;
 pub mod surfaces;
+pub mod times;
 pub mod wire;

@@ -477,8 +477,6 @@ fn shown_control(control: Control) -> ffi::FilmControl {
         Control::Episodes | Control::Channels => ffi::FilmControl::ShowEpisodes,
         Control::Tracks(Tracklist::Voices) => ffi::FilmControl::ChooseVoices,
         Control::Tracks(_) => ffi::FilmControl::ChooseSubtitles,
-        Control::Bar | Control::Play | Control::GoLive | Control::Shrink => {
-            ffi::FilmControl::PlayFilm
-        }
+        Control::Bar | Control::Play | Control::GoLive => ffi::FilmControl::PlayFilm,
     }
 }

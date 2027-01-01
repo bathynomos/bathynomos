@@ -169,7 +169,12 @@ impl Cinema {
             let report = Arc::clone(&tell);
             let start = || {
                 let film = File::open(film)?;
-                let subtitles = subtitles.iter().map(File::open);
+                // The film plays without those that are gone.
+                let subtitles = subtitles.iter().enumerate().filter_map(|(place, path)| {
+                    let file = File::open(path)
+                        .inspect_err(|error| warn!(%error, "subtitles are not read"));
+                    Some((place, file.ok()?))
+                });
                 let projector = Projector::start(
                     &program,
                     chip.as_deref(),
@@ -177,7 +182,7 @@ impl Cinema {
                     move |picture| show(number, picture),
                 )?;
                 projector.obey(film::Order::Fit(width, height));
-                projector.open(film, subtitles.collect::<io::Result<_>>()?, position)?;
+                projector.open(film, subtitles.collect(), position)?;
                 Ok::<_, io::Error>(projector)
             };
             let started = start().inspect_err(|error| {
@@ -319,8 +324,6 @@ impl Cinema {
                     self.close();
                     return;
                 }
-                // No system has a small window here.
-                Order::Shrink => continue,
             };
             // It takes them once it is open again.
             if !screening.playback.is_away() {
@@ -441,6 +444,7 @@ impl Cinema {
                     self.close();
                 }
             }
+            Report::Undrawn => return self.draw_on(None),
             Report::Ended | Report::Failed | Report::Gone => self.miss(now),
         }
         Change::All
@@ -771,6 +775,23 @@ mod tests {
         viewer.tell(Report::Reached(999.9));
         viewer.tell(Report::Ended);
         assert_eq!(viewer.watches(), None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_film_that_the_chip_stops_drawing_is_opened_without_it() -> Result<(), Box<dyn Error>> {
+        let directory = tempfile::tempdir()?;
+        let mut viewer = viewer(directory.path())?;
+        viewer.cinema.draw_on(Some("/dev/dri/renderD128".into()));
+        let held = viewer.films.collection().held;
+        viewer.cinema.play(held[0].clone());
+        viewer.watch()?;
+        viewer.tell(Report::Undrawn);
+        assert!(viewer.cinema.chip.is_none());
+        let screening = viewer.cinema.screening().ok_or("it was left")?;
+        assert!(!screening.has_failed());
+        let (_, due) = viewer.news.recv_timeout(PATIENCE)?;
+        assert!(matches!(due, News::Due));
         Ok(())
     }
 

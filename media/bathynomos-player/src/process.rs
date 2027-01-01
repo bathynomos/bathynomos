@@ -6,6 +6,7 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 use std::{fs::File, thread};
 
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,9 @@ pub const PROGRAM: &str = "bathynomos-player-mpv";
 pub const SOUND: &str = "sound";
 /// The path of the render node of the chip that draws may follow.
 pub const FILM: &str = "film";
+
+/// More messages than it has to tell in a second: one for each picture, and a few others.
+const MOST_TOLD: u32 = 1000;
 
 /// Ends the program once it is dropped.
 pub struct Process {
@@ -67,9 +71,13 @@ impl Process {
         &self.wire
     }
 
-    /// One that is gone says so by itself.
+    /// One that is gone says so by itself, and one that reads nothing is ended.
     pub fn order(&self, order: &impl Serialize, files: &[impl AsFd]) -> io::Result<()> {
         match self.wire.send(order, files) {
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                self.wire.close()?;
+                Err(error)
+            }
             Err(error) if error.kind() == io::ErrorKind::BrokenPipe => Ok(()),
             sent => sent,
         }
@@ -90,9 +98,21 @@ fn follow<R: for<'a> Deserialize<'a>>(
     ending: &Ending,
     take: &mut dyn FnMut(Option<(R, Vec<File>)>),
 ) {
+    let (mut since, mut told) = (Instant::now(), 0);
     loop {
         match wire.receive() {
-            Ok(Some(told)) => take(Some(told)),
+            Ok(Some(message)) => {
+                if since.elapsed() >= Duration::from_secs(1) {
+                    (since, told) = (Instant::now(), 0);
+                }
+                told += 1;
+                // Those who take them would do nothing else.
+                if told > MOST_TOLD {
+                    error!("the player tells too much");
+                    break;
+                }
+                take(Some(message));
+            }
             Ok(None) => break,
             Err(error) => {
                 error!(%error, "the player is not understood");
@@ -110,5 +130,31 @@ fn follow<R: for<'a> Deserialize<'a>>(
         }
         Ok(_) => {}
         Err(error) => warn!(%error, "the end of the player is not known"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc;
+
+    use super::*;
+
+    #[test]
+    fn a_program_that_tells_without_end_is_ended() -> Result<(), Box<dyn std::error::Error>> {
+        let (wire, program) = Wire::pair()?;
+        let child = Command::new("sleep").arg("60").spawn()?;
+        let teller = thread::spawn(move || while program.send(&1, &[] as &[File]).is_ok() {});
+        let (tell, told) = mpsc::channel();
+        let mut take = move |message: Option<(u8, _)>| {
+            // The test may have failed meanwhile.
+            let _ = tell.send(message.is_some());
+        };
+        follow(&wire, child, &Ending::default(), &mut take);
+        drop((take, wire));
+        assert!(teller.join().is_ok());
+        let told: Vec<bool> = told.iter().collect();
+        assert_eq!(told.len(), MOST_TOLD as usize + 1);
+        assert_eq!(told.last(), Some(&false));
+        Ok(())
     }
 }

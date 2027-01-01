@@ -329,28 +329,54 @@
         <translation>okänt språk</translation>
     </message>
     <message>
+        <source>%1 (%2)</source>
+        <extracomment>One of several tracks that are alike: %1 is the language and what the track is for, %2 its number.</extracomment>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <extracomment>A track of a film: %1 is the language and what the track is for, %2 the name that the file gives it.</extracomment>
+        <translation>%1, %2</translation>
+    </message>
+    <message>
+        <source>%1, %2 (%3)</source>
+        <extracomment>One of several tracks that are alike: %1 is the language and what the track is for, %2 the name that the file gives it, %3 its number.</extracomment>
+        <translation>%1, %2 (%3)</translation>
+    </message>
+    <message>
+        <source>Original: %1, audio description</source>
+        <extracomment>Voices that also tell what is seen, in the language in which a film was made; %1 is this language, written as in the middle of a sentence.</extracomment>
+        <translation>original: %1, syntolkning</translation>
+    </message>
+    <message>
+        <source>%1, audio description</source>
+        <extracomment>Voices that also tell what is seen; %1 is their language.</extracomment>
+        <translation>%1, syntolkning</translation>
+    </message>
+    <message>
+        <source>Original: %1, commentary</source>
+        <extracomment>Voices where the makers of a film comment on it, in the language in which it was made; %1 is this language, written as in the middle of a sentence.</extracomment>
+        <translation>original: %1, kommentarspår</translation>
+    </message>
+    <message>
+        <source>%1, commentary</source>
+        <extracomment>Voices or subtitles where the makers of a film comment on it; %1 is their language.</extracomment>
+        <translation>%1, kommentarspår</translation>
+    </message>
+    <message>
         <source>Original: %1</source>
         <extracomment>The voices in which a film was made; %1 is their language, written as in the middle of a sentence.</extracomment>
         <translation>original: %1</translation>
     </message>
     <message>
-        <source>audio description</source>
-        <extracomment>After the language: subtitles that also describe what is heard, and voices that also tell what is seen.</extracomment>
-        <translation>syntolkning</translation>
+        <source>%1, foreign passages only</source>
+        <extracomment>Subtitles that only translate what is said in a language other than that of the voices; %1 is their language.</extracomment>
+        <translation>%1, endast främmande språk</translation>
     </message>
     <message>
-        <source>for the hard of hearing</source>
-        <translation>för hörselskadade</translation>
-    </message>
-    <message>
-        <source>commentary</source>
-        <extracomment>Voices or subtitles where the makers of a film comment on it.</extracomment>
-        <translation>kommentarspår</translation>
-    </message>
-    <message>
-        <source>foreign passages only</source>
-        <extracomment>After the language: subtitles that only translate what is said in a language other than that of the voices.</extracomment>
-        <translation>endast främmande språk</translation>
+        <source>%1, for the hard of hearing</source>
+        <extracomment>Subtitles that also describe what is heard; %1 is their language.</extracomment>
+        <translation>%1, för hörselskadade</translation>
     </message>
     <message>
         <source>On</source>

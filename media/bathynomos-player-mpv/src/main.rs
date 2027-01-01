@@ -59,7 +59,7 @@ fn run() -> anyhow::Result<()> {
 
 fn play_sound(wire: &Arc<Wire>) -> anyhow::Result<()> {
     let reports = Arc::clone(wire);
-    let sound = Sound::new(move |report| {
+    let mut sound = Sound::new(move |report| {
         if let Err(error) = reports.send(&report, &[] as &[File]) {
             debug!(%error, "nobody waits for what plays");
         }
@@ -76,7 +76,7 @@ fn play_film(wire: &Arc<Wire>, chip: Option<String>) -> anyhow::Result<()> {
     let film = Film::new(wire, chip)?;
     while let Some((order, files)) = wire.receive::<bathynomos_player::film::Order>()? {
         // A film refuses some without any harm, as to go to a place once it is over.
-        if let Err(error) = film.obey(order, files) {
+        if let Err(error) = film.obey(&order, files) {
             error!(?order, %error, "the film did not obey");
         }
     }

@@ -7,7 +7,7 @@ use jiff::{SignedDuration, Timestamp};
 
 use crate::title::{Medium, Title};
 
-const MOST_RESUMED: usize = 20;
+const MOST_RESUMED: usize = 12;
 const MOST_NEW: usize = 12;
 const NEW: SignedDuration = SignedDuration::from_hours(60 * 24);
 
