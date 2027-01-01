@@ -1,9 +1,10 @@
 //! Music, podcasts and the books that are listened to, as titles.
 
 use bathynomos_audio_core::book::{Book, Place};
-use bathynomos_audio_core::library::{Album, Kind};
+use bathynomos_audio_core::library::{Album, Kind, Song};
 use bathynomos_audio_core::podcasts::Podcast;
 
+use crate::page::{Heading, Layout, Section};
 use crate::title::{Id, Medium, Reached, Title};
 
 /// An album, a book, or an episode, which are all kept as songs.
@@ -26,6 +27,37 @@ impl From<&Album> for Title {
             added: album.songs.iter().filter_map(|song| song.added).max(),
             reached: None,
         }
+    }
+}
+
+impl From<&Song> for Title {
+    fn from(song: &Song) -> Self {
+        let (id, medium) = match song.kind {
+            Kind::Music => (Id::Song(song.id.clone()), Medium::Music),
+            Kind::Book => (Id::Song(song.id.clone()), Medium::Books),
+            Kind::Episode => (Id::PodcastEpisode(song.id.clone()), Medium::Podcasts),
+        };
+        Self {
+            id,
+            part_of: None,
+            medium,
+            name: song.title.clone(),
+            by: song.artist.clone().unwrap_or_default(),
+            added: song.added,
+            reached: None,
+        }
+    }
+}
+
+/// What the page of an album shows under its actions.
+impl From<&Album> for Section {
+    fn from(album: &Album) -> Self {
+        let page = Title::from(album);
+        let songs = album.songs.iter().map(|song| Title {
+            part_of: Some(page.id.clone()),
+            ..Title::from(song)
+        });
+        Self::of_titles(Heading::Parts, Layout::List, songs)
     }
 }
 
@@ -72,7 +104,7 @@ impl Title {
 mod tests {
     use std::time::Duration;
 
-    use bathynomos_audio_core::library::{Library, Song};
+    use bathynomos_audio_core::library::Library;
     use jiff::Timestamp;
 
     use super::*;
@@ -108,6 +140,19 @@ mod tests {
             reached: None,
         };
         assert_eq!(title, Some(expected));
+    }
+
+    #[test]
+    fn the_songs_of_an_album_are_parts_of_it() {
+        let parts = album(Kind::Music).as_ref().map(Section::from);
+        let titles = parts.iter().flat_map(|parts| &parts.entries);
+        let titles: Vec<_> = titles.filter_map(|entry| entry.title()).collect();
+        assert_eq!(titles.len(), 2);
+        assert!(
+            titles
+                .iter()
+                .all(|song| *song.page() == Id::Album("1".to_owned()))
+        );
     }
 
     #[test]

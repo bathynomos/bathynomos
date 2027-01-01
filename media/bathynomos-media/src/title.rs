@@ -38,6 +38,7 @@ pub enum Id {
     /// A book of a series.
     Book(Key),
     Album(String),
+    Song(String),
     /// By the first of its files.
     Audiobook(String),
     Podcast(Uuid),

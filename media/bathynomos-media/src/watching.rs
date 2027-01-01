@@ -1,6 +1,6 @@
 //! Films and series, as titles.
 
-use bathynomos_film_core::library::{self, Kind, Library, Started};
+use bathynomos_film_core::library::{self, EpisodeVideo, Kind, Library, Started};
 
 use crate::title::{Id, Medium, Reached, Title};
 
@@ -30,6 +30,18 @@ impl Title {
             .filter(|started| !library.set_aside.contains(&started.title))
             .filter_map(|started| Some(Self::from(library.title(&started.title)?).left_in(started)))
             .collect()
+    }
+
+    /// An episode of this series.
+    pub fn episode(&self, video: &EpisodeVideo) -> Self {
+        let started = video.start("");
+        let is_started = !video.watched && video.position > 0.0;
+        let episode = self.clone().left_in(&started);
+        Self {
+            added: None,
+            reached: episode.reached.filter(|_| is_started),
+            ..episode
+        }
     }
 
     /// The film, or the episode of this series.
@@ -117,6 +129,33 @@ mod tests {
         assert_eq!(film.page(), &Id::Film("film".into()));
         // How long it is, nobody knows.
         assert_eq!(film.reached.map(|it| it.share), Some(0.0));
+    }
+
+    #[test]
+    fn an_episode_is_a_part_of_its_series() {
+        let series = Title::from(&title("series", Kind::Series));
+        let video = |position, watched| EpisodeVideo {
+            video: "pilot".to_owned(),
+            episode: Episode {
+                name: "Pilot".to_owned(),
+                season: Some(1),
+                number: Some(1),
+                still: None,
+            },
+            synopsis: String::new(),
+            length: Some(120.0),
+            size: None,
+            position,
+            watched,
+            date: None,
+            on_drive: false,
+        };
+        let started = series.episode(&video(30.0, false));
+        assert_eq!(started.id, Id::Episode("pilot".to_owned()));
+        assert_eq!(started.page(), &series.id);
+        assert_eq!(started.reached.map(|it| it.share), Some(0.25));
+        assert_eq!(series.episode(&video(0.0, false)).reached, None);
+        assert_eq!(series.episode(&video(30.0, true)).reached, None);
     }
 
     #[test]

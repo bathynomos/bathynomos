@@ -843,7 +843,9 @@ name = "bathynomos-media"
 version = "0.0.0"
 dependencies = [
  "bathynomos-audio-core",
+ "bathynomos-controller",
  "bathynomos-film-core",
+ "bathynomos-kit",
  "bathynomos-reader-core",
  "jiff",
  "uuid",

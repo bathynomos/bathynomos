@@ -3,6 +3,8 @@
 
 pub mod home;
 mod listening;
+pub mod page;
 mod reading;
+pub mod space;
 pub mod title;
 mod watching;

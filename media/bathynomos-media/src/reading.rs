@@ -1,7 +1,8 @@
 //! Books and comics, as titles.
 
-use bathynomos_reader_core::shelf::{Book, Series};
+use bathynomos_reader_core::shelf::{Book, Details, Series};
 
+use crate::page::{Heading, Layout, Section};
 use crate::title::{Id, Medium, Reached, Title};
 
 impl From<&Series> for Title {
@@ -41,6 +42,14 @@ impl From<&Book> for Title {
                 at: book.last_read(),
             }),
         }
+    }
+}
+
+/// What the page of a series shows under its actions.
+impl From<&Details> for Section {
+    fn from(details: &Details) -> Self {
+        let books = details.books.iter().map(Title::from);
+        Self::of_titles(Heading::Parts, Layout::Line, books)
     }
 }
 
