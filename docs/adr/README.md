@@ -62,7 +62,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0059](0059-arm-machines-from-device-trees.md) | The ARM machines are found in Linux's device trees | accepted, no machine tried |
 | [0060](0060-releases-signed-outside-ci.md) | A release is built and tested under its number, then signed outside CI | accepted, amended by 0107 |
 | [0061](0061-a-drive-that-tests-a-machine.md) | A drive that tests a machine, and writes its report on itself | accepted |
-| [0062](0062-music-behind-a-game.md) | Music goes on behind a game, from an app without a window | accepted, not built |
+| [0062](0062-music-behind-a-game.md) | Music goes on behind a game, from an app without a window | accepted, not built, amended by 0111 |
 | [0063](0063-stores-installed-apart.md) | A store is installed apart and puts its games in the library | proposed |
 | [0064](0064-steam-as-valves-own-client.md) | Steam: Valve's own client, one program in front like a game | proposed |
 | [0065](0065-gog-and-itch-io.md) | GOG and itch.io, two more stores of the same kind | proposed |
@@ -97,3 +97,4 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0107](0107-releases-signed-in-protected-jobs.md) | Releases are signed in protected jobs of CI | accepted |
 | [0109](0109-each-session-of-a-profile.md) | The console keeps each session of each profile | accepted, built in part |
 | [0110](0110-recipes-on-64-bit-arm.md) | Recipes on 64-bit ARM | accepted |
+| [0111](0111-what-plays-films-and-music.md) | What plays films and music is a program apart from the pages | accepted, built for an application |

@@ -34,6 +34,8 @@ pub enum Control {
     Position,
     Previous,
     Next,
+    /// Back to where a jump left.
+    Return,
     Contents,
     Text,
 }
@@ -615,6 +617,7 @@ impl Novel {
         [
             (Control::Previous, self.has_previous),
             (Control::Next, self.has_next),
+            (Control::Return, self.has_jumped()),
             (Control::Contents, !self.outline.contents.is_empty()),
             (Control::Text, true),
         ]
@@ -703,6 +706,7 @@ impl Novel {
             Control::Position => self.uncover(),
             Control::Previous => self.wishes.push(Wish::Open(Beside::Previous)),
             Control::Next => self.wishes.push(Wish::Open(Beside::Next)),
+            Control::Return => self.undo_jump(),
             Control::Contents => {
                 self.over = Some(Over::Contents(self.chapter().unwrap_or_default()));
             }
@@ -716,13 +720,29 @@ impl Novel {
     /// How many spreads there are, and which one is seen, once the book is counted:
     /// each part starts on a new one.
     pub fn spreads(&self) -> Option<(usize, usize)> {
-        let (part, page) = self.spread()?;
-        let columns = self.sheets.columns;
-        let counts = self.starts.iter();
-        let counts = counts.map(|it| Some(it.as_ref()?.len().div_ceil(columns)));
-        let counts = counts.collect::<Option<Vec<usize>>>()?;
-        let before: usize = counts.iter().take(part).sum();
-        Some((before + page / columns, counts.iter().sum()))
+        let counts = self.spread_counts()?;
+        Some((
+            self.place_among(&counts, self.spread()?),
+            counts.iter().sum(),
+        ))
+    }
+
+    /// The spread that a jump left, once the book is counted.
+    pub fn spread_before_jump(&self) -> Option<usize> {
+        let (part, character) = self.left().filter(|_| !self.is_back())?;
+        let spread = self.spread_at(part, character)?;
+        Some(self.place_among(&self.spread_counts()?, spread))
+    }
+
+    /// How many spreads there are in each part.
+    fn spread_counts(&self) -> Option<Vec<usize>> {
+        let starts = self.starts.iter();
+        let counts = starts.map(|it| Some(it.as_ref()?.len().div_ceil(self.sheets.columns)));
+        counts.collect()
+    }
+
+    fn place_among(&self, counts: &[usize], (part, page): (usize, usize)) -> usize {
+        counts.iter().take(part).sum::<usize>() + page / self.sheets.columns
     }
 
     /// The numbers, from 1, of the first page of a spread.
@@ -1130,6 +1150,8 @@ mod tests {
         novel.go_to(3);
         novel.seek_to(3);
         assert_eq!(novel.page_before_jump(), Some(2));
+        assert_eq!(novel.spread_before_jump(), Some(1));
+        assert!(novel.buttons().contains(&Control::Return));
         assert_eq!(novel.printed_page_before_jump(), None);
         novel.text.is_printed = true;
         assert_eq!(novel.printed_page_before_jump().as_deref(), Some("1"));

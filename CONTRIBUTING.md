@@ -10,6 +10,7 @@ BathynomOS is young and changes quickly. Before you start on anything larger tha
 | `games/` | The library of games, their engines, saves and recipes, the games of a computer, and the preparation tool |
 | `media/` | What films, books and music need without an interface: their files, notes, drives and media servers, and the layout of novels |
 | `interface/` | What every program that draws the interface shares: components, sounds, controllers, translations |
+| `app/` | The application of multimedia, in a window or on a phone |
 | `home/` | The exchanges between the devices of a home, and its service |
 | `cores/` | The libretro cores: where each comes from, how it is built and how BathynomOS runs it |
 | `libraries/` | The libraries that BathynomOS builds itself, from recipes like those of the cores |

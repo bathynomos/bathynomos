@@ -20,7 +20,8 @@ Rectangle {
 
     readonly property real iconRoom: icon === "" ? 0 : metrics.iconRow + metrics.space3
 
-    implicitWidth: Math.max(minWidth, iconRoom + label.implicitWidth + 2 * metrics.buttonPadding)
+    // In whole pixels: the label would wrap for a fraction of one.
+    implicitWidth: Math.max(minWidth, Math.ceil(iconRoom + label.implicitWidth + 2 * metrics.buttonPadding))
     implicitHeight: Math.max(metrics.buttonHeight, label.implicitHeight + 2 * metrics.frameRoom)
     radius: metrics.buttonHeight / 2
     transform: Lift {

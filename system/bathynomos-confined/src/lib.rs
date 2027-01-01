@@ -3,6 +3,8 @@
 //! suffers from it, and its end says that the file is damaged.
 
 mod confinement;
+#[cfg(target_os = "linux")]
+mod files;
 
 use std::fs::File;
 use std::io::{self, Read as _};
@@ -12,6 +14,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 pub use confinement::{confine, standard_input};
+#[cfg(target_os = "linux")]
+pub use files::leave_files;
 
 /// How often the end of the process is looked for. A file takes about as long.
 const POLL: Duration = Duration::from_millis(5);

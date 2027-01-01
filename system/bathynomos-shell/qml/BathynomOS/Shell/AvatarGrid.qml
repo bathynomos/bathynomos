@@ -54,7 +54,7 @@ Item {
         x: root.metrics.marginX
         y: root.metrics.tabBarTop
         width: parent.width - 2 * x
-        shell: root.shell
+        buttonLabels: root.shell.buttonLabels
         metrics: root.metrics
         labels: root.shell.avatarTabs.map(root.tabLabel)
         current: root.shell.avatarTab

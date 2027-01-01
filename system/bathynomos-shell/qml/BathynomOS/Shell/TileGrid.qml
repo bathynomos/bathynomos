@@ -31,7 +31,7 @@ Item {
     readonly property real cellWidth: tile + metrics.libraryGap
     readonly property real cellHeight: tile + metrics.libraryGap
     // The focus ring stays inside the clipped grid, around a tile grown.
-    readonly property real ringRoom: (metrics.focusGap + metrics.focusRingWidth) * Tokens.tileFocusScale + tile * (Tokens.tileFocusScale - 1) / 2
+    readonly property real ringRoom: metrics.ringRoom(tile)
     // From the top of the first row to the bottom of the last, with the room
     // for their rings.
     readonly property real gridLength: Math.ceil(grid.count / columns) * cellHeight - metrics.libraryGap + 2 * ringRoom
