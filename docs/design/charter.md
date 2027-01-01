@@ -23,7 +23,7 @@ A mockup is drawn with the components that the product has, never in HTML or in 
 cargo run -p bathynomos-shell --example gallery -- --out <directory>
 ```
 
-To draw a mockup, copy the page of [`examples/gallery/pages`](../../crates/bathynomos-shell/examples/gallery/pages) that is nearest to its template to a directory outside the repository, change it, and give its path, with `--size 640x480@70x53` for another screen: its pixels, then, for a built-in panel, its millimetres. A page is read when the gallery starts, so a change needs no new build. The covers need a graphics API: `QT_QPA_PLATFORM=offscreen` draws the rest without one, and `xvfb-run` with `LIBGL_ALWAYS_SOFTWARE=1` draws everything on a machine without a screen.
+To draw a mockup, copy the page of [`examples/gallery/pages`](../../system/bathynomos-shell/examples/gallery/pages) that is nearest to its template to a directory outside the repository, change it, and give its path, with `--size 640x480@70x53` for another screen: its pixels, then, for a built-in panel, its millimetres. A page is read when the gallery starts, so a change needs no new build. The covers need a graphics API: `QT_QPA_PLATFORM=offscreen` draws the rest without one, and `xvfb-run` with `LIBGL_ALWAYS_SOFTWARE=1` draws everything on a machine without a screen.
 
 CI draws the gallery with each change to the code and fails on any warning, so a page cannot name a component, a value, an icon or a picture that is gone.
 

@@ -6,12 +6,16 @@ BathynomOS is young and changes quickly. Before you start on anything larger tha
 
 | Directory | Content |
 |---|---|
-| `crates/` | The compositor, the shell, the game host and the game library, in Rust, with the interface in QML |
+| `system/` | The compositor, the shell and what starts, updates, repairs and tests the machine, in Rust, with the interface in QML |
+| `games/` | The library of games, their engines, saves and recipes, the games of a computer, and the preparation tool |
+| `media/` | The files of books |
+| `interface/` | What every program that draws the interface shares: components, sounds, controllers, translations |
+| `home/` | The exchanges between the devices of a home, and its service |
 | `cores/` | The libretro cores: where each comes from, how it is built and how BathynomOS runs it |
 | `libraries/` | The libraries that BathynomOS builds itself, from recipes like those of the cores |
 | `protocols/` | The interfaces between the components |
 | `image/` | The definition of the system image |
-| `tests/` | Hardware twins, virtual controllers and a test game for the virtual machines |
+| `tests/` | The stand-ins and the games that the tests use, with the hardware twins and the virtual controllers of the virtual machines |
 | `xtask/` | The development commands, run as `cargo xtask` |
 | `tools/` | The generator and the checker of the navigation graph |
 | `docs/` | Design documents and decision records |

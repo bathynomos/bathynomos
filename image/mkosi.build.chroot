@@ -57,10 +57,10 @@ for system in gba gb gbc nes snes md sms gg nds gc wii; do
 done
 install -D --mode=0644 "$catalogs/LICENSE" "$DESTDIR/usr/share/licenses/libretro-database/LICENSE"
 
-# The locales of the interface's languages (crates/bathynomos-shell/src/language.rs):
+# The locales of the interface's languages (system/bathynomos-shell/src/language.rs):
 # localed sets only an installed one.
 mkdir -p "$DESTDIR/usr/lib/locale"
-for translation in crates/bathynomos-shell/translations/bathynomos_*.ts; do
+for translation in system/bathynomos-shell/translations/bathynomos_*.ts; do
     locale=$(basename "$translation" .ts)
     locale=${locale#bathynomos_}
     localedef --prefix="$DESTDIR" --no-archive --inputfile="$locale" --charmap=UTF-8 "$locale.UTF-8"
@@ -74,7 +74,7 @@ install -D --mode=0644 image/typeface/OFL.txt "$DESTDIR/usr/share/licenses/manro
 "$BUILDDIR/target/debug/xtask" licenses bathynomos --destdir "$DESTDIR"
 
 # The pictures of the player profiles, with their credits and licences.
-avatars=crates/bathynomos-design/assets/avatars
+avatars=interface/bathynomos-design/assets/avatars
 for file in "$avatars"/*/*; do
     case $file in
         *.jpg) destination=/usr/share/bathynomos/avatars ;;
@@ -88,13 +88,13 @@ install -D --mode=0644 LICENSES/CC0-1.0.txt "$DESTDIR/usr/share/licenses/bathyno
 install -D --mode=0644 LICENSES/CC-PDM-1.0.txt "$DESTDIR/usr/share/licenses/bathynomos-avatars/prints/CC-PDM-1.0.txt"
 
 # The pictures of the themes, with their credits and licences.
-themes=crates/bathynomos-design/assets/themes
+themes=interface/bathynomos-design/assets/themes
 install -D --mode=0644 --target-directory="$DESTDIR/usr/share/bathynomos/themes" "$themes"/*.jpg
 install -D --mode=0644 --target-directory="$DESTDIR/usr/share/licenses/bathynomos-themes" "$themes/README.md" LICENSES/CC-BY-SA-4.0.txt LICENSES/CC-PDM-1.0.txt LICENSES/CC0-1.0.txt
 
 # The licences of the icons, button glyphs, drawings and sounds compiled into the shell.
-install -D --mode=0644 crates/bathynomos-design/assets/phosphor/LICENSE "$DESTDIR/usr/share/licenses/phosphor/LICENSE"
-install -D --mode=0644 crates/bathynomos-design/assets/kenney-input-prompts/License.txt "$DESTDIR/usr/share/licenses/kenney-input-prompts/License.txt"
-install -D --mode=0644 --target-directory="$DESTDIR/usr/share/licenses/material-sounds" crates/bathynomos-design/assets/material-sounds/LICENSE crates/bathynomos-design/assets/material-sounds/README.md
-install -D --mode=0644 crates/bathynomos-design/assets/click-and-chime/LICENSE "$DESTDIR/usr/share/licenses/click-and-chime/LICENSE"
-install -D --mode=0644 crates/bathynomos-shell/assets/vector-gamepads/Readme.txt "$DESTDIR/usr/share/licenses/vector-gamepads/Readme.txt"
+install -D --mode=0644 interface/bathynomos-design/assets/phosphor/LICENSE "$DESTDIR/usr/share/licenses/phosphor/LICENSE"
+install -D --mode=0644 interface/bathynomos-design/assets/kenney-input-prompts/License.txt "$DESTDIR/usr/share/licenses/kenney-input-prompts/License.txt"
+install -D --mode=0644 --target-directory="$DESTDIR/usr/share/licenses/material-sounds" interface/bathynomos-design/assets/material-sounds/LICENSE interface/bathynomos-design/assets/material-sounds/README.md
+install -D --mode=0644 interface/bathynomos-design/assets/click-and-chime/LICENSE "$DESTDIR/usr/share/licenses/click-and-chime/LICENSE"
+install -D --mode=0644 system/bathynomos-shell/assets/vector-gamepads/Readme.txt "$DESTDIR/usr/share/licenses/vector-gamepads/Readme.txt"

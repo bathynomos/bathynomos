@@ -11,8 +11,8 @@ publish.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 evdev = "0.13"
-bathynomos-test-endurance = { path = "../../crates/bathynomos-test-endurance" }
-bathynomos-test-save = { path = "../../crates/bathynomos-test-save" }
+bathynomos-test-endurance = { path = "../bathynomos-test-endurance" }
+bathynomos-test-save = { path = "../bathynomos-test-save" }
 rustix = { version = "1", features = ["event", "fs", "mount", "param"] }
 serde_json.workspace = true
 

@@ -220,7 +220,7 @@ A short press of the power key puts the console to sleep, or opens the power men
 
 ## States and transitions
 
-This table is the target of the state machine in `bathynomos-shell`, which implements it in part: the shell's tests list the nodes of the [navigation graph](navigation.md#navigation-graph) it has (`IMPLEMENTED`) and what those still lack (`GAPS`), and hold them to the graph (`crates/bathynomos-shell/src/state/conformance.rs`). "Notice" means the notice above is shown on arrival.
+This table is the target of the state machine in `bathynomos-shell`, which implements it in part: the shell's tests list the nodes of the [navigation graph](navigation.md#navigation-graph) it has (`IMPLEMENTED`) and what those still lack (`GAPS`), and hold them to the graph (`system/bathynomos-shell/src/state/conformance.rs`). "Notice" means the notice above is shown on arrival.
 
 | From | Event | To | Effects |
 |---|---|---|---|

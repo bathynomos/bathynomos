@@ -17,7 +17,7 @@ use crate::run_command;
 const MANIFEST: &str = "cores/mgba/engine.toml";
 /// Its name in the directory of manifests.
 const INSTALLED_MANIFEST: &str = "mgba.toml";
-const TEST_CORE: &str = "crates/bathynomos-emu/tests/level2/test_core.c";
+const TEST_CORE: &str = "games/bathynomos-emu/tests/level2/test_core.c";
 /// The programs the manifest names.
 const HOST_PATH: &str = "/usr/bin/bathynomos-emu";
 const CORE_PATH: &str = "/usr/lib/libretro/mgba_libretro.so";

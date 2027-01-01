@@ -1,6 +1,18 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "tests/gamepad", "tests/library", "tests/program", "tests/radios", "xtask"]
+members = [
+    "games/*",
+    "home/*",
+    "interface/*",
+    "media/*",
+    "system/*",
+    "tests/bathynomos-*",
+    "tests/gamepad",
+    "tests/library",
+    "tests/program",
+    "tests/radios",
+    "xtask",
+]
 # What the build writes, copies of other projects among it.
 exclude = ["out"]
 

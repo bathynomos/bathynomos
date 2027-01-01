@@ -25,7 +25,7 @@ Make the image. `podman` takes the same commands as `docker`.
 ```sh
 install -D --target-directory=out/home/usr/bin target/$target/release/bathynomos-home
 mkdir --parents out/home/data
-docker build --tag bathynomos-home --file crates/bathynomos-home/dist/Containerfile out/home
+docker build --tag bathynomos-home --file home/bathynomos-home/dist/Containerfile out/home
 ```
 
 Before you give the image to anyone else, `cargo xtask licenses home --destdir out/home` adds the licences of what the program is made of, and the image is made again.
@@ -51,7 +51,7 @@ docker exec bathynomos-home bathynomos-home status
 
 ```sh
 sudo install --target-directory=/usr/local/bin target/$target/release/bathynomos-home
-sudo install --mode=0644 --target-directory=/etc/systemd/system crates/bathynomos-home/dist/bathynomos-home.service
+sudo install --mode=0644 --target-directory=/etc/systemd/system home/bathynomos-home/dist/bathynomos-home.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now bathynomos-home
 sudo bathynomos-home status

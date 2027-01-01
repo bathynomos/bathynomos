@@ -4,7 +4,7 @@
 //!
 //! At each output size a fresh compositor drives one virtual output with a
 //! touch screen, and the shell runs on it with text entry open
-//! (`crates/bathynomos-shell/examples/text-entry.rs`). Fingers come from the
+//! (`system/bathynomos-shell/examples/text-entry.rs`). Fingers come from the
 //! compositor's control socket, buttons from a fake InputPlumber. The
 //! latency comes from the Wayland messages that the shell logs
 //! (`WAYLAND_DEBUG`). Two spans are taken:

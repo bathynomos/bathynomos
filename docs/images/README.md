@@ -13,4 +13,4 @@ The games are free. BathynomOS does not include them. Their pictures, enlarged a
 | [The Purple Night](https://github.com/agbrs/agb/tree/master/examples/the-purple-night) | Corwin Kuiper, Gwilym Inzani and Sam Williams | MPL-2.0 |
 | [Xniq](https://git.sr.ht/~exelotl/xniq) | exelotl, Rik and Pyro_Pyro | MIT |
 
-`name-on-dark.svg` and `name-on-light.svg` are the [logo](../../crates/bathynomos-design/assets/logo/README.md) in its large size, for a dark and a light page.
+`name-on-dark.svg` and `name-on-light.svg` are the [logo](../../interface/bathynomos-design/assets/logo/README.md) in its large size, for a dark and a light page.

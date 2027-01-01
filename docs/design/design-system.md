@@ -72,11 +72,11 @@ And in the light palette:
 | `warning` | 5.9 | 5.4 | 5.1 |
 | `textOnFocus` on `focusFill` | 17.8 | | |
 
-`crates/bathynomos-shell/tests/text_fits/` measures each text (4.5:1) and each icon (3:1) of every page on what is drawn under it, in both palettes, and that over the picture of a theme there is only `textPrimary`. It does not see a surface that has the colour of what is around it: that one takes `edge`.
+`system/bathynomos-shell/tests/text_fits/` measures each text (4.5:1) and each icon (3:1) of every page on what is drawn under it, in both palettes, and that over the picture of a theme there is only `textPrimary`. It does not see a surface that has the colour of what is around it: that one takes `edge`.
 
 On `focusFill` only `textOnFocus` is used.
 
-Over the picture of a theme, all the text and icons of Home are `textPrimary`, the battery included, which stays as full and loses its colour. Each picture has an opacity over `bgBase` that leaves `textPrimary` 4.5:1 at least on its brightest place, averaged over the width of the stroke of a letter; a test computes it (`crates/bathynomos-shell/tests/themes.rs`).
+Over the picture of a theme, all the text and icons of Home are `textPrimary`, the battery included, which stays as full and loses its colour. Each picture has an opacity over `bgBase` that leaves `textPrimary` 4.5:1 at least on its brightest place, averaged over the width of the stroke of a letter; a test computes it (`system/bathynomos-shell/tests/themes.rs`).
 
 `textDisabled` (in the dark palette 2.9 on `bgBase`, 2.7 on `bgOverlay`, 2.4 on `bgElevated`; in the light one 2.9) marks a button or row that cannot act yet (it stays focusable, and A on it shows the reason in a notice), always next to a line in `textSecondary` that says why. Colour is never the only signal: focus also adds a frame or a ring, or inverts the fill, and a destructive entry names its action and asks for confirmation.
 

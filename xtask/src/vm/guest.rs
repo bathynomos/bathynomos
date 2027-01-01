@@ -718,7 +718,7 @@ Options=rw,trans=virtio,version=9p2000.L,msize=262144,cache=none
 /// The unit of the service that docs/home-service.md installs.
 const HOME_SERVICE: &str = "bathynomos-home.service";
 const HOME_SERVICE_UNIT: &str =
-    include_str!("../../../crates/bathynomos-home/dist/bathynomos-home.service");
+    include_str!("../../../home/bathynomos-home/dist/bathynomos-home.service");
 
 /// What makes this machine the `console` of its number on the network that `scenario` shares
 /// with others. In the my devices scenario, the first one alone starts with the game.

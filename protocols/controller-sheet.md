@@ -39,7 +39,7 @@ once. The face buttons follow each other in one group on the right: `north`,
 |---|---|---|
 | `line` | `[x, y]`: where the line from its callout ends | Except for the face buttons, which share a line and have none |
 | `turn` | The x at which that line leaves the level of its callout, when it does not do so beside the machine | No, and only with `line` |
-| `glyph` | What is printed on it: a file of `crates/bathynomos-design/assets/kenney-input-prompts/`, without its extension | For the buttons on the back, and wherever the labels of the controller do not tell it. Never for `directions` |
+| `glyph` | What is printed on it: a file of `interface/bathynomos-design/assets/kenney-input-prompts/`, without its extension | For the buttons on the back, and wherever the labels of the controller do not tell it. Never for `directions` |
 | `word` | The word printed on it, of at most 6 letters or digits, in place of a `glyph` | As `glyph`: one of the two |
 
 ## Parts

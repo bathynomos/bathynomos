@@ -42,7 +42,7 @@ install_built() {
 
     cp -a "$built/." "$DESTDIR/"
 }
-install_built inputplumber rust-toolchain.toml xtask/src/licenses crates/bathynomos-components
+install_built inputplumber rust-toolchain.toml xtask/src/licenses system/bathynomos-components
 install_built qt
 
 # Windows games need an x86-64 processor (ADR 0050).
