@@ -1,7 +1,7 @@
 //! The music on the drives plugged into the console, told by what is written in
 //! its files, or else by their names.
 
-use std::fs;
+use std::fs::{self, File};
 use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::time::SystemTime;
@@ -61,7 +61,7 @@ const LONGEST_WORDS: u64 = 1 << 20;
 const NAMESPACE: Uuid = Uuid::from_u128(0x2d0b_7a51_4c1e_4f0b_9a3a_5e0c_8f7d_1b64);
 
 /// The file of a song on a drive.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Found {
     /// In UTF-8.
     pub path: PathBuf,
@@ -126,6 +126,10 @@ fn look_in(root: &Path, directory: &Path, depth: usize, found: &mut Vec<Found>) 
 }
 
 impl Found {
+    pub fn open(&self) -> io::Result<File> {
+        File::open(&self.path)
+    }
+
     /// Reads the file. `None` when it only has the name of a song.
     pub fn read(&self) -> io::Result<Option<Song>> {
         Ok(tags::read(&self.path)?.map(|tags| self.song(tags)))

@@ -14,6 +14,8 @@ Rectangle {
     // Whether A only says why nothing happens.
     property bool held: false
     property bool touched: false
+    // Whether what it stands for is on, for one that turns something on and off.
+    property bool on: false
     // Whether its label shows under it while it is focused.
     property bool labelled: true
     // Whether nothing else sets it off from what is around it.
@@ -38,6 +40,16 @@ Rectangle {
         size: root.iconSize
         name: root.icon
         color: root.held ? Tokens.textDisabled : root.focused ? Tokens.textOnFocus : Tokens.textPrimary
+    }
+
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: parent.height - height - root.metrics.space2
+        visible: root.on
+        width: root.metrics.space2
+        height: width
+        radius: width / 2
+        color: root.focused ? Tokens.textOnFocus : Tokens.textPrimary
     }
 
     FocusRing {

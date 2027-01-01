@@ -17,8 +17,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::playback::{Order, Report};
 
-/// In bytes. None is near it.
-const LONGEST: usize = 1024;
+/// Of a message, in bytes. The chapters of a file are cut to fit.
+const LONGEST: usize = 128 << 10;
 
 /// One end.
 pub struct Wire(OwnedFd);
@@ -81,7 +81,7 @@ impl Wire {
     }
 
     fn receive<M: for<'a> Deserialize<'a>>(&self) -> io::Result<Option<(M, Option<File>)>> {
-        let mut message = [0; LONGEST];
+        let mut message = vec![0; LONGEST];
         let mut space = [MaybeUninit::uninit(); cmsg_space!(ScmRights(1))];
         let mut with = RecvAncillaryBuffer::new(&mut space);
         let received = calls::retry_on_intr(|| {

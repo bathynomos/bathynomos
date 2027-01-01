@@ -415,4 +415,29 @@ mod tests {
         let focused = space.page().focused().and_then(|(_, it)| it.title());
         assert_eq!(focused.map(|title| &title.name[..]), Some("Alix"));
     }
+
+    #[test]
+    fn the_focus_follows_a_title_that_is_begun() {
+        let now = Timestamp::UNIX_EPOCH;
+        let new = |name| Title {
+            added: Some(now),
+            ..title(Medium::Books, name)
+        };
+        let held = vec![new("Alix"), new("Zig")];
+        let collection = |started| Collection {
+            started,
+            held: held.clone(),
+        };
+        let mut space = Space::new(collection(Vec::new()), now);
+        let focused = |space: &Space| {
+            let (heading, entry) = space.page().focused()?;
+            Some((heading, entry.title()?.name.clone()))
+        };
+        assert!(space.page_mut().point(0, 1));
+        let before = focused(&space);
+        assert_eq!(before.as_ref().map(|it| it.0), Some(Heading::New));
+        let name = before.map(|it| it.1).unwrap_or_default();
+        space.renew(collection(vec![left(Medium::Books, &name, 0.5)]), now);
+        assert_eq!(focused(&space), Some((Heading::Resumed, name)));
+    }
 }

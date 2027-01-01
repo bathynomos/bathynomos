@@ -303,6 +303,10 @@
         <translation>Назад</translation>
     </message>
     <message>
+        <source>Now playing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>OK</source>
         <translation type="unfinished"></translation>
     </message>
@@ -332,6 +336,109 @@
     </message>
 </context>
 <context>
+    <name>SoundView</name>
+    <message>
+        <source>Chapter %1</source>
+        <translation>Розділ %1</translation>
+    </message>
+    <message>
+        <source>Play from here</source>
+        <translation>Відтворити звідси</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Видалити</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Відтворити</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Вибрати</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Назад</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрити</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Пауза</translation>
+    </message>
+    <message>
+        <source>Shuffle</source>
+        <translation>Перемішати</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <extracomment>The song, or the chapter, before this one.</extracomment>
+        <translation>Попередня</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <extracomment>The song, or the chapter, after this one.</extracomment>
+        <translation>Наступна</translation>
+    </message>
+    <message>
+        <source>Repeat one</source>
+        <extracomment>The same song again and again, or the whole queue.</extracomment>
+        <translation>Повторювати пісню</translation>
+    </message>
+    <message>
+        <source>Repeat</source>
+        <translation>Повторювати</translation>
+    </message>
+    <message>
+        <source>Lyrics</source>
+        <extracomment>The words of a song.</extracomment>
+        <translation>Текст пісні</translation>
+    </message>
+    <message>
+        <source>Up next</source>
+        <translation>Далі</translation>
+    </message>
+    <message>
+        <source>Chapters</source>
+        <translation>Розділи</translation>
+    </message>
+    <message>
+        <source>Sleep timer</source>
+        <extracomment>Stops the sound by itself for someone who falls asleep.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>At the end of the chapter</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <extracomment>How fast a book is read aloud.</extracomment>
+        <translation>Швидкість</translation>
+    </message>
+    <message>
+        <source>Stop the sound</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nothing comes next</source>
+        <extracomment>The queue of songs is empty.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 · %2 left in the book</source>
+        <extracomment>%1 is how long the chapter of a book is, and %2 what is left of the book, such as &quot;3 h 12 min&quot;.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>Words</name>
     <message>
         <source>%1: %2</source>
@@ -352,6 +459,26 @@
         <source>Chapter %1</source>
         <extracomment>%1 is the number of a chapter of a manga.</extracomment>
         <translation>Розділ %1</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <extracomment>A length of time, in minutes.</extracomment>
+        <translation>%1 хв</translation>
+    </message>
+    <message>
+        <source>%1 h</source>
+        <extracomment>A length of time, in hours.</extracomment>
+        <translation>%1 год</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <extracomment>A length of time, in hours and minutes.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1×</source>
+        <extracomment>%1 is a speed such as 1.25.</extracomment>
+        <translation>%1×</translation>
     </message>
     <message>
         <source>%1 – %2</source>

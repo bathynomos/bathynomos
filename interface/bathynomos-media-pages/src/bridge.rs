@@ -35,6 +35,7 @@ pub mod ffi {
         MediumShows,
         TitleShows,
         BookShows,
+        SoundShows,
     }
 
     #[qenum(MediaSpace)]
@@ -123,6 +124,33 @@ pub mod ffi {
         LightPaper,
     }
 
+    /// What is seen of what is heard, and what is chosen over it.
+    #[qenum(MediaSpace)]
+    enum Face {
+        /// What plays, and what comes after it.
+        CoverFace,
+        WordsFace,
+        QueueFace,
+        ChaptersFace,
+        SpeedFace,
+        TimerFace,
+    }
+
+    /// The buttons under what is heard.
+    #[qenum(MediaSpace)]
+    enum SoundControl {
+        Shuffle,
+        PreviousPart,
+        PlayOrPause,
+        NextPart,
+        Repeat,
+        ShowWords,
+        ShowQueue,
+        ShowChapters,
+        ChooseSpeed,
+        ChooseTimer,
+    }
+
     /// Why a book did not open.
     #[qenum(MediaSpace)]
     enum Trouble {
@@ -172,6 +200,12 @@ pub mod ffi {
         #[qproperty(Trouble, trouble)]
         // The book that is read, as `crate::book` tells it; empty for none.
         #[qproperty(QMap_QString_QVariant, book)]
+        // What is heard, as `crate::sound` tells it; empty for nothing.
+        #[qproperty(QMap_QString_QVariant, sound)]
+        // Its words, its queue or its chapters.
+        #[qproperty(QList_QVariant, sound_entries)]
+        // Where it is, in seconds.
+        #[qproperty(f64, sound_place)]
         // The pages go on alone after the finger: the view calls `fly()` at each frame.
         #[qproperty(bool, flying)]
         type MediaSpace = super::MediaSpaceRust;
@@ -260,6 +294,21 @@ pub mod ffi {
         /// The strip is pulled further than its end.
         #[qinvokable]
         fn end(self: Pin<&mut MediaSpace>);
+        /// Shows what is heard.
+        #[qinvokable]
+        fn show_sound(self: Pin<&mut MediaSpace>);
+        /// A finger touched one of the buttons under what is heard.
+        #[qinvokable]
+        fn touch_sound(self: Pin<&mut MediaSpace>, button: i32);
+        #[qinvokable]
+        fn touch_sound_entry(self: Pin<&mut MediaSpace>, entry: i32);
+        /// Takes a song out of the queue.
+        #[qinvokable]
+        fn take_out(self: Pin<&mut MediaSpace>, upcoming: i32);
+        /// Goes to this part of the song or of the chapter, from 0 to 1.
+        #[qinvokable]
+        fn seek_sound(self: Pin<&mut MediaSpace>, part: f64);
+
         /// The player has read why a book did not open.
         #[qinvokable]
         fn forget_trouble(self: Pin<&mut MediaSpace>);

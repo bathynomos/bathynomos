@@ -370,6 +370,7 @@ dependencies = [
  "bathynomos-design",
  "bathynomos-media",
  "bathynomos-media-pages",
+ "bathynomos-player",
  "bathynomos-qt-build",
  "bathynomos-reader-core",
  "clap",
@@ -396,7 +397,10 @@ name = "bathynomos-audio-core"
 version = "0.5.0"
 dependencies = [
  "anyhow",
+ "bathynomos-controller",
+ "bathynomos-design",
  "bathynomos-kit",
+ "bathynomos-player",
  "encoding_rs",
  "jiff",
  "lofty",
@@ -880,10 +884,12 @@ dependencies = [
 name = "bathynomos-media-pages"
 version = "0.0.0"
 dependencies = [
+ "bathynomos-audio-core",
  "bathynomos-controller",
  "bathynomos-design",
  "bathynomos-kit",
  "bathynomos-media",
+ "bathynomos-player",
  "bathynomos-qt-build",
  "bathynomos-reader-core",
  "cxx",

@@ -299,6 +299,10 @@
         <translation>返回</translation>
     </message>
     <message>
+        <source>Now playing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>OK</source>
         <translation type="unfinished"></translation>
     </message>
@@ -328,6 +332,109 @@
     </message>
 </context>
 <context>
+    <name>SoundView</name>
+    <message>
+        <source>Chapter %1</source>
+        <translation>第%1章</translation>
+    </message>
+    <message>
+        <source>Play from here</source>
+        <translation>从这里播放</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>播放</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>选择</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>返回</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>暂停</translation>
+    </message>
+    <message>
+        <source>Shuffle</source>
+        <translation>随机播放</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <extracomment>The song, or the chapter, before this one.</extracomment>
+        <translation>上一首</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <extracomment>The song, or the chapter, after this one.</extracomment>
+        <translation>下一首</translation>
+    </message>
+    <message>
+        <source>Repeat one</source>
+        <extracomment>The same song again and again, or the whole queue.</extracomment>
+        <translation>单曲循环</translation>
+    </message>
+    <message>
+        <source>Repeat</source>
+        <translation>循环播放</translation>
+    </message>
+    <message>
+        <source>Lyrics</source>
+        <extracomment>The words of a song.</extracomment>
+        <translation>歌词</translation>
+    </message>
+    <message>
+        <source>Up next</source>
+        <translation>接下来</translation>
+    </message>
+    <message>
+        <source>Chapters</source>
+        <translation>章节</translation>
+    </message>
+    <message>
+        <source>Sleep timer</source>
+        <extracomment>Stops the sound by itself for someone who falls asleep.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>At the end of the chapter</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <extracomment>How fast a book is read aloud.</extracomment>
+        <translation>速度</translation>
+    </message>
+    <message>
+        <source>Stop the sound</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nothing comes next</source>
+        <extracomment>The queue of songs is empty.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 · %2 left in the book</source>
+        <extracomment>%1 is how long the chapter of a book is, and %2 what is left of the book, such as &quot;3 h 12 min&quot;.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>Words</name>
     <message>
         <source>%1: %2</source>
@@ -348,6 +455,26 @@
         <source>Chapter %1</source>
         <extracomment>%1 is the number of a chapter of a manga.</extracomment>
         <translation>第%1章</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <extracomment>A length of time, in minutes.</extracomment>
+        <translation>%1分钟</translation>
+    </message>
+    <message>
+        <source>%1 h</source>
+        <extracomment>A length of time, in hours.</extracomment>
+        <translation>%1小时</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <extracomment>A length of time, in hours and minutes.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1×</source>
+        <extracomment>%1 is a speed such as 1.25.</extracomment>
+        <translation>%1×</translation>
     </message>
     <message>
         <source>%1 – %2</source>

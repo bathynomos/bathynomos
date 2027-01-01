@@ -2,6 +2,8 @@
 //! player. It opens each song before the one that plays ends, so that nothing is
 //! heard between the two.
 
+use std::time::Duration;
+
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 
@@ -17,10 +19,19 @@ const MOST_FAILURES: u32 = 5;
 /// grows.
 pub type Ticket = u64;
 
+/// Where a chapter starts, as a file marks it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mark {
+    pub title: Option<String>,
+    pub start: Duration,
+}
+
 /// What happens to the songs.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Report {
     Started(Ticket),
+    /// It has these chapters, in order.
+    Marked(Ticket, Vec<Mark>),
     /// In seconds.
     Reached(Ticket, f64),
     /// It does not play, or was cut before its end: the player goes on with the next
@@ -261,7 +272,7 @@ impl<T: Clone> Playback<T> {
             }
             // What was to follow has changed just as the song ended.
             Report::Started(ticket) if ticket > self.current && !self.has_ended => self.go_on(),
-            Report::Started(_) => Vec::new(),
+            Report::Started(_) | Report::Marked(..) => Vec::new(),
             Report::Reached(ticket, position) => {
                 if ticket != self.current {
                     return Vec::new();

@@ -13,7 +13,9 @@ Item {
     required property Metrics metrics
 
     readonly property bool upright: height > width
-    readonly property Page page: [home, medium, title, book][space.shown]
+    readonly property Page page: [home, medium, title, book, sound][space.shown]
+    // What is heard goes on under the other pages.
+    readonly property bool heard: space.sound.name !== undefined && page !== sound
     readonly property var names: [qsTr("Films"), qsTr("Series"), qsTr("Music"), qsTr("Podcasts"), qsTr("Books and comics")]
     readonly property var icons: ["film-strip", "monitor-play", "music-notes", "microphone", "book-open"]
     // Of their covers.
@@ -198,6 +200,30 @@ Item {
         }
     }
 
+    Page {
+        id: sound
+
+        accept: stage.accept
+        back: stage.back
+
+        SoundView {
+            id: stage
+
+            anchors.fill: parent
+            space: root.space
+            metrics: root.metrics
+        }
+    }
+
+    PlayingBar {
+        x: root.metrics.marginX
+        y: parent.height - root.metrics.marginBottom - height
+        width: Math.min(hints.x - x - root.metrics.space5, root.metrics.mediumTileWidth)
+        visible: root.heard && root.page !== book
+        space: root.space
+        metrics: root.metrics
+    }
+
     Waiting {
         anchors.centerIn: parent
         metrics: root.metrics
@@ -216,6 +242,8 @@ Item {
     }
 
     HintBar {
+        id: hints
+
         visible: root.page !== book || !pages.bare
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
@@ -225,14 +253,21 @@ Item {
         takesTouch: true
         hints: [
             {
+                button: HintBar.Action,
+                label: root.page === sound ? stage.toggles : qsTr("Now playing"),
+                shown: root.page === sound || root.heard && root.page !== book
+            },
+            {
                 button: HintBar.Back,
-                label: root.page.back
+                label: root.page.back,
+                shown: true
             },
             {
                 button: HintBar.Accept,
-                label: root.page.accept
+                label: root.page.accept,
+                shown: root.page !== sound || stage.accept !== stage.toggles
             }
-        ]
+        ].filter(hint => hint.shown)
         onBackTapped: root.space.goBack()
     }
 

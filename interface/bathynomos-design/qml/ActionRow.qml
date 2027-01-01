@@ -12,7 +12,7 @@ Row {
     // The main action and its icon; empty where there is none.
     required property string action
     required property string icon
-    // `icon` and `text` of the others.
+    // `icon` and `text` of the others, and whether what they stand for is `on`.
     required property list<var> others
     // 0 is the main action, whether there is one or not, and -1 none.
     property int focusIndex: 0
@@ -25,8 +25,11 @@ Row {
     readonly property var shown: Array.from(children).filter(item => item.visible && (item instanceof PillButton || item instanceof NamedButton))
     readonly property int gaps: Math.max(1, shown.length - 1)
     readonly property real wideGap: metrics.narrow ? metrics.space5 : metrics.space6
+    // Another line beside this one, whose names show when those of this one do.
+    property ActionRow pair: null
     // Every name shows when they all fit; otherwise that of the focused button.
-    readonly property bool named: shown.reduce((sum, item) => sum + (item.fullWidth ?? item.width), gaps * wideGap) <= room
+    readonly property bool named: fits && (pair?.fits ?? true)
+    readonly property bool fits: shown.reduce((sum, item) => sum + (item.fullWidth ?? item.width), gaps * wideGap) <= room
 
     spacing: Math.min(wideGap, (room - shown.reduce((sum, item) => sum + item.width, 0)) / gaps)
 
@@ -59,6 +62,7 @@ Row {
             metrics: root.metrics
             icon: modelData.icon
             text: modelData.text
+            on: modelData.on === true
             named: root.named
             nameFrom: -x
             nameTo: root.room - x

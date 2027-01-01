@@ -9,7 +9,7 @@ use crate::svg::attribute;
 /// Phosphor names and their files, in the style that
 /// `docs/design/design-system.md` gives each: fill, or bold for a glyph that
 /// is only lines. An icon in both styles names its other one.
-const ICONS: [(&str, &str); 77] = [
+const ICONS: [(&str, &str); 83] = [
     (
         "airplane",
         include_str!("../assets/phosphor/airplane-fill.svg"),
@@ -135,6 +135,7 @@ const ICONS: [(&str, &str); 77] = [
         "game-controller",
         include_str!("../assets/phosphor/game-controller-fill.svg"),
     ),
+    ("gauge", include_str!("../assets/phosphor/gauge-bold.svg")),
     (
         "gear-six",
         include_str!("../assets/phosphor/gear-six-fill.svg"),
@@ -170,6 +171,10 @@ const ICONS: [(&str, &str); 77] = [
         include_str!("../assets/phosphor/microphone-fill.svg"),
     ),
     (
+        "microphone-stage",
+        include_str!("../assets/phosphor/microphone-stage-bold.svg"),
+    ),
+    (
         "monitor",
         include_str!("../assets/phosphor/monitor-fill.svg"),
     ),
@@ -198,7 +203,17 @@ const ICONS: [(&str, &str); 77] = [
     ("play", include_str!("../assets/phosphor/play-fill.svg")),
     ("plus", include_str!("../assets/phosphor/plus-bold.svg")),
     ("power", include_str!("../assets/phosphor/power-bold.svg")),
+    ("queue", include_str!("../assets/phosphor/queue-bold.svg")),
+    ("repeat", include_str!("../assets/phosphor/repeat-bold.svg")),
+    (
+        "repeat-once",
+        include_str!("../assets/phosphor/repeat-once-bold.svg"),
+    ),
     ("scroll", include_str!("../assets/phosphor/scroll-bold.svg")),
+    (
+        "shuffle",
+        include_str!("../assets/phosphor/shuffle-bold.svg"),
+    ),
     (
         "skip-back",
         include_str!("../assets/phosphor/skip-back-fill.svg"),

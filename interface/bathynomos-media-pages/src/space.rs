@@ -21,6 +21,7 @@ use jiff::Timestamp;
 use crate::book::Flight;
 use crate::bridge::{MediaSpace, ffi};
 use crate::pictures::{self, Addresses};
+use crate::sound::Sound;
 use crate::told::{List, Map, list, map, text};
 
 /// How many covers tell of a medium.
@@ -43,6 +44,8 @@ pub struct MediaSpaceRust {
     /// Where the books are read, once there are some.
     pub(crate) lectern: Option<Lectern>,
     pub(crate) flight: Option<Flight>,
+    /// Where the music plays, once there is some.
+    pub(crate) stage: Option<Sound>,
     pub(crate) shown: ffi::Shown,
     pub(crate) waiting: bool,
     pub(crate) home: List,
@@ -61,6 +64,9 @@ pub struct MediaSpaceRust {
     pub(crate) opening: bool,
     pub(crate) trouble: ffi::Trouble,
     pub(crate) book: Map,
+    pub(crate) sound: Map,
+    pub(crate) sound_entries: List,
+    pub(crate) sound_place: f64,
     pub(crate) flying: bool,
 }
 
@@ -86,6 +92,7 @@ impl Default for MediaSpaceRust {
             started: Instant::now(),
             lectern: None,
             flight: None,
+            stage: None,
             shown: ffi::Shown::HomeShows,
             waiting: true,
             home: List::default(),
@@ -104,6 +111,9 @@ impl Default for MediaSpaceRust {
             opening: false,
             trouble: ffi::Trouble::NoTrouble,
             book: Map::default(),
+            sound: Map::default(),
+            sound_entries: List::default(),
+            sound_place: 0.0,
             flying: false,
         }
     }
@@ -216,6 +226,7 @@ impl MediaSpace {
         let now = state.started.elapsed();
         let released = state.buttons.release(device, button, now);
         self.as_mut().release_book(button);
+        self.as_mut().release_sound(button);
         if let Some(button) = released {
             self.as_mut().act(button);
         }
@@ -248,7 +259,7 @@ impl MediaSpace {
     pub(crate) fn tick(mut self: Pin<&mut Self>) {
         let now = self.started.elapsed();
         while let Some(repeat) = self.as_mut().rust_mut().buttons.due(now) {
-            if !self.as_mut().repeat_book(repeat) {
+            if !self.as_mut().repeat_book(repeat) && !self.as_mut().repeat_sound(repeat) {
                 self.as_mut().act(repeat.button);
             }
         }
@@ -273,7 +284,7 @@ impl MediaSpace {
             }
             return;
         }
-        if self.as_mut().press_book(button) {
+        if self.as_mut().press_book(button) || self.as_mut().press_sound(button) {
             return;
         }
         let columns = usize::try_from(self.columns).unwrap_or(1).max(1);
@@ -313,10 +324,13 @@ impl MediaSpace {
         }
         self.as_mut().show();
         match outcome {
-            Outcome::Asked(Ask::Leave) => self.left(),
+            Outcome::Asked(Ask::Leave) => {
+                self.as_mut().keep_sound();
+                self.left();
+            }
             Outcome::Asked(Ask::Tell(id)) => self.tell(id),
             Outcome::Asked(Ask::Open(title) | Ask::Act(Action::Open, title))
-                if self.as_mut().read(&title) => {}
+                if self.as_mut().read(&title) || self.as_mut().listen(&title) => {}
             Outcome::Asked(ask) => {
                 if let Some(asked) = &self.rust().asked {
                     asked(ask);
@@ -387,7 +401,7 @@ impl MediaSpace {
             About::Medium(_) => ffi::Shown::MediumShows,
             About::Title(_) => ffi::Shown::TitleShows,
         };
-        if !self.is_reading() {
+        if !self.is_reading() && !self.is_listening() {
             self.set_shown(shown);
         }
     }
@@ -468,7 +482,7 @@ impl MediaSpace {
         about
     }
 
-    fn cover(&self, id: &Id) -> QVariant {
+    pub(crate) fn cover(&self, id: &Id) -> QVariant {
         let addresses = self.rust().addresses.lock();
         let address = addresses.unwrap_or_else(PoisonError::into_inner).of(id);
         QVariant::from(&QUrl::from(address.as_str()))

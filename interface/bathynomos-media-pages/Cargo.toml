@@ -9,10 +9,12 @@ publish.workspace = true
 links = "bathynomos-media-pages"
 
 [dependencies]
+bathynomos-audio-core = { path = "../../media/bathynomos-audio-core" }
 bathynomos-controller = { path = "../bathynomos-controller", default-features = false }
 bathynomos-design = { path = "../bathynomos-design" }
 bathynomos-kit = { path = "../../media/bathynomos-kit" }
 bathynomos-media = { path = "../../media/bathynomos-media" }
+bathynomos-player = { path = "../../media/bathynomos-player" }
 bathynomos-reader-core = { path = "../../media/bathynomos-reader-core" }
 cxx = "1"
 cxx-qt = "0.10"

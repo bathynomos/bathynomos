@@ -46,6 +46,30 @@ QtObject {
         return hours > 0 ? `${hours}:${two(minutes)}:${two(seconds)}` : `${minutes}:${two(seconds)}`;
     }
 
+    // The same of a place, which may be the start.
+    function place(seconds: real): string {
+        return time(seconds) || "0:00";
+    }
+
+    // How long something takes, from a number of minutes.
+    function minutes(count: int): string {
+        const [hours, minutes] = [Math.floor(count / 60), count % 60];
+        if (hours === 0)
+            //: A length of time, in minutes.
+            return qsTr("%1 min").arg(number(minutes));
+        if (minutes === 0)
+            //: A length of time, in hours.
+            return qsTr("%1 h").arg(number(hours));
+        //: A length of time, in hours and minutes.
+        return qsTr("%1 h %2 min").arg(number(hours)).arg(number(minutes));
+    }
+
+    // How fast a book is read aloud, 1 being as it was recorded.
+    function speed(speed: real): string {
+        //: %1 is a speed such as 1.25.
+        return qsTr("%1×").arg(Number(speed).toLocaleString(Qt.locale(), "f", [1, 2, 4].findIndex(part => speed * part % 1 === 0)));
+    }
+
     function number(number: int): string {
         return Number(number).toLocaleString(Qt.locale(), "f", 0);
     }

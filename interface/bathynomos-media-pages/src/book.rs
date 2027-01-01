@@ -309,7 +309,7 @@ impl MediaSpaceRust {
 }
 
 /// A place that a view tells; the first for what it does not know.
-fn place(place: i32) -> usize {
+pub(crate) fn place(place: i32) -> usize {
     usize::try_from(place).unwrap_or_default()
 }
 
@@ -532,7 +532,7 @@ fn told_book(book: &Book) -> Map {
     told
 }
 
-fn shown_direction(direction: Direction) -> i32 {
+pub(crate) fn shown_direction(direction: Direction) -> i32 {
     match direction {
         Direction::Up => Shown::Up,
         Direction::Down => Shown::Down,

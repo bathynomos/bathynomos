@@ -101,9 +101,12 @@ fn run(cli: &Cli) -> anyhow::Result<i32> {
     let drives = drives(&cli.directories)?;
     let library = library(Arc::clone(&drives))?;
     let books = Books::new(Arc::clone(library.shelves()), drives);
-    let songs = Songs::new(cli.directories.clone());
-    let source = Together(vec![Arc::new(books), Arc::new(songs)]);
-    window::run(Arc::new(source), library, kept()?, listen)
+    let places = files::state().context("there is no home directory")?;
+    let songs = Songs::new(cli.directories.clone(), &places.join("heard.json"))
+        .context("cannot read where the books that are heard were left")?;
+    let songs = Arc::new(songs);
+    let source = Together(vec![Arc::new(books), Arc::clone(&songs) as _]);
+    window::run(Arc::new(source), library, songs, kept()?, listen)
 }
 
 /// Hears the controllers for these pages.

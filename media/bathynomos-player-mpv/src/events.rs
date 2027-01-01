@@ -12,6 +12,8 @@ pub type Entry = i64;
 #[derive(Debug)]
 pub enum Event {
     Started(Entry),
+    /// What the file tells of itself is known.
+    Opened,
     Failed(Entry, libmpv2::Error),
     /// There is no more of it to play.
     Finished(Entry),
@@ -84,6 +86,7 @@ pub fn next(mpv: &Mpv) -> Event {
                 _ => Event::Other,
             }
         }
+        sys::mpv_event_id_MPV_EVENT_FILE_LOADED => Event::Opened,
         sys::mpv_event_id_MPV_EVENT_IDLE => Event::Idle,
         sys::mpv_event_id_MPV_EVENT_PROPERTY_CHANGE => {
             // SAFETY: the data of this event is of this type.

@@ -165,7 +165,8 @@ impl Page {
         matches!(&self.about, About::Title(title) if title.id == *id)
     }
 
-    /// Changes what it shows. The focus stays on its entry, or goes to what took its place.
+    /// Changes what it shows. The focus stays on its entry, follows it to another section, or
+    /// goes to what took its place.
     pub fn renew(&mut self, sections: Vec<Section>) {
         let sections: Vec<_> = sections
             .into_iter()
@@ -191,7 +192,20 @@ impl Page {
             .iter()
             .position(|section| before(section) == Some(self.section))
             .unwrap_or_else(|| self.section.min(sections.len().saturating_sub(1)));
+        let focused = self.focused().map(|(_, entry)| entry.clone());
         (self.sections, self.section, self.places) = (sections.into(), section, places);
+        let Some(entry) = focused else {
+            return;
+        };
+        let is_kept = self.focused().is_some_and(|(_, now)| now.is_like(&entry));
+        let mut sections = self.sections.iter().enumerate();
+        let moved = sections.find_map(|(section, it)| {
+            let place = it.entries.iter().position(|it| it.is_like(&entry))?;
+            Some((section, place))
+        });
+        if let Some((section, place)) = moved.filter(|_| !is_kept) {
+            self.point(section, place);
+        }
     }
 
     /// Gives the focus to an entry. False when it is not there.

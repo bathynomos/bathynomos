@@ -14,6 +14,10 @@ Item {
     property url cover
     // How far it is under others, such as a part of a chapter.
     property int deep: 0
+    // It is the one that plays.
+    property bool marked: false
+    // What the list has at its right.
+    property real tail: 0
     property bool focused: false
 
     // A finger touched it, or stayed on it.
@@ -55,7 +59,7 @@ Item {
 
         anchors.left: parent.left
         anchors.leftMargin: root.metrics.rowPadding + root.deep * root.metrics.space5 + (art.covered ? art.width + root.metrics.space4 : 0)
-        anchors.right: value.left
+        anchors.right: mark.visible ? mark.left : value.left
         anchors.rightMargin: root.metrics.space4
         anchors.verticalCenter: parent.verticalCenter
 
@@ -77,11 +81,23 @@ Item {
         }
     }
 
+    Icon {
+        id: mark
+
+        anchors.right: value.left
+        anchors.rightMargin: root.metrics.space3
+        anchors.verticalCenter: parent.verticalCenter
+        visible: root.marked
+        size: root.metrics.chevronSize
+        name: "speaker-high"
+        color: Tokens.textPrimary
+    }
+
     UiText {
         id: value
 
         anchors.right: parent.right
-        anchors.rightMargin: root.metrics.rowPadding
+        anchors.rightMargin: root.metrics.rowPadding + root.tail
         anchors.verticalCenter: parent.verticalCenter
         metrics: root.metrics
         textStyle: UiText.Label

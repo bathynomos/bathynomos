@@ -13,4 +13,4 @@ pub mod title;
 mod watching;
 
 pub use books::Books;
-pub use songs::Songs;
+pub use songs::{Heard, Songs};

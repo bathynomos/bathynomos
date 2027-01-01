@@ -254,12 +254,14 @@ Item {
             Side {
                 id: moves
 
+                pair: changes
                 count: root.moving
             }
 
             Side {
                 id: changes
 
+                pair: moves
                 anchors.right: parent.right
                 start: root.moving
                 count: root.buttons.length - root.moving

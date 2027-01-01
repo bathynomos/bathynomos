@@ -8,8 +8,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, anyhow};
 use bathynomos_design::text_entry::Arrangement;
+use bathynomos_media::Songs;
 use bathynomos_media::source::Source;
 use bathynomos_media_pages::{MediaSpace, language, new_media_space};
+use bathynomos_player::player::PROGRAM;
 use bathynomos_reader_core::library::Library;
 use bathynomos_reader_core::novel::text::Text;
 use bathynomos_reader_core::state::Preferences;
@@ -25,10 +27,11 @@ use tracing::info;
 const VIEW: &str = "qrc:/qt/qml/BathynomOS/App/qml/Main.qml";
 
 /// Shows the pages of what `source` has until the player leaves, and the books of
-/// `library` in them. `listen` has the controllers drive them.
+/// `library` and the `songs` in them. `listen` has the controllers drive them.
 pub fn run(
     source: Arc<dyn Source>,
     library: Arc<Library>,
+    songs: Arc<Songs>,
     kept: Kept,
     listen: impl FnOnce(&MediaSpace) -> anyhow::Result<()>,
 ) -> anyhow::Result<i32> {
@@ -67,6 +70,11 @@ pub fn run(
         .as_mut()
         .open_books(library, kept, preferences, views.as_mut().upcast_pin())
         .context("the books cannot be read")?;
+    let program = std::env::current_exe().context("the application is nowhere")?;
+    pages
+        .as_mut()
+        .open_sound(songs, &program.with_file_name(PROGRAM))
+        .context("the music cannot play")?;
     views.as_mut().set_initial_properties(&properties);
     let has_failed = Arc::new(AtomicBool::new(false));
     let failed = Arc::clone(&has_failed);

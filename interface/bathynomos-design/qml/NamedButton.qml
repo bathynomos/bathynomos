@@ -12,6 +12,8 @@ Item {
     // Whether A only says why nothing happens.
     property alias held: button.held
     property alias touched: button.touched
+    // Whether what it stands for is on, for one that turns something on and off.
+    property alias on: button.on
     // Whether the name shows without the focus.
     property bool named: true
     // Between which the name stays, from the left of the button.

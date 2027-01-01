@@ -303,6 +303,10 @@
         <translation>Zpět</translation>
     </message>
     <message>
+        <source>Now playing</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <source>OK</source>
         <translation type="unfinished"></translation>
     </message>
@@ -332,6 +336,109 @@
     </message>
 </context>
 <context>
+    <name>SoundView</name>
+    <message>
+        <source>Chapter %1</source>
+        <translation>Kapitola %1</translation>
+    </message>
+    <message>
+        <source>Play from here</source>
+        <translation>Přehrát odsud</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Odebrat</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Přehrát</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Vybrat</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Zpět</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Zavřít</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pozastavit</translation>
+    </message>
+    <message>
+        <source>Shuffle</source>
+        <translation>Náhodně</translation>
+    </message>
+    <message>
+        <source>Previous</source>
+        <extracomment>The song, or the chapter, before this one.</extracomment>
+        <translation>Předchozí</translation>
+    </message>
+    <message>
+        <source>Next</source>
+        <extracomment>The song, or the chapter, after this one.</extracomment>
+        <translation>Další</translation>
+    </message>
+    <message>
+        <source>Repeat one</source>
+        <extracomment>The same song again and again, or the whole queue.</extracomment>
+        <translation>Opakovat skladbu</translation>
+    </message>
+    <message>
+        <source>Repeat</source>
+        <translation>Opakovat</translation>
+    </message>
+    <message>
+        <source>Lyrics</source>
+        <extracomment>The words of a song.</extracomment>
+        <translation>Text</translation>
+    </message>
+    <message>
+        <source>Up next</source>
+        <translation>Další na řadě</translation>
+    </message>
+    <message>
+        <source>Chapters</source>
+        <translation>Kapitoly</translation>
+    </message>
+    <message>
+        <source>Sleep timer</source>
+        <extracomment>Stops the sound by itself for someone who falls asleep.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>At the end of the chapter</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Speed</source>
+        <extracomment>How fast a book is read aloud.</extracomment>
+        <translation>Rychlost</translation>
+    </message>
+    <message>
+        <source>Stop the sound</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Nothing comes next</source>
+        <extracomment>The queue of songs is empty.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1 · %2 left in the book</source>
+        <extracomment>%1 is how long the chapter of a book is, and %2 what is left of the book, such as &quot;3 h 12 min&quot;.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>Words</name>
     <message>
         <source>%1: %2</source>
@@ -352,6 +459,26 @@
         <source>Chapter %1</source>
         <extracomment>%1 is the number of a chapter of a manga.</extracomment>
         <translation>Kapitola %1</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <extracomment>A length of time, in minutes.</extracomment>
+        <translation>%1 min</translation>
+    </message>
+    <message>
+        <source>%1 h</source>
+        <extracomment>A length of time, in hours.</extracomment>
+        <translation>%1 h</translation>
+    </message>
+    <message>
+        <source>%1 h %2 min</source>
+        <extracomment>A length of time, in hours and minutes.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>%1×</source>
+        <extracomment>%1 is a speed such as 1.25.</extracomment>
+        <translation>%1×</translation>
     </message>
     <message>
         <source>%1 – %2</source>

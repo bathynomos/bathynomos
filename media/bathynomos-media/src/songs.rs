@@ -1,11 +1,16 @@
 //! Music, and the books that are listened to, on the drives of the player.
 
-use std::collections::HashMap;
-use std::path::PathBuf;
+use std::collections::{BTreeMap, HashMap};
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use bathynomos_audio_core::book::{Book, Bookmark};
 use bathynomos_audio_core::drive::{self, Found};
 use bathynomos_audio_core::library::{Album, Kind, Library, Song};
+use bathynomos_audio_core::listening::Listening;
+use bathynomos_audio_core::track::Track;
+use bathynomos_kit::files;
 use jiff::Timestamp;
 use tracing::warn;
 
@@ -17,6 +22,17 @@ use crate::title::{Id, Title};
 pub struct Songs {
     directories: Vec<PathBuf>,
     read: Mutex<Arc<Read>>,
+    bookmarks: Mutex<BTreeMap<String, Bookmark>>,
+    /// Where they are kept.
+    kept: PathBuf,
+}
+
+/// What a title has to play.
+pub enum Heard {
+    /// The songs of an album, from the one in this place.
+    Album(Vec<Track>, usize),
+    /// A book goes on from where it was left.
+    Book(Box<Listening>, Vec<Track>),
 }
 
 /// What the files told.
@@ -41,26 +57,74 @@ impl Read {
         }
     }
 
+    fn tracks(&self, album: &Album) -> Vec<Track> {
+        let tracks = album.songs.iter().filter_map(|song| {
+            let (found, _) = self.files.get(&song.id)?;
+            Some(Track::new(song.clone(), found.clone()))
+        });
+        tracks.collect()
+    }
+
     fn albums(&self) -> impl Iterator<Item = &Album> {
         self.music.albums.iter().chain(&self.books.albums)
     }
 }
 
 impl Songs {
-    pub fn new(directories: Vec<PathBuf>) -> Self {
-        Self {
+    /// The places in the books are kept in `kept`.
+    pub fn new(directories: Vec<PathBuf>, kept: &Path) -> io::Result<Self> {
+        Ok(Self {
             directories,
             read: Mutex::default(),
-        }
-    }
-
-    fn lock(&self) -> MutexGuard<'_, Arc<Read>> {
-        self.read.lock().unwrap_or_else(PoisonError::into_inner)
+            bookmarks: Mutex::new(files::read_undamaged(kept)?.unwrap_or_default()),
+            kept: kept.to_owned(),
+        })
     }
 
     fn read(&self) -> Arc<Read> {
-        Arc::clone(&self.lock())
+        Arc::clone(&lock(&self.read))
     }
+
+    /// `None` when the title is not one of its own, or is gone.
+    pub fn heard(&self, title: &Title) -> Option<Heard> {
+        let read = self.read();
+        let (Id::Album(first) | Id::Audiobook(first)) = title.page() else {
+            return None;
+        };
+        let album = read.albums().find(|album| album.id == *first)?;
+        let tracks = read.tracks(album);
+        if !matches!(title.page(), Id::Audiobook(_)) {
+            let chosen = |track: &Track| title.id == Id::Song(track.song().id.clone());
+            let first = tracks.iter().position(chosen).unwrap_or(0);
+            return Some(Heard::Album(tracks, first));
+        }
+        let book = Book::from(album);
+        let bookmark = lock(&self.bookmarks).get(first).cloned();
+        let speed = bookmark.as_ref().map_or(1.0, |it| it.speed);
+        let start = bookmark.map(|it| book.resume(&it.place));
+        let listening = Listening::new(first.clone(), book, speed, start.unwrap_or_default());
+        Some(Heard::Book(Box::new(listening), tracks))
+    }
+
+    /// Remembers where the listener is in a book, which [`Listening::id`] tells.
+    pub fn keep(&self, book: String, bookmark: Bookmark) -> io::Result<()> {
+        let mut bookmarks = lock(&self.bookmarks);
+        bookmarks.insert(book, bookmark);
+        files::keep(&self.kept, &*bookmarks)
+    }
+
+    /// The same title, with where the listener left it.
+    fn left(&self, album: &Album) -> Title {
+        let title = Title::from(album);
+        match lock(&self.bookmarks).get(&album.id) {
+            Some(bookmark) => title.left_at(&Book::from(album), &bookmark.place),
+            None => title,
+        }
+    }
+}
+
+fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// `None` when the drive does not let it be read: it may another time.
@@ -78,9 +142,11 @@ fn open(found: &Found) -> Option<Option<Song>> {
 
 impl Source for Songs {
     fn collection(&self) -> Collection {
+        let held: Vec<_> = self.read().albums().map(|it| self.left(it)).collect();
+        let started = held.iter().filter(|it| it.reached.is_some());
         Collection {
-            started: Vec::new(),
-            held: self.read().albums().map(Title::from).collect(),
+            started: started.cloned().collect(),
+            held,
         }
     }
 
@@ -98,7 +164,7 @@ impl Source for Songs {
             .collect();
         let is_same = files.len() == before.files.len()
             && files.keys().all(|id| before.files.contains_key(id));
-        *self.lock() = Arc::new(Read::new(files));
+        *lock(&self.read) = Arc::new(Read::new(files));
         !is_same
     }
 
@@ -113,6 +179,7 @@ impl Source for Songs {
         let facts = album.artist.clone().into_iter().chain(year).chain(genre);
         Some(Told {
             facts: facts.collect(),
+            is_under_way: self.left(album).reached.is_some(),
             // One that is alone is the title itself.
             sections: match album.songs.len() {
                 1 => Vec::new(),
@@ -141,6 +208,8 @@ mod tests {
     use std::fs;
     use std::path::Path;
     use std::time::Duration;
+
+    use bathynomos_audio_core::book::Place;
 
     use super::*;
     use crate::title::Medium;
@@ -174,7 +243,8 @@ mod tests {
         sound(&album.join("02 Harbour.wav"))?;
         sound(&book.join("01.wav"))?;
         fs::write(album.join("cover.png"), "blue")?;
-        let songs = Songs::new(vec![directory.path().to_owned()]);
+        let kept = directory.path().join("state/places.json");
+        let songs = Songs::new(vec![directory.path().to_owned()], &kept)?;
         assert!(songs.collection().held.is_empty());
         assert!(songs.read_inside() && !songs.read_inside());
 
@@ -196,6 +266,30 @@ mod tests {
             (&parts[1].name[..], parts[1].length),
             ("Harbour", Some(Duration::from_secs(2)))
         );
+
+        let Some(Heard::Album(tracks, 1)) = songs.heard(parts[1]) else {
+            panic!("the second song is not the one that plays");
+        };
+        assert_eq!(tracks.len(), 2);
+        let Some(Heard::Book(listening, _)) = songs.heard(reef) else {
+            panic!("the book is not heard");
+        };
+        assert_eq!(listening.heard(), (0, Duration::ZERO));
+        let place = Place {
+            file: listening.id().to_owned(),
+            at: Duration::from_secs(1),
+            is_finished: false,
+            heard: Timestamp::UNIX_EPOCH,
+        };
+        songs.keep(listening.id().to_owned(), Bookmark { place, speed: 1.5 })?;
+        let songs = Songs::new(vec![directory.path().to_owned()], &kept)?;
+        songs.read_inside();
+        let started = songs.collection().started;
+        assert_eq!(
+            started.iter().map(|it| &it.id).collect::<Vec<_>>(),
+            [&reef.id]
+        );
+        let held = songs.collection().held;
 
         fs::remove_dir_all(&album)?;
         assert!(songs.read_inside());

@@ -4,8 +4,9 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
+use std::time::Duration;
 
-use bathynomos_player::playback::{Order, Report, Ticket};
+use bathynomos_player::playback::{Mark, Order, Report, Ticket};
 use libmpv2::{Mpv, mpv_error};
 use tracing::{error, warn};
 
@@ -17,6 +18,11 @@ const TOLD_EVERY: f64 = 0.2;
 /// A song that stops this long before its end was cut, in seconds: its drive or its
 /// server is gone. The end of what is heard is not told to the instant.
 const CUT: f64 = 5.0;
+
+/// More chapters than any book has, and more letters than the title of one: a file made to
+/// have more loses them.
+const MOST_MARKS: i64 = 500;
+const LONGEST_TITLE: usize = 50;
 
 /// The tickets of the songs given to libmpv.
 type Tickets = Arc<Mutex<HashMap<Entry, Ticket>>>;
@@ -155,6 +161,12 @@ fn follow(mpv: &Mpv, tickets: &Tickets, report: impl Fn(Report)) {
                 (position, length, told_at) = (0.0, 0.0, None);
                 current.map(Report::Started)
             }
+            Event::Opened => {
+                let marks = marks(mpv);
+                current
+                    .filter(|_| !marks.is_empty())
+                    .map(|it| Report::Marked(it, marks))
+            }
             Event::Failed(entry, error) => {
                 error!(%error, "a song does not play");
                 ticket(entry).map(Report::Failed)
@@ -185,4 +197,22 @@ fn follow(mpv: &Mpv, tickets: &Tickets, report: impl Fn(Report)) {
             report(told);
         }
     }
+}
+
+/// The chapters of the song that plays, in order.
+fn marks(mpv: &Mpv) -> Vec<Mark> {
+    let count = mpv.get_property("chapter-list/count").unwrap_or(0);
+    let marks = (0..MOST_MARKS.min(count)).filter_map(|index| {
+        let start = mpv.get_property::<f64>(&format!("chapter-list/{index}/time"));
+        let title = mpv.get_property::<String>(&format!("chapter-list/{index}/title"));
+        let title = title.map(|it| it.trim().chars().take(LONGEST_TITLE).collect::<String>());
+        Some(Mark {
+            // The first one of an MP3 is before its sound, which starts a little late.
+            start: Duration::try_from_secs_f64(start.ok()?.max(0.0)).ok()?,
+            title: title.ok().filter(|it| !it.is_empty()),
+        })
+    });
+    let mut marks: Vec<_> = marks.collect();
+    marks.sort_by_key(|mark| mark.start);
+    marks
 }

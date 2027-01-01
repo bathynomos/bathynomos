@@ -6,6 +6,7 @@ mod book;
 mod bridge;
 pub mod language;
 mod pictures;
+mod sound;
 mod space;
 mod told;
 

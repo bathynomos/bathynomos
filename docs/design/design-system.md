@@ -298,7 +298,7 @@ The default name fits on one line in the narrowest of them: "Profile 8" is 117 w
 
 ## Icons
 
-Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colour of the text beside them. The glyphs that are only lines have no useful fill and use the bold style: `arrow-clockwise`, `arrow-counter-clockwise`, `arrow-left`, `arrow-right`, `arrows-out-line-horizontal`, `bluetooth`, `caret-left`, `caret-right`, `check`, `circle-notch`, `dots-three`, `download-simple`, `globe`, `list-bullets`, `plus`, `power`, `scroll`, `text-aa`, `wifi-high`, `wifi-low`, `wifi-medium`, `wifi-none` and `x`. So does `columns`, which reads as a pause when filled. Three are used in both: `arrow-fat-up-bold` names the outline of `arrow-fat-up`, and `caret-left-fill` and `caret-right-fill` the solid carets, which the keyboard has because its symbols include < and >. Icons mark navigation entries (leading icon of a [Row](#components) at `iconRow`), device rows, network rows, the system row, Home's bottom left (controllers and display mode), the quick access bottom row (display mode), the status bar, status in notices and the subject of an empty or failed screen. [Art and icons, or text alone](#art-and-icons-or-text-alone) says when a new element takes one. The shell refers to an icon by its Phosphor name:
+Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colour of the text beside them. The glyphs that are only lines have no useful fill and use the bold style: `arrow-clockwise`, `arrow-counter-clockwise`, `arrow-left`, `arrow-right`, `arrows-out-line-horizontal`, `bluetooth`, `caret-left`, `caret-right`, `check`, `circle-notch`, `dots-three`, `download-simple`, `gauge`, `globe`, `list-bullets`, `microphone-stage`, `plus`, `power`, `queue`, `repeat`, `repeat-once`, `scroll`, `shuffle`, `text-aa`, `wifi-high`, `wifi-low`, `wifi-medium`, `wifi-none` and `x`. So does `columns`, which reads as a pause when filled. Three are used in both: `arrow-fat-up-bold` names the outline of `arrow-fat-up`, and `caret-left-fill` and `caret-right-fill` the solid carets, which the keyboard has because its symbols include < and >. Icons mark navigation entries (leading icon of a [Row](#components) at `iconRow`), device rows, network rows, the system row, Home's bottom left (controllers and display mode), the quick access bottom row (display mode), the status bar, status in notices and the subject of an empty or failed screen. [Art and icons, or text alone](#art-and-icons-or-text-alone) says when a new element takes one. The shell refers to an icon by its Phosphor name:
 
 | Use | Name |
 |---|---|
@@ -314,6 +314,9 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | The pages of a book: two, one, as wide as the screen, one under the other | `book-open`, `file`, `arrows-out-line-horizontal`, `scroll` |
 | The way a book is read, from the right or from the left; its pages paired otherwise | `arrow-left`, `arrow-right`; `swap` |
 | The chapters of a novel; how its text looks | `list-bullets`, `text-aa` |
+| The chapters of a book that is heard; how fast it goes; when it stops by itself | `list-bullets`, `gauge`, `moon` |
+| Music: mixed, again, the same song again, its words, what comes next | `shuffle`, `repeat`, `repeat-once`, `microphone-stage`, `queue` |
+| A button that is on | The same icon, over a dot |
 | Airplane mode (status area, quick access) | `airplane` |
 | Settings > Network | `network` |
 | Signal of a network, from none to strong | `wifi-none`, `wifi-low`, `wifi-medium`, `wifi-high` |
