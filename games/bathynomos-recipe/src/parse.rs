@@ -12,7 +12,7 @@ use crate::command::{Part, Setting, Template};
 use crate::text::line_fault;
 use crate::{
     Action, ArchiveFormat, Build, Content, Download, EngineRecipe, Kind, Layer, LayerPath, Licence,
-    Marks, Offered, Place, PlayerFile, Publisher, RECIPE, Recipe, Shared, Text, Words,
+    Marks, Offered, Place, PlayerFile, Processor, Publisher, RECIPE, Recipe, Shared, Text, Words,
 };
 
 /// The newest format of a recipe this version reads, with every one before it.
@@ -78,6 +78,7 @@ struct Raw {
     sources: String,
     build: RawBuild,
     builder: Option<String>,
+    processors: Vec<Processor>,
     exec: Vec<String>,
     download: Vec<RawDownload>,
     #[serde(default)]
@@ -107,6 +108,7 @@ struct RawEngine {
     sources: String,
     build: RawBuild,
     builder: Option<String>,
+    processors: Vec<Processor>,
     download: Vec<RawDownload>,
 }
 
@@ -143,6 +145,7 @@ enum RawBuild {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawDownload {
+    processor: Option<Processor>,
     url: String,
     size: NonZeroU64,
     sha256: String,
@@ -265,7 +268,7 @@ impl Raw {
             !is_app || (self.marks.is_none() && self.action.is_empty()),
             || "marks and actions are for games".into(),
         )?;
-        let downloads = downloads(self.download)?;
+        let downloads = downloads(self.download, &self.processors)?;
         let files = numbered("file", self.file, RawFile::check)?;
         need(files.len() <= PARTS_LIMIT, || {
             format!("there are over {PARTS_LIMIT} files")
@@ -328,6 +331,7 @@ impl Raw {
             licence: licence("licence", &self.licence)?,
             sources: https("sources", self.sources)?,
             build: build(self.build, self.builder)?,
+            processors: self.processors,
             downloads,
             files,
             preparation_space,
@@ -360,7 +364,8 @@ impl RawEngine {
             licence: licence("licence", &self.licence)?,
             sources: https("sources", self.sources)?,
             build: build(self.build, self.builder)?,
-            downloads: downloads(self.download)?,
+            downloads: downloads(self.download, &self.processors)?,
+            processors: self.processors,
         })
     }
 }
@@ -396,16 +401,32 @@ fn places(file: &PlayerFile) -> Vec<LayerPath> {
     }
 }
 
-fn downloads(raw: Vec<RawDownload>) -> Result<Vec<Download>> {
+/// The downloads of a recipe whose programs are for `processors`, where each finds all it needs.
+fn downloads(raw: Vec<RawDownload>, processors: &[Processor]) -> Result<Vec<Download>> {
+    need(!processors.is_empty(), || "there is no processor".into())?;
+    unique(processors, "processors has twice")?;
     let downloads = numbered("download", raw, RawDownload::check)?;
-    need(!downloads.is_empty(), || "there is no download".into())?;
-    need(downloads.len() <= PARTS_LIMIT, || {
-        format!("there are over {PARTS_LIMIT} downloads")
-    })?;
-    apart(
-        downloads.iter().filter_map(single_file),
-        "two downloads bring the file",
-    )?;
+    for (download, number) in downloads.iter().zip(1..) {
+        if let Some(own) = download.processor {
+            need(processors.len() > 1 && processors.contains(&own), || {
+                format!("download {number} has a processor that does not tell it from another")
+            })?;
+        }
+    }
+    for &processor in processors {
+        let of_processor = || downloads.iter().filter(|it| it.is_for(processor));
+        let count = of_processor().count();
+        need(count > 0, || {
+            format!("there is no download for {processor:?}")
+        })?;
+        need(count <= PARTS_LIMIT, || {
+            format!("there are over {PARTS_LIMIT} downloads")
+        })?;
+        apart(
+            of_processor().filter_map(single_file),
+            "two downloads bring the file",
+        )?;
+    }
     Ok(downloads)
 }
 
@@ -628,6 +649,7 @@ impl RawDownload {
             }
         };
         Ok(Download {
+            processor: self.processor,
             sha256: digest(&self.sha256)
                 .ok_or_else(|| invalid(format!("{at}, sha256 is not 64 hexadecimal digits")))?,
             url: https(&format!("{at}, url"), self.url)?,

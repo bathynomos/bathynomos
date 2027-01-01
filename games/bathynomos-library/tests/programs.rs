@@ -33,6 +33,18 @@ type TestResult = Result<(), Boxed>;
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x40\0\0\0\x40\x08\x06\0\0\0\0\0\0\0\
 \0\0\0\0IDAT\0\0\0\0";
 
+/// The processor of this console, and another, as recipes name them.
+const HERE: &str = if cfg!(target_arch = "aarch64") {
+    "aarch64"
+} else {
+    "x86_64"
+};
+const ELSEWHERE: &str = if cfg!(target_arch = "aarch64") {
+    "x86_64"
+} else {
+    "aarch64"
+};
+
 /// Hides more than the recipe says in a directory that cannot be read.
 struct Hides;
 
@@ -156,10 +168,21 @@ impl Place {
 
     /// Puts on the drive a recipe with `parts`, the text `more` and its own `files`.
     fn write(&self, parts: &[Part<'_>], more: &str, files: &[(&str, u32)]) -> TestResult {
+        self.write_for(&[HERE, ELSEWHERE], parts, more, files)
+    }
+
+    /// The same, of programs for `processors`.
+    fn write_for(
+        &self,
+        processors: &[&str],
+        parts: &[Part<'_>],
+        more: &str,
+        files: &[(&str, u32)],
+    ) -> TestResult {
         let mut recipe = format!(
             "format = 1\nid = \"example-quest\"\nrevision = 1\ntitle = \"Example Quest\"\n\
              version = \"1.0\"\nlicence = \"MIT\"\nsources = \"https://example.org/quest\"\n\
-             build = \"official\"\nexec = [\"{{program}}/bin/quest\"]\n{more}\n"
+             build = \"official\"\nprocessors = {processors:?}\nexec = [\"{{program}}/bin/quest\"]\n{more}\n"
         );
         for part in parts {
             fs::write(self.drive().join(part.name), &part.bytes)?;
@@ -1163,6 +1186,43 @@ fn a_scan_lists_a_recipe_and_not_its_downloads() -> TestResult {
     let without_programs = place.scan_for(&[SystemId::Gba])?;
     assert_eq!(without_programs.recipes, []);
     assert_eq!(without_programs.refused, []);
+    Ok(())
+}
+
+#[test]
+fn a_program_is_installed_from_the_downloads_for_its_console() -> TestResult {
+    let place = Place::new()?;
+    let keys = [HERE, ELSEWHERE]
+        .map(|processor| format!("processor = {processor:?}\nkind = \"file\"\nname = \"List\""));
+    let list = |name, keys| Part {
+        name,
+        bytes: str::as_bytes(name).to_vec(),
+        keys,
+    };
+    let parts = [
+        quest()?,
+        list("here", &keys[0]),
+        list("elsewhere", &keys[1]),
+    ];
+    place.write(&parts, "type = \"game\"", &[])?;
+    // What is for another console is neither looked for nor counted.
+    fs::remove_file(place.drive().join("elsewhere"))?;
+    let found = place.found()?;
+    assert_eq!(found.recipe.downloads.len(), 2);
+    assert_eq!(found.lacks_download(), None);
+    let game = place.install(&[])?.map_err(|error| format!("{error:?}"))?;
+    assert_eq!(read(&content_of(&game)?, "content/program/List")?, "here");
+    Ok(())
+}
+
+#[test]
+fn a_program_for_another_console_is_refused() -> TestResult {
+    let place = Place::new()?;
+    place.write_for(&[ELSEWHERE], &[quest()?], "type = \"game\"", &[])?;
+    let contents = place.scan()?;
+    assert_eq!(contents.recipes, []);
+    let refused: Vec<_> = contents.refused.iter().map(|it| it.reason).collect();
+    assert_eq!(refused, [Reason::NotForThisConsole]);
     Ok(())
 }
 

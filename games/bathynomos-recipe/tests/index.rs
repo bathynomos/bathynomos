@@ -1,6 +1,6 @@
 //! The format of indexes: what a whole one says, and what is refused.
 
-use bathynomos_recipe::{Index, Kind, RecipeError};
+use bathynomos_recipe::{Index, Kind, Processor, RecipeError};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -13,6 +13,7 @@ id = "example-quest"
 title = { en = "Example Quest", fr = "La Quête" }
 type = "game"
 revision = 3
+processors = ["x86_64", "aarch64"]
 file = "games/example-quest.bathynomos-recipe"
 size = 40000
 sha256 = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
@@ -28,6 +29,7 @@ id = "bathynomos-films"
 title = "BathynomOS Films"
 type = "app"
 revision = 2
+processors = ["x86_64", "aarch64"]
 file = "bathynomos-films.bathynomos-recipe"
 size = 40000
 sha256 = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff"
@@ -128,6 +130,36 @@ fn a_recipe_of_an_unknown_type_is_left_out() -> TestResult {
             Err(RecipeError::Invalid(_) | RecipeError::NotBathynomos(_))
         );
         assert!(refused, "{to:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn a_processor_gets_the_recipes_that_are_for_it() -> TestResult {
+    let both = "[\"x86_64\", \"aarch64\"]";
+    let of = |index: &str, processors: &str| Index::parse(&changed(index, both, processors));
+    let engine = changed(CATALOGUE, "\"game\"", "\"engine\"");
+    for index in [CATALOGUE, OWN, &engine] {
+        let on = |processors: &str, processor| {
+            let index = of(index, processors)?.on(processor);
+            Ok::<_, RecipeError>(index.recipes.len() + index.engines.len())
+        };
+        assert_eq!(on(both, Processor::Aarch64)?, 1);
+        assert_eq!(on("[\"x86_64\"]", Processor::X86_64)?, 1);
+        assert_eq!(on("[\"x86_64\"]", Processor::Aarch64)?, 0);
+        // One that this version does not know leaves the others.
+        assert_eq!(on("[\"riscv64\", \"aarch64\"]", Processor::Aarch64)?, 1);
+        assert_eq!(on("[\"riscv64\"]", Processor::X86_64)?, 0);
+        for wrong in ["3", "[]", "[\"x86_64\", \"x86_64\"]"] {
+            let refused = of(index, wrong);
+            assert!(
+                matches!(
+                    refused,
+                    Err(RecipeError::Invalid(_) | RecipeError::Syntax(..))
+                ),
+                "{wrong}"
+            );
+        }
     }
     Ok(())
 }

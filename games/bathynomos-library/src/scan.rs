@@ -115,6 +115,8 @@ pub enum Reason {
     Damaged,
     /// "Needs a system update".
     NeedsNewerBathynomos,
+    /// "Can't run on this console": its programs are for another processor.
+    NotForThisConsole,
     /// "Not a recognised game".
     NotRecognised,
     /// "Encrypted game": the keys of its console still protect it.

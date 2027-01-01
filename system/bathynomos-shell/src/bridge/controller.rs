@@ -995,6 +995,7 @@ pub mod ffi {
     enum ImportFailure {
         DamagedFile,
         NeedsNewerBathynomos,
+        NotForThisConsole,
         NotRecognised,
         EncryptedGame,
         DoesNotGoWith,

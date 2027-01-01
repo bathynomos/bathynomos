@@ -91,6 +91,7 @@ impl Bench {
             format!(
                 "format = 1\nname = \"BathynomOS\"\nnumber = {number}\n\n[[recipe]]\n\
                  id = \"bathynomos-films\"\ntitle = \"Films\"\ntype = \"app\"\nrevision = {number}\n\
+                 processors = [\"x86_64\", \"aarch64\"]\n\
                  file = \"films.bathynomos-recipe\"\nsize = {}\nsha256 = \"{sha256}\"\n",
                 recipe.len()
             ),
@@ -463,7 +464,8 @@ fn recipe_of(format: &str, id: &str, revision: u64) -> Result<Vec<u8>> {
         archive,
         "{format}\nid = \"{id}\"\nrevision = {revision}\ntype = \"app\"\ntitle = \"Films\"\n\
          version = \"1.0\"\nlicence = \"MIT\"\nsources = \"https://example.org/films\"\n\
-         build = \"official\"\nexec = [\"{{program}}/films\"]\n\n[[download]]\n\
+         build = \"official\"\nprocessors = [\"x86_64\", \"aarch64\"]\n\
+         exec = [\"{{program}}/films\"]\n\n[[download]]\n\
          url = \"https://example.org/films\"\nsize = 5\nsha256 = \"{}\"\n\
          kind = \"file\"\nname = \"films\"\n",
         FILMS
@@ -678,6 +680,7 @@ fn an_app_for_a_newer_bathynomos_leaves_the_others_of_the_list() -> TestResult {
     let list = bench.path("image/index.toml");
     let both = format!(
         "{}\n[[recipe]]\nid = \"bathynomos-next\"\ntitle = \"Next\"\ntype = \"app\"\nrevision = 1\n\
+         processors = [\"x86_64\", \"aarch64\"]\n\
          file = \"next.bathynomos-recipe\"\nsize = {}\nsha256 = \"{sha256}\"\n",
         fs::read_to_string(&list)?,
         next.len()

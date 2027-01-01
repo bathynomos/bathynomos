@@ -10049,6 +10049,7 @@ fn answer(found: &Found) -> Result<Arc<Answer>, String> {
     for (id, kind, revision) in recipes.chain(engines) {
         index += &format!(
             "[[recipe]]\nid = \"{id}\"\ntitle = \"{id}\"\ntype = \"{kind}\"\nrevision = {revision}\n\
+             processors = [\"x86_64\", \"aarch64\"]\n\
              file = \"{id}.bathynomos-recipe\"\nsize = 1\nsha256 = \"{:064}\"\n",
             0
         );

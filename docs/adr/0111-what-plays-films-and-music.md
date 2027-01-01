@@ -1,4 +1,4 @@
-# 0110: What plays films and music is a program apart from the pages
+# 0111: What plays films and music is a program apart from the pages
 
 Status: accepted. Amends [0062](0062-music-behind-a-game.md), which rejected a service apart from the app, and [0052](0052-bathynomos-own-apps.md), whose apps for films, books and music become one part of the system.
 

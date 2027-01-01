@@ -16,6 +16,7 @@ id = "example-quest"
 title = { en = "Example Quest", fr = "La Quête" }
 type = "game"
 revision = 3
+processors = ["x86_64"]
 file = "example-quest.bathynomos-recipe"
 size = 40000
 sha256 = "<64 hexadecimal digits>"
@@ -36,6 +37,7 @@ Each `[[recipe]]` has:
 | Key | Meaning |
 |---|---|
 | `id`, `title`, `type`, `revision` | Those of the recipe. No two have the same `id`. A `type` other than `game` and `app` leaves its entry out and not the rest of the index, so a newer kind of program does not need another `format`. The console shows an [engine](recipe.md#engines), whose `id` has at most 32 characters, only while developer mode is on. |
+| `processors` | Those of the recipe. The console leaves out an entry without its own; a name it does not know changes nothing else. |
 | `file` | The path of its file, from the directory of the index. |
 | `size`, `sha256` | The size of that file in bytes, and its SHA-256. |
 

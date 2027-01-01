@@ -497,6 +497,8 @@ QtObject {
             return qsTr("Damaged file");
         case Shell.NeedsNewerBathynomos:
             return needsNewerBathynomos;
+        case Shell.NotForThisConsole:
+            return beyond;
         case Shell.EncryptedGame:
             return qsTr("Encrypted game");
         case Shell.DoesNotGoWith:

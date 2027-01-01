@@ -570,6 +570,7 @@ version = "1.4"
 licence = "GPL-3.0-or-later"
 sources = "https://quest.example/sources"
 build = "official"
+processors = ["x86_64", "aarch64"]
 exec = ["{program}/quest", "{file:original}", "{file:patch}"]
 
 [[download]]
@@ -695,6 +696,7 @@ version = "{version}"
 licence = "MIT"
 sources = "https://notes.example/sources"
 build = "official"
+processors = ["x86_64", "aarch64"]
 exec = ["{{program}}/notes"]
 
 [[download]]

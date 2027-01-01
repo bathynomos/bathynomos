@@ -1,6 +1,6 @@
 # 0062: Music goes on behind a game, from an app without a window
 
-Status: accepted, not built, amended by [0110](0110-what-plays-films-and-music.md). Amends [0041](0041-recipes.md), under which one program is open at a time, HOME pauses every app and nothing plays behind home.
+Status: accepted, not built, amended by [0111](0111-what-plays-films-and-music.md). Amends [0041](0041-recipes.md), under which one program is open at a time, HOME pauses every app and nothing plays behind home.
 
 ## Context
 

@@ -16,7 +16,7 @@ use std::sync::{MutexGuard, TryLockError};
 use std::time::{Duration, SystemTime};
 
 use bathynomos_games::{GameId, SystemId};
-use bathynomos_recipe::{Download, Kind, Layer, LayerPath, Offered, PlayerFile, Recipe};
+use bathynomos_recipe::{Download, Kind, Layer, LayerPath, Offered, PlayerFile, Processor, Recipe};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
@@ -132,7 +132,7 @@ pub enum Offer {
 impl FoundRecipe {
     /// Reads the recipe file at `path`. Nothing that it needs was looked for.
     pub(crate) fn read(path: &Path) -> Result<Self, RecipeFileError> {
-        let recipe = RecipeFile::open(path)?.program()?;
+        let recipe = RecipeFile::open(path)?.program_here()?;
         let digest = recipe::digest(path)?;
         Ok(Self {
             path: path.to_owned(),
@@ -701,7 +701,7 @@ impl Library {
 
         let mut file = parts::take_recipe(&found.path, found.digest, &work)?;
         // A drive may answer one read otherwise than the next.
-        let checked = file.program();
+        let checked = file.program_here();
         if checked.map_err(|error| NotInstalled::Failed(error.into()))? != *recipe {
             return Err(NotInstalled::Failed(Reason::Damaged));
         }
@@ -1012,6 +1012,7 @@ fn recipe_in(id: GameId, dir: &Path) -> Option<Recipe> {
     };
     let recipe = Recipe::parse(&text)
         .inspect_err(|error| warn!(%id, %error, "cannot read the recipe of a program"))
-        .ok()?;
+        .ok()?
+        .on(Processor::HERE)?;
     (GameId::of_recipe(&recipe.id) == id).then_some(recipe)
 }

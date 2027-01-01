@@ -7,6 +7,7 @@ version = "3.1"
 licence = "GPL-2.0-or-later"
 sources = "https://example.org/runner"
 build = "official"
+processors = ["x86_64", "aarch64"]
 
 [[download]]
 url = "https://example.org/runner/3.1/runner-3.1.tar.xz"
