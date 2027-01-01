@@ -40,6 +40,7 @@ pub mod library;
 mod licences;
 pub mod logind;
 pub mod machine;
+mod monitor;
 pub mod moves;
 mod my_devices_view;
 mod network_view;
