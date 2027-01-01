@@ -45,7 +45,7 @@ An engine that serves `org.bathynomos.Game1` is then no longer the main process 
 - **Rules of nftables for the units of apps**: they need a privileged service that follows each unit, against [0008](0008-no-in-house-privileged-code.md).
 
 ## Consequences
-- The image gains the package `passt`, for x86-64 as the recipes. The image for ARM does not have it yet: an engine of the player starts there without a network, and the journal says why.
+- The image gains the package `passt`.
 - Tried with the version of the image, outside it: a page on the internet, a question to the resolver, and no answer from the loopback addresses of the console. The network was ready in less than 20 ms.
 - The scenario `native-game` checks in a virtual machine that a program in its sandbox reaches the network, resolves a name and reaches no loopback address, and that only the resolver listens on the console. A console that gets its network after the program has started was tried outside the image.
 - The checks of `bathynomos-games` start engines of the player with a network under systemd: in CI with a stand-in for the service, and in the scenario `games` with the one of the image. What such an engine reaches is what the program of `native-game` reaches: no scenario repeats it. Unverified until they run.
