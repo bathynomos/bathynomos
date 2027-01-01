@@ -21,10 +21,6 @@ serde_json.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
-# The bindings that it comes with are those of 64 bits.
-[target.'cfg(target_pointer_width = "32")'.dependencies]
-libmpv2-sys = { version = "4", features = ["use-bindgen"] }
-
 [build-dependencies]
 pkg-config = "0.3"
 

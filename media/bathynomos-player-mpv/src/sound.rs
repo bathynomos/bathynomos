@@ -97,7 +97,10 @@ impl Sound {
             Order::FollowWith(next) => {
                 // Takes out all but the song that plays.
                 self.mpv.command("playlist-clear", &[])?;
-                if let Some(address) = self.following.take() {
+                // That one may have been the next, and not be open yet.
+                let plays = self.mpv.get_property::<String>("playlist/0/filename");
+                let plays = plays.unwrap_or_default();
+                if let Some(address) = self.following.take().filter(|it| *it != plays) {
                     self.files.forget(&address);
                 }
                 if let Some((file, ticket)) = next {

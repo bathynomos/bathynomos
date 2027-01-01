@@ -11,7 +11,7 @@ QtObject {
         if (place === "")
             return title?.name ?? "";
         //: %1 is "Volume 3", "Chapter 12" or "Episode 5", and %2 its own title.
-        return title.name === "" ? place : qsTr("%1: %2").arg(place).arg(title.name);
+        return title.name === "" ? place : filled(qsTr("%1: %2"), place, title.name);
     }
 
     // The same where there is little room.
@@ -23,12 +23,18 @@ QtObject {
     function full(title: var): string {
         if (title?.episode !== undefined)
             //: %1 is a series, and %2 "Season 1, episode 2".
-            return qsTr("%1 · %2").arg(title.by).arg(placed(title));
+            return filled(qsTr("%1 · %2"), title.by, placed(title));
         const place = shortly(title);
         if (!title?.by || place === title.by || numbered(title) === "")
             return place;
         //: %1 is a series of books, and %2 "Volume 3" or "Chapter 12".
-        return qsTr("%1 · %2").arg(title.by).arg(place);
+        return filled(qsTr("%1 · %2"), title.by, place);
+    }
+
+    // A pattern with these in place of %1, %2 and so on. Unlike `arg`, it leaves a name that
+    // has a "%2" in it as it is.
+    function filled(pattern: string, ...parts): string {
+        return pattern.replace(/%([1-9])/g, (_, place) => parts[place - 1]);
     }
 
     function numbered(title: var): string {

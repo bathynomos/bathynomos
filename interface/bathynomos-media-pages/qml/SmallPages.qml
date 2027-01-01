@@ -36,7 +36,11 @@ ListView {
     cacheBuffer: 0
     // None is read before it is seen.
     model: visible ? view.spreads ?? 0 : 0
-    onModelChanged: settle()
+    onModelChanged: {
+        // Another model forgets it, and a turn would start from the first page.
+        currentIndex = place;
+        settle();
+    }
     onWidthChanged: settle()
     onPlaceChanged: {
         currentIndex = place;

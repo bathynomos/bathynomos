@@ -225,11 +225,21 @@ impl Cinema {
     pub fn draw_on(&mut self, chip: Option<String>) -> Change {
         let is_refused = chip.is_none() && self.chip.is_some();
         self.chip = chip;
-        if !is_refused || self.screening.is_none() {
+        if !is_refused {
             return Change::Nothing;
         }
         warn!("the chip does not take the pictures of the film");
-        self.follow(Report::Gone, self.started.elapsed())
+        let Some(screening) = &self.screening else {
+            return Change::Nothing;
+        };
+        if screening.playback.place().is_some() {
+            return self.follow(Report::Gone, self.started.elapsed());
+        }
+        // There is no place to come back to yet.
+        if let Some(video) = &screening.video {
+            self.open(video.start);
+        }
+        Change::Nothing
     }
 
     pub fn press(&mut self, device: Device, button: Button) -> Change {
@@ -785,11 +795,18 @@ mod tests {
         viewer.cinema.draw_on(Some("/dev/dri/renderD128".into()));
         let held = viewer.films.collection().held;
         viewer.cinema.play(held[0].clone());
-        viewer.watch()?;
+        let (number, found) = viewer.news.recv_timeout(PATIENCE)?;
+        viewer.cinema.take(number, found);
+        // Before it shows anything.
         viewer.tell(Report::Undrawn);
         assert!(viewer.cinema.chip.is_none());
         let screening = viewer.cinema.screening().ok_or("it was left")?;
         assert!(!screening.has_failed());
+
+        viewer.cinema.draw_on(Some("/dev/dri/renderD128".into()));
+        viewer.cinema.play(held[0].clone());
+        viewer.watch()?;
+        viewer.tell(Report::Undrawn);
         let (_, due) = viewer.news.recv_timeout(PATIENCE)?;
         assert!(matches!(due, News::Due));
         Ok(())

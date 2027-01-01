@@ -51,12 +51,12 @@ ListView {
         // Only a number tells it from another.
         if (!track.title)
             //: One of several tracks that are alike: %1 is the language and what the track is for, %2 its number.
-            return qsTr("%1 (%2)").arg(name).arg(Words.number(track.number));
+            return Words.filled(qsTr("%1 (%2)"), name, Words.number(track.number));
         if (!track.number)
             //: A track of a film: %1 is the language and what the track is for, %2 the name that the file gives it.
-            return qsTr("%1, %2").arg(name).arg(track.title);
+            return Words.filled(qsTr("%1, %2"), name, track.title);
         //: One of several tracks that are alike: %1 is the language and what the track is for, %2 the name that the file gives it, %3 its number.
-        return qsTr("%1, %2 (%3)").arg(name).arg(track.title).arg(Words.number(track.number));
+        return Words.filled(qsTr("%1, %2 (%3)"), name, track.title, Words.number(track.number));
     }
 
     function voiced(track: var): string {

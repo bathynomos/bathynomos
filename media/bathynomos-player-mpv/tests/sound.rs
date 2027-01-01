@@ -15,10 +15,10 @@ use bathynomos_player::queue::Queue;
 
 const PATIENCE: Duration = Duration::from_secs(20);
 
-/// This many seconds of silence.
-fn silence(path: &Path, seconds: u32) -> io::Result<()> {
+/// This many milliseconds of silence.
+fn silence(path: &Path, length: u32) -> io::Result<()> {
     const RATE: u32 = 8000;
-    let length = seconds * RATE;
+    let length = length * (RATE / 1000);
     let mut file = b"RIFF".to_vec();
     file.extend((36 + length).to_le_bytes());
     file.extend(b"WAVEfmt ");
@@ -79,9 +79,9 @@ impl Listener {
 fn songs_follow_each_other_past_those_that_do_not_play() -> Result<(), Box<dyn Error>> {
     let directory = tempfile::tempdir()?;
     let paths = ["one", "damaged", "missing", "last"].map(|it| directory.path().join(it));
-    silence(&paths[0], 30)?;
+    silence(&paths[0], 30_000)?;
     fs::write(&paths[1], "no sound")?;
-    silence(&paths[3], 1)?;
+    silence(&paths[3], 1_000)?;
     let mut listener = Listener::new();
     let orders = listener.playback.play(Queue::new(paths.to_vec(), 0));
     listener.obey(orders);
@@ -95,10 +95,30 @@ fn songs_follow_each_other_past_those_that_do_not_play() -> Result<(), Box<dyn E
 }
 
 #[test]
+fn a_song_that_starts_keeps_its_file() -> Result<(), Box<dyn Error>> {
+    const SONGS: usize = 40;
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("short");
+    silence(&path, 100)?;
+    let mut listener = Listener::new();
+    let songs = vec![path; SONGS];
+    let orders = listener.playback.play(Queue::new(songs, 0));
+    listener.obey(orders);
+    while !listener.playback.is_over() {
+        let report = listener.told.recv_timeout(PATIENCE)?;
+        assert!(!matches!(report, Report::Failed(_)), "{report:?}");
+        let orders = listener.playback.take(report);
+        listener.obey(orders);
+    }
+    assert_eq!(listener.playback.queue().place(), SONGS - 1);
+    Ok(())
+}
+
+#[test]
 fn a_pause_and_a_speed_are_obeyed() -> Result<(), Box<dyn Error>> {
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("book");
-    silence(&path, 60)?;
+    silence(&path, 60_000)?;
     let mut listener = Listener::new();
     listener.player.obey(Order::Speed(2.0));
     let orders = listener.playback.play_from(Queue::new(vec![path], 0), 20.0);
@@ -122,7 +142,7 @@ fn a_pause_and_a_speed_are_obeyed() -> Result<(), Box<dyn Error>> {
 fn what_the_application_fetches_plays_as_a_file_does() -> Result<(), Box<dyn Error>> {
     let directory = tempfile::tempdir()?;
     let path = directory.path().join("far");
-    silence(&path, 600)?;
+    silence(&path, 600_000)?;
     let mut listener = Listener::opening(|path| given::give(File::open(path)?));
     let orders = listener.playback.play_from(Queue::new(vec![path], 0), 20.0);
     listener.obey(orders);
