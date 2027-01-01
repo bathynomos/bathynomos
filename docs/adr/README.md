@@ -48,7 +48,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0045](0045-one-kernel-with-a-tracked-series.md) | One kernel for every machine, Arch's with a short tracked series of patches | accepted, amended by 0050 and 0069 |
 | [0046](0046-saves-and-profiles-across-consoles.md) | Saves and profiles that another console recognises | accepted, amended by 0070, 0073 and 0104 |
 | [0047](0047-a-phone-as-second-screen.md) | A phone, a tablet or a laptop as the second screen | accepted, amended by 0053 and 0070 |
-| [0048](0048-what-a-machine-can-run.md) | What a machine can run is read from its drivers, then measured in play | accepted, amended by 0080 and 0081 |
+| [0048](0048-what-a-machine-can-run.md) | What a machine can run is read from its drivers, then measured in play | accepted, amended by 0047, 0080 and 0081 |
 | [0049](0049-updates-over-the-network.md) | Updates over the network come from the latest release, by the path of the USB drive | accepted, extended by 0060 |
 | [0050](0050-an-image-for-64-bit-arm.md) | One image for 64-bit ARM, built like the other | accepted, amended by 0059, 0069 and 0110, completed by 0067, 0082, 0095, 0096 and 0097 |
 | [0051](0051-one-place-to-add-games-and-apps.md) | One place to add games and apps, one list of transfers | accepted, amended by 0056 and 0070 |

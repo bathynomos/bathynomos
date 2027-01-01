@@ -1,6 +1,6 @@
 # 0047: A phone, a tablet or a laptop as the second screen
 
-Status: accepted (2026-12-24), to be delivered after the beta, as "Companion screen", amended by [0053](0053-catalogues-for-every-player.md) (a phone can send the address of a catalogue) and by [0070](0070-one-home-of-paired-devices.md) (its devices are shown with those of the home), amended (2026-12-25: the two screens of a game trade places; 2027-01-01: [the chip encodes](#the-chip-encodes)). Amends [0020](0020-offline-first-and-player-engines.md) (one service listens on the network), [0026](0026-display-switching-without-dialogs.md) (where screen 1 of a game goes, and displays that are never primary), [0023](0023-controllers-in-the-shell-protocol.md) (who is player 1) and [0008](0008-no-in-house-privileged-code.md) (a second use of Wayland between processes)
+Status: accepted (2026-12-24), to be delivered after the beta, as "Companion screen", amended by [0053](0053-catalogues-for-every-player.md) (a phone can send the address of a catalogue) and by [0070](0070-one-home-of-paired-devices.md) (its devices are shown with those of the home), amended (2026-12-25: the two screens of a game trade places; 2027-01-01: [the chip encodes](#the-chip-encodes), and [the picture follows what is free](#the-quality-of-the-picture)). Amends [0020](0020-offline-first-and-player-engines.md) (one service listens on the network), [0026](0026-display-switching-without-dialogs.md) (where screen 1 of a game goes, and displays that are never primary), [0023](0023-controllers-in-the-shell-protocol.md) (who is player 1), [0008](0008-no-in-house-privileged-code.md) (a second use of Wayland between processes) and [0048](0048-what-a-machine-can-run.md) (the second screen gives way before the game's own picture)
 
 ## Context
 Games of two screens are played on one display side by side, or on two ([multi-screen.md](../design/multi-screen.md)). A console in a dock often has one display, the television, and no touch screen in reach. Its player usually has one in a pocket.
@@ -57,7 +57,7 @@ A prototype was written and tried first, outside the product. The upper screen o
 **One interface, VA-API, through FFmpeg**: `scale_vaapi` converts the picture and `h264_vaapi` encodes it. Mesa has it for AMD and Intel's own driver for Intel.
 - **No copy through memory.** The compositor draws in a buffer that the chip's video engine can read, and the program hands that same buffer over as a dma-buf. The chip converts the colours and encodes.
 - **The compositor answers a capture once its picture is drawn**, as some video engines do not wait for the graphics engine by themselves.
-- **Each picture leaves at once**: no picture refers to a later one, and the encoder holds none back. A full picture is sent first and when the device asks for one, never at an interval.
+- **Each picture leaves at once**: no picture refers to a later one, and the encoder holds none back. A full picture is sent first, when the size changes and when the device asks for one, never at an interval.
 - **Only a picture that changed is encoded.** Many second screens are a map or a menu. After the last change, the same picture is encoded a few more times, until its quality is the best the stream gives, then nothing is sent until the next.
 
 | Machine | Encoder |
@@ -68,9 +68,45 @@ A prototype was written and tried first, outside the product. The upper screen o
 | NVIDIA | None yet: the open driver of [0080](0080-the-open-driver-for-nvidia-cards.md) does not encode |
 | RG35XX 2024 | None yet: the chip has one, Linux has no driver for it |
 
-**Without an encoder, the second screen still works, reduced.** The processor encodes, in 640 pixels at most on the longest side and at 30 pictures a second at most. On that same Cortex-A57, by the same count, it is 3 to 12 ms a picture at 640x480, a third of a core at worst.
-- Refusing would take the feature from a PC with an NVIDIA card, where it costs little, and from the virtual machines that test it. The reduced size still holds the lower screen of a DS or 3DS game twice over.
+**Without an encoder, the processor encodes.** A PC with an NVIDIA card often has the power to spare for the best picture, which remains to be tried on one. A small console does less: on that same Cortex-A57, by the same count, it is 3 to 12 ms a picture at 640x480, a third of a core at worst at 30 a second. [What is free](#the-quality-of-the-picture) decides, not the name of the machine.
 - It is the last resort, not a second choice: a machine whose chip encodes never falls back to it. If its encoder fails, the second screen stops and says so, and the failure is a defect to correct.
+
+### The quality of the picture
+**Automatic by default, as in a video player, and the player can choose** (2027-01-01). It holds for the chip's encoder as for the processor: the Wi-Fi limits both.
+
+| Picture | Size of the game's screen, without the black around it | Pictures a second, at most |
+|---|---|---|
+| Best | That at which the game draws this screen, 1280 pixels at most on the longest side | 60 |
+| Balanced | The same | 30 |
+| Light | 640 pixels at most on the longest side | 30 |
+
+- **The game sets the ceiling.** More pixels than it draws bring nothing. Only a screen drawn at the size of its console, such as the 256x192 of a DS, is sent at twice that: H.264 keeps one colour for four pixels, which would blur its coloured lines. Light holds the lower screen of a DS or a 3DS twice over. Where two of the three come out the same for a game, they are one step.
+- **The setting is "Picture", on the page "Second screen" of Settings**: Automatic, Best, Balanced, Light, each with a line that says what it does. It is one for the console and acts at once.
+- **Inside a picture, the bit rate follows the network**, by WebRTC's own estimate, many times a second. This is the first answer to a weak link, and most of the time the only one.
+- **A choice is kept.** Best stays Best on a weak link: its pictures get coarser, and some are skipped, but its size does not move.
+- **The display never changes.** The compositor draws each capture at the size the program asks for, and the remote display keeps its own. Neither the game nor the place of the picture on the device moves with the quality.
+
+**The game comes first, whatever the setting.** The program runs below the game in the sharing of the processor. A picture that is not encoded when the next is ready is followed by the newest one: pictures are skipped, never queued, so a slow machine shows fewer pictures and not older ones.
+
+**Automatic measures three things, and the worst decides.**
+- **The machine**: the time from a capture to its encoded picture, for the slowest of twenty. It must fit in half the time between two pictures.
+- **The network**: the bit rate that WebRTC estimates, against the one the picture needs, and the time a packet waits before it leaves. What a picture needs is the rate at which the encoder keeps to a quantizer set for each codec, so it is measured on the game being played. An estimate says little above what was sent, so a step up is tried with padding first.
+- **The game**: its late frames. The engine counts them ([0048](0048-what-a-machine-can-run.md)) and tells the shell, beside whether the game is slow, and the shell passes them to the program.
+
+**The second screen gives way before the game's own picture.** The late frames of a game count for 0048 once the second screen can do no more: it is at its lowest step, the player chose its picture, or a step down did not help. The program tells the shell, which tells the engine. No other step is taken for late frames in the 10 seconds after one. If as many frames are late then, the step did not help: the second screen was not the cause, takes that step back, and no longer answers for this game until it is started again.
+
+**It goes down soon and up late**, one step at a time, so that the picture does not pump.
+- **Down** after 2 seconds of excess. A shorter one is left to the bit rate and to skipped pictures.
+- **Up** after 30 seconds without excess or late frame, in which the next step would have fitted the machine with a third to spare. That is worked out from the time of the present one, by the number of pixels and of pictures. Then the program sends padding for a second, at the rate that the next step needs and a third more: it goes up if the network carries it, and waits as after a failure if not.
+- **What counts for going up** is the seconds in which the game changed this screen ten times or more, as a still menu proves nothing. Late frames of which the second screen was cleared are left out. Excess always counts for going down.
+- **A step up has failed if it goes down again within a minute.** It is then tried after 1 minute, and twice as long after each failure, up to 10. One that holds for a minute clears the count. A console at its limit thus settles on the lower step.
+- **A change of size waits for a change of scene**, when most of the picture is new and the full picture that it needs costs little more. Going up waits as long as it takes, going down 2 seconds more at most. A change from 60 to 30 needs no full picture and waits for nothing.
+- **It starts where it ended** the last time with that device. The first time, it starts at Best with the chip and at Light with the processor.
+- **A change of step is never announced.** Only when Light itself has not held for 10 seconds does the page on the device say that the connection is weak, or that the console is busy.
+
+0048 lets the player set nothing of how a game is drawn, and that stays. This setting is about the stream: a player may know something of their Wi-Fi that the console learns only by failing.
+
+These times are first values, to be corrected on real machines and real Wi-Fi.
 
 ## What the prototype showed
 On a cloud machine of 4 cores without a GPU, which also ran the browser, with 60 touches sent by the browser's debugging protocol. Medians, with the 95th percentile in brackets.
@@ -93,6 +129,9 @@ The path through the chip was tried apart, without a chip: FFmpeg, the driver fo
 **The median delay should stay under the goal, with little to spare.** The same encoder, in NVIDIA's Shield TV, was seen to take 0.4 to 0.7 ms for 256x256. In proportion, that is 5 to 8 ms at 1024x768, and 8 to 13 ms at 1280x960, the largest picture of a tablet of 4:3. With the median of 32 ms of the way there and back, 5 to 13 ms are left for the Wi-Fi. The slowest touches were over the goal already, and stay so. The time of the conversion and the clock of the engine on a Switch are not known: a console has to measure them.
 
 ## Alternatives rejected
+- **A fixed, reduced picture without an encoder**: it holds back a PC that could do more, and still says nothing of a weak Wi-Fi.
+- **Sizes and bit rates as settings**: numbers that no player can judge, when three words and Automatic say the same.
+- **A size that follows the load continuously**: each change costs a full picture and shows.
 - **The game host sends its own picture**: each engine would need it, and Windows games have no game host.
 - **PipeWire and a desktop portal**, as desktops share a screen: made to ask for consent for each session in a dialog, and it brings neither the display nor the touches.
 - **Sunshine and Moonlight**: they stream a whole display and its control, which is a wider door than a second screen, and need an application on the device.
@@ -105,8 +144,9 @@ The path through the chip was tried apart, without a chip: FFmpeg, the driver fo
 
 ## Consequences
 - New parts: a protocol, a program with its unit and a page in Settings. The image gains FFmpeg, Intel's VA-API driver, an H.264 encoder in software and a WebRTC library, and the Switch's VA-API driver once a console has tried it.
-- **"GPU end to end"** ([AGENTS.md](../../AGENTS.md)) holds where the chip encodes. The reduced mode is an exception: the compositor copies the picture out of the GPU for the processor.
+- **"GPU end to end"** ([AGENTS.md](../../AGENTS.md)) holds where the chip encodes. Encoding by the processor is an exception: the compositor copies the picture out of the GPU for the processor.
 - The level 3 scenario that checks that nothing listens (0020) has more than one state. With no device added, nothing listens, except while that page of Settings is open. With one, a device that was not added, a game with the network and a website of another origin are refused.
+- The rules of Automatic are a part with no clock, network or encoder of its own: unit tests give it times, rates and late frames, and check that it settles. Level 2 checks that a size that changes moves nothing for the game.
 - Level 2 can cover the whole path without a network or a browser, by a client of the protocol and one of WebRTC.
 - The pairing and the listening rule serve "Play on another screen" as they are. "Local sync" and "Home service" pair consoles and servers, whose own programs can check each other: their ADRs reuse the code, the key and the refusal of others, not the web page.
 - `bathynomos_shell_v1` gains a request for the places of the two screens, on one display and on two, the layout and the swap together, which also answers [open question 2](../design/README.md#open-questions) of the design. The layouts lose one value, since the swap chooses which screen "One screen" shows. The navigation graph gains the row with the code, and the descriptions of `bathynomos-game-v1` and of the stylus change with it.
