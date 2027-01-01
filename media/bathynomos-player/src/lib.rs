@@ -3,6 +3,7 @@
 //! is given.
 
 pub mod film;
+pub mod given;
 pub mod playback;
 pub mod player;
 pub mod process;

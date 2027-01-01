@@ -108,8 +108,15 @@ impl Sound {
         Ok(())
     }
 
-    fn load(&self, file: File, how: &str, options: &str) -> Result<(), libmpv2::Error> {
-        events::load(&self.mpv, &self.files.put(file), how, options)
+    fn load(&self, file: File, how: &str, options: &str) -> anyhow::Result<()> {
+        let (address, is_fetched) = self.files.put(file)?;
+        let cache = if is_fetched {
+            "cache=yes"
+        } else {
+            "cache=auto"
+        };
+        let options = format!("{cache},{options}");
+        Ok(events::load(&self.mpv, &address, how, &options)?)
     }
 
     /// Goes to a place in the song, in seconds, unless it has just ended.

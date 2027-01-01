@@ -8,6 +8,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use bathynomos_player::given;
 use bathynomos_player::playback::{Order, Playback, Report};
 use bathynomos_player::player::Player;
 use bathynomos_player::queue::Queue;
@@ -39,9 +40,13 @@ struct Listener {
 
 impl Listener {
     fn new() -> Self {
+        Self::opening(File::open)
+    }
+
+    fn opening(open: impl Fn(PathBuf) -> io::Result<File> + Send + 'static) -> Self {
         let (tell, told) = mpsc::channel();
         let program = Path::new(env!("CARGO_BIN_EXE_bathynomos-player-mpv"));
-        let player = Player::new(program, File::open, move |report| {
+        let player = Player::new(program, open, move |report| {
             // The test may have ended.
             let _ = tell.send(report);
         });
@@ -111,4 +116,18 @@ fn a_pause_and_a_speed_are_obeyed() -> Result<(), Box<dyn Error>> {
     let told = listener.told.try_iter().count();
     assert!(told < 3, "{told} reports");
     Ok(())
+}
+
+#[test]
+fn what_the_application_fetches_plays_as_a_file_does() -> Result<(), Box<dyn Error>> {
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("far");
+    silence(&path, 600)?;
+    let mut listener = Listener::opening(|path| given::give(File::open(path)?));
+    let orders = listener.playback.play_from(Queue::new(vec![path], 0), 20.0);
+    listener.obey(orders);
+    listener.until(|playback| playback.position() > 20.1)?;
+    let orders = listener.playback.seek(599.0);
+    listener.obey(orders);
+    listener.until(Playback::is_over)
 }

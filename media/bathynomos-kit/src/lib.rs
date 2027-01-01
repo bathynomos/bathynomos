@@ -28,6 +28,7 @@ pub mod owed;
 pub mod pictures;
 pub mod readers;
 pub mod releases;
+pub mod remote;
 pub mod rows;
 pub mod servers;
 pub mod shelf;

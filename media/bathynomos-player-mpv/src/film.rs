@@ -2,10 +2,12 @@
 
 use std::collections::HashMap;
 use std::fs::File;
+use std::io;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::{self, JoinHandle};
 
+use anyhow::Context as _;
 use bathynomos_player::film::{Height, Opened, Order, Report, Told, Track};
 use bathynomos_player::wire::Wire;
 use libmpv2::events::{Event, PropertyData};
@@ -120,7 +122,7 @@ impl Film {
     }
 
     /// Does what the application asks, with the files that came with it.
-    pub fn obey(&self, order: Order, files: Vec<File>) -> Result<(), libmpv2::Error> {
+    pub fn obey(&self, order: Order, files: Vec<File>) -> anyhow::Result<()> {
         match order {
             Order::Open(position) => self.open(files, position)?,
             Order::Play => self.mpv.set_property("pause", false)?,
@@ -155,10 +157,16 @@ impl Film {
         Ok(())
     }
 
-    fn open(&self, files: Vec<File>, position: f64) -> Result<(), libmpv2::Error> {
+    fn open(&self, files: Vec<File>, position: f64) -> anyhow::Result<()> {
         let mut addresses = files.into_iter().map(|file| self.files.put(file));
-        let film = addresses.next().ok_or(libmpv2::Error::Null)?;
-        let subtitles: Vec<_> = addresses.collect();
+        let (film, is_fetched) = addresses
+            .next()
+            .context("an order came without its film")??;
+        let subtitles = addresses
+            .map(|it| Ok(it?.0))
+            .collect::<io::Result<Vec<_>>>()?;
+        let cache = if is_fetched { "yes" } else { "auto" };
+        self.mpv.set_property("cache", cache)?;
         self.mpv.set_property("start", position.to_string())?;
         self.mpv.set_property("pause", true)?;
         for file in &subtitles {
@@ -168,7 +176,7 @@ impl Film {
             .subtitles
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = subtitles;
-        self.mpv.command("loadfile", &[&film])
+        Ok(self.mpv.command("loadfile", &[&film])?)
     }
 
     fn show(&self, place: &str, track: Option<i64>) -> Result<(), libmpv2::Error> {
