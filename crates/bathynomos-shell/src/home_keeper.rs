@@ -1261,6 +1261,9 @@ impl<R: Fn(Report)> Keeper<R> {
                 SaveState::Ready
             }
         };
+        if matches!(state, SaveState::Differ(_)) {
+            info!("a game waits for the player to choose its save");
+        }
         self.tell(Report::Save(player, game, state));
     }
 
@@ -1278,7 +1281,6 @@ impl<R: Fn(Report)> Keeper<R> {
         let mut saves: Vec<_> = saves.collect();
         // The first one has the focus.
         saves.sort_by_key(|save| save.is_deletion);
-        info!("a game waits for the player to choose its save");
         SaveState::Differ(saves)
     }
 

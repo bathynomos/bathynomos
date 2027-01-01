@@ -418,8 +418,8 @@ const D: Key = (2, 2);
 const ACCOUNT_NAME: [Key; 3] = [A, D, A];
 const ACCOUNT_PASSWORD: [Key; 3] = [A, D, D];
 
-/// What the player calls the first and the third of three consoles, and the keys that type it.
-pub const FIRST_CONSOLE: (&str, [Key; 3]) = ("dad", [D, A, D]);
+/// What the player calls the third of three consoles, and the keys that type it. It comes before
+/// the name that the others keep, on the page that lists them by name.
 pub const THIRD_CONSOLE: (&str, [Key; 3]) = ("ada", [A, D, A]);
 /// More than the letters of the name that a console has at first.
 const CONSOLE_NAME_LENGTH: usize = 12;
@@ -1506,10 +1506,9 @@ impl Driver {
         self.controller.press(Press::Menu)
     }
 
-    /// From the page of the devices, takes the one at `place` out of the home.
-    pub fn remove_the_device(&mut self, place: usize) -> Result<()> {
+    /// From the page of the devices, takes the first one out of the home.
+    pub fn remove_the_first_device(&mut self) -> Result<()> {
         self.press_all(&[Press::Up; LIST_END])?;
-        self.press_all(&vec![Press::Down; place])?;
         // Under its name. The dialog has the focus on Cancel.
         self.press_all(&[Press::A, Press::Down, Press::A])?;
         self.capture("console-to-remove")?;

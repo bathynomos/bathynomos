@@ -9,17 +9,15 @@ use serde_json::Value;
 
 const FILE: &str = "/var/lib/bathynomos/home/device.json";
 
-/// The place of the device called `name` on the page of the devices of this console, itself
-/// called `own`. None while the console does not know both names.
-pub fn place_of(name: &str, own: &str) -> Result<Option<usize>> {
+/// Whether this console knows a device called `name`.
+pub fn knows(name: &str) -> Result<bool> {
     let names = names(&read()?)?;
-    if !names.values().any(|known| known.eq_ignore_ascii_case(own)) {
-        return Ok(None);
-    }
-    let mut others = names
-        .values()
-        .filter(|known| !known.eq_ignore_ascii_case(own));
-    Ok(others.position(|other| other.eq_ignore_ascii_case(name)))
+    Ok(names.values().any(|known| known.eq_ignore_ascii_case(name)))
+}
+
+/// Whether this console shares its home with another device.
+pub fn has_others() -> Result<bool> {
+    Ok(names(&read()?)?.len() > 1)
 }
 
 /// Whether this console knows that a device was taken out of the home.
@@ -35,7 +33,7 @@ fn read() -> Result<Value> {
     Ok(file["list"].take())
 }
 
-/// The last name of each device by its key, in the order of the page.
+/// The last name of each device, this one included, by its key.
 fn names(list: &Value) -> Result<BTreeMap<String, String>> {
     let mut last: BTreeMap<String, (u64, String)> = BTreeMap::new();
     for entry in list["entries"]

@@ -29,9 +29,7 @@ use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
 
 use crate::controller::{Controller, Press};
-use crate::drive::{
-    CANYON, COAST, Driver, FIRST_CONSOLE, INPUT_PLUMBER, SceneEnd, THIRD_CONSOLE, systemctl,
-};
+use crate::drive::{CANYON, COAST, Driver, INPUT_PLUMBER, SceneEnd, THIRD_CONSOLE, systemctl};
 use crate::gadget::DRIVER_TIMEOUT;
 use crate::home_service::Pairing;
 use crate::recording::Recording;
@@ -819,16 +817,9 @@ fn play_on_each_console(driver: &mut Driver, recording: &Recording, console: u32
 /// from the first one of `play_on_each_console`.
 fn first_apart(driver: &mut Driver, recording: &Recording) -> Result<()> {
     driver.wait_for_save_of(3)?;
-    let (name, keys) = FIRST_CONSOLE;
-    driver.open_my_devices()?;
-    driver.name_this_console(&keys)?;
-    driver.leave_my_devices()?;
-    let mut place = None;
     driver.wait_at_home_until("the third console has its name", || {
-        place = home_list::place_of(THIRD_CONSOLE.0, name)?;
-        Ok(place.is_some())
+        home_list::knows(THIRD_CONSOLE.0)
     })?;
-    let place = place.context("the third console has no place")?;
     driver.plug_network(false)?;
     Driver::reach("first-is-apart")?;
 
@@ -852,12 +843,14 @@ fn first_apart(driver: &mut Driver, recording: &Recording) -> Result<()> {
 
     driver.wait_for_step("third-is-away")?;
     driver.open_my_devices()?;
-    driver.remove_the_device(place)?;
+    driver.remove_the_first_device()?;
     driver.capture("console-removed")?;
     driver.leave_my_devices()?;
     driver.wait_for_step("removal-on-second")?;
     driver.plug_network(false)?;
-    Driver::reach("first-is-off")
+    Driver::reach("first-is-off")?;
+    // The machine of this console leads the others to each other.
+    driver.wait_for_step("third-is-out")
 }
 
 /// The second one, which is always connected to one of the others, but for a while alone.
@@ -868,7 +861,6 @@ fn second_apart(driver: &mut Driver, recording: &Recording) -> Result<()> {
     driver.wait_for_save_of(5)?;
     Driver::reach("first-save-on-second")?;
     driver.wait_for_save_of(6)?;
-    Driver::reach("choice-on-second")?;
 
     for other in ["first", "third"] {
         driver.wait_for_step(&format!("choice-on-{other}"))?;
@@ -926,11 +918,12 @@ fn third_apart(driver: &mut Driver, recording: &Recording) -> Result<()> {
     // The second alone is there, and knows that the first took this console out.
     driver.wait_for_step("first-is-off")?;
     ensure!(
-        listeners::ensure_none().is_err(),
+        home_list::has_others()?,
         "the console is out of its home before another one told it"
     );
     driver.plug_network(true)?;
-    driver.wait_at_home_until("it is out of its home", || {
+    driver.wait_at_home_until("it is out of its home", || Ok(!home_list::has_others()?))?;
+    driver.wait_at_home_until("nothing listens on it", || {
         Ok(listeners::ensure_none().is_ok())
     })?;
     driver.capture("taken-out")?;
