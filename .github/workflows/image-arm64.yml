@@ -46,7 +46,7 @@ jobs:
       packages: read
     container: &container
       # The packages of the date in image/mkosi.conf.d/arm64.
-      image: ghcr.io/bathynomos/bathynomos/arm64-packages@sha256:48466fa19585d9c704bc602681f038db7e9f66bd71e9e0edb3b22d0e81412e61
+      image: ghcr.io/bathynomos/bathynomos/arm64-packages@sha256:29ec292ddc96b1c6bd43cd55e68aadf8f957f8dff6425402081c7ac825fad13d
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
