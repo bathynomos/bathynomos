@@ -109,8 +109,7 @@ SIGKILL after 3 seconds.
 
 Its processor is one of its `processors`: on another console, a catalogue leaves the
 recipe out, and that of a drive is refused
-([ADR 0110](../docs/adr/0110-recipes-on-64-bit-arm.md)). The image for 64-bit ARM has no
-engine for recipes yet.
+([ADR 0110](../docs/adr/0110-recipes-on-64-bit-arm.md)).
 
 The image offers a program the files that
 [recipe-offers.txt](recipe-offers.txt) names, and no other that it can count on:
