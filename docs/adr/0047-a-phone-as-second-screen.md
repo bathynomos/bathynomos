@@ -52,7 +52,7 @@ A prototype was written and tried first, outside the product. The upper screen o
 - **There is no combination of buttons for it.** No game of two screens has one in BathynomOS today: the engines' own are off, as the consoles had none and a game may use every button.
 
 ### The chip encodes
-**The encoder of the graphics chip makes the stream, not the processor** (2026-12-31). The first version of this record encoded in software. That is cheap on a PC and not on a small console: on a Cortex-A57 at 1 GHz, a 1280x960 picture takes up to 48 million instructions, more than the 33 ms between two pictures at 30 a second, before its copy and the conversion of its colours. The game needs that time.
+**The encoder of the graphics chip makes the stream, not the processor** (2027-01-01). The first version of this record encoded in software. That is cheap on a PC and not on a small console: on a Cortex-A57 at 1 GHz, a 1280x960 picture takes up to 48 million instructions. At one instruction a cycle, an assumption, that is 48 ms, when two pictures are 33 ms apart at 30 a second, and its copy and the conversion of its colours come on top. The game needs that time.
 
 **One interface, VA-API, through FFmpeg**: `scale_vaapi` converts the picture and `h264_vaapi` encodes it. Mesa has it for AMD and Intel's own driver for Intel.
 - **No copy through memory.** The compositor draws in a buffer that the chip's video engine can read, and the program hands that same buffer over as a dma-buf. The chip converts the colours and encodes.
@@ -62,13 +62,13 @@ A prototype was written and tried first, outside the product. The upper screen o
 
 | Machine | Encoder |
 |---|---|
-| AMD, the Steam Deck among them | VA-API, in Mesa. Most take the compositor's RGB as it is |
+| AMD, the Steam Deck among them | VA-API, in Mesa. In Mesa's code most take the compositor's RGB as it is; unverified on a machine |
 | Intel | VA-API, in Intel's driver, which the image must gain |
 | Switch | The chip has one, and its kernel drives it. A VA-API driver was brought to it for this record. No console has run it yet |
 | NVIDIA | None yet: the open driver of [0080](0080-the-open-driver-for-nvidia-cards.md) does not encode |
 | RG35XX 2024 | None yet: the chip has one, Linux has no driver for it |
 
-**Without an encoder, the second screen still works, reduced.** The processor encodes, in 640 pixels at most on the longest side and at 30 pictures a second at most. On that same Cortex-A57 it is 3 to 12 ms a picture at 640x480, a third of a core at worst.
+**Without an encoder, the second screen still works, reduced.** The processor encodes, in 640 pixels at most on the longest side and at 30 pictures a second at most. On that same Cortex-A57, by the same count, it is 3 to 12 ms a picture at 640x480, a third of a core at worst.
 - Refusing would take the feature from a PC with an NVIDIA card, where it costs little, and from the virtual machines that test it. The reduced size still holds the lower screen of a DS or 3DS game twice over.
 - It is the last resort, not a second choice: a machine whose chip encodes never falls back to it. If its encoder fails, the second screen stops and says so, and the failure is a defect to correct.
 
@@ -90,7 +90,7 @@ On a cloud machine of 4 cores without a GPU, which also ran the browser, with 60
 
 The path through the chip was tried apart, without a chip: FFmpeg, the driver for the Switch and a model of its video engines, written from the same documents as the driver. An RGB dma-buf becomes an H.264 stream that software decodes to the same picture, and no pixel goes through the processor. The real hardware may still differ.
 
-**The delay should stay under the goal.** The same encoder, in NVIDIA's Shield TV, was seen to take 0.4 to 0.7 ms for 256x256. In proportion, that is 5 to 8 ms at 1024x768 and 11 ms at most at 1280x800. With the 32 ms of the way there and back, it leaves about 7 ms for the Wi-Fi in the worst case. The time of the conversion and the clock of the engine on a Switch are not known: a console has to measure them.
+**The median delay should stay under the goal, with little to spare.** The same encoder, in NVIDIA's Shield TV, was seen to take 0.4 to 0.7 ms for 256x256. In proportion, that is 5 to 8 ms at 1024x768, and 8 to 13 ms at 1280x960, the largest picture of a tablet of 4:3. With the median of 32 ms of the way there and back, 5 to 13 ms are left for the Wi-Fi. The slowest touches were over the goal already, and stay so. The time of the conversion and the clock of the engine on a Switch are not known: a console has to measure them.
 
 ## Alternatives rejected
 - **The game host sends its own picture**: each engine would need it, and Windows games have no game host.
@@ -104,7 +104,7 @@ The path through the chip was tried apart, without a chip: FFmpeg, the driver fo
 - **An application first**: nobody can try the feature without installing something.
 
 ## Consequences
-- New parts: a protocol, a program with its unit and a page in Settings. The image gains FFmpeg, Intel's VA-API driver, an H.264 encoder in software and a WebRTC library.
+- New parts: a protocol, a program with its unit and a page in Settings. The image gains FFmpeg, Intel's VA-API driver, an H.264 encoder in software and a WebRTC library, and the Switch's VA-API driver once a console has tried it.
 - **"GPU end to end"** ([AGENTS.md](../../AGENTS.md)) holds where the chip encodes. The reduced mode is an exception: the compositor copies the picture out of the GPU for the processor.
 - The level 3 scenario that checks that nothing listens (0020) has more than one state. With no device added, nothing listens, except while that page of Settings is open. With one, a device that was not added, a game with the network and a website of another origin are refused.
 - Level 2 can cover the whole path without a network or a browser, by a client of the protocol and one of WebRTC.
