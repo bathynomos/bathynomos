@@ -481,14 +481,14 @@ pub fn run(args: &Args) -> Result<()> {
         .with_context(|| format!("invalid results path {}", results.display()))?;
     match args.scenario {
         Scenario::PowerCuts => run_power_cuts(args, &results),
-        Scenario::MyDevices => run_home(args, &results),
+        Scenario::MyDevices | Scenario::DevicesApart => run_home(args, &results),
         Scenario::HomeService => run_home_service(args, &results),
         _ => run_once(args, &ResultsDir::new(results), 0, None).map(drop),
     }
 }
 
 /// Boots the image on consoles of one network, at the same time. Each has its own results, named
-/// after `results` and its number.
+/// after `results` and its number, and goes on from those of its number of an earlier run.
 fn run_home(args: &Args, results: &Path) -> Result<()> {
     let networks = share_network(results, HOME_CONSOLES)?;
     let failures: Vec<String> = thread::scope(|scope| {
@@ -497,7 +497,13 @@ fn run_home(args: &Args, results: &Path) -> Result<()> {
             .map(|network| {
                 let results =
                     ResultsDir::new(format!("{}-{}", results.display(), network.console).into());
-                scope.spawn(move || run_once(args, &results, 0, Some(network)))
+                let after = args.after.as_ref();
+                let args = Args {
+                    after: after
+                        .map(|after| format!("{}-{}", after.display(), network.console).into()),
+                    ..args.clone()
+                };
+                scope.spawn(move || run_once(&args, &results, 0, Some(network)))
             })
             .collect();
         (1..)
@@ -984,6 +990,15 @@ fn run_once(
                 } else {
                     drive.unplug(&mut qmp)
                 }
+            }
+            Request::UnplugNetwork | Request::PlugNetwork => {
+                let link = json!({
+                    "name": qemu::SHARED_NETWORK_CARD,
+                    "up": request == Request::PlugNetwork,
+                });
+                Qmp::connect(&results.qmp_socket())?
+                    .execute("set_link", Some(link))
+                    .map(drop)
             }
             Request::Touch(target) => {
                 let output = touch_screen.context("the machine has no touch screen")?;

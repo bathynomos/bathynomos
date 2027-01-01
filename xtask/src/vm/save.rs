@@ -9,16 +9,10 @@ use std::str::FromStr;
 
 use anyhow::{Context, Result, bail};
 use bathynomos_games::{GameId, ProfileId};
+use bathynomos_test_save::RomCounts;
 
 use super::guest::PLAY_SECONDS;
 use super::scenario::{HOME_CONSOLES, Scenario};
-
-/// What each program of `tests/roms` keeps in its save memory after its signature, as
-/// little-endian 32-bit numbers.
-const SIGNATURE: &[u8] = b"HRTH";
-const BOOTS: usize = 4;
-const SECONDS: usize = 8;
-const PRESSES: usize = 12;
 
 /// Length of `tests/gamepad/recordings/play.rec`, and the buttons it presses.
 pub const RECORDING_SECONDS: u32 = 27;
@@ -39,28 +33,15 @@ pub struct Save {
 }
 
 impl Save {
-    fn parse(ram: &[u8]) -> Option<Self> {
-        let number = |offset: usize| -> Option<u32> {
-            Some(u32::from_le_bytes(
-                ram.get(offset..offset + 4)?.try_into().ok()?,
-            ))
-        };
-        if !ram.starts_with(SIGNATURE) {
-            return None;
-        }
-        Some(Self {
-            boots: number(BOOTS)?,
-            seconds: number(SECONDS)?,
-            presses: number(PRESSES)?,
-        })
-    }
-
     /// Reads the save that the test ROM left in `game`, its save directory.
     pub fn read(game: &Path) -> Result<Self> {
-        bathynomos_test_save::saved_ram(game)
-            .as_deref()
-            .and_then(Self::parse)
-            .with_context(|| format!("{} holds no save of the test ROM", game.display()))
+        let counts = RomCounts::read(game)
+            .with_context(|| format!("{} holds no save of the test ROM", game.display()))?;
+        Ok(Self {
+            boots: counts.boots,
+            seconds: counts.seconds,
+            presses: counts.presses,
+        })
     }
 
     /// Reads the save of the Windows test game, the one game under `saves`.
@@ -178,10 +159,12 @@ fn directories_of<Id: FromStr>(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(directories)
 }
 
-/// The consoles on which the player has played the game, once each, by the end of `scenario`.
+/// How many times the player has played the game, on all the consoles, by the end of `scenario`.
 fn turns(scenario: Scenario) -> u32 {
     match scenario {
         Scenario::MyDevices => HOME_CONSOLES,
+        // Those of my devices, then four whose saves went on to the others.
+        Scenario::DevicesApart => HOME_CONSOLES + 4,
         Scenario::HomeSecondTurn => 2,
         _ => 1,
     }
@@ -228,27 +211,6 @@ pub fn check(scenario: Scenario, saves: &Path) -> Result<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn ram(numbers: [u32; 3]) -> Vec<u8> {
-        let mut ram = SIGNATURE.to_vec();
-        ram.extend(numbers.iter().flat_map(|number| number.to_le_bytes()));
-        ram.resize(32 * 1024, 0xFF);
-        ram
-    }
-
-    #[test]
-    fn parses_the_test_rom_save() {
-        assert_eq!(
-            Save::parse(&ram([1, 597, 930])),
-            Some(Save {
-                boots: 1,
-                seconds: 597,
-                presses: 930
-            })
-        );
-        assert_eq!(Save::parse(&[0xFF; 32 * 1024]), None);
-        assert_eq!(Save::parse(SIGNATURE), None);
-    }
 
     #[test]
     fn a_save_must_show_the_starts_the_time_played_and_the_presses() {

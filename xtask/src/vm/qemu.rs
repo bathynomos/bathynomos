@@ -146,6 +146,9 @@ impl Firmware {
     }
 }
 
+/// The network card of a console that shares a network, whose cable QMP can unplug.
+pub const SHARED_NETWORK_CARD: &str = "shared-network-card";
+
 /// A network of several consoles, which leads nowhere else. The first one's QEMU has the server
 /// that gives the addresses, and leads the others to each other.
 pub struct SharedNetwork {
@@ -398,7 +401,10 @@ pub fn args(config: &Config<'_>) -> Vec<String> {
         let console = network.console;
         push(
             "-device",
-            format!("virtio-net-pci,netdev=cable,mac=52:54:00:00:00:{console:02x},romfile="),
+            format!(
+                "virtio-net-pci,id={SHARED_NETWORK_CARD},netdev=cable,\
+                 mac=52:54:00:00:00:{console:02x},romfile="
+            ),
         );
         push(
             "-virtfs",

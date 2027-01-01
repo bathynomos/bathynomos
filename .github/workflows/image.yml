@@ -620,7 +620,7 @@ jobs:
     if: ${{ !cancelled() && needs.build.outputs.vm-inputs }}
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 50
     container: *arch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -641,8 +641,13 @@ jobs:
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario player-engine --label player-engine --payload out/payload --timeout 600
 
       - name: Three consoles on one network, silent until then, are added to one home with a gamepad each, get the game of the first, and play it on from one to the next
+        id: my-devices
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario my-devices --label my-devices --payload out/payload --timeout 900
+
+      - name: The same consoles, not always connected, pass on a save through another one, ask which of two to continue, bring back a game of one that was away, and refuse one that was removed
+        if: ${{ !cancelled() && steps.my-devices.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario devices-apart --after out/vm/my-devices --label devices-apart --payload out/payload --timeout 900
 
       - name: Two consoles join the home of the service, then the player goes on from the save of the first on the second, never on together
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
