@@ -126,7 +126,7 @@ Item {
                 heading: qsTr("New")
                 entries: root.fresh
                 focusIndex: root.focusLine === HomePage.Fresh ? root.focusIndex : -1
-                tileHeight: root.upright ? root.metrics.mediaTileUpright : root.metrics.mediaTile
+                tileHeight: root.upright ? root.metrics.mediaTileMiddle : root.metrics.mediaTile
                 named: root.upright
                 onChosen: index => root.chosen(HomePage.Fresh, index)
                 onHeld: index => root.held(HomePage.Fresh, index)

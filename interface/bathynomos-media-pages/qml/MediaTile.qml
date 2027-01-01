@@ -82,23 +82,14 @@ Rectangle {
         }
     }
 
-    Rectangle {
+    ProgressLine {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: root.metrics.space3
-        height: root.metrics.sliderTrack
         visible: root.share >= 0
-        radius: height / 2
-        color: Qt.alpha(Tokens.textOverScrim, 0.35)
-
-        Rectangle {
-            width: Math.max(height, parent.width * Math.min(1, root.share))
-            height: parent.height
-            visible: root.share > 0
-            radius: height / 2
-            color: Tokens.textOverScrim
-        }
+        metrics: root.metrics
+        share: root.share
     }
 
     FocusRing {

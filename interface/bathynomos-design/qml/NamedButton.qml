@@ -1,6 +1,5 @@
 import QtQuick
 import BathynomOS.Design
-import BathynomOS.Shell
 
 // A round button with its name under it, in a line of them.
 Item {
@@ -12,6 +11,7 @@ Item {
     property bool focused: false
     // Whether A only says why nothing happens.
     property alias held: button.held
+    property alias touched: button.touched
     // Whether the name shows without the focus.
     property bool named: true
     // Between which the name stays, from the left of the button.

@@ -81,6 +81,8 @@ QtObject {
     // screen, where whole rows make a page.
     readonly property real libraryTile: (narrow ? 182 : 228) * unit
     readonly property real libraryGap: (narrow ? 20 : 32) * unit
+    // The least width of the cover of a film or of a book in a grid
+    readonly property real uprightTile: 200 * unit
     // The line of the focused title, over the hints.
     readonly property real libraryNameTop: viewHeight - 126 * unit
     readonly property real systemButton: (narrow ? 72 : 96) * unit
@@ -190,10 +192,10 @@ QtObject {
     readonly property real scrollIndicatorGap: narrow ? space1 : space4
     readonly property real playerDot: 40 * unit
     readonly property real readingWidth: 1040 * unit
-    // The height of the covers of a row of multimedia: lying, and upright, where the first
-    // row is larger
+    // The height of the covers of a row of multimedia: on a home that
+    // lies, on an upright one and on other pages, and in the first row of an upright home
     readonly property real mediaTile: 170 * unit
-    readonly property real mediaTileUpright: 240 * unit
+    readonly property real mediaTileMiddle: 240 * unit
     readonly property real mediaTileLarge: 340 * unit
     // The ways to the pages of the media
     readonly property real mediumTile: 140 * unit

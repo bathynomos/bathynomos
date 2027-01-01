@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import BathynomOS.Design
-import BathynomOS.Shell
 
 // What can be done with a title, on one line: the main action, then round
 // buttons with their names.
@@ -20,6 +19,9 @@ Row {
     // The width that the line may take.
     required property real room
 
+    // A finger touched one of them, by its place as `focusIndex` tells it.
+    signal chosen(index: int)
+
     readonly property var shown: Array.from(children).filter(item => item.visible && (item instanceof PillButton || item instanceof NamedButton))
     readonly property int gaps: Math.max(1, shown.length - 1)
     readonly property real wideGap: metrics.narrow ? metrics.space5 : metrics.space6
@@ -35,12 +37,22 @@ Row {
         focused: root.focusIndex === 0
         icon: root.icon
         text: root.action
+        touched: mainFinger.pressed
+
+        Tap {
+            id: mainFinger
+
+            metrics: root.metrics
+            onTapped: root.chosen(0)
+        }
     }
 
     Repeater {
         model: root.others
 
         delegate: NamedButton {
+            id: other
+
             required property int index
             required property var modelData
 
@@ -51,6 +63,14 @@ Row {
             nameFrom: -x
             nameTo: root.room - x
             focused: root.focusIndex === index + 1
+            touched: finger.pressed
+
+            Tap {
+                id: finger
+
+                metrics: root.metrics
+                onTapped: root.chosen(other.index + 1)
+            }
         }
     }
 }

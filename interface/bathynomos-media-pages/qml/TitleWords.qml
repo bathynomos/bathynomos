@@ -10,6 +10,8 @@ Column {
     required property string facts
     // Empty for none.
     property url logo
+    // Alone on its page, a logo is larger, and a long name has two lines.
+    property bool large: false
 
     spacing: metrics.space2
 
@@ -17,7 +19,7 @@ Column {
         id: lettering
 
         width: root.width
-        height: root.metrics.displayLine
+        height: (root.large ? 2 : 1) * root.metrics.displayLine
         visible: status === Image.Ready
         source: root.logo
         sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)
@@ -33,6 +35,8 @@ Column {
         textStyle: UiText.Display
         text: root.name
         elide: Text.ElideRight
+        wrapMode: root.large ? Text.Wrap : Text.NoWrap
+        maximumLineCount: root.large ? 2 : 1
     }
 
     UiText {
