@@ -40,6 +40,7 @@ jobs:
     outputs:
       code: ${{ steps.changes.outputs.related }}
       computer: ${{ steps.computer.outputs.related }}
+      media: ${{ steps.media.outputs.related }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The shell's tests read the navigation graph, docs/design/navigation.toml.
@@ -54,6 +55,19 @@ jobs:
           related: |
             ^[a-z]+/bathynomos-(id|toml|confined|game-files|prepare|test-n3ds)/
             ^games/bathynomos-library/tests/(image|program)/
+            ^media/bathynomos-kit/
+            ^interface/bathynomos-(controller|design)/
+            ^Cargo\.(toml|lock)$
+            ^rust-toolchain\.toml$
+            ^\.github/workflows/ci\.yml$
+            ^\.github/actions/(toolchain|rust-cache)/
+      # What reads from the media servers of others.
+      - id: media
+        uses: ./.github/actions/changes
+        with:
+          related: |
+            ^media/
+            ^interface/bathynomos-(controller|design)/
             ^Cargo\.(toml|lock)$
             ^rust-toolchain\.toml$
             ^\.github/workflows/ci\.yml$
@@ -138,6 +152,10 @@ jobs:
       - run: cargo clippy --package bathynomos-decoder --package bathynomos-gamestream --package bathynomos-remote --test sound --test sunshine --locked -- -D warnings
       # For the applications without Qt or controllers.
       - run: cargo clippy --package bathynomos-design --package bathynomos-controller --no-default-features --all-targets --locked -- -D warnings
+      # For BathynomOS Paper, which lays novels out on an e-reader.
+      - run: |
+          rustup target add armv7-unknown-linux-musleabihf
+          cargo check --package bathynomos-novel --lib --locked --target armv7-unknown-linux-musleabihf
       - run: cargo xtask cores check
       - run: cargo xtask libraries check
       - run: cargo xtask parts check
@@ -195,6 +213,7 @@ jobs:
       PACKAGES: >-
         --package bathynomos-id --package bathynomos-toml --package bathynomos-confined
         --package bathynomos-game-files --package bathynomos-prepare
+        --package bathynomos-kit
     defaults:
       run:
         shell: bash
@@ -209,6 +228,27 @@ jobs:
           save: true
       - run: cargo clippy $PACKAGES --all-targets --locked -- -D warnings
       - run: cargo test $PACKAGES --locked
+
+  media-servers:
+    name: Books from a Komga, a Kavita and a Jellyfin
+    needs: scope
+    if: ${{ needs.scope.outputs.media == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/toolchain
+      - uses: ./.github/actions/rust-cache
+        with:
+          name: media-servers
+          save: true
+      - run: media/bathynomos-reader-core/tests/servers/start.py "$RUNNER_TEMP/books"
+      - env:
+          BATHYNOMOS_READER_SERVERS: localhost:25600 localhost:5000 localhost:8096
+          BATHYNOMOS_READER_CATALOGUES: localhost:25600/opds/v1.2/catalog
+        run: >-
+          cargo test --package bathynomos-reader-core --locked --test servers --
+          --ignored --test-threads=1
 
   games-systemd:
     name: User units under a systemd user manager
@@ -305,7 +345,7 @@ jobs:
     name: Checks
     # A cancelled run fails the check too, without waiting for a runner to say so.
     if: ${{ !cancelled() }}
-    needs: [scope, reuse, navigation, lint, tests, home-service, computer, games-systemd, dependencies]
+    needs: [scope, reuse, navigation, lint, tests, home-service, computer, media-servers, games-systemd, dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -320,6 +360,6 @@ jobs:
             | all(
                 .value.result == "success"
                 or (.value.result == "skipped" and
-                  (if .key == "computer" then $changes.computer else $changes.code end) == "false")
+                  ({"computer": $changes.computer, "media-servers": $changes.media}[.key] // $changes.code) == "false")
               )
           ' <<< "$NEEDS"

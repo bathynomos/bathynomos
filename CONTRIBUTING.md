@@ -8,7 +8,7 @@ BathynomOS is young and changes quickly. Before you start on anything larger tha
 |---|---|
 | `system/` | The compositor, the shell and what starts, updates, repairs and tests the machine, in Rust, with the interface in QML |
 | `games/` | The library of games, their engines, saves and recipes, the games of a computer, and the preparation tool |
-| `media/` | The files of books |
+| `media/` | What films, books and music need without an interface: their files, notes, drives and media servers, and the layout of novels |
 | `interface/` | What every program that draws the interface shares: components, sounds, controllers, translations |
 | `home/` | The exchanges between the devices of a home, and its service |
 | `cores/` | The libretro cores: where each comes from, how it is built and how BathynomOS runs it |
