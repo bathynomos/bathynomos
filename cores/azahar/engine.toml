@@ -49,6 +49,8 @@ exec = [
     # The core writes its shader cache beside the saves.
     "--option", "citra_use_disk_shader_cache=disabled",
     "--option", "citra_use_libretro_save_path=LibRetro Default",
+    "--run-directly", "{run_directly}",
+    "--direct-option", "citra_run_code_directly=enabled",
     "{content}",
 ]
 

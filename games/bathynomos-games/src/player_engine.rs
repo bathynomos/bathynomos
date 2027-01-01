@@ -345,6 +345,7 @@ fn argument(
             "{engine_dir}" => Arg::Literal(player.dir.clone()),
             "{engine_data}" => Arg::Literal(player.data_dir.clone()),
             "{language}" => Arg::Language(language.cloned()),
+            "{run_directly}" => return Err(PlayerEngineError::ReservedKey("{run_directly}").into()),
             _ => Arg::parse(placeholder.to_owned())?,
         });
         rest = after;
@@ -600,6 +601,7 @@ extensions = ["exa", "ex2"]
                 player: "{content}".to_owned(),
             },
             achievements: None,
+            run_directly: false,
         }))
     }
 
@@ -707,6 +709,11 @@ extensions = ["exa", "ex2"]
                 "control = \"none\"",
                 "arguments = { gba = [\"-x\"] }",
                 PlayerEngineError::ReservedKey("arguments"),
+            ),
+            (
+                "{save_dir}",
+                "{run_directly}",
+                PlayerEngineError::ReservedKey("{run_directly}"),
             ),
             (
                 "\"gba\"",

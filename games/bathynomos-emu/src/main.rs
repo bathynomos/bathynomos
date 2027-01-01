@@ -127,6 +127,16 @@ struct Cli {
     #[arg(long = "option", value_name = "KEY=VALUE")]
     options: Vec<OptionOverride>,
 
+    /// Run the code of the game on the processor itself, if the core and the
+    /// machine can.
+    #[arg(long, action = ArgAction::Set, default_value_t = false, value_name = "BOOL")]
+    run_directly: bool,
+
+    /// An option of the core that has it do so, and its value; given again for
+    /// each.
+    #[arg(long = "direct-option", value_name = "KEY=VALUE")]
+    direct_options: Vec<OptionOverride>,
+
     /// A size at which the core can draw the game, as a whole number of times the
     /// console's, and the option of the core that sets it; given again for each.
     #[arg(
@@ -293,6 +303,9 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
     let description = gpu.description().status(Exit::Gpu.status())?;
     tracing::info!(screens = cli.screens.len().max(1), "windows configured");
     let mut options = cli.options.clone();
+    if cli.run_directly {
+        options.extend_from_slice(&cli.direct_options);
+    }
     let start = choose_level(cli, split.as_ref(), &toplevels, description, picture)
         .status(STATUS_FAILURE)?;
     if let Some(level) = start.level() {
