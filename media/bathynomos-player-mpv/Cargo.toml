@@ -1,0 +1,30 @@
+[package]
+name = "bathynomos-player-mpv"
+description = "Plays what an application of BathynomOS gives it, apart from it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+bathynomos-confined = { path = "../../system/bathynomos-confined" }
+bathynomos-player = { path = "../bathynomos-player" }
+libmpv2 = { version = "7", default-features = false }
+libmpv2-sys = "4"
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+# The bindings that it comes with are those of 64 bits.
+[target.'cfg(target_pointer_width = "32")'.dependencies]
+libmpv2-sys = { version = "4", features = ["use-bindgen"] }
+
+[build-dependencies]
+pkg-config = "0.3"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,121 @@
+//! Has libmpv read the files that the program was given, which it cannot open itself.
+
+#![allow(unsafe_code)]
+
+use std::collections::HashMap;
+use std::ffi::{CStr, c_char, c_int, c_void};
+use std::fs::File;
+use std::io::{ErrorKind, Read as _, Seek as _, SeekFrom};
+use std::slice;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use libmpv2::{Mpv, mpv_error};
+use libmpv2_sys as sys;
+
+const SCHEME: &CStr = c"given";
+
+/// Those that libmpv may open, by their numbers.
+#[derive(Default)]
+pub struct Files {
+    all: Mutex<HashMap<u64, File>>,
+    next: AtomicU64,
+}
+
+impl Files {
+    /// They last as long as the program, as libmpv can read them until it ends.
+    pub fn of(mpv: &Mpv) -> Result<&'static Self, libmpv2::Error> {
+        let files: &'static Self = Box::leak(Box::default());
+        // SAFETY: the client is valid, and the files are never freed.
+        let added = unsafe {
+            let user_data = std::ptr::from_ref(files).cast_mut().cast();
+            sys::mpv_stream_cb_add_ro(mpv.ctx.as_ptr(), SCHEME.as_ptr(), user_data, Some(open))
+        };
+        if added < 0 {
+            return Err(libmpv2::Error::Raw(added));
+        }
+        Ok(files)
+    }
+
+    /// The address where libmpv finds this file, once.
+    pub fn put(&self, file: File) -> String {
+        let number = self.next.fetch_add(1, Ordering::Relaxed);
+        self.lock().insert(number, file);
+        format!("{}://{number}", SCHEME.to_string_lossy())
+    }
+
+    /// Those that are not open yet will not be.
+    pub fn clear(&self) {
+        self.lock().clear();
+    }
+
+    fn take(&self, address: &str) -> Option<File> {
+        let (_, number) = address.split_once("://")?;
+        self.lock().remove(&number.parse().ok()?)
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<u64, File>> {
+        self.all.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+unsafe extern "C" fn open(
+    files: *mut c_void,
+    address: *mut c_char,
+    into: *mut sys::mpv_stream_cb_info,
+) -> c_int {
+    // SAFETY: libmpv gives back what it was given with the scheme, and the address that it
+    // opens.
+    let (files, address) = unsafe { (&*files.cast::<Files>(), CStr::from_ptr(address)) };
+    let Some(file) = files.take(&address.to_string_lossy()) else {
+        return mpv_error::LoadingFailed;
+    };
+    // SAFETY: libmpv has it filled here.
+    let into = unsafe { &mut *into };
+    into.cookie = Box::into_raw(Box::new(file)).cast();
+    into.read_fn = Some(read);
+    into.seek_fn = Some(seek);
+    into.size_fn = Some(size);
+    into.close_fn = Some(close);
+    0
+}
+
+unsafe extern "C" fn read(cookie: *mut c_void, into: *mut c_char, count: u64) -> i64 {
+    // SAFETY: libmpv only reads what is open, from one thread at a time.
+    let file = unsafe { &mut *cookie.cast::<File>() };
+    let count = usize::try_from(count).unwrap_or(usize::MAX);
+    // SAFETY: libmpv gives this much room, which holds bytes already.
+    let into = unsafe { slice::from_raw_parts_mut(into.cast::<u8>(), count) };
+    loop {
+        match file.read(into) {
+            Ok(count) => return count as i64,
+            Err(error) if error.kind() == ErrorKind::Interrupted => {}
+            Err(_) => return -1,
+        }
+    }
+}
+
+unsafe extern "C" fn seek(cookie: *mut c_void, place: i64) -> i64 {
+    // SAFETY: as in `read`.
+    let file = unsafe { &mut *cookie.cast::<File>() };
+    let Ok(to) = u64::try_from(place) else {
+        return mpv_error::Generic.into();
+    };
+    match file.seek(SeekFrom::Start(to)) {
+        Ok(_) => place,
+        Err(_) => mpv_error::Generic.into(),
+    }
+}
+
+unsafe extern "C" fn size(cookie: *mut c_void) -> i64 {
+    // SAFETY: as in `read`.
+    let file = unsafe { &*cookie.cast::<File>() };
+    let size = file.metadata().ok().map(|it| it.len());
+    let size = size.and_then(|it| i64::try_from(it).ok());
+    size.unwrap_or(mpv_error::Unsupported.into())
+}
+
+unsafe extern "C" fn close(cookie: *mut c_void) {
+    // SAFETY: it was a box, which libmpv closes once, after all the rest.
+    drop(unsafe { Box::from_raw(cookie.cast::<File>()) });
+}

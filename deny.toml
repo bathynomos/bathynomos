@@ -26,6 +26,7 @@ allow = [
     "BSD-3-Clause",
     "CDLA-Permissive-2.0",
     "ISC",
+    "LGPL-2.1",
     "Unicode-3.0",
     "Zlib",
 ]
