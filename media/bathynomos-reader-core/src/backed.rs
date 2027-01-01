@@ -1,0 +1,184 @@
+//! A server, and what is kept of it on this device: the reader does not have to
+//! know which of them a page comes from.
+
+use std::ops::Range;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+use crate::ahead::Ahead;
+use crate::archive::Source;
+use crate::copies::Copies;
+use crate::server;
+use crate::shelf::{
+    Book, Category, Cover, Details, Error, Inside, Pages, Part, Progress, Result, Series, Shelf,
+    Spot,
+};
+
+/// How long a server that did not answer is not asked for what is here: the
+/// reader would wait for nothing each time.
+const AWAY_FOR: Duration = Duration::from_secs(30);
+
+pub struct Backed {
+    server: Arc<dyn Shelf>,
+    copies: Arc<Copies>,
+    ahead: Ahead,
+    /// When the server did not answer.
+    away: Mutex<Option<Instant>>,
+}
+
+impl Backed {
+    pub fn new(server: Arc<dyn Shelf>, copies: Arc<Copies>) -> Self {
+        Self {
+            ahead: Ahead::new(Arc::clone(&server), Arc::clone(&copies)),
+            server,
+            copies,
+            away: Mutex::default(),
+        }
+    }
+
+    /// What the server says, or else what is here: something else may answer in its
+    /// place, or it may not have it any more.
+    fn ask<T>(
+        &self,
+        ask: impl FnOnce(&dyn Shelf) -> Result<T>,
+        here: impl Fn(&Copies) -> Option<T>,
+    ) -> Result<T> {
+        let away = || self.away.lock().unwrap_or_else(PoisonError::into_inner);
+        let is_away = away().is_some_and(|since| since.elapsed() < AWAY_FOR);
+        if is_away && let Some(here) = here(&self.copies) {
+            return Ok(here);
+        }
+        match ask(&*self.server) {
+            Err(error) => {
+                let is_away = matches!(error, Error::Server(server::Error::Unreachable(_)));
+                *away() = is_away.then(Instant::now);
+                here(&self.copies).ok_or(error)
+            }
+            answer => {
+                *away() = None;
+                answer
+            }
+        }
+    }
+}
+
+impl Shelf for Backed {
+    fn libraries(&self) -> Result<Vec<Category>> {
+        self.server.libraries()
+    }
+
+    fn genres(&self) -> Result<Vec<Category>> {
+        self.server.genres()
+    }
+
+    fn started(&self) -> Result<Vec<Book>> {
+        self.server.started()
+    }
+
+    fn latest(&self, category: Option<&Category>) -> Result<Part> {
+        self.server.latest(category)
+    }
+
+    fn all(&self, category: Option<&Category>, part: usize) -> Result<Part> {
+        self.server.all(category, part)
+    }
+
+    fn search(&self, words: &str) -> Result<Vec<Series>> {
+        self.server.search(words)
+    }
+
+    fn details(&self, series: &str) -> Result<Details> {
+        let details = self.ask(
+            |server| server.details(series),
+            |copies| copies.details(series),
+        );
+        details.map(|details| self.copies.complete(details))
+    }
+
+    fn open(&self, series: &str) -> Result<Inside> {
+        let inside = self.ask(
+            |server| server.open(series),
+            |copies| Some(Inside::Books(copies.details(series)?.into())),
+        )?;
+        Ok(match inside {
+            Inside::Books(details) => Inside::Books(self.copies.complete(*details).into()),
+            other => other,
+        })
+    }
+
+    fn pages(&self, book: &str) -> Result<Pages> {
+        match self.copies.pages(book) {
+            Some(pages) => Ok(pages),
+            None => self.server.pages(book),
+        }
+    }
+
+    fn novel(&self, book: &str) -> Result<Box<dyn Source>> {
+        match self.copies.novel(book) {
+            Some(novel) => Ok(novel),
+            None => self.server.novel(book),
+        }
+    }
+
+    fn spot(&self, novel: &str) -> Result<Option<Spot>> {
+        self.ask(|server| server.spot(novel), |_| Some(None))
+    }
+
+    fn keeps(&self, place: Progress, told: Progress) -> bool {
+        self.server.keeps(place, told)
+    }
+
+    fn page(&self, book: &str, index: usize, is_wanted: &dyn Fn() -> bool) -> Result<Vec<u8>> {
+        match self.copies.page(book, index) {
+            Some(page) => Ok(page),
+            None => {
+                let _coming = self.copies.way.take();
+                self.ahead.page(book, index, is_wanted)
+            }
+        }
+    }
+
+    fn small_page(&self, book: &str, index: usize) -> Result<Vec<u8>> {
+        match self.copies.page(book, index) {
+            Some(page) => Ok(page),
+            None => self.server.small_page(book, index),
+        }
+    }
+
+    fn cover(&self, of: &Cover) -> Result<Vec<u8>> {
+        match self.copies.cover(of) {
+            Some(cover) => Ok(cover),
+            None => self.server.cover(of),
+        }
+    }
+
+    fn told(&self, book: &str) -> Result<Progress> {
+        self.server.told(book)
+    }
+
+    fn mark(&self, book: &str, progress: Progress) -> Result<()> {
+        self.server.mark(book, progress)
+    }
+
+    fn hold(&self, book: &str) {
+        self.server.hold(book);
+    }
+
+    fn close(&self, book: &str) {
+        self.ahead.close(book);
+        self.server.close(book);
+    }
+
+    fn follow(&self, book: &str, pages: Range<usize>) {
+        if self.server.gives_pages(book) && !self.copies.is_whole(book) {
+            self.ahead.follow(book, pages);
+        } else {
+            self.ahead.close(book);
+        }
+    }
+
+    fn retire(&self) {
+        self.ahead.end();
+        self.server.retire();
+    }
+}

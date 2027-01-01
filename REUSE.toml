@@ -557,3 +557,16 @@ path = "games/bathynomos-rcheevos/rcheevos/include/libretro.h"
 precedence = "override"
 SPDX-FileCopyrightText = "The RetroArch team"
 SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "media/bathynomos-reader-core/assets/literata/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2017 The Literata Project Authors (https://github.com/googlefonts/literata)"
+SPDX-License-Identifier = "OFL-1.1"
+
+# From the tests of libarchive.
+[[annotations]]
+path = "media/bathynomos-reader-core/tests/rar/*.rar"
+precedence = "override"
+SPDX-FileCopyrightText = "The libarchive contributors (https://www.libarchive.org)"
+SPDX-License-Identifier = "BSD-2-Clause"

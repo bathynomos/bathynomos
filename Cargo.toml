@@ -29,6 +29,8 @@ anyhow = "1"
 # In 1.7.0, the idle threads never end and each wakes twice a second.
 blocking = "~1.6"
 clap = { version = "4", features = ["derive"] }
+openssl-probe = "0.2"
+rustls = { version = "0.23", default-features = false }
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
@@ -37,6 +39,7 @@ base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1"
+ureq = { version = "3", default-features = false, features = ["gzip", "json", "rustls"] }
 vsock = "0.5"
 
 [workspace.lints.rust]
@@ -66,6 +69,15 @@ miniz_oxide.opt-level = 3
 png.opt-level = 3
 simd-adler32.opt-level = 3
 zlib-rs.opt-level = 3
+# Pictures of books are too slow to decode without it.
+fast_image_resize.opt-level = 2
+gif.opt-level = 2
+image.opt-level = 2
+image-webp.opt-level = 2
+rar-reader.opt-level = 2
+weezl.opt-level = 2
+zune-core.opt-level = 2
+zune-jpeg.opt-level = 2
 # Without it, a loaded machine resamples the sound of a game more slowly than it plays.
 bathynomos-engine-io.opt-level = 3
 rubato.opt-level = 3

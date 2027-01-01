@@ -1,0 +1,715 @@
+//! The novels that are read: their text is laid out in pages here, for the screen
+//! and for what the reader chose.
+
+mod counts;
+pub mod reading;
+pub mod text;
+
+use std::collections::{HashMap, VecDeque};
+use std::io::{BufReader, SeekFrom};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use bathynomos_novel::draw::{self, Pen};
+use bathynomos_novel::epub::{self, Entry, Epub};
+use bathynomos_novel::fonts::Fonts;
+use bathynomos_novel::layout::{self, Laid, Settings, Sheet};
+use serde::{Deserialize, Serialize};
+use tracing::warn;
+
+use self::counts::Counts;
+use self::text::Typeface;
+use crate::archive::Source;
+use crate::naming;
+use crate::picture::{self, Picture};
+use crate::room::Room;
+use crate::shelf::{Error, Key, Result, ShelfId};
+use crate::shelves::Shelves;
+use crate::state::Request;
+
+/// A novel has no pages of its own: where the reader is in it is kept as one of so
+/// many, and the first of them is 0.
+pub const PAGES: usize = 1001;
+
+static LITERATA: &[u8] = include_bytes!("../assets/literata/Literata.ttf");
+static LITERATA_ITALIC: &[u8] = include_bytes!("../assets/literata/Literata-Italic.ttf");
+/// That of the interface.
+pub static MANROPE: &[u8] = include_bytes!("../../../image/typeface/Manrope.ttf");
+
+/// How many parts stay laid out: the one that is read, and those beside it.
+const MOST_LAID: usize = 3;
+/// A long novel takes a slow device minutes to count.
+const KEPT_EVERY: Duration = Duration::from_secs(10);
+
+pub type Text = Epub<BufReader<Box<dyn Source>>>;
+
+/// What is known of a novel once it is open.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Outline {
+    /// The place of each of its parts among all those that the file lists.
+    pub parts: Vec<u32>,
+    pub contents: Vec<Entry>,
+    /// Where the pages of the printed book start, when the file tells.
+    pub pages: Vec<Entry>,
+    pub authors: Vec<String>,
+}
+
+/// How the text is laid out.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Layout {
+    pub typeface: Typeface,
+    pub settings: Settings,
+    pub sheet: Sheet,
+}
+
+/// What tells the pages of a part from one another.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Part {
+    /// The character that each page starts with. There is always one.
+    pub starts: Vec<usize>,
+    pub measure: Measure,
+}
+
+/// What is the same in a part however it is laid out.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Measure {
+    /// In characters.
+    pub length: usize,
+    /// Where the entries of the contents lead in it, by their index.
+    pub entries: Vec<(usize, usize)>,
+    /// The same for the pages of the printed book.
+    pub pages: Vec<(usize, usize)>,
+}
+
+/// What comes of a layout.
+#[derive(Debug)]
+pub enum Told {
+    /// A part is laid out.
+    Part(usize, Part),
+    /// It is not yet, but this is known of it.
+    Measure(usize, Measure),
+    /// The file cannot be read any more: no other part comes.
+    Stopped,
+}
+
+/// False when nobody listens any more.
+pub type Tell = Box<dyn Fn(Told) -> bool + Send>;
+
+/// The page of a novel, by its place in a layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Sight {
+    pub layout: Request,
+    pub part: usize,
+    pub page: usize,
+}
+
+pub struct Novels {
+    shelves: Arc<Shelves>,
+    counts: Counts,
+    /// Those that are read or waited for, and what draws them once they are open.
+    held: Mutex<HashMap<Key, Option<Arc<Desk>>>>,
+}
+
+/// What draws the pages of a novel.
+struct Desk {
+    language: String,
+    tools: Mutex<Tools>,
+    /// Never held for long, unlike the tools.
+    pages: Mutex<Pages>,
+}
+
+/// Those that draw one page at a time.
+struct Tools {
+    /// `None` while its drive may be unplugged.
+    text: Option<Text>,
+    /// Those of the last layout.
+    typeface: Typeface,
+    fonts: Fonts,
+    pen: Pen,
+}
+
+#[derive(Default)]
+struct Pages {
+    layout: Option<(Request, Layout)>,
+    /// The last parts that were asked for.
+    laid: VecDeque<(usize, Arc<Laid>)>,
+    /// Ends the thread that lays out the whole book.
+    is_given_up: Arc<AtomicBool>,
+}
+
+impl From<epub::Error> for Error {
+    fn from(error: epub::Error) -> Self {
+        match error {
+            epub::Error::File(error) => Self::File(error),
+            epub::Error::Protected => Self::Unsupported(error.to_string()),
+            epub::Error::Damaged(_) => Self::Damaged(error.to_string()),
+        }
+    }
+}
+
+fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Opens the file of a novel.
+pub fn open(file: Box<dyn Source>) -> Result<Text> {
+    Ok(Epub::open(BufReader::new(file))?)
+}
+
+/// The regular one first. Manrope has no italic letters: they are slanted, and those
+/// of Literata are not among them.
+fn fonts(typeface: Typeface) -> Result<Fonts> {
+    let files: &[&[u8]] = match typeface {
+        Typeface::Literata => &[LITERATA, LITERATA_ITALIC],
+        Typeface::Manrope => &[MANROPE, LITERATA],
+    };
+    Fonts::new(files.iter().map(|file| Arc::from(*file)))
+        .ok_or_else(|| Error::Unsupported("there is no typeface".to_owned()))
+}
+
+impl Novels {
+    /// What is counted is kept in this directory, which holds nothing else.
+    pub fn new(shelves: Arc<Shelves>, counts: PathBuf) -> Self {
+        Self {
+            shelves,
+            counts: Counts::new(counts),
+            held: Mutex::default(),
+        }
+    }
+
+    /// Somebody will read this book, or gives it up with [`Self::close`].
+    pub fn hold(&self, book: &Key) {
+        lock(&self.held).entry(book.clone()).or_default();
+    }
+
+    pub fn close(&self, book: &Key) {
+        if let Some(desk) = lock(&self.held).remove(book).flatten() {
+            lock(&desk.pages).give_up();
+        }
+    }
+
+    /// The drives can be unmounted; what is laid out stays to be seen. It waits for
+    /// the page that is being drawn.
+    pub fn let_go(&self, shelf: ShelfId) {
+        let held = lock(&self.held);
+        let desks = held.iter().filter(|(book, _)| book.shelf == shelf);
+        let desks: Vec<Arc<Desk>> = desks.filter_map(|(_, desk)| desk.clone()).collect();
+        drop(held);
+        for desk in &desks {
+            lock(&desk.pages).give_up();
+        }
+        for desk in &desks {
+            lock(&desk.tools).text = None;
+        }
+    }
+
+    /// Opens a book that is held.
+    pub fn open(&self, book: &Key, file: Box<dyn Source>) -> Result<Outline> {
+        let text = open(file)?;
+        let numbers = text.numbers.iter();
+        let numbers = numbers.map(|number| u32::try_from(*number).unwrap_or(u32::MAX));
+        let outline = Outline {
+            parts: numbers.collect(),
+            contents: text.contents.clone(),
+            pages: text.pages.clone(),
+            authors: naming::people(&text.about.authors),
+        };
+        let desk = Desk {
+            language: text.about.language.clone(),
+            tools: Mutex::new(Tools {
+                text: Some(text),
+                typeface: Typeface::default(),
+                fonts: fonts(Typeface::default())?,
+                pen: Pen::default(),
+            }),
+            pages: Mutex::default(),
+        };
+        // It may have been given up in the meantime, and even opened again.
+        if let Some(place) = lock(&self.held).get_mut(book) {
+            place.get_or_insert_with(|| Arc::new(desk));
+        }
+        Ok(outline)
+    }
+
+    fn desk(&self, book: &Key) -> Result<Arc<Desk>> {
+        let held = lock(&self.held);
+        held.get(book).cloned().flatten().ok_or(Error::Unwanted)
+    }
+
+    fn file(&self, book: &Key) -> Result<Box<dyn Source>> {
+        self.shelves.of(book.shelf)?.novel(&book.id)
+    }
+
+    /// Lays out these parts of a book, in this order, on a thread of its own, and tells
+    /// what it knows already of those that can wait. Those that are laid out already
+    /// stay when the request is the same as before.
+    pub fn lay(
+        self: &Arc<Self>,
+        request: Request,
+        book: Key,
+        layout: Layout,
+        parts: Vec<usize>,
+        tell: Tell,
+    ) -> Result<()> {
+        let desk = self.desk(&book)?;
+        let is_given_up = {
+            let mut pages = lock(&desk.pages);
+            pages.give_up();
+            if pages.layout.is_none_or(|(last, _)| last != request) {
+                pages.layout = Some((request, layout));
+                pages.laid.clear();
+            }
+            pages.is_given_up = Arc::default();
+            Arc::clone(&pages.is_given_up)
+        };
+        let novels = Arc::clone(self);
+        thread::Builder::new()
+            .name("layout".to_owned())
+            .spawn(move || {
+                let is_wanted = || !is_given_up.load(Ordering::Relaxed);
+                let done = novels.count(&book, &desk, (request, layout), parts, &is_wanted, &tell);
+                if let Err(error) = done
+                    && is_wanted()
+                {
+                    warn!(%error, "the pages of a novel are not all counted");
+                    tell(Told::Stopped);
+                }
+            })?;
+        Ok(())
+    }
+
+    /// Tells all of these parts, and keeps what was not known of them, even when it is
+    /// not wanted any more.
+    fn count(
+        &self,
+        book: &Key,
+        desk: &Desk,
+        (request, layout): (Request, Layout),
+        mut parts: Vec<usize>,
+        is_wanted: &dyn Fn() -> bool,
+        tell: &Tell,
+    ) -> Result<()> {
+        let mut file = self.file(book)?;
+        let size = file.seek(SeekFrom::End(0))?;
+        file.rewind()?;
+        let text = open(file)?;
+        let name = self.shelves.lasting_name(book).ok_or(Error::Gone)?;
+        let mut counted = self.counts.of(&name, size, layout, text.numbers.len());
+        // The first ones are about to be read: they are laid out in any case.
+        let rest = parts.split_off(parts.len().min(MOST_LAID));
+        for part in parts.iter().chain(&rest) {
+            if let Some(measure) = counted.measure(*part)
+                && !(is_wanted() && tell(Told::Measure(*part, measure.clone())))
+            {
+                return Ok(());
+            }
+        }
+        for part in rest {
+            if let Some(known) = counted.part(part) {
+                if !(is_wanted() && tell(Told::Part(part, known))) {
+                    return Ok(());
+                }
+            } else {
+                parts.push(part);
+            }
+        }
+        let mut is_kept = true;
+        let mut last = Instant::now();
+        let done = desk.lay_all(
+            text,
+            (request, layout),
+            &parts,
+            is_wanted,
+            &mut |part, laid| {
+                if counted.part(part).as_ref() != Some(&laid) {
+                    counted.learn(part, &laid);
+                    is_kept = false;
+                }
+                // The application may end at any time.
+                if !is_kept && last.elapsed() > KEPT_EVERY {
+                    self.counts.keep(&name, &mut counted);
+                    (is_kept, last) = (true, Instant::now());
+                }
+                tell(Told::Part(part, laid))
+            },
+        );
+        if !is_kept {
+            self.counts.keep(&name, &mut counted);
+        }
+        done
+    }
+
+    /// Draws a page, with the ink of this colour on nothing.
+    pub fn draw(&self, book: &Key, sight: Sight, ink: [u8; 3], room: &Room) -> Result<Picture> {
+        let desk = self.desk(book)?;
+        let mut tools = lock(&desk.tools);
+        let laid = match desk.laid(&mut tools, sight) {
+            Err(Error::File(_)) => {
+                // Its drive may be there again.
+                tools.text = Some(open(self.file(book)?)?);
+                desk.laid(&mut tools, sight)?
+            }
+            laid => laid?,
+        };
+        let Tools {
+            text, fonts, pen, ..
+        } = &mut *tools;
+        let page = draw::draw(&laid, sight.page, fonts, pen);
+        let mut picture = Picture::inked(page.width, page.height, &page.ink, ink);
+        for placed in &page.pictures {
+            let text = match text {
+                Some(text) => text,
+                None => text.insert(open(self.file(book)?)?),
+            };
+            let file = match text.file(&placed.name) {
+                Err(epub::Error::File(error)) => return Err(error.into()),
+                file => file.map_err(Error::from),
+            };
+            let drawn = file.and_then(|file| {
+                let size = (placed.width, placed.height);
+                let drawn = picture::decode(&file, room)
+                    .and_then(|(whole, _place)| picture::resized(&whole, size));
+                drawn.map_err(|error| Error::Damaged(error.to_string()))
+            });
+            match drawn {
+                Ok(it) => picture.put(&it, (placed.x, placed.y)),
+                Err(error) => warn!(%error, "a picture of a novel is not shown"),
+            }
+        }
+        Ok(picture)
+    }
+}
+
+impl Tools {
+    fn set_in(&mut self, typeface: Typeface) -> Result<()> {
+        if self.typeface != typeface {
+            self.fonts = fonts(typeface)?;
+            self.typeface = typeface;
+        }
+        Ok(())
+    }
+}
+
+impl Pages {
+    fn give_up(&self) {
+        self.is_given_up.store(true, Ordering::Relaxed);
+    }
+
+    fn keep(&mut self, request: Request, part: usize, laid: Arc<Laid>) {
+        if self.layout.is_some_and(|(last, _)| last == request) {
+            self.laid.retain(|(known, _)| *known != part);
+            self.laid.push_back((part, laid));
+            if self.laid.len() > MOST_LAID {
+                self.laid.pop_front();
+            }
+        }
+    }
+}
+
+impl Desk {
+    /// Lays out these parts of a file of its own: the pages are drawn at the same
+    /// time.
+    fn lay_all(
+        &self,
+        mut text: Text,
+        (request, layout): (Request, Layout),
+        parts: &[usize],
+        is_wanted: &dyn Fn() -> bool,
+        tell: &mut dyn FnMut(usize, Part) -> bool,
+    ) -> Result<()> {
+        let mut fonts = fonts(layout.typeface)?;
+        for &part in parts {
+            if !is_wanted() {
+                return Ok(());
+            }
+            let chapter = match text.chapter(part) {
+                Ok(chapter) => chapter,
+                Err(epub::Error::File(error)) => return Err(error.into()),
+                // One that is damaged does not hide the others.
+                Err(error) => {
+                    warn!(%error, part, "a part of a novel is not shown");
+                    Default::default()
+                }
+            };
+            let Layout {
+                settings, sheet, ..
+            } = layout;
+            let laid = layout::lay(
+                &chapter,
+                &mut fonts,
+                sheet,
+                settings,
+                &self.language,
+                is_wanted,
+            );
+            let Some(laid) = laid else {
+                return Ok(());
+            };
+            let places = |entries: &[Entry]| {
+                let entries = entries.iter().enumerate();
+                let entries = entries.filter(|(_, entry)| entry.part == part);
+                let places = entries.map(|(index, entry)| {
+                    let anchor = entry.anchor.as_ref();
+                    let place = anchor.map(|anchor| chapter.anchors.get(anchor).copied());
+                    (index, place.unwrap_or(Some(0)))
+                });
+                places.collect::<Vec<_>>()
+            };
+            // An entry of the contents whose place is not there leads to the chapter.
+            let entries = places(&text.contents).into_iter();
+            let entries = entries.map(|(index, place)| (index, place.unwrap_or_default()));
+            let pages = places(&text.pages).into_iter();
+            let pages = pages.filter_map(|(index, place)| Some((index, place?)));
+            let told = Part {
+                starts: (0..laid.page_count())
+                    .map(|page| laid.start(page))
+                    .collect(),
+                measure: Measure {
+                    length: chapter.length,
+                    entries: entries.collect(),
+                    pages: pages.collect(),
+                },
+            };
+            {
+                // The first ones are those that are read next.
+                let mut pages = lock(&self.pages);
+                if pages.laid.len() < MOST_LAID {
+                    pages.keep(request, part, Arc::new(laid));
+                }
+            }
+            if !tell(part, told) {
+                return Ok(());
+            }
+        }
+        Ok(())
+    }
+
+    /// The part of a page, laid out again if it was a while ago.
+    fn laid(&self, tools: &mut Tools, sight: Sight) -> Result<Arc<Laid>> {
+        let (request, layout, laid) = {
+            let pages = lock(&self.pages);
+            let layout = pages.layout.filter(|(last, _)| *last == sight.layout);
+            let (request, layout) = layout.ok_or(Error::Unwanted)?;
+            let laid = pages.laid.iter().find(|(part, _)| *part == sight.part);
+            (request, layout, laid.map(|(_, laid)| Arc::clone(laid)))
+        };
+        let Layout {
+            typeface,
+            settings,
+            sheet,
+        } = layout;
+        tools.set_in(typeface)?;
+        if let Some(laid) = laid {
+            return Ok(laid);
+        }
+        let gone = || Error::File(std::io::ErrorKind::NotFound.into());
+        let chapter = match tools.text.as_mut().ok_or_else(gone)?.chapter(sight.part) {
+            Err(epub::Error::Damaged(_)) => Default::default(),
+            chapter => chapter?,
+        };
+        let fonts = &mut tools.fonts;
+        let laid = layout::lay(&chapter, fonts, sheet, settings, &self.language, || true);
+        let laid = Arc::new(laid.ok_or(Error::Unwanted)?);
+        lock(&self.pages).keep(request, sight.part, Arc::clone(&laid));
+        Ok(laid)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{self, File};
+    use std::io::Write;
+    use std::path::Path;
+    use std::sync::mpsc;
+
+    use super::text::{Frame, Sheets, Text as Choices};
+    use super::*;
+    use crate::copies::Store;
+    use crate::drive::Drives;
+    use crate::server::Places;
+    use crate::shelf::{Cover, Progress, Shelf, Spot};
+    use crate::state::DRIVES;
+    use bathynomos_kit::notes::Notes;
+
+    type TestResult<T = ()> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+    const PACKAGE: &str = r##"<package xmlns:dc="dc"><metadata>
+        <dc:title>Songs</dc:title><dc:creator>Blake</dc:creator><dc:language>en</dc:language>
+        </metadata><manifest>
+        <item id="a" href="a.xhtml"/><item id="b" href="b.xhtml"/><item id="c" href="c.xhtml"/>
+        <item id="p" href="p.png" properties="cover-image"/>
+        <item id="n" href="n.xhtml" properties="nav"/></manifest>
+        <spine><itemref idref="a"/><itemref idref="b"/><itemref idref="c"/></spine></package>"##;
+    const CONTENTS: &str = r##"<nav><ol><li><a href="b.xhtml">Two</a></li>
+        <li><a href="b.xhtml#x">Three</a></li></ol></nav>
+        <nav epub:type="page-list"><ol><li><a href="b.xhtml#x">7</a></li>
+        <li><a href="b.xhtml#gone">8</a></li></ol></nav>"##;
+
+    fn write_book(path: &Path) -> TestResult {
+        let text = "<p>Tyger Tyger, burning bright, in the forests of the night.</p>".repeat(200);
+        let marked = format!("{text}<p id=\"x\">Little lamb</p>{text}");
+        let mut picture = std::io::Cursor::new(Vec::new());
+        image::GrayImage::new(40, 60).write_to(&mut picture, image::ImageFormat::Png)?;
+        let container = r#"<container><rootfile full-path="p.opf"/></container>"#;
+        let files: [(&str, &[u8]); 7] = [
+            ("META-INF/container.xml", container.as_bytes()),
+            ("p.opf", PACKAGE.as_bytes()),
+            ("n.xhtml", CONTENTS.as_bytes()),
+            ("a.xhtml", br#"<p><img src="p.png"/></p>"#),
+            ("b.xhtml", marked.as_bytes()),
+            // More than any book has: it is damaged.
+            ("c.xhtml", &vec![b' '; (8 << 20) + 1]),
+            ("p.png", &picture.into_inner()),
+        ];
+        let mut book = zip::ZipWriter::new(File::create(path)?);
+        for (name, content) in files {
+            book.start_file(name, zip::write::SimpleFileOptions::default())?;
+            book.write_all(content)?;
+        }
+        book.finish()?;
+        Ok(())
+    }
+
+    #[test]
+    fn a_novel_is_read_from_a_drive_that_comes_and_goes() -> TestResult {
+        let (drive, state) = (tempfile::tempdir()?, tempfile::tempdir()?);
+        let path = drive.path().join("Songs.epub");
+        write_book(&path)?;
+        let places = Notes::open(state.path().join("places.json"))?;
+        let drives = Arc::new(Drives::new(DRIVES, places));
+        drives.show(&[drive.path().to_owned()]);
+        let series = drives.latest(None)?.series;
+        let details = drives.details(&series[0].key.id)?;
+        assert_eq!(details.authors, ["Blake"]);
+        let book = details.books[0].key.clone();
+        assert!(!drives.cover(&Cover::Book(book.id.clone()))?.is_empty());
+        let shelves = Arc::new(Shelves::new(
+            Arc::clone(&drives),
+            Store::new(state.path().join("books")),
+            Places::open(state.path().join("read.json"))?,
+        ));
+        let novels = Arc::new(Novels::new(shelves, state.path().join("counts")));
+        let file = || drives.novel(&book.id);
+
+        // One that is given up while it is opened is not held.
+        novels.open(&book, file()?)?;
+        assert!(novels.desk(&book).is_err());
+        novels.hold(&book);
+        let outline = novels.open(&book, file()?)?;
+        assert_eq!((outline.parts, outline.contents.len()), (vec![0, 1, 2], 2));
+        assert_eq!(outline.pages[0].title, "7");
+        assert_eq!(outline.authors, ["Blake"]);
+
+        let layout = Sheets::new(
+            &Choices::default(),
+            (800.0, 600.0),
+            1.0,
+            true,
+            &Frame::default(),
+        )
+        .layout();
+        let set = |request, layout, parts: &[usize]| -> TestResult<Vec<(usize, Part)>> {
+            let (tells, told) = mpsc::channel();
+            let tell = move |it| tells.send(it).is_ok();
+            novels.lay(request, book.clone(), layout, parts.into(), Box::new(tell))?;
+            let part = |it| match it {
+                Told::Part(part, laid) => Some(Ok((part, laid))),
+                Told::Measure(..) => None,
+                Told::Stopped => Some(Err("it stopped".into())),
+            };
+            told.iter().filter_map(part).collect()
+        };
+        let lay = |request, parts: &[usize]| set(request, layout, parts);
+        let laid = lay(5, &[1, 2, 0])?;
+        let order: Vec<usize> = laid.iter().map(|(part, _)| *part).collect();
+        assert_eq!(order, [1, 2, 0]);
+        let (_, text) = &laid[0];
+        assert!(text.starts.len() > 10);
+        assert_eq!(text.measure.entries, [(0, 0), (1, 200 * 57)]);
+        assert_eq!(text.measure.pages, [(0, 200 * 57)]);
+        assert_eq!(laid[1].1.starts, [0]);
+
+        // Counted once, it is known at once the next time, in another layout too.
+        let known = |layout: Layout| {
+            let size = fs::metadata(&path)?.len();
+            let counted = novels.counts.of(&book.id, size, layout, 3);
+            let parts: Vec<_> = (0..3).map(|it| counted.part(it)).collect();
+            TestResult::Ok((parts, counted.measure(1).cloned()))
+        };
+        let part = |index: usize| laid.iter().find(|(it, _)| *it == index);
+        let parts: Vec<_> = (0..3).map(|it| Some(part(it)?.1.clone())).collect();
+        let measure = parts[1].as_ref().map(|it| it.measure.clone());
+        assert_eq!(known(layout)?, (parts, measure.clone()));
+        let other = Layout {
+            typeface: Typeface::Manrope,
+            ..layout
+        };
+        assert_eq!(known(other)?, (vec![None; 3], measure));
+
+        let room = Room::new(1 << 20, 1, 1 << 20);
+        let draw = |layout, part, page| {
+            let sight = Sight { layout, part, page };
+            novels.draw(&book, sight, [255, 0, 0], &room)
+        };
+        let picture = draw(5, 1, 3)?;
+        assert_eq!((picture.width, picture.height), (layout.sheet.width, 600));
+        let pixels = picture.rows(0, 600);
+        assert!(pixels.as_chunks().0.contains(&[255, 0, 0, 255]));
+        // The same page in another typeface, and back.
+        let text = picture.rows(0, 600);
+        let typeface = Typeface::Manrope;
+        set(6, Layout { typeface, ..layout }, &[1])?;
+        assert!(draw(6, 1, 3)?.rows(0, 600) != text);
+        lay(5, &[1, 2, 0])?;
+        assert!(draw(5, 1, 3)?.rows(0, 600) == text);
+        // The picture of the first part is black, and hides the paper.
+        let pixels = draw(5, 0, 0)?.rows(0, 600);
+        assert!(pixels.as_chunks().0.contains(&[0, 0, 0, 255]));
+        // One that is damaged is empty, and those of another layout are not drawn.
+        assert!(draw(5, 2, 0)?.rows(0, 600).iter().all(|it| *it == 0));
+        assert!(matches!(draw(4, 1, 0), Err(Error::Unwanted)));
+        // One that was slow to open does not take the place of the one that is read.
+        novels.open(&book, file()?)?;
+        draw(5, 1, 3)?;
+
+        // What is laid out stays to be seen without its drive.
+        let away = drive.path().join("away");
+        fs::rename(&path, &away)?;
+        novels.let_go(DRIVES);
+        draw(5, 1, 4)?;
+        assert!(draw(5, 0, 0).is_err());
+        assert!(lay(5, &[0]).is_err_and(|error| error.to_string() == "it stopped"));
+        draw(5, 1, 4)?;
+        fs::rename(&away, &path)?;
+        draw(5, 0, 0)?;
+
+        // Nothing goes on once it is closed, or its drive may be gone.
+        type End<'a> = &'a dyn Fn();
+        let ends: [End; 2] = [&|| novels.let_go(DRIVES), &|| novels.close(&book)];
+        for end in ends {
+            let (tells, told) = mpsc::channel();
+            let (goes_on, waits) = mpsc::channel::<()>();
+            let tell = move |it| tells.send(it).is_ok() && waits.recv().is_ok();
+            novels.lay(5, book.clone(), layout, vec![0, 1, 2], Box::new(tell))?;
+            told.recv()?;
+            end();
+            goes_on.send(())?;
+            assert!(told.recv().is_err());
+        }
+
+        let spot = Some(Spot::new(1, 300, 600));
+        let progress = Progress {
+            page: 400,
+            spot,
+            ..Progress::default()
+        };
+        drives.mark(&book.id, progress)?;
+        let kept = &drives.started()?[0];
+        assert_eq!((kept.progress.spot, kept.pages), (spot, PAGES));
+        assert!(draw(5, 1, 4).is_err());
+        Ok(())
+    }
+}
