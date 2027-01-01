@@ -52,8 +52,8 @@ jobs:
         uses: ./.github/actions/changes
         with:
           related: |
-            ^crates/bathynomos-(id|toml|confined|game-files|prepare|test-n3ds)/
-            ^crates/bathynomos-library/tests/(image|program)/
+            ^[a-z]+/bathynomos-(id|toml|confined|game-files|prepare|test-n3ds)/
+            ^games/bathynomos-library/tests/(image|program)/
             ^Cargo\.(toml|lock)$
             ^rust-toolchain\.toml$
             ^\.github/workflows/ci\.yml$
@@ -112,7 +112,7 @@ jobs:
           python3 -B tools/navigation/gen.py "$RUNNER_TEMP/navigation.toml"
           diff -u docs/design/navigation.toml "$RUNNER_TEMP/navigation.toml"
       - name: Check that QML names its colours, sizes and durations
-        run: python3 -B tools/design/check.py crates/*/qml crates/bathynomos-shell/examples
+        run: python3 -B tools/design/check.py */bathynomos-*/qml system/bathynomos-shell/examples
 
   lint:
     name: Format and lint
@@ -147,7 +147,7 @@ jobs:
         uses: ./.github/actions/changes
         with:
           related: |-
-            ^crates/bathynomos-(game-files|games|id|library|recipe|recipe-tool|toml)/
+            ^[a-z]+/bathynomos-(game-files|games|id|library|recipe|recipe-tool|toml)/
             ^Cargo\.lock$
             ^\.github/workflows/ci\.yml$
       - if: ${{ steps.recipes.outputs.related == 'true' }}

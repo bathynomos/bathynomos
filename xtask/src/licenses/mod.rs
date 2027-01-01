@@ -229,7 +229,7 @@ fn bathynomos(destdir: Option<&Path>) -> Result<()> {
 fn home(licenses: &Path) -> Result<()> {
     Notices::collect(&[HOME])?.install(licenses)?;
     copy(
-        &repo_root().join("crates/bathynomos-home/dist/licenses/musl.txt"),
+        &repo_root().join("home/bathynomos-home/dist/licenses/musl.txt"),
         &licenses.join("musl/COPYRIGHT"),
         0o644,
     )

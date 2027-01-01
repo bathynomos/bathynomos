@@ -10,8 +10,8 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
-bathynomos-games = { path = "../../crates/bathynomos-games" }
-bathynomos-library = { path = "../../crates/bathynomos-library" }
+bathynomos-games = { path = "../../games/bathynomos-games" }
+bathynomos-library = { path = "../../games/bathynomos-library" }
 
 [lints]
 workspace = true

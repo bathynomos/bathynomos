@@ -587,7 +587,7 @@ The three "Game picture" settings are global; the picture itself is described in
 
 ### Themes
 
-T3 List, opened by Settings > Display > Theme: one row per theme, in the order of `crates/bathynomos-design/src/themes.rs`, the current one with the mark and the focus. At the right, where the previews of Settings are, a small Home shows the player's first tiles as the focused theme draws them, then its name. Under it, nothing: the names say what the pictures show. A applies the theme to the current profile and returns to the row; B changes nothing. When the library cannot store it, the notice of a [profile](#profiles) that could not be changed shows.
+T3 List, opened by Settings > Display > Theme: one row per theme, in the order of `interface/bathynomos-design/src/themes.rs`, the current one with the mark and the focus. At the right, where the previews of Settings are, a small Home shows the player's first tiles as the focused theme draws them, then its name. Under it, nothing: the names say what the pictures show. A applies the theme to the current profile and returns to the row; B changes nothing. When the library cannot store it, the notice of a [profile](#profiles) that could not be changed shows.
 
 The first two are the colours of the interface, Dark and Light; the others are pictures behind Home, and behind ["Who's playing?"](experience.md#whos-playing), over the dark colours ([ADR 0087](../adr/0087-a-theme-for-each-profile.md)); the pictures and their sources are in [assets.md](assets.md#themes). On a small screen the list has no preview, as in all of Settings.
 

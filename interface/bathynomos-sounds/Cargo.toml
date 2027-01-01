@@ -1,0 +1,23 @@
+[package]
+name = "bathynomos-sounds"
+description = "Plays the sounds of the interface, for each program that has one"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+bathynomos-design = { path = "../bathynomos-design" }
+hound = "3"
+pipewire = { version = "0.10", features = ["v0_3_49"] }
+rtrb = "0.4"
+tracing.workspace = true
+
+[dev-dependencies]
+bathynomos-test-pipewire = { path = "../../tests/bathynomos-test-pipewire" }
+tempfile.workspace = true
+
+[lints]
+workspace = true

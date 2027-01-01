@@ -27,19 +27,19 @@ enum Task {
 }
 
 pub fn run(args: &Args) -> Result<()> {
-    let crates = repo_root().join("crates");
+    let system = repo_root().join("system");
     let programs = || std::iter::once(SHELL).chain(OTHERS);
     match args.task {
         Task::Update => {
-            programs().try_for_each(|name| bathynomos_linguist::update(&crates.join(name), name))
+            programs().try_for_each(|name| bathynomos_linguist::update(&system.join(name), name))
         }
         Task::Check => {
             for name in programs() {
-                bathynomos_linguist::check(&crates.join(name), name)?;
+                bathynomos_linguist::check(&system.join(name), name)?;
             }
-            let shell = bathynomos_linguist::locales(&crates.join(SHELL))?;
+            let shell = bathynomos_linguist::locales(&system.join(SHELL))?;
             for name in OTHERS {
-                let other = bathynomos_linguist::locales(&crates.join(name))?;
+                let other = bathynomos_linguist::locales(&system.join(name))?;
                 ensure!(
                     shell == other,
                     "{SHELL} is in {shell:?}, and {name} in {other:?}"

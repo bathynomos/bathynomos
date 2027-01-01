@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 15
     env:
       TARGET: ${{ inputs.target }}
-      DISC: crates/bathynomos-library/tests/discs/cdzl.chd
+      DISC: games/bathynomos-library/tests/discs/cdzl.chd
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/packages
@@ -58,7 +58,7 @@ jobs:
           ! grep --extended-regexp 'INTERP|NEEDED' headers
       - name: The container starts, answers and stops
         run: |
-          docker build --tag bathynomos-home --file crates/bathynomos-home/dist/Containerfile "$RUNNER_TEMP/tree"
+          docker build --tag bathynomos-home --file home/bathynomos-home/dist/Containerfile "$RUNNER_TEMP/tree"
           install -D --mode=0644 --target-directory="$RUNNER_TEMP/games" "$DISC"
           docker run --detach --name bathynomos-home --network host --read-only --cap-drop ALL \
             --security-opt no-new-privileges --volume bathynomos-home:/data \
@@ -74,7 +74,7 @@ jobs:
       - name: The unit starts, answers and stops
         run: |
           sudo install --target-directory=/usr/local/bin "$RUNNER_TEMP/tree/usr/bin/bathynomos-home"
-          sudo install --mode=0644 --target-directory=/etc/systemd/system crates/bathynomos-home/dist/bathynomos-home.service
+          sudo install --mode=0644 --target-directory=/etc/systemd/system home/bathynomos-home/dist/bathynomos-home.service
           systemd-analyze verify /etc/systemd/system/bathynomos-home.service
           sudo systemctl start bathynomos-home
           sudo timeout 30 sh -c 'until bathynomos-home status | grep Port; do sleep 1; done'
@@ -84,7 +84,7 @@ jobs:
         run: |
           sed --expression 's|^Type=.*|Type=oneshot|' --expression '/^Restart/d' \
             --expression "s|^ExecStart=.*|ExecStart=/usr/local/bin/bathynomos-home read-disc\nStandardInput=file:$PWD/$DISC|" \
-            crates/bathynomos-home/dist/bathynomos-home.service | sudo tee /run/systemd/system/read-disc.service
+            home/bathynomos-home/dist/bathynomos-home.service | sudo tee /run/systemd/system/read-disc.service
           sudo systemctl start read-disc
           sudo journalctl --unit=read-disc --output=cat | grep --line-regexp ps1
       - name: Show the logs

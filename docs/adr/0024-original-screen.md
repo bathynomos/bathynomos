@@ -100,7 +100,7 @@ Level 2 captures the game's output on the headless engine for each value and eac
 
 ## Consequences
 - `bathynomos-games`, the engine manifest and `org.bathynomos.Game1` rename sharpness to picture and gain the value `original`; the shell's setting is renamed.
-- `bathynomos-emu` gains a rendering stage, the ported shaders under `crates/bathynomos-emu/shaders/`, a start-up measurement of the GPU, and reads the `wl_output` name, subpixel order and transform.
+- `bathynomos-emu` gains a rendering stage, the ported shaders under `games/bathynomos-emu/shaders/`, a start-up measurement of the GPU, and reads the `wl_output` name, subpixel order and transform.
 - Start-up takes longer when "Original screen" is chosen, mostly to compile the shaders and measure the levels: on Mesa's software GL (llvmpipe, release build, median of five starts), a television game reported ready 209 ms later (225 ms against 16 ms) and a Game Boy Advance game 31 ms later (51 ms against 20 ms), measured from the audio thread to `READY`. Measured on software GL; unverified on real GPUs.
 - The design documents (experience.md, content.md) change the setting's name, values and help line.
 
