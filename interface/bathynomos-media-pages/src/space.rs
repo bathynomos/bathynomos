@@ -1,0 +1,458 @@
+//! What the views see of the pages of the player, and what they tell of a finger.
+
+use std::io;
+use std::pin::Pin;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
+
+use bathynomos_controller::buttons::{Button, Buttons, Device};
+use bathynomos_controller::labels::Labels;
+use bathynomos_design::bridge::ButtonLabels;
+use bathynomos_kit::worker::Worker;
+use bathynomos_media::page::{About, Action, Entry, Heading, Page, Section};
+use bathynomos_media::source::Source;
+use bathynomos_media::space::{Ask, Collection, Outcome, Space};
+use bathynomos_media::title::{Id, Medium, Title};
+use cxx_qt::{CxxQtType, Threading};
+use cxx_qt_lib::{
+    QList, QMap, QMapPair_QString_QVariant, QPoint, QQmlEngine, QString, QUrl, QVariant,
+};
+use jiff::Timestamp;
+
+use crate::bridge::MediaSpace;
+use crate::bridge::ffi;
+use crate::pictures::{self, Addresses};
+
+/// How many covers tell of a medium.
+const SAMPLE: usize = 3;
+
+type Map = QMap<QMapPair_QString_QVariant>;
+type List = QList<QVariant>;
+/// Of the sections that the views have.
+type Seen = Option<Arc<[Section]>>;
+
+pub struct MediaSpaceRust {
+    space: Space,
+    reading: Option<Reading>,
+    /// What the program does of what the player asks.
+    asked: Option<Box<dyn Fn(Ask)>>,
+    addresses: Arc<Mutex<Addresses>>,
+    seen: [Seen; 3],
+    buttons: Buttons,
+    started: Instant,
+    pub(crate) shown: ffi::Shown,
+    pub(crate) waiting: bool,
+    pub(crate) home: List,
+    pub(crate) medium: List,
+    pub(crate) title: List,
+    pub(crate) home_focus: QPoint,
+    pub(crate) medium_focus: QPoint,
+    pub(crate) title_focus: QPoint,
+    pub(crate) media: List,
+    pub(crate) open_medium: ffi::Medium,
+    pub(crate) about: Map,
+    pub(crate) columns: i32,
+    pub(crate) button_labels: i32,
+    pub(crate) confirms_right: bool,
+    pub(crate) ticking: bool,
+}
+
+/// Where the titles come from, and the thread that waits for it.
+struct Reading {
+    source: Arc<dyn Source>,
+    worker: Worker,
+}
+
+impl Default for MediaSpaceRust {
+    fn default() -> Self {
+        let nowhere = || QPoint::new(-1, -1);
+        Self {
+            space: Space::new(Collection::default(), Timestamp::now()),
+            reading: None,
+            asked: None,
+            addresses: Arc::default(),
+            seen: [None, None, None],
+            buttons: Buttons::default(),
+            started: Instant::now(),
+            shown: ffi::Shown::HomeShows,
+            waiting: true,
+            home: List::default(),
+            medium: List::default(),
+            title: List::default(),
+            home_focus: nowhere(),
+            medium_focus: nowhere(),
+            title_focus: nowhere(),
+            media: List::default(),
+            open_medium: ffi::Medium::Films,
+            about: Map::default(),
+            columns: 1,
+            button_labels: shown_labels(Labels::Position),
+            confirms_right: false,
+            ticking: false,
+        }
+    }
+}
+
+impl MediaSpace {
+    /// Has the pages show what `source` has, and the views of `engine` get its covers.
+    /// `asked` does what the player asks for, but to leave, which [`left`] tells.
+    ///
+    /// [`left`]: ffi::MediaSpace::left
+    pub fn open(
+        mut self: Pin<&mut Self>,
+        source: Arc<dyn Source>,
+        engine: Pin<&mut QQmlEngine>,
+        asked: impl Fn(Ask) + 'static,
+    ) -> io::Result<()> {
+        let worker = Worker::new("media")?;
+        let mut state = self.as_mut().rust_mut();
+        state.reading = Some(Reading {
+            source: Arc::clone(&source),
+            worker,
+        });
+        state.asked = Some(Box::new(asked));
+        pictures::provide(engine, source, Arc::clone(&state.addresses))?;
+        self.read_again();
+        Ok(())
+    }
+
+    /// What the player has may have changed.
+    pub fn read_again(self: Pin<&mut Self>) {
+        let there = self.qt_thread();
+        let Some(Reading { source, worker }) = &self.rust().reading else {
+            return;
+        };
+        let source = Arc::clone(source);
+        worker.run(move || {
+            let collection = source.collection();
+            // The window may have closed.
+            let _ = there.queue(move |mut this| {
+                let mut state = this.as_mut().rust_mut();
+                state.space.renew(collection, Timestamp::now());
+                this.as_mut().set_waiting(false);
+                this.show();
+            });
+        });
+    }
+
+    /// A button went down. What is held repeats until [`release`](Self::release).
+    pub fn press(mut self: Pin<&mut Self>, device: Device, button: Button) {
+        let mut state = self.as_mut().rust_mut();
+        let now = state.started.elapsed();
+        if state.buttons.press(device, button, now) {
+            if matches!(
+                button,
+                Button::Up | Button::Down | Button::Left | Button::Right
+            ) {
+                state.buttons.repeat(device);
+            }
+            self.as_mut().act(button);
+        }
+        self.look_at_repeats();
+    }
+
+    pub fn release(mut self: Pin<&mut Self>, device: Device, button: Button) {
+        let mut state = self.as_mut().rust_mut();
+        let now = state.started.elapsed();
+        if let Some(button) = state.buttons.release(device, button, now) {
+            self.as_mut().act(button);
+        }
+        self.look_at_repeats();
+    }
+
+    pub(crate) fn key(self: Pin<&mut Self>, button: ffi::Button, pressed: bool) {
+        let button = match button {
+            ffi::Button::UpButton => Button::Up,
+            ffi::Button::DownButton => Button::Down,
+            ffi::Button::LeftButton => Button::Left,
+            ffi::Button::RightButton => Button::Right,
+            ffi::Button::ConfirmButton => Button::Confirm,
+            ffi::Button::BackButton => Button::Back,
+            ffi::Button::MenuButton => Button::Menu,
+            ffi::Button::PreviousButton => Button::Previous,
+            ffi::Button::NextButton => Button::Next,
+            _ => return,
+        };
+        if pressed {
+            self.press(Device::Keyboard, button);
+        } else {
+            self.release(Device::Keyboard, button);
+        }
+    }
+
+    pub(crate) fn tick(mut self: Pin<&mut Self>) {
+        let now = self.started.elapsed();
+        while let Some(repeat) = self.as_mut().rust_mut().buttons.due(now) {
+            self.as_mut().act(repeat.button);
+        }
+        self.look_at_repeats();
+    }
+
+    /// The player has this controller in hand.
+    pub fn take_hand(mut self: Pin<&mut Self>, labels: Labels, confirms_right: bool) {
+        self.as_mut().set_button_labels(shown_labels(labels));
+        self.set_confirms_right(confirms_right);
+    }
+
+    fn look_at_repeats(self: Pin<&mut Self>) {
+        let repeats = self.buttons.repeats();
+        self.set_ticking(repeats);
+    }
+
+    fn act(mut self: Pin<&mut Self>, button: Button) {
+        let columns = usize::try_from(self.columns).unwrap_or(1).max(1);
+        let outcome = self.as_mut().rust_mut().space.press(button, columns);
+        self.follow(outcome);
+    }
+
+    pub(crate) fn touch(mut self: Pin<&mut Self>, section: i32, entry: i32) {
+        if let (Ok(section), Ok(entry)) = (section.try_into(), entry.try_into()) {
+            let outcome = self.as_mut().rust_mut().space.touch(section, entry);
+            self.follow(outcome);
+        }
+    }
+
+    pub(crate) fn hold(mut self: Pin<&mut Self>, section: i32, entry: i32) {
+        if let (Ok(section), Ok(entry)) = (section.try_into(), entry.try_into()) {
+            let outcome = self.as_mut().rust_mut().space.hold(section, entry);
+            self.follow(outcome);
+        }
+    }
+
+    pub(crate) fn go_to(mut self: Pin<&mut Self>, medium: ffi::Medium) {
+        let all = Medium::ALL.into_iter();
+        if let Some(medium) = all.into_iter().find(|it| shown_medium(*it) == medium) {
+            self.as_mut().rust_mut().space.go_to(medium);
+            self.show();
+        }
+    }
+
+    pub(crate) fn go_back(self: Pin<&mut Self>) {
+        self.act(Button::Back);
+    }
+
+    fn follow(mut self: Pin<&mut Self>, outcome: Outcome) {
+        if outcome == Outcome::Still {
+            return;
+        }
+        self.as_mut().show();
+        match outcome {
+            Outcome::Asked(Ask::Leave) => self.left(),
+            Outcome::Asked(Ask::Tell(id)) => self.tell(id),
+            Outcome::Asked(ask) => {
+                if let Some(asked) = &self.rust().asked {
+                    asked(ask);
+                }
+            }
+            Outcome::Still | Outcome::Moved => {}
+        }
+    }
+
+    /// Has the source tell what this title holds.
+    fn tell(self: Pin<&mut Self>, id: Id) {
+        let there = self.qt_thread();
+        let Some(Reading { source, worker }) = &self.rust().reading else {
+            return;
+        };
+        let source = Arc::clone(source);
+        worker.run(move || {
+            let Some(told) = source.told(&id) else {
+                return;
+            };
+            // The window may have closed.
+            let _ = there.queue(move |mut this| {
+                this.as_mut().rust_mut().space.tell(&id, &told);
+                this.show();
+            });
+        });
+    }
+
+    /// Tells the views what changed.
+    fn show(mut self: Pin<&mut Self>) {
+        let last = |is: fn(&About) -> bool, this: &Self| {
+            let mut pages = this.rust().space.pages().iter();
+            pages.rfind(|page| is(&page.about)).cloned()
+        };
+        let home = last(|about| matches!(about, About::Home), &self);
+        let medium = last(|about| matches!(about, About::Medium(_)), &self);
+        let title = last(|about| matches!(about, About::Title(_)), &self);
+
+        if let Some(page) = &home {
+            if let Some(sections) = self.as_mut().changed(0, page) {
+                self.as_mut().set_home(sections);
+                let media = self.rust().space.media().iter();
+                let media = media.map(|medium| QVariant::from(&shown_medium(*medium).repr));
+                let media = media.collect::<Vec<_>>();
+                self.as_mut().set_media(QList::from(media));
+            }
+            self.as_mut().set_home_focus(focus(page));
+        }
+        if let Some(page) = &medium {
+            if let About::Medium(medium) = page.about {
+                self.as_mut().set_open_medium(shown_medium(medium));
+            }
+            if let Some(sections) = self.as_mut().changed(1, page) {
+                self.as_mut().set_medium(sections);
+            }
+            self.as_mut().set_medium_focus(focus(page));
+        }
+        if let Some(page) = &title {
+            if let Some(sections) = self.as_mut().changed(2, page) {
+                let about = self.about_title(page);
+                self.as_mut().set_about(about);
+                self.as_mut().set_title(sections);
+            }
+            self.as_mut().set_title_focus(focus(page));
+        }
+        let shown = match self.rust().space.page().about {
+            About::Home => ffi::Shown::HomeShows,
+            About::Medium(_) => ffi::Shown::MediumShows,
+            About::Title(_) => ffi::Shown::TitleShows,
+        };
+        self.set_shown(shown);
+    }
+
+    /// The sections of a page, if they are not those that the views have.
+    fn changed(mut self: Pin<&mut Self>, place: usize, page: &Page) -> Option<List> {
+        let sections = page.sections();
+        let seen = self.rust().seen[place].as_ref();
+        if seen.is_some_and(|seen| Arc::ptr_eq(seen, sections)) {
+            return None;
+        }
+        let list = sections.iter().map(|section| {
+            let entries = section.entries.iter().map(|entry| self.entry(entry));
+            map([
+                (
+                    "heading",
+                    QVariant::from(&shown_heading(section.heading).repr),
+                ),
+                ("entries", list(entries)),
+            ])
+        });
+        let list = QList::from(list.collect::<Vec<_>>());
+        self.as_mut().rust_mut().seen[place] = Some(Arc::clone(sections));
+        Some(list)
+    }
+
+    fn entry(&self, entry: &Entry) -> QVariant {
+        match entry {
+            Entry::Title(title) => map([
+                ("name", text(&title.name)),
+                ("by", text(&title.by)),
+                ("cover", self.cover(&title.id)),
+                ("share", QVariant::from(&share(title))),
+                ("medium", QVariant::from(&shown_medium(title.medium).repr)),
+            ]),
+            Entry::Medium(medium) => {
+                let sample = self.rust().space.sample(*medium, SAMPLE);
+                let covers = sample.iter().map(|title| self.cover(&title.id));
+                map([
+                    ("medium", QVariant::from(&shown_medium(*medium).repr)),
+                    ("covers", list(covers)),
+                ])
+            }
+            Entry::Action(action) => map([("action", QVariant::from(&shown_action(*action).repr))]),
+        }
+    }
+
+    fn about_title(&self, page: &Page) -> Map {
+        let mut about = Map::default();
+        if let About::Title(title) = &page.about {
+            let facts = if page.facts.is_empty() {
+                title.by.clone()
+            } else {
+                page.facts.join(" · ")
+            };
+            for (key, value) in [
+                ("name", text(&title.name)),
+                ("facts", text(&facts)),
+                ("summary", text(&page.summary)),
+                ("cover", self.cover(&title.id)),
+                ("medium", QVariant::from(&shown_medium(title.medium).repr)),
+            ] {
+                about.insert(QString::from(key), value);
+            }
+        }
+        about
+    }
+
+    fn cover(&self, id: &Id) -> QVariant {
+        let addresses = self.rust().addresses.lock();
+        let address = addresses.unwrap_or_else(PoisonError::into_inner).of(id);
+        QVariant::from(&QUrl::from(address.as_str()))
+    }
+}
+
+/// How much is done; -1 where nothing is under way.
+fn share(title: &Title) -> f64 {
+    let reached = title.reached.filter(|reached| reached.share > 0.0);
+    reached.map_or(-1.0, |reached| reached.share)
+}
+
+fn focus(page: &Page) -> QPoint {
+    let place = |place: usize| i32::try_from(place).unwrap_or(-1);
+    page.focus()
+        .map_or(QPoint::new(-1, -1), |(section, entry)| {
+            QPoint::new(place(section), place(entry))
+        })
+}
+
+fn text(text: &str) -> QVariant {
+    QVariant::from(&QString::from(text))
+}
+
+fn list(items: impl Iterator<Item = QVariant>) -> QVariant {
+    QVariant::from(&QList::from(items.collect::<Vec<_>>()))
+}
+
+fn map<const LENGTH: usize>(entries: [(&str, QVariant); LENGTH]) -> QVariant {
+    let mut map = Map::default();
+    for (key, value) in entries {
+        map.insert(QString::from(key), value);
+    }
+    QVariant::from(&map)
+}
+
+fn shown_labels(labels: Labels) -> i32 {
+    match labels {
+        Labels::Position => ButtonLabels::Position,
+        Labels::Xbox => ButtonLabels::Xbox,
+        Labels::PlayStation => ButtonLabels::PlayStation,
+        Labels::Nintendo => ButtonLabels::Nintendo,
+        Labels::Remote => ButtonLabels::Remote,
+    }
+    .repr
+}
+
+fn shown_medium(medium: Medium) -> ffi::Medium {
+    match medium {
+        Medium::Films => ffi::Medium::Films,
+        Medium::Series => ffi::Medium::Series,
+        Medium::Music => ffi::Medium::Music,
+        Medium::Podcasts => ffi::Medium::Podcasts,
+        Medium::Books => ffi::Medium::Books,
+    }
+}
+
+fn shown_heading(heading: Heading) -> ffi::Heading {
+    match heading {
+        Heading::Actions => ffi::Heading::Actions,
+        Heading::Resumed => ffi::Heading::Resumed,
+        Heading::Next => ffi::Heading::Next,
+        Heading::New => ffi::Heading::New,
+        Heading::Media => ffi::Heading::Media,
+        Heading::All => ffi::Heading::All,
+        Heading::Parts => ffi::Heading::Parts,
+        Heading::Alike => ffi::Heading::Alike,
+    }
+}
+
+fn shown_action(action: Action) -> ffi::Action {
+    match action {
+        Action::Open => ffi::Action::Open,
+        Action::Keep => ffi::Action::Keep,
+        Action::Download => ffi::Action::Download,
+        Action::Finish => ffi::Action::Finish,
+        Action::More => ffi::Action::More,
+    }
+}

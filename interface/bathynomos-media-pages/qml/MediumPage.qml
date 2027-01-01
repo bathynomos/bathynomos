@@ -11,6 +11,7 @@ Item {
     property alias sections: list.sections
     property alias focusSection: list.focusSection
     property alias focusIndex: list.focusIndex
+    readonly property alias columns: list.columns
     // What the program has at the top and at the bottom.
     property real headHeight: metrics.tabbedContentTop
     property real footHeight: metrics.viewHeight - metrics.contentBottom

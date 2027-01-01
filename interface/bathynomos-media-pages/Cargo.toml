@@ -9,9 +9,14 @@ publish.workspace = true
 links = "bathynomos-media-pages"
 
 [dependencies]
+bathynomos-controller = { path = "../bathynomos-controller", default-features = false }
 bathynomos-design = { path = "../bathynomos-design" }
+bathynomos-kit = { path = "../../media/bathynomos-kit" }
+bathynomos-media = { path = "../../media/bathynomos-media" }
 cxx = "1"
 cxx-qt = "0.10"
+cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml"] }
+jiff = { version = "0.2", default-features = false, features = ["std"] }
 
 [build-dependencies]
 bathynomos-qt-build = { path = "../bathynomos-qt-build" }

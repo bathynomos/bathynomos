@@ -1,5 +1,7 @@
 //! A page: sections of entries, one under the other, and where the focus is among them.
 
+use std::sync::Arc;
+
 use bathynomos_controller::buttons::Button;
 use bathynomos_kit::grid::{self, Step};
 
@@ -118,8 +120,11 @@ pub enum About {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Page {
     pub about: About,
-    /// None is empty.
-    sections: Vec<Section>,
+    /// Of a title, once they are told.
+    pub facts: Vec<String>,
+    pub summary: String,
+    /// None is empty. Another one each time that they change.
+    sections: Arc<[Section]>,
     section: usize,
     /// The entry of each section that has the focus, or gets it back.
     places: Vec<usize>,
@@ -129,7 +134,9 @@ impl Page {
     pub fn new(about: About, sections: Vec<Section>) -> Self {
         let mut page = Self {
             about,
-            sections: Vec::new(),
+            facts: Vec::new(),
+            summary: String::new(),
+            sections: Arc::default(),
             section: 0,
             places: Vec::new(),
         };
@@ -137,7 +144,7 @@ impl Page {
         page
     }
 
-    pub fn sections(&self) -> &[Section] {
+    pub fn sections(&self) -> &Arc<[Section]> {
         &self.sections
     }
 
@@ -182,7 +189,7 @@ impl Page {
             .iter()
             .position(|section| before(section) == Some(self.section))
             .unwrap_or_else(|| self.section.min(sections.len().saturating_sub(1)));
-        (self.sections, self.section, self.places) = (sections, section, places);
+        (self.sections, self.section, self.places) = (sections.into(), section, places);
     }
 
     /// Gives the focus to an entry. False when it is not there.

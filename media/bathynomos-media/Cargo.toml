@@ -14,7 +14,12 @@ bathynomos-film-core = { path = "../bathynomos-film-core" }
 bathynomos-kit = { path = "../bathynomos-kit" }
 bathynomos-reader-core = { path = "../bathynomos-reader-core" }
 jiff = { version = "0.2", default-features = false, features = ["std"] }
+tracing.workspace = true
 uuid = { version = "1", default-features = false }
+
+[dev-dependencies]
+tempfile.workspace = true
+zip = { version = "9", default-features = false }
 
 [lints]
 workspace = true

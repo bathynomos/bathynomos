@@ -2,6 +2,12 @@
 //! console and a phone show the same ones, which a program fills with the titles that
 //! `bathynomos-media` tells it.
 
+mod bridge;
+mod pictures;
+mod space;
+
+pub use bridge::{MediaSpace, new_media_space};
+
 /// Registers the module with Qt, after that of `BathynomOS.Design`; called once, before
 /// Qt starts.
 pub fn init() {

@@ -1,5 +1,7 @@
 //! Where the player is among the pages, and what each press asks for.
 
+use std::collections::HashSet;
+
 use bathynomos_controller::buttons::Button;
 use bathynomos_film_core::library::sort_key;
 use jiff::Timestamp;
@@ -14,6 +16,15 @@ pub struct Collection {
     /// What the player goes on with.
     pub started: Vec<Title>,
     pub held: Vec<Title>,
+}
+
+/// What a title tells on its page.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Told {
+    /// Such as who made it and when.
+    pub facts: Vec<String>,
+    pub summary: String,
+    pub sections: Vec<Section>,
 }
 
 /// What is asked of the program.
@@ -40,6 +51,14 @@ pub enum Outcome {
     Asked(Ask),
 }
 
+fn actions() -> Section {
+    Section {
+        heading: Heading::Actions,
+        layout: Layout::Line,
+        entries: vec![Entry::Action(Action::Open)],
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Space {
     collection: Collection,
@@ -59,6 +78,11 @@ impl Space {
         space
     }
 
+    /// From the home to the one that shows.
+    pub fn pages(&self) -> &[Page] {
+        &self.pages
+    }
+
     /// The one that shows.
     pub fn page(&self) -> &Page {
         &self.pages[self.pages.len() - 1]
@@ -72,6 +96,16 @@ impl Space {
     /// The media that have a page.
     pub fn media(&self) -> &[Medium] {
         &self.home.media
+    }
+
+    /// Titles of a medium whose covers tell of it, the last left first.
+    pub fn sample(&self, medium: Medium, most: usize) -> Vec<&Title> {
+        let titles = self.home.resumed.iter().chain(&self.collection.held);
+        let mut seen = HashSet::new();
+        titles
+            .filter(|title| title.medium == medium && seen.insert(title.page()))
+            .take(most)
+            .collect()
     }
 
     /// Changes what the player has, under every page.
@@ -89,9 +123,11 @@ impl Space {
     }
 
     /// Fills the pages of a title with what it holds.
-    pub fn tell(&mut self, id: &Id, sections: &[Section]) {
+    pub fn tell(&mut self, id: &Id, told: &Told) {
         for page in self.pages.iter_mut().filter(|page| page.is_of(id)) {
-            page.renew(sections.to_vec());
+            page.facts.clone_from(&told.facts);
+            page.summary.clone_from(&told.summary);
+            page.renew([&[actions()], &told.sections[..]].concat());
         }
     }
 
@@ -154,13 +190,8 @@ impl Space {
             Entry::Title(title) if heading.plays() => Outcome::Asked(Ask::Open(title.id)),
             Entry::Title(title) => {
                 let id = title.id.clone();
-                let actions = Section {
-                    heading: Heading::Actions,
-                    layout: Layout::Line,
-                    entries: vec![Entry::Action(Action::Open)],
-                };
                 self.pages
-                    .push(Page::new(About::Title(title), vec![actions]));
+                    .push(Page::new(About::Title(title), vec![actions()]));
                 Outcome::Asked(Ask::Tell(id))
             }
         }
@@ -342,10 +373,13 @@ mod tests {
         let mut space = space();
         space.go_to(Medium::Books);
         space.touch(2, 0);
-        let actions = space.page().sections().to_vec();
         let part = title(Medium::Books, "Volume 1");
         let parts = Section::of_titles(Heading::Parts, Layout::Line, [part]);
-        space.tell(&id("Alix"), &[actions, vec![parts]].concat());
+        let told = Told {
+            sections: vec![parts],
+            ..Told::default()
+        };
+        space.tell(&id("Alix"), &told);
         assert_eq!(space.touch(1, 0), Outcome::Asked(Ask::Open(id("Volume 1"))));
         assert_eq!(space.touch(1, 1), Outcome::Still);
     }

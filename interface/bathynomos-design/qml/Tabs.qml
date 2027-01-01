@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import BathynomOS.Design
-import BathynomOS.Shell
 
 // The tabs of a screen, between the glyphs of the buttons that change them.
 // Tabs that do not all fit scroll between the glyphs, the active one in the
@@ -10,7 +9,7 @@ import BathynomOS.Shell
 Item {
     id: root
 
-    required property ShellController shell
+    required property int buttonLabels
     required property Metrics metrics
     required property list<string> labels
     // An icon for each tab, which then has its label only while it is active. On a
@@ -59,7 +58,7 @@ Item {
     ControllerGlyph {
         anchors.verticalCenter: parent.verticalCenter
         place: Controller.L1Button
-        buttonLabels: root.shell.buttonLabels
+        buttonLabels: root.buttonLabels
         size: root.metrics.glyphSize
         color: Tokens.textPrimary
     }
@@ -171,7 +170,7 @@ Item {
         x: root.spread ? parent.width - width : viewport.x + viewport.width + root.metrics.space3
         anchors.verticalCenter: parent.verticalCenter
         place: Controller.R1Button
-        buttonLabels: root.shell.buttonLabels
+        buttonLabels: root.buttonLabels
         size: root.metrics.glyphSize
         color: Tokens.textPrimary
     }

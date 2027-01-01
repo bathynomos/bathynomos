@@ -76,7 +76,7 @@ Item {
         x: root.metrics.marginX
         y: root.metrics.tabBarTop
         width: parent.width - 2 * x - (sorting.visible ? sorting.width + root.metrics.space5 : 0)
-        shell: root.shell
+        buttonLabels: root.shell.buttonLabels
         metrics: root.metrics
         labels: root.shell.libraryTabs.map(root.tabLabel)
         current: Math.max(0, root.shell.libraryTabs.indexOf(root.shell.libraryTab))

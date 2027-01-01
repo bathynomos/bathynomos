@@ -17,6 +17,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/Fade.qml")
         .qml_file("qml/HomePage.qml")
         .qml_file("qml/MediaTile.qml")
+        .qml_file("qml/MediaView.qml")
         .qml_file("qml/MediumPage.qml")
         .qml_file("qml/MediumTile.qml")
         .qml_file("qml/ProgressLine.qml")
@@ -25,7 +26,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/TitlePage.qml")
         .qml_file("qml/TitleWords.qml");
     CxxQtBuilder::new_qml_module(module)
+        // Only the directory of the headers: cxx-qt-build watches it for changes, and
+        // writes `.qmlls.ini` at the root, so the second build would start over.
+        .crate_include_root(Some("cpp".to_owned()))
         .qt_module("Quick")
+        .file("src/bridge.rs")
+        .file("src/pictures.rs")
+        .cpp_file("cpp/pictures.cpp")
         .build()
         .export();
     println!("cargo:rerun-if-changed=qml");

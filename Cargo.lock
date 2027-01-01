@@ -362,6 +362,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-app"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-controller",
+ "bathynomos-media",
+ "bathynomos-media-pages",
+ "bathynomos-qt-build",
+ "bathynomos-reader-core",
+ "clap",
+ "cxx",
+ "cxx-qt",
+ "cxx-qt-build",
+ "cxx-qt-lib",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "bathynomos-app-network"
 version = "0.0.0"
 dependencies = [
@@ -848,18 +867,26 @@ dependencies = [
  "bathynomos-kit",
  "bathynomos-reader-core",
  "jiff",
+ "tempfile",
+ "tracing",
  "uuid",
+ "zip",
 ]
 
 [[package]]
 name = "bathynomos-media-pages"
 version = "0.0.0"
 dependencies = [
+ "bathynomos-controller",
  "bathynomos-design",
+ "bathynomos-kit",
+ "bathynomos-media",
  "bathynomos-qt-build",
  "cxx",
  "cxx-qt",
  "cxx-qt-build",
+ "cxx-qt-lib",
+ "jiff",
 ]
 
 [[package]]
