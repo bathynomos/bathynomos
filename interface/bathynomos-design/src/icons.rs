@@ -9,7 +9,7 @@ use crate::svg::attribute;
 /// Phosphor names and their files, in the style that
 /// `docs/design/design-system.md` gives each: fill, or bold for a glyph that
 /// is only lines. An icon in both styles names its other one.
-const ICONS: [(&str, &str); 63] = [
+const ICONS: [(&str, &str); 68] = [
     (
         "airplane",
         include_str!("../assets/phosphor/airplane-fill.svg"),
@@ -50,6 +50,10 @@ const ICONS: [(&str, &str); 63] = [
         "battery-low",
         include_str!("../assets/phosphor/battery-low-fill.svg"),
     ),
+    (
+        "book-open",
+        include_str!("../assets/phosphor/book-open-fill.svg"),
+    ),
     ("books", include_str!("../assets/phosphor/books-fill.svg")),
     (
         "caret-left",
@@ -63,11 +67,11 @@ const ICONS: [(&str, &str); 63] = [
         "caret-right",
         include_str!("../assets/phosphor/caret-right-bold.svg"),
     ),
-    ("check", include_str!("../assets/phosphor/check-bold.svg")),
     (
         "caret-right-fill",
         include_str!("../assets/phosphor/caret-right-fill.svg"),
     ),
+    ("check", include_str!("../assets/phosphor/check-bold.svg")),
     (
         "circle-notch",
         include_str!("../assets/phosphor/circle-notch-bold.svg"),
@@ -104,6 +108,10 @@ const ICONS: [(&str, &str); 63] = [
     ),
     ("file", include_str!("../assets/phosphor/file-fill.svg")),
     (
+        "film-strip",
+        include_str!("../assets/phosphor/film-strip-fill.svg"),
+    ),
+    (
         "folder",
         include_str!("../assets/phosphor/folder-simple-fill.svg"),
     ),
@@ -138,10 +146,22 @@ const ICONS: [(&str, &str); 63] = [
         include_str!("../assets/phosphor/lock-simple-fill.svg"),
     ),
     (
+        "microphone",
+        include_str!("../assets/phosphor/microphone-fill.svg"),
+    ),
+    (
         "monitor",
         include_str!("../assets/phosphor/monitor-fill.svg"),
     ),
+    (
+        "monitor-play",
+        include_str!("../assets/phosphor/monitor-play-fill.svg"),
+    ),
     ("moon", include_str!("../assets/phosphor/moon-fill.svg")),
+    (
+        "music-notes",
+        include_str!("../assets/phosphor/music-notes-fill.svg"),
+    ),
     (
         "network",
         include_str!("../assets/phosphor/network-fill.svg"),
@@ -151,11 +171,11 @@ const ICONS: [(&str, &str); 63] = [
         include_str!("../assets/phosphor/paper-plane-tilt-fill.svg"),
     ),
     ("pause", include_str!("../assets/phosphor/pause-fill.svg")),
-    ("play", include_str!("../assets/phosphor/play-fill.svg")),
     (
         "pencil-simple",
         include_str!("../assets/phosphor/pencil-simple-fill.svg"),
     ),
+    ("play", include_str!("../assets/phosphor/play-fill.svg")),
     ("plus", include_str!("../assets/phosphor/plus-bold.svg")),
     ("power", include_str!("../assets/phosphor/power-bold.svg")),
     (

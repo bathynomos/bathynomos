@@ -1,0 +1,21 @@
+[package]
+name = "bathynomos-media-pages"
+description = "The BathynomOS.Media QML module: the pages of what is watched, heard and read, for the console and for a phone"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+links = "bathynomos-media-pages"
+
+[dependencies]
+bathynomos-design = { path = "../bathynomos-design" }
+cxx = "1"
+cxx-qt = "0.10"
+
+[build-dependencies]
+bathynomos-qt-build = { path = "../bathynomos-qt-build" }
+cxx-qt-build = "0.10"
+
+[lints]
+workspace = true

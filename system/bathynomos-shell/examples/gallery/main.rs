@@ -58,6 +58,7 @@ fn main() -> Result<ExitCode, Box<dyn Error>> {
         .collect::<Result<Vec<_>, _>>()?;
 
     bathynomos_shell::bridge::init();
+    bathynomos_media_pages::init();
     let mut app = QGuiApplication::new();
     let mut console = Console::new(3, UiScale::Standard)?;
     let mut properties = QMap::<QMapPair_QString_QVariant>::default();

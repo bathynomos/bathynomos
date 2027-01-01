@@ -850,6 +850,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-media-pages"
+version = "0.0.0"
+dependencies = [
+ "bathynomos-design",
+ "bathynomos-qt-build",
+ "cxx",
+ "cxx-qt",
+ "cxx-qt-build",
+]
+
+[[package]]
 name = "bathynomos-native"
 version = "0.0.0"
 dependencies = [
@@ -1188,6 +1199,7 @@ dependencies = [
  "bathynomos-games",
  "bathynomos-library",
  "bathynomos-machine-report",
+ "bathynomos-media-pages",
  "bathynomos-peer",
  "bathynomos-qt-build",
  "bathynomos-recipe",

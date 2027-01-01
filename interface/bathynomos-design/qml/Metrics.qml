@@ -190,6 +190,11 @@ QtObject {
     readonly property real scrollIndicatorGap: narrow ? space1 : space4
     readonly property real playerDot: 40 * unit
     readonly property real readingWidth: 1040 * unit
+    // The height of the covers of a row of multimedia: lying, and upright, where the first
+    // row is larger
+    readonly property real mediaTile: 200 * unit
+    readonly property real mediaTileUpright: 280 * unit
+    readonly property real mediaTileLarge: 400 * unit
     readonly property real bootMessageWidth: 960 * unit
     readonly property real dialogPadding: (narrow ? 24 : 48) * unit
     readonly property real dialogArt: (narrow ? 96 : 120) * unit
