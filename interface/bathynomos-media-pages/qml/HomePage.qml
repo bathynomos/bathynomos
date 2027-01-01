@@ -138,7 +138,7 @@ Item {
                 x: root.metrics.marginX
                 width: root.width - 2 * x
                 visible: root.media.length > 0
-                spacing: root.metrics.space3
+                spacing: root.metrics.wordsRoom(tiles.tileHeight)
 
                 UiText {
                     width: parent.width

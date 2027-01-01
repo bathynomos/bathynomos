@@ -23,7 +23,9 @@ Column {
     signal chosen(index: int)
     signal held(index: int)
 
-    spacing: metrics.space3
+    readonly property real wordsRoom: metrics.wordsRoom(tileHeight)
+
+    spacing: wordsRoom
 
     UiText {
         x: root.metrics.marginX
@@ -48,7 +50,7 @@ Column {
         }
 
         width: root.width
-        height: root.tileHeight + (root.named ? root.metrics.space2 + root.metrics.captionLine : 0)
+        height: root.tileHeight + (root.named ? root.wordsRoom + root.metrics.captionLine : 0)
         orientation: ListView.Horizontal
         spacing: root.metrics.homeTileGap
         leftMargin: root.metrics.marginX
@@ -71,7 +73,7 @@ Column {
             required property int index
 
             z: tile.z
-            spacing: root.metrics.space2
+            spacing: root.wordsRoom
 
             MediaTile {
                 id: tile

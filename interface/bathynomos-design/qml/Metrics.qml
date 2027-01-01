@@ -240,6 +240,17 @@ QtObject {
         return tile > 0 ? Math.max(1, Math.floor((width - 2 * marginX + gap) / (tile + gap))) : 1;
     }
 
+    // How far the frame of a tile goes beyond a side, once the focus has made the tile
+    // larger; `length` is that of the sides beside it.
+    function ringRoom(length: real): real {
+        return (focusGap + focusRingWidth) * Tokens.tileFocusScale + length * (Tokens.tileFocusScale - 1) / 2;
+    }
+
+    // Between a tile and the words over or under it, which its frame never covers.
+    function wordsRoom(length: real): real {
+        return ringRoom(length) + space1;
+    }
+
     function gridTileWidth(width: real, tile: real, gap: real): real {
         const columns = gridColumns(width, tile, gap);
         return (width - 2 * marginX - (columns - 1) * gap) / columns;

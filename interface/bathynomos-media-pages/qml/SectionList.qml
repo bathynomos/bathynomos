@@ -33,7 +33,9 @@ ListView {
 
     readonly property int columns: metrics.gridColumns(width, metrics.uprightTile, metrics.libraryGap)
     readonly property real cellWidth: metrics.gridTileWidth(width, metrics.uprightTile, metrics.libraryGap)
-    readonly property real headingHeight: metrics.labelLine + metrics.space3
+    // Under a heading, as much as the highest covers ask.
+    readonly property real headingRoom: metrics.wordsRoom(1.5 * cellWidth)
+    readonly property real headingHeight: metrics.labelLine + headingRoom
     // Each has its `section`, the place there of its `first` entry, and how many it has; a
     // heading has none.
     readonly property var lines: {
@@ -143,7 +145,7 @@ ListView {
             UiText {
                 leftPadding: root.metrics.marginX
                 rightPadding: root.metrics.marginX
-                bottomPadding: root.metrics.space3
+                bottomPadding: root.headingRoom
                 metrics: root.metrics
                 textStyle: UiText.Label
                 text: line.section.heading
@@ -212,7 +214,7 @@ ListView {
                         readonly property var about: line.section.entries[place]
 
                         z: tile.z
-                        spacing: root.metrics.space2
+                        spacing: root.metrics.wordsRoom(tile.height)
 
                         MediaTile {
                             id: tile

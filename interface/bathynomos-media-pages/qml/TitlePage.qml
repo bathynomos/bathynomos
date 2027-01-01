@@ -70,7 +70,7 @@ Item {
 
         // The first row under it shows whole.
         header: Item {
-            readonly property real row: list.headingHeight + root.metrics.mediaTileMiddle + root.metrics.space2 + root.metrics.captionLine + root.metrics.hintFade
+            readonly property real row: list.headingHeight + root.metrics.mediaTileMiddle + root.metrics.wordsRoom(root.metrics.mediaTileMiddle) + root.metrics.captionLine + root.metrics.hintFade
 
             width: list.width
             height: Math.max(words.height + root.metrics.space5 + root.metrics.space6, root.upright ? 0.5 * root.height + 0.5 * words.height : root.height - root.footHeight - row)
