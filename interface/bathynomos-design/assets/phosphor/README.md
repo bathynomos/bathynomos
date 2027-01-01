@@ -1,7 +1,9 @@
 # Phosphor
 
-`airplane-fill.svg`, `arrow-clockwise-bold.svg`, `arrow-fat-line-up-fill.svg`,
-`arrow-fat-up-bold.svg`, `arrow-fat-up-fill.svg`, `arrows-down-up-bold.svg`,
+`airplane-fill.svg`, `arrow-clockwise-bold.svg`,
+`arrow-counter-clockwise-bold.svg`, `arrow-fat-line-up-fill.svg`,
+`arrow-fat-up-bold.svg`, `arrow-fat-up-fill.svg`, `arrow-left-bold.svg`,
+`arrow-right-bold.svg`, `arrows-out-line-horizontal-bold.svg`, `arrows-down-up-bold.svg`,
 `backspace-fill.svg`, `battery-charging-fill.svg`,
 `battery-full-fill.svg`, `battery-low-fill.svg`, `book-open-fill.svg`, `books-fill.svg`, `caret-left-bold.svg`, `caret-left-fill.svg`,
 `caret-right-bold.svg`, `caret-right-fill.svg`, `check-bold.svg`,
@@ -14,7 +16,8 @@
 `headphones-fill.svg`, `house-fill.svg`, `keyboard-fill.svg`, `lightning-fill.svg`,
 `lock-simple-fill.svg`, `microphone-fill.svg`, `monitor-fill.svg`, `monitor-play-fill.svg`, `moon-fill.svg`, `music-notes-fill.svg`, `network-fill.svg`,
 `pause-fill.svg`, `pencil-simple-fill.svg`, `play-fill.svg`, `plus-bold.svg`,
-`power-bold.svg`, `speaker-high-fill.svg`, `speaker-x-fill.svg`,
+`power-bold.svg`, `scroll-bold.svg`, `skip-back-fill.svg`,
+`skip-forward-fill.svg`, `speaker-high-fill.svg`, `speaker-x-fill.svg`,
 `squares-four-fill.svg`, `star-fill.svg`, `sun-fill.svg`, `swap-fill.svg`,
 `trash-fill.svg`, `trophy-fill.svg`, `usb-fill.svg`, `user-fill.svg`, `warning-circle-fill.svg`, `warning-fill.svg`,
 `wifi-high-bold.svg`, `wifi-low-bold.svg`, `wifi-medium-bold.svg`,

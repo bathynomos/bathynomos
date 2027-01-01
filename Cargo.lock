@@ -367,6 +367,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "bathynomos-controller",
+ "bathynomos-design",
  "bathynomos-media",
  "bathynomos-media-pages",
  "bathynomos-qt-build",
@@ -882,11 +883,13 @@ dependencies = [
  "bathynomos-kit",
  "bathynomos-media",
  "bathynomos-qt-build",
+ "bathynomos-reader-core",
  "cxx",
  "cxx-qt",
  "cxx-qt-build",
  "cxx-qt-lib",
  "jiff",
+ "tracing",
 ]
 
 [[package]]

@@ -115,6 +115,13 @@ QtObject {
     readonly property int easingExit: Easing.InCubic
     readonly property int easingMove: Easing.InOutCubic
     readonly property real idleDimLevel: 0.3
+    // The most rows of a long picture in one texture, in pixels of the screen.
+    readonly property int pieceHeight: 2048
+    // A spinner shows for what takes longer.
+    readonly property int waitingDelay: 1000
+    // What could not be read is read again after it, then after twice as long each time.
+    readonly property int retryDelay: 2000
+    readonly property int retryDelayMost: 60000
     readonly property int spinnerPeriod: 1000
     readonly property int blinkInterval: 4000
 

@@ -9,7 +9,7 @@ use crate::svg::attribute;
 /// Phosphor names and their files, in the style that
 /// `docs/design/design-system.md` gives each: fill, or bold for a glyph that
 /// is only lines. An icon in both styles names its other one.
-const ICONS: [(&str, &str); 68] = [
+const ICONS: [(&str, &str); 75] = [
     (
         "airplane",
         include_str!("../assets/phosphor/airplane-fill.svg"),
@@ -17,6 +17,10 @@ const ICONS: [(&str, &str); 68] = [
     (
         "arrow-clockwise",
         include_str!("../assets/phosphor/arrow-clockwise-bold.svg"),
+    ),
+    (
+        "arrow-counter-clockwise",
+        include_str!("../assets/phosphor/arrow-counter-clockwise-bold.svg"),
     ),
     (
         "arrow-fat-line-up",
@@ -31,8 +35,20 @@ const ICONS: [(&str, &str); 68] = [
         include_str!("../assets/phosphor/arrow-fat-up-bold.svg"),
     ),
     (
+        "arrow-left",
+        include_str!("../assets/phosphor/arrow-left-bold.svg"),
+    ),
+    (
+        "arrow-right",
+        include_str!("../assets/phosphor/arrow-right-bold.svg"),
+    ),
+    (
         "arrows-down-up",
         include_str!("../assets/phosphor/arrows-down-up-bold.svg"),
+    ),
+    (
+        "arrows-out-line-horizontal",
+        include_str!("../assets/phosphor/arrows-out-line-horizontal-bold.svg"),
     ),
     (
         "backspace",
@@ -178,6 +194,15 @@ const ICONS: [(&str, &str); 68] = [
     ("play", include_str!("../assets/phosphor/play-fill.svg")),
     ("plus", include_str!("../assets/phosphor/plus-bold.svg")),
     ("power", include_str!("../assets/phosphor/power-bold.svg")),
+    ("scroll", include_str!("../assets/phosphor/scroll-bold.svg")),
+    (
+        "skip-back",
+        include_str!("../assets/phosphor/skip-back-fill.svg"),
+    ),
+    (
+        "skip-forward",
+        include_str!("../assets/phosphor/skip-forward-fill.svg"),
+    ),
     (
         "speaker-high",
         include_str!("../assets/phosphor/speaker-high-fill.svg"),

@@ -7,8 +7,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, anyhow};
+use bathynomos_design::text_entry::Arrangement;
 use bathynomos_media::source::Source;
-use bathynomos_media_pages::{MediaSpace, new_media_space};
+use bathynomos_media_pages::{MediaSpace, language, new_media_space};
+use bathynomos_reader_core::library::Library;
+use bathynomos_reader_core::novel::text::Text;
+use bathynomos_reader_core::state::Preferences;
+use bathynomos_reader_core::worker::Kept;
 use cxx_qt::QObject;
 use cxx_qt::casting::Upcast;
 use cxx_qt_lib::{
@@ -19,10 +24,12 @@ use tracing::info;
 
 const VIEW: &str = "qrc:/qt/qml/BathynomOS/App/qml/Main.qml";
 
-/// Shows the pages of what `source` has until the player leaves. `listen` has the
-/// controllers drive them.
+/// Shows the pages of what `source` has until the player leaves, and the books of
+/// `library` in them. `listen` has the controllers drive them.
 pub fn run(
     source: Arc<dyn Source>,
+    library: Arc<Library>,
+    kept: Kept,
     listen: impl FnOnce(&MediaSpace) -> anyhow::Result<()>,
 ) -> anyhow::Result<i32> {
     bathynomos_media_pages::init();
@@ -33,6 +40,7 @@ pub fn run(
         cxx_qt::init_qml_module!("BathynomOS.App");
     }
     let mut app = QGuiApplication::new();
+    let locale = language::speak();
     // The engine, declared last, is dropped first: its views look at the pages.
     let mut space = new_media_space();
     let mut engine = QQmlApplicationEngine::new();
@@ -50,6 +58,15 @@ pub fn run(
             info!(?ask, "nothing plays it yet");
         })
         .context("cannot start a thread")?;
+    let preferences = Preferences {
+        pairs: true,
+        arrangement: Arrangement::of_locale(locale),
+        text: Text::default(),
+    };
+    pages
+        .as_mut()
+        .open_books(library, kept, preferences, views.as_mut().upcast_pin())
+        .context("the books cannot be read")?;
     views.as_mut().set_initial_properties(&properties);
     let has_failed = Arc::new(AtomicBool::new(false));
     let failed = Arc::clone(&has_failed);

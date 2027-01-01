@@ -48,9 +48,9 @@ private:
 class PictureProvider : public QQuickAsyncImageProvider
 {
 public:
-    PictureProvider(qsizetype memory, ::rust::Box<Covers> covers)
+    PictureProvider(qsizetype memory, ::rust::Box<Pictures> pictures)
         : m_shown(std::make_shared<Shown>(memory))
-        , m_covers(std::move(covers))
+        , m_pictures(std::move(pictures))
     {
     }
 
@@ -62,13 +62,13 @@ public:
         }
         auto reply = std::make_unique<Reply>(address, size, m_shown);
         auto *response = new PictureResponse(reply->picture());
-        m_covers->read(id.toStdString(), std::move(reply));
+        m_pictures->read(id.toStdString(), std::move(reply));
         return response;
     }
 
 private:
     std::shared_ptr<Shown> m_shown;
-    ::rust::Box<Covers> m_covers;
+    ::rust::Box<Pictures> m_pictures;
 };
 
 } // namespace
@@ -99,7 +99,7 @@ Reply::~Reply()
     m_picture.finish();
 }
 
-void Reply::finish(::rust::Slice<const std::uint8_t> file)
+void Reply::finishFile(::rust::Slice<const std::uint8_t> file)
 {
     QByteArray content = QByteArray::fromRawData(reinterpret_cast<const char *>(file.data()),
                                                  static_cast<qsizetype>(file.size()));
@@ -119,10 +119,21 @@ void Reply::finish(::rust::Slice<const std::uint8_t> file)
     m_picture.addResult(std::move(picture));
 }
 
-void provideCovers(QQmlEngine &engine, const QString &name, std::size_t memory,
-                   ::rust::Box<Covers> covers)
+void Reply::finishPixels(std::uint32_t width, std::uint32_t height,
+                         ::rust::Slice<const std::uint8_t> pixels)
 {
-    engine.addImageProvider(name, new PictureProvider(static_cast<qsizetype>(memory), std::move(covers)));
+    if (pixels.empty() || pixels.size() != std::size_t { 4 } * width * height) {
+        return;
+    }
+    const QImage picture(pixels.data(), static_cast<int>(width), static_cast<int>(height),
+                         4 * static_cast<qsizetype>(width), QImage::Format_RGBA8888_Premultiplied);
+    m_picture.addResult(picture.copy());
+}
+
+void providePictures(QQmlEngine &engine, const QString &name, std::size_t memory,
+                     ::rust::Box<Pictures> pictures)
+{
+    engine.addImageProvider(name, new PictureProvider(static_cast<qsizetype>(memory), std::move(pictures)));
 }
 
 } // namespace bathynomos::media

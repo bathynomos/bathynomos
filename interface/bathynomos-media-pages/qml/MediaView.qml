@@ -13,7 +13,7 @@ Item {
     required property Metrics metrics
 
     readonly property bool upright: height > width
-    readonly property Page page: [home, medium, title][space.shown]
+    readonly property Page page: [home, medium, title, book][space.shown]
     readonly property var names: [qsTr("Films"), qsTr("Series"), qsTr("Music"), qsTr("Podcasts"), qsTr("Books and comics")]
     readonly property var icons: ["film-strip", "monitor-play", "music-notes", "microphone", "book-open"]
     // Of their covers.
@@ -26,10 +26,13 @@ Item {
         };
     }
 
-    function shaped(entries) {
+    // They are named with what they are parts of, unless `within` it.
+    function shaped(entries, within = false) {
         return Array.from(entries, entry => Object.assign({
                 shape: shapes[entry.medium]
-            }, entry));
+            }, entry, {
+                name: within ? Words.name(entry) : Words.full(entry)
+            }));
     }
 
     function heading(section): string {
@@ -55,7 +58,7 @@ Item {
                     heading: heading(section),
                     kind: kindOf(section),
                     shape: shapes[section.entries[0].medium],
-                    entries: shaped(section.entries)
+                    entries: shaped(section.entries, section.heading === MediaSpace.Parts)
                 }));
     }
 
@@ -74,6 +77,7 @@ Item {
     component Page: Item {
         // What the main button does here.
         property string accept: qsTr("Open")
+        property string back: qsTr("Back")
 
         anchors.fill: parent
         visible: root.page === this
@@ -155,16 +159,19 @@ Item {
         readonly property var sections: Array.from(root.space.title)
         readonly property bool acts: root.space.titleFocus.x <= 0
 
-        accept: root.verb(about.medium)
+        accept: {
+            const parts = root.section(sections, MediaSpace.Parts).entries;
+            return Array.from(parts).some(part => part.share > 0) ? qsTr("Continue") : root.verb(about.medium);
+        }
 
         TitlePage {
             anchors.fill: parent
             metrics: root.metrics
-            name: title.about.name ?? ""
+            name: Words.name(title.about)
             facts: title.about.facts ?? ""
             summary: title.about.summary ?? ""
             cover: title.about.cover ?? ""
-            action: root.verb(title.about.medium)
+            action: title.accept
             icon: title.about.medium === MediaSpace.Books ? "book-open" : "play"
             others: []
             sections: root.listed(title.sections.slice(1), section => [MediaSpace.Music, MediaSpace.Podcasts].includes(title.about.medium) ? SectionList.Entries : SectionList.Tiles)
@@ -174,6 +181,27 @@ Item {
             onChosen: (section, index) => root.space.touch(section + 1, index)
             onHeld: (section, index) => root.space.hold(section + 1, index)
         }
+    }
+
+    Page {
+        id: book
+
+        accept: pages.accept
+        back: pages.back
+
+        BookView {
+            id: pages
+
+            anchors.fill: parent
+            space: root.space
+            metrics: root.metrics
+        }
+    }
+
+    Waiting {
+        anchors.centerIn: parent
+        metrics: root.metrics
+        expected: root.space.opening
     }
 
     FrameAnimation {
@@ -188,6 +216,7 @@ Item {
     }
 
     HintBar {
+        visible: root.page !== book || !pages.bare
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
         metrics: root.metrics
@@ -197,7 +226,7 @@ Item {
         hints: [
             {
                 button: HintBar.Back,
-                label: qsTr("Back")
+                label: root.page.back
             },
             {
                 button: HintBar.Accept,
@@ -205,5 +234,73 @@ Item {
             }
         ]
         onBackTapped: root.space.goBack()
+    }
+
+    DialogLayer {
+        readonly property int trouble: root.space.trouble
+
+        metrics: root.metrics
+        buttonLabels: root.space.buttonLabels
+        confirmsRight: root.space.confirmsRight
+        shown: trouble !== MediaSpace.NoTrouble
+        active: shown
+        takesTouch: true
+        hints: [
+            {
+                button: HintBar.Accept,
+                label: qsTr("OK")
+            }
+        ]
+        onTroubleChanged: {
+            if (shown)
+                why.trouble = trouble;
+        }
+
+        UiText {
+            width: parent.width
+            metrics: root.metrics
+            textStyle: UiText.Title
+            wrapMode: Text.Wrap
+            text: qsTr("This book did not open")
+        }
+
+        UiText {
+            id: why
+
+            // Kept while the dialog leaves.
+            property int trouble: MediaSpace.NoTrouble
+
+            width: parent.width
+            metrics: root.metrics
+            textStyle: UiText.Body
+            color: Tokens.textSecondary
+            wrapMode: Text.Wrap
+            text: {
+                switch (trouble) {
+                case MediaSpace.Damaged:
+                    return qsTr("Its file is damaged, or is not a book.");
+                case MediaSpace.Unsupported:
+                    return qsTr("Its format cannot be read.");
+                case MediaSpace.Refused:
+                    return qsTr("Its server asks you to sign in again.");
+                case MediaSpace.Unreachable:
+                    return qsTr("Its server is not answering.");
+                default:
+                    return qsTr("Something went wrong. Try again in a moment.");
+                }
+            }
+        }
+
+        PillButton {
+            anchors.horizontalCenter: parent.horizontalCenter
+            metrics: root.metrics
+            focused: true
+            text: qsTr("OK")
+
+            Tap {
+                metrics: root.metrics
+                onTapped: root.space.forgetTrouble()
+            }
+        }
     }
 }

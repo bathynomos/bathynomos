@@ -200,6 +200,9 @@ QtObject {
     // The ways to the pages of the media
     readonly property real mediumTile: 140 * unit
     readonly property real mediumTileWidth: 400 * unit
+    // The pictures of other places, over the bar of a player, and the one that has the focus
+    readonly property real playerStrip: 180 * unit
+    readonly property real playerStripFocus: 232 * unit
     readonly property real bootMessageWidth: 960 * unit
     readonly property real dialogPadding: (narrow ? 24 : 48) * unit
     readonly property real dialogArt: (narrow ? 96 : 120) * unit

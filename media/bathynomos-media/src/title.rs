@@ -51,13 +51,22 @@ pub struct Title {
     /// That of what it is a part of, which has a page.
     pub part_of: Option<Id>,
     pub medium: Medium,
+    /// Its own; empty when it only has a number.
     pub name: String,
+    pub number: Option<Number>,
     /// Who made it, or what it is a part of; empty when nothing tells.
     pub by: String,
     /// When it came, or the last of its parts.
     pub added: Option<Timestamp>,
     /// `None` when there is nothing to go on with.
     pub reached: Option<Reached>,
+}
+
+/// What a part is called among the others. Each language has its own word for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Number {
+    Volume(String),
+    Chapter(String),
 }
 
 /// Where the player is in a title.

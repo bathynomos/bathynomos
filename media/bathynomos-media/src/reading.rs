@@ -1,9 +1,10 @@
 //! Books and comics, as titles.
 
+use bathynomos_reader_core::naming::{Kind, Name};
 use bathynomos_reader_core::shelf::{Book, Details, Series};
 
 use crate::page::{Heading, Layout, Section};
-use crate::title::{Id, Medium, Reached, Title};
+use crate::title::{Id, Medium, Number, Reached, Title};
 
 impl From<&Series> for Title {
     fn from(series: &Series) -> Self {
@@ -12,6 +13,7 @@ impl From<&Series> for Title {
             part_of: None,
             medium: Medium::Books,
             name: series.title.clone(),
+            number: None,
             by: series.authors.join(", "),
             added: series.added,
             reached: None,
@@ -22,8 +24,11 @@ impl From<&Series> for Title {
 /// The book to go on with in a series: under way, or the one that follows.
 impl From<&Book> for Title {
     fn from(book: &Book) -> Self {
-        let name = &book.name;
-        let is_named = !name.title.is_empty();
+        let Name {
+            kind,
+            number,
+            title,
+        } = &book.name;
         let progress = &book.progress;
         let share = if progress.is_started() && book.pages > 0 {
             (progress.page as f64 / book.pages as f64).min(1.0)
@@ -34,7 +39,12 @@ impl From<&Book> for Title {
             id: Id::Book(book.key.clone()),
             part_of: Some(Id::BookSeries(book.series.clone())),
             medium: Medium::Books,
-            name: if is_named { &name.title } else { &name.number }.clone(),
+            name: title.clone(),
+            number: match kind {
+                Kind::Volume => Some(Number::Volume(number.clone())),
+                Kind::Chapter => Some(Number::Chapter(number.clone())),
+                Kind::Other => None,
+            },
             by: book.series_title.clone(),
             added: None,
             reached: (!progress.finished).then(|| Reached {
@@ -55,7 +65,6 @@ impl From<&Details> for Section {
 
 #[cfg(test)]
 mod tests {
-    use bathynomos_reader_core::naming::Name;
     use bathynomos_reader_core::shelf::{Key, Progress};
     use jiff::Timestamp;
 
@@ -96,7 +105,8 @@ mod tests {
         };
         assert_eq!(title.reached, Some(reached));
         assert_eq!(title.page(), &Id::BookSeries(key("series")));
-        assert_eq!((&*title.name, &*title.by), ("3", "Blake"));
+        assert_eq!(title.number, Some(Number::Volume("3".to_owned())));
+        assert_eq!((&*title.name, &*title.by), ("", "Blake"));
     }
 
     #[test]

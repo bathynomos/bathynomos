@@ -13,6 +13,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/Main.qml");
     CxxQtBuilder::new_qml_module(module)
         .qt_module("Quick")
+        .qrc_resources(["assets/manrope/Manrope.ttf"])
         .build();
     println!("cargo:rerun-if-changed=qml");
     Ok(())

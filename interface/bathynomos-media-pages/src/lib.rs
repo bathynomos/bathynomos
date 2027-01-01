@@ -2,9 +2,12 @@
 //! console and a phone show the same ones, which a program fills with the titles that
 //! `bathynomos-media` tells it.
 
+mod book;
 mod bridge;
+pub mod language;
 mod pictures;
 mod space;
+mod told;
 
 pub use bridge::{MediaSpace, new_media_space};
 

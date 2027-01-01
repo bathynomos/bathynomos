@@ -7,8 +7,12 @@ use clap::Subcommand;
 use crate::repo_root;
 
 const SHELL: &str = "bathynomos-shell";
-/// Those that take the shell's place.
-const OTHERS: [&str; 2] = ["bathynomos-recovery", "bathynomos-self-test"];
+/// Those that take the shell's place, and the pages that it shares with the application.
+const OTHERS: [(&str, &str); 3] = [
+    ("system", "bathynomos-recovery"),
+    ("system", "bathynomos-self-test"),
+    ("interface", "bathynomos-media-pages"),
+];
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -27,19 +31,19 @@ enum Task {
 }
 
 pub fn run(args: &Args) -> Result<()> {
-    let system = repo_root().join("system");
-    let programs = || std::iter::once(SHELL).chain(OTHERS);
+    let root = repo_root();
+    let crates = || std::iter::once(("system", SHELL)).chain(OTHERS);
     match args.task {
-        Task::Update => {
-            programs().try_for_each(|name| bathynomos_linguist::update(&system.join(name), name))
-        }
+        Task::Update => crates().try_for_each(|(layer, name)| {
+            bathynomos_linguist::update(&root.join(layer).join(name), name)
+        }),
         Task::Check => {
-            for name in programs() {
-                bathynomos_linguist::check(&system.join(name), name)?;
+            for (layer, name) in crates() {
+                bathynomos_linguist::check(&root.join(layer).join(name), name)?;
             }
-            let shell = bathynomos_linguist::locales(&system.join(SHELL))?;
-            for name in OTHERS {
-                let other = bathynomos_linguist::locales(&system.join(name))?;
+            let shell = bathynomos_linguist::locales(&root.join("system").join(SHELL))?;
+            for (layer, name) in OTHERS {
+                let other = bathynomos_linguist::locales(&root.join(layer).join(name))?;
                 ensure!(
                     shell == other,
                     "{SHELL} is in {shell:?}, and {name} in {other:?}"

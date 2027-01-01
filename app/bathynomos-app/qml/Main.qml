@@ -33,6 +33,13 @@ Window {
             return MediaSpace.PreviousButton;
         case Qt.Key_PageDown:
             return MediaSpace.NextButton;
+        case Qt.Key_Space:
+            return MediaSpace.ActionButton;
+        case Qt.Key_Minus:
+            return MediaSpace.SmallerButton;
+        case Qt.Key_Plus:
+        case Qt.Key_Equal:
+            return MediaSpace.LargerButton;
         default:
             return -1;
         }
@@ -50,6 +57,11 @@ Window {
     visible: true
     color: Tokens.bgBase
     title: "BathynomOS"
+
+    // The image of the console has it among its fonts.
+    FontLoader {
+        source: "../assets/manrope/Manrope.ttf"
+    }
 
     MediaView {
         anchors.fill: parent

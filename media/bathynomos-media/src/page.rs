@@ -56,7 +56,7 @@ pub enum Action {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Entry {
-    Title(Title),
+    Title(Box<Title>),
     Medium(Medium),
     Action(Action),
 }
@@ -94,7 +94,7 @@ impl Section {
         Self {
             heading,
             layout,
-            entries: titles.into_iter().map(Entry::Title).collect(),
+            entries: titles.into_iter().map(Box::new).map(Entry::Title).collect(),
         }
     }
 
@@ -114,7 +114,7 @@ impl Section {
 pub enum About {
     Home,
     Medium(Medium),
-    Title(Title),
+    Title(Box<Title>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -244,6 +244,7 @@ mod tests {
             part_of: None,
             medium: Medium::Films,
             name: name.to_string(),
+            number: None,
             by: String::new(),
             added: None,
             reached: None,

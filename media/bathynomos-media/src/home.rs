@@ -101,6 +101,7 @@ mod tests {
             part_of: None,
             medium,
             name: name.to_owned(),
+            number: None,
             by: String::new(),
             added: day(added),
             reached: None,

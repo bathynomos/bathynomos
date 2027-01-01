@@ -33,9 +33,9 @@ pub enum Ask {
     /// To tell what this title holds: its page has just opened.
     Tell(Id),
     /// To play it from the place that was left.
-    Open(Id),
+    Open(Box<Title>),
     /// To do this with the title of the page.
-    Act(Action, Id),
+    Act(Action, Box<Title>),
     /// To show what can be done with it.
     Options(Id),
     /// To leave multimedia.
@@ -184,10 +184,10 @@ impl Space {
                 Outcome::Moved
             }
             Entry::Action(action) => match &self.page().about {
-                About::Title(title) => Outcome::Asked(Ask::Act(action, title.id.clone())),
+                About::Title(title) => Outcome::Asked(Ask::Act(action, title.clone())),
                 _ => Outcome::Still,
             },
-            Entry::Title(title) if heading.plays() => Outcome::Asked(Ask::Open(title.id)),
+            Entry::Title(title) if heading.plays() => Outcome::Asked(Ask::Open(title)),
             Entry::Title(title) => {
                 let id = title.id.clone();
                 self.pages
@@ -275,6 +275,7 @@ mod tests {
             part_of: None,
             medium,
             name: name.to_owned(),
+            number: None,
             by: String::new(),
             added: None,
             reached: None,
@@ -350,7 +351,10 @@ mod tests {
     fn what_goes_on_plays_at_once_and_the_rest_has_a_page() {
         let mut space = space();
         let played = space.press(Button::Confirm, 2);
-        assert_eq!(played, Outcome::Asked(Ask::Open(id("Volume 4"))));
+        assert_eq!(
+            played,
+            Outcome::Asked(Ask::Open(Box::new(left(Medium::Books, "Volume 4", 0.0))))
+        );
         // The last medium, which is that of the books.
         space.press(Button::Down, 2);
         space.press(Button::Right, 2);
@@ -359,7 +363,13 @@ mod tests {
         let opened = space.touch(2, 1);
         assert_eq!(opened, Outcome::Asked(Ask::Tell(id("Zig"))));
         let act = space.press(Button::Confirm, 2);
-        assert_eq!(act, Outcome::Asked(Ask::Act(Action::Open, id("Zig"))));
+        assert_eq!(
+            act,
+            Outcome::Asked(Ask::Act(
+                Action::Open,
+                Box::new(title(Medium::Books, "Zig"))
+            ))
+        );
         space.press(Button::Back, 2);
         let options = space.press(Button::Menu, 2);
         assert_eq!(options, Outcome::Asked(Ask::Options(id("Zig"))));
@@ -374,13 +384,13 @@ mod tests {
         space.go_to(Medium::Books);
         space.touch(2, 0);
         let part = title(Medium::Books, "Volume 1");
-        let parts = Section::of_titles(Heading::Parts, Layout::Line, [part]);
+        let parts = Section::of_titles(Heading::Parts, Layout::Line, [part.clone()]);
         let told = Told {
             sections: vec![parts],
             ..Told::default()
         };
         space.tell(&id("Alix"), &told);
-        assert_eq!(space.touch(1, 0), Outcome::Asked(Ask::Open(id("Volume 1"))));
+        assert_eq!(space.touch(1, 0), Outcome::Asked(Ask::Open(Box::new(part))));
         assert_eq!(space.touch(1, 1), Outcome::Still);
     }
 

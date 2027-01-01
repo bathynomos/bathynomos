@@ -9,6 +9,7 @@
 #include <QtGui/QImage>
 #include <QtQml/QQmlEngine>
 
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 
@@ -16,7 +17,7 @@
 
 namespace bathynomos::media {
 
-struct Covers;
+struct Pictures;
 
 // The last pictures that were read from files, so that a view that shows one again
 // has it at once: Qt forgets nearly all those that are off the screen.
@@ -47,7 +48,11 @@ public:
     QFuture<QImage> picture() const { return m_picture.future(); }
     bool wanted() const { return !m_picture.isCanceled(); }
     // Takes the file of a picture.
-    void finish(::rust::Slice<const std::uint8_t> file);
+    void finishFile(::rust::Slice<const std::uint8_t> file);
+    // Takes its pixels: red, green, blue and opacity, which the colours are already
+    // multiplied by. In another number than the size asks for, the picture is missing.
+    void finishPixels(std::uint32_t width, std::uint32_t height,
+                      ::rust::Slice<const std::uint8_t> pixels);
 
 private:
     QPromise<QImage> m_picture;
@@ -56,9 +61,9 @@ private:
     std::shared_ptr<Shown> m_shown;
 };
 
-// Has the engine find in `covers` what is at `image://<name>/`, and keep up to `memory`
-// bytes of it.
-void provideCovers(QQmlEngine &engine, const QString &name, std::size_t memory,
-                   ::rust::Box<Covers> covers);
+// Has the engine find in `pictures` what is at `image://<name>/`, and keep up to `memory`
+// bytes of those that come from files.
+void providePictures(QQmlEngine &engine, const QString &name, std::size_t memory,
+                     ::rust::Box<Pictures> pictures);
 
 } // namespace bathynomos::media

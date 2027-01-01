@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 bathynomos-controller = { path = "../../interface/bathynomos-controller" }
+bathynomos-design = { path = "../../interface/bathynomos-design" }
 bathynomos-media = { path = "../../media/bathynomos-media" }
 bathynomos-media-pages = { path = "../../interface/bathynomos-media-pages" }
 bathynomos-reader-core = { path = "../../media/bathynomos-reader-core" }

@@ -144,6 +144,7 @@ Every size in `Metrics`, in units of the 1080-line design space. Type sizes and 
 | `uprightTile`, `uprightCover` | 200, 300 | Width of the cover of a film or a book, in a row and on its own page; its height follows its shape |
 | `mediaTile`, `mediaTileMiddle`, `mediaTileLarge` | 170, 240, 340 | Height of the covers in the rows of multimedia, which keep their shape: on a home that lies, on an upright one and on other pages, and in the first row of an upright home |
 | `mediumTile`, `mediumTileWidth` | 140, 400 | Height of the way to the page of a medium, and its greatest width; on an upright screen, `mediaTile` high and two by two |
+| `playerStrip`, `playerStripFocus` | 180, 232 | Height of the pictures of other places over the bar of a player, and of the one that has the focus |
 | `systemButton`, `systemButtonGap`, `systemButtonIcon` | 96, 40, 52 | System row; the icon in a button |
 | `profileButton` | 52 | Disc of Home's profile button, as high as the status bar (`statusBarHeight`): 38.5 px on a 1280x800 panel, 34.7 px at 1280x720, 52 px at 1080p |
 | `profileTile`, `profileTileGap` | 192, 16 | [ProfileTile](#components): widest column of a profile; gap between two columns |
@@ -294,7 +295,7 @@ The default name fits on one line in the narrowest of them: "Profile 8" is 117 w
 
 ## Icons
 
-Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colour of the text beside them. The glyphs that are only lines have no useful fill and use the bold style: `arrow-clockwise`, `bluetooth`, `caret-left`, `caret-right`, `check`, `circle-notch`, `dots-three`, `download-simple`, `globe`, `plus`, `power`, `wifi-high`, `wifi-low`, `wifi-medium`, `wifi-none` and `x`. So does `columns`, which reads as a pause when filled. Three are used in both: `arrow-fat-up-bold` names the outline of `arrow-fat-up`, and `caret-left-fill` and `caret-right-fill` the solid carets, which the keyboard has because its symbols include < and >. Icons mark navigation entries (leading icon of a [Row](#components) at `iconRow`), device rows, network rows, the system row, Home's bottom left (controllers and display mode), the quick access bottom row (display mode), the status bar, status in notices and the subject of an empty or failed screen. [Art and icons, or text alone](#art-and-icons-or-text-alone) says when a new element takes one. The shell refers to an icon by its Phosphor name:
+Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colour of the text beside them. The glyphs that are only lines have no useful fill and use the bold style: `arrow-clockwise`, `arrow-counter-clockwise`, `arrow-left`, `arrow-right`, `arrows-out-line-horizontal`, `bluetooth`, `caret-left`, `caret-right`, `check`, `circle-notch`, `dots-three`, `download-simple`, `globe`, `plus`, `power`, `scroll`, `wifi-high`, `wifi-low`, `wifi-medium`, `wifi-none` and `x`. So does `columns`, which reads as a pause when filled. Three are used in both: `arrow-fat-up-bold` names the outline of `arrow-fat-up`, and `caret-left-fill` and `caret-right-fill` the solid carets, which the keyboard has because its symbols include < and >. Icons mark navigation entries (leading icon of a [Row](#components) at `iconRow`), device rows, network rows, the system row, Home's bottom left (controllers and display mode), the quick access bottom row (display mode), the status bar, status in notices and the subject of an empty or failed screen. [Art and icons, or text alone](#art-and-icons-or-text-alone) says when a new element takes one. The shell refers to an icon by its Phosphor name:
 
 | Use | Name |
 |---|---|
@@ -306,6 +307,9 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Keyboard, in the row of a device | `keyboard` |
 | Wi-Fi connected (status area) | `wifi-high` |
 | The media: films, series, music, podcasts, books and comics | `film-strip`, `monitor-play`, `music-notes`, `microphone`, `book-open` |
+| The player: the book before, the one after, back to where a jump left | `skip-back`, `skip-forward`, `arrow-counter-clockwise` |
+| The pages of a book: two, one, as wide as the screen, one under the other | `book-open`, `file`, `arrows-out-line-horizontal`, `scroll` |
+| The way a book is read, from the right or from the left; its pages paired otherwise | `arrow-left`, `arrow-right`; `swap` |
 | Airplane mode (status area, quick access) | `airplane` |
 | Settings > Network | `network` |
 | Signal of a network, from none to strong | `wifi-none`, `wifi-low`, `wifi-medium`, `wifi-high` |
@@ -461,6 +465,9 @@ Other values in `Tokens`:
 | Token | Dark | Light | Use |
 |---|---|---|---|
 | `idleDimLevel` | 0.3 | Picture level while idle-dimmed ([lifecycle.md](lifecycle.md#idle)) |
+| `pieceHeight` | 2048 | Most rows of a strip of pages in one texture, in pixels of the screen: no graphics card holds a whole one |
+| `waitingDelay` | 1000 ms | Before a spinner over what may come at once: a page of a book, a title that opens |
+| `retryDelay`, `retryDelayMost` | 2000, 60000 ms | Before a picture that could not be read is read again, twice as long each time, and at most |
 | `spinnerPeriod` | 1000 ms | Spinner turn |
 | `blinkInterval` | 4000 ms | Between two blinks of the logo while the console starts |
 

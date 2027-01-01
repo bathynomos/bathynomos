@@ -34,6 +34,7 @@ pub mod ffi {
         HomeShows,
         MediumShows,
         TitleShows,
+        BookShows,
     }
 
     #[qenum(MediaSpace)]
@@ -80,6 +81,45 @@ pub mod ffi {
         MenuButton,
         PreviousButton,
         NextButton,
+        ActionButton,
+        SmallerButton,
+        LargerButton,
+    }
+
+    /// How the pages of a book are shown.
+    #[qenum(MediaSpace)]
+    enum Display {
+        OnePage,
+        TwoPages,
+        /// One as wide as the screen, read from its top to its bottom.
+        FullWidth,
+        /// One under the other.
+        Strip,
+    }
+
+    /// The buttons over the pages of a book.
+    #[qenum(MediaSpace)]
+    enum Control {
+        /// Where the reader is, over the others.
+        Position,
+        PreviousBook,
+        NextBook,
+        /// Back to where a jump left.
+        Return,
+        DisplayOfPages,
+        Direction,
+        Shift,
+    }
+
+    /// Why a book did not open.
+    #[qenum(MediaSpace)]
+    enum Trouble {
+        NoTrouble,
+        Damaged,
+        Unsupported,
+        Refused,
+        Unreachable,
+        Failed,
     }
 
     // SAFETY: the declarations below are generated into C++ by cxx-qt and implemented
@@ -114,6 +154,14 @@ pub mod ffi {
         #[qproperty(bool, confirms_right)]
         // What is held repeats: the view calls `tick()` at each frame.
         #[qproperty(bool, ticking)]
+        // A book is on its way.
+        #[qproperty(bool, opening)]
+        // Why the last one did not come, until the player has read it.
+        #[qproperty(Trouble, trouble)]
+        // The book that is read, as `crate::book` tells it; empty for none.
+        #[qproperty(QMap_QString_QVariant, book)]
+        // The pages go on alone after the finger: the view calls `fly()` at each frame.
+        #[qproperty(bool, flying)]
         type MediaSpace = super::MediaSpaceRust;
 
         /// The player asked to leave.
@@ -135,6 +183,64 @@ pub mod ffi {
         fn go_to(self: Pin<&mut MediaSpace>, medium: Medium);
         #[qinvokable]
         fn go_back(self: Pin<&mut MediaSpace>);
+
+        /// There is no page this way: a `Nudge.Direction`.
+        #[qsignal]
+        fn nudged(self: Pin<&mut MediaSpace>, direction: i32);
+        /// This page is to be at the top of the strip.
+        #[qsignal]
+        fn placed(self: Pin<&mut MediaSpace>, page: i32);
+        /// The strip is to move by most of a screen.
+        #[qsignal]
+        fn leapt(self: Pin<&mut MediaSpace>, down: bool);
+
+        /// The pages of a spread, and where it is seen from when it comes to be read.
+        #[qinvokable]
+        fn spread_at(self: &MediaSpace, spread: i32) -> QMap_QString_QVariant;
+        /// A page of a strip.
+        #[qinvokable]
+        fn strip_page_at(self: &MediaSpace, page: i32) -> QMap_QString_QVariant;
+        /// The size of the view of the pages, and how many pixels of the screen there
+        /// are in each of its own.
+        #[qinvokable]
+        fn resize(self: Pin<&mut MediaSpace>, width: f64, height: f64, density: f64);
+        /// A finger touched one of the buttons that are over the pages.
+        #[qinvokable]
+        fn choose(self: Pin<&mut MediaSpace>, button: i32);
+        #[qinvokable]
+        fn toggle_controls(self: Pin<&mut MediaSpace>);
+        /// Goes on, or back, to what a side of the screen stands for.
+        #[qinvokable]
+        fn go_aside(self: Pin<&mut MediaSpace>, right: bool);
+        #[qinvokable]
+        fn turn_page(self: Pin<&mut MediaSpace>, forward: bool);
+        #[qinvokable]
+        fn zoom_at(self: Pin<&mut MediaSpace>, zoom: f64, x: f64, y: f64);
+        /// Moves over an enlarged page.
+        #[qinvokable]
+        fn drag(self: Pin<&mut MediaSpace>, x: f64, y: f64);
+        /// The finger leaves the page at this speed.
+        #[qinvokable]
+        fn throw_page(self: Pin<&mut MediaSpace>, x: f64, y: f64);
+        /// A finger stops what it threw. Tells whether it was still moving.
+        #[qinvokable]
+        fn catch_page(self: Pin<&mut MediaSpace>) -> bool;
+        #[qinvokable]
+        fn fly(self: Pin<&mut MediaSpace>);
+        #[qinvokable]
+        fn seek_to(self: Pin<&mut MediaSpace>, spread: i32);
+        /// Back to the last page, from what comes after it.
+        #[qinvokable]
+        fn come_back(self: Pin<&mut MediaSpace>);
+        /// The strip shows this page.
+        #[qinvokable]
+        fn see(self: Pin<&mut MediaSpace>, page: i32);
+        /// The strip is pulled further than its end.
+        #[qinvokable]
+        fn end(self: Pin<&mut MediaSpace>);
+        /// The player has read why a book did not open.
+        #[qinvokable]
+        fn forget_trouble(self: Pin<&mut MediaSpace>);
     }
 
     impl cxx_qt::Threading for MediaSpace {}

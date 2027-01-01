@@ -15,6 +15,7 @@ impl From<&library::Title> for Title {
             part_of: None,
             medium,
             name: title.name.clone(),
+            number: None,
             by: String::new(),
             added: title.added,
             reached: None,
@@ -59,6 +60,7 @@ impl Title {
                 id: Id::Episode(started.video.clone()),
                 part_of: Some(self.id),
                 name: episode.name.clone(),
+                number: None,
                 by: self.name,
                 reached,
                 ..self

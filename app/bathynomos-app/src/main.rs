@@ -5,16 +5,15 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-use anyhow::{Context, anyhow};
+use anyhow::Context;
 use bathynomos_controller::buttons::Button;
 use bathynomos_controller::{Change, Heard};
 use bathynomos_media::Books;
-use bathynomos_media::source::Source;
 use bathynomos_media_pages::MediaSpace;
 use bathynomos_reader_core::copies::Store;
 use bathynomos_reader_core::drive::Drives;
 use bathynomos_reader_core::files;
-use bathynomos_reader_core::shelves::Shelves;
+use bathynomos_reader_core::library::Library;
 use bathynomos_reader_core::state::DRIVES;
 use bathynomos_reader_core::worker::Kept;
 use clap::Parser;
@@ -34,6 +33,9 @@ const BUTTONS: &[Button] = &[
     Button::Menu,
     Button::Previous,
     Button::Next,
+    Button::Action,
+    Button::LeftTrigger,
+    Button::RightTrigger,
 ];
 
 #[derive(Debug, Parser)]
@@ -64,24 +66,33 @@ fn main() -> ExitCode {
     }
 }
 
-fn books(directories: &[PathBuf]) -> anyhow::Result<Books> {
-    let home = || anyhow!("there is no home directory");
-    let kept = Kept::new(files::state().ok_or_else(home)?);
-    let store = Store::new(files::data().ok_or_else(home)?.join("books"));
+fn kept() -> anyhow::Result<Kept> {
+    let directory = files::state().context("there is no home directory")?;
+    Ok(Kept::new(directory))
+}
+
+/// The books of these directories and of the servers.
+fn library(directories: &[PathBuf]) -> anyhow::Result<Arc<Library>> {
+    let kept = kept()?;
+    let data = files::data().context("there is no home directory")?;
     let places = kept
         .places()
         .context("cannot read where the books were left")?;
-    let drives = Arc::new(Drives::new(DRIVES, places));
+    let cache = files::cache();
+    let of_drives = cache
+        .as_ref()
+        .and_then(|cache| files::covers_of_drives(cache.join("covers-of-drives")));
+    let covers = cache.and_then(|cache| files::covers(cache.join("covers")));
+    let drives = Arc::new(Drives::new(DRIVES, places).keeping(of_drives));
     drives.show(directories);
-    let servers = kept
-        .read()
-        .context("cannot read where the books were left")?;
-    Ok(Books::new(Arc::new(Shelves::new(drives, store, servers))))
+    let store = Store::new(data.join("books"));
+    Library::open(&kept, store, covers, None, None, drives).context("cannot read what was kept")
 }
 
 fn run(cli: &Cli) -> anyhow::Result<i32> {
-    let source: Arc<dyn Source> = Arc::new(books(&cli.directories)?);
-    window::run(source, listen)
+    let library = library(&cli.directories)?;
+    let source = Arc::new(Books::new(Arc::clone(library.shelves())));
+    window::run(source, library, kept()?, listen)
 }
 
 /// Hears the controllers for these pages.

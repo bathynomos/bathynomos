@@ -12,22 +12,20 @@ use bathynomos_kit::worker::Worker;
 use bathynomos_media::page::{About, Action, Entry, Heading, Page, Section};
 use bathynomos_media::source::Source;
 use bathynomos_media::space::{Ask, Collection, Outcome, Space};
-use bathynomos_media::title::{Id, Medium, Title};
+use bathynomos_media::title::{Id, Medium, Number, Title};
+use bathynomos_reader_core::lectern::Lectern;
 use cxx_qt::{CxxQtType, Threading};
-use cxx_qt_lib::{
-    QList, QMap, QMapPair_QString_QVariant, QPoint, QQmlEngine, QString, QUrl, QVariant,
-};
+use cxx_qt_lib::{QList, QPoint, QQmlEngine, QString, QUrl, QVariant};
 use jiff::Timestamp;
 
-use crate::bridge::MediaSpace;
-use crate::bridge::ffi;
+use crate::book::Flight;
+use crate::bridge::{MediaSpace, ffi};
 use crate::pictures::{self, Addresses};
+use crate::told::{List, Map, list, map, text};
 
 /// How many covers tell of a medium.
 const SAMPLE: usize = 3;
 
-type Map = QMap<QMapPair_QString_QVariant>;
-type List = QList<QVariant>;
 /// Of the sections that the views have.
 type Seen = Option<Arc<[Section]>>;
 
@@ -40,6 +38,9 @@ pub struct MediaSpaceRust {
     seen: [Seen; 3],
     buttons: Buttons,
     started: Instant,
+    /// Where the books are read, once there are some.
+    pub(crate) lectern: Option<Lectern>,
+    pub(crate) flight: Option<Flight>,
     pub(crate) shown: ffi::Shown,
     pub(crate) waiting: bool,
     pub(crate) home: List,
@@ -55,6 +56,10 @@ pub struct MediaSpaceRust {
     pub(crate) button_labels: i32,
     pub(crate) confirms_right: bool,
     pub(crate) ticking: bool,
+    pub(crate) opening: bool,
+    pub(crate) trouble: ffi::Trouble,
+    pub(crate) book: Map,
+    pub(crate) flying: bool,
 }
 
 /// Where the titles come from, and the thread that waits for it.
@@ -74,6 +79,8 @@ impl Default for MediaSpaceRust {
             seen: [None, None, None],
             buttons: Buttons::default(),
             started: Instant::now(),
+            lectern: None,
+            flight: None,
             shown: ffi::Shown::HomeShows,
             waiting: true,
             home: List::default(),
@@ -89,13 +96,18 @@ impl Default for MediaSpaceRust {
             button_labels: shown_labels(Labels::Position),
             confirms_right: false,
             ticking: false,
+            opening: false,
+            trouble: ffi::Trouble::NoTrouble,
+            book: Map::default(),
+            flying: false,
         }
     }
 }
 
 impl MediaSpace {
     /// Has the pages show what `source` has, and the views of `engine` get its covers.
-    /// `asked` does what the player asks for, but to leave, which [`left`] tells.
+    /// `asked` does what the player asks for, but to read, and to leave, which [`left`]
+    /// tells.
     ///
     /// [`left`]: ffi::MediaSpace::left
     pub fn open(
@@ -111,7 +123,7 @@ impl MediaSpace {
             worker,
         });
         state.asked = Some(Box::new(asked));
-        pictures::provide(engine, source, Arc::clone(&state.addresses))?;
+        pictures::provide_covers(engine, source, Arc::clone(&state.addresses))?;
         self.read_again();
         Ok(())
     }
@@ -123,12 +135,25 @@ impl MediaSpace {
             return;
         };
         let source = Arc::clone(source);
+        let pages = self.rust().space.pages().iter();
+        let titles: Vec<Id> = pages
+            .filter_map(|page| match &page.about {
+                About::Title(title) => Some(title.id.clone()),
+                _ => None,
+            })
+            .collect();
         worker.run(move || {
             let collection = source.collection();
+            let told = titles.into_iter();
+            let told = told.filter_map(|id| source.told(&id).map(|told| (id, told)));
+            let told: Vec<_> = told.collect();
             // The window may have closed.
             let _ = there.queue(move |mut this| {
                 let mut state = this.as_mut().rust_mut();
                 state.space.renew(collection, Timestamp::now());
+                for (id, told) in told {
+                    state.space.tell(&id, &told);
+                }
                 this.as_mut().set_waiting(false);
                 this.show();
             });
@@ -140,10 +165,12 @@ impl MediaSpace {
         let mut state = self.as_mut().rust_mut();
         let now = state.started.elapsed();
         if state.buttons.press(device, button, now) {
-            if matches!(
+            let turns = matches!(button, Button::Previous | Button::Next);
+            let moves = matches!(
                 button,
                 Button::Up | Button::Down | Button::Left | Button::Right
-            ) {
+            );
+            if moves || turns && state.is_reading() {
                 state.buttons.repeat(device);
             }
             self.as_mut().act(button);
@@ -154,7 +181,9 @@ impl MediaSpace {
     pub fn release(mut self: Pin<&mut Self>, device: Device, button: Button) {
         let mut state = self.as_mut().rust_mut();
         let now = state.started.elapsed();
-        if let Some(button) = state.buttons.release(device, button, now) {
+        let released = state.buttons.release(device, button, now);
+        self.as_mut().release_book(button);
+        if let Some(button) = released {
             self.as_mut().act(button);
         }
         self.look_at_repeats();
@@ -171,6 +200,9 @@ impl MediaSpace {
             ffi::Button::MenuButton => Button::Menu,
             ffi::Button::PreviousButton => Button::Previous,
             ffi::Button::NextButton => Button::Next,
+            ffi::Button::ActionButton => Button::Action,
+            ffi::Button::SmallerButton => Button::LeftTrigger,
+            ffi::Button::LargerButton => Button::RightTrigger,
             _ => return,
         };
         if pressed {
@@ -183,7 +215,9 @@ impl MediaSpace {
     pub(crate) fn tick(mut self: Pin<&mut Self>) {
         let now = self.started.elapsed();
         while let Some(repeat) = self.as_mut().rust_mut().buttons.due(now) {
-            self.as_mut().act(repeat.button);
+            if !self.as_mut().repeat_book(repeat) {
+                self.as_mut().act(repeat.button);
+            }
         }
         self.look_at_repeats();
     }
@@ -200,6 +234,15 @@ impl MediaSpace {
     }
 
     fn act(mut self: Pin<&mut Self>, button: Button) {
+        if self.trouble != ffi::Trouble::NoTrouble {
+            if matches!(button, Button::Confirm | Button::Back) {
+                self.forget_trouble();
+            }
+            return;
+        }
+        if self.as_mut().press_book(button) {
+            return;
+        }
         let columns = usize::try_from(self.columns).unwrap_or(1).max(1);
         let outcome = self.as_mut().rust_mut().space.press(button, columns);
         self.follow(outcome);
@@ -239,6 +282,8 @@ impl MediaSpace {
         match outcome {
             Outcome::Asked(Ask::Leave) => self.left(),
             Outcome::Asked(Ask::Tell(id)) => self.tell(id),
+            Outcome::Asked(Ask::Open(title) | Ask::Act(Action::Open, title))
+                if self.as_mut().read(&title) => {}
             Outcome::Asked(ask) => {
                 if let Some(asked) = &self.rust().asked {
                     asked(ask);
@@ -268,7 +313,7 @@ impl MediaSpace {
     }
 
     /// Tells the views what changed.
-    fn show(mut self: Pin<&mut Self>) {
+    pub(crate) fn show(mut self: Pin<&mut Self>) {
         let last = |is: fn(&About) -> bool, this: &Self| {
             let mut pages = this.rust().space.pages().iter();
             pages.rfind(|page| is(&page.about)).cloned()
@@ -309,7 +354,9 @@ impl MediaSpace {
             About::Medium(_) => ffi::Shown::MediumShows,
             About::Title(_) => ffi::Shown::TitleShows,
         };
-        self.set_shown(shown);
+        if !self.is_reading() {
+            self.set_shown(shown);
+        }
     }
 
     /// The sections of a page, if they are not those that the views have.
@@ -321,13 +368,13 @@ impl MediaSpace {
         }
         let list = sections.iter().map(|section| {
             let entries = section.entries.iter().map(|entry| self.entry(entry));
-            map([
+            QVariant::from(&map([
                 (
                     "heading",
                     QVariant::from(&shown_heading(section.heading).repr),
                 ),
                 ("entries", list(entries)),
-            ])
+            ]))
         });
         let list = QList::from(list.collect::<Vec<_>>());
         self.as_mut().rust_mut().seen[place] = Some(Arc::clone(sections));
@@ -336,43 +383,49 @@ impl MediaSpace {
 
     fn entry(&self, entry: &Entry) -> QVariant {
         match entry {
-            Entry::Title(title) => map([
-                ("name", text(&title.name)),
-                ("by", text(&title.by)),
-                ("cover", self.cover(&title.id)),
-                ("share", QVariant::from(&share(title))),
-                ("medium", QVariant::from(&shown_medium(title.medium).repr)),
-            ]),
+            Entry::Title(title) => {
+                let mut told = map([
+                    ("name", text(&title.name)),
+                    ("by", text(&title.by)),
+                    ("cover", self.cover(&title.id)),
+                    ("share", QVariant::from(&share(title))),
+                    ("medium", QVariant::from(&shown_medium(title.medium).repr)),
+                ]);
+                tell_number(&mut told, title.number.as_ref());
+                QVariant::from(&told)
+            }
             Entry::Medium(medium) => {
                 let sample = self.rust().space.sample(*medium, SAMPLE);
                 let covers = sample.iter().map(|title| self.cover(&title.id));
-                map([
+                QVariant::from(&map([
                     ("medium", QVariant::from(&shown_medium(*medium).repr)),
                     ("covers", list(covers)),
-                ])
+                ]))
             }
-            Entry::Action(action) => map([("action", QVariant::from(&shown_action(*action).repr))]),
+            Entry::Action(action) => {
+                let action = QVariant::from(&shown_action(*action).repr);
+                QVariant::from(&map([("action", action)]))
+            }
         }
     }
 
     fn about_title(&self, page: &Page) -> Map {
-        let mut about = Map::default();
-        if let About::Title(title) = &page.about {
-            let facts = if page.facts.is_empty() {
-                title.by.clone()
-            } else {
-                page.facts.join(" · ")
-            };
-            for (key, value) in [
-                ("name", text(&title.name)),
-                ("facts", text(&facts)),
-                ("summary", text(&page.summary)),
-                ("cover", self.cover(&title.id)),
-                ("medium", QVariant::from(&shown_medium(title.medium).repr)),
-            ] {
-                about.insert(QString::from(key), value);
-            }
-        }
+        let About::Title(title) = &page.about else {
+            return Map::default();
+        };
+        let facts = if page.facts.is_empty() {
+            title.by.clone()
+        } else {
+            page.facts.join(" · ")
+        };
+        let mut about = map([
+            ("name", text(&title.name)),
+            ("facts", text(&facts)),
+            ("summary", text(&page.summary)),
+            ("cover", self.cover(&title.id)),
+            ("medium", QVariant::from(&shown_medium(title.medium).repr)),
+        ]);
+        tell_number(&mut about, title.number.as_ref());
         about
     }
 
@@ -397,20 +450,14 @@ fn focus(page: &Page) -> QPoint {
         })
 }
 
-fn text(text: &str) -> QVariant {
-    QVariant::from(&QString::from(text))
-}
-
-fn list(items: impl Iterator<Item = QVariant>) -> QVariant {
-    QVariant::from(&QList::from(items.collect::<Vec<_>>()))
-}
-
-fn map<const LENGTH: usize>(entries: [(&str, QVariant); LENGTH]) -> QVariant {
-    let mut map = Map::default();
-    for (key, value) in entries {
-        map.insert(QString::from(key), value);
-    }
-    QVariant::from(&map)
+/// The number of a part, under the word for it.
+pub(crate) fn tell_number(told: &mut Map, number: Option<&Number>) {
+    let (word, number) = match number {
+        Some(Number::Volume(number)) => ("volume", number),
+        Some(Number::Chapter(number)) => ("chapter", number),
+        None => return,
+    };
+    told.insert(QString::from(word), text(number));
 }
 
 fn shown_labels(labels: Labels) -> i32 {

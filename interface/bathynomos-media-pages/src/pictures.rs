@@ -1,4 +1,5 @@
-//! The covers that the pages ask for, read on threads of their own.
+//! The pictures that the views ask for, read on other threads: the covers of the titles
+//! and the pages of the books.
 
 #![allow(unsafe_code)]
 
@@ -10,8 +11,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 use bathynomos_kit::readers::{Count, Read, Readers};
 use bathynomos_media::source::Source;
 use bathynomos_media::title::Id;
+use bathynomos_reader_core::gallery::{self, Gallery};
 use cxx::UniquePtr;
 use cxx_qt_lib::{QQmlEngine, QString};
+use tracing::warn;
 
 const PROVIDER: &str = "media";
 /// Of the covers that were shown, so that scrolling back reads none again.
@@ -25,7 +28,7 @@ const READERS: Count = Count {
 #[cxx::bridge(namespace = "bathynomos::media")]
 mod ffi {
     // SAFETY: declared with the header that defines them; the engine owns what
-    // `provideCovers` gives it.
+    // `providePictures` gives it.
     unsafe extern "C++" {
         include!("bathynomos-media-pages/pictures.h");
         #[namespace = ""]
@@ -33,23 +36,26 @@ mod ffi {
         #[namespace = ""]
         type QString = cxx_qt_lib::QString;
 
-        #[rust_name = "provide_covers"]
-        fn provideCovers(
+        #[rust_name = "provide_pictures"]
+        fn providePictures(
             engine: Pin<&mut QQmlEngine>,
             name: &QString,
             memory: usize,
-            covers: Box<Covers>,
+            pictures: Box<Pictures>,
         );
 
         type Reply;
         fn wanted(self: &Reply) -> bool;
-        fn finish(self: Pin<&mut Reply>, file: &[u8]);
+        #[rust_name = "finish_file"]
+        fn finishFile(self: Pin<&mut Reply>, file: &[u8]);
+        #[rust_name = "finish_pixels"]
+        fn finishPixels(self: Pin<&mut Reply>, width: u32, height: u32, pixels: &[u8]);
     }
 
     extern "Rust" {
-        type Covers;
+        type Pictures;
         /// Called from any thread.
-        fn read(self: &Covers, address: &str, reply: UniquePtr<Reply>);
+        fn read(self: &Pictures, address: &str, reply: UniquePtr<Reply>);
     }
 }
 
@@ -99,38 +105,65 @@ impl Read for OfSource {
     fn answer(&self, mut asked: Asked) {
         // A reply that is dropped is one without a picture.
         if let (Some(file), Some(reply)) = (self.0.cover(&asked.id), asked.reply.as_mut()) {
-            reply.finish(&file);
+            reply.finish_file(&file);
         }
     }
 
     fn prepare(&self, (): ()) {}
 }
 
-struct Covers {
-    addresses: Arc<Mutex<Addresses>>,
-    readers: Readers<OfSource>,
-}
+type Find = dyn Fn(&str, UniquePtr<ffi::Reply>) + Send + Sync;
 
-impl Covers {
+struct Pictures(Box<Find>);
+
+impl Pictures {
     fn read(&self, address: &str, reply: UniquePtr<ffi::Reply>) {
-        let addresses = self.addresses.lock();
-        let addresses = addresses.unwrap_or_else(PoisonError::into_inner);
-        if let Some(id) = addresses.title(address).cloned() {
-            self.readers.ask(Asked { id, reply });
-        }
+        (self.0)(address, reply);
     }
 }
 
 /// Has the views of this engine find the covers of `source` at these addresses.
-pub fn provide(
+pub fn provide_covers(
     engine: Pin<&mut QQmlEngine>,
     source: Arc<dyn Source>,
     addresses: Arc<Mutex<Addresses>>,
 ) -> io::Result<()> {
     let readers = Readers::open(OfSource(source), READERS)?;
-    let covers = Box::new(Covers { addresses, readers });
-    ffi::provide_covers(engine, &QString::from(PROVIDER), MEMORY, covers);
+    let find = move |address: &str, reply| {
+        let addresses = addresses.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(id) = addresses.title(address).cloned() {
+            readers.ask(Asked { id, reply });
+        }
+    };
+    let covers = Box::new(Pictures(Box::new(find)));
+    ffi::provide_pictures(engine, &QString::from(PROVIDER), MEMORY, covers);
     Ok(())
+}
+
+/// A view that waits for the page of a book.
+struct Waiting(UniquePtr<ffi::Reply>);
+
+impl gallery::Reply for Waiting {
+    fn is_wanted(&self) -> bool {
+        self.0.as_ref().is_some_and(ffi::Reply::wanted)
+    }
+
+    fn finish(mut self: Box<Self>, width: u32, height: u32, pixels: &[u8]) {
+        if let Some(reply) = self.0.as_mut() {
+            reply.finish_pixels(width, height, pixels);
+        }
+    }
+}
+
+/// Has the views of this engine find the pages of the books, which the gallery keeps
+/// itself.
+pub fn provide_pages(engine: Pin<&mut QQmlEngine>, gallery: Arc<Gallery>) {
+    let find = move |address: &str, reply| match address.parse() {
+        Ok(asked) => gallery.show(asked, Box::new(Waiting(reply))),
+        Err(error) => warn!(%error, address, "a picture is missing"),
+    };
+    let pages = Box::new(Pictures(Box::new(find)));
+    ffi::provide_pictures(engine, &QString::from(gallery::PROVIDER), 0, pages);
 }
 
 #[cfg(test)]
