@@ -229,7 +229,7 @@ impl Cinema {
             return Change::Nothing;
         }
         warn!("the chip does not take the pictures of the film");
-        let Some(screening) = &self.screening else {
+        let Some(screening) = self.screening.as_ref().filter(|it| !it.has_failed) else {
             return Change::Nothing;
         };
         if screening.playback.place().is_some() {
