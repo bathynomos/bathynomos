@@ -12,7 +12,7 @@ use std::process::ExitCode;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use bathynomos_library::{AnyRecipe, RECIPE_EXTENSION, read_recipe};
-use bathynomos_recipe::{INDEX, Index, Text};
+use bathynomos_recipe::{INDEX, Index, Processor, Text};
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use sha2::{Digest as _, Sha256};
@@ -180,6 +180,7 @@ struct Listed {
     #[serde(rename = "type")]
     kind: &'static str,
     revision: u64,
+    processors: Vec<Processor>,
     file: String,
     size: usize,
     sha256: String,
@@ -196,6 +197,7 @@ impl Listed {
                 AnyRecipe::Engine(_) => "engine",
             },
             revision: recipe.revision(),
+            processors: recipe.processors().to_vec(),
             size: file.len(),
             sha256: Sha256::digest(file)
                 .iter()

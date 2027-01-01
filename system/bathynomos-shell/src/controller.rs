@@ -6498,6 +6498,7 @@ pub(crate) fn import_failure(reason: Reason) -> ffi::ImportFailure {
     match reason {
         Reason::Damaged => ffi::ImportFailure::DamagedFile,
         Reason::NeedsNewerBathynomos => ffi::ImportFailure::NeedsNewerBathynomos,
+        Reason::NotForThisConsole => ffi::ImportFailure::NotForThisConsole,
         Reason::NotRecognised => ffi::ImportFailure::NotRecognised,
         Reason::Encrypted => ffi::ImportFailure::EncryptedGame,
         Reason::DoesNotGoWith => ffi::ImportFailure::DoesNotGoWith,

@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 
-use bathynomos_recipe::{INDEX, INDEX_LIMIT, Index, Listed, RecipeError};
+use bathynomos_recipe::{INDEX, INDEX_LIMIT, Index, Listed, Processor, RecipeError};
 use tracing::{info, warn};
 
 use crate::fetch::{self, FetchFailed, Fetcher};
@@ -440,7 +440,7 @@ fn read_list(directory: &Path, keyring: &Path) -> Result<List, ListError> {
         });
     }
     let text = String::from_utf8(read_whole(&index, INDEX_LIMIT)?).map_err(|_| ListError::Text)?;
-    let index = Index::parse(&text)?;
+    let index = Index::parse(&text)?.on(Processor::HERE);
     Ok(List {
         number: index.number.ok_or(ListError::NoNumber)?,
         apps: index.recipes,

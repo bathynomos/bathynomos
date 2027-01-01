@@ -7972,6 +7972,7 @@ fn answer(name: &str, ids: &[&str]) -> CatalogueResult<Arc<Answer>> {
     let apps = ids.iter().map(|id| {
         format!(
             "[[recipe]]\nid = \"{id}\"\ntitle = \"{id}\"\ntype = \"app\"\nrevision = 2\n\
+             processors = [\"x86_64\", \"aarch64\"]\n\
              file = \"{id}.bathynomos-recipe\"\nsize = 1\nsha256 = \"{sha256}\"\n"
         )
     });
@@ -23003,7 +23004,9 @@ fn catalogue_with_an_engine() -> CatalogueResult<Catalogue> {
     let listed = index.recipes.pop().ok_or("no program")?;
     let listed = format!(
         "format = 1\nname = \"Films\"\n[[recipe]]\nid = \"{id}\"\ntitle = \"{id}\"\n\
-         type = \"engine\"\nrevision = 1\nfile = \"{id}.bathynomos-recipe\"\nsize = 1\n\
+         type = \"engine\"\nrevision = 1\n\
+         processors = [\"x86_64\", \"aarch64\"]\n\
+         file = \"{id}.bathynomos-recipe\"\nsize = 1\n\
          sha256 = \"{:064}\"\n",
         0,
         id = listed.id,

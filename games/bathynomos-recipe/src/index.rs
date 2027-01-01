@@ -8,7 +8,9 @@ use crate::parse::{
     RecipeError, Result, digest, engine_id, id, invalid, line, need, numbered, path, table, text,
     unique,
 };
-use crate::{EngineRecipe, Kind, Recipe, Text, is_id_of_bathynomos, is_named_bathynomos};
+use crate::{
+    EngineRecipe, Kind, Processor, Recipe, Text, is_id_of_bathynomos, is_named_bathynomos,
+};
 
 /// The name of an index in the directory it describes.
 pub const INDEX: &str = "index.toml";
@@ -42,6 +44,8 @@ pub struct Listed<K = Kind> {
     pub title: Text,
     pub kind: K,
     pub revision: u64,
+    /// Those that its programs are for, but for any that this BathynomOS does not know.
+    pub processors: Vec<Processor>,
     /// The path of its file from the directory of the index.
     pub file: String,
     /// Of its file, in bytes.
@@ -56,6 +60,7 @@ impl Listed {
     /// Whether `recipe` is what the index says of its file.
     pub fn describes(&self, recipe: &Recipe) -> bool {
         (&self.id, self.kind, self.revision) == (&recipe.id, recipe.kind, recipe.revision)
+            && self.processors == recipe.processors
     }
 }
 
@@ -63,6 +68,7 @@ impl ListedEngine {
     /// Whether `recipe` is what the index says of its file.
     pub fn describes(&self, recipe: &EngineRecipe) -> bool {
         (&self.id, self.revision) == (&recipe.id, recipe.revision)
+            && self.processors == recipe.processors
     }
 }
 
@@ -73,6 +79,7 @@ impl<K> Listed<K> {
             title: self.title,
             kind,
             revision: self.revision,
+            processors: self.processors,
             file: self.file,
             size: self.size,
             sha256: self.sha256,
@@ -97,6 +104,7 @@ struct RawListed {
     #[serde(rename = "type")]
     kind: RawListedKind,
     revision: NonZeroU64,
+    processors: Vec<String>,
     file: String,
     size: NonZeroU64,
     sha256: String,
@@ -115,6 +123,15 @@ enum RawListedKind {
 }
 
 impl Index {
+    /// The index without the recipes whose programs are not for `processor`.
+    pub fn on(mut self, processor: Processor) -> Self {
+        self.recipes
+            .retain(|listed| listed.processors.contains(&processor));
+        self.engines
+            .retain(|listed| listed.processors.contains(&processor));
+        self
+    }
+
     /// Reads the text of an `index.toml`, but for the recipes of a type that this BathynomOS does
     /// not know. One with a number holds BathynomOS's own apps and nothing else, and one without
     /// bears no name of BathynomOS's
@@ -183,6 +200,10 @@ impl RawListed {
             _ => id(&format!("{at}, id"), self.id)?,
         };
         let title = text(&format!("{at}, title"), self.title)?;
+        need(!self.processors.is_empty(), || {
+            format!("{at} has no processor")
+        })?;
+        unique(&self.processors, &format!("{at}, processors has twice"))?;
         let file = path(&format!("{at}, file"), self.file)?;
         let sha256 = digest(&self.sha256)
             .ok_or_else(|| invalid(format!("{at}, sha256 is not 64 hexadecimal digits")))?;
@@ -191,6 +212,12 @@ impl RawListed {
             title,
             kind: self.kind,
             revision: self.revision.get(),
+            processors: self
+                .processors
+                .iter()
+                // One that this BathynomOS does not know leaves the rest of the index whole.
+                .filter_map(|name| Processor::named(name))
+                .collect(),
             file,
             size: self.size.get(),
             sha256,

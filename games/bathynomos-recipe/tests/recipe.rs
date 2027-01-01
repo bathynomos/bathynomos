@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use bathynomos_games::Position;
 use bathynomos_recipe::{
-    ArchiveFormat, Build, Content, EngineRecipe, Kind, Layer, LayerPath, Marks, Offered, Place,
-    Recipe, RecipeError, SettingValues, is_of_an_engine,
+    ArchiveFormat, Build, Content, Download, EngineRecipe, Kind, Layer, LayerPath, Marks, Offered,
+    Place, Processor, Recipe, RecipeError, SettingValues, is_of_an_engine,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -214,6 +214,79 @@ fn a_newer_format_is_told_from_a_wrong_one() {
         assert!(
             matches!(format(wrong), Err(RecipeError::Invalid(_))),
             "{wrong}"
+        );
+    }
+}
+
+const BOTH: &str = "processors = [\"x86_64\", \"aarch64\"]";
+const LIST: &str = "url = \"https://example.org/quest/1.4.0/list.txt\"";
+/// The same file as the list, for the other processor.
+const OTHER_LIST: &str = r#"
+[[download]]
+processor = "aarch64"
+url = "https://example.org/quest/1.4.0/list-arm.txt"
+size = 300
+sha256 = "3123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+kind = "file"
+name = "list.txt"
+
+[prepare]"#;
+
+fn with_two_lists() -> String {
+    let list = changed(GAME, LIST, &format!("processor = \"x86_64\"\n{LIST}"));
+    changed(&list, "\n[prepare]", OTHER_LIST)
+}
+
+#[test]
+fn a_processor_gets_its_downloads_and_those_of_all() -> TestResult {
+    let recipe = Recipe::parse(&with_two_lists())?;
+    assert_eq!(recipe.processors, [Processor::X86_64, Processor::Aarch64]);
+    assert_eq!(recipe.downloads.len(), 4);
+    for (processor, list) in [
+        (Processor::X86_64, "list.txt"),
+        (Processor::Aarch64, "list-arm.txt"),
+    ] {
+        let recipe = recipe.clone().on(processor).ok_or("not for it")?;
+        let names: Vec<_> = recipe.downloads.iter().map(Download::file_name).collect();
+        assert_eq!(names, ["quest.tar.xz", "music.zip", list]);
+    }
+
+    let one = |recipe: &str| changed(recipe, BOTH, "processors = [\"aarch64\"]");
+    let game = Recipe::parse(&one(GAME))?;
+    assert!(game.clone().on(Processor::Aarch64).is_some());
+    assert!(game.on(Processor::X86_64).is_none());
+    let engine = EngineRecipe::parse(&one(ENGINE))?;
+    assert!(engine.clone().on(Processor::Aarch64).is_some());
+    assert!(engine.on(Processor::X86_64).is_none());
+    Ok(())
+}
+
+#[test]
+fn a_download_says_its_processor_only_to_tell_it_from_another() {
+    let both = with_two_lists();
+    let only = |processor: &str| changed(&both, BOTH, &format!("processors = [\"{processor}\"]"));
+    let for_arm =
+        |recipe: &str| recipe.replace("[[download]]", "[[download]]\nprocessor = \"aarch64\"");
+    for refused in [
+        changed(GAME, BOTH, ""),
+        changed(GAME, BOTH, "processors = []"),
+        changed(GAME, BOTH, "processors = [\"x86_64\", \"x86_64\"]"),
+        changed(GAME, BOTH, "processors = [\"x86_64\", \"riscv64\"]"),
+        only("x86_64"),
+        only("aarch64"),
+        // Twice the same file for one processor, and nothing for the other.
+        changed(&both, "processor = \"x86_64\"\n", ""),
+        for_arm(GAME),
+        for_arm(ENGINE),
+    ] {
+        let read = if is_of_an_engine(&refused) {
+            EngineRecipe::parse(&refused).map(|_| ())
+        } else {
+            Recipe::parse(&refused).map(|_| ())
+        };
+        assert!(
+            matches!(read, Err(RecipeError::Invalid(_) | RecipeError::Syntax(..))),
+            "{read:?} of {refused}"
         );
     }
 }

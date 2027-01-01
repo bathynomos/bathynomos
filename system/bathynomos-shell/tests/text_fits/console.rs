@@ -207,6 +207,7 @@ pub fn with_engines(scan: ScanId) -> Result<Arc<Found>, Box<dyn Error>> {
     let refused = [
         Reason::Damaged,
         Reason::NeedsNewerBathynomos,
+        Reason::NotForThisConsole,
         Reason::NotRecognised,
     ];
     engines.extend(refused.map(|reason| FoundEngine {
@@ -452,6 +453,7 @@ version = "2027.01.15-preview"
 licence = "GPL-3.0-or-later"
 sources = "https://quest.example/sources"
 build = "modified"
+processors = ["x86_64", "aarch64"]
 builder = "{PROFILE}"
 network = true
 drives = true

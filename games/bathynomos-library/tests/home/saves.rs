@@ -1071,7 +1071,8 @@ fn install_with_local(console: &Console, revision: u32, local: &str) -> TestResu
     let recipe = format!(
         "format = 1\nid = \"example-quest\"\nrevision = {revision}\ntitle = \"Example Quest\"\n\
          version = \"1.0\"\nlicence = \"MIT\"\nsources = \"https://example.org/quest\"\n\
-         build = \"official\"\nexec = [\"{{program}}/quest\"]\ntype = \"game\"\n\
+         build = \"official\"\nprocessors = [\"x86_64\", \"aarch64\"]\n\
+         exec = [\"{{program}}/quest\"]\ntype = \"game\"\n\
          saves = {{ local = [{local}] }}\n\
          [[download]]\nurl = \"https://example.org/quest\"\nsize = 7\nsha256 = \"{}\"\n\
          kind = \"file\"\nname = \"quest\"\nexecutable = true\n",

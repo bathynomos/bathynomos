@@ -6,7 +6,7 @@ use std::process::{Child, Command};
 
 use anyhow::Context as _;
 use bathynomos_program::{Exit, Failure, child};
-use bathynomos_recipe::{HOME, PROGRAM, Recipe};
+use bathynomos_recipe::{HOME, PROGRAM, Processor, Recipe};
 use rustix::io::Errno;
 
 use crate::layers::CACHE;
@@ -24,7 +24,10 @@ const INHERITED: [&str; 7] = [
 ];
 
 pub fn read_recipe(path: &Path) -> anyhow::Result<Recipe> {
-    let read = || anyhow::Ok(Recipe::parse(&fs::read_to_string(path)?)?);
+    let read = || {
+        let recipe = Recipe::parse(&fs::read_to_string(path)?)?.on(Processor::HERE);
+        recipe.context("its programs are not for the processor of this console")
+    };
     read().with_context(|| format!("cannot read {}", path.display()))
 }
 

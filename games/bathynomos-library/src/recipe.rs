@@ -9,7 +9,7 @@ use bathynomos_games::{
     ENGINE_MANIFEST, Engine, ManifestError, PlayerEngine, PlayerEngineDirs, is_storable,
 };
 use bathynomos_recipe::{
-    EngineRecipe, Layer, LayerPath, RECIPE, Recipe, RecipeError, Text, is_of_an_engine,
+    EngineRecipe, Layer, LayerPath, Processor, RECIPE, Recipe, RecipeError, Text, is_of_an_engine,
 };
 use sha2::{Digest, Sha256};
 
@@ -42,6 +42,8 @@ pub enum RecipeFileError {
     Engine(ManifestError),
     #[error("{0}")]
     Content(String),
+    #[error("its programs are not for the processor of this console")]
+    OtherProcessor,
 }
 
 impl From<PackageError> for RecipeFileError {
@@ -64,6 +66,7 @@ impl From<RecipeFileError> for Reason {
             RecipeFileError::Archive => Self::Damaged,
             RecipeFileError::Recipe(RecipeError::NewerFormat(_)) => Self::NeedsNewerBathynomos,
             RecipeFileError::Engine(error) => player_engines::refusal(&error).into(),
+            RecipeFileError::OtherProcessor => Self::NotForThisConsole,
             RecipeFileError::Recipe(_) | RecipeFileError::Content(_) => Self::NotRecognised,
         }
     }
@@ -113,6 +116,12 @@ impl RecipeFile {
         Ok(recipe)
     }
 
+    /// The same, with the downloads for this console alone.
+    pub(crate) fn program_here(&mut self) -> Result<Recipe, RecipeFileError> {
+        let recipe = self.program()?.on(Processor::HERE);
+        recipe.ok_or(RecipeFileError::OtherProcessor)
+    }
+
     /// Whether it says that it is the recipe of an engine, whatever else is wrong with it.
     pub(crate) fn is_of_an_engine(&self) -> bool {
         is_of_an_engine(&self.text)
@@ -145,6 +154,16 @@ impl RecipeFile {
             ));
         }
         Ok((recipe, engine))
+    }
+
+    /// The same, with the downloads for this console alone.
+    pub(crate) fn engine_here(
+        &mut self,
+        dirs: &PlayerEngineDirs,
+    ) -> Result<(EngineRecipe, Engine), RecipeFileError> {
+        let (recipe, engine) = self.engine(dirs)?;
+        let recipe = recipe.on(Processor::HERE);
+        Ok((recipe.ok_or(RecipeFileError::OtherProcessor)?, engine))
     }
 
     /// The text of the manifest of its engine.
@@ -208,6 +227,13 @@ impl AnyRecipe {
         match self {
             Self::Program(recipe) => &recipe.id,
             Self::Engine(recipe) => &recipe.id,
+        }
+    }
+
+    pub fn processors(&self) -> &[Processor] {
+        match self {
+            Self::Program(recipe) => &recipe.processors,
+            Self::Engine(recipe) => &recipe.processors,
         }
     }
 
