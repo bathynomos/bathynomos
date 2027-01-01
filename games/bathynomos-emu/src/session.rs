@@ -1,11 +1,11 @@
 //! How a game went from its start to its end, for the journal: the pictures that the player
-//! saw, and what they took from the processor and the GPU.
+//! saw, and how long the core and the GPU took for them.
 
 use std::fmt;
 use std::time::{Duration, Instant};
 
-/// How many times longer than the game asks a picture stays, from which the next one is late.
-const LATE: f64 = 1.5;
+use crate::levels::is_timed;
+
 /// A picture that stays this long is a stop that every player sees.
 const STOP: Duration = Duration::from_millis(100);
 
@@ -14,10 +14,13 @@ const STOP: Duration = Duration::from_millis(100);
 pub struct Session {
     /// When the latest picture was due, unless the game was paused since.
     latest: Option<Instant>,
-    pictures: Times,
-    late: u64,
+    shown: Times,
+    /// How many pictures the game had to show in that time.
+    due: f64,
     stops: u64,
     emulated: Times,
+    /// The frames that the GPU told of, and the time of those for which it counted some.
+    told: u64,
     drawn: Times,
 }
 
@@ -26,35 +29,49 @@ impl Session {
     pub fn picture(&mut self, now: Instant, rate: f64) {
         if let Some(latest) = self.latest.replace(now) {
             let shown = now - latest;
-            self.pictures.add(shown);
-            self.late += u64::from(shown.as_secs_f64() * rate > LATE);
+            self.shown.add(shown);
+            self.due += shown.as_secs_f64() * rate;
             self.stops += u64::from(shown >= STOP);
         }
     }
 
-    /// The core ran for `time` to emulate a frame.
+    /// The pictures that were replaced before they were shown.
+    fn missed(&self) -> u64 {
+        (self.due.round() as u64).saturating_sub(self.shown.count)
+    }
+
+    /// The core returned after `time` from a frame, what it waited for the GPU included.
     pub fn emulated(&mut self, time: Duration) {
         self.emulated.add(time);
     }
 
     /// The GPU took `time` for a frame.
     pub fn drew(&mut self, time: Duration) {
-        self.drawn.add(time);
+        self.told += 1;
+        if !time.is_zero() {
+            self.drawn.add(time);
+        }
     }
 
-    /// The game is paused: the picture that stays is not late.
+    /// The game is paused: the picture that stays replaces none.
     pub fn paused(&mut self) {
         self.latest = None;
     }
 
+    /// Tells how the game went, if it was played at all.
     pub fn log(&self, options: &str) {
+        let frames = self.emulated.count;
+        if frames == 0 {
+            return;
+        }
+        let drawn = is_timed(self.told, self.drawn.count, frames).then_some(&self.drawn);
         tracing::info!(
-            pictures = self.pictures.count,
-            late = self.late,
+            pictures = self.shown.count,
+            missed = self.missed(),
             stops = self.stops,
-            shown_ms = %self.pictures,
+            shown_ms = %self.shown,
             emulated_ms = %self.emulated,
-            drawn_ms = %self.drawn,
+            drawn_ms = drawn.map(tracing::field::display),
             options,
             "game played"
         );
@@ -106,15 +123,14 @@ impl Times {
     }
 }
 
-/// The median, the time that one in a hundred exceeds, and the longest.
+/// The median, the 75th and 99th percentiles, and the longest. A game that draws every other
+/// frame shows what it draws in the second.
 impl fmt::Display for Times {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.count == 0 {
-            return f.write_str("unknown");
-        }
-        let [median, slow, longest] =
-            [self.at(0.5), self.at(0.99), self.longest].map(|time| time.as_secs_f64() * 1e3);
-        write!(f, "{median:.1}/{slow:.1}/{longest:.1}")
+        let [median, usual, slow, longest] =
+            [self.at(0.5), self.at(0.75), self.at(0.99), self.longest]
+                .map(|time| time.as_secs_f64() * 1e3);
+        write!(f, "{median:.1}/{usual:.1}/{slow:.1}/{longest:.1}")
     }
 }
 
@@ -129,37 +145,59 @@ mod tests {
     #[test]
     fn a_time_is_told_by_its_median_its_slow_ones_and_its_longest() {
         let mut times = Times::default();
-        assert_eq!(times.to_string(), "unknown");
         for _ in 0..97 {
             times.add(Duration::from_micros(4_050));
         }
         times.add(ms(30));
         times.add(ms(30));
         times.add(ms(2_000));
-        assert_eq!(times.to_string(), "4.2/30.2/2000.0");
+        assert_eq!(times.to_string(), "4.2/4.2/30.2/2000.0");
     }
 
-    #[test]
-    fn a_picture_is_late_after_one_that_stays_too_long() {
-        let start = Instant::now();
+    /// Shows pictures on a 60 Hz display, each for as many refreshes as `holds` says in turn.
+    fn show(rate: f64, holds: &[u32]) -> Session {
         let mut session = Session::default();
-        for at in [0, 33, 66, 133, 166, 366] {
-            session.picture(start + ms(at), 30.0);
+        let mut now = Instant::now();
+        session.picture(now, rate);
+        for &hold in holds.iter().cycle().take(600) {
+            now += Duration::from_secs(1).mul_f64(f64::from(hold) / 60.0);
+            session.picture(now, rate);
         }
-        assert_eq!(
-            (session.pictures.count, session.late, session.stops),
-            (5, 2, 1)
-        );
+        session
     }
 
     #[test]
-    fn a_pause_makes_no_picture_late() {
+    fn the_pictures_missed_are_those_that_others_replaced() {
+        // In time, on a display that the game does not follow.
+        assert_eq!(show(50.0, &[1, 1, 1, 1, 2]).missed(), 0);
+        assert_eq!(show(30.0, &[2]).missed(), 0);
+        // One in two, then two in three.
+        assert_eq!(show(60.0, &[2]).missed(), 600);
+        assert_eq!(show(60.0, &[3]).missed(), 1200);
+    }
+
+    #[test]
+    fn a_picture_that_stays_long_is_a_stop() {
+        let session = show(60.0, &[1, 1, 1, 1, 1, 6]);
+        assert_eq!((session.stops, session.missed()), (100, 500));
+    }
+
+    #[test]
+    fn a_pause_misses_no_picture() {
         let start = Instant::now();
         let mut session = Session::default();
         session.picture(start, 60.0);
         session.paused();
         session.picture(start + ms(60_000), 60.0);
         session.picture(start + ms(60_016), 60.0);
-        assert_eq!((session.pictures.count, session.late), (1, 0));
+        assert_eq!((session.shown.count, session.missed()), (1, 0));
+    }
+
+    #[test]
+    fn a_frame_for_which_the_gpu_counted_nothing_has_no_time() {
+        let mut session = Session::default();
+        session.drew(Duration::ZERO);
+        session.drew(ms(5));
+        assert_eq!((session.told, session.drawn.count), (2, 1));
     }
 }

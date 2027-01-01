@@ -106,8 +106,11 @@ fn a_game_far_too_heavy_goes_down_a_level_in_play() -> anyhow::Result<()> {
     let shown = frame_count(&session.capture()?);
     session.capture_until(|frame| shows_the_game(frame) && frame_count(frame) > shown)?;
     close(&mut game)?;
-    let late: u32 = field(&game, "game played", "late=")?;
-    ensure!(late > 0, "log:\n{}", game.log());
+    ensure!(
+        field(&game, "game played", "missed=")? > 0,
+        "log:\n{}",
+        game.log()
+    );
 
     let game = session.launch_at_a_level(HEAVY_GPU_CONTENT, "100", cache.path())?;
     game.connect()?;
