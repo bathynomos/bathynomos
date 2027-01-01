@@ -3642,6 +3642,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Sobre</translation>
     </message>
     <message>
+        <source>Run games directly</source>
+        <extracomment>A switch. On, the processor of the console runs the code of some games itself, without translating it first.</extracomment>
+        <translation>Execução direta</translation>
+    </message>
+    <message>
         <source>Factory reset</source>
         <translation>Restauração de fábrica</translation>
     </message>
@@ -3783,6 +3788,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Busca on-line, também nos seus catálogos, e avisa quando há atualização. Nada é baixado sem você escolher.</translation>
+    </message>
+    <message>
+        <source>Runs some games on the processor itself, which can be faster. Some may not work.</source>
+        <translation>Roda alguns jogos direto no processador, o que pode ser mais rápido. Alguns podem não funcionar.</translation>
     </message>
     <message>
         <source>Erases games, profiles, saves and settings.</source>

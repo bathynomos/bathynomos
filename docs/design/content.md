@@ -676,6 +676,7 @@ Each page in this section returns to its row with B. A list page (language, phys
 | About `caret-right` | [About](#about) | — | One game | — |
 | Developer mode | Toggle, off by default, see [Developer mode](#developer-mode) | "Runs games with engines that you bring." | Developer mode and polish | shell |
 | Engines `caret-right` † | Opens [Engines](#engines) (shown while developer mode is on) | "Add, remove and choose the engines that you bring." | Developer mode and polish | shell |
+| Run games directly † | Toggle, off by default (shown while developer mode is on, where the processor can run the code of some games itself), see [Developer mode](#developer-mode) | "Runs some games on the processor itself, which can be faster. Some may not work." | ARM | shell |
 | Factory reset `caret-right` | Page, [lifecycle.md](lifecycle.md#factory-reset) | "Erases games, profiles, saves and settings." | Installable and updatable | `/var` reset |
 
 ## Controller pages
@@ -971,7 +972,9 @@ Settings > System. T3. Milestone: Developer mode and polish. The player adds eng
 
 **Turning it on** opens a T6 dialog, "Turn on developer mode?", "BathynomOS doesn't check the engines that you add. They run apart from your other games and their saves. Some use the network.", buttons Cancel (focused), Turn on. The toggle moves once Turn on is chosen, and the focus is back on it.
 
-**Turning it off** asks nothing, since nothing is lost. The row Engines goes. The games that only an engine of the player runs leave home and the library, with their files and saves kept, and come back with developer mode; [Storage](#storage) still lists them, since they take room. A game that is open stays open until it ends. The [downloads](#downloads) of engines go, with what they received.
+**Turning it off** asks nothing, since nothing is lost. The rows Engines and Run games directly go. The games that only an engine of the player runs leave home and the library, with their files and saves kept, and come back with developer mode; [Storage](#storage) still lists them, since they take room. A game that is open stays open until it ends. The [downloads](#downloads) of engines go, with what they received.
+
+**Run games directly** asks nothing and holds from the next start of a game ([ADR 0111](../adr/0111-the-code-of-a-game-on-the-processor.md)). The row shows only where the processor can do it and an engine in use knows how. While developer mode is off it has no effect, and it comes back as it was.
 
 ### Engines
 

@@ -3660,6 +3660,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>O konzoli</translation>
     </message>
     <message>
+        <source>Run games directly</source>
+        <extracomment>A switch. On, the processor of the console runs the code of some games itself, without translating it first.</extracomment>
+        <translation>Spouštět hry přímo</translation>
+    </message>
+    <message>
         <source>Factory reset</source>
         <translation>Tovární reset</translation>
     </message>
@@ -3801,6 +3806,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Hledá online i ve vašich katalozích a upozorní na aktualizaci. Bez vašeho souhlasu se nic nestáhne.</translation>
+    </message>
+    <message>
+        <source>Runs some games on the processor itself, which can be faster. Some may not work.</source>
+        <translation>Spouští některé hry přímo na procesoru, což může být rychlejší. Některé nemusí fungovat.</translation>
     </message>
     <message>
         <source>Erases games, profiles, saves and settings.</source>

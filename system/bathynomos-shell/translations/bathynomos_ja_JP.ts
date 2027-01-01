@@ -3624,6 +3624,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>本体情報</translation>
     </message>
     <message>
+        <source>Run games directly</source>
+        <extracomment>A switch. On, the processor of the console runs the code of some games itself, without translating it first.</extracomment>
+        <translation>ゲームを直接実行</translation>
+    </message>
+    <message>
         <source>Factory reset</source>
         <translation>初期化</translation>
     </message>
@@ -3765,6 +3770,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>カタログも含めてオンラインを確認し、更新があると通知します。選ぶまで何もダウンロードされません。</translation>
+    </message>
+    <message>
+        <source>Runs some games on the processor itself, which can be faster. Some may not work.</source>
+        <translation>一部のゲームをプロセッサで直接動かします。速くなることがありますが、動かないゲームもあります。</translation>
     </message>
     <message>
         <source>Erases games, profiles, saves and settings.</source>

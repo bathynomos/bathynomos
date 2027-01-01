@@ -3624,6 +3624,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Hakkında</translation>
     </message>
     <message>
+        <source>Run games directly</source>
+        <extracomment>A switch. On, the processor of the console runs the code of some games itself, without translating it first.</extracomment>
+        <translation>Doğrudan çalıştırma</translation>
+    </message>
+    <message>
         <source>Factory reset</source>
         <translation>Sıfırlama</translation>
     </message>
@@ -3765,6 +3770,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Kataloglarınız dahil çevrimiçi arar ve güncelleme çıkınca haber verir. Siz seçmeden hiçbir şey indirilmez.</translation>
+    </message>
+    <message>
+        <source>Runs some games on the processor itself, which can be faster. Some may not work.</source>
+        <translation>Bazı oyunları doğrudan işlemcide çalıştırır; bu daha hızlı olabilir. Bazıları çalışmayabilir.</translation>
     </message>
     <message>
         <source>Erases games, profiles, saves and settings.</source>

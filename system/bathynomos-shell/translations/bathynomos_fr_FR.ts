@@ -3468,6 +3468,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>À propos</translation>
     </message>
     <message>
+        <source>Run games directly</source>
+        <extracomment>A switch. On, the processor of the console runs the code of some games itself, without translating it first.</extracomment>
+        <translation>Exécution directe</translation>
+    </message>
+    <message>
         <source>The consoles that share games and saves with this one.</source>
         <translation>Les consoles qui partagent leurs jeux et leurs sauvegardes.</translation>
     </message>
@@ -3656,6 +3661,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>The colours of the interface, and what is behind home. Each profile has its own.</source>
         <translation>Les couleurs de l’interface et ce qui se trouve derrière l’accueil. Chaque profil a le sien.</translation>
+    </message>
+    <message>
+        <source>Runs some games on the processor itself, which can be faster. Some may not work.</source>
+        <translation>Exécute certains jeux sur le processeur lui-même, ce qui peut être plus rapide. Certains peuvent ne pas fonctionner.</translation>
     </message>
     <message numerus="yes">
         <source>%Ln devices</source>

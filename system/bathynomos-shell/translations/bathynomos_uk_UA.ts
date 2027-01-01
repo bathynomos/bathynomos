@@ -3660,6 +3660,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Відомості</translation>
     </message>
     <message>
+        <source>Run games directly</source>
+        <extracomment>A switch. On, the processor of the console runs the code of some games itself, without translating it first.</extracomment>
+        <translation>Прямий запуск</translation>
+    </message>
+    <message>
         <source>Factory reset</source>
         <translation>Заводське скидання</translation>
     </message>
@@ -3801,6 +3806,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>Шукає в мережі, зокрема у ваших каталогах, і сповіщає про оновлення. Нічого не завантажується без вашої згоди.</translation>
+    </message>
+    <message>
+        <source>Runs some games on the processor itself, which can be faster. Some may not work.</source>
+        <translation>Запускає деякі ігри безпосередньо на процесорі, що може бути швидше. Деякі можуть не працювати.</translation>
     </message>
     <message>
         <source>Erases games, profiles, saves and settings.</source>

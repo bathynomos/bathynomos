@@ -3624,6 +3624,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>정보</translation>
     </message>
     <message>
+        <source>Run games directly</source>
+        <extracomment>A switch. On, the processor of the console runs the code of some games itself, without translating it first.</extracomment>
+        <translation>게임 직접 실행</translation>
+    </message>
+    <message>
         <source>Factory reset</source>
         <translation>공장 초기화</translation>
     </message>
@@ -3765,6 +3770,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>카탈로그를 포함해 온라인에서 확인하고, 업데이트가 있으면 알려 줘요. 직접 선택하기 전에는 다운로드하지 않아요.</translation>
+    </message>
+    <message>
+        <source>Runs some games on the processor itself, which can be faster. Some may not work.</source>
+        <translation>일부 게임을 프로세서에서 직접 실행해요. 더 빨라질 수 있지만, 작동하지 않는 게임도 있을 수 있어요.</translation>
     </message>
     <message>
         <source>Erases games, profiles, saves and settings.</source>

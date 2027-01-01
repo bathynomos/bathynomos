@@ -918,6 +918,13 @@ fn engines(check: &mut Check, scale: UiScale) -> Result<()> {
     check.home(&mut console, "EngineDialog", "turning on developer mode");
     console.presses(&[Action::Right, Action::Accept, Action::Down]);
     check.home(&mut console, "SettingsView", "settings, the engines");
+    console.input(Input::CanRunDirectly(true));
+    console.press(Action::Down);
+    check.home(
+        &mut console,
+        "SettingsView",
+        "settings, games that run directly",
+    );
 
     let mut console = Console::new(1, scale)?;
     console.open_engines()?;

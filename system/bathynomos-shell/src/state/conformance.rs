@@ -3906,6 +3906,7 @@ impl Element {
                     SettingsRow::About => "About",
                     SettingsRow::DeveloperMode => "Developer mode",
                     SettingsRow::Engines => "Engines",
+                    SettingsRow::RunDirectly => "Run games directly",
                     SettingsRow::FactoryReset => "Factory reset",
                 },
             )
@@ -7206,6 +7207,8 @@ impl State {
             battery,
             // Leads nowhere.
             charge_limit: _,
+            // The same all along a walk.
+            can_run_directly: _,
             indicator: _,
             language,
             session,
@@ -7931,6 +7934,7 @@ impl State {
             Some(SettingsRow::AirplaneMode) => self.shell.airplane_mode(),
             Some(SettingsRow::Bluetooth) => self.shell.bluetooth_wanted(),
             Some(SettingsRow::DeveloperMode) => preferences.developer_mode,
+            Some(SettingsRow::RunDirectly) => preferences.run_directly,
             _ => false,
         }
     }
@@ -10202,6 +10206,9 @@ fn walk(
     shell.handle(0, Input::TimeZone(TIME_ZONE.into()));
     if plan.beyond {
         shell.handle(0, Input::Beyond(vec![SystemId::Gba]));
+    }
+    if plan.engines {
+        shell.handle(0, Input::CanRunDirectly(true));
     }
     if plan.displays {
         shell.handle(0, Input::Brightness(Some(BRIGHTNESS)));

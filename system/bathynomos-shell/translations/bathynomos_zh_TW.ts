@@ -3624,6 +3624,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>關於</translation>
     </message>
     <message>
+        <source>Run games directly</source>
+        <extracomment>A switch. On, the processor of the console runs the code of some games itself, without translating it first.</extracomment>
+        <translation>直接執行遊戲</translation>
+    </message>
+    <message>
         <source>Factory reset</source>
         <translation>恢復原廠設定</translation>
     </message>
@@ -3765,6 +3770,10 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to.</source>
         <translation>線上檢查（包括您的目錄）並在有更新時通知您。未經您同意不會下載。</translation>
+    </message>
+    <message>
+        <source>Runs some games on the processor itself, which can be faster. Some may not work.</source>
+        <translation>直接在處理器上執行部分遊戲，速度可能更快。有些遊戲可能無法執行。</translation>
     </message>
     <message>
         <source>Erases games, profiles, saves and settings.</source>

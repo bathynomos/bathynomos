@@ -369,6 +369,9 @@ pub enum Input {
     /// The systems whose engine needs something that this machine lacks. Comes once the
     /// machine is known, and again when that changes.
     Beyond(Vec<SystemId>),
+    /// Whether this machine can run the code of some games on its processor itself, with the
+    /// engines in use. Comes with [`Input::Beyond`].
+    CanRunDirectly(bool),
     /// The first screen is loaded, after [`Effect::LoadScreens`]: it replaces
     /// the boot scene.
     ScreenReady,
@@ -1915,6 +1918,8 @@ pub struct Shell {
     brightness: Option<u8>,
     battery: BatteryStatus,
     charge_limit: Option<ChargeLimit>,
+    /// Whether the processor can run the code of some games itself.
+    can_run_directly: bool,
     indicator: Option<Indicator>,
     language: Language,
     session: Option<Session>,
@@ -2062,6 +2067,7 @@ impl Shell {
             brightness: None,
             battery: BatteryStatus::default(),
             charge_limit: None,
+            can_run_directly: false,
             indicator: None,
             language: Language::default(),
             session: None,
@@ -2553,6 +2559,7 @@ impl Shell {
             disks: self.preparable_disks().len(),
             charge_limit: self.charge_limit.is_some(),
             developer_mode: self.preferences.developer_mode,
+            can_run_directly: self.can_run_directly,
             devices: listed(self.paired_devices().count()),
             headphones: listed(self.paired_headphones().count()),
         }
@@ -3899,6 +3906,10 @@ impl Shell {
             }
             Input::Beyond(systems) => {
                 self.library.set_beyond(systems);
+                Vec::new()
+            }
+            Input::CanRunDirectly(can) => {
+                self.can_run_directly = can;
                 Vec::new()
             }
             Input::ScreenReady => self.screen_ready(),

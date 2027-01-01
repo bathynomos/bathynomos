@@ -21853,6 +21853,35 @@ fn developer_mode_asks_before_it_turns_on_and_not_before_it_turns_off() -> TestR
 }
 
 #[test]
+fn running_games_directly_is_a_toggle_of_developer_mode() -> TestResult {
+    let mut settings = attended();
+    settings.preferences.developer_mode = true;
+    let mut console = Console::with(opened(library(3)?, settings));
+    let offered = |console: &Console| {
+        let rows = console.shell.settings_rows();
+        rows.contains(&SettingsRow::RunDirectly)
+    };
+    console.open_settings();
+    console.open_section(Section::System);
+    assert!(!offered(&console), "nothing says that the console can");
+    console.input(Input::CanRunDirectly(true));
+    console.focus_setting(SettingsRow::RunDirectly);
+    assert_eq!(console.press(Action::Accept), [Effect::StoreSettings]);
+    assert!(console.shell.preferences().run_directly);
+
+    while console.shell.settings_row() != Some(SettingsRow::DeveloperMode) {
+        assert_eq!(console.press(Action::Up), []);
+    }
+    console.press(Action::Accept);
+    assert!(!offered(&console));
+    assert!(
+        console.shell.preferences().run_directly,
+        "it comes back with developer mode"
+    );
+    Ok(())
+}
+
+#[test]
 fn an_engine_is_added_from_a_drive_then_removed() -> ImportResult {
     let drive = drive_with_an_engine()?;
     let engine = engine_of(&drive)?;
