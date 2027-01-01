@@ -1,0 +1,132 @@
+//! Films and series, as titles.
+
+use bathynomos_film_core::library::{self, Kind, Library, Started};
+
+use crate::title::{Id, Medium, Reached, Title};
+
+impl From<&library::Title> for Title {
+    fn from(title: &library::Title) -> Self {
+        let (id, medium) = match title.kind {
+            Kind::Film => (Id::Film(title.id.clone()), Medium::Films),
+            Kind::Series => (Id::Series(title.id.clone()), Medium::Series),
+        };
+        Self {
+            id,
+            part_of: None,
+            medium,
+            name: title.name.clone(),
+            by: String::new(),
+            added: title.added,
+            reached: None,
+        }
+    }
+}
+
+impl Title {
+    /// What the viewer goes on with, but what they set aside.
+    pub fn watched(library: &Library) -> Vec<Self> {
+        let started = library.started.iter();
+        started
+            .filter(|started| !library.set_aside.contains(&started.title))
+            .filter_map(|started| Some(Self::from(library.title(&started.title)?).left_in(started)))
+            .collect()
+    }
+
+    /// The film, or the episode of this series.
+    fn left_in(self, started: &Started) -> Self {
+        let share = started
+            .length
+            .filter(|length| *length > 0.0)
+            .map_or(0.0, |length| (started.position / length).clamp(0.0, 1.0));
+        let reached = Some(Reached {
+            share,
+            at: started.date,
+        });
+        match &started.episode {
+            Some(episode) => Self {
+                id: Id::Episode(started.video.clone()),
+                part_of: Some(self.id),
+                name: episode.name.clone(),
+                by: self.name,
+                reached,
+                ..self
+            },
+            None => Self { reached, ..self },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use bathynomos_film_core::library::{Episode, Pictures, Watched};
+
+    use super::*;
+
+    fn title(id: &str, kind: Kind) -> library::Title {
+        library::Title {
+            id: id.to_owned(),
+            kind,
+            name: id.to_uppercase(),
+            year: None,
+            synopsis: String::new(),
+            genres: Vec::new(),
+            length: None,
+            added: None,
+            watched: Watched::Never,
+            pictures: Pictures::default(),
+            original_language: None,
+            is_listed: false,
+            on_drive: false,
+            is_downloaded: false,
+        }
+    }
+
+    fn started(title: &str, episode: Option<&str>, length: Option<f64>) -> Started {
+        Started {
+            title: title.to_owned(),
+            video: episode.unwrap_or(title).to_owned(),
+            episode: episode.map(|name| Episode {
+                name: name.to_owned(),
+                season: Some(1),
+                number: Some(2),
+                still: None,
+            }),
+            position: 30.0,
+            length,
+            date: None,
+            on_drive: false,
+        }
+    }
+
+    #[test]
+    fn a_series_is_resumed_by_its_episode() {
+        let library = Library {
+            titles: vec![title("film", Kind::Film), title("series", Kind::Series)],
+            started: vec![
+                started("series", Some("pilot"), Some(120.0)),
+                started("film", None, None),
+            ],
+            ..Library::default()
+        };
+        let [pilot, film] = &Title::watched(&library)[..] else {
+            panic!("something else is under way");
+        };
+        assert_eq!((&*pilot.name, &*pilot.by), ("pilot", "SERIES"));
+        assert_eq!(pilot.page(), &Id::Series("series".into()));
+        assert_eq!(pilot.reached.map(|it| it.share), Some(0.25));
+        assert_eq!(film.page(), &Id::Film("film".into()));
+        // How long it is, nobody knows.
+        assert_eq!(film.reached.map(|it| it.share), Some(0.0));
+    }
+
+    #[test]
+    fn what_was_set_aside_is_not_resumed() {
+        let library = Library {
+            titles: vec![title("film", Kind::Film)],
+            started: vec![started("film", None, None)],
+            set_aside: ["film".to_owned()].into(),
+            ..Library::default()
+        };
+        assert_eq!(Title::watched(&library), []);
+    }
+}

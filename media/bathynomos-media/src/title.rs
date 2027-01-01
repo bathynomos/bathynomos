@@ -28,16 +28,20 @@ impl Medium {
 /// What opens a title, in the words of what keeps it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Id {
+    Film(String),
+    /// Of episodes.
+    Series(String),
+    /// An episode of a series.
+    Episode(String),
     /// A series of books, which may hold a single one.
-    Series(Key),
+    BookSeries(Key),
     /// A book of a series.
     Book(Key),
     Album(String),
     /// By the first of its files.
     Audiobook(String),
     Podcast(Uuid),
-    /// An episode of a podcast.
-    Episode(String),
+    PodcastEpisode(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]

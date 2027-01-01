@@ -5,3 +5,4 @@ pub mod home;
 mod listening;
 mod reading;
 pub mod title;
+mod watching;

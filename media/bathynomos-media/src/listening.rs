@@ -14,7 +14,7 @@ impl From<&Album> for Title {
         let (id, medium) = match first.map(|song| song.kind).unwrap_or_default() {
             Kind::Music => (Id::Album(id), Medium::Music),
             Kind::Book => (Id::Audiobook(id), Medium::Books),
-            Kind::Episode => (Id::Episode(id), Medium::Podcasts),
+            Kind::Episode => (Id::PodcastEpisode(id), Medium::Podcasts),
         };
         let name = album.title.as_ref().or(first.map(|song| &song.title));
         Self {

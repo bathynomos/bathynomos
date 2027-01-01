@@ -7,7 +7,7 @@ use crate::title::{Id, Medium, Reached, Title};
 impl From<&Series> for Title {
     fn from(series: &Series) -> Self {
         Self {
-            id: Id::Series(series.key.clone()),
+            id: Id::BookSeries(series.key.clone()),
             part_of: None,
             medium: Medium::Books,
             name: series.title.clone(),
@@ -31,7 +31,7 @@ impl From<&Book> for Title {
         };
         Self {
             id: Id::Book(book.key.clone()),
-            part_of: Some(Id::Series(book.series.clone())),
+            part_of: Some(Id::BookSeries(book.series.clone())),
             medium: Medium::Books,
             name: if is_named { &name.title } else { &name.number }.clone(),
             by: book.series_title.clone(),
@@ -86,7 +86,7 @@ mod tests {
             at: Timestamp::from_second(9).ok(),
         };
         assert_eq!(title.reached, Some(reached));
-        assert_eq!(title.page(), &Id::Series(key("series")));
+        assert_eq!(title.page(), &Id::BookSeries(key("series")));
         assert_eq!((&*title.name, &*title.by), ("3", "Blake"));
     }
 
