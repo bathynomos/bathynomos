@@ -6,7 +6,6 @@
 //! few seconds after it happened.
 
 mod cost;
-mod facts;
 mod folder;
 mod session;
 
@@ -17,13 +16,13 @@ use std::thread;
 use std::time::Duration;
 
 use anyhow::Context as _;
+use bathynomos_report::facts::Facts;
 use bathynomos_system::journal;
 use serde::Serialize;
 use signal_hook::consts::SIGTERM;
 use signal_hook::iterator::Signals;
 
 use crate::cost::Cost;
-use crate::facts::Facts;
 use crate::folder::Folder;
 use crate::session::Session;
 

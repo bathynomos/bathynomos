@@ -39,6 +39,7 @@ pub mod language;
 pub mod library;
 mod licences;
 pub mod logind;
+pub mod logs;
 pub mod machine;
 mod monitor;
 pub mod moves;

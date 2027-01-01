@@ -99,6 +99,10 @@ QtObject {
     readonly property color scrimLight: Qt.rgba(0, 0, 0, 0.3)
     readonly property color textOverScrim: darkPalette.textPrimary
 
+    // The squares of a code that a phone scans, in both
+    readonly property color codeDark: "#000000"
+    readonly property color codeLight: "#ffffff"
+
     // Type
     readonly property string fontFamily: "Manrope"
     readonly property int fontWeight: Font.Medium

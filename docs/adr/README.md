@@ -97,3 +97,4 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0107](0107-releases-signed-in-protected-jobs.md) | Releases are signed in protected jobs of CI | accepted |
 | [0109](0109-each-session-of-a-profile.md) | The console keeps each session of each profile | accepted, built in part |
 | [0110](0110-recipes-on-64-bit-arm.md) | Recipes on 64-bit ARM | accepted |
+| [0111](0111-the-logs-by-a-phone.md) | The logs of a console, taken with a phone | accepted |

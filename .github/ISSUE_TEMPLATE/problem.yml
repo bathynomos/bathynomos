@@ -62,7 +62,7 @@ body:
     id: result
     attributes:
       label: What happened, and what did you expect?
-      description: Copy the words on the screen, or add a photo of it.
+      description: Copy the words on the screen, or add a photo of it. If the console is on a network, add the file of Settings > System > Problem report, after a look for names that you do not want in public.
     validations:
       required: true
   - type: dropdown
