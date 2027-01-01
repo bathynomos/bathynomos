@@ -2,6 +2,7 @@
 
 use std::error::Error;
 use std::fs::{self, File};
+use std::io;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
@@ -54,12 +55,12 @@ struct Viewer {
 }
 
 impl Viewer {
-    fn new() -> Self {
+    fn new() -> io::Result<Self> {
         let (tell, seen) = mpsc::channel();
         let show = tell.clone();
         let program = Path::new(env!("CARGO_BIN_EXE_bathynomos-player-mpv"));
         // The test may have ended, each time.
-        let projector = Projector::new(
+        let projector = Projector::start(
             program,
             move |report| drop(tell.send(Seen::Told(report))),
             move |picture| {
@@ -68,8 +69,8 @@ impl Viewer {
                 let light = light(&picture);
                 drop(show.send(Seen::Picture { size, light }));
             },
-        );
-        Self { projector, seen }
+        )?;
+        Ok(Self { projector, seen })
     }
 
     /// Waits until this finds what it looks for.
@@ -112,7 +113,7 @@ fn a_film_is_drawn_at_any_size_and_any_place() -> TestResult {
     let paths = ["film", "words"].map(|it| directory.path().join(it));
     fs::write(&paths[0], film())?;
     fs::write(&paths[1], "1\n00:00:01,000 --> 00:00:02,000\nAhoy\n")?;
-    let mut viewer = Viewer::new();
+    let viewer = Viewer::new()?;
     viewer.projector.obey(Order::Fit(128, 72));
     let files = (File::open(&paths[0])?, vec![File::open(&paths[1])?]);
     viewer.projector.open(files.0, files.1, 5.0)?;
@@ -132,19 +133,11 @@ fn a_film_is_drawn_at_any_size_and_any_place() -> TestResult {
 }
 
 #[test]
-fn what_is_no_film_fails_and_the_next_one_plays() -> TestResult {
+fn what_is_no_film_fails() -> TestResult {
     let directory = tempfile::tempdir()?;
-    let paths = ["text", "film"].map(|it| directory.path().join(it));
-    fs::write(&paths[0], "text, which no one can watch")?;
-    fs::write(&paths[1], film())?;
-    let mut viewer = Viewer::new();
-    viewer.projector.obey(Order::Fit(64, 36));
-    viewer
-        .projector
-        .open(File::open(&paths[0])?, Vec::new(), 0.0)?;
-    viewer.until(|seen| matches!(seen, Seen::Told(Report::Failed)).then_some(()))?;
-    viewer
-        .projector
-        .open(File::open(&paths[1])?, Vec::new(), 2.0)?;
-    viewer.shows((64, 36), at(2))
+    let text = directory.path().join("text");
+    fs::write(&text, "text, which no one can watch")?;
+    let viewer = Viewer::new()?;
+    viewer.projector.open(File::open(&text)?, Vec::new(), 0.0)?;
+    viewer.until(|seen| matches!(seen, Seen::Told(Report::Failed)).then_some(()))
 }

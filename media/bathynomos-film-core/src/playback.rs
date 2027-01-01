@@ -213,7 +213,10 @@ impl Order {
 /// What the directions move between while the controls are shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Control {
+    /// Pauses and plays too, when it is not searched.
     Bar,
+    /// Pauses and plays.
+    Play,
     /// Goes to the end of the intro, while it plays.
     SkipIntro,
     /// Plays the film from its start.
@@ -1104,18 +1107,13 @@ impl Playback {
                 self.step(device, button, now);
                 orders
             }
-            Button::Up => {
-                let controls = self.controls();
+            Button::Down => {
                 // Another place or another film by accident loses the viewer.
-                let safe = controls.iter().find(|control| {
-                    !matches!(
-                        control,
-                        Control::Restart | Control::Next | Control::GoLive | Control::Shrink
-                    )
+                self.view = View::Controls(if self.is_in_intro() {
+                    Control::SkipIntro
+                } else {
+                    Control::Play
                 });
-                if let Some(control) = safe.or(controls.first()) {
-                    self.view = View::Controls(*control);
-                }
                 Vec::new()
             }
             Button::Confirm => self.toggle(now),
@@ -1124,8 +1122,8 @@ impl Playback {
         }
     }
 
-    /// Those above the bar, from the left.
-    fn controls(&self) -> Vec<Control> {
+    /// Those under the bar, from the left.
+    pub fn controls(&self) -> Vec<Control> {
         let mut controls = Vec::new();
         if self.is_in_intro() {
             controls.push(Control::SkipIntro);
@@ -1136,6 +1134,7 @@ impl Playback {
         if self.behind(self.position()).is_some() {
             controls.push(Control::GoLive);
         }
+        controls.push(Control::Play);
         if self.course.next.is_some() {
             controls.push(Control::Next);
         }
@@ -1176,7 +1175,7 @@ impl Playback {
                     self.view = View::Dial(self.current().unwrap_or_default());
                     Vec::new()
                 }
-                Control::Bar => self.toggle(now),
+                Control::Bar | Control::Play => self.toggle(now),
             },
             Button::Left | Button::Right => {
                 let controls = self.controls();
@@ -1190,7 +1189,7 @@ impl Playback {
                 }
                 Vec::new()
             }
-            Button::Down => {
+            Button::Up => {
                 self.view = View::Controls(Control::Bar);
                 Vec::new()
             }
@@ -1605,6 +1604,30 @@ mod tests {
             orders
         }
 
+        /// Shows the controls and walks to one of them.
+        fn go_to(&mut self, control: Control) {
+            if self.playback.focus().is_none() {
+                self.press(Button::Up);
+            }
+            if self.playback.focus() == Some(Control::Bar) {
+                self.press(Button::Down);
+            }
+            let controls = self.playback.controls();
+            let place = |it| controls.iter().position(|control| Some(*control) == it);
+            let (from, to) = (place(self.playback.focus()), place(Some(control)));
+            let button = if from < to {
+                Button::Right
+            } else {
+                Button::Left
+            };
+            for _ in 0..controls.len() {
+                if self.playback.focus() != Some(control) {
+                    self.press(button);
+                }
+            }
+            assert_eq!(self.playback.focus(), Some(control));
+        }
+
         fn touch(&mut self, touch: Touch) -> Vec<Order> {
             self.now += 100;
             self.playback.touch(touch, at(self.now))
@@ -1887,10 +1910,10 @@ mod tests {
 
     #[test]
     fn back_hides_the_controls_then_leaves_the_film() {
-        for (ups, control) in [(1, Control::Bar), (2, Control::Restart)] {
+        for (downs, control) in [(1, Control::Bar), (2, Control::Play)] {
             let mut viewer = Viewer::at(FILM, 252.3);
-            for _ in 0..ups {
-                viewer.press(Button::Up);
+            for _ in 0..downs {
+                viewer.press(Button::Down);
             }
             assert_eq!(viewer.playback.focus(), Some(control));
             assert_eq!(viewer.press(Button::Back), []);
@@ -1978,7 +2001,7 @@ mod tests {
         let mut viewer = episode(100.0, Next::Alone);
         viewer.press(Button::Up);
         assert_eq!(viewer.playback.offer(), None);
-        viewer.press(Button::Up);
+        viewer.press(Button::Down);
         assert_eq!(viewer.playback.focus(), Some(Control::SkipIntro));
         assert_eq!(viewer.press(Button::Confirm), [Order::Seek(150.0)]);
         assert_eq!(viewer.playback.focus(), Some(Control::Bar));
@@ -1987,8 +2010,8 @@ mod tests {
     #[test]
     fn the_button_of_an_intro_leaves_with_it() {
         let mut viewer = episode(148.0, Next::Alone);
-        viewer.press(Button::Up);
-        viewer.press(Button::Up);
+        viewer.press(Button::Down);
+        viewer.press(Button::Down);
         assert_eq!(viewer.playback.focus(), Some(Control::SkipIntro));
         viewer.wait(3);
         assert_eq!(viewer.playback.focus(), Some(Control::Bar));
@@ -2069,10 +2092,7 @@ mod tests {
         viewer.playback.follows(among(8, 7));
         assert!(!viewer.playback.controls().contains(&Control::Channels));
 
-        for button in [Button::Up, Button::Up, Button::Right, Button::Right] {
-            viewer.press(button);
-        }
-        assert_eq!(viewer.playback.focus(), Some(Control::Episodes));
+        viewer.go_to(Control::Episodes);
         viewer.press(Button::Confirm);
         assert_eq!(viewer.playback.chosen(), Some(7));
         viewer.press(Button::Right);
@@ -2116,18 +2136,20 @@ mod tests {
     }
 
     #[test]
-    fn the_buttons_above_the_bar_are_side_by_side() {
+    fn the_buttons_under_the_bar_are_side_by_side() {
         let (mut viewer, _) = translated();
         let subtitles = Control::Tracks(List::Subtitles);
         let voices = Control::Tracks(List::Voices);
         for (button, control) in [
-            (Button::Up, subtitles),
+            (Button::Down, Control::Play),
+            (Button::Right, subtitles),
             (Button::Right, voices),
             (Button::Right, voices),
             (Button::Left, subtitles),
+            (Button::Left, Control::Play),
             (Button::Left, Control::Restart),
             (Button::Left, Control::Restart),
-            (Button::Down, Control::Bar),
+            (Button::Up, Control::Bar),
         ] {
             assert_eq!(viewer.press(button), []);
             assert_eq!(viewer.playback.focus(), Some(control));
@@ -2137,8 +2159,7 @@ mod tests {
     #[test]
     fn a_list_changes_nothing_before_it_is_confirmed() {
         let (mut viewer, _) = translated();
-        viewer.press(Button::Up);
-        viewer.press(Button::Right);
+        viewer.go_to(Control::Tracks(List::Voices));
         viewer.press(Button::Confirm);
         assert_eq!(viewer.press(Button::Down), []);
         assert_eq!(viewer.press(Button::Right), []);
@@ -2158,9 +2179,8 @@ mod tests {
             Some(1)
         );
 
-        for button in [Button::Up, Button::Up, Button::Right, Button::Confirm] {
-            viewer.press(button);
-        }
+        viewer.go_to(voices);
+        viewer.press(Button::Confirm);
         viewer.press(Button::Down);
         // French voices need no subtitles.
         let expected = [speak(2), subtitled(None)];
@@ -2175,7 +2195,7 @@ mod tests {
             let open = viewer.playback.open_list();
             open.map(|open| (open.row, viewer.playback.rows(open).len()))
         };
-        viewer.press(Button::Up);
+        viewer.go_to(Control::Tracks(List::Subtitles));
         viewer.press(Button::Confirm);
         assert_eq!(row(&viewer), Some((1, 5)));
         viewer.press(Button::Down);
@@ -2204,7 +2224,7 @@ mod tests {
                 .open_list()
                 .map(|open| (open.list, open.row))
         };
-        viewer.press(Button::Up);
+        viewer.go_to(Control::Tracks(List::Subtitles));
         viewer.press(Button::Confirm);
         for _ in 0..4 {
             viewer.press(Button::Down);
@@ -2233,9 +2253,8 @@ mod tests {
     #[test]
     fn the_voices_are_made_clear_after_their_languages() {
         let (mut viewer, _) = translated();
-        for button in [Button::Up, Button::Right, Button::Confirm] {
-            viewer.press(button);
-        }
+        viewer.go_to(Control::Tracks(List::Voices));
+        viewer.press(Button::Confirm);
         viewer.press(Button::Down);
         viewer.press(Button::Down);
         let clear = [
@@ -2257,7 +2276,7 @@ mod tests {
     #[test]
     fn a_direction_held_down_goes_through_a_list() {
         let (mut viewer, _) = translated();
-        viewer.press(Button::Up);
+        viewer.go_to(Control::Tracks(List::Subtitles));
         viewer.press(Button::Confirm);
         viewer.playback.press(PAD, Button::Down, at(viewer.now));
         viewer.wait(2);
@@ -2311,8 +2330,7 @@ mod tests {
         let mut viewer = Viewer::at(FILM, 0.0);
         viewer.wait(200);
         let watched = viewer.playback.position();
-        viewer.press(Button::Up);
-        viewer.press(Button::Up);
+        viewer.go_to(Control::Restart);
         assert_eq!(viewer.press(Button::Confirm), [Order::Seek(0.0)]);
         assert_eq!(viewer.playback.mark(), Some(watched));
         viewer.wait(20);
@@ -2557,9 +2575,7 @@ mod tests {
                     viewer.press(Button::Right);
                 }
             } else {
-                viewer.press(Button::Up);
-                viewer.press(Button::Left);
-                assert_eq!(viewer.playback.focus(), Some(Control::GoLive));
+                viewer.go_to(Control::GoLive);
             }
             let orders = viewer.press(Button::Confirm);
             assert!(matches!(orders[..], [Order::Seek(place), Order::Play] if place > 655.0));
@@ -2573,19 +2589,14 @@ mod tests {
         let mut viewer = channel(300);
         viewer.press(Button::Confirm);
         viewer.wait(900);
-        viewer.press(Button::Up);
-        viewer.press(Button::Up);
-        viewer.press(Button::Left);
-        assert_eq!(viewer.playback.focus(), Some(Control::GoLive));
+        viewer.go_to(Control::GoLive);
         assert_eq!(viewer.press(Button::Confirm), [Order::Tune(2)]);
     }
 
     #[test]
     fn another_channel_is_chosen_in_their_row() {
         let mut viewer = channel(300);
-        viewer.press(Button::Up);
-        viewer.press(Button::Up);
-        assert_eq!(viewer.playback.focus(), Some(Control::Channels));
+        viewer.go_to(Control::Channels);
         viewer.press(Button::Confirm);
         assert_eq!(viewer.playback.chosen(), Some(2));
         assert_eq!(viewer.press(Button::Right), []);
@@ -2596,8 +2607,7 @@ mod tests {
         assert_eq!(viewer.press(Button::Confirm), [], "it already plays");
         assert_eq!(viewer.playback.chosen(), None);
 
-        viewer.press(Button::Up);
-        viewer.press(Button::Up);
+        viewer.go_to(Control::Channels);
         viewer.press(Button::Confirm);
         viewer.press(Button::Left);
         assert_eq!(viewer.press(Button::Confirm), [Order::Tune(1)]);
@@ -2643,9 +2653,8 @@ mod tests {
         playback.tuned(dial, Tracks::default(), at(0));
         playback.arrived(at(0));
         let mut viewer = Viewer { playback, now: 0 };
-        for button in [Button::Up, Button::Up, Button::Confirm] {
-            viewer.press(button);
-        }
+        viewer.go_to(Control::Channels);
+        viewer.press(Button::Confirm);
         viewer.playback.press(PAD, Button::Right, at(viewer.now));
         viewer.wait(16);
         assert_eq!(viewer.playback.chosen(), Some(799));

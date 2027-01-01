@@ -5,12 +5,15 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use bathynomos_film_core::beside;
 use bathynomos_film_core::decoder::Decoder;
 use bathynomos_film_core::drive::{self, Drive};
-use bathynomos_film_core::library::Library;
+use bathynomos_film_core::language::Language;
+use bathynomos_film_core::library::{self, Library};
 use bathynomos_film_core::mounts::Book;
 use bathynomos_film_core::pictures::{self, Kind, Origin};
-use bathynomos_film_core::places::{Place, Places};
+use bathynomos_film_core::places::{Place, PlaceOf, Places};
+use bathynomos_film_core::tracks::{Choice, SubtitlesFile};
 use bathynomos_kit::notes::Notes;
 use tracing::warn;
 
@@ -28,8 +31,28 @@ pub struct Films {
     drive: Mutex<Option<Arc<Drive>>>,
     read: Mutex<Book>,
     places: Arc<Places>,
+    /// The voices and the subtitles that the viewer chose for a film or a series.
+    choices: Mutex<Notes<Choice>>,
     /// Where those that are made from the films are kept.
     pictures: Option<PathBuf>,
+}
+
+/// A film, or an episode of a series, to play.
+pub struct Video {
+    pub title: Title,
+    pub file: PathBuf,
+    pub subtitles: Vec<SubtitlesFile>,
+    /// Where the viewer left it, in seconds.
+    pub start: f64,
+    /// The language in which it was made, when it is known.
+    pub original: Option<Language>,
+    pub choice: Choice,
+    pub place: PlaceOf,
+    /// The episodes of its series, and the place of this one.
+    pub episodes: Vec<Title>,
+    pub current: Option<usize>,
+    /// The one that follows.
+    pub next: Option<Title>,
 }
 
 impl Films {
@@ -48,6 +71,7 @@ impl Films {
             drive: Mutex::default(),
             read: Mutex::new(Book::open(directory.join("films.json"))),
             places: Arc::new(Places::new(notes)?),
+            choices: Mutex::new(Notes::open(directory.join("voices.json"))?),
             pictures,
         })
     }
@@ -68,6 +92,56 @@ impl Films {
 
     fn place(&self, video: &str) -> Option<Place> {
         self.places.of(video)
+    }
+
+    /// What to play of a title: itself, or the episode of a series where the viewer is.
+    /// `None` when it is not on the drives any more.
+    pub fn video(&self, title: &Title) -> Option<Video> {
+        let library = self.library();
+        let (Id::Film(of) | Id::Series(of)) = title.page() else {
+            return None;
+        };
+        let whole = library.title(of)?;
+        let videos = library.episodes(of);
+        let started = match &title.id {
+            Id::Episode(video) => videos.iter().find(|it| it.video == *video)?.start(of),
+            _ => library.next(of)?,
+        };
+        let drive = self.drive();
+        let file = drive.file(&started.video)?.to_owned();
+        let shown = Title::from(whole);
+        let current = videos.iter().position(|it| it.video == started.video);
+        let next = library::episode_after(videos, &started.video);
+        Some(Video {
+            title: match current {
+                Some(current) => shown.episode(&videos[current]),
+                None => shown.clone(),
+            },
+            subtitles: beside::subtitles(&file).unwrap_or_else(|error| {
+                warn!(%error, "the film may lack subtitles");
+                Vec::new()
+            }),
+            file,
+            start: started.position,
+            original: whole.original_language.clone(),
+            choice: lock(&self.choices).of(of).unwrap_or_default(),
+            place: PlaceOf {
+                places: Arc::clone(&self.places),
+                video: started.video,
+                length: started.length,
+            },
+            next: next.map(|next| shown.episode(next)),
+            episodes: videos.iter().map(|video| shown.episode(video)).collect(),
+            current,
+        })
+    }
+
+    /// Keeps what the viewer chose for the film or the series of this title.
+    pub fn choose(&self, title: &Title, choice: Choice) -> io::Result<()> {
+        let (Id::Film(of) | Id::Series(of)) = title.page() else {
+            return Ok(());
+        };
+        lock(&self.choices).keep(of, choice)
     }
 }
 

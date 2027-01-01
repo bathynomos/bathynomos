@@ -3,6 +3,7 @@
 //! film is given to it, as a [`decoder::Decoder`].
 
 pub mod artwork;
+pub mod beside;
 pub mod companions;
 pub mod decoder;
 pub mod descriptions;

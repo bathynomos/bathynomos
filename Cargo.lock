@@ -897,6 +897,7 @@ dependencies = [
  "bathynomos-film-core",
  "bathynomos-film-reader",
  "bathynomos-kit",
+ "bathynomos-player",
  "bathynomos-reader-core",
  "jiff",
  "tempfile",

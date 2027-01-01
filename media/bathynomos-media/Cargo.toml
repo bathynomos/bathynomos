@@ -13,6 +13,7 @@ bathynomos-controller = { path = "../../interface/bathynomos-controller", defaul
 bathynomos-film-core = { path = "../bathynomos-film-core" }
 bathynomos-film-reader = { path = "../bathynomos-film-reader" }
 bathynomos-kit = { path = "../bathynomos-kit" }
+bathynomos-player = { path = "../bathynomos-player" }
 bathynomos-reader-core = { path = "../bathynomos-reader-core" }
 jiff = { version = "0.2", default-features = false, features = ["std"] }
 tracing.workspace = true

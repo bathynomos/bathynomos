@@ -8,6 +8,7 @@ mod listening;
 pub mod page;
 mod reader;
 mod reading;
+pub mod screening;
 mod songs;
 pub mod source;
 pub mod space;
@@ -15,6 +16,6 @@ pub mod title;
 mod watching;
 
 pub use books::Books;
-pub use films::Films;
+pub use films::{Films, Video};
 pub use reader::FilmReader;
 pub use songs::{Heard, Songs};

@@ -2,7 +2,7 @@
 
 use std::fs::File;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
@@ -72,8 +72,7 @@ pub enum Report {
     Starved(bool),
     Ended,
     Failed,
-    /// The program itself failed, as a damaged film can make it. Another takes the next
-    /// film.
+    /// The program itself failed, as a damaged film can make it.
     Gone,
 }
 
@@ -120,91 +119,46 @@ pub enum Told {
     Drawn(usize),
 }
 
-/// Plays one film at a time, in a program that lasts until it is dropped.
-pub struct Projector {
-    program: PathBuf,
-    take: Arc<dyn Fn(Report) + Send + Sync>,
-    show: Arc<dyn Fn(Picture) + Send + Sync>,
-    running: Option<Process>,
-    size: (u32, u32),
-    /// Of the subtitles.
-    scale: f64,
-}
+/// Plays one film, in a program that ends once this is dropped.
+pub struct Projector(Process);
 
 impl Projector {
-    /// Calls `report` with what happens to the films, and `show` with their pictures, from
-    /// other threads.
-    pub fn new(
+    /// Starts the program. Calls `report` with what happens to the film, and `show` with its
+    /// pictures, from another thread.
+    pub fn start(
         program: &Path,
-        report: impl Fn(Report) + Send + Sync + 'static,
-        show: impl Fn(Picture) + Send + Sync + 'static,
-    ) -> Self {
-        Self {
-            program: program.to_owned(),
-            take: Arc::new(report),
-            show: Arc::new(show),
-            running: None,
-            size: (0, 0),
-            scale: 1.0,
-        }
+        report: impl Fn(Report) + Send + 'static,
+        show: impl Fn(Picture) + Send + 'static,
+    ) -> io::Result<Self> {
+        let screen = Arc::new(Screen::default());
+        let seen = Arc::clone(&screen);
+        let process = Process::start(program, FILM, move |told| match told {
+            None => report(Report::Gone),
+            Some((Told::Report(told), _)) => report(told),
+            Some((Told::Surfaces(shape), files)) => {
+                if let Err(error) = seen.take(shape, files) {
+                    error!(%error, "the pictures of the film are not shown");
+                }
+            }
+            Some((Told::Drawn(place), _)) => {
+                if let Some(picture) = seen.picture(place) {
+                    show(picture);
+                }
+            }
+        })?;
+        screen.answer(process.wire());
+        Ok(Self(process))
     }
 
-    /// Opens a film, and waits at `position`, in seconds.
-    pub fn open(&mut self, film: File, subtitles: Vec<File>, position: f64) -> io::Result<()> {
-        // What is left of the film before would be taken for this one.
-        let process = self
-            .running
-            .insert(start(&self.program, &self.take, &self.show)?);
-        let (width, height) = self.size;
-        process.order(&Order::Fit(width, height), NONE)?;
-        process.order(&Order::SizeSubtitles(self.scale), NONE)?;
+    /// Opens a film with these subtitles, and waits at `position`, in seconds.
+    pub fn open(&self, film: File, subtitles: Vec<File>, position: f64) -> io::Result<()> {
         let files: Vec<_> = [film].into_iter().chain(subtitles).collect();
-        process.order(&Order::Open(position), &files)
+        self.0.order(&Order::Open(position), &files)
     }
 
-    /// It is about the film that is open, if there is one.
-    pub fn obey(&mut self, order: Order) {
-        match order {
-            Order::Fit(width, height) => self.size = (width, height),
-            Order::SizeSubtitles(scale) => self.scale = scale,
-            _ => {}
-        }
-        if let Some(process) = &self.running
-            && let Err(error) = process.order(&order, NONE)
-        {
+    pub fn obey(&self, order: Order) {
+        if let Err(error) = self.0.order(&order, &[] as &[File]) {
             error!(?order, %error, "the film did not obey");
         }
     }
-
-    pub fn close(&mut self) {
-        self.running = None;
-    }
-}
-
-const NONE: &[File] = &[];
-
-fn start(
-    program: &Path,
-    take: &Arc<dyn Fn(Report) + Send + Sync>,
-    show: &Arc<dyn Fn(Picture) + Send + Sync>,
-) -> io::Result<Process> {
-    let (take, show) = (Arc::clone(take), Arc::clone(show));
-    let screen = Arc::new(Screen::default());
-    let seen = Arc::clone(&screen);
-    let process = Process::start(program, FILM, move |told| match told {
-        None => take(Report::Gone),
-        Some((Told::Report(report), _)) => take(report),
-        Some((Told::Surfaces(shape), files)) => {
-            if let Err(error) = seen.take(shape, files) {
-                error!(%error, "the pictures of the film are not shown");
-            }
-        }
-        Some((Told::Drawn(place), _)) => {
-            if let Some(picture) = seen.picture(place) {
-                show(picture);
-            }
-        }
-    })?;
-    screen.answer(process.wire());
-    Ok(process)
 }
