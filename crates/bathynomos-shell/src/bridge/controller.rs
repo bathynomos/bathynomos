@@ -793,6 +793,8 @@ pub mod ffi {
         NewProgram,
         /// It is in the list of transfers.
         ProgramUnderWay,
+        /// The console has an older version.
+        ProgramUpdate,
         ProgramOnConsole,
         /// BathynomOS's list has a newer version than the drive.
         ProgramOutdated,

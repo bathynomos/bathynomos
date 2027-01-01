@@ -848,6 +848,8 @@ QtObject {
     readonly property string fromCatalogue: qsTr("From %1. Not checked by BathynomOS.")
     //: The state of a program in the list of a drive or of BathynomOS's apps: its installation has begun, or waits for its turn.
     readonly property string beingAdded: qsTr("Being added")
+    //: The state of a program in a catalogue, in the list of a drive or of BathynomOS's apps: the console has an older version.
+    readonly property string hasUpdate: qsTr("Update", "state of a program")
     readonly property string testButtons: qsTr("Test buttons")
     readonly property string changePlayerOrder: qsTr("Change player order")
     readonly property string pairController: qsTr("Pair a controller")

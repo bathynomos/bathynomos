@@ -311,7 +311,7 @@ mod tests {
             other => Err(format!("{other:?}")),
         };
         let usage = measure(Command::Measure)?;
-        assert!(usage.free < usage.total);
+        assert!(usage.free < usage.total.cast_signed());
         let sizes: Vec<_> = usage.saves.iter().map(|save| save.size).collect();
         assert_eq!(sizes, [100]);
         assert!(

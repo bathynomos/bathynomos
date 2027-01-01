@@ -149,7 +149,7 @@ Item {
                     id: header
 
                     width: list.width
-                    height: button.height + (reason.visible ? reason.height : 0) + (section.visible ? root.metrics.space4 + section.height + root.metrics.space2 : 0)
+                    height: button.height + (reason.visible ? root.metrics.space2 + reason.height : 0) + (section.visible ? root.metrics.space4 + section.height + root.metrics.space2 : 0)
 
                     PillButton {
                         id: button
@@ -168,6 +168,7 @@ Item {
                         id: reason
 
                         anchors.top: button.bottom
+                        anchors.topMargin: root.metrics.space2
                         x: root.metrics.rowPadding
                         width: parent.width - 2 * x
                         visible: root.refusal !== ""

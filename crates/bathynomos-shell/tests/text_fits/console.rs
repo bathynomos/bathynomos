@@ -905,7 +905,7 @@ impl Console {
     }
 
     /// Opens the section of what fills the storage, which holds `saves`.
-    pub fn open_storage(&mut self, saves: Vec<Save>, free: u64) {
+    pub fn open_storage(&mut self, saves: Vec<Save>, free: i64) {
         self.open_section(3);
         self.input(Input::Storage(storage::Report::Measured(Some(Usage {
             saves,

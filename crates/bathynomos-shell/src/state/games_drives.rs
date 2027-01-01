@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use bathynomos_library::{GamesDrive, GamesDriveId, Place as GamesPlace, Transfer};
 
 use super::settings::{Place, SettingsRow};
+use super::storage::free_for_games;
 use super::transfers::InstallerDrive;
 use super::{Confirm, Direction, Disk, Effect, NoticeKind, Shell, Subject, step_in};
 use crate::drives::{GamesDrives, GamesPartition};
@@ -100,6 +101,11 @@ impl Drives {
 
     pub(super) fn set_free(&mut self, free: Vec<(GamesPlace, i64)>) {
         self.free = free.into_iter().collect();
+    }
+
+    /// Bytes free in a place, once known: below zero by what its transfers lack.
+    pub(super) fn signed_free(&self, place: GamesPlace) -> Option<i64> {
+        self.free.get(&place).copied()
     }
 
     /// Bytes free in a place, once known.
@@ -222,18 +228,24 @@ impl Shell {
 
     /// The same, for what may also take the `promised` bytes of transfers.
     pub(super) fn free_with(&self, place: GamesPlace, promised: u64) -> Option<u64> {
-        let free = *self.drives.free.get(&place)?;
+        let free = self.drives.signed_free(place)?;
         let left = free
             .saturating_add_unsigned(promised)
             .saturating_sub_unsigned(place.reserve());
         Some(u64::try_from(left).unwrap_or(0))
     }
 
-    /// Bytes free on the console, once known: what lacks room takes none.
+    /// Bytes that games may still take on the console, once known: what lacks room takes none.
     pub fn free_on_console(&self) -> Option<u64> {
-        let free = *self.drives.free.get(&GamesPlace::Console)?;
+        let free = self.drives.signed_free(GamesPlace::Console)?;
+        Some(free_for_games(self.left_on_console(free)))
+    }
+
+    /// What is left of the `free` bytes of the console, the room of the saves included: what
+    /// lacks room takes none.
+    pub(super) fn left_on_console(&self, free: i64) -> u64 {
         let lacking = self.transfers.lacking_room(GamesPlace::Console);
-        Some(u64::try_from(free.saturating_add_unsigned(lacking)).unwrap_or(0))
+        u64::try_from(free.saturating_add_unsigned(lacking)).unwrap_or(0)
     }
 
     /// Bytes that a transfer may write where it goes, once known.

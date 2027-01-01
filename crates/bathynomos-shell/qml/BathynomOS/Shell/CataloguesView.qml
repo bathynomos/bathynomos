@@ -109,8 +109,7 @@ Item {
         case Shell.OfferUnderWay:
             return Strings.beingAdded;
         case Shell.OfferUpdate:
-            //: The console has an older version of a game or an app that a catalogue offers.
-            return qsTr("Update");
+            return Strings.hasUpdate;
         case Shell.OfferOnConsole:
             return qsTr("Already on the console");
         default:

@@ -7697,7 +7697,7 @@ impl State {
         Usage {
             saves: self.world.saves.iter().map(save).collect(),
             previous: HashMap::new(),
-            free: STORAGE_RESERVE,
+            free: STORAGE_RESERVE.cast_signed(),
             total: 2 * STORAGE_RESERVE,
         }
     }

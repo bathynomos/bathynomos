@@ -463,11 +463,6 @@
         <translation>Non affiché</translation>
     </message>
     <message>
-        <source>Update</source>
-        <extracomment>The console has an older version of a game or an app that a catalogue offers.</extracomment>
-        <translation>Mise à jour</translation>
-    </message>
-    <message>
         <source>Already on the console</source>
         <translation>Déjà sur la console</translation>
     </message>
@@ -3814,14 +3809,6 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Espace libre</translation>
     </message>
     <message numerus="yes">
-        <source>%1 · %Ln games</source>
-        <extracomment>%1 is the size of the games, such as &quot;42 GB&quot;.</extracomment>
-        <translation>
-            <numerusform>%1 · %Ln&#xa0;jeu</numerusform>
-            <numerusform>%1 · %Ln&#xa0;jeux</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>%Ln saves · %1</source>
         <extracomment>%1 is the size of the saves, such as &quot;36 MB&quot;.</extracomment>
         <translation>
@@ -3850,6 +3837,12 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Erases the drive, then keeps games on it. Saves stay on the console.</source>
         <translation>Efface le disque, puis y garde des jeux. Les sauvegardes restent sur la console.</translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <comment>size and count</comment>
+        <extracomment>%1 is the size of the games and apps, such as &quot;42 GB&quot;, and %2 how many there are, such as &quot;12 games&quot;.</extracomment>
+        <translation>%1 · %2</translation>
     </message>
     <message>
         <source>Preparing…</source>
@@ -4456,6 +4449,12 @@ Leaves out a file that a program can do without.</extracomment>
         <source>Being added</source>
         <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
         <translation>En cours d’ajout</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <comment>state of a program</comment>
+        <extracomment>The state of a program in a catalogue, in the list of a drive or of BathynomOS&apos;s apps: the console has an older version.</extracomment>
+        <translation>Mise à jour</translation>
     </message>
     <message>
         <source>Address of the catalogue</source>

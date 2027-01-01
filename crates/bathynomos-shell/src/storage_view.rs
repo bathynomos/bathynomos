@@ -66,7 +66,7 @@ impl StorageView {
                 UsageView {
                     saves,
                     other: shell.storage_other(),
-                    free: usage.free,
+                    free: shell.storage_free(),
                     total: usage.total,
                 }
             }),

@@ -6871,7 +6871,9 @@ fn a_transfer_without_room_goes_on_once_it_fits() -> ImportResult {
     let room = needs.progress.to_write - 4;
     assert_eq!(free, Some(room));
     let on_console = console.shell.free_on_console();
-    assert_eq!(on_console, Some(STORAGE_RESERVE + room));
+    assert_eq!(on_console, free);
+    console.measured(&[], STORAGE_RESERVE - 4);
+    assert_eq!(console.shell.storage_free(), room, "as on the other pages");
     assert!(!console.import(beside(0)).contains(&start), "none removed");
     console.import(Report::Removed {
         id: game(0)?.id,
@@ -8147,6 +8149,27 @@ fn a_catalogue_on_a_drive_comes_after_its_games_and_recipes() -> ImportResult {
 }
 
 #[test]
+fn a_drive_without_a_new_game_starts_on_what_else_it_brings() -> ImportResult {
+    let known = found(&[Finding::on_console("One")])?;
+    let with_recipes = recipes::tests::with_recipes(&known)?;
+    let with_a_catalogue = drive_with_a_catalogue(&known)?;
+    for (drive, recipe, source) in [
+        (known, None, None),
+        (with_recipes, Some(0), None),
+        (with_a_catalogue, None, Some(0)),
+    ] {
+        let mut console = Console::new(3)?;
+        console.drives(&[1]);
+        console.scanned(1, Some(&drive));
+        console.open_import();
+        assert_eq!(console.shell.import().focused_recipe(), recipe);
+        assert_eq!(console.shell.import().focused_source(), source);
+        assert_eq!(console.shell.import().focused_game(), None);
+    }
+    Ok(())
+}
+
+#[test]
 fn the_catalogues_opened_from_a_drive_stay_without_it() -> ImportResult {
     let mut console = Console::new(3)?;
     console.cable(true);
@@ -9323,7 +9346,7 @@ impl Console {
         self.input(Input::Storage(storage::Report::Measured(Some(Usage {
             saves: saves.to_vec(),
             previous: HashMap::new(),
-            free,
+            free: free.cast_signed(),
             total: 100_000_000_000,
         }))))
     }
@@ -9362,7 +9385,7 @@ fn the_games_that_fill_the_storage_are_removed_from_their_list() -> TestResult {
     let shell = ready(Shell::new(attended()), sized(&[5, 30, 20])?, players(1));
     let mut console = Console::with(shell);
     console.open_storage(&[]);
-    let other = 100_000_000_000 - STORAGE_RESERVE - 55;
+    let other = 100_000_000_000 - 55;
     assert_eq!(console.shell.storage_other(), other);
     console.press(Action::Right);
     assert_eq!(
@@ -9886,10 +9909,7 @@ fn the_drive_of_the_import_takes_the_page_that_makes_room_with_it() -> ImportRes
     assert_eq!(*console.screen(), Screen::Add { dialog: None });
     assert_eq!(
         console.kinds(),
-        [
-            NoticeKind::StorageAlmostFull(STORAGE_RESERVE),
-            NoticeKind::DriveRemoved
-        ]
+        [NoticeKind::StorageAlmostFull(0), NoticeKind::DriveRemoved]
     );
 
     let mut console = Console::new(3)?;
@@ -20714,11 +20734,11 @@ fn a_game_counts_with_the_previous_version_that_it_keeps() -> TestResult {
     let mut console = Console::with(shell);
     console.open_storage(&[]);
     assert_eq!(console.shell.storage_games(), [2, 0]);
-    let taken = 100_000_000_000 - STORAGE_RESERVE;
+    let taken = 100_000_000_000;
     console.input(Input::Storage(storage::Report::Measured(Some(Usage {
         saves: Vec::new(),
         previous: HashMap::from([(game(0)?.id, 40), (game(1)?.id, 7)]),
-        free: STORAGE_RESERVE,
+        free: STORAGE_RESERVE.cast_signed(),
         total: 100_000_000_000,
     }))));
     assert_eq!(console.shell.storage_games(), [0, 2]);
@@ -20762,7 +20782,7 @@ fn the_games_of_a_drive_take_nothing_of_the_console() -> TestResult {
     let shell = ready(Shell::new(attended()), library, players(1));
     let mut console = Console::with(shell);
     console.open_storage(&[]);
-    let taken = 100_000_000_000 - STORAGE_RESERVE;
+    let taken = 100_000_000_000;
     assert_eq!(console.shell.storage_other(), taken - 25);
     Ok(())
 }
@@ -21092,7 +21112,9 @@ fn a_storage_that_fills_up_is_told_once_until_there_is_room_again() -> TestResul
     assert_eq!(left(2_000_000_000), []);
     assert_eq!(
         left(1_400_000_000),
-        [NoticeKind::StorageAlmostFull(1_400_000_000)]
+        [NoticeKind::StorageAlmostFull(
+            1_400_000_000 - STORAGE_RESERVE
+        )]
     );
     assert_eq!(left(1_300_000_000), []);
     assert_eq!(
@@ -21107,7 +21129,9 @@ fn a_storage_that_fills_up_is_told_once_until_there_is_room_again() -> TestResul
     assert_eq!(left(2_000_000_000), []);
     assert_eq!(
         left(1_999_999_999),
-        [NoticeKind::StorageAlmostFull(1_999_999_999)]
+        [NoticeKind::StorageAlmostFull(
+            1_999_999_999 - STORAGE_RESERVE
+        )]
     );
     Ok(())
 }

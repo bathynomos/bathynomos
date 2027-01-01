@@ -6438,12 +6438,14 @@ fn import_step(step: ImportStep) -> ffi::ImportStep {
 
 fn program_standing(shell: &Shell, found: &FoundRecipe) -> ffi::ProgramStanding {
     let recipe = &found.recipe;
+    let is_update = shell.has_older_program(recipe);
     if shell.is_to_be_installed(&GameId::of_recipe(&recipe.id)) {
         ffi::ProgramStanding::ProgramUnderWay
-    } else if shell.has_program(recipe) {
+    } else if shell.has_program(recipe) && !is_update {
         ffi::ProgramStanding::ProgramOnConsole
     } else {
         match found.offer {
+            Offer::Current if is_update => ffi::ProgramStanding::ProgramUpdate,
             Offer::Current => ffi::ProgramStanding::NewProgram,
             Offer::Outdated => ffi::ProgramStanding::ProgramOutdated,
             Offer::Withdrawn => ffi::ProgramStanding::ProgramWithdrawn,
@@ -6609,6 +6611,33 @@ mod tests {
     fn press(shell: &mut Shell, action: Action) {
         shell.handle(0, Input::Pressed(action));
         shell.handle(0, Input::Released(action));
+    }
+
+    #[test]
+    fn a_program_on_a_drive_stands_by_the_version_of_the_console()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let drive = crate::recipes::tests::with_recipes(&*found(&[])?)?;
+        let mut found = drive.contents.recipes[0].clone();
+        let revision = found.recipe.revision;
+        let standing = |installed: Option<u64>, found: &FoundRecipe| {
+            let mut games = vec![game(0)?];
+            games[0].id = GameId::of_recipe(&found.recipe.id);
+            games[0].program = installed.map(|revision| bathynomos_library::InstalledProgram {
+                revision,
+                ..crate::library::tests::app()
+            });
+            games.truncate(usize::from(installed.is_some()));
+            let library = crate::library::Library::new(games, HashMap::new());
+            let shell = opened(library, Settings::default());
+            Ok::<_, InvalidGameId>(program_standing(&shell, found))
+        };
+        assert!(standing(None, &found)? == ffi::ProgramStanding::NewProgram);
+        assert!(standing(Some(revision), &found)? == ffi::ProgramStanding::ProgramOnConsole);
+        assert!(standing(Some(revision - 1), &found)? == ffi::ProgramStanding::ProgramUpdate);
+        found.offer = Offer::Outdated;
+        assert!(standing(Some(revision), &found)? == ffi::ProgramStanding::ProgramOnConsole);
+        assert!(standing(Some(revision - 1), &found)? == ffi::ProgramStanding::ProgramOutdated);
+        Ok(())
     }
 
     #[test]

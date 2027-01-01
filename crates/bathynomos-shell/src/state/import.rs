@@ -599,20 +599,23 @@ impl Import {
         }
     }
 
-    /// The focus on a drive just read: one without a game has no button.
+    /// The focus on a drive just read: on the button when it has new games, then on what
+    /// else the drive brings.
     fn first_focus(&self, id: DriveId) -> ChoiceFocus {
-        match self.source(id).map(|source| &source.scan) {
-            Some(Scan::Ended(found)) => {
-                let contents = &found.contents;
-                if !contents.games.is_empty() || !found.holds_something() {
-                    ChoiceFocus::Start
-                } else if contents.recipes.is_empty() {
+        match self
+            .source(id)
+            .map(|source| (source.new_games(), &source.scan))
+        {
+            Some((0, Scan::Ended(found))) => {
+                if !found.contents.recipes.is_empty() {
+                    ChoiceFocus::Recipe(0)
+                } else if !found.contents.catalogues.is_empty() {
                     ChoiceFocus::Catalogue(0)
                 } else {
-                    ChoiceFocus::Recipe(0)
+                    ChoiceFocus::Start
                 }
             }
-            Some(Scan::Running { .. } | Scan::Unreadable) | None => ChoiceFocus::Start,
+            _ => ChoiceFocus::Start,
         }
     }
 
@@ -1611,6 +1614,13 @@ impl Shell {
     /// Whether the console has a version of the program of a recipe.
     pub fn has_program(&self, recipe: &Recipe) -> bool {
         self.has_installed(&GameId::of_recipe(&recipe.id))
+    }
+
+    /// Whether that version is older than the one of the recipe, whatever brought it.
+    pub fn has_older_program(&self, recipe: &Recipe) -> bool {
+        let game = self.library.position(&GameId::of_recipe(&recipe.id));
+        let installed = game.and_then(|game| self.library.get(game)?.program.as_ref());
+        installed.is_some_and(|program| program.revision < recipe.revision)
     }
 
     pub fn has_installed(&self, program: &GameId) -> bool {
