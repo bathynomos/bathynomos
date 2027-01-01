@@ -26,6 +26,44 @@ pub fn windows_data(save_dir: &Path, name: &str) -> PathBuf {
         .join(name)
 }
 
+/// What each program of `tests/roms` keeps in its save memory after its signature, as
+/// little-endian 32-bit numbers.
+const SIGNATURE: &[u8] = b"HRTH";
+const BOOTS: usize = 4;
+const SECONDS: usize = 8;
+const PRESSES: usize = 12;
+
+/// What the test ROM counted in its save, over all its starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RomCounts {
+    pub boots: u32,
+    pub seconds: u32,
+    pub presses: u32,
+}
+
+impl RomCounts {
+    /// Those of the save directory of the test ROM.
+    pub fn read(save_dir: &Path) -> Option<Self> {
+        Self::parse(&saved_ram(save_dir)?)
+    }
+
+    fn parse(ram: &[u8]) -> Option<Self> {
+        let number = |offset: usize| -> Option<u32> {
+            Some(u32::from_le_bytes(
+                ram.get(offset..offset + 4)?.try_into().ok()?,
+            ))
+        };
+        if !ram.starts_with(SIGNATURE) {
+            return None;
+        }
+        Some(Self {
+            boots: number(BOOTS)?,
+            seconds: number(SECONDS)?,
+            presses: number(PRESSES)?,
+        })
+    }
+}
+
 /// The save memory in the newest valid generation of the engine's save
 /// container (`save.0`, `save.1`): `BATHYSAV`, version, generation, media
 /// count, then per medium its kind and length, and a CRC-32 at the end.
@@ -73,4 +111,30 @@ fn crc32(bytes: &[u8]) -> u32 {
         }
     }
     !crc
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_the_test_rom_save() {
+        let mut ram = SIGNATURE.to_vec();
+        ram.extend(
+            [1u32, 597, 930]
+                .iter()
+                .flat_map(|number| number.to_le_bytes()),
+        );
+        ram.resize(32 * 1024, 0xFF);
+        assert_eq!(
+            RomCounts::parse(&ram),
+            Some(RomCounts {
+                boots: 1,
+                seconds: 597,
+                presses: 930
+            })
+        );
+        assert_eq!(RomCounts::parse(&[0xFF; 32 * 1024]), None);
+        assert_eq!(RomCounts::parse(SIGNATURE), None);
+    }
 }

@@ -1,12 +1,13 @@
 //! Drives the console with the gamepad alone, as a player would, waiting
 //! for what the shell and the game host log before each next press.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 use std::{fs, io, mem, thread};
 
 use anyhow::{Context, Result, bail, ensure};
+use bathynomos_test_save::RomCounts;
 
 use crate::Machine;
 use crate::controller::{Controller, Press};
@@ -78,6 +79,9 @@ const PLAYERS_LEARNT: Event = Event {
     ..shell("learnt from the home")
 };
 const SAVE_ARRIVED: Event = shell("a save arrived");
+const SAVE_ASKED_ABOUT: Event = shell("a game waits for the player to choose its save");
+const SAVE_CHOSEN: Event = shell("the player chose a save");
+const DEVICE_AWAY: Event = shell("a device of the home no longer answers");
 const GAME_TAKEN: Event = shell("another console takes a game");
 const GAME_PROPOSED: Event = shell("a console sends a game");
 const GAME_ARRIVED: Event = shell("a game that was asked for is here");
@@ -352,6 +356,9 @@ const SAVES: &str = "/var/lib/bathynomos/saves";
 /// Where the library keeps what a transfer downloads.
 const TRANSFERS: &str = "/var/lib/bathynomos/library/transfers";
 
+/// The network cards, among them those of a cable.
+const NETWORK_CARDS: &str = "/sys/class/net";
+
 /// Waits from power on.
 const BOOT_TIMEOUT: Duration = Duration::from_secs(180);
 /// Waits for a step the shell or the game host takes on a press.
@@ -410,6 +417,12 @@ const D: Key = (2, 2);
 /// The account of `tests/online/achievements.py`.
 const ACCOUNT_NAME: [Key; 3] = [A, D, A];
 const ACCOUNT_PASSWORD: [Key; 3] = [A, D, D];
+
+/// What the player calls the first and the third of three consoles, and the keys that type it.
+pub const FIRST_CONSOLE: (&str, [Key; 3]) = ("dad", [D, A, D]);
+pub const THIRD_CONSOLE: (&str, [Key; 3]) = ("ada", [A, D, A]);
+/// More than the letters of the name that a console has at first.
+const CONSOLE_NAME_LENGTH: usize = 12;
 
 /// The places of the themes that the players choose, on the list that Settings opens on the first.
 pub const CANYON: usize = 3;
@@ -1483,6 +1496,103 @@ impl Driver {
         self.capture("game-received")
     }
 
+    /// From the page of the devices, whose last rows are its name, whether it shows its games and
+    /// the one that leaves the home, gives this console another name.
+    pub fn name_this_console(&mut self, keys: &[Key]) -> Result<()> {
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&[Press::Up, Press::Up, Press::A])?;
+        self.press_all(&[Press::X; CONSOLE_NAME_LENGTH])?;
+        self.type_keys(keys)?;
+        self.controller.press(Press::Menu)
+    }
+
+    /// From the page of the devices, takes the one at `place` out of the home.
+    pub fn remove_the_device(&mut self, place: usize) -> Result<()> {
+        self.press_all(&[Press::Up; LIST_END])?;
+        self.press_all(&vec![Press::Down; place])?;
+        // Under its name. The dialog has the focus on Cancel.
+        self.press_all(&[Press::A, Press::Down, Press::A])?;
+        self.capture("console-to-remove")?;
+        self.press_all(&[Press::Right, Press::A])
+    }
+
+    /// Has the harness unplug the cable of the network, or plug it in, and waits until the kernel
+    /// has seen it.
+    pub fn plug_network(&mut self, is_plugged: bool) -> Result<()> {
+        println!(
+            "{}",
+            if is_plugged {
+                "plug the network cable in"
+            } else {
+                "unplug the network cable"
+            }
+        );
+        self.wait_at_home_until("the cable is as asked", || Ok(has_a_cable()? == is_plugged))
+    }
+
+    /// Waits until no other device of the home answers, of the `count` that did.
+    pub fn wait_until_alone(&mut self, count: usize) -> Result<()> {
+        for _ in 0..count {
+            self.wait(&[DEVICE_AWAY])?;
+        }
+        Ok(())
+    }
+
+    /// Waits on home until the game goes on here from a save that tells of `starts` of it.
+    pub fn wait_for_save_of(&mut self, starts: u32) -> Result<()> {
+        self.wait_at_home_until(&format!("the save tells of {starts} starts"), || {
+            Ok(starts_saved()? == Some(starts))
+        })
+    }
+
+    /// From home, starts the first game, which asks which of two saves to continue, and goes on
+    /// from that of the other console.
+    pub fn launch_with_the_save_of_another(&mut self) -> Result<()> {
+        self.controller.press(Press::A)?;
+        self.wait(&[SAVE_ASKED_ABOUT])?;
+        self.capture("two-saves")?;
+        // The focus is on the save of this console.
+        self.press_all(&[Press::Down, Press::A])?;
+        self.wait(&[SAVE_CHOSEN, GAME_LAUNCHED, INPUT_TO_GAME])
+    }
+
+    /// From home, takes a picture of the earlier saves of the first game.
+    pub fn look_at_the_earlier_saves(&mut self) -> Result<()> {
+        self.controller.press(Press::Menu)?;
+        // Before Send and Remove, the last actions of the game's page.
+        self.press_all(&[Press::Right; LIST_END])?;
+        self.press_all(&[Press::Left, Press::Left, Press::A])?;
+        self.capture("earlier-saves")?;
+        self.press_all(&[Press::B, Press::B])
+    }
+
+    /// From home, removes the first game.
+    pub fn remove_first_game(&mut self) -> Result<()> {
+        self.ask_to_remove()?;
+        self.controller.press(Press::A)?;
+        self.wait(&[GAME_REMOVED])
+    }
+
+    /// From home, asks for the first of the games of the other consoles, which are away.
+    pub fn ask_for_a_game_elsewhere(&mut self) -> Result<()> {
+        // Add is the first button under the recent row, and All my games the third row of its page.
+        self.controller.press(Press::Down)?;
+        self.press_all(&[Press::Left; LIST_END])?;
+        self.controller.press(Press::A)?;
+        self.press_all(&[Press::Up; LIST_END])?;
+        self.press_all(&[Press::Down, Press::Down, Press::A])?;
+        self.capture("game-elsewhere")?;
+        self.controller.press(Press::A)?;
+        self.capture("game-asked-for")?;
+        self.controller.press(Press::Home)
+    }
+
+    /// Waits until the game that was asked for is here.
+    pub fn wait_for_the_game_asked_for(&mut self) -> Result<()> {
+        self.wait_for(OTHER_CONSOLE_TIMEOUT, GAME_ARRIVED)?;
+        self.capture("game-arrived")
+    }
+
     fn wait_for(&mut self, time: Duration, event: Event) -> Result<()> {
         self.wait_up_to(time, &[event], &[])
     }
@@ -1971,4 +2081,39 @@ pub fn systemctl(manager: &[&str], command: &[&str]) -> Result<()> {
         bail!("systemctl {} failed with {status}", command.join(" "));
     }
     Ok(())
+}
+
+/// How many times the save of the test ROM on this console says that it was started. None
+/// without such a save, or while the library puts another one in its place.
+fn starts_saved() -> Result<Option<u32>> {
+    let mut starts = None;
+    for player in directories(Path::new(SAVES))? {
+        for game in directories(&player)? {
+            starts = starts.max(RomCounts::read(&game).map(|counts| counts.boots));
+        }
+    }
+    Ok(starts)
+}
+
+fn directories(of: &Path) -> Result<Vec<PathBuf>> {
+    let entries = match fs::read_dir(of) {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        entries => entries.with_context(|| format!("listing {}", of.display()))?,
+    };
+    let paths = entries.map(|entry| Ok(entry?.path()));
+    let paths: Vec<_> = paths.collect::<io::Result<_>>()?;
+    Ok(paths.into_iter().filter(|path| path.is_dir()).collect())
+}
+
+/// Whether the cable of a network card is plugged in.
+fn has_a_cable() -> Result<bool> {
+    for card in directories(Path::new(NETWORK_CARDS))? {
+        if card.join("device").exists() {
+            let carrier = card.join("carrier");
+            let carrier = fs::read_to_string(&carrier)
+                .with_context(|| format!("reading {}", carrier.display()))?;
+            return Ok(carrier.trim() == "1");
+        }
+    }
+    bail!("the machine has no network card")
 }

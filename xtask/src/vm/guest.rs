@@ -293,6 +293,7 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         | Scenario::MyDevices
         | Scenario::InputPlumberKilled
         | Scenario::EmptyBattery => &[GAMEPAD_BINARY, PLAY_RECORDING, LIBRARY_BINARY, TEST_ROM],
+        Scenario::DevicesApart => &[GAMEPAD_BINARY, PLAY_RECORDING],
         Scenario::HomeService
         | Scenario::HomeServer
         | Scenario::HomePairing
@@ -605,6 +606,9 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         Scenario::Achievements => format!("achievements /run/payload/{PLAY_RECORDING}"),
         Scenario::MyDevices => {
             format!("my-devices /run/payload/{PLAY_RECORDING} --console ${{{CONSOLE_VARIABLE}}}")
+        }
+        Scenario::DevicesApart => {
+            format!("devices-apart /run/payload/{PLAY_RECORDING} --console ${{{CONSOLE_VARIABLE}}}")
         }
         Scenario::HomeServer => format!("home-server --until {HOME_OVER}"),
         Scenario::HomePairing => format!("home-pairing --machine ${{{CONSOLE_VARIABLE}}}"),
@@ -1536,17 +1540,18 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
                 gamepad_unit(scenario, machine),
             ),
         ]),
-        Scenario::HomeFirstTurn | Scenario::HomeSecondTurn => credentials.extend([
-            Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
-            Credential::new(
-                format!("systemd.extra-unit.{SAVES_SERVICE}"),
-                SAVES_SERVICE_UNIT,
-            ),
-            Credential::new(
-                format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
-                gamepad_unit(scenario, machine),
-            ),
-        ]),
+        Scenario::DevicesApart | Scenario::HomeFirstTurn | Scenario::HomeSecondTurn => credentials
+            .extend([
+                Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
+                Credential::new(
+                    format!("systemd.extra-unit.{SAVES_SERVICE}"),
+                    SAVES_SERVICE_UNIT,
+                ),
+                Credential::new(
+                    format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
+                    gamepad_unit(scenario, machine),
+                ),
+            ]),
         Scenario::Endurance => credentials.extend([
             Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
             Credential::new(
@@ -1777,7 +1782,7 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
                 " systemd.wants={LIBRARY_SERVICE} systemd.wants={GAMEPAD_UNIT}"
             );
         }
-        Scenario::HomeFirstTurn | Scenario::HomeSecondTurn => {
+        Scenario::DevicesApart | Scenario::HomeFirstTurn | Scenario::HomeSecondTurn => {
             let _ = write!(
                 cmdline,
                 " systemd.wants={SAVES_SERVICE} systemd.wants={GAMEPAD_UNIT}"

@@ -620,7 +620,9 @@ impl<R: Fn(Report)> Keeper<R> {
                 });
             }
             Event::Online { device, .. } => {
-                self.online.insert(device);
+                if self.online.insert(device) && self.is_of_home(&device) {
+                    info!("a device of the home answers");
+                }
                 self.saw(&device, SystemTime::now());
                 // It may have been away when one was taken out.
                 self.tell_devices_to(&[device]);
@@ -629,7 +631,9 @@ impl<R: Fn(Report)> Keeper<R> {
                 self.tell_transfers();
             }
             Event::Offline { device } => {
-                self.online.remove(&device);
+                if self.online.remove(&device) && self.is_of_home(&device) {
+                    info!("a device of the home no longer answers");
+                }
                 self.saw(&device, SystemTime::now());
                 self.forget_sent(|away| *away == device);
                 self.show_home();
@@ -1274,6 +1278,7 @@ impl<R: Fn(Report)> Keeper<R> {
         let mut saves: Vec<_> = saves.collect();
         // The first one has the focus.
         saves.sort_by_key(|save| save.is_deletion);
+        info!("a game waits for the player to choose its save");
         SaveState::Differ(saves)
     }
 

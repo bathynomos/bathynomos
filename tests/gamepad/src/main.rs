@@ -11,6 +11,7 @@ mod controller;
 mod drive;
 mod endurance;
 mod gadget;
+mod home_list;
 mod home_service;
 mod journal;
 mod listeners;
@@ -28,7 +29,9 @@ use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
 
 use crate::controller::{Controller, Press};
-use crate::drive::{CANYON, COAST, Driver, INPUT_PLUMBER, SceneEnd, systemctl};
+use crate::drive::{
+    CANYON, COAST, Driver, FIRST_CONSOLE, INPUT_PLUMBER, SceneEnd, THIRD_CONSOLE, systemctl,
+};
 use crate::gadget::DRIVER_TIMEOUT;
 use crate::home_service::Pairing;
 use crate::recording::Recording;
@@ -197,6 +200,15 @@ enum Mode {
     /// one. The first sends its game to the others, and that player then plays it on each in turn,
     /// going on from the save of the one before.
     MyDevices {
+        recording: PathBuf,
+        /// The number of this console.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..=3))]
+        console: u32,
+    },
+    /// After `my-devices`, on the same three consoles: goes on from the saves of each other while
+    /// they are not all connected, chooses between two saves that both moved forward, brings back
+    /// a game of a console that was away, and takes the third console out of the home.
+    DevicesApart {
         recording: PathBuf,
         /// The number of this console.
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..=3))]
@@ -579,6 +591,16 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             play_on_each_console(&mut driver, &recording, console)?;
             driver
         }
+        Mode::DevicesApart { recording, console } => {
+            let recording = read(&recording)?;
+            let mut driver = Driver::start(machine)?;
+            match console {
+                1 => first_apart(&mut driver, &recording)?,
+                2 => second_apart(&mut driver, &recording)?,
+                _ => third_apart(&mut driver, &recording)?,
+            }
+            driver
+        }
         Mode::HomeServer { until } => {
             let mut driver = Driver::start(machine)?;
             serve_the_home(&mut driver, &until)?;
@@ -791,6 +813,134 @@ fn play_on_each_console(driver: &mut Driver, recording: &Recording, console: u32
         }
     }
     Ok(())
+}
+
+/// The first of the consoles that are not always connected. The starts of the game are counted
+/// from the first one of `play_on_each_console`.
+fn first_apart(driver: &mut Driver, recording: &Recording) -> Result<()> {
+    driver.wait_for_save_of(3)?;
+    let (name, keys) = FIRST_CONSOLE;
+    driver.open_my_devices()?;
+    driver.name_this_console(&keys)?;
+    driver.leave_my_devices()?;
+    let mut place = None;
+    driver.wait_at_home_until("the third console has its name", || {
+        place = home_list::place_of(THIRD_CONSOLE.0, name)?;
+        Ok(place.is_some())
+    })?;
+    let place = place.context("the third console has no place")?;
+    driver.plug_network(false)?;
+    Driver::reach("first-is-apart")?;
+
+    // The save of the third, which the second carries.
+    driver.wait_for_step("third-is-apart")?;
+    driver.plug_network(true)?;
+    driver.wait_for_save_of(4)?;
+    play_once(driver, recording)?;
+    Driver::reach("first-went-on")?;
+
+    // The choice of the third is the newest for all.
+    driver.wait_for_save_of(6)?;
+    Driver::reach("choice-on-first")?;
+
+    driver.wait_for_step("game-removed")?;
+    driver.plug_network(false)?;
+    Driver::reach("first-is-away")?;
+    driver.wait_for_step("game-asked-for")?;
+    driver.plug_network(true)?;
+    driver.wait_for_save_of(7)?;
+
+    driver.wait_for_step("third-is-away")?;
+    driver.open_my_devices()?;
+    driver.remove_the_device(place)?;
+    driver.capture("console-removed")?;
+    driver.leave_my_devices()?;
+    driver.wait_for_step("removal-on-second")?;
+    driver.plug_network(false)?;
+    Driver::reach("first-is-off")
+}
+
+/// The second one, which is always connected to one of the others, but for a while alone.
+fn second_apart(driver: &mut Driver, recording: &Recording) -> Result<()> {
+    driver.wait_for_save_of(4)?;
+    Driver::reach("save-on-second")?;
+    driver.wait_for_step("first-went-on")?;
+    driver.wait_for_save_of(5)?;
+    Driver::reach("first-save-on-second")?;
+    driver.wait_for_save_of(6)?;
+    Driver::reach("choice-on-second")?;
+
+    for other in ["first", "third"] {
+        driver.wait_for_step(&format!("choice-on-{other}"))?;
+    }
+    driver.remove_first_game()?;
+    Driver::reach("game-removed")?;
+    driver.wait_until_alone(2)?;
+    driver.ask_for_a_game_elsewhere()?;
+    Driver::reach("game-asked-for")?;
+    driver.wait_for_the_game_asked_for()?;
+    Driver::reach("game-back")?;
+    driver.plug_network(false)?;
+    play_once(driver, recording)?;
+    driver.plug_network(true)?;
+
+    driver.wait_at_home_until("the removal is known here", home_list::has_a_removal)?;
+    Driver::reach("removal-on-second")?;
+    driver.wait_for_step("third-is-out")
+}
+
+/// The third one, which goes on by itself, then is taken out.
+fn third_apart(driver: &mut Driver, recording: &Recording) -> Result<()> {
+    driver.open_my_devices()?;
+    driver.name_this_console(&THIRD_CONSOLE.1)?;
+    driver.leave_my_devices()?;
+    driver.wait_for_step("first-is-apart")?;
+    play_once(driver, recording)?;
+    driver.wait_for_step("save-on-second")?;
+    driver.plug_network(false)?;
+    Driver::reach("third-is-apart")?;
+
+    // Both go on from the same save. This one is started, and hardly played.
+    driver.launch_first_game()?;
+    driver.close_game()?;
+    driver.wait_for_step("first-save-on-second")?;
+    driver.plug_network(true)?;
+    driver.wait_for_a_save()?;
+    driver.launch_with_the_save_of_another()?;
+    driver.replay(recording)?;
+    driver.close_game()?;
+    driver.look_at_the_earlier_saves()?;
+    Driver::reach("choice-on-third")?;
+
+    driver.wait_for_step("game-removed")?;
+    driver.plug_network(false)?;
+    driver.wait_for_step("first-is-away")?;
+    // The game comes from the first alone, and the save of the second from either.
+    driver.wait_for_step("game-asked-for")?;
+    driver.wait_for_step("game-back")?;
+    driver.plug_network(true)?;
+    driver.wait_for_save_of(7)?;
+    driver.plug_network(false)?;
+    Driver::reach("third-is-away")?;
+
+    // The second alone is there, and knows that the first took this console out.
+    driver.wait_for_step("first-is-off")?;
+    ensure!(
+        listeners::ensure_none().is_err(),
+        "the console is out of its home before another one told it"
+    );
+    driver.plug_network(true)?;
+    driver.wait_at_home_until("it is out of its home", || {
+        Ok(listeners::ensure_none().is_ok())
+    })?;
+    driver.capture("taken-out")?;
+    Driver::reach("third-is-out")
+}
+
+fn play_once(driver: &mut Driver, recording: &Recording) -> Result<()> {
+    driver.launch_first_game()?;
+    driver.replay(recording)?;
+    driver.close_game()
 }
 
 fn read(path: &Path) -> Result<Recording> {

@@ -111,6 +111,8 @@ const UNPLUG_TELEVISION: &str = "unplug the television";
 const PLUG_TELEVISION: &str = "plug the television in";
 const UNPLUG_GAMES_DRIVE: &str = "unplug the drive for games";
 const PLUG_GAMES_DRIVE: &str = "plug the drive for games in";
+const UNPLUG_NETWORK: &str = "unplug the network cable";
+const PLUG_NETWORK: &str = "plug the network cable in";
 /// Start of what it logs to ask for a finger on a [`TouchTarget`], which follows.
 const TOUCH_PREFIX: &str = "touch ";
 const FIRST_TILE: &str = "the first tile";
@@ -283,7 +285,7 @@ const SEVERAL_CONSOLES_PICTURES: [&str; 11] = [
 /// up with.
 const MACHINE_FIT_PICTURES: [&str; 3] = ["import", "refused", "too-slow"];
 
-/// The consoles of the my devices scenario.
+/// The consoles of the scenarios my devices and devices apart.
 pub const HOME_CONSOLES: u32 = 3;
 
 /// The picture that every console asks for as it joins a home. The lists that it shows next
@@ -573,6 +575,14 @@ pub enum Scenario {
     /// sends it to each other, whose player takes it. The player then plays it for a while on
     /// each console in turn, and each start must find the save of the one before.
     MyDevices,
+    /// The three consoles of `my-devices`, each on the disk that it left. The cables of their
+    /// network are unplugged and plugged in between turns. A save goes from the third to the first
+    /// through the second alone. The first and the third then both go on from it: the third, which
+    /// has both saves, asks which one to continue. The second removes the game, asks for it from
+    /// All my games while the others are away, gets it from the first once that one is back, and
+    /// plays it with its own cable unplugged. Last, the first removes the third, which is away:
+    /// the second alone is there when the third comes back, and refuses it.
+    DevicesApart,
     /// Two consoles and the home service, on one network. The service is paired with the first
     /// console, which then adds the second. Both power off. From then on they are never on
     /// together: the player plays a game on the first, then goes on from its save on the second,
@@ -648,7 +658,7 @@ impl Scenario {
     pub fn shares_its_save(self) -> bool {
         matches!(
             self,
-            Self::MyDevices | Self::HomeFirstTurn | Self::HomeSecondTurn
+            Self::MyDevices | Self::DevicesApart | Self::HomeFirstTurn | Self::HomeSecondTurn
         )
     }
 
@@ -656,7 +666,7 @@ impl Scenario {
     pub fn goes_on(self) -> bool {
         matches!(
             self,
-            Self::Endurance | Self::HomeFirstTurn | Self::HomeSecondTurn
+            Self::DevicesApart | Self::Endurance | Self::HomeFirstTurn | Self::HomeSecondTurn
         )
     }
 
@@ -1508,6 +1518,8 @@ fn boot_and_unit(
 /// - My devices is decided as touch app on each of its consoles, whose drives wait for each other,
 ///   and so is each turn of the home service. The machine of the service and the consoles that
 ///   join the home pass once the session is up and the drive is done, and fail if the drive does.
+/// - Devices apart passes on each console once the session is up, the drive is done and every
+///   program launched has exited. It fails if the drive or a game unit fails.
 /// - Endurance passes once the session is up, the drive is done and every program launched has
 ///   exited. It fails if any program or unit of the console fails.
 /// - No session passes once the sentence shows, after the restarts that the session is
@@ -1594,21 +1606,20 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                 verdict => verdict,
             }
         }
+        Scenario::DevicesApart => {
+            if observations.gamepad.failed {
+                return Verdict::Failed(format!("{GAMEPAD_UNIT} failed"));
+            }
+            if observations.play.game_unit_failed {
+                return Verdict::Failed("a game unit failed".to_owned());
+            }
+            every_program_exited(machine, observations, &complete)
+        }
         Scenario::Endurance => {
             if let Some(fault) = &observations.fault {
                 return Verdict::Failed(fault.clone());
             }
-            let play = &observations.play;
-            match session(machine, observations, &complete, 1) {
-                Verdict::Passed
-                    if !observations.gamepad.done
-                        || play.games_launched != play.engines.len()
-                        || play.exits_in_play != play.engines =>
-                {
-                    Verdict::Pending
-                }
-                verdict => verdict,
-            }
+            every_program_exited(machine, observations, &complete)
         }
         Scenario::Install => {
             let failures = [
@@ -2073,6 +2084,25 @@ fn session(
     }
 }
 
+/// Passes once the drive is done and every program that the player launched has exited.
+fn every_program_exited(
+    machine: Machine<'_>,
+    observations: &Observations,
+    complete: &[u32],
+) -> Verdict {
+    let play = &observations.play;
+    match session(machine, observations, complete, 1) {
+        Verdict::Passed
+            if !observations.gamepad.done
+                || play.games_launched != play.engines.len()
+                || play.exits_in_play != play.engines =>
+        {
+            Verdict::Pending
+        }
+        verdict => verdict,
+    }
+}
+
 /// Decides the report on the machine that follows the compositor's last start.
 fn reported(observations: &Observations) -> Verdict {
     match observations.machine_report {
@@ -2359,6 +2389,10 @@ pub enum Request<'a> {
     UnplugGamesDrive,
     /// `plug the drive for games in`
     PlugGamesDrive,
+    /// `unplug the network cable`
+    UnplugNetwork,
+    /// `plug the network cable in`
+    PlugNetwork,
     /// `touch <target>`: a finger there. The gamepad waits until the finger has left.
     Touch(TouchTarget),
 }
@@ -2408,6 +2442,8 @@ impl fmt::Display for Request<'_> {
             Self::PlugTelevision => f.write_str(PLUG_TELEVISION),
             Self::UnplugGamesDrive => f.write_str(UNPLUG_GAMES_DRIVE),
             Self::PlugGamesDrive => f.write_str(PLUG_GAMES_DRIVE),
+            Self::UnplugNetwork => f.write_str(UNPLUG_NETWORK),
+            Self::PlugNetwork => f.write_str(PLUG_NETWORK),
             Self::Touch(target) => write!(f, "{TOUCH_PREFIX}{target}"),
         }
     }
@@ -2431,6 +2467,8 @@ pub fn request(entry: &Entry) -> Option<Request<'_>> {
         PLUG_TELEVISION => Some(Request::PlugTelevision),
         UNPLUG_GAMES_DRIVE => Some(Request::UnplugGamesDrive),
         PLUG_GAMES_DRIVE => Some(Request::PlugGamesDrive),
+        UNPLUG_NETWORK => Some(Request::UnplugNetwork),
+        PLUG_NETWORK => Some(Request::PlugNetwork),
         message if let Some(target) = message.strip_prefix(TOUCH_PREFIX) => {
             TouchTarget::parse(target).map(Request::Touch)
         }
@@ -3311,6 +3349,16 @@ mod tests {
                 GAMEPAD_UNIT,
                 "plug the drive for games in",
                 Some(Request::PlugGamesDrive),
+            ),
+            (
+                GAMEPAD_UNIT,
+                "unplug the network cable",
+                Some(Request::UnplugNetwork),
+            ),
+            (
+                GAMEPAD_UNIT,
+                "plug the network cable in",
+                Some(Request::PlugNetwork),
             ),
             (
                 GAMEPAD_UNIT,
