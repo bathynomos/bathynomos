@@ -159,7 +159,7 @@ fn program(television: Television) -> anyhow::Result<Vec<u8>> {
     let main = a.label();
     a.j(main);
 
-    let file_name = a.data(b"bu00:HEARTH\0");
+    let file_name = a.data(b"bu00:BATHYNOMOS\0");
     let tone = a.data(&TONE);
     let signature = a.data(SIGNATURE);
     a.data(&[0; CARD_SECTOR as usize - SIGNATURE.len()]);

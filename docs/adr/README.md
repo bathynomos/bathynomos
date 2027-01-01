@@ -1,13 +1,10 @@
 # Architecture decision records
 
-Each record is short: context, decision, alternatives rejected, consequences, what would change it.
+Each record is short: context, decision, alternatives rejected, consequences, what would change it. A record that another replaces is deleted: its history is in Git, and its number is not used again.
 
 | No. | Title | Status |
 |---|---|---|
 | [0001](0001-mkosi-on-pinned-arch.md) | mkosi on a pinned Arch base | accepted, amended, also by 0019, 0022, 0027, 0028, 0045 and 0050 |
-| [0002](0002-logind-session-labwc-kanshi.md) | logind session, labwc and kanshi | superseded by 0006 |
-| [0003](0003-femtovg-gpu-rendering.md) | GPU rendering with femtovg instead of Skia | superseded by 0010 |
-| [0004](0004-hardware-profiles-as-data.md) | Hardware profiles as data, selected by DMI | superseded by 0009 |
 | [0005](0005-four-level-cloud-validation.md) | Four-level cloud validation | accepted, amended, also by 0033 and 0050, detailed by 0061 |
 | [0006](0006-in-house-smithay-compositor.md) | In-house compositor on Smithay | accepted, amended by 0015, 0016, 0032 and 0056 |
 | [0007](0007-games-as-transient-systemd-units.md) | Games as transient systemd units, two-phase pause | accepted, amended by 0066 |
@@ -98,5 +95,4 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0105](0105-who-plays-as-the-console-starts.md) | The console asks who plays as it starts, not before each game | accepted |
 | [0106](0106-the-app-of-the-home-service-and-its-books.md) | The home service has an app, and keeps books | accepted, built in part |
 | [0107](0107-releases-signed-in-protected-jobs.md) | Releases are signed in protected jobs of CI | accepted |
-| [0108](0108-the-activity-of-a-profile.md) | The console keeps the activity of each profile, by the day | superseded by 0109 |
 | [0109](0109-each-session-of-a-profile.md) | The console keeps each session of each profile | accepted, built in part |
