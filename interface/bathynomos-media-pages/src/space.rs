@@ -464,6 +464,11 @@ impl MediaSpace {
                     ("share", QVariant::from(&share(title))),
                     ("medium", QVariant::from(&shown_medium(title.medium).repr)),
                 ]);
+                if let (Id::PodcastEpisode(_), Some(published)) = (&title.id, title.added) {
+                    // What QML takes as a date.
+                    let published = published.as_millisecond() as f64;
+                    told.insert("published".into(), QVariant::from(&published));
+                }
                 tell_number(&mut told, title.number.as_ref());
                 self.tell_wide(&mut told, title);
                 QVariant::from(&told)

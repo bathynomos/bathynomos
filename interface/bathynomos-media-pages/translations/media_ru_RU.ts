@@ -648,6 +648,11 @@
         <translation>Дальше ничего нет</translation>
     </message>
     <message>
+        <source>%1 · %2 left in the episode</source>
+        <extracomment>%1 is how long a chapter of an episode is, and %2 what is left of the episode, such as &quot;42 min&quot;.</extracomment>
+        <translation>%1 · до конца выпуска %2</translation>
+    </message>
+    <message>
         <source>%1 · %2 left in the book</source>
         <extracomment>%1 is how long the chapter of a book is, and %2 what is left of the book, such as &quot;3 h 12 min&quot;.</extracomment>
         <translation>%1 · до конца книги %2</translation>

@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Instant;
 
 use bathynomos_audio_core::book::SPEEDS;
+use bathynomos_audio_core::library::Kind;
 use bathynomos_audio_core::listening::Listening;
 use bathynomos_audio_core::lyrics::Lyrics;
 use bathynomos_audio_core::stage::{Choice, Control, Errand, Face, Sign, Stage};
@@ -15,7 +16,7 @@ use bathynomos_audio_core::track::Track;
 use bathynomos_controller::buttons::{Button, Repeat};
 use bathynomos_kit::worker::Worker;
 use bathynomos_media::title::{Id, Picture, Title};
-use bathynomos_media::{Heard, Songs};
+use bathynomos_media::{Bookmarks, Heard, Podcasts, Songs};
 use bathynomos_player::playback::Report;
 use bathynomos_player::player::Player;
 use bathynomos_player::queue::{self, Queue};
@@ -27,10 +28,18 @@ use crate::book::{place, shown_direction};
 use crate::bridge::{MediaSpace, ffi};
 use crate::told::{List, Map, list, map, number, text};
 
+/// What is listened to.
+pub struct Sounds {
+    pub songs: Arc<Songs>,
+    pub podcasts: Arc<Podcasts>,
+    /// Those of both.
+    pub bookmarks: Arc<Bookmarks>,
+}
+
 /// Where the music plays.
 pub struct Sound {
     stage: Stage,
-    songs: Arc<Songs>,
+    sounds: Sounds,
     /// Only its thread waits for it.
     player: Arc<Mutex<Player<Track>>>,
     /// Gives the orders, in order.
@@ -42,21 +51,21 @@ pub struct Sound {
 }
 
 impl MediaSpace {
-    /// Has the songs play in the pages, with the program that is there.
-    pub fn open_sound(
-        mut self: Pin<&mut Self>,
-        songs: Arc<Songs>,
-        program: &Path,
-    ) -> io::Result<()> {
-        let there = self.qt_thread();
+    /// Has the songs and the episodes play in the pages, with the program that is there. The
+    /// podcasts are kept up to date.
+    pub fn open_sound(mut self: Pin<&mut Self>, sounds: Sounds, program: &Path) -> io::Result<()> {
+        let (there, pages) = (self.qt_thread(), self.qt_thread());
+        sounds.podcasts.keep_up(move || {
+            // The window may have closed, here and below.
+            let _ = pages.queue(MediaSpace::read_again);
+        })?;
         let report = move |report| {
-            // The window may have closed.
             let _ = there.queue(move |space| space.take_report(report));
         };
         let player = Player::new(program, |track: Track| track.open(), report);
         self.as_mut().rust_mut().stage = Some(Sound {
             stage: Stage::default(),
-            songs,
+            sounds,
             player: Arc::new(Mutex::new(player)),
             worker: Worker::new("sound")?,
             reader: Worker::new("words")?,
@@ -71,14 +80,17 @@ impl MediaSpace {
             return false;
         };
         let stage = &mut sound.stage;
-        let is_read =
-            |listening: &Listening| Id::Audiobook(listening.id().to_owned()) == *title.page();
-        if stage.listening().is_some_and(is_read) {
+        if stage
+            .listening()
+            .is_some_and(|it| is_read(it, stage, title))
+        {
             if !stage.is_playing() {
                 stage.toggle();
             }
         } else {
-            match sound.songs.heard(title) {
+            let sounds = &sound.sounds;
+            let heard = sounds.songs.heard(title);
+            match heard.or_else(|| sounds.podcasts.heard(title)) {
                 Some(Heard::Album(tracks, first)) => stage.play(Queue::new(tracks, first)),
                 Some(Heard::Book(listening, tracks)) => stage.listen(*listening, tracks),
                 None => return false,
@@ -200,12 +212,25 @@ impl MediaSpace {
                     });
                 }
                 Errand::Keep(book, bookmark) => {
-                    let songs = Arc::clone(&sound.songs);
+                    let bookmarks = Arc::clone(&sound.sounds.bookmarks);
                     is_kept = true;
                     sound.worker.run(move || {
-                        if let Err(error) = songs.keep(book, bookmark) {
+                        if let Err(error) = bookmarks.keep(book, bookmark) {
                             warn!(%error, "the place in a book is not kept");
                         }
+                    });
+                }
+                Errand::FindMarks(track) => {
+                    let there = there.clone();
+                    sound.reader.run(move || match track.marks() {
+                        Ok(Some(marks)) => {
+                            // The window may have closed.
+                            let _ = there.queue(move |space| {
+                                space.with_stage(|stage| stage.learn_marks(&track, marks));
+                            });
+                        }
+                        Ok(None) => {}
+                        Err(error) => warn!(%error, "the chapters of an episode are not read"),
                     });
                 }
                 Errand::FindWords(track) => {
@@ -257,6 +282,15 @@ impl MediaSpace {
     }
 }
 
+/// Whether this title is what is read to the listener, or has it.
+fn is_read(listening: &Listening, stage: &Stage, title: &Title) -> bool {
+    match &title.id {
+        Id::PodcastEpisode(id) => listening.id() == id,
+        Id::Podcast(shelf) => stage.song().is_some_and(|it| it.song().shelf == *shelf),
+        _ => *title.page() == Id::Audiobook(listening.id().to_owned()),
+    }
+}
+
 /// What plays, and the controls over it. `focus` is the place of a button, or of an entry of
 /// what is listed; -1 for the bar.
 fn told_stage(stage: &Stage) -> Map {
@@ -277,10 +311,19 @@ fn told_stage(stage: &Stage) -> Map {
     };
     let buttons = buttons.into_iter();
     let buttons = buttons.map(|button| QVariant::from(&shown_control(button).repr));
+    let album = song.album.as_ref();
+    // A book goes by its own name, and an episode is told with its podcast.
+    let (name, by) = match song.kind {
+        Kind::Music => (Some(&song.title), song.artist.as_ref()),
+        Kind::Book => (album.or(Some(&song.title)), song.artist.as_ref()),
+        Kind::Episode => (Some(&song.title), album),
+    };
+    let told_text = |it: Option<&String>| text(it.map_or("", String::as_str));
     let mut told = map([
-        ("name", text(&song.title)),
-        ("by", text(song.artist.as_deref().unwrap_or_default())),
-        ("album", text(song.album.as_deref().unwrap_or_default())),
+        ("name", told_text(name)),
+        ("by", told_text(by)),
+        ("album", told_text(album)),
+        ("isEpisode", QVariant::from(&(song.kind == Kind::Episode))),
         ("isBook", QVariant::from(&stage.listening().is_some())),
         ("playing", QVariant::from(&stage.is_playing())),
         ("length", QVariant::from(&stage.length())),
@@ -307,9 +350,12 @@ fn told_stage(stage: &Stage) -> Map {
         told.insert("speed".into(), QVariant::from(&listening.speed()));
         told.insert("chapter".into(), number(listening.chapter()));
         told.insert("chapters".into(), number(listening.book().chapters().len()));
-        let title = listening.current().and_then(|it| it.title.as_deref());
-        told.insert("chapterName".into(), text(title.unwrap_or_default()));
-        told.insert("left".into(), minutes(listening.left().as_secs()));
+        // One that is alone is the whole.
+        if listening.book().chapters().len() > 1 {
+            let title = listening.current().and_then(|it| it.title.as_deref());
+            told.insert("chapterName".into(), text(title.unwrap_or_default()));
+            told.insert("left".into(), minutes(listening.left().as_secs()));
+        }
         if let Some(wait) = listening.wait() {
             told.insert("wait".into(), minutes(wait.as_secs()));
         }

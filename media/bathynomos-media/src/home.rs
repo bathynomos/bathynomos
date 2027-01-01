@@ -28,7 +28,10 @@ impl Home {
         let seen: HashSet<_> = resumed.iter().map(Title::page).collect();
         let is_new = |title: &&Title| {
             let age = title.added.map(|added| now.duration_since(added));
-            age.is_some_and(|age| age <= NEW) && !seen.contains(title.page())
+            // An episode is told by its podcast.
+            title.part_of.is_none()
+                && age.is_some_and(|age| age <= NEW)
+                && !seen.contains(title.page())
         };
         let new = in_turn(held.iter().filter(is_new));
         let had: BTreeSet<_> = started.iter().chain(held).map(|it| it.medium).collect();

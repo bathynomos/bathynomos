@@ -39,6 +39,7 @@ Item {
                 facts: Words.facts(entry),
                 name: within ? Words.name(entry) : Words.full(entry),
                 value: Words.time(entry.length),
+                by: within && entry.published !== undefined ? Words.date(entry.published) : entry.by,
                 cover: within && entry.medium === MediaSpace.Music ? "" : entry.cover
             }));
     }
@@ -132,7 +133,18 @@ Item {
     Page {
         id: medium
 
-        accept: [MediaSpace.Resumed, MediaSpace.Next].includes(root.space.medium[root.space.mediumFocus.x]?.heading) ? qsTr("Continue") : qsTr("Open")
+        accept: {
+            switch (root.space.medium[root.space.mediumFocus.x]?.heading) {
+            case MediaSpace.Resumed:
+            case MediaSpace.Next:
+                return qsTr("Continue");
+            case MediaSpace.New:
+                // Only podcasts have some, which are episodes.
+                return qsTr("Listen");
+            default:
+                return qsTr("Open");
+            }
+        }
 
         MediumPage {
             id: entries
@@ -165,7 +177,10 @@ Item {
         readonly property var sections: Array.from(root.space.title)
         readonly property bool acts: root.space.titleFocus.x <= 0
 
-        accept: about.isUnderWay ? qsTr("Continue") : root.verb(about)
+        // The focus is on the main button, or on one of what the title is made of.
+        readonly property bool goesOn: acts ? about.isUnderWay === true : (sections[root.space.titleFocus.x]?.entries[root.space.titleFocus.y]?.share ?? 0) > 0
+
+        accept: goesOn ? qsTr("Continue") : root.verb(about)
 
         TitlePage {
             anchors.fill: parent
@@ -176,7 +191,7 @@ Item {
             logo: title.about.logo ?? ""
             backdrop: title.about.backdrop ?? ""
             cover: title.about.cover ?? ""
-            action: title.accept
+            action: title.about.isUnderWay ? qsTr("Continue") : root.verb(title.about)
             icon: title.about.medium === MediaSpace.Books && !title.about.isHeard ? "book-open" : "play"
             others: []
             sections: root.listed(title.sections.slice(1), section => [MediaSpace.Music, MediaSpace.Podcasts].includes(title.about.medium) ? SectionList.Entries : SectionList.Tiles)

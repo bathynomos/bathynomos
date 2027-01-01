@@ -10,6 +10,9 @@ use crate::home::Home;
 use crate::page::{About, Action, Entry, Heading, Layout, Page, Section};
 use crate::title::{Id, Medium, Title};
 
+/// Episodes on the page of podcasts: the others are on that of each.
+const MOST_NEW: usize = 30;
+
 /// All that the player has.
 #[derive(Debug, Clone, Default)]
 pub struct Collection {
@@ -176,7 +179,9 @@ impl Space {
                 About::Title(title) => Outcome::Asked(Ask::Open(title.clone())),
                 _ => Outcome::Still,
             },
-            Entry::Title(title) if heading.plays() => Outcome::Asked(Ask::Open(title)),
+            Entry::Title(title) if heading.plays() || title.part_of.is_some() => {
+                Outcome::Asked(Ask::Open(title))
+            }
             Entry::Title(title) => {
                 let id = title.id.clone();
                 self.pages
@@ -234,6 +239,7 @@ impl Space {
             .cloned()
             .partition(|title| matches!(title.id, Id::PodcastEpisode(_)));
         new.sort_by_key(|title| std::cmp::Reverse(title.added));
+        new.truncate(MOST_NEW);
         all.sort_by_cached_key(|title| sort_key(&title.name));
         vec![
             Section::of_titles(Heading::Resumed, Layout::Line, resumed),
@@ -274,6 +280,7 @@ mod tests {
     fn collection() -> Collection {
         let episode = Title {
             id: Id::PodcastEpisode("episode".to_owned()),
+            part_of: Some(Id::Podcast("waves".to_owned())),
             ..title(Medium::Podcasts, "Episode")
         };
         Collection {

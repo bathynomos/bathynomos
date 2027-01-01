@@ -6,12 +6,13 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use anyhow::Context;
+use bathynomos_audio_core::server::feeds::{self, Feeds};
 use bathynomos_controller::buttons::Button;
 use bathynomos_controller::{Change, Heard};
 use bathynomos_film_reader::PROGRAM;
 use bathynomos_media::source::Together;
-use bathynomos_media::{Books, FilmReader, Films, Songs};
-use bathynomos_media_pages::{Equipment, MediaSpace};
+use bathynomos_media::{Bookmarks, Books, FilmReader, Films, Podcasts, Songs};
+use bathynomos_media_pages::{Equipment, MediaSpace, Sounds};
 use bathynomos_player::process;
 use bathynomos_reader_core::copies::Store;
 use bathynomos_reader_core::drive::Drives;
@@ -104,9 +105,18 @@ fn run(cli: &Cli) -> anyhow::Result<i32> {
     let library = library(Arc::clone(&drives))?;
     let books = Books::new(Arc::clone(library.shelves()), drives);
     let places = files::state().context("there is no home directory")?;
-    let songs = Songs::new(cli.directories.clone(), &places.join("heard.json"))
+    let bookmarks = Bookmarks::open(&places.join("heard.json"))
         .context("cannot read where the books that are heard were left")?;
-    let songs = Arc::new(songs);
+    let bookmarks = Arc::new(bookmarks);
+    let songs = Arc::new(Songs::new(cli.directories.clone(), Arc::clone(&bookmarks)));
+    let data = files::data().context("there is no home directory")?;
+    let covers = files::cache().and_then(|cache| files::covers(cache.join("covers-of-podcasts")));
+    let podcasts = Podcasts::new(
+        Arc::new(Feeds::open(data.join("podcasts"))),
+        Arc::clone(&bookmarks),
+        covers.map(|covers| covers.of(feeds::OWNER)),
+    );
+    let podcasts = Arc::new(podcasts);
     let program = std::env::current_exe().context("the application is nowhere")?;
     let reader = Arc::new(FilmReader::new(program.with_file_name(PROGRAM)));
     let films = Films::new(
@@ -121,13 +131,26 @@ fn run(cli: &Cli) -> anyhow::Result<i32> {
         Arc::new(books),
         Arc::clone(&songs) as _,
         Arc::clone(&films) as _,
+        Arc::clone(&podcasts) as _,
     ]);
+    let sounds = Sounds {
+        songs,
+        podcasts,
+        bookmarks,
+    };
     let equipment = Equipment {
         films,
         reader,
         program: program.with_file_name(process::PROGRAM),
     };
-    window::run(Arc::new(source), library, songs, equipment, kept()?, listen)
+    window::run(
+        Arc::new(source),
+        library,
+        sounds,
+        equipment,
+        kept()?,
+        listen,
+    )
 }
 
 /// Hears the controllers for these pages.

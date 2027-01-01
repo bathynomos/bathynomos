@@ -14,6 +14,7 @@ mod told;
 
 pub use bridge::{MediaSpace, new_media_space};
 pub use film::Equipment;
+pub use sound::Sounds;
 
 /// Registers the module with Qt, after that of `BathynomOS.Design`; called once, before
 /// Qt starts.
