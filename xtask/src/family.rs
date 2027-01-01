@@ -7,7 +7,6 @@ use std::process::{Command, Stdio};
 use std::{env, fs};
 
 use anyhow::{Context, Result, bail};
-use bathynomos_release::files::IMAGE_ID;
 
 use crate::{image, recreate_dir, repo_root, run_command, self_test, spawn_error};
 
@@ -65,15 +64,6 @@ pub fn card(args: &CardArgs) -> Result<()> {
     )?;
     println!("card: {}", card.display());
     Ok(())
-}
-
-/// The identifier of the image, that of `family` if there is one. The files of an update start
-/// with it, so a console takes its own only.
-pub fn image_id(family: Option<&str>) -> String {
-    match family {
-        Some(family) => format!("{IMAGE_ID}-{family}"),
-        None => IMAGE_ID.to_owned(),
-    }
 }
 
 pub struct Family {
@@ -186,6 +176,8 @@ fn hashes(files: &[PathBuf]) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
+    use bathynomos_release::files::image_id;
+
     use super::*;
 
     /// A family whose recipes add a line to `<root>/runs` each time they run.

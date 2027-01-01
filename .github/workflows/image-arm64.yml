@@ -18,7 +18,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: The version to build, whose files the artifact release-arm64 holds
+        description: The version to build, whose files the artifacts release-arm64 and release-h700 hold
         type: string
         required: true
   # For the changes of what both images share.
@@ -130,8 +130,7 @@ jobs:
 
   family:
     name: Build the image of ${{ matrix.family }} and start it
-    # No release holds the image of a family yet (ADR 0069).
-    if: ${{ !github.event.pull_request.draft && !inputs.version }}
+    if: ${{ !github.event.pull_request.draft }}
     strategy:
       fail-fast: false
       matrix:
@@ -169,8 +168,17 @@ jobs:
         run: target/debug/xtask vm --twin tv-1080p --image "out/image/$FAMILY/prod/bathynomos.raw" --cpus 4
       - name: Compress the image
         run: zstd -T0 -10 "out/image/$FAMILY/prod/bathynomos.raw" -o "out/bathynomos-$FAMILY.raw.zst"
+      - name: Get the key of the release
+        if: ${{ inputs.version }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-key
+          path: out/release-key
       - name: Build an update
-        run: cargo --locked xtask update 999.0.0 --family "$FAMILY" --workspace-dir "$RUNNER_TEMP/mkosi"
+        env:
+          VERSION: ${{ inputs.version || '999.0.0' }}
+          KEYRING: ${{ inputs.version && 'out/release-key/update.pgp' }}
+        run: cargo --locked xtask update "$VERSION" --family "$FAMILY" ${KEYRING:+--update-keyring "$KEYRING"} --workspace-dir "$RUNNER_TEMP/mkosi"
       - name: Build the virtual gamepad
         run: |
           cargo build --package bathynomos-test-gamepad --release --locked
@@ -179,6 +187,20 @@ jobs:
         run: tests/u-boot/build.sh
       - name: The previous version is back after an update that does not start, through U-Boot
         run: target/debug/xtask vm --twin tv-1080p --scenario rollback --label rollback --image "out/image/$FAMILY/prod/bathynomos.raw" --update out/update --payload out/payload --u-boot out/u-boot/flash.bin --cpus 4 --timeout 3600
+      - name: Pack the release
+        if: ${{ inputs.version }}
+        env:
+          VERSION: ${{ inputs.version }}
+        run: target/debug/xtask release pack "$VERSION" --family "$FAMILY"
+      - name: Upload the release
+        if: ${{ inputs.version }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.family }}
+          path: out/release
+          compression-level: 0
+          # As for the other image.
+          retention-days: 31
       - name: Upload the image, the boot loaders and the results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
