@@ -124,6 +124,15 @@ impl MediaSpace {
         }
     }
 
+    /// The music stops for a film.
+    pub(crate) fn hush(self: Pin<&mut Self>) {
+        self.with_stage(|stage| {
+            if stage.is_playing() {
+                stage.toggle();
+            }
+        });
+    }
+
     pub(crate) fn show_sound(mut self: Pin<&mut Self>) {
         if let Some(sound) = &mut self.as_mut().rust_mut().stage {
             sound.is_shown = true;

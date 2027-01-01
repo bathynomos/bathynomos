@@ -11,7 +11,8 @@ use bathynomos_controller::{Change, Heard};
 use bathynomos_film_reader::PROGRAM;
 use bathynomos_media::source::Together;
 use bathynomos_media::{Books, FilmReader, Films, Songs};
-use bathynomos_media_pages::MediaSpace;
+use bathynomos_media_pages::{Equipment, MediaSpace};
+use bathynomos_player::process;
 use bathynomos_reader_core::copies::Store;
 use bathynomos_reader_core::drive::Drives;
 use bathynomos_reader_core::files;
@@ -107,19 +108,26 @@ fn run(cli: &Cli) -> anyhow::Result<i32> {
         .context("cannot read where the books that are heard were left")?;
     let songs = Arc::new(songs);
     let program = std::env::current_exe().context("the application is nowhere")?;
+    let reader = Arc::new(FilmReader::new(program.with_file_name(PROGRAM)));
     let films = Films::new(
         cli.directories.clone(),
-        Arc::new(FilmReader::new(program.with_file_name(PROGRAM))),
+        Arc::clone(&reader) as _,
         &places,
         files::cache().map(|cache| cache.join("pictures-of-films")),
     )
     .context("cannot read where the films were left")?;
+    let films = Arc::new(films);
     let source = Together(vec![
         Arc::new(books),
         Arc::clone(&songs) as _,
-        Arc::new(films),
+        Arc::clone(&films) as _,
     ]);
-    window::run(Arc::new(source), library, songs, kept()?, listen)
+    let equipment = Equipment {
+        films,
+        reader,
+        program: program.with_file_name(process::PROGRAM),
+    };
+    window::run(Arc::new(source), library, songs, equipment, kept()?, listen)
 }
 
 /// Hears the controllers for these pages.

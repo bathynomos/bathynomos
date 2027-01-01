@@ -913,6 +913,7 @@ dependencies = [
  "bathynomos-audio-core",
  "bathynomos-controller",
  "bathynomos-design",
+ "bathynomos-film-core",
  "bathynomos-kit",
  "bathynomos-media",
  "bathynomos-player",

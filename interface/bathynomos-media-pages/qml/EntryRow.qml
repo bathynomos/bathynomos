@@ -16,6 +16,7 @@ Item {
     property int deep: 0
     // It is the one that plays.
     property bool marked: false
+    property string mark: "speaker-high"
     // What the list has at its right.
     property real tail: 0
     property bool focused: false
@@ -59,7 +60,7 @@ Item {
 
         anchors.left: parent.left
         anchors.leftMargin: root.metrics.rowPadding + root.deep * root.metrics.space5 + (art.covered ? art.width + root.metrics.space4 : 0)
-        anchors.right: mark.visible ? mark.left : value.left
+        anchors.right: sign.visible ? sign.left : value.left
         anchors.rightMargin: root.metrics.space4
         anchors.verticalCenter: parent.verticalCenter
 
@@ -82,14 +83,14 @@ Item {
     }
 
     Icon {
-        id: mark
+        id: sign
 
         anchors.right: value.left
         anchors.rightMargin: root.metrics.space3
         anchors.verticalCenter: parent.verticalCenter
         visible: root.marked
         size: root.metrics.chevronSize
-        name: "speaker-high"
+        name: root.mark
         color: Tokens.textPrimary
     }
 

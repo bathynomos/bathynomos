@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import BathynomOS.Design
 
@@ -14,12 +16,16 @@ Item {
     property bool goesLeft: false
     // The place that a jump left, which is marked; -1 for none.
     property int mark: -1
+    // Where the parts of it start, such as the scenes of a film.
+    property var parts: []
     // The place under the finger that looks for one, or -1.
     property int sought: -1
 
     readonly property real gone: along(sought < 0 ? value : sought)
 
     signal chosen(place: int)
+    // The system took the finger.
+    signal canceled
 
     // How far a place is from the start: the knob stays between the ends of the bar.
     function along(place: int): real {
@@ -41,6 +47,19 @@ Item {
             height: parent.height
             radius: parent.radius
             color: Tokens.accent
+        }
+
+        Repeater {
+            model: root.parts
+
+            delegate: Rectangle {
+                required property int modelData
+
+                x: (root.goesLeft ? root.width - root.along(modelData) : root.along(modelData)) - width / 2
+                width: root.metrics.sliderTrack / 2
+                height: root.metrics.sliderTrack
+                color: Tokens.bgBase
+            }
         }
 
         Rectangle {
@@ -88,6 +107,9 @@ Item {
             root.chosen(root.sought);
             root.sought = -1;
         }
-        onCanceled: root.sought = -1
+        onCanceled: {
+            root.canceled();
+            root.sought = -1;
+        }
     }
 }

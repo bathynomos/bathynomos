@@ -77,6 +77,13 @@ QtObject {
         return time(seconds) || "0:00";
     }
 
+    // The place of a film that is looked for.
+    function moment(film: var): string {
+        const time = place(Math.floor(Math.max(0, film?.target ?? 0)));
+        //: %1 is a place in a film such as 1:02:45, and %2 the number of the scene that is there.
+        return film?.scene === undefined ? time : qsTr("%1 · Scene %2").arg(time).arg(number(film.scene));
+    }
+
     // How long something takes, from a number of minutes.
     function minutes(count: int): string {
         const [hours, minutes] = [Math.floor(count / 60), count % 60];
@@ -111,6 +118,7 @@ QtObject {
         if (last > first)
             //: Two pages of a book that are side by side.
             return qsTr("Pages %1 and %2").arg(number(first)).arg(number(last));
+        //: The number of a page of a book.
         return qsTr("Page %1").arg(number(first));
     }
 }

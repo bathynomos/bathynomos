@@ -12,6 +12,7 @@ links = "bathynomos-media-pages"
 bathynomos-audio-core = { path = "../../media/bathynomos-audio-core" }
 bathynomos-controller = { path = "../bathynomos-controller", default-features = false }
 bathynomos-design = { path = "../bathynomos-design" }
+bathynomos-film-core = { path = "../../media/bathynomos-film-core" }
 bathynomos-kit = { path = "../../media/bathynomos-kit" }
 bathynomos-media = { path = "../../media/bathynomos-media" }
 bathynomos-player = { path = "../../media/bathynomos-player" }

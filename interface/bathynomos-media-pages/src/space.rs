@@ -20,6 +20,7 @@ use jiff::Timestamp;
 
 use crate::book::Flight;
 use crate::bridge::{MediaSpace, ffi};
+use crate::film::Room;
 use crate::pictures::{self, Addresses};
 use crate::sound::Sound;
 use crate::told::{List, Map, list, map, number, text};
@@ -46,6 +47,8 @@ pub struct MediaSpaceRust {
     pub(crate) flight: Option<Flight>,
     /// Where the music plays, once there is some.
     pub(crate) stage: Option<Sound>,
+    /// Where the films play, once there are some.
+    pub(crate) room: Option<Room>,
     pub(crate) shown: ffi::Shown,
     pub(crate) waiting: bool,
     pub(crate) home: List,
@@ -67,6 +70,10 @@ pub struct MediaSpaceRust {
     pub(crate) sound: Map,
     pub(crate) sound_entries: List,
     pub(crate) sound_place: f64,
+    pub(crate) film: Map,
+    pub(crate) film_entries: List,
+    pub(crate) film_place: f64,
+    pub(crate) film_screen: QVariant,
     pub(crate) flying: bool,
 }
 
@@ -93,6 +100,7 @@ impl Default for MediaSpaceRust {
             lectern: None,
             flight: None,
             stage: None,
+            room: None,
             shown: ffi::Shown::HomeShows,
             waiting: true,
             home: List::default(),
@@ -114,6 +122,10 @@ impl Default for MediaSpaceRust {
             sound: Map::default(),
             sound_entries: List::default(),
             sound_place: 0.0,
+            film: Map::default(),
+            film_entries: List::default(),
+            film_place: 0.0,
+            film_screen: QVariant::default(),
             flying: false,
         }
     }
@@ -206,6 +218,9 @@ impl MediaSpace {
 
     /// A button went down. What is held repeats until [`release`](Self::release).
     pub fn press(mut self: Pin<&mut Self>, device: Device, button: Button) {
+        if self.as_mut().press_film(device, button) {
+            return;
+        }
         let mut state = self.as_mut().rust_mut();
         let now = state.started.elapsed();
         if state.buttons.press(device, button, now) {
@@ -226,6 +241,9 @@ impl MediaSpace {
         let mut state = self.as_mut().rust_mut();
         let now = state.started.elapsed();
         let released = state.buttons.release(device, button, now);
+        if self.as_mut().release_film(device, button) {
+            return;
+        }
         self.as_mut().release_book(button);
         self.as_mut().release_sound(button);
         if let Some(button) = released {
@@ -258,6 +276,7 @@ impl MediaSpace {
     }
 
     pub(crate) fn tick(mut self: Pin<&mut Self>) {
+        self.as_mut().tick_film();
         let now = self.started.elapsed();
         while let Some(repeat) = self.as_mut().rust_mut().buttons.due(now) {
             if !self.as_mut().repeat_book(repeat) && !self.as_mut().repeat_sound(repeat) {
@@ -273,8 +292,8 @@ impl MediaSpace {
         self.set_confirms_right(confirms_right);
     }
 
-    fn look_at_repeats(self: Pin<&mut Self>) {
-        let repeats = self.buttons.repeats();
+    pub(crate) fn look_at_repeats(self: Pin<&mut Self>) {
+        let repeats = self.buttons.repeats() || self.film_ticks();
         self.set_ticking(repeats);
     }
 
@@ -316,7 +335,11 @@ impl MediaSpace {
     }
 
     pub(crate) fn go_back(self: Pin<&mut Self>) {
-        self.act(Button::Back);
+        if self.is_watching() {
+            self.leave_film();
+        } else {
+            self.act(Button::Back);
+        }
     }
 
     fn follow(mut self: Pin<&mut Self>, outcome: Outcome) {
@@ -331,7 +354,9 @@ impl MediaSpace {
             }
             Outcome::Asked(Ask::Tell(id)) => self.tell(id),
             Outcome::Asked(Ask::Open(title) | Ask::Act(Action::Open, title))
-                if self.as_mut().read(&title) || self.as_mut().listen(&title) => {}
+                if self.as_mut().read(&title)
+                    || self.as_mut().listen(&title)
+                    || self.as_mut().watch(&title) => {}
             Outcome::Asked(ask) => {
                 if let Some(asked) = &self.rust().asked {
                     asked(ask);
@@ -402,7 +427,7 @@ impl MediaSpace {
             About::Medium(_) => ffi::Shown::MediumShows,
             About::Title(_) => ffi::Shown::TitleShows,
         };
-        if !self.is_reading() && !self.is_listening() {
+        if !self.is_reading() && !self.is_listening() && !self.is_watching() {
             self.set_shown(shown);
         }
     }
@@ -501,7 +526,7 @@ impl MediaSpace {
         about
     }
 
-    fn cover(&self, title: &Title) -> QVariant {
+    pub(crate) fn cover(&self, title: &Title) -> QVariant {
         self.picture(&title.id, Picture::Cover, &title.pictures.cover)
     }
 

@@ -8,6 +8,7 @@ use std::io;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use bathynomos_film_core::thumbnails::Thumbnails;
 use bathynomos_kit::readers::{Count, Read, Readers};
 use bathynomos_media::source::Source;
 use bathynomos_media::title::{Id, Picture};
@@ -17,6 +18,8 @@ use cxx_qt_lib::{QQmlEngine, QString};
 use tracing::warn;
 
 const PROVIDER: &str = "media";
+/// That of the small pictures of the films.
+pub const MOMENTS: &str = "moments";
 /// Of the covers that were shown, so that scrolling back reads none again.
 const MEMORY: usize = 64 << 20;
 const READERS: Count = Count {
@@ -168,6 +171,23 @@ pub fn provide_pages(engine: Pin<&mut QQmlEngine>, gallery: Arc<Gallery>) {
     };
     let pages = Box::new(Pictures(Box::new(find)));
     ffi::provide_pictures(engine, &QString::from(gallery::PROVIDER), 0, pages);
+}
+
+/// Has the views of this engine find the small pictures of the film of this number at
+/// `<number>-<place>`.
+pub fn provide_moments(engine: Pin<&mut QQmlEngine>, moments: Arc<Mutex<(u64, Arc<Thumbnails>)>>) {
+    let find = move |address: &str, mut reply: UniquePtr<ffi::Reply>| {
+        let (film, moments) = &*moments.lock().unwrap_or_else(PoisonError::into_inner);
+        let (of, place) = address.split_once('-').unwrap_or_default();
+        let is_of_film = of.parse().is_ok_and(|of: u64| of == *film);
+        let moment = place.parse().ok().filter(|_| is_of_film);
+        let moment = moment.and_then(|place| moments.get(place));
+        if let (Some(moment), Some(reply)) = (moment, reply.as_mut()) {
+            reply.finish_file(&moment.jpeg);
+        }
+    };
+    let moments = Box::new(Pictures(Box::new(find)));
+    ffi::provide_pictures(engine, &QString::from(MOMENTS), 0, moments);
 }
 
 #[cfg(test)]

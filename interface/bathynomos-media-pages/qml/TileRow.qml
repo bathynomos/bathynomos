@@ -22,6 +22,8 @@ Column {
     // A finger touched a tile, or stayed on it.
     signal chosen(index: int)
     signal held(index: int)
+    // It moves the tiles.
+    signal moved
 
     readonly property real wordsRoom: metrics.wordsRoom(tileHeight)
 
@@ -56,6 +58,8 @@ Column {
         leftMargin: root.metrics.marginX
         rightMargin: root.metrics.marginX
         boundsBehavior: Flickable.StopAtBounds
+        onMovementStarted: root.moved()
+        onMovementEnded: root.moved()
         model: root.entries
         // A tile is there before it is seen.
         cacheBuffer: width

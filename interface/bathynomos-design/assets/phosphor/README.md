@@ -5,7 +5,7 @@
 `arrow-left-bold.svg`, `arrow-right-bold.svg`, `arrows-down-up-bold.svg`,
 `arrows-out-line-horizontal-bold.svg`, `backspace-fill.svg`,
 `battery-charging-fill.svg`, `battery-full-fill.svg`, `battery-low-fill.svg`,
-`book-open-fill.svg`, `books-fill.svg`, `caret-left-bold.svg`, `caret-left-fill.svg`,
+`book-open-fill.svg`, `books-fill.svg`, `cards-three-bold.svg`, `caret-left-bold.svg`, `caret-left-fill.svg`,
 `caret-right-bold.svg`, `caret-right-fill.svg`, `check-bold.svg`,
 `circle-notch-bold.svg`, `clock-counter-clockwise-bold.svg`, `columns-bold.svg`,
 `device-tablet-fill.svg`, `devices-fill.svg`, `disc-fill.svg`, `dots-three-bold.svg`,
@@ -19,10 +19,10 @@
 `pencil-simple-fill.svg`, `play-fill.svg`, `plus-bold.svg`, `power-bold.svg`,
 `queue-bold.svg`, `repeat-bold.svg`, `repeat-once-bold.svg`, `scroll-bold.svg`,
 `shuffle-bold.svg`, `skip-back-fill.svg`, `skip-forward-fill.svg`,
-`speaker-high-fill.svg`, `speaker-x-fill.svg`, `squares-four-fill.svg`, `star-fill.svg`,
+`speaker-high-fill.svg`, `speaker-x-fill.svg`, `squares-four-fill.svg`, `star-fill.svg`, `subtitles-fill.svg`,
 `sun-fill.svg`, `swap-fill.svg`, `text-aa-bold.svg`, `trash-fill.svg`,
 `trophy-fill.svg`, `usb-fill.svg`, `user-fill.svg`, `warning-circle-fill.svg`,
-`warning-fill.svg`, `wifi-high-bold.svg`, `wifi-low-bold.svg`, `wifi-medium-bold.svg`,
+`warning-fill.svg`, `waveform-bold.svg`, `wifi-high-bold.svg`, `wifi-low-bold.svg`, `wifi-medium-bold.svg`,
 `wifi-none-bold.svg`, `x-bold.svg`: Phosphor, fill style, and bold for the
 glyphs that are only lines, for the outline of `arrow-fat-up` and for `columns`,
 which reads as a pause when filled, from the npm package

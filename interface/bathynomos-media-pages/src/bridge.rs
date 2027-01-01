@@ -15,6 +15,10 @@ pub mod ffi {
         type QMap_QString_QVariant = cxx_qt_lib::QMap<cxx_qt_lib::QMapPair_QString_QVariant>;
         include!("cxx-qt-lib/qpoint.h");
         type QPoint = cxx_qt_lib::QPoint;
+        include!("cxx-qt-lib/qurl.h");
+        type QUrl = cxx_qt_lib::QUrl;
+        include!("cxx-qt-lib/qvariant.h");
+        type QVariant = cxx_qt_lib::QVariant;
     }
 
     // SAFETY: cxx-qt-lib's helper constructs the object with its default constructor.
@@ -36,6 +40,7 @@ pub mod ffi {
         TitleShows,
         BookShows,
         SoundShows,
+        FilmShows,
     }
 
     #[qenum(MediaSpace)]
@@ -90,7 +95,7 @@ pub mod ffi {
 
     /// How the pages of a book are shown.
     #[qenum(MediaSpace)]
-    enum Display {
+    enum PageLayout {
         OnePage,
         TwoPages,
         /// One as wide as the screen, read from its top to its bottom.
@@ -152,6 +157,43 @@ pub mod ffi {
         ChooseTimer,
     }
 
+    /// What is over a film.
+    #[qenum(MediaSpace)]
+    enum FilmFace {
+        BareFace,
+        ButtonsFace,
+        /// Another place is looked for.
+        SearchFace,
+        SubtitlesFace,
+        SecondSubtitlesFace,
+        VoicesFace,
+        EpisodesFace,
+    }
+
+    /// The buttons under a film.
+    #[qenum(MediaSpace)]
+    enum FilmControl {
+        SkipIntro,
+        StartOver,
+        PlayFilm,
+        NextEpisode,
+        ShowEpisodes,
+        ChooseSubtitles,
+        ChooseVoices,
+    }
+
+    /// A line of the list of the voices, or of the subtitles.
+    #[qenum(MediaSpace)]
+    enum TrackRow {
+        OneTrack,
+        NoTrack,
+        /// Opens the list of the subtitles that show with the others.
+        SecondLanguage,
+        ClearVoices,
+        /// Shows those of the languages that were left out.
+        AllLanguages,
+    }
+
     /// Why a book did not open.
     #[qenum(MediaSpace)]
     enum Trouble {
@@ -207,6 +249,14 @@ pub mod ffi {
         #[qproperty(QList_QVariant, sound_entries)]
         // Where it is, in seconds.
         #[qproperty(f64, sound_place)]
+        // The film that plays, as `crate::film` tells it; empty for none.
+        #[qproperty(QMap_QString_QVariant, film)]
+        // The lines of its open list, or the episodes of its series.
+        #[qproperty(QList_QVariant, film_entries)]
+        // Where it is, in seconds.
+        #[qproperty(f64, film_place)]
+        // What a `FilmPicture` shows.
+        #[qproperty(QVariant, film_screen)]
         // The pages go on alone after the finger: the view calls `fly()` at each frame.
         #[qproperty(bool, flying)]
         type MediaSpace = super::MediaSpaceRust;
@@ -309,6 +359,38 @@ pub mod ffi {
         /// Goes to this part of the song or of the chapter, from 0 to 1.
         #[qinvokable]
         fn seek_sound(self: Pin<&mut MediaSpace>, part: f64);
+
+        /// A small picture of the film is made.
+        #[qsignal]
+        fn moment_made(self: Pin<&mut MediaSpace>, moment: i32);
+        /// Its address, or an empty one until then.
+        #[qinvokable]
+        fn moment_at(self: &MediaSpace, moment: i32) -> QUrl;
+        /// The size of the film on the screen, in pixels.
+        #[qinvokable]
+        fn fit_film(self: Pin<&mut MediaSpace>, width: f64, height: f64);
+        /// A finger touched nothing but the film, at its left, at its right, or between.
+        #[qinvokable]
+        fn touch_film(self: Pin<&mut MediaSpace>, side: i32);
+        /// It touched one of the buttons under the film.
+        #[qinvokable]
+        fn touch_film_button(self: Pin<&mut MediaSpace>, button: i32);
+        /// It is on the bar at this place, in seconds, until `arriveInFilm()`.
+        #[qinvokable]
+        fn seek_film(self: Pin<&mut MediaSpace>, position: f64);
+        #[qinvokable]
+        fn arrive_in_film(self: Pin<&mut MediaSpace>, wanted: bool);
+        #[qinvokable]
+        fn touch_film_entry(self: Pin<&mut MediaSpace>, entry: i32);
+        /// The entries are moved by a finger, and stay open.
+        #[qinvokable]
+        fn scroll_film_entries(self: Pin<&mut MediaSpace>);
+        /// Takes what is offered over the film, or goes on with the film.
+        #[qinvokable]
+        fn answer_offer(self: Pin<&mut MediaSpace>, wanted: bool);
+        /// The system shows something else.
+        #[qinvokable]
+        fn suspend_film(self: Pin<&mut MediaSpace>);
 
         /// The player has read why a book did not open.
         #[qinvokable]

@@ -9,7 +9,7 @@ use crate::svg::attribute;
 /// Phosphor names and their files, in the style that
 /// `docs/design/design-system.md` gives each: fill, or bold for a glyph that
 /// is only lines. An icon in both styles names its other one.
-const ICONS: [(&str, &str); 83] = [
+const ICONS: [(&str, &str); 86] = [
     (
         "airplane",
         include_str!("../assets/phosphor/airplane-fill.svg"),
@@ -71,6 +71,10 @@ const ICONS: [(&str, &str); 83] = [
         include_str!("../assets/phosphor/book-open-fill.svg"),
     ),
     ("books", include_str!("../assets/phosphor/books-fill.svg")),
+    (
+        "cards-three",
+        include_str!("../assets/phosphor/cards-three-bold.svg"),
+    ),
     (
         "caret-left",
         include_str!("../assets/phosphor/caret-left-bold.svg"),
@@ -235,6 +239,10 @@ const ICONS: [(&str, &str); 83] = [
         include_str!("../assets/phosphor/squares-four-fill.svg"),
     ),
     ("star", include_str!("../assets/phosphor/star-fill.svg")),
+    (
+        "subtitles",
+        include_str!("../assets/phosphor/subtitles-fill.svg"),
+    ),
     ("sun", include_str!("../assets/phosphor/sun-fill.svg")),
     ("swap", include_str!("../assets/phosphor/swap-fill.svg")),
     (
@@ -252,6 +260,10 @@ const ICONS: [(&str, &str); 83] = [
     (
         "warning-circle",
         include_str!("../assets/phosphor/warning-circle-fill.svg"),
+    ),
+    (
+        "waveform",
+        include_str!("../assets/phosphor/waveform-bold.svg"),
     ),
     (
         "wifi-high",

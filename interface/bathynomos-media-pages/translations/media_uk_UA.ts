@@ -210,6 +210,197 @@
     </message>
 </context>
 <context>
+    <name>FilmControls</name>
+    <message>
+        <source>Play</source>
+        <translation>Відтворити</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Пауза</translation>
+    </message>
+    <message>
+        <source>Play from here</source>
+        <extracomment>Plays the film from the place that was looked for.</extracomment>
+        <translation>Відтворити звідси</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Вибрати</translation>
+    </message>
+    <message>
+        <source>Skip intro</source>
+        <translation>Пропустити вступ</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <extracomment>Plays the film again from its beginning.</extracomment>
+        <translation>Спочатку</translation>
+    </message>
+    <message>
+        <source>Next episode</source>
+        <translation>Наступний епізод</translation>
+    </message>
+    <message>
+        <source>Episodes</source>
+        <translation>Епізоди</translation>
+    </message>
+    <message>
+        <source>Subtitles</source>
+        <translation>Субтитри</translation>
+    </message>
+    <message>
+        <source>Voices</source>
+        <extracomment>The voices of a film, in the languages that it speaks.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Paused</source>
+        <translation>Пауза</translation>
+    </message>
+    <message>
+        <source>Not available in %1</source>
+        <extracomment>The film does not speak the language that the viewer likes, %1, written as in the middle of a sentence.</extracomment>
+        <translation>Немає озвучення: %1</translation>
+    </message>
+    <message>
+        <source>%1 left</source>
+        <extracomment>How much of a film is left, such as &quot;12 min&quot;.</extracomment>
+        <translation>Ще %1</translation>
+    </message>
+    <message>
+        <source>%1 s</source>
+        <extracomment>How many seconds a film goes back or on, with its sign, such as &quot;+20 s&quot;.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>FilmOffer</name>
+    <message>
+        <source>Skip intro</source>
+        <translation>Пропустити вступ</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Відтворити</translation>
+    </message>
+    <message>
+        <source>Watch the credits</source>
+        <extracomment>Goes on with this episode rather than with the next one.</extracomment>
+        <translation>Дивитися титри</translation>
+    </message>
+    <message>
+        <source>Next episode</source>
+        <extracomment>%1 is how many seconds are left before it starts.</extracomment>
+        <translation>Наступний епізод</translation>
+    </message>
+    <message>
+        <source>Next episode in %1 s</source>
+        <translation>Наступний епізод за %1 с</translation>
+    </message>
+</context>
+<context>
+    <name>FilmTracks</name>
+    <message>
+        <source>No second language</source>
+        <extracomment>Only one language of subtitles is shown.</extracomment>
+        <translation>Без другої мови</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <extracomment>No subtitles are shown.</extracomment>
+        <translation>Вимкнено</translation>
+    </message>
+    <message>
+        <source>Second language</source>
+        <extracomment>Opens the list of the subtitles that show at the top of the picture, with the others at the bottom, for two viewers who read different languages.</extracomment>
+        <translation>Друга мова</translation>
+    </message>
+    <message>
+        <source>Clearer voices</source>
+        <extracomment>Raises the voices over the music and the noises, and softens the loud scenes, as to watch in the evening.</extracomment>
+        <translation>Чіткіші голоси</translation>
+    </message>
+    <message>
+        <source>All languages</source>
+        <translation>Усі мови</translation>
+    </message>
+    <message>
+        <source>Unknown language</source>
+        <translation>невідома мова</translation>
+    </message>
+    <message>
+        <source>Original: %1</source>
+        <extracomment>The voices in which a film was made; %1 is their language, written as in the middle of a sentence.</extracomment>
+        <translation>оригінал: %1</translation>
+    </message>
+    <message>
+        <source>audio description</source>
+        <extracomment>After the language: subtitles that also describe what is heard, and voices that also tell what is seen.</extracomment>
+        <translation>аудіодискрипція</translation>
+    </message>
+    <message>
+        <source>for the hard of hearing</source>
+        <translation>для нечуючих</translation>
+    </message>
+    <message>
+        <source>commentary</source>
+        <extracomment>Voices or subtitles where the makers of a film comment on it.</extracomment>
+        <translation>коментарі</translation>
+    </message>
+    <message>
+        <source>foreign passages only</source>
+        <extracomment>After the language: subtitles that only translate what is said in a language other than that of the voices.</extracomment>
+        <translation>лише іншомовні фрагменти</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <extracomment>The voices are clearer.</extracomment>
+        <translation>Увімкнено</translation>
+    </message>
+    <message>
+        <source>Mono</source>
+        <extracomment>The sound has one channel.</extracomment>
+        <translation>Моно</translation>
+    </message>
+    <message>
+        <source>Stereo</source>
+        <translation>Стерео</translation>
+    </message>
+</context>
+<context>
+    <name>FilmView</name>
+    <message>
+        <source>Play</source>
+        <translation>Відтворити</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Пауза</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Назад</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрити</translation>
+    </message>
+    <message>
+        <source>Hide</source>
+        <extracomment>Hides the buttons that are over a film.</extracomment>
+        <translation>Сховати</translation>
+    </message>
+    <message>
+        <source>This video cannot be played</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>HomePage</name>
     <message>
         <source>Continue</source>
@@ -442,12 +633,14 @@
     <name>Words</name>
     <message>
         <source>%1: %2</source>
-        <extracomment>%1 is &quot;Volume 3&quot; or &quot;Chapter 12&quot;, and %2 its own title.</extracomment>
+        <extracomment>%1 is &quot;Volume 3&quot;, &quot;Chapter 12&quot; or &quot;Episode 5&quot;, and %2 its own title.</extracomment>
         <translation>%1: %2</translation>
     </message>
     <message>
         <source>%1 · %2</source>
-        <extracomment>%1 is a series of books, and %2 &quot;Volume 3&quot; or &quot;Chapter 12&quot;.</extracomment>
+        <extracomment>%1 is a series, and %2 &quot;Season 1, episode 2&quot;.
+----------
+%1 is a series of books, and %2 &quot;Volume 3&quot; or &quot;Chapter 12&quot;.</extracomment>
         <translation>%1 · %2</translation>
     </message>
     <message>
@@ -459,6 +652,30 @@
         <source>Chapter %1</source>
         <extracomment>%1 is the number of a chapter of a manga.</extracomment>
         <translation>Розділ %1</translation>
+    </message>
+    <message>
+        <source>Episode %1</source>
+        <extracomment>%1 is the number of an episode in its season.</extracomment>
+        <translation>Епізод %1</translation>
+    </message>
+    <message>
+        <source>Season %1, episode %2</source>
+        <extracomment>The numbers of a season and of an episode of a series.</extracomment>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Specials</source>
+        <extracomment>%1 is the number of a season of a series. The specials are the episodes apart from the seasons.</extracomment>
+        <translation>Спецепізоди</translation>
+    </message>
+    <message>
+        <source>Season %1</source>
+        <translation>Сезон %1</translation>
+    </message>
+    <message>
+        <source>%1 · Scene %2</source>
+        <extracomment>%1 is a place in a film such as 1:02:45, and %2 the number of the scene that is there.</extracomment>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <source>%1 min</source>
@@ -492,6 +709,7 @@
     </message>
     <message>
         <source>Page %1</source>
+        <extracomment>The number of a page of a book.</extracomment>
         <translation>Сторінка %1</translation>
     </message>
 </context>

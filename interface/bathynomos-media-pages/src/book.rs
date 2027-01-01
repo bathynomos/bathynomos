@@ -542,12 +542,12 @@ pub(crate) fn shown_direction(direction: Direction) -> i32 {
     .repr
 }
 
-fn shown_display(display: Display) -> ffi::Display {
+fn shown_display(display: Display) -> ffi::PageLayout {
     match display {
-        Display::One => ffi::Display::OnePage,
-        Display::Two => ffi::Display::TwoPages,
-        Display::Across => ffi::Display::FullWidth,
-        Display::Strip => ffi::Display::Strip,
+        Display::One => ffi::PageLayout::OnePage,
+        Display::Two => ffi::PageLayout::TwoPages,
+        Display::Across => ffi::PageLayout::FullWidth,
+        Display::Strip => ffi::PageLayout::Strip,
     }
 }
 
