@@ -19,11 +19,12 @@
     </message>
     <message>
         <source>Back to page %1</source>
+        <extracomment>Back to the page that the reader left for another. %1 is its number.</extracomment>
         <translation>Revenir à la page %1</translation>
     </message>
     <message>
         <source>Go back</source>
-        <extracomment>Back to the page that the reader left for another. %1 is its number.</extracomment>
+        <extracomment>Back to the place that the reader left for another.</extracomment>
         <translation>Revenir</translation>
     </message>
     <message>
@@ -98,7 +99,7 @@
     <message>
         <source>End of “%1”</source>
         <extracomment>%1 is a book: &quot;Volume 3&quot;.</extracomment>
-        <translation>Fin de « %1 »</translation>
+        <translation>Fin de «&#xa0;%1&#xa0;»</translation>
     </message>
     <message>
         <source>Read on</source>
@@ -633,7 +634,7 @@
     <message>
         <source>%1: %2</source>
         <extracomment>%1 is &quot;Volume 3&quot;, &quot;Chapter 12&quot; or &quot;Episode 5&quot;, and %2 its own title.</extracomment>
-        <translation>%1 : %2</translation>
+        <translation>%1&#xa0;: %2</translation>
     </message>
     <message>
         <source>%1 · %2</source>

@@ -19,11 +19,12 @@
     </message>
     <message>
         <source>Back to page %1</source>
+        <extracomment>Back to the page that the reader left for another. %1 is its number.</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Go back</source>
-        <extracomment>Back to the page that the reader left for another. %1 is its number.</extracomment>
+        <extracomment>Back to the place that the reader left for another.</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>

@@ -19,11 +19,12 @@
     </message>
     <message>
         <source>Back to page %1</source>
+        <extracomment>Back to the page that the reader left for another. %1 is its number.</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <source>Go back</source>
-        <extracomment>Back to the page that the reader left for another. %1 is its number.</extracomment>
+        <extracomment>Back to the place that the reader left for another.</extracomment>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -294,7 +295,7 @@
     <message>
         <source>Next episode in %1 s</source>
         <extracomment>%1 is how many seconds are left before it starts.</extracomment>
-        <translation>Siguiente episodio en %1 s</translation>
+        <translation>Siguiente episodio en %1&#xa0;s</translation>
     </message>
 </context>
 <context>
@@ -680,12 +681,12 @@
     <message>
         <source>%1 min</source>
         <extracomment>A length of time, in minutes.</extracomment>
-        <translation>%1 min</translation>
+        <translation>%1&#xa0;min</translation>
     </message>
     <message>
         <source>%1 h</source>
         <extracomment>A length of time, in hours.</extracomment>
-        <translation>%1 h</translation>
+        <translation>%1&#xa0;h</translation>
     </message>
     <message>
         <source>%1 h %2 min</source>

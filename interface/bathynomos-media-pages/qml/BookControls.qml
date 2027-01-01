@@ -29,8 +29,11 @@ Item {
             //: The book after this one.
             return qsTr("Next book");
         case MediaSpace.Return:
+            if (view.backPage === undefined)
+                //: Back to the place that the reader left for another.
+                return qsTr("Go back");
             //: Back to the page that the reader left for another. %1 is its number.
-            return view.backPage === undefined ? qsTr("Go back") : qsTr("Back to page %1").arg(Words.number(view.backPage + 1));
+            return qsTr("Back to page %1").arg(Words.number(view.backPage + 1));
         case MediaSpace.DisplayOfPages:
             switch (view.display) {
             case MediaSpace.TwoPages:
