@@ -105,10 +105,9 @@ impl Shell {
     /// Tells the player that the storage fills up, outside of a game and of Import,
     /// which says itself what does not fit.
     pub(super) fn settle_storage_room(&mut self) {
-        let Some(free) = self.drives.signed_free(GamesPlace::Console) else {
+        let Some(free) = self.drives.free(GamesPlace::Console) else {
             return;
         };
-        let free = self.left_on_console(free);
         // The room it leaves is read before its end.
         if self.import.copying().is_some() {
             return;
