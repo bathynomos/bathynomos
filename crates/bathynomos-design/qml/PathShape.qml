@@ -12,6 +12,10 @@ Item {
     required property real drawingSize
     property real drawingOffset: 0
     property color color
+    // Prepared beside the scene, and seen one picture later. For the rows that a list
+    // creates: Qt 6.8 never draws a shape that the scene prepared before it was
+    // complete.
+    property bool asynchronous: false
 
     readonly property real factor: size / drawingSize
 
@@ -22,9 +26,7 @@ Item {
         x: -root.drawingOffset * root.factor
         y: x
         preferredRendererType: Shape.CurveRenderer
-        // In step with the scene, Qt 6.8 drops a drawing that changes twice before
-        // it is drawn, and one that a list creates may then stay empty.
-        asynchronous: true
+        asynchronous: root.asynchronous
 
         ShapePath {
             scale: Qt.size(root.factor, root.factor)
