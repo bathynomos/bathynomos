@@ -159,10 +159,7 @@ Item {
         readonly property var sections: Array.from(root.space.title)
         readonly property bool acts: root.space.titleFocus.x <= 0
 
-        accept: {
-            const parts = root.section(sections, MediaSpace.Parts).entries;
-            return Array.from(parts).some(part => part.share > 0) ? qsTr("Continue") : root.verb(about.medium);
-        }
+        accept: about.isUnderWay ? qsTr("Continue") : root.verb(about.medium)
 
         TitlePage {
             anchors.fill: parent

@@ -30,7 +30,7 @@ Item {
             return qsTr("Next book");
         case MediaSpace.Return:
             //: Back to the page that the reader left for another. %1 is its number.
-            return qsTr("Back to page %1").arg(Words.number(view.backPage + 1));
+            return view.backPage === undefined ? qsTr("Go back") : qsTr("Back to page %1").arg(Words.number(view.backPage + 1));
         case MediaSpace.DisplayOfPages:
             switch (view.display) {
             case MediaSpace.TwoPages:
@@ -49,6 +49,12 @@ Item {
         case MediaSpace.Shift:
             //: Changes which pages are side by side, by one page.
             return qsTr("Shift by one page");
+        case MediaSpace.Contents:
+            //: The chapters of a book.
+            return qsTr("Contents");
+        case MediaSpace.LookOfText:
+            //: How the text of a novel looks.
+            return qsTr("Text");
         default:
             return "";
         }
@@ -75,6 +81,10 @@ Item {
             }
         case MediaSpace.Direction:
             return view.rightToLeft ? "arrow-left" : "arrow-right";
+        case MediaSpace.Contents:
+            return "list-bullets";
+        case MediaSpace.LookOfText:
+            return "text-aa";
         default:
             return "swap";
         }
@@ -82,10 +92,20 @@ Item {
 
     // The pages that are seen, or those that a finger looks for.
     function pages(): string {
-        if (bar.sought < 0)
-            return Words.pages((view.first ?? 0) + 1, (view.last ?? 0) + 1);
-        const numbers = Array.from(space.spreadAt(bar.sought).pages ?? [], page => page.page + 1);
-        return numbers.length > 0 ? Words.pages(Math.min(...numbers), Math.max(...numbers)) : "";
+        if (bar.sought >= 0) {
+            const at = space.pagesAt(bar.sought);
+            return Words.pages(at.x + 1, at.y + 1);
+        }
+        // A novel has none until it is counted.
+        if (view.first === undefined)
+            return "";
+        const seen = Words.pages(view.first + 1, view.last + 1);
+        if (view.left === undefined)
+            return seen;
+        //: Of the chapter of a novel.
+        const left = view.left === 0 ? qsTr("last page of the chapter") : qsTr("%Ln pages left in the chapter", "", view.left);
+        //: %1 is "Page 12", and %2 "4 pages left in the chapter".
+        return qsTr("%1 · %2").arg(seen).arg(left);
     }
 
     component Side: ActionRow {
@@ -122,9 +142,10 @@ Item {
                 position: 0
                 color: Qt.alpha(Tokens.bgBase, 0.3)
             }
+            // The words keep clear of those of a novel.
             GradientStop {
-                position: 0.6
-                color: Qt.alpha(Tokens.bgBase, 0.85)
+                position: (column.y + name.y) / root.height
+                color: Qt.alpha(Tokens.bgBase, 0.93)
             }
             GradientStop {
                 position: 1
@@ -166,11 +187,13 @@ Item {
         }
 
         UiText {
+            id: name
+
             width: parent.width
             metrics: root.metrics
             textStyle: UiText.Title
             elide: Text.ElideRight
-            text: root.view.book?.by || Words.name(root.view.book)
+            text: !root.view.isText && root.view.book?.by || Words.name(root.view.book)
         }
 
         UiText {
@@ -181,8 +204,10 @@ Item {
             color: Tokens.textSecondary
             elide: Text.ElideRight
             text: {
-                const name = Words.name(root.view.book);
-                return name === root.view.book?.by || !root.view.book?.by ? "" : name;
+                if (root.view.isText)
+                    return root.view.chapter ?? root.view.book.by;
+                const its = Words.name(root.view.book);
+                return its === root.view.book?.by || !root.view.book?.by ? "" : its;
             }
         }
 
@@ -192,9 +217,11 @@ Item {
             width: parent.width
             metrics: root.metrics
             goesLeft: root.view.goesLeft === true
-            value: root.view.spread ?? 0
-            last: Math.max(1, (root.view.spreads ?? 1) - 1)
-            mark: root.view.backSpread ?? -1
+            enabled: root.view.places !== undefined
+            opacity: enabled ? 1 : 0
+            value: root.view.place ?? 0
+            last: Math.max(1, (root.view.places ?? 1) - 1)
+            mark: root.view.backPlace ?? -1
             focused: root.focusIndex < 0 && !small.visible
             onChosen: place => root.space.seekTo(place)
         }
@@ -216,7 +243,7 @@ Item {
                 metrics: root.metrics
                 textStyle: UiText.Caption
                 //: How long a book is.
-                text: qsTr("%Ln pages", "", root.view.pages ?? 0)
+                text: root.view.pages === undefined ? "" : qsTr("%Ln pages", "", root.view.pages)
             }
         }
 

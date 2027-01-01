@@ -39,7 +39,12 @@ impl Books {
         Ok(Told {
             facts: facts.filter(|fact| !fact.is_empty()).collect(),
             summary: details.summary.clone(),
-            sections: vec![Section::from(&details)],
+            is_under_way: details.books.iter().any(|it| it.progress.is_started()),
+            // One that is alone is the title itself.
+            sections: match details.books.len() {
+                0 | 1 => Vec::new(),
+                _ => vec![Section::from(&details)],
+            },
         })
     }
 }
@@ -136,6 +141,7 @@ mod tests {
         let volumes = told.iter().flat_map(|told| &told.sections[0].entries);
         let volumes: Vec<_> = volumes.filter_map(|entry| entry.title()).collect();
         assert_eq!(volumes.len(), 2);
+        assert_eq!(told.as_ref().map(|told| told.is_under_way), Some(false));
         assert_eq!(books.cover(&volumes[1].id), Some(vec![2; 4]));
         Ok(())
     }

@@ -41,6 +41,12 @@ QtObject {
         return Number(number).toLocaleString(Qt.locale(), "f", 0);
     }
 
+    // The same as `pages`, at the foot of a page.
+    function numbers(first: int, last: int): string {
+        //: The numbers of two pages of a book that are side by side.
+        return last > first ? qsTr("%1 – %2").arg(number(first)).arg(number(last)) : number(first);
+    }
+
     // The pages that are seen, from 1; `last` may be the first too.
     function pages(first: int, last: int): string {
         if (last > first)

@@ -19,8 +19,12 @@
     </message>
     <message>
         <source>Back to page %1</source>
-        <extracomment>Back to the page that the reader left for another. %1 is its number.</extracomment>
         <translation>Revenir à la page %1</translation>
+    </message>
+    <message>
+        <source>Go back</source>
+        <extracomment>Back to the page that the reader left for another. %1 is its number.</extracomment>
+        <translation>Revenir</translation>
     </message>
     <message>
         <source>Two pages</source>
@@ -53,6 +57,33 @@
         <extracomment>Changes which pages are side by side, by one page.</extracomment>
         <translation>Décaler d’une page</translation>
     </message>
+    <message>
+        <source>Contents</source>
+        <extracomment>The chapters of a book.</extracomment>
+        <translation>Sommaire</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <extracomment>How the text of a novel looks.</extracomment>
+        <translation>Texte</translation>
+    </message>
+    <message>
+        <source>last page of the chapter</source>
+        <extracomment>Of the chapter of a novel.</extracomment>
+        <translation>dernière page du chapitre</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln pages left in the chapter</source>
+        <translation>
+            <numerusform>encore %Ln page dans le chapitre</numerusform>
+            <numerusform>encore %Ln pages dans le chapitre</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>%1 · %2</source>
+        <extracomment>%1 is &quot;Page 12&quot;, and %2 &quot;4 pages left in the chapter&quot;.</extracomment>
+        <translation>%1 · %2</translation>
+    </message>
     <message numerus="yes">
         <source>%Ln pages</source>
         <extracomment>How long a book is.</extracomment>
@@ -79,6 +110,81 @@
     </message>
 </context>
 <context>
+    <name>BookText</name>
+    <message>
+        <source>Text</source>
+        <extracomment>How the text of a novel looks.</extracomment>
+        <translation>Texte</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <extracomment>Of the letters.</extracomment>
+        <translation>Taille</translation>
+    </message>
+    <message>
+        <source>Margins</source>
+        <translation>Marges</translation>
+    </message>
+    <message>
+        <source>Narrow</source>
+        <extracomment>The margins of a page.</extracomment>
+        <translation>Étroites</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <extracomment>The margins of a page.</extracomment>
+        <translation>Moyennes</translation>
+    </message>
+    <message>
+        <source>Wide</source>
+        <extracomment>The margins of a page.</extracomment>
+        <translation>Larges</translation>
+    </message>
+    <message>
+        <source>Line spacing</source>
+        <translation>Interligne</translation>
+    </message>
+    <message>
+        <source>Tight</source>
+        <extracomment>The space between the lines.</extracomment>
+        <translation>Serré</translation>
+    </message>
+    <message>
+        <source>Normal</source>
+        <extracomment>The space between the lines.</extracomment>
+        <translation>Normal</translation>
+    </message>
+    <message>
+        <source>Loose</source>
+        <extracomment>The space between the lines.</extracomment>
+        <translation>Aéré</translation>
+    </message>
+    <message>
+        <source>Paper</source>
+        <extracomment>The colours of the page of a novel.</extracomment>
+        <translation>Papier</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <extracomment>The colours of a page.</extracomment>
+        <translation>Sombre</translation>
+    </message>
+    <message>
+        <source>Sepia</source>
+        <extracomment>The colours of a page.</extracomment>
+        <translation>Sépia</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <extracomment>The colours of a page.</extracomment>
+        <translation>Clair</translation>
+    </message>
+    <message>
+        <source>Page number</source>
+        <translation>Numéro de page</translation>
+    </message>
+</context>
+<context>
     <name>BookView</name>
     <message>
         <source>Read on</source>
@@ -87,6 +193,14 @@
     <message>
         <source>Close the book</source>
         <translation>Fermer le livre</translation>
+    </message>
+    <message>
+        <source>Read from here</source>
+        <translation>Lire à partir d’ici</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Changer</translation>
     </message>
     <message>
         <source>Hide</source>
@@ -236,6 +350,11 @@
         <source>Chapter %1</source>
         <extracomment>%1 is the number of a chapter of a manga.</extracomment>
         <translation>Chapitre %1</translation>
+    </message>
+    <message>
+        <source>%1 – %2</source>
+        <extracomment>The numbers of two pages of a book that are side by side.</extracomment>
+        <translation>%1 – %2</translation>
     </message>
     <message>
         <source>Pages %1 and %2</source>

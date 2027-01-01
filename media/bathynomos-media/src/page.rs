@@ -123,6 +123,7 @@ pub struct Page {
     /// Of a title, once they are told.
     pub facts: Vec<String>,
     pub summary: String,
+    pub is_under_way: bool,
     /// None is empty. Another one each time that they change.
     sections: Arc<[Section]>,
     section: usize,
@@ -136,6 +137,7 @@ impl Page {
             about,
             facts: Vec::new(),
             summary: String::new(),
+            is_under_way: false,
             sections: Arc::default(),
             section: 0,
             places: Vec::new(),

@@ -12,6 +12,8 @@ Item {
     // At the right, such as how long it is.
     property string value
     property url cover
+    // How far it is under others, such as a part of a chapter.
+    property int deep: 0
     property bool focused: false
 
     // A finger touched it, or stayed on it.
@@ -52,7 +54,7 @@ Item {
         id: words
 
         anchors.left: parent.left
-        anchors.leftMargin: root.metrics.rowPadding + (art.covered ? art.width + root.metrics.space4 : 0)
+        anchors.leftMargin: root.metrics.rowPadding + root.deep * root.metrics.space5 + (art.covered ? art.width + root.metrics.space4 : 0)
         anchors.right: value.left
         anchors.rightMargin: root.metrics.space4
         anchors.verticalCenter: parent.verticalCenter

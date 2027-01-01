@@ -177,6 +177,7 @@ QtObject {
     readonly property real sliderKnob: 28 * unit
     readonly property real sliderValueWidth: 112 * unit
     readonly property real controlTrack: 240 * unit
+    readonly property real stepTrack: 160 * unit
     readonly property real meterHeight: 12 * unit
     readonly property real hintGlyphGap: 12 * unit
     // The most that the words of a hint take, for the names in them.

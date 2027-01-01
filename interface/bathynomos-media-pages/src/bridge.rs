@@ -109,6 +109,18 @@ pub mod ffi {
         DisplayOfPages,
         Direction,
         Shift,
+        /// The chapters of a novel.
+        Contents,
+        /// How the text of a novel looks.
+        LookOfText,
+    }
+
+    /// The colours of a novel.
+    #[qenum(MediaSpace)]
+    enum Paper {
+        DarkPaper,
+        SepiaPaper,
+        LightPaper,
     }
 
     /// Why a book did not open.
@@ -200,13 +212,23 @@ pub mod ffi {
         /// A page of a strip.
         #[qinvokable]
         fn strip_page_at(self: &MediaSpace, page: i32) -> QMap_QString_QVariant;
+        /// The first page that is seen from a place of the bar, and the last.
+        #[qinvokable]
+        fn pages_at(self: &MediaSpace, place: i32) -> QPoint;
+        /// An entry of the contents of a novel.
+        #[qinvokable]
+        fn entry_at(self: &MediaSpace, entry: i32) -> QMap_QString_QVariant;
         /// The size of the view of the pages, and how many pixels of the screen there
         /// are in each of its own.
         #[qinvokable]
         fn resize(self: Pin<&mut MediaSpace>, width: f64, height: f64, density: f64);
-        /// A finger touched one of the buttons that are over the pages.
+        /// A finger touched one of the buttons that are over the pages, or an entry of
+        /// the contents.
         #[qinvokable]
         fn choose(self: Pin<&mut MediaSpace>, button: i32);
+        /// A finger changes a setting of the text, to the next or the one before.
+        #[qinvokable]
+        fn change_text(self: Pin<&mut MediaSpace>, setting: i32, forward: bool);
         #[qinvokable]
         fn toggle_controls(self: Pin<&mut MediaSpace>);
         /// Goes on, or back, to what a side of the screen stands for.
@@ -228,7 +250,7 @@ pub mod ffi {
         #[qinvokable]
         fn fly(self: Pin<&mut MediaSpace>);
         #[qinvokable]
-        fn seek_to(self: Pin<&mut MediaSpace>, spread: i32);
+        fn seek_to(self: Pin<&mut MediaSpace>, place: i32);
         /// Back to the last page, from what comes after it.
         #[qinvokable]
         fn come_back(self: Pin<&mut MediaSpace>);

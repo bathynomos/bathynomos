@@ -423,6 +423,7 @@ impl MediaSpace {
             ("facts", text(&facts)),
             ("summary", text(&page.summary)),
             ("cover", self.cover(&title.id)),
+            ("isUnderWay", QVariant::from(&page.is_under_way)),
             ("medium", QVariant::from(&shown_medium(title.medium).repr)),
         ]);
         tell_number(&mut about, title.number.as_ref());

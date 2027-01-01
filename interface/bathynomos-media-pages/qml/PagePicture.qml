@@ -11,12 +11,16 @@ Item {
     required property string picture
     // How wide it is on the screen, in pixels of the screen.
     required property int wide
-    // Some of its rows, as `gallery.rs` of the books reads them.
-    property string rows
+    // Some of its rows, or the ink of a text, as `gallery.rs` of the books reads them.
+    property string details
+    // What it is a page of, where its picture may be made anew: the one before stays until
+    // then.
+    property string place
     // Whether it is about to be seen: the others take no memory.
     property bool near: true
 
     property string shownPicture
+    property string shownPlace
 
     // It could not be read, and nothing came since.
     property bool isMissing: false
@@ -24,15 +28,17 @@ Item {
     function load(): void {
         if (picture !== shownPicture) {
             // Nor the page that was here before.
-            image.source = "";
+            if (place === "" || place !== shownPlace || picture === "")
+                image.source = "";
             isMissing = false;
             again.interval = Tokens.retryDelay;
             shownPicture = picture;
+            shownPlace = place;
         }
         if (!near)
             image.source = "";
         else if (picture !== "" && wide > 0)
-            image.source = picture + wide + rows;
+            image.source = picture + wide + details;
     }
 
     function reload(): void {
@@ -49,7 +55,7 @@ Item {
     }
     onPictureChanged: load()
     onWideChanged: load()
-    onRowsChanged: load()
+    onDetailsChanged: load()
     onNearChanged: load()
     Component.onCompleted: load()
 

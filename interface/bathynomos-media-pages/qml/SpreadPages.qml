@@ -12,6 +12,9 @@ Item {
     required property MediaSpace space
     required property Metrics metrics
 
+    // That of a text.
+    property string ink
+
     readonly property var view: space.book
     // Where the next pages are: on the right, or on the left.
     readonly property int side: view.goesLeft ? -1 : 1
@@ -21,7 +24,7 @@ Item {
     readonly property real fast: 400
 
     // Nothing is over the pages: a finger there is meant for them.
-    readonly property bool free: !view.controls && !view.ended
+    readonly property bool free: !view.controls && !view.contents && !view.ended
 
     property int spread: -1
     // The page that the reader is on, and how the book was cut then.
@@ -199,6 +202,8 @@ Item {
                     height: Math.round(farY) - y
                     metrics: root.metrics
                     picture: page?.picture ?? ""
+                    details: root.ink === "" ? "" : `/${root.ink}`
+                    place: root.ink === "" ? "" : `${slot.spread}`
                     wide: page ? Math.round(page.width * (slot.seen ? root.settledZoom : 1) * Screen.devicePixelRatio) : 0
                 }
             }
@@ -218,7 +223,7 @@ Item {
             if (stops)
                 return;
             const x = point.position.x / root.width;
-            if (root.view.controls || x > 0.3 && x < 0.7)
+            if (root.view.controls || root.view.settings || x > 0.3 && x < 0.7)
                 root.space.toggleControls();
             else
                 root.space.goAside(x > 0.5);

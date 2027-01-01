@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::thread;
 
 use anyhow::Context;
 use bathynomos_controller::buttons::Button;
@@ -71,28 +72,55 @@ fn kept() -> anyhow::Result<Kept> {
     Ok(Kept::new(directory))
 }
 
-/// The books of these directories and of the servers.
-fn library(directories: &[PathBuf]) -> anyhow::Result<Arc<Library>> {
+/// What is in these directories.
+fn drives(directories: &[PathBuf]) -> anyhow::Result<Arc<Drives>> {
     let kept = kept()?;
-    let data = files::data().context("there is no home directory")?;
     let places = kept
         .places()
         .context("cannot read where the books were left")?;
-    let cache = files::cache();
-    let of_drives = cache
-        .as_ref()
-        .and_then(|cache| files::covers_of_drives(cache.join("covers-of-drives")));
-    let covers = cache.and_then(|cache| files::covers(cache.join("covers")));
-    let drives = Arc::new(Drives::new(DRIVES, places).keeping(of_drives));
+    let insides = kept.insides().context("cannot read what the books tell")?;
+    let covers =
+        files::cache().and_then(|cache| files::covers_of_drives(cache.join("covers-of-drives")));
+    let drives = Drives::new(DRIVES, places)
+        .keeping(covers)
+        .reading_inside(insides);
     drives.show(directories);
+    Ok(Arc::new(drives))
+}
+
+/// The books of the drives and of the servers.
+fn library(drives: Arc<Drives>) -> anyhow::Result<Arc<Library>> {
+    let kept = kept()?;
+    let data = files::data().context("there is no home directory")?;
+    let covers = files::cache().and_then(|cache| files::covers(cache.join("covers")));
     let store = Store::new(data.join("books"));
     Library::open(&kept, store, covers, None, None, drives).context("cannot read what was kept")
 }
 
 fn run(cli: &Cli) -> anyhow::Result<i32> {
-    let library = library(&cli.directories)?;
+    let drives = drives(&cli.directories)?;
+    let library = library(Arc::clone(&drives))?;
     let source = Arc::new(Books::new(Arc::clone(library.shelves())));
-    window::run(source, library, kept()?, listen)
+    window::run(source, library, kept()?, |space| {
+        read_inside(space, drives)?;
+        listen(space)
+    })
+}
+
+/// Opens the books that are new, for the title and the series that they tell themselves:
+/// until then, they are shown by the names of their files.
+fn read_inside(space: &MediaSpace, drives: Arc<Drives>) -> anyhow::Result<()> {
+    let there = space.qt_thread();
+    thread::Builder::new()
+        .name("insides".to_owned())
+        .spawn(move || {
+            if drives.read_inside() {
+                // The window may have closed.
+                let _ = there.queue(|space| space.read_again());
+            }
+        })
+        .context("cannot start a thread")?;
+    Ok(())
 }
 
 /// Hears the controllers for these pages.

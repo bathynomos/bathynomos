@@ -99,6 +99,14 @@ QtObject {
     readonly property color scrimLight: Qt.rgba(0, 0, 0, 0.3)
     readonly property color textOverScrim: darkPalette.textPrimary
 
+    // The paper of a novel and its ink, which the reader chooses whatever the theme
+    readonly property color paperDark: darkPalette.bgBase
+    readonly property color inkDark: darkPalette.textSecondary
+    readonly property color paperSepia: "#f1e7d0"
+    readonly property color inkSepia: "#3b3022"
+    readonly property color paperLight: "#faf8f3"
+    readonly property color inkLight: "#1c1b19"
+
     // Type
     readonly property string fontFamily: "Manrope"
     readonly property int fontWeight: Font.Medium

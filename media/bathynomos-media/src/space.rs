@@ -24,6 +24,8 @@ pub struct Told {
     /// Such as who made it and when.
     pub facts: Vec<String>,
     pub summary: String,
+    /// The player is in the middle of it.
+    pub is_under_way: bool,
     pub sections: Vec<Section>,
 }
 
@@ -127,6 +129,7 @@ impl Space {
         for page in self.pages.iter_mut().filter(|page| page.is_of(id)) {
             page.facts.clone_from(&told.facts);
             page.summary.clone_from(&told.summary);
+            page.is_under_way = told.is_under_way;
             page.renew([&[actions()], &told.sections[..]].concat());
         }
     }

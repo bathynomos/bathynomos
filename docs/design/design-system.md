@@ -36,6 +36,8 @@ These are dark whatever the theme: the boot scene and the sleep eye, which belon
 | `scrimLight` | `#000000` at 30 % | the same | The lighter dim the compositor draws over every output under quick access, so that the game under it, which goes on, stays readable; also over the blurred ground of a [cover](#components) |
 | `stroke`, `strokeStrong` | white at 8 %, 16 % | black at 8 %, 20 % | Outlines, the T3 divider, slider tracks; `stroke` also fills a button at rest, the tile of a game without art, but on Home (`bgTile`), and the disc of an avatar whose picture is not read or missing, on any surface |
 | `bgTile` | `stroke` over `bgBase`, opaque | the same | The tile of a game without art on Home, over which the picture of a theme does not show |
+| `paperDark`, `paperSepia`, `paperLight` | `bgBase` of the dark palette, `#f1e7d0`, `#faf8f3` | the same | The paper of a novel, which the reader chooses whatever the theme |
+| `inkDark`, `inkSepia`, `inkLight` | `textSecondary` of the dark palette, `#3b3022`, `#1c1b19` | the same | What is printed on each of them |
 | `textOverScrim` | `textPrimary` | the dark one | Text, icons and hints on a scrim |
 | `textPrimary` | `#f2f3f5` | `#17181b` | Text |
 | `textSecondary` | `#c3c6cc` | `#3d4046` | Values, secondary text |
@@ -177,6 +179,7 @@ Every size in `Metrics`, in units of the 1080-line design space. Type sizes and 
 | `toggleWidth`, `toggleHeight` | 64, 36 | Toggle |
 | `sliderTrack`, `sliderKnob`, `sliderValueWidth` | 8, 28, 112 | Slider and level indicator track; width of the right-aligned value of a level row or a controller test row |
 | `controlTrack` | 240 | Fixed width of the bar of a controller test row |
+| `stepTrack` | 160 | Bar of a setting that goes by steps, beside its label: the size of a text |
 | `meterHeight` | 12 | ProgressBar |
 | `speedGraph` | 140 | SpeedGraph, high |
 | `tabPaddingX`, `tabPaddingY` | 26, 8 | Tabs |
@@ -295,7 +298,7 @@ The default name fits on one line in the narrowest of them: "Profile 8" is 117 w
 
 ## Icons
 
-Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colour of the text beside them. The glyphs that are only lines have no useful fill and use the bold style: `arrow-clockwise`, `arrow-counter-clockwise`, `arrow-left`, `arrow-right`, `arrows-out-line-horizontal`, `bluetooth`, `caret-left`, `caret-right`, `check`, `circle-notch`, `dots-three`, `download-simple`, `globe`, `plus`, `power`, `scroll`, `wifi-high`, `wifi-low`, `wifi-medium`, `wifi-none` and `x`. So does `columns`, which reads as a pause when filled. Three are used in both: `arrow-fat-up-bold` names the outline of `arrow-fat-up`, and `caret-left-fill` and `caret-right-fill` the solid carets, which the keyboard has because its symbols include < and >. Icons mark navigation entries (leading icon of a [Row](#components) at `iconRow`), device rows, network rows, the system row, Home's bottom left (controllers and display mode), the quick access bottom row (display mode), the status bar, status in notices and the subject of an empty or failed screen. [Art and icons, or text alone](#art-and-icons-or-text-alone) says when a new element takes one. The shell refers to an icon by its Phosphor name:
+Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colour of the text beside them. The glyphs that are only lines have no useful fill and use the bold style: `arrow-clockwise`, `arrow-counter-clockwise`, `arrow-left`, `arrow-right`, `arrows-out-line-horizontal`, `bluetooth`, `caret-left`, `caret-right`, `check`, `circle-notch`, `dots-three`, `download-simple`, `globe`, `list-bullets`, `plus`, `power`, `scroll`, `text-aa`, `wifi-high`, `wifi-low`, `wifi-medium`, `wifi-none` and `x`. So does `columns`, which reads as a pause when filled. Three are used in both: `arrow-fat-up-bold` names the outline of `arrow-fat-up`, and `caret-left-fill` and `caret-right-fill` the solid carets, which the keyboard has because its symbols include < and >. Icons mark navigation entries (leading icon of a [Row](#components) at `iconRow`), device rows, network rows, the system row, Home's bottom left (controllers and display mode), the quick access bottom row (display mode), the status bar, status in notices and the subject of an empty or failed screen. [Art and icons, or text alone](#art-and-icons-or-text-alone) says when a new element takes one. The shell refers to an icon by its Phosphor name:
 
 | Use | Name |
 |---|---|
@@ -310,6 +313,7 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | The player: the book before, the one after, back to where a jump left | `skip-back`, `skip-forward`, `arrow-counter-clockwise` |
 | The pages of a book: two, one, as wide as the screen, one under the other | `book-open`, `file`, `arrows-out-line-horizontal`, `scroll` |
 | The way a book is read, from the right or from the left; its pages paired otherwise | `arrow-left`, `arrow-right`; `swap` |
+| The chapters of a novel; how its text looks | `list-bullets`, `text-aa` |
 | Airplane mode (status area, quick access) | `airplane` |
 | Settings > Network | `network` |
 | Signal of a network, from none to strong | `wifi-none`, `wifi-low`, `wifi-medium`, `wifi-high` |
