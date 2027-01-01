@@ -87,7 +87,7 @@ If a signature fails because of a secret, set it again, then choose "Re-run fail
 
 A version to try on a few machines before the first release, numbered below it, as `0.2.0`. It is made and published in the same way, with "alpha" ticked, which only its title shows: never tick "Set as a pre-release", or no console is told of it ([ADR 0060](adr/0060-releases-signed-outside-ci.md)).
 
-An alpha settles no format: a later version may not read its saves nor its library, and is then installed anew. The notes of that version say so.
+An alpha settles no format, but consoles are told of the next version as of any update. So a version that could not read the saves or the library of the alpha before it, or that changes its partitions, brings them over first. Without that, it is not published.
 
 ## Repairing a mistake
 

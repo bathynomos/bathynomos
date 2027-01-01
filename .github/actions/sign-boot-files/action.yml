@@ -1,10 +1,10 @@
 name: Sign the boot files of a release
 description: >-
   Signs what the firmware checks in the artifacts release-x86-64, release-arm64 and those of
-  the families of machines, and uploads the files as signed-files, and the list of their hashes as list. It runs in the
-  container of the image's Arch snapshot. All it runs is signed by Arch Linux, or named by its
-  hash in this repository: it restores no cache and takes no program from another job
-  (docs/adr/0107-releases-signed-in-protected-jobs.md).
+  the families of machines, and uploads the files as signed-files, and the list of their
+  hashes as list. It runs in the container of the image's Arch snapshot. All it runs is signed
+  by Arch Linux, or named by its hash in this repository: it restores no cache and takes no
+  program from another job (docs/adr/0107-releases-signed-in-protected-jobs.md).
 
 inputs:
   version:

@@ -134,7 +134,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The families of ADR 0069.
+        # The families of ADR 0069. Those of a release are also in FAMILIES, in the crate
+        # bathynomos-release, and in the action sign-boot-files.
         family: [h700]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 240
@@ -167,6 +168,7 @@ jobs:
       - name: The console starts on a 1080p TV
         run: target/debug/xtask vm --twin tv-1080p --image "out/image/$FAMILY/prod/bathynomos.raw" --cpus 4
       - name: Compress the image
+        if: ${{ !inputs.version }}
         run: zstd -T0 -10 "out/image/$FAMILY/prod/bathynomos.raw" -o "out/bathynomos-$FAMILY.raw.zst"
       - name: Get the key of the release
         if: ${{ inputs.version }}
@@ -187,11 +189,18 @@ jobs:
         run: tests/u-boot/build.sh
       - name: The previous version is back after an update that does not start, through U-Boot
         run: target/debug/xtask vm --twin tv-1080p --scenario rollback --label rollback --image "out/image/$FAMILY/prod/bathynomos.raw" --update out/update --payload out/payload --u-boot out/u-boot/flash.bin --cpus 4 --timeout 3600
+      - name: The release starts on a 1080p TV
+        if: ${{ inputs.version }}
+        run: target/debug/xtask vm --twin tv-1080p --label release --image "out/image/$FAMILY/update/bathynomos.raw" --cpus 4
       - name: Pack the release
         if: ${{ inputs.version }}
         env:
           VERSION: ${{ inputs.version }}
         run: target/debug/xtask release pack "$VERSION" --family "$FAMILY"
+      # It trusts the key of the releases: a card made from it takes the next ones.
+      - name: Compress the image of the release
+        if: ${{ inputs.version }}
+        run: zstd -T0 -10 "out/image/$FAMILY/update/bathynomos.raw" -o "out/bathynomos-$FAMILY.raw.zst"
       - name: Upload the release
         if: ${{ inputs.version }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

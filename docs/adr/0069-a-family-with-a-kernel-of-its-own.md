@@ -22,7 +22,7 @@ Both series are longer than the 20 patches of 0045, and a fault in them would re
 - **Which patches enter**: what the machine needs to start, show, sound, be played, sleep and connect. The limits of 0045 hold but for the number: a fault that is understood, no setting forced to please one program, no driver where the kernel's own drivers do the work.
 - **The updates of a family are its own.** `ImageId=` is `bathynomos-<family>`, and the files of an update carry it, so a console never takes another's. `cargo xtask update --family <family>` makes one. One release and one signed list hold them all.
 - **A family ends** when the kernel of the ARM image is enough: its last version takes the files of the ARM image.
-- **Every release holds the updates of a family, and no card for it until a machine was tried** (amended 2027-01-01). A family used to enter a release only once it was tried, but each trial then took a card written again. Whoever tries a machine now writes one card, and its next versions come over the network. Nobody else meets the family: no card of it is published. A family whose image fails stops the release, as the other images do; one that is given up leaves `FAMILIES` in `bathynomos-release`.
+- **Every release holds the updates of a family, and no card for it until a machine was tried** (amended 2027-01-01). A family used to enter a release only once it was tried, but each trial then took a card written again. Whoever tries a machine now writes one card, made with `cargo xtask card <family> <machine> --image` from the image of a release, which its workflow keeps for a week, and the next versions come over the network. The image of any other build trusts a test key and refuses them. Nobody else meets the family: no card of it is published. A family whose image fails stops the release, as the other images do; one that is given up leaves `FAMILIES` in `bathynomos-release`.
 
 ## The H700
 - **The kernel** is that of Arch Linux ARM, the same version and configuration, with the drivers it leaves out, without the processors of other makers, and with the series of `image/arm64/h700/packages`. The package also carries the commands that wake each panel, which its driver reads as firmware, from ROCKNIX.
@@ -46,7 +46,7 @@ Both series are longer than the 20 patches of 0045, and a fault in them would re
 
 A first measure: of the 24 patches that this series takes from ROCKNIX, made for 7.3.5, 22 apply to 7.4 as they are, one needed two lines changed, and one lost a part that Linux 7.4 has. Eleven more are ours, and a twelfth is the tree of a console that ROCKNIX added since.
 
-**A security fix of the kernel** reaches a family when its series applies. If it does not within a week, the family's release waits and says so; the other machines do not wait.
+**A security fix of the kernel** reaches a family when its series applies. If it does not within a week, the family leaves the next release, whose notes say so; the other machines do not wait.
 
 ## Alternatives rejected
 - **The series in the kernel of every ARM machine**: past the limit of 0045, and its risk for all.
