@@ -1022,6 +1022,8 @@ dependencies = [
  "libmpv2",
  "libmpv2-sys",
  "pkg-config",
+ "serde",
+ "serde_json",
  "tempfile",
  "tracing",
  "tracing-subscriber",

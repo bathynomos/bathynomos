@@ -11,7 +11,7 @@ use bathynomos_design::text_entry::Arrangement;
 use bathynomos_media::Songs;
 use bathynomos_media::source::Source;
 use bathynomos_media_pages::{MediaSpace, language, new_media_space};
-use bathynomos_player::player::PROGRAM;
+use bathynomos_player::process::PROGRAM;
 use bathynomos_reader_core::library::Library;
 use bathynomos_reader_core::novel::text::Text;
 use bathynomos_reader_core::state::Preferences;

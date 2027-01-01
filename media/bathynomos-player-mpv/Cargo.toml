@@ -13,6 +13,8 @@ bathynomos-confined = { path = "../../system/bathynomos-confined" }
 bathynomos-player = { path = "../bathynomos-player" }
 libmpv2 = { version = "7", default-features = false }
 libmpv2-sys = "4"
+serde.workspace = true
+serde_json.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 
