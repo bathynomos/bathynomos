@@ -328,8 +328,11 @@ mod tests {
         covers: &Arc<AccountCovers>,
         answer: Result<Option<Vec<u8>>, Failure>,
     ) -> Result<Option<Vec<u8>>, Box<dyn std::error::Error>> {
-        let file = File::options().write(true).open(covers.file("a"))?;
-        file.set_modified(SystemTime::now() - OLD - OLD)?;
+        // Closed at once: Windows does not replace a file that is open.
+        File::options()
+            .write(true)
+            .open(covers.file("a"))?
+            .set_modified(SystemTime::now() - OLD - OLD)?;
         assert_eq!(covers.get("a", || answer), Ok(Some(RED.to_vec())));
         // The thread has finished with one job when it takes the next.
         for name in ["b", "c"] {
