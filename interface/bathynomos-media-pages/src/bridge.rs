@@ -57,6 +57,7 @@ pub mod ffi {
         Media,
         All,
         Parts,
+        Season,
         Alike,
     }
 

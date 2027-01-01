@@ -64,6 +64,25 @@ pub struct Title {
     pub added: Option<Timestamp>,
     /// `None` when there is nothing to go on with.
     pub reached: Option<Reached>,
+    pub pictures: Pictures,
+}
+
+/// The pictures of a title, by what names a version of each and changes with it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Pictures {
+    /// Empty when nothing tells whether there is one.
+    pub cover: String,
+    pub scene: Option<String>,
+    pub logo: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Picture {
+    Cover,
+    /// A wide one, such as a moment of a film.
+    Scene,
+    /// The name of the title, as its makers draw it.
+    Logo,
 }
 
 /// What a part is called among the others. Each language has its own word for it.
@@ -71,6 +90,11 @@ pub struct Title {
 pub enum Number {
     Volume(String),
     Chapter(String),
+    Episode {
+        /// `None` for one that is apart from the seasons.
+        season: Option<u32>,
+        number: u32,
+    },
 }
 
 /// Where the player is in a title.

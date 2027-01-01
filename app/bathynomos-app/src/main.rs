@@ -8,8 +8,9 @@ use std::sync::Arc;
 use anyhow::Context;
 use bathynomos_controller::buttons::Button;
 use bathynomos_controller::{Change, Heard};
+use bathynomos_film_reader::PROGRAM;
 use bathynomos_media::source::Together;
-use bathynomos_media::{Books, Songs};
+use bathynomos_media::{Books, FilmReader, Films, Songs};
 use bathynomos_media_pages::MediaSpace;
 use bathynomos_reader_core::copies::Store;
 use bathynomos_reader_core::drive::Drives;
@@ -42,7 +43,7 @@ const BUTTONS: &[Button] = &[
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Cli {
-    /// What holds the books, the comics and the music.
+    /// What holds the films, the series, the music, the books and the comics.
     #[arg(value_name = "DIRECTORY", required = true)]
     directories: Vec<PathBuf>,
 }
@@ -105,7 +106,19 @@ fn run(cli: &Cli) -> anyhow::Result<i32> {
     let songs = Songs::new(cli.directories.clone(), &places.join("heard.json"))
         .context("cannot read where the books that are heard were left")?;
     let songs = Arc::new(songs);
-    let source = Together(vec![Arc::new(books), Arc::clone(&songs) as _]);
+    let program = std::env::current_exe().context("the application is nowhere")?;
+    let films = Films::new(
+        cli.directories.clone(),
+        Arc::new(FilmReader::new(program.with_file_name(PROGRAM))),
+        &places,
+        files::cache().map(|cache| cache.join("pictures-of-films")),
+    )
+    .context("cannot read where the films were left")?;
+    let source = Together(vec![
+        Arc::new(books),
+        Arc::clone(&songs) as _,
+        Arc::new(films),
+    ]);
     window::run(Arc::new(source), library, songs, kept()?, listen)
 }
 

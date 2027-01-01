@@ -11,6 +11,7 @@ publish.workspace = true
 bathynomos-audio-core = { path = "../bathynomos-audio-core" }
 bathynomos-controller = { path = "../../interface/bathynomos-controller", default-features = false }
 bathynomos-film-core = { path = "../bathynomos-film-core" }
+bathynomos-film-reader = { path = "../bathynomos-film-reader" }
 bathynomos-kit = { path = "../bathynomos-kit" }
 bathynomos-reader-core = { path = "../bathynomos-reader-core" }
 jiff = { version = "0.2", default-features = false, features = ["std"] }

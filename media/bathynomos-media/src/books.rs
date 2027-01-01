@@ -12,7 +12,7 @@ use tracing::warn;
 use crate::page::Section;
 use crate::source::Source;
 use crate::space::{Collection, Told};
-use crate::title::{Id, Title};
+use crate::title::{Id, Picture, Title};
 
 pub struct Books {
     shelves: Arc<Shelves>,
@@ -93,8 +93,9 @@ impl Source for Books {
         }
     }
 
-    fn cover(&self, id: &Id) -> Option<Vec<u8>> {
+    fn picture(&self, id: &Id, picture: Picture) -> Option<Vec<u8>> {
         let (shelf, cover) = match id {
+            _ if picture != Picture::Cover => return None,
             Id::BookSeries(key) => (key.shelf, Cover::Series(key.id.clone())),
             Id::Book(key) => (key.shelf, Cover::Book(key.id.clone())),
             _ => return None,
@@ -143,13 +144,16 @@ mod tests {
         };
         assert_eq!((&blake.name[..], blake.medium), ("Blake", Medium::Books));
         assert!(collection.started.is_empty());
-        assert!(books.cover(&blake.id).is_some());
+        assert!(books.picture(&blake.id, Picture::Cover).is_some());
         let told = Source::told(&books, &blake.id);
         let volumes = told.iter().flat_map(|told| &told.sections[0].entries);
         let volumes: Vec<_> = volumes.filter_map(|entry| entry.title()).collect();
         assert_eq!(volumes.len(), 2);
         assert_eq!(told.as_ref().map(|told| told.is_under_way), Some(false));
-        assert_eq!(books.cover(&volumes[1].id), Some(vec![2; 4]));
+        assert_eq!(
+            books.picture(&volumes[1].id, Picture::Cover),
+            Some(vec![2; 4])
+        );
         Ok(())
     }
 }

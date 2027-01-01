@@ -12,7 +12,7 @@ use bathynomos_kit::worker::Worker;
 use bathynomos_media::page::{About, Action, Entry, Heading, Page, Section};
 use bathynomos_media::source::Source;
 use bathynomos_media::space::{Ask, Collection, Outcome, Space};
-use bathynomos_media::title::{Id, Medium, Number, Title};
+use bathynomos_media::title::{Id, Medium, Number, Picture, Pictures, Title};
 use bathynomos_reader_core::lectern::Lectern;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QPoint, QQmlEngine, QString, QUrl, QVariant};
@@ -22,7 +22,7 @@ use crate::book::Flight;
 use crate::bridge::{MediaSpace, ffi};
 use crate::pictures::{self, Addresses};
 use crate::sound::Sound;
-use crate::told::{List, Map, list, map, text};
+use crate::told::{List, Map, list, map, number, text};
 
 /// How many covers tell of a medium.
 const SAMPLE: usize = 3;
@@ -159,7 +159,8 @@ impl MediaSpace {
             let _ = there.queue(move |mut this| {
                 this.as_mut().rust_mut().is_read = true;
                 if has_changed {
-                    this.read_again();
+                    this.as_mut().read_again();
+                    this.read_inside();
                 } else {
                     this.set_waiting(false);
                 }
@@ -414,37 +415,53 @@ impl MediaSpace {
             return None;
         }
         let list = sections.iter().map(|section| {
-            let entries = section.entries.iter().map(|entry| self.entry(entry));
-            QVariant::from(&map([
+            let is_season = matches!(section.heading, Heading::Season(_));
+            let entries = section.entries.iter();
+            let entries = entries.map(|entry| self.entry(entry, is_season));
+            let mut told = map([
                 (
                     "heading",
                     QVariant::from(&shown_heading(section.heading).repr),
                 ),
                 ("entries", list(entries)),
-            ]))
+            ]);
+            if let Heading::Season(Some(season)) = section.heading {
+                told.insert("season".into(), number(season));
+            }
+            QVariant::from(&told)
         });
         let list = QList::from(list.collect::<Vec<_>>());
         self.as_mut().rust_mut().seen[place] = Some(Arc::clone(sections));
         Some(list)
     }
 
-    fn entry(&self, entry: &Entry) -> QVariant {
+    /// An episode has the cover of its series but among those of its season.
+    fn entry(&self, entry: &Entry, is_in_season: bool) -> QVariant {
         match entry {
             Entry::Title(title) => {
                 let mut told = map([
                     ("name", text(&title.name)),
                     ("by", text(&title.by)),
                     ("length", QVariant::from(&length(title))),
-                    ("cover", self.cover(&title.id)),
+                    (
+                        "cover",
+                        match title.id {
+                            Id::Episode(_) if !is_in_season => {
+                                self.picture(title.page(), Picture::Cover, &title.pictures.cover)
+                            }
+                            _ => self.cover(title),
+                        },
+                    ),
                     ("share", QVariant::from(&share(title))),
                     ("medium", QVariant::from(&shown_medium(title.medium).repr)),
                 ]);
                 tell_number(&mut told, title.number.as_ref());
+                self.tell_wide(&mut told, title);
                 QVariant::from(&told)
             }
             Entry::Medium(medium) => {
                 let sample = self.rust().space.sample(*medium, SAMPLE);
-                let covers = sample.iter().map(|title| self.cover(&title.id));
+                let covers = sample.iter().map(|title| self.cover(title));
                 QVariant::from(&map([
                     ("medium", QVariant::from(&shown_medium(*medium).repr)),
                     ("covers", list(covers)),
@@ -470,7 +487,8 @@ impl MediaSpace {
             ("name", text(&title.name)),
             ("facts", text(&facts)),
             ("summary", text(&page.summary)),
-            ("cover", self.cover(&title.id)),
+            ("cover", self.cover(title)),
+            ("length", QVariant::from(&length(title))),
             ("isUnderWay", QVariant::from(&page.is_under_way)),
             (
                 "isHeard",
@@ -479,12 +497,32 @@ impl MediaSpace {
             ("medium", QVariant::from(&shown_medium(title.medium).repr)),
         ]);
         tell_number(&mut about, title.number.as_ref());
+        self.tell_wide(&mut about, title);
         about
     }
 
-    pub(crate) fn cover(&self, id: &Id) -> QVariant {
+    fn cover(&self, title: &Title) -> QVariant {
+        self.picture(&title.id, Picture::Cover, &title.pictures.cover)
+    }
+
+    /// The pictures that are wide, which few titles have.
+    fn tell_wide(&self, told: &mut Map, title: &Title) {
+        let Pictures { scene, logo, .. } = &title.pictures;
+        for (name, picture, version) in [
+            ("backdrop", Picture::Scene, scene),
+            ("logo", Picture::Logo, logo),
+        ] {
+            if let Some(version) = version {
+                let picture = self.picture(title.page(), picture, version);
+                told.insert(name.into(), picture);
+            }
+        }
+    }
+
+    pub(crate) fn picture(&self, id: &Id, picture: Picture, version: &str) -> QVariant {
         let addresses = self.rust().addresses.lock();
-        let address = addresses.unwrap_or_else(PoisonError::into_inner).of(id);
+        let mut addresses = addresses.unwrap_or_else(PoisonError::into_inner);
+        let address = addresses.of(id, picture, version);
         QVariant::from(&QUrl::from(address.as_str()))
     }
 }
@@ -514,6 +552,13 @@ pub(crate) fn tell_number(told: &mut Map, number: Option<&Number>) {
     let (word, number) = match number {
         Some(Number::Volume(number)) => ("volume", number),
         Some(Number::Chapter(number)) => ("chapter", number),
+        Some(Number::Episode { season, number }) => {
+            told.insert("episode".into(), self::number(*number));
+            if let Some(season) = season {
+                told.insert("season".into(), self::number(*season));
+            }
+            return;
+        }
         None => return,
     };
     told.insert(QString::from(word), text(number));
@@ -549,6 +594,7 @@ fn shown_heading(heading: Heading) -> ffi::Heading {
         Heading::Media => ffi::Heading::Media,
         Heading::All => ffi::Heading::All,
         Heading::Parts => ffi::Heading::Parts,
+        Heading::Season(_) => ffi::Heading::Season,
         Heading::Alike => ffi::Heading::Alike,
     }
 }

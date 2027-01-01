@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use bathynomos_film_core::library::{self, EpisodeVideo, Kind, Library, Started};
 
-use crate::title::{Id, Medium, Reached, Title};
+use crate::page::{Heading, Layout, Section};
+use crate::title::{Id, Medium, Number, Pictures, Reached, Title};
 
 impl From<&library::Title> for Title {
     fn from(title: &library::Title) -> Self {
@@ -12,6 +13,8 @@ impl From<&library::Title> for Title {
             Kind::Film => (Id::Film(title.id.clone()), Medium::Films),
             Kind::Series => (Id::Series(title.id.clone()), Medium::Series),
         };
+        let (poster, scene) = (&title.pictures.poster, &title.pictures.backdrop);
+        let (poster, scene) = (poster.as_ref(), scene.as_ref());
         Self {
             id,
             part_of: None,
@@ -24,6 +27,13 @@ impl From<&library::Title> for Title {
                 .and_then(|it| Duration::try_from_secs_f64(it).ok()),
             added: title.added,
             reached: None,
+            pictures: Pictures {
+                // Without a poster, it is a part of the scene.
+                cover: poster.or(scene).cloned().unwrap_or_default(),
+                // The other way round, the poster is better than nothing.
+                scene: scene.or(poster).cloned(),
+                logo: title.pictures.logo.clone(),
+            },
         }
     }
 }
@@ -43,11 +53,30 @@ impl Title {
         let started = video.start("");
         let is_started = !video.watched && video.position > 0.0;
         let episode = self.clone().left_in(&started);
+        let length = video
+            .length
+            .and_then(|it| Duration::try_from_secs_f64(it).ok());
         Self {
             added: None,
+            length: length.or(episode.length),
             reached: episode.reached.filter(|_| is_started),
+            pictures: Pictures {
+                cover: video.episode.still.clone().unwrap_or_default(),
+                ..episode.pictures
+            },
             ..episode
         }
+    }
+
+    /// The seasons of this series.
+    pub fn seasons(&self, episodes: &[EpisodeVideo]) -> Vec<Section> {
+        let seasons = library::seasons(episodes).into_iter();
+        let seasons = seasons.map(|places| {
+            let season = episodes[places.start].episode.season.filter(|it| *it > 0);
+            let episodes = episodes[places].iter().map(|video| self.episode(video));
+            Section::of_titles(Heading::Season(season), Layout::Line, episodes)
+        });
+        seasons.collect()
     }
 
     /// The film, or the episode of this series.
@@ -65,7 +94,10 @@ impl Title {
                 id: Id::Episode(started.video.clone()),
                 part_of: Some(self.id),
                 name: episode.name.clone(),
-                number: None,
+                number: episode.number.map(|number| Number::Episode {
+                    season: episode.season.filter(|it| *it > 0),
+                    number,
+                }),
                 by: self.name,
                 reached,
                 ..self

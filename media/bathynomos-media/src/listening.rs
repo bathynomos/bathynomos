@@ -5,7 +5,7 @@ use bathynomos_audio_core::library::{Album, Kind, Song};
 use bathynomos_audio_core::podcasts::Podcast;
 
 use crate::page::{Heading, Layout, Section};
-use crate::title::{Id, Medium, Reached, Title};
+use crate::title::{Id, Medium, Pictures, Reached, Title};
 
 /// An album, a book, or an episode, which are all kept as songs.
 impl From<&Album> for Title {
@@ -28,6 +28,7 @@ impl From<&Album> for Title {
             length: Some(album.length),
             added: album.songs.iter().filter_map(|song| song.added).max(),
             reached: None,
+            pictures: Pictures::default(),
         }
     }
 }
@@ -49,6 +50,7 @@ impl From<&Song> for Title {
             length: Some(song.length),
             added: song.added,
             reached: None,
+            pictures: Pictures::default(),
         }
     }
 }
@@ -84,6 +86,7 @@ impl From<&Podcast> for Title {
             length: None,
             added: last.filter(|last| *last > podcast.followed),
             reached: None,
+            pictures: Pictures::default(),
         }
     }
 }
@@ -150,6 +153,7 @@ mod tests {
             length: Some(Duration::from_secs(200)),
             added: Timestamp::from_second(9).ok(),
             reached: None,
+            pictures: Pictures::default(),
         };
         assert_eq!(title, Some(expected));
     }

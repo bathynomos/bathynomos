@@ -14,7 +14,7 @@ use bathynomos_audio_core::timer::{self, Until};
 use bathynomos_audio_core::track::Track;
 use bathynomos_controller::buttons::{Button, Repeat};
 use bathynomos_kit::worker::Worker;
-use bathynomos_media::title::{Id, Title};
+use bathynomos_media::title::{Id, Picture, Title};
 use bathynomos_media::{Heard, Songs};
 use bathynomos_player::playback::Report;
 use bathynomos_player::player::Player;
@@ -224,7 +224,7 @@ impl MediaSpace {
         if let Some(track) = self.stage.as_ref().and_then(|it| it.stage.song()) {
             told.insert(
                 "cover".into(),
-                self.cover(&Id::Song(track.song().id.clone())),
+                self.picture(&Id::Song(track.song().id.clone()), Picture::Cover, ""),
             );
         }
         self.as_mut().set_sound(told);

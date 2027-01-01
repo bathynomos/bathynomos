@@ -10,8 +10,8 @@ pub fn text(text: &str) -> QVariant {
 }
 
 /// A count or a place.
-pub fn number(number: usize) -> QVariant {
-    QVariant::from(&i32::try_from(number).unwrap_or(i32::MAX))
+pub fn number(number: impl TryInto<i32>) -> QVariant {
+    QVariant::from(&number.try_into().unwrap_or(i32::MAX))
 }
 
 pub fn list(items: impl Iterator<Item = QVariant>) -> QVariant {

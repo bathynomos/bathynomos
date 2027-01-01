@@ -2,9 +2,11 @@
 //! tells its titles in the same words, and the pages that show them know no other.
 
 mod books;
+mod films;
 pub mod home;
 mod listening;
 pub mod page;
+mod reader;
 mod reading;
 mod songs;
 pub mod source;
@@ -13,4 +15,6 @@ pub mod title;
 mod watching;
 
 pub use books::Books;
+pub use films::Films;
+pub use reader::FilmReader;
 pub use songs::{Heard, Songs};

@@ -1,6 +1,7 @@
 pragma Singleton
 
 import QtQml
+import BathynomOS.Media
 
 // The words for what the space tells of a title.
 QtObject {
@@ -9,7 +10,7 @@ QtObject {
         const place = numbered(title);
         if (place === "")
             return title?.name ?? "";
-        //: %1 is "Volume 3" or "Chapter 12", and %2 its own title.
+        //: %1 is "Volume 3", "Chapter 12" or "Episode 5", and %2 its own title.
         return title.name === "" ? place : qsTr("%1: %2").arg(place).arg(title.name);
     }
 
@@ -20,6 +21,9 @@ QtObject {
 
     // A part away from what it is a part of.
     function full(title: var): string {
+        if (title?.episode !== undefined)
+            //: %1 is a series, and %2 "Season 1, episode 2".
+            return qsTr("%1 · %2").arg(title.by).arg(placed(title));
         const place = shortly(title);
         if (!title?.by || place === title.by || numbered(title) === "")
             return place;
@@ -34,7 +38,29 @@ QtObject {
         if (title?.chapter !== undefined)
             //: %1 is the number of a chapter of a manga.
             return qsTr("Chapter %1").arg(title.chapter);
+        if (title?.episode !== undefined)
+            //: %1 is the number of an episode in its season.
+            return qsTr("Episode %1").arg(number(title.episode));
         return "";
+    }
+
+    // Where an episode is in its series.
+    function placed(title: var): string {
+        if (title.season === undefined)
+            return numbered(title);
+        //: The numbers of a season and of an episode of a series.
+        return qsTr("Season %1, episode %2").arg(number(title.season)).arg(number(title.episode));
+    }
+
+    function season(section: var): string {
+        //: %1 is the number of a season of a series. The specials are the episodes apart from the seasons.
+        return section.season === undefined ? qsTr("Specials") : qsTr("Season %1").arg(number(section.season));
+    }
+
+    // What is told of a title under its name.
+    function facts(title: var): string {
+        const length = title?.medium === MediaSpace.Films && title.length > 0 ? minutes(Math.max(1, Math.round(title.length / 60))) : "";
+        return [title?.facts, length].filter(fact => fact).join(" · ");
     }
 
     // How long it is, from a number of seconds; empty for none.

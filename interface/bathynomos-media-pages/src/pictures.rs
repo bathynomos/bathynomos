@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use bathynomos_kit::readers::{Count, Read, Readers};
 use bathynomos_media::source::Source;
-use bathynomos_media::title::Id;
+use bathynomos_media::title::{Id, Picture};
 use bathynomos_reader_core::gallery::{self, Gallery};
 use cxx::UniquePtr;
 use cxx_qt_lib::{QQmlEngine, QString};
@@ -62,29 +62,32 @@ mod ffi {
 // SAFETY: it only holds a QPromise, which any one thread may fulfil, and a size.
 unsafe impl Send for ffi::Reply {}
 
-/// The titles by the numbers that stand for them in the addresses of their covers.
+/// The pictures of the titles by the numbers that stand for them in their addresses. Another
+/// version of one has another number.
 #[derive(Debug, Default)]
 pub struct Addresses {
-    titles: Vec<Id>,
-    places: HashMap<Id, usize>,
+    pictures: Vec<(Id, Picture)>,
+    places: HashMap<(Id, Picture, String), usize>,
 }
 
 impl Addresses {
-    pub fn of(&mut self, id: &Id) -> String {
-        let place = *self.places.entry(id.clone()).or_insert_with(|| {
-            self.titles.push(id.clone());
-            self.titles.len() - 1
+    pub fn of(&mut self, id: &Id, picture: Picture, version: &str) -> String {
+        let key = (id.clone(), picture, version.to_owned());
+        let place = *self.places.entry(key).or_insert_with(|| {
+            self.pictures.push((id.clone(), picture));
+            self.pictures.len() - 1
         });
         format!("image://{PROVIDER}/{place}")
     }
 
-    fn title(&self, address: &str) -> Option<&Id> {
-        self.titles.get(address.parse::<usize>().ok()?)
+    fn picture(&self, address: &str) -> Option<&(Id, Picture)> {
+        self.pictures.get(address.parse::<usize>().ok()?)
     }
 }
 
 struct Asked {
     id: Id,
+    picture: Picture,
     reply: UniquePtr<ffi::Reply>,
 }
 
@@ -104,7 +107,8 @@ impl Read for OfSource {
 
     fn answer(&self, mut asked: Asked) {
         // A reply that is dropped is one without a picture.
-        if let (Some(file), Some(reply)) = (self.0.cover(&asked.id), asked.reply.as_mut()) {
+        let file = self.0.picture(&asked.id, asked.picture);
+        if let (Some(file), Some(reply)) = (file, asked.reply.as_mut()) {
             reply.finish_file(&file);
         }
     }
@@ -131,8 +135,8 @@ pub fn provide_covers(
     let readers = Readers::open(OfSource(source), READERS)?;
     let find = move |address: &str, reply| {
         let addresses = addresses.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(id) = addresses.title(address).cloned() {
-            readers.ask(Asked { id, reply });
+        if let Some((id, picture)) = addresses.picture(address).cloned() {
+            readers.ask(Asked { id, picture, reply });
         }
     };
     let covers = Box::new(Pictures(Box::new(find)));
@@ -171,15 +175,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_address_stands_for_one_title() {
+    fn an_address_stands_for_one_picture() {
         let mut addresses = Addresses::default();
         let [film, album] = [Id::Film("1".to_owned()), Id::Album("1".to_owned())];
-        let of_film = addresses.of(&film);
-        assert_ne!(addresses.of(&album), of_film);
-        assert_eq!(addresses.of(&film), of_film);
+        let of_film = addresses.of(&film, Picture::Cover, "1");
+        assert_ne!(addresses.of(&album, Picture::Cover, "1"), of_film);
+        assert_ne!(addresses.of(&film, Picture::Cover, "2"), of_film);
+        assert_ne!(addresses.of(&film, Picture::Scene, "1"), of_film);
+        assert_eq!(addresses.of(&film, Picture::Cover, "1"), of_film);
         let number = of_film.rsplit('/').next().unwrap_or_default();
-        assert_eq!(addresses.title(number), Some(&film));
-        assert_eq!(addresses.title("9"), None);
-        assert_eq!(addresses.title("film"), None);
+        assert_eq!(addresses.picture(number), Some(&(film, Picture::Cover)));
+        assert_eq!(addresses.picture("9"), None);
+        assert_eq!(addresses.picture("film"), None);
     }
 }

@@ -22,13 +22,18 @@ pub enum Heading {
     All,
     /// What a title is made of.
     Parts,
+    /// The episodes of one; `None` for those that are apart from the seasons.
+    Season(Option<u32>),
     Alike,
 }
 
 impl Heading {
     /// Whether its titles play at once, where the others open their page.
     pub fn plays(self) -> bool {
-        matches!(self, Self::Resumed | Self::Next | Self::Parts)
+        matches!(
+            self,
+            Self::Resumed | Self::Next | Self::Parts | Self::Season(_)
+        )
     }
 }
 
@@ -253,6 +258,7 @@ impl Page {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::title::Pictures;
 
     fn titles(heading: Heading, layout: Layout, names: &str) -> Section {
         let titles = names.chars().map(|name| Title {
@@ -265,6 +271,7 @@ mod tests {
             length: None,
             added: None,
             reached: None,
+            pictures: Pictures::default(),
         });
         Section::of_titles(heading, layout, titles)
     }

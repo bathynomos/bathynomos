@@ -270,7 +270,7 @@ impl Space {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::title::Reached;
+    use crate::title::{Pictures, Reached};
 
     fn title(medium: Medium, name: &str) -> Title {
         Title {
@@ -283,6 +283,7 @@ mod tests {
             length: None,
             added: None,
             reached: None,
+            pictures: Pictures::default(),
         }
     }
 

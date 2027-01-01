@@ -22,8 +22,14 @@ use crate::drive::{self, Contents, Drive, Files, Found};
 const TOLD_EVERY: Duration = Duration::from_secs(10);
 
 /// What was read in the files, which is slow to read again.
+#[derive(Debug)]
+pub struct Book {
+    file: PathBuf,
+    read: Read,
+}
+
 #[derive(Debug, Default, Serialize, Deserialize)]
-struct Book {
+struct Read {
     /// By [`Found::id`].
     videos: HashMap<String, Video>,
     descriptions: HashMap<PathBuf, Told>,
@@ -100,13 +106,7 @@ pub fn follow(
     let mut follower = Follower {
         decoder,
         mounts: Mounts::open()?,
-        book: files::read(&file)
-            .unwrap_or_else(|error| {
-                warn!(%error, "the files of the drives are read again");
-                None
-            })
-            .unwrap_or_default(),
-        file,
+        book: Book::open(file),
         gate,
         may_read,
         report,
@@ -125,7 +125,6 @@ struct Follower<R> {
     decoder: Arc<dyn Decoder>,
     mounts: Mounts,
     book: Book,
-    file: PathBuf,
     gate: Arc<Gate>,
     may_read: bool,
     report: R,
@@ -151,61 +150,83 @@ impl<R: Fn(News) -> bool> Follower<R> {
 
     /// False once nobody listens any more.
     fn tell(&self, files: &Files) -> bool {
-        let read = |video: &Found| Some(&self.book.video(video)?.contents);
-        let told = |nfo: &Nfo| self.book.told(nfo)?.description.as_ref();
-        (self.report)(News::Read(Box::new(Drive::new(files, read, told))))
+        (self.report)(News::Read(Box::new(self.book.drive(files))))
     }
 
-    /// Reads the files never seen before, until a drive comes or goes: first
-    /// the descriptions, which are short. False once nobody listens any more.
+    /// Reads the files never seen before, until a drive comes or goes. False once
+    /// nobody listens any more.
     fn read_new(&mut self, files: &Files) -> io::Result<bool> {
-        let descriptions = files.descriptions().map(File::Description);
-        let videos = files.videos.iter().map(File::Video);
-        Ok(self.read_each(descriptions, files)? && self.read_each(videos, files)?)
-    }
-
-    fn read_each<'a>(
-        &mut self,
-        new: impl Iterator<Item = File<'a>>,
-        files: &Files,
-    ) -> io::Result<bool> {
-        let mut told = Instant::now();
-        let mut is_new = false;
-        for file in new {
-            if self.book.has(file) {
-                continue;
-            }
-            self.gate.pass();
-            if self.mounts.have_changed()? {
+        let mut have_changed = false;
+        while !have_changed {
+            let started = Instant::now();
+            let is_new = self.book.read_new(files, &*self.decoder, || {
+                self.gate.pass();
+                have_changed = self.mounts.have_changed()?;
+                Ok(!have_changed && started.elapsed() < TOLD_EVERY)
+            })?;
+            if !is_new {
                 break;
             }
-            match self.book.read(file, &*self.decoder) {
-                Ok(()) => is_new = true,
-                // It may be going away: another time.
-                Err(error) => warn!(%error, "a file of the drive is not read"),
-            }
-            if is_new && told.elapsed() >= TOLD_EVERY {
-                self.keep();
-                if !self.tell(files) {
-                    return Ok(false);
-                }
-                (told, is_new) = (Instant::now(), false);
+            if !self.tell(files) {
+                return Ok(false);
             }
         }
-        if is_new {
-            self.keep();
-        }
-        Ok(!is_new || self.tell(files))
-    }
-
-    fn keep(&self) {
-        if let Err(error) = files::keep(&self.file, &self.book) {
-            warn!(%error, "what is on the drives is not kept");
-        }
+        Ok(true)
     }
 }
 
 impl Book {
+    /// What was kept in `file`.
+    pub fn open(file: PathBuf) -> Self {
+        let read = files::read(&file).unwrap_or_else(|error| {
+            warn!(%error, "the files of the drives are read again");
+            None
+        });
+        Self {
+            file,
+            read: read.unwrap_or_default(),
+        }
+    }
+
+    /// What these files are, as far as they were read.
+    pub fn drive(&self, files: &Files) -> Drive {
+        let read = |video: &Found| Some(&self.read.video(video)?.contents);
+        let told = |nfo: &Nfo| self.read.told(nfo)?.description.as_ref();
+        Drive::new(files, read, told)
+    }
+
+    /// Reads those never seen before, first the descriptions, which are short. It asks
+    /// before each whether to `go_on`. Whether any was read.
+    pub fn read_new(
+        &mut self,
+        files: &Files,
+        decoder: &dyn Decoder,
+        mut go_on: impl FnMut() -> io::Result<bool>,
+    ) -> io::Result<bool> {
+        let descriptions = files.descriptions().map(File::Description);
+        let videos = files.videos.iter().map(File::Video);
+        let mut is_new = false;
+        for file in descriptions.chain(videos) {
+            if self.read.has(file) {
+                continue;
+            }
+            if !go_on()? {
+                break;
+            }
+            match self.read.read(file, decoder) {
+                Ok(()) => is_new = true,
+                // It may be going away: another time.
+                Err(error) => warn!(%error, "a file of the drive is not read"),
+            }
+        }
+        if is_new && let Err(error) = files::keep(&self.file, &self.read) {
+            warn!(%error, "what is on the drives is not kept");
+        }
+        Ok(is_new)
+    }
+}
+
+impl Read {
     fn video(&self, video: &Found) -> Option<&Video> {
         let known = self.videos.get(&video.id)?;
         (known.changed == video.changed).then_some(known)
@@ -261,7 +282,7 @@ mod tests {
             size,
             changed: None,
         };
-        let mut book = Book::default();
+        let mut book = Read::default();
         assert!(book.read(File::Description(&nfo(1)), &NoFilm).is_err());
         assert!(!book.has(File::Description(&nfo(1))));
         for (size, title) in [(1, "One"), (2, "Two")] {

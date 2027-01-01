@@ -4,7 +4,7 @@ use bathynomos_reader_core::naming::{Kind, Name};
 use bathynomos_reader_core::shelf::{Book, Details, Series};
 
 use crate::page::{Heading, Layout, Section};
-use crate::title::{Id, Medium, Number, Reached, Title};
+use crate::title::{Id, Medium, Number, Pictures, Reached, Title};
 
 impl From<&Series> for Title {
     fn from(series: &Series) -> Self {
@@ -18,6 +18,7 @@ impl From<&Series> for Title {
             length: None,
             added: series.added,
             reached: None,
+            pictures: Pictures::default(),
         }
     }
 }
@@ -53,6 +54,7 @@ impl From<&Book> for Title {
                 share,
                 at: book.last_read(),
             }),
+            pictures: Pictures::default(),
         }
     }
 }

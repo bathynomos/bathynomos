@@ -86,7 +86,7 @@ fn in_turn<'a>(titles: impl Iterator<Item = &'a Title>) -> Vec<Title> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::title::{Id, Reached};
+    use crate::title::{Id, Pictures, Reached};
 
     const DAY: i64 = 24 * 3600;
     const NOW: i64 = 1000 * DAY;
@@ -106,6 +106,7 @@ mod tests {
             length: None,
             added: day(added),
             reached: None,
+            pictures: Pictures::default(),
         }
     }
 

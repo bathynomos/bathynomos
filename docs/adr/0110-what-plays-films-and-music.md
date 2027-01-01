@@ -11,6 +11,7 @@ It also rejected a service apart from the app, because that made two programs fo
 - **`bathynomos-player-mpv` plays, and nothing else.** It is libmpv behind a socket, started by whoever shows the pages, and ends with it. `bathynomos-player` has the other side: the queue, what a press does to it, and the messages.
 - **It is given open files, never paths.** Each order that names a song comes with the descriptor of its file. Before libmpv starts, the program gives up with Landlock every file but those of the system, all writing outside `/dev`, other programs and TCP. What reads a server stays in the application, which has its keys.
 - **It only runs while something is to be heard.** It starts with the first song and ends with the last, so that multimedia costs nothing to a game once it is silent.
+- **`bathynomos-film-reader-ffmpeg` reads films without playing them**: how long they are, their covers and their pictures at any moment, for the pages and for the seek bar. It is FFmpeg in a process of its own for each film, which needs neither sound nor devices, so `bathynomos-confined` leaves it nothing but the film and a socket. A film that ends it has no picture, and the pages go on.
 - **Its end is not the end of the music.** Another one starts at the place that was reached. A file that ends the player twice at the same place is left for the next one, and after five failures in a row the music stops.
 - **The bounds of 0062 hold for it**: on a console it has a unit of its own, with its memory bounded, and the kernel takes it before the game.
 
@@ -21,6 +22,6 @@ It also rejected a service apart from the app, because that made two programs fo
 
 ## Alternatives rejected
 - **libmpv in the shell**: the reason of 0062 stands.
-- **The seccomp filter of `bathynomos-confined`**, which suits a program that reads one file and ends: sound needs threads, devices and a service.
+- **The seccomp filter of `bathynomos-confined`** for what plays too: sound needs threads, devices and a service.
 - **Paths instead of descriptors**: the program would need the drives of the player, whose places are not known when it starts.
 - **A program for each song**: there would be a gap between two.

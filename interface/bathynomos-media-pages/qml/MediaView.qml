@@ -20,6 +20,8 @@ Item {
     readonly property var icons: ["film-strip", "monitor-play", "music-notes", "microphone", "book-open"]
     // Of their covers.
     readonly property var shapes: [2 / 3, 2 / 3, 1, 1, 0.71]
+    // Of the picture of an episode.
+    readonly property real sceneShape: 16 / 9
 
     // The section of a page that is about this, and an empty one where there is none.
     function section(sections, heading) {
@@ -32,8 +34,9 @@ Item {
     // have its cover.
     function shaped(entries, within = false) {
         return Array.from(entries, entry => Object.assign({
-                shape: shapes[entry.medium]
+                shape: within && entry.episode !== undefined ? sceneShape : shapes[entry.medium]
             }, entry, {
+                facts: Words.facts(entry),
                 name: within ? Words.name(entry) : Words.full(entry),
                 value: Words.time(entry.length),
                 cover: within && entry.medium === MediaSpace.Music ? "" : entry.cover
@@ -52,6 +55,8 @@ Item {
             return [qsTr("All films"), qsTr("All series"), qsTr("All the music"), qsTr("All podcasts"), qsTr("All books and comics")][space.openMedium];
         case MediaSpace.Alike:
             return qsTr("More like this");
+        case MediaSpace.Season:
+            return Words.season(section);
         default:
             return "";
         }
@@ -63,7 +68,7 @@ Item {
                     heading: heading(section),
                     kind: kindOf(section),
                     shape: shapes[section.entries[0].medium],
-                    entries: shaped(section.entries, section.heading === MediaSpace.Parts)
+                    entries: shaped(section.entries, [MediaSpace.Parts, MediaSpace.Season].includes(section.heading))
                 }));
     }
 
@@ -170,8 +175,10 @@ Item {
             anchors.fill: parent
             metrics: root.metrics
             name: Words.name(title.about)
-            facts: title.about.facts ?? ""
+            facts: Words.facts(title.about)
             summary: title.about.summary ?? ""
+            logo: title.about.logo ?? ""
+            backdrop: title.about.backdrop ?? ""
             cover: title.about.cover ?? ""
             action: title.accept
             icon: title.about.medium === MediaSpace.Books && !title.about.isHeard ? "book-open" : "play"

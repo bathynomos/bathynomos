@@ -17,7 +17,7 @@ use tracing::warn;
 use crate::page::Section;
 use crate::source::Source;
 use crate::space::{Collection, Told};
-use crate::title::{Id, Title};
+use crate::title::{Id, Picture, Title};
 
 pub struct Songs {
     directories: Vec<PathBuf>,
@@ -189,10 +189,13 @@ impl Source for Songs {
         })
     }
 
-    fn cover(&self, id: &Id) -> Option<Vec<u8>> {
+    fn picture(&self, id: &Id, picture: Picture) -> Option<Vec<u8>> {
         let (Id::Album(song) | Id::Audiobook(song) | Id::Song(song)) = id else {
             return None;
         };
+        if picture != Picture::Cover {
+            return None;
+        }
         let read = self.read();
         let (found, _) = read.files.get(song)?;
         found
@@ -257,7 +260,10 @@ mod tests {
             (&reef.name[..], reef.medium, reef.length),
             ("Reef", Medium::Books, Some(Duration::from_secs(2)))
         );
-        assert_eq!(songs.cover(&tides.id), Some(b"blue".to_vec()));
+        assert_eq!(
+            songs.picture(&tides.id, Picture::Cover),
+            Some(b"blue".to_vec())
+        );
         let told = songs.told(&tides.id);
         let parts = told.iter().flat_map(|told| &told.sections[0].entries);
         let parts: Vec<_> = parts.filter_map(|entry| entry.title()).collect();
