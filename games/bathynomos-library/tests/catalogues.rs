@@ -112,7 +112,8 @@ fn recipe_of(format: &str, id: &str, revision: u64) -> Result<Vec<u8>> {
         archive,
         "{format}\nid = \"{id}\"\nrevision = {revision}\ntype = \"game\"\ntitle = \"Quest\"\n\
          version = \"1.0\"\nlicence = \"MIT\"\nsources = \"https://example.org/quest\"\n\
-         build = \"official\"\nexec = [\"{{program}}/quest\"]\n\n[[download]]\n\
+         build = \"official\"\nprocessors = [\"x86_64\", \"aarch64\"]\n\
+         exec = [\"{{program}}/quest\"]\n\n[[download]]\n\
          url = \"https://example.org/quest\"\nsize = 5\nsha256 = \"{}\"\n\
          kind = \"file\"\nname = \"quest\"\n",
         "0".repeat(64)
@@ -127,6 +128,7 @@ fn index(revision: u64, recipe: &[u8]) -> String {
     format!(
         "format = 1\nname = \"Example recipes\"\n\n[[recipe]]\nid = \"example-quest\"\n\
          title = \"Quest\"\ntype = \"game\"\nrevision = {revision}\n\
+         processors = [\"x86_64\", \"aarch64\"]\n\
          file = \"quest.bathynomos-recipe\"\nsize = {}\nsha256 = \"{digest}\"\n",
         recipe.len()
     )
@@ -286,7 +288,7 @@ fn engine_recipe() -> Result<Vec<u8>> {
         archive,
         "format = 1\nid = \"example-engine\"\nrevision = 1\ntype = \"engine\"\n\
          title = \"Example Engine\"\nversion = \"1.0\"\nlicence = \"MIT\"\n\
-         sources = \"https://example.org/engine\"\nbuild = \"official\"\n\n[[download]]\n\
+         sources = \"https://example.org/engine\"\nbuild = \"official\"\nprocessors = [\"x86_64\", \"aarch64\"]\n\n[[download]]\n\
          url = \"https://example.org/engine\"\nsize = 5\nsha256 = \"{}\"\n\
          kind = \"file\"\nname = \"engine\"\n",
         "0".repeat(64)
@@ -373,6 +375,25 @@ fn what_is_no_catalogue_is_not_offered() -> Result {
     assert_eq!(catalogues.all()?, []);
     let left = bench.dir.path().join("catalogues/incoming");
     assert_eq!(fs::read_dir(left)?.count(), 0);
+    Ok(())
+}
+
+#[test]
+fn what_is_for_another_console_is_not_offered() -> Result {
+    let bench = Bench::new()?;
+    bench.publish_quest(1)?;
+    let catalogues = bench.open()?;
+    assert_eq!(bench.ask(&catalogues)?.recipes.len(), 1);
+
+    let elsewhere = if cfg!(target_arch = "aarch64") {
+        "[\"x86_64\"]"
+    } else {
+        "[\"aarch64\"]"
+    };
+    let next = index(2, &recipe("example-quest", 2)?);
+    let next = next.replace("[\"x86_64\", \"aarch64\"]", elsewhere);
+    bench.publish("index.toml", next)?;
+    assert!(bench.ask(&catalogues)?.recipes.is_empty());
     Ok(())
 }
 

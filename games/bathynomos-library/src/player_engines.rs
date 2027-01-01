@@ -17,7 +17,7 @@ use bathynomos_games::{
     ENGINE_MANIFEST, Engine, Engines, ManifestError, PlayerEngine, PlayerEngineDirs,
     PlayerEngineError, PlayerEngines, is_storable,
 };
-use bathynomos_recipe::{Download, EngineRecipe};
+use bathynomos_recipe::{Download, EngineRecipe, Processor};
 use rustix::fs::{AtFlags, CWD, FileType, Mode, OFlags, ResolveFlags};
 use rustix::io::Errno;
 use tracing::{error, info, warn};
@@ -71,6 +71,8 @@ impl FoundEngine {
         dirs: &PlayerEngineDirs,
     ) -> Result<Self, RecipeFileError> {
         let (recipe, engine) = RecipeFile::open(&path)?.engine(dirs)?;
+        let recipe = recipe.on(Processor::HERE);
+        let recipe = recipe.ok_or(RecipeFileError::OtherProcessor)?;
         if let Some(claim) = recipe.claim_to_be_bathynomos() {
             return Err(RecipeFileError::Content(format!(
                 "only a recipe of BathynomOS's own may bear its name: {claim}"

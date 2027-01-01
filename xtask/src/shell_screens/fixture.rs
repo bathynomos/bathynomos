@@ -92,6 +92,7 @@ version = "1.0"
 licence = "GPL-3.0-or-later"
 sources = "https://thornfield.example/sources"
 build = "official"
+processors = ["x86_64", "aarch64"]
 cover = "cover.png"
 exec = ["{program}/quest", "{file:data}"]
 

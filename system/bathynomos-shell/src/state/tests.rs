@@ -7972,6 +7972,7 @@ fn answer(name: &str, ids: &[&str]) -> CatalogueResult<Arc<Answer>> {
     let apps = ids.iter().map(|id| {
         format!(
             "[[recipe]]\nid = \"{id}\"\ntitle = \"{id}\"\ntype = \"app\"\nrevision = 2\n\
+             processors = [\"x86_64\", \"aarch64\"]\n\
              file = \"{id}.bathynomos-recipe\"\nsize = 1\nsha256 = \"{sha256}\"\n"
         )
     });

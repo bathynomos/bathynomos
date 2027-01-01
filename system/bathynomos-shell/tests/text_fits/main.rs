@@ -3381,6 +3381,7 @@ fn answer(other_server: Option<&str>) -> Result<Answer> {
     let program = |id: &str, title: &str, kind: &str| {
         format!(
             "[[recipe]]\nid = \"{id}\"\ntitle = \"{title}\"\ntype = \"{kind}\"\nrevision = 1\n\
+             processors = [\"x86_64\", \"aarch64\"]\n\
              file = \"{id}.bathynomos-recipe\"\nsize = 1\nsha256 = \"{}\"\n",
             "0".repeat(64)
         )

@@ -386,7 +386,7 @@ pub(crate) mod tests {
         let recipe = format!(
             "format = 1\nid = \"example-runner\"\nrevision = 1\ntype = \"engine\"\n\
              title = \"Example Runner\"\nversion = \"1.0\"\nlicence = \"MIT\"\n\
-             sources = \"https://example.org/runner\"\nbuild = \"official\"\n\
+             sources = \"https://example.org/runner\"\nbuild = \"official\"\nprocessors = [\"x86_64\", \"aarch64\"]\n\
              [[download]]\nurl = \"https://example.org/runner.bin\"\nsize = 7\n\
              sha256 = \"{}\"\nkind = \"file\"\nname = \"runner\"\nexecutable = true\n",
             "0".repeat(64)

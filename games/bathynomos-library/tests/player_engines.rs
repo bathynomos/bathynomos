@@ -49,6 +49,7 @@ version = "1.0"
 licence = "MIT"
 sources = "https://example.org/runner"
 build = "official"
+processors = ["x86_64", "aarch64"]
 "#;
 
 /// A console, and a drive.
@@ -808,6 +809,11 @@ fn a_recipe_of_an_engine_that_breaks_the_format_is_refused_among_the_engines() -
          kind = \"file\"\nname = \"a\"\n",
         "0".repeat(64)
     );
+    let elsewhere = if cfg!(target_arch = "aarch64") {
+        "[\"x86_64\"]"
+    } else {
+        "[\"aarch64\"]"
+    };
     let of_bathynomos = replaced("example-runner", "bathynomos-runner");
     for (from, to, manifest, reason) in [
         (
@@ -827,6 +833,12 @@ fn a_recipe_of_an_engine_that_breaks_the_format_is_refused_among_the_engines() -
             "bathynomos-runner",
             &of_bathynomos,
             Reason::NotRecognised,
+        ),
+        (
+            "[\"x86_64\", \"aarch64\"]",
+            elsewhere,
+            MANIFEST,
+            Reason::NotForThisConsole,
         ),
     ] {
         let recipe = RECIPE.replace(from, to) + &download;

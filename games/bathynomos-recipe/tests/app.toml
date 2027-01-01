@@ -10,6 +10,7 @@ keyboard = "on-request"
 licence = "MIT OR Apache-2.0"
 sources = "https://example.org/films"
 build = "official"
+processors = ["x86_64", "aarch64"]
 
 exec = [
     "{program}/AppRun", "--films", "{drives}", "--marks={button_labels}",

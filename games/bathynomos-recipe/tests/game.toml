@@ -9,6 +9,7 @@ licence = "GPL-2.0-only"
 sources = "https://example.org/quest"
 build = "modified"
 builder = "Example Builds"
+processors = ["x86_64", "aarch64"]
 marks = "xbox"
 
 exec = [

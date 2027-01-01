@@ -452,6 +452,7 @@ version = "2027.01.15-preview"
 licence = "GPL-3.0-or-later"
 sources = "https://quest.example/sources"
 build = "modified"
+processors = ["x86_64", "aarch64"]
 builder = "{PROFILE}"
 network = true
 drives = true

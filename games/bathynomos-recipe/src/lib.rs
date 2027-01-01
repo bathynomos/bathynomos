@@ -10,6 +10,7 @@ mod command;
 mod index;
 mod licence;
 mod parse;
+mod processor;
 mod text;
 
 use std::collections::BTreeMap;
@@ -21,6 +22,7 @@ use command::{Setting, Template};
 pub use index::{EngineKind, INDEX, INDEX_LIMIT, Index, Listed, ListedEngine};
 pub use licence::Licence;
 pub use parse::{RecipeError, is_of_an_engine};
+pub use processor::Processor;
 pub use text::Text;
 
 /// The name of the recipe itself in its archive.
@@ -48,6 +50,8 @@ pub struct Recipe {
     /// Where the sources of the program are.
     pub sources: String,
     pub build: Build,
+    /// Those that its programs are for, each once.
+    pub processors: Vec<Processor>,
     pub downloads: Vec<Download>,
     /// What the player supplies.
     pub files: Vec<PlayerFile>,
@@ -66,6 +70,12 @@ pub struct Recipe {
 }
 
 impl Recipe {
+    /// The recipe with the downloads for `processor` alone; none when its programs are not for it.
+    pub fn on(mut self, processor: Processor) -> Option<Self> {
+        self.downloads.retain(|download| download.is_for(processor));
+        self.processors.contains(&processor).then_some(self)
+    }
+
     /// What in the recipe says that it is BathynomOS's own, which only BathynomOS's may: an id that
     /// starts with `bathynomos-`, or the name of who built or published a part of it.
     pub fn claim_to_be_bathynomos(&self) -> Option<&str> {
@@ -100,10 +110,18 @@ pub struct EngineRecipe {
     /// Where the sources of the engine are.
     pub sources: String,
     pub build: Build,
+    /// As in [`Recipe`].
+    pub processors: Vec<Processor>,
     pub downloads: Vec<Download>,
 }
 
 impl EngineRecipe {
+    /// As [`Recipe::on`].
+    pub fn on(mut self, processor: Processor) -> Option<Self> {
+        self.downloads.retain(|download| download.is_for(processor));
+        self.processors.contains(&processor).then_some(self)
+    }
+
     /// What in the recipe says that it is BathynomOS's own, which none is, as
     /// [`Recipe::claim_to_be_bathynomos`].
     pub fn claim_to_be_bathynomos(&self) -> Option<&str> {
@@ -181,6 +199,8 @@ pub enum Build {
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Download {
+    /// The one that it is for, when it is not for all those of the recipe.
+    pub processor: Option<Processor>,
     pub url: String,
     pub size: u64,
     pub sha256: [u8; 32],
@@ -192,6 +212,10 @@ pub struct Download {
 }
 
 impl Download {
+    fn is_for(&self, processor: Processor) -> bool {
+        self.processor.is_none_or(|own| own == processor)
+    }
+
     /// The name that its address gives the file.
     pub fn file_name(&self) -> &str {
         self.url.rsplit('/').next().unwrap_or_default()

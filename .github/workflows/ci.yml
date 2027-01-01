@@ -154,7 +154,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: bathynomos/bathynomos-recipes
-          ref: 1073dae2a31c59785686fefd6612cd302fb68c13
+          ref: 252c6bc17ee67d55736341b7b24404eec4c9e8cd
           path: target/bathynomos-recipes
           persist-credentials: false
       - if: ${{ steps.recipes.outputs.related == 'true' }}

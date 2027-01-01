@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use bathynomos_games::PlayerEngineDirs;
-use bathynomos_recipe::{INDEX, INDEX_LIMIT, Index, Listed, ListedEngine, RecipeError};
+use bathynomos_recipe::{INDEX, INDEX_LIMIT, Index, Listed, ListedEngine, Processor, RecipeError};
 use tracing::warn;
 
 use crate::fetch::{self, FetchFailed, Fetcher};
@@ -471,7 +471,8 @@ fn read_index(text: &[u8]) -> Result<Index, CatalogueError> {
         Some(_) => Err(CatalogueError::NotBathynomos(format!(
             "{INDEX} has a number"
         ))),
-        None => Ok(index),
+        // What the console cannot run is not offered.
+        None => Ok(index.on(Processor::HERE)),
     }
 }
 
