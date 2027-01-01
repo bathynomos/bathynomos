@@ -291,11 +291,11 @@
     </message>
     <message>
         <source>Next episode</source>
-        <extracomment>%1 is how many seconds are left before it starts.</extracomment>
         <translation>Następny odcinek</translation>
     </message>
     <message>
         <source>Next episode in %1 s</source>
+        <extracomment>%1 is how many seconds are left before it starts.</extracomment>
         <translation>Następny odcinek za %1 s</translation>
     </message>
 </context>
@@ -530,6 +530,7 @@
     <name>SoundView</name>
     <message>
         <source>Chapter %1</source>
+        <extracomment>%1 is the number of a chapter of a book that is listened to.</extracomment>
         <translation>Rozdział %1</translation>
     </message>
     <message>
@@ -665,11 +666,12 @@
     </message>
     <message>
         <source>Specials</source>
-        <extracomment>%1 is the number of a season of a series. The specials are the episodes apart from the seasons.</extracomment>
+        <extracomment>The episodes of a series that are apart from its seasons.</extracomment>
         <translation>Odcinki specjalne</translation>
     </message>
     <message>
         <source>Season %1</source>
+        <extracomment>%1 is the number of a season of a series.</extracomment>
         <translation>Sezon %1</translation>
     </message>
     <message>

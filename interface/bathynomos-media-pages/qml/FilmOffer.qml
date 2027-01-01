@@ -73,8 +73,9 @@ Item {
                     metrics: root.metrics
                     textStyle: UiText.Label
                     color: Tokens.textSecondary
+                    text: root.view.nextIn === undefined ? qsTr("Next episode") :
                     //: %1 is how many seconds are left before it starts.
-                    text: root.view.nextIn === undefined ? qsTr("Next episode") : qsTr("Next episode in %1 s").arg(Words.number(root.view.nextIn))
+                    qsTr("Next episode in %1 s").arg(Words.number(root.view.nextIn))
                 }
 
                 UiText {

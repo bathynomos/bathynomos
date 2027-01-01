@@ -53,8 +53,11 @@ QtObject {
     }
 
     function season(section: var): string {
-        //: %1 is the number of a season of a series. The specials are the episodes apart from the seasons.
-        return section.season === undefined ? qsTr("Specials") : qsTr("Season %1").arg(number(section.season));
+        if (section.season === undefined)
+            //: The episodes of a series that are apart from its seasons.
+            return qsTr("Specials");
+        //: %1 is the number of a season of a series.
+        return qsTr("Season %1").arg(number(section.season));
     }
 
     // What is told of a title under its name.

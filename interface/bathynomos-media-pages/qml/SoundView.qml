@@ -22,7 +22,7 @@ Item {
     readonly property var buttons: Array.from(view.buttons ?? [])
     // Those that play are at the left, and the others at the right.
     readonly property int moving: buttons.filter(button => [MediaSpace.Shuffle, MediaSpace.PreviousPart, MediaSpace.PlayOrPause, MediaSpace.NextPart, MediaSpace.Repeat].includes(button)).length
-    readonly property string chapter: view.chapterName || qsTr("Chapter %1").arg(Words.number((view.chapter ?? 0) + 1))
+    readonly property string chapter: view.chapterName || numbered(view.chapter ?? 0)
     // What the main button does, and that of back.
     readonly property string accept: {
         switch (face) {
@@ -41,6 +41,11 @@ Item {
     }
     readonly property string back: bare ? qsTr("Back") : qsTr("Close")
     readonly property string toggles: view.playing ? qsTr("Pause") : qsTr("Play")
+
+    function numbered(chapter: int): string {
+        //: %1 is the number of a chapter of a book that is listened to.
+        return qsTr("Chapter %1").arg(Words.number(chapter + 1));
+    }
 
     function label(button: int): string {
         switch (button) {
@@ -108,7 +113,7 @@ Item {
                 return Words.minutes(entry.minutes);
             return entry.atChapter ? qsTr("At the end of the chapter") : qsTr("Never");
         }
-        return entry.name || qsTr("Chapter %1").arg(Words.number(index + 1));
+        return entry.name || numbered(index);
     }
 
     component Side: ActionRow {
