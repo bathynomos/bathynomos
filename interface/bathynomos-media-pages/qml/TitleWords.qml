@@ -11,13 +11,13 @@ Column {
     // Empty for none.
     property url logo
 
-    spacing: metrics.space3
+    spacing: metrics.space2
 
     Image {
         id: lettering
 
         width: root.width
-        height: 1.3 * root.metrics.displayLine
+        height: root.metrics.displayLine
         visible: status === Image.Ready
         source: root.logo
         sourceSize.height: Math.ceil(height * Screen.devicePixelRatio)

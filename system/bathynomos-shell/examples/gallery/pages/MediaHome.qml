@@ -26,9 +26,10 @@ Item {
                 shape: 0.71
             }
         ]
-        media: [["Films", "film-strip"], ["Series", "monitor-play"], ["Music", "music-notes"], ["Podcasts", "microphone"], ["Books", "book-open"]].map(([name, icon]) => ({
+        media: [["Films", "film-strip"], ["Series", "monitor-play"], ["Music", "music-notes"], ["Podcasts", "microphone"], ["Books, comics", "book-open"]].map(([name, icon], place) => ({
                     name: name,
-                    icon: icon
+                    icon: icon,
+                    covers: Prints.some(2 * place, 3).map(print => print.cover)
                 }))
         focusLine: HomePage.Started
         focusIndex: 0

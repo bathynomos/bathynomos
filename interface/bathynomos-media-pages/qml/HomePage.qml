@@ -12,7 +12,7 @@ Item {
     // Those of TileRow; each may also have `facts`, a `logo` and a `backdrop`.
     required property list<var> started
     required property list<var> fresh
-    // The `name` and the `icon` of each.
+    // The `name` and the `icon` of each, and some `covers` of what the player has of it.
     required property list<var> media
     // The line that has the focus, of those of `HomePage.Line`, and its place there;
     // `focusIndex` is -1 under a finger.
@@ -45,7 +45,7 @@ Item {
             return;
         const top = lines.y + line.y;
         const last = Math.max(0, page.contentHeight - page.height);
-        page.contentY = Math.min(last, Math.max(0, Math.min(page.contentY, top - headHeight), top + line.height + metrics.space4 - page.height));
+        page.contentY = Math.min(last, Math.max(0, Math.min(page.contentY, top - headHeight), top + line.height - page.height));
     }
 
     onFocusLineChanged: follow()
@@ -66,7 +66,7 @@ Item {
 
         anchors.fill: parent
         anchors.bottomMargin: root.footHeight
-        contentHeight: lines.y + lines.height + root.metrics.space4
+        contentHeight: lines.y + lines.height + (root.upright ? root.metrics.space4 : 0)
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentHeight > height
         onContentHeightChanged: root.follow()
@@ -98,9 +98,9 @@ Item {
         Column {
             id: lines
 
-            y: root.headHeight + (words.visible ? words.height + root.metrics.space4 : 0)
+            y: root.headHeight + (words.visible ? words.height + root.metrics.space3 : 0)
             width: root.width
-            spacing: root.upright ? root.metrics.space6 : root.metrics.space4
+            spacing: root.upright ? root.metrics.space6 : root.metrics.space3 + root.metrics.space1
 
             TileRow {
                 id: startedRow
@@ -132,34 +132,50 @@ Item {
                 onHeld: index => root.held(HomePage.Fresh, index)
             }
 
-            Flow {
+            Column {
                 id: ways
 
                 x: root.metrics.marginX
                 width: root.width - 2 * x
+                visible: root.media.length > 0
                 spacing: root.metrics.space3
 
-                Repeater {
-                    model: root.media
+                UiText {
+                    width: parent.width
+                    metrics: root.metrics
+                    textStyle: UiText.Label
+                    text: qsTr("Library")
+                    elide: Text.ElideRight
+                }
 
-                    PillButton {
-                        id: medium
+                Flow {
+                    id: tiles
 
-                        required property var modelData
-                        required property int index
+                    // All on one line, or two by two, the last one across when it is alone.
+                    readonly property int columns: root.upright ? 2 : root.media.length
+                    readonly property real tileHeight: root.upright ? root.metrics.mediaTile : root.metrics.mediumTile
+                    readonly property real share: (width - (columns - 1) * spacing) / columns
 
-                        minWidth: 0
-                        metrics: root.metrics
-                        icon: modelData.icon
-                        text: modelData.name
-                        focused: root.focusLine === HomePage.Media && index === root.focusIndex
-                        touched: finger.pressed
+                    width: parent.width
+                    spacing: root.metrics.homeTileGap
 
-                        Tap {
-                            id: finger
+                    Repeater {
+                        model: root.media
 
+                        MediumTile {
+                            required property var modelData
+                            required property int index
+
+                            readonly property bool alone: root.upright && index === root.media.length - 1 && index % 2 === 0
+
+                            width: Math.floor(alone ? tiles.width : root.upright ? tiles.share : Math.min(tiles.share, root.metrics.mediumTileWidth))
+                            height: tiles.tileHeight
                             metrics: root.metrics
-                            onTapped: root.chosen(HomePage.Media, medium.index)
+                            name: modelData.name
+                            icon: modelData.icon
+                            covers: modelData.covers ?? []
+                            focused: root.focusLine === HomePage.Media && index === root.focusIndex
+                            onChosen: root.chosen(HomePage.Media, index)
                         }
                     }
                 }

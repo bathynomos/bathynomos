@@ -12,8 +12,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         .depend("QtQuick.Shapes")
         .depend("BathynomOS.Design")
         .qml_file("qml/Artwork.qml")
+        .qml_file("qml/CoverArt.qml")
         .qml_file("qml/HomePage.qml")
         .qml_file("qml/MediaTile.qml")
+        .qml_file("qml/MediumTile.qml")
         .qml_file("qml/TileRow.qml")
         .qml_file("qml/TitleWords.qml");
     CxxQtBuilder::new_qml_module(module)
