@@ -1,9 +1,9 @@
 # 0109: The console keeps each session of each profile
 
-Status: accepted (2026-12-31). Replaces [0108](0108-the-activity-of-a-profile.md). Built in part: the console writes its record, and a profile can turn it off or erase it. The pages that show it come later.
+Status: accepted (2026-12-31). Built in part: the console writes its record, and a profile can turn it off or erase it. The pages that show it come later.
 
 ## Context
-The pages that look back on a week, a month or a year ([issue 562](https://github.com/bathynomos/bathynomos/issues/562)) can only tell what was kept at the time. The totals by day of 0108 lose how long the longest evening was and at what hour somebody reads, and say nothing of who made a work or what kind it is. The project owner chose to keep each session: totals can always be made from sessions, never the reverse.
+The pages that look back on a week, a month or a year ([issue 562](https://github.com/bathynomos/bathynomos/issues/562)) can only tell what was kept at the time. Totals by day lose how long the longest evening was and at what hour somebody reads, and say nothing of who made a work or what kind it is. The project owner chose to keep each session: totals can always be made from sessions, never the reverse.
 
 ## Decision
 One format serves games, books, films and music, in two parts.
@@ -39,7 +39,7 @@ Details are a JSON object, so that a new one needs no new format. An absent deta
 - A game is finished in the session whose unlocks first beat it, by the types that RetroAchievements gives the achievements: every one of its progression, and one of its winning conditions, each only if the set has some. What was unlocked on another machine does not count as a finish here, and a game without these types is never marked.
 
 ## Alternatives rejected
-- **Totals by day and part of day** (0108): more discreet, but what it leaves out is lost for good.
+- **Totals by day and part of day**: more discreet, but what it leaves out is lost for good.
 - **A column for each detail:** every new one would change the stored format.
 - **Local times only:** how long a session lasted across a change of the clock would be lost. UTC with the clock's lead keeps both.
 

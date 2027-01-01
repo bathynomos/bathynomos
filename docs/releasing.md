@@ -54,7 +54,7 @@ The licences of what BathynomOS contains ask for its sources to be public ([sour
 
 ## Once: freeze the saves
 
-Before the first version that anyone installs, an alpha included, once no change to an engine or a core is left to merge, write the [kept saves](../crates/bathynomos-test-save/saves/README.md) again, merge them, and release from there. No later version writes them again.
+Before the beta, once no change to an engine or a core is left to merge, write the [kept saves](../crates/bathynomos-test-save/saves/README.md) again, merge them, and release from there. No later version writes them again.
 
 ## Once: register the address of catalogues
 
@@ -89,7 +89,7 @@ A version to try on a few machines before the first release, numbered below it, 
 
 Consoles look for updates in the latest release, which a pre-release never is ([ADR 0049](adr/0049-updates-over-the-network.md)). So no console is told of an alpha, and one that has it finds the first release as an ordinary update. The files of an alpha are on its own page among the [releases](https://github.com/bathynomos/bathynomos/releases), not on that of the latest version, where the [player's guide](guide.md) leads. The next alpha, if there is one, comes by USB drive.
 
-What a player does on an alpha counts: its saves and its library stay readable by every later version.
+An alpha settles no format: a later version may not read its saves nor its library, and is then installed anew. The notes of that version say so.
 
 ## Repairing a mistake
 
