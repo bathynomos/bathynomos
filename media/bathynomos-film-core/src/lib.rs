@@ -10,7 +10,6 @@ pub mod descriptions;
 pub mod directories;
 pub mod downloads;
 pub mod drive;
-pub mod home;
 pub mod jellyfin;
 pub mod language;
 pub mod library;
