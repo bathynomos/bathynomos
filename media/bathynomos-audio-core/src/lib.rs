@@ -4,10 +4,12 @@
 pub mod book;
 pub mod directory;
 pub mod downloads;
+pub mod drive;
 pub mod feed;
 pub mod library;
 pub mod listing;
 pub mod lyrics;
 pub mod podcasts;
 pub mod server;
+mod tags;
 pub mod timer;

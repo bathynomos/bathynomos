@@ -37,6 +37,15 @@ QtObject {
         return "";
     }
 
+    // How long it is, from a number of seconds; empty for none.
+    function time(length: int): string {
+        if (length <= 0)
+            return "";
+        const two = part => String(part).padStart(2, "0");
+        const [hours, minutes, seconds] = [Math.floor(length / 3600), Math.floor(length / 60) % 60, length % 60];
+        return hours > 0 ? `${hours}:${two(minutes)}:${two(seconds)}` : `${minutes}:${two(seconds)}`;
+    }
+
     function number(number: int): string {
         return Number(number).toLocaleString(Qt.locale(), "f", 0);
     }

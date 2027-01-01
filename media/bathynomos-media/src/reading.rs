@@ -15,6 +15,7 @@ impl From<&Series> for Title {
             name: series.title.clone(),
             number: None,
             by: series.authors.join(", "),
+            length: None,
             added: series.added,
             reached: None,
         }
@@ -46,6 +47,7 @@ impl From<&Book> for Title {
                 Kind::Other => None,
             },
             by: book.series_title.clone(),
+            length: None,
             added: None,
             reached: (!progress.finished).then(|| Reached {
                 share,

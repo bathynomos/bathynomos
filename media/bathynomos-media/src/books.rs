@@ -3,6 +3,7 @@
 use std::iter;
 use std::sync::Arc;
 
+use bathynomos_reader_core::drive::Drives;
 use bathynomos_reader_core::shelf::{Cover, Error, Key, Result, Series, Shelf, ShelfId};
 use bathynomos_reader_core::shelves::Shelves;
 use bathynomos_reader_core::state::DRIVES;
@@ -15,11 +16,13 @@ use crate::title::{Id, Title};
 
 pub struct Books {
     shelves: Arc<Shelves>,
+    drives: Arc<Drives>,
 }
 
 impl Books {
-    pub fn new(shelves: Arc<Shelves>) -> Self {
-        Self { shelves }
+    /// The `drives` are on the shelves too.
+    pub fn new(shelves: Arc<Shelves>, drives: Arc<Drives>) -> Self {
+        Self { shelves, drives }
     }
 
     fn of(&self, shelf: ShelfId) -> Result<Collection> {
@@ -79,6 +82,10 @@ impl Source for Books {
         whole
     }
 
+    fn read_inside(&self) -> bool {
+        self.drives.read_inside()
+    }
+
     fn told(&self, id: &Id) -> Option<Told> {
         match id {
             Id::BookSeries(series) => given(self.told(series)),
@@ -104,7 +111,6 @@ mod tests {
     use std::io::Write;
 
     use bathynomos_reader_core::copies::Store;
-    use bathynomos_reader_core::drive::Drives;
     use bathynomos_reader_core::worker::Kept;
     use zip::ZipWriter;
     use zip::write::SimpleFileOptions;
@@ -128,7 +134,8 @@ mod tests {
         let drives = Arc::new(Drives::new(DRIVES, kept.places()?));
         drives.show(&[directory.path().join("comics")]);
         let store = Store::new(directory.path().join("copies"));
-        let books = Books::new(Arc::new(Shelves::new(drives, store, kept.read()?)));
+        let shelves = Shelves::new(Arc::clone(&drives), store, kept.read()?);
+        let books = Books::new(Arc::new(shelves), drives);
 
         let collection = books.collection();
         let [blake] = &collection.held[..] else {

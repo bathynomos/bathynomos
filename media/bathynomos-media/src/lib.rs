@@ -6,9 +6,11 @@ pub mod home;
 mod listening;
 pub mod page;
 mod reading;
+mod songs;
 pub mod source;
 pub mod space;
 pub mod title;
 mod watching;
 
 pub use books::Books;
+pub use songs::Songs;

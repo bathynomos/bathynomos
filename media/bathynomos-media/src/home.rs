@@ -103,6 +103,7 @@ mod tests {
             name: name.to_owned(),
             number: None,
             by: String::new(),
+            length: None,
             added: day(added),
             reached: None,
         }
@@ -153,6 +154,7 @@ mod tests {
     #[test]
     fn what_came_long_ago_or_at_an_unknown_time_is_not_new() {
         let unknown = Title {
+            length: None,
             added: None,
             ..title(Medium::Books, "unknown", 0)
         };

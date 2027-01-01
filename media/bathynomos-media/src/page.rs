@@ -248,6 +248,7 @@ mod tests {
             name: name.to_string(),
             number: None,
             by: String::new(),
+            length: None,
             added: None,
             reached: None,
         });

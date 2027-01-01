@@ -280,6 +280,7 @@ mod tests {
             name: name.to_owned(),
             number: None,
             by: String::new(),
+            length: None,
             added: None,
             reached: None,
         }

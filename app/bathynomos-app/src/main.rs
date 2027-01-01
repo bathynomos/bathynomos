@@ -4,12 +4,12 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::thread;
 
 use anyhow::Context;
 use bathynomos_controller::buttons::Button;
 use bathynomos_controller::{Change, Heard};
-use bathynomos_media::Books;
+use bathynomos_media::source::Together;
+use bathynomos_media::{Books, Songs};
 use bathynomos_media_pages::MediaSpace;
 use bathynomos_reader_core::copies::Store;
 use bathynomos_reader_core::drive::Drives;
@@ -42,7 +42,7 @@ const BUTTONS: &[Button] = &[
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Cli {
-    /// What holds the books and the comics.
+    /// What holds the books, the comics and the music.
     #[arg(value_name = "DIRECTORY", required = true)]
     directories: Vec<PathBuf>,
 }
@@ -100,27 +100,10 @@ fn library(drives: Arc<Drives>) -> anyhow::Result<Arc<Library>> {
 fn run(cli: &Cli) -> anyhow::Result<i32> {
     let drives = drives(&cli.directories)?;
     let library = library(Arc::clone(&drives))?;
-    let source = Arc::new(Books::new(Arc::clone(library.shelves())));
-    window::run(source, library, kept()?, |space| {
-        read_inside(space, drives)?;
-        listen(space)
-    })
-}
-
-/// Opens the books that are new, for the title and the series that they tell themselves:
-/// until then, they are shown by the names of their files.
-fn read_inside(space: &MediaSpace, drives: Arc<Drives>) -> anyhow::Result<()> {
-    let there = space.qt_thread();
-    thread::Builder::new()
-        .name("insides".to_owned())
-        .spawn(move || {
-            if drives.read_inside() {
-                // The window may have closed.
-                let _ = there.queue(|space| space.read_again());
-            }
-        })
-        .context("cannot start a thread")?;
-    Ok(())
+    let books = Books::new(Arc::clone(library.shelves()), drives);
+    let songs = Songs::new(cli.directories.clone());
+    let source = Together(vec![Arc::new(books), Arc::new(songs)]);
+    window::run(Arc::new(source), library, kept()?, listen)
 }
 
 /// Hears the controllers for these pages.

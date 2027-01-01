@@ -25,6 +25,7 @@ impl From<&Album> for Title {
             name: name.cloned().unwrap_or_default(),
             number: None,
             by: album.artist.clone().unwrap_or_default(),
+            length: Some(album.length),
             added: album.songs.iter().filter_map(|song| song.added).max(),
             reached: None,
         }
@@ -45,6 +46,7 @@ impl From<&Song> for Title {
             name: song.title.clone(),
             number: None,
             by: song.artist.clone().unwrap_or_default(),
+            length: Some(song.length),
             added: song.added,
             reached: None,
         }
@@ -55,9 +57,13 @@ impl From<&Song> for Title {
 impl From<&Album> for Section {
     fn from(album: &Album) -> Self {
         let page = Title::from(album);
-        let songs = album.songs.iter().map(|song| Title {
+        let songs = album.songs.iter().map(Title::from).map(|song| Title {
             part_of: Some(page.id.clone()),
-            ..Title::from(song)
+            // Its page tells it already.
+            by: Some(song.by)
+                .filter(|by| *by != page.by)
+                .unwrap_or_default(),
+            ..song
         });
         Self::of_titles(Heading::Parts, Layout::List, songs)
     }
@@ -75,6 +81,7 @@ impl From<&Podcast> for Title {
             name: podcast.feed.title.clone(),
             number: None,
             by: podcast.feed.author.clone().unwrap_or_default(),
+            length: None,
             added: last.filter(|last| *last > podcast.followed),
             reached: None,
         }
@@ -140,6 +147,7 @@ mod tests {
             name: "Blake".to_owned(),
             number: None,
             by: "Ada Morel".to_owned(),
+            length: Some(Duration::from_secs(200)),
             added: Timestamp::from_second(9).ok(),
             reached: None,
         };

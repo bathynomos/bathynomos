@@ -26,12 +26,15 @@ Item {
         };
     }
 
-    // They are named with what they are parts of, unless `within` it.
+    // They are named with what they are parts of, unless `within` it. The songs of an album
+    // have its cover.
     function shaped(entries, within = false) {
         return Array.from(entries, entry => Object.assign({
                 shape: shapes[entry.medium]
             }, entry, {
-                name: within ? Words.name(entry) : Words.full(entry)
+                name: within ? Words.name(entry) : Words.full(entry),
+                value: Words.time(entry.length),
+                cover: within && entry.medium === MediaSpace.Music ? "" : entry.cover
             }));
     }
 
@@ -62,13 +65,13 @@ Item {
                 }));
     }
 
-    function verb(medium): string {
-        switch (medium) {
+    function verb(about): string {
+        switch (about.medium) {
         case MediaSpace.Music:
         case MediaSpace.Podcasts:
             return qsTr("Listen");
         case MediaSpace.Books:
-            return qsTr("Read");
+            return about.isHeard ? qsTr("Listen") : qsTr("Read");
         default:
             return qsTr("Play");
         }
@@ -159,7 +162,7 @@ Item {
         readonly property var sections: Array.from(root.space.title)
         readonly property bool acts: root.space.titleFocus.x <= 0
 
-        accept: about.isUnderWay ? qsTr("Continue") : root.verb(about.medium)
+        accept: about.isUnderWay ? qsTr("Continue") : root.verb(about)
 
         TitlePage {
             anchors.fill: parent
@@ -169,7 +172,7 @@ Item {
             summary: title.about.summary ?? ""
             cover: title.about.cover ?? ""
             action: title.accept
-            icon: title.about.medium === MediaSpace.Books ? "book-open" : "play"
+            icon: title.about.medium === MediaSpace.Books && !title.about.isHeard ? "book-open" : "play"
             others: []
             sections: root.listed(title.sections.slice(1), section => [MediaSpace.Music, MediaSpace.Podcasts].includes(title.about.medium) ? SectionList.Entries : SectionList.Tiles)
             focusSection: root.space.titleFocus.x - 1

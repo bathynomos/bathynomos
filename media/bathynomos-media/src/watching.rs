@@ -1,5 +1,7 @@
 //! Films and series, as titles.
 
+use std::time::Duration;
+
 use bathynomos_film_core::library::{self, EpisodeVideo, Kind, Library, Started};
 
 use crate::title::{Id, Medium, Reached, Title};
@@ -17,6 +19,9 @@ impl From<&library::Title> for Title {
             name: title.name.clone(),
             number: None,
             by: String::new(),
+            length: title
+                .length
+                .and_then(|it| Duration::try_from_secs_f64(it).ok()),
             added: title.added,
             reached: None,
         }

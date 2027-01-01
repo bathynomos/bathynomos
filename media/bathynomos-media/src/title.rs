@@ -1,5 +1,7 @@
 //! What the pages know of a title, whatever its medium.
 
+use std::time::Duration;
+
 use bathynomos_reader_core::shelf::Key;
 use jiff::Timestamp;
 use uuid::Uuid;
@@ -56,6 +58,8 @@ pub struct Title {
     pub number: Option<Number>,
     /// Who made it, or what it is a part of; empty when nothing tells.
     pub by: String,
+    /// Of what is played.
+    pub length: Option<Duration>,
     /// When it came, or the last of its parts.
     pub added: Option<Timestamp>,
     /// `None` when there is nothing to go on with.

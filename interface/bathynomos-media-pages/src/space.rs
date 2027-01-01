@@ -36,6 +36,8 @@ pub struct MediaSpaceRust {
     asked: Option<Box<dyn Fn(Ask)>>,
     addresses: Arc<Mutex<Addresses>>,
     seen: [Seen; 3],
+    /// What is new was opened once.
+    is_read: bool,
     buttons: Buttons,
     started: Instant,
     /// Where the books are read, once there are some.
@@ -66,6 +68,8 @@ pub struct MediaSpaceRust {
 struct Reading {
     source: Arc<dyn Source>,
     worker: Worker,
+    /// Opens what is new, which may take long.
+    opener: Worker,
 }
 
 impl Default for MediaSpaceRust {
@@ -77,6 +81,7 @@ impl Default for MediaSpaceRust {
             asked: None,
             addresses: Arc::default(),
             seen: [None, None, None],
+            is_read: false,
             buttons: Buttons::default(),
             started: Instant::now(),
             lectern: None,
@@ -117,21 +122,45 @@ impl MediaSpace {
         asked: impl Fn(Ask) + 'static,
     ) -> io::Result<()> {
         let worker = Worker::new("media")?;
+        let opener = Worker::new("media-inside")?;
         let mut state = self.as_mut().rust_mut();
         state.reading = Some(Reading {
             source: Arc::clone(&source),
             worker,
+            opener,
         });
         state.asked = Some(Box::new(asked));
         pictures::provide_covers(engine, source, Arc::clone(&state.addresses))?;
-        self.read_again();
+        self.as_mut().read_again();
+        self.read_inside();
         Ok(())
+    }
+
+    /// Has the source open what is new there.
+    fn read_inside(self: Pin<&mut Self>) {
+        let there = self.qt_thread();
+        let Some(Reading { source, opener, .. }) = &self.rust().reading else {
+            return;
+        };
+        let source = Arc::clone(source);
+        opener.run(move || {
+            let has_changed = source.read_inside();
+            // The window may have closed.
+            let _ = there.queue(move |mut this| {
+                this.as_mut().rust_mut().is_read = true;
+                if has_changed {
+                    this.read_again();
+                } else {
+                    this.set_waiting(false);
+                }
+            });
+        });
     }
 
     /// What the player has may have changed.
     pub fn read_again(self: Pin<&mut Self>) {
         let there = self.qt_thread();
-        let Some(Reading { source, worker }) = &self.rust().reading else {
+        let Some(Reading { source, worker, .. }) = &self.rust().reading else {
             return;
         };
         let source = Arc::clone(source);
@@ -144,6 +173,7 @@ impl MediaSpace {
             .collect();
         worker.run(move || {
             let collection = source.collection();
+            let is_empty = collection.held.is_empty();
             let told = titles.into_iter();
             let told = told.filter_map(|id| source.told(&id).map(|told| (id, told)));
             let told: Vec<_> = told.collect();
@@ -154,7 +184,10 @@ impl MediaSpace {
                 for (id, told) in told {
                     state.space.tell(&id, &told);
                 }
-                this.as_mut().set_waiting(false);
+                // What is not open yet may be all that there is.
+                if this.is_read || !is_empty {
+                    this.as_mut().set_waiting(false);
+                }
                 this.show();
             });
         });
@@ -296,7 +329,7 @@ impl MediaSpace {
     /// Has the source tell what this title holds.
     fn tell(self: Pin<&mut Self>, id: Id) {
         let there = self.qt_thread();
-        let Some(Reading { source, worker }) = &self.rust().reading else {
+        let Some(Reading { source, worker, .. }) = &self.rust().reading else {
             return;
         };
         let source = Arc::clone(source);
@@ -387,6 +420,7 @@ impl MediaSpace {
                 let mut told = map([
                     ("name", text(&title.name)),
                     ("by", text(&title.by)),
+                    ("length", QVariant::from(&length(title))),
                     ("cover", self.cover(&title.id)),
                     ("share", QVariant::from(&share(title))),
                     ("medium", QVariant::from(&shown_medium(title.medium).repr)),
@@ -424,6 +458,10 @@ impl MediaSpace {
             ("summary", text(&page.summary)),
             ("cover", self.cover(&title.id)),
             ("isUnderWay", QVariant::from(&page.is_under_way)),
+            (
+                "isHeard",
+                QVariant::from(&matches!(title.id, Id::Audiobook(_))),
+            ),
             ("medium", QVariant::from(&shown_medium(title.medium).repr)),
         ]);
         tell_number(&mut about, title.number.as_ref());
@@ -435,6 +473,12 @@ impl MediaSpace {
         let address = addresses.unwrap_or_else(PoisonError::into_inner).of(id);
         QVariant::from(&QUrl::from(address.as_str()))
     }
+}
+
+/// In seconds, 0 when it is not known.
+fn length(title: &Title) -> i32 {
+    let seconds = title.length.unwrap_or_default().as_secs();
+    i32::try_from(seconds).unwrap_or(i32::MAX)
 }
 
 /// How much is done; -1 where nothing is under way.
