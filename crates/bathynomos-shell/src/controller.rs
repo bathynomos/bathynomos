@@ -6438,12 +6438,14 @@ fn import_step(step: ImportStep) -> ffi::ImportStep {
 
 fn program_standing(shell: &Shell, found: &FoundRecipe) -> ffi::ProgramStanding {
     let recipe = &found.recipe;
+    let is_update = shell.has_older_program(recipe);
     if shell.is_to_be_installed(&GameId::of_recipe(&recipe.id)) {
         ffi::ProgramStanding::ProgramUnderWay
-    } else if shell.has_program(recipe) {
+    } else if shell.has_program(recipe) && !is_update {
         ffi::ProgramStanding::ProgramOnConsole
     } else {
         match found.offer {
+            Offer::Current if is_update => ffi::ProgramStanding::ProgramUpdate,
             Offer::Current => ffi::ProgramStanding::NewProgram,
             Offer::Outdated => ffi::ProgramStanding::ProgramOutdated,
             Offer::Withdrawn => ffi::ProgramStanding::ProgramWithdrawn,

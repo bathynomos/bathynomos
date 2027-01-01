@@ -468,11 +468,6 @@
         </translation>
     </message>
     <message>
-        <source>Update</source>
-        <extracomment>The console has an older version of a game or an app that a catalogue offers.</extracomment>
-        <translation>Aktualizacja</translation>
-    </message>
-    <message>
         <source>Already on the console</source>
         <translation>Już na konsoli</translation>
     </message>
@@ -3838,14 +3833,11 @@ Leaves out a file that a program can do without.</extracomment>
         <extracomment>The value of Wi-Fi in Settings.</extracomment>
         <translation>Niedostępne</translation>
     </message>
-    <message numerus="yes">
-        <source>%1 · %Ln games</source>
-        <extracomment>%1 is the size of the games, such as &quot;42 GB&quot;.</extracomment>
-        <translation>
-            <numerusform>%1 · %Ln gra</numerusform>
-            <numerusform>%1 · %Ln gry</numerusform>
-            <numerusform>%1 · %Ln gier</numerusform>
-        </translation>
+    <message>
+        <source>%1 · %2</source>
+        <comment>size and count</comment>
+        <extracomment>%1 is the size of the games and apps, such as &quot;42 GB&quot;, and %2 how many there are, such as &quot;12 games&quot;.</extracomment>
+        <translation>%1 · %2</translation>
     </message>
     <message numerus="yes">
         <source>%Ln saves · %1</source>
@@ -5423,6 +5415,12 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>Being added</source>
         <extracomment>The state of a program in the list of a drive or of BathynomOS&apos;s apps: its installation has begun, or waits for its turn.</extracomment>
         <translation>Dodawanie</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <comment>state of a program</comment>
+        <extracomment>The state of a program in a catalogue, in the list of a drive or of BathynomOS&apos;s apps: the console has an older version.</extracomment>
+        <translation>Aktualizacja</translation>
     </message>
     <message>
         <source>RetroAchievements username</source>

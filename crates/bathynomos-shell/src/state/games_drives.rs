@@ -229,11 +229,10 @@ impl Shell {
         Some(u64::try_from(left).unwrap_or(0))
     }
 
-    /// Bytes free on the console, once known: what lacks room takes none.
+    /// Bytes that games may still take on the console, once known: what lacks room takes none.
     pub fn free_on_console(&self) -> Option<u64> {
-        let free = *self.drives.free.get(&GamesPlace::Console)?;
         let lacking = self.transfers.lacking_room(GamesPlace::Console);
-        Some(u64::try_from(free.saturating_add_unsigned(lacking)).unwrap_or(0))
+        self.free_with(GamesPlace::Console, lacking)
     }
 
     /// Bytes that a transfer may write where it goes, once known.

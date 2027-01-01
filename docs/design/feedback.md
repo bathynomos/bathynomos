@@ -319,7 +319,7 @@ Source: the shell reads free space on the `/var` partition (`statvfs` on `/var/l
 
 | Event | Layer | String | Duration | Home | Game |
 |---|---|---|---|---|---|
-| Crossed into almost full | Notice, warning, `hard-drive` icon | "Storage almost full: <size> left" | 6 s | yes | deferred |
+| Crossed into almost full | Notice, warning, `hard-drive` icon | "Storage almost full: <size> left", without the 512 MB kept for saves | 6 s | yes | deferred |
 | Crossed into full | Notice, warning, `hard-drive` icon | "Storage full: remove games in Settings to free space" | 6 s | yes | deferred |
 | Import that does not fit | T4 Stage of [content.md](content.md#import) | | | | |
 | Save failed for lack of space | Notice, danger, `hard-drive` icon | "Couldn't save <title>: storage is full, so keep the game open and free some space" | 6 s | yes | yes |

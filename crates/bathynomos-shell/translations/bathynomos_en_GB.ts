@@ -169,14 +169,6 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%1 · %Ln games</source>
-        <extracomment>%1 is the size of the games, such as &quot;42 GB&quot;.</extracomment>
-        <translation>
-            <numerusform>%1 · %Ln game</numerusform>
-            <numerusform>%1 · %Ln games</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>%Ln saves · %1</source>
         <extracomment>%1 is the size of the saves, such as &quot;36 MB&quot;.</extracomment>
         <translation>

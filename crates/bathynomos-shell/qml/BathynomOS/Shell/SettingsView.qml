@@ -237,7 +237,7 @@ Item {
         };
         if (inEngines && enginePages.onChoice)
             return [back, adjust];
-        if (inZones || inAbout || inLicences || inLanguages || inPhysicalKeyboards || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || inEngines || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
+        if (inZones || inAbout || inLicences || inLanguages || inThemes || inPhysicalKeyboards || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || inEngines || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
             return [back,
                 {
                     button: HintBar.Accept,
@@ -647,8 +647,12 @@ Item {
         case Shell.StorageGamesRow:
             if (shell.storageGames.length === 0)
                 return Strings.gameCount(0);
-            //: %1 is the size of the games, such as "42 GB".
-            return qsTr("%1 · %Ln games", "", shell.storageGames.length).arg(Strings.size(shell.storageGamesSizes.reduce((sum, size) => sum + size, 0)));
+            {
+                const size = shell.storageGamesSizes.reduce((sum, size) => sum + size, 0);
+                const apps = shell.storageGames.filter(game => shell.titleIsApp(game)).length;
+                //: %1 is the size of the games and apps, such as "42 GB", and %2 how many there are, such as "12 games".
+                return qsTr("%1 · %2", "size and count").arg(Strings.size(size)).arg(Strings.titleCount(shell.storageGames.length - apps, apps));
+            }
         case Shell.KeptSavesRow:
             //: %1 is the size of the saves, such as "36 MB".
             return qsTr("%Ln saves · %1", "", shell.keptSaves.length).arg(Strings.size(shell.keptSaves.reduce((sum, save) => sum + save.size, 0)));

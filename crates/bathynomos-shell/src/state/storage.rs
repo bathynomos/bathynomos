@@ -36,6 +36,11 @@ impl Room {
     }
 }
 
+/// What games may take of the `free` bytes of the console: the rest is for saves.
+fn free_for_games(free: u64) -> u64 {
+    free.saturating_sub(GamesPlace::Console.reserve())
+}
+
 #[derive(Debug, Clone, Default)]
 pub(super) struct Storage {
     usage: Option<Usage>,
@@ -82,6 +87,12 @@ impl Shell {
     /// The saves of the games that are not on the console, in title order.
     pub fn kept_saves(&self) -> &[Save] {
         self.storage.kept_saves()
+    }
+
+    /// Bytes that games may still take on the console, as measured with the rest.
+    pub fn storage_free(&self) -> u64 {
+        let usage = self.storage.usage.as_ref();
+        usage.map_or(0, |usage| free_for_games(usage.free))
     }
 
     pub fn storage_room(&self) -> Room {
@@ -132,12 +143,13 @@ impl Shell {
         let kind = if room == Room::Full {
             NoticeKind::StorageFilled
         } else {
-            NoticeKind::StorageAlmostFull(free)
+            NoticeKind::StorageAlmostFull(free_for_games(free))
         };
         self.notify(kind, Subject::Storage);
     }
 
-    /// The bytes taken by neither games nor saves, once measured. What goes or comes
+    /// The bytes taken by neither games nor saves, once measured, with those that stay free
+    /// for the saves. What goes or comes
     /// since changes the sums of those at once, and the free space only later.
     pub fn storage_other(&self) -> u64 {
         self.storage.other
@@ -250,7 +262,10 @@ impl Shell {
                         .map(|game| game.size + previous(game).unwrap_or(0))
                         .chain(saves)
                         .chain([self.storage.carried])
-                        .fold(usage.total.saturating_sub(usage.free), u64::saturating_sub);
+                        .fold(
+                            usage.total.saturating_sub(free_for_games(usage.free)),
+                            u64::saturating_sub,
+                        );
                     self.storage_measured(usage);
                 }
                 let read = self.storage.unanswered == 0 && self.transfers.lacks_room();

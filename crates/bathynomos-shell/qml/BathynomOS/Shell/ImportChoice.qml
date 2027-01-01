@@ -83,6 +83,8 @@ Item {
         switch (shell.importPrograms[program]) {
         case Shell.ProgramUnderWay:
             return Strings.beingAdded;
+        case Shell.ProgramUpdate:
+            return Strings.hasUpdate;
         case Shell.ProgramOnConsole:
             return qsTr("Already on the console");
         case Shell.ProgramOutdated:
@@ -167,7 +169,7 @@ Item {
 
                 width: list.width
                 visible: root.games > 0
-                height: visible ? button.height + (reason.visible ? reason.height : 0) + (manage.visible ? root.metrics.space2 + manage.height : 0) + root.metrics.space4 + section.height + root.metrics.space2 : 0
+                height: visible ? button.height + (reason.visible ? root.metrics.space2 + reason.height : 0) + (manage.visible ? root.metrics.space2 + manage.height : 0) + root.metrics.space4 + section.height + root.metrics.space2 : 0
 
                 PillButton {
                     id: button
@@ -186,6 +188,7 @@ Item {
                     id: reason
 
                     anchors.top: button.bottom
+                    anchors.topMargin: root.metrics.space2
                     x: root.metrics.rowPadding
                     visible: root.refusal !== ""
                     metrics: root.metrics
