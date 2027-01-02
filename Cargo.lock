@@ -770,6 +770,7 @@ dependencies = [
  "bathynomos-library",
  "bathynomos-peer",
  "bathynomos-save",
+ "bathynomos-test-save",
  "clap",
  "rusqlite",
  "rustix 1.1.6",
