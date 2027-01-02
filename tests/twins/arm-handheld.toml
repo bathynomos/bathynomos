@@ -1,0 +1,7 @@
+description = "64-bit ARM handheld with a 720p touch screen"
+touch_screen = true
+
+[[outputs]]
+connector = "Virtual-1"
+mode = "1280x720"
+built_in = true
