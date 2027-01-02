@@ -807,6 +807,7 @@ impl Bathynomos {
                     instance_id: instance_id.clone(),
                     screen: assigned.map_or(0, |assigned| assigned.screen),
                     size: assigned.map(|assigned| assigned.size),
+                    optional: assigned.is_some_and(|assigned| assigned.optional),
                     arrangement: self.arrangement(instance_id),
                 }
             }

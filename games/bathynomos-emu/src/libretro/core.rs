@@ -19,6 +19,7 @@ use anyhow::{Context as _, bail, ensure};
 use bathynomos_rcheevos::Console;
 use libloading::Library;
 
+use super::cards::Cards;
 use super::controllers::Controller;
 use super::drive::DiskControl;
 use super::environment::{Environment, OptionOverride};
@@ -357,6 +358,12 @@ impl Core {
     /// Changes an option of the core in play, from one of its next frames on.
     pub fn change_option(&mut self, option: OptionOverride) {
         self.library.environment.change(option);
+    }
+
+    /// The screens of the memory cards, when one changed since the last call.
+    pub fn changed_cards(&mut self) -> Option<Cards> {
+        let environment = &mut self.library.environment;
+        std::mem::take(&mut environment.cards_changed).then(|| environment.cards.clone())
     }
 
     /// How long the GPU took to draw a frame, for each frame it was timed for, in

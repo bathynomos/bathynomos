@@ -41,6 +41,8 @@ pub enum Role {
         instance_id: String,
         screen: u32,
         size: Option<(u32, u32)>,
+        /// The game can be played without it.
+        optional: bool,
         arrangement: Arrangement,
     },
     /// Never shown: a shell toplevel without a role, or an untrusted client.
@@ -190,7 +192,7 @@ fn centre(size: Size<i32, Logical>, scale: f64, place: Rectangle<i32, Logical>) 
 /// How the two screens of a game share one output. The first is the one the player chose.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ScreenLayout {
-    /// Along the longer side of the output.
+    /// Along the longer side of the output, or the first alone when a screen is optional.
     #[default]
     Automatic,
     SideBySide,
@@ -364,8 +366,15 @@ pub fn dual_screen(entries: &[Entry], role: &Role) -> Option<DualScreen> {
             _ => None,
         })
     };
+    let optional = entries.iter().any(|entry| {
+        matches!(&entry.role, Role::Game { instance_id: id, optional: true, .. } if id == instance_id)
+    });
+    let mut arrangement = *arrangement;
+    if optional && arrangement.layout == ScreenLayout::Automatic {
+        arrangement.layout = ScreenLayout::Single;
+    }
     is_dual_screen(entries, instance_id).then(|| DualScreen {
-        arrangement: *arrangement,
+        arrangement,
         sizes: size(0)
             .zip(size(1))
             .map_or([(1, 1); 2], |(upper, lower)| [upper, lower]),
@@ -675,6 +684,7 @@ mod tests {
             instance_id: "g".into(),
             screen,
             size: None,
+            optional: false,
             arrangement: Arrangement::default(),
         }
     }
@@ -940,6 +950,7 @@ mod tests {
                 instance_id: "g".into(),
                 screen,
                 size,
+                optional: false,
                 arrangement: Arrangement::default(),
             })
         };
@@ -950,6 +961,43 @@ mod tests {
         let [upper, lower] = UNEQUAL;
         assert_eq!(sizes(Some(upper), Some(lower)), Some(UNEQUAL));
         assert_eq!(sizes(None, Some(lower)), Some([(1, 1); 2]));
+    }
+
+    #[test]
+    fn an_optional_screen_shares_an_output_only_when_the_player_asks() {
+        let places = |layout, outputs: &[Size<i32, Logical>]| {
+            let entries = [0, 1].map(|screen| {
+                entry(Role::Game {
+                    instance_id: "g".into(),
+                    screen,
+                    size: None,
+                    optional: screen == 1,
+                    arrangement: Arrangement {
+                        layout,
+                        ..Arrangement::default()
+                    },
+                })
+            });
+            entries.each_ref().map(|entry| {
+                place(&entry.role, outputs, dual_screen(&entries, &entry.role))
+                    .filter(|place| place.shown)
+                    .map(|place| (place.output, place.rect))
+            })
+        };
+        let wide = size(1920, 1080);
+        let whole = Some((0, rect(0, 0, 1920, 1080)));
+        assert_eq!(places(ScreenLayout::Automatic, &[wide]), [whole, None]);
+        assert_eq!(
+            places(ScreenLayout::LargeAndSmall, &[wide]),
+            [
+                Some((0, rect(0, 0, 1440, 1080))),
+                Some((0, rect(1440, 0, 480, 1080)))
+            ]
+        );
+        assert_eq!(
+            places(ScreenLayout::Automatic, &[wide, size(1280, 800)]),
+            [whole, Some((1, rect(0, 0, 1280, 800)))]
+        );
     }
 
     #[test]

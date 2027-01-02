@@ -286,6 +286,17 @@ impl Surface {
         self.window.resize(width, height, 0, 0);
     }
 
+    /// The size of the frame drawn since the last swap: still the former one
+    /// if its buffer was taken before the surface was resized.
+    pub fn drawn_size(&self) -> anyhow::Result<(i32, i32)> {
+        let length = |attribute| {
+            (self.gpu.egl)
+                .query_surface(self.gpu.display, self.surface, attribute)
+                .context("cannot read the size of the frame drawn")
+        };
+        Ok((length(egl::WIDTH)?, length(egl::HEIGHT)?))
+    }
+
     /// Presents the frame drawn since the last swap and commits the surface.
     pub fn swap(&self) -> anyhow::Result<()> {
         self.make_current()?;

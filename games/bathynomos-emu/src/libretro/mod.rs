@@ -1,5 +1,6 @@
 //! libretro: the API between the host and a core.
 
+mod cards;
 mod controllers;
 mod core;
 mod drive;
@@ -10,6 +11,7 @@ mod language;
 
 use std::ffi::c_uint;
 
+pub use self::cards::{CARD_SCREEN, Cards};
 pub use self::controllers::Controller;
 pub use self::core::{ConsoleMemory, Core, CoreLibrary};
 pub use self::environment::{Environment, OptionOverride};
@@ -221,6 +223,9 @@ impl From<ffi::SystemTiming> for Timing {
         }
     }
 }
+
+#[cfg(test)]
+pub use self::cards::tests as card_screens;
 
 #[cfg(test)]
 mod tests {

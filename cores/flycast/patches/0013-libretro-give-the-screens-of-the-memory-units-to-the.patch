@@ -1,0 +1,121 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: BathynomOS contributors <noreply@anthropic.com>
+Date: Sat, 2 Jan 2027 16:07:13 +0000
+Subject: [PATCH 12/12] libretro: give the screens of the memory units to the
+ frontend
+
+The core draws them over the picture of the game, or not at all. A frontend that
+has a place for them beside it needs them apart.
+---
+ core/hw/maple/maple_devs.cpp | 17 +++++++++++++++++
+ shell/libretro/vmu_xhair.cpp | 24 ++++++++++++++++++++++++
+ 2 files changed, 41 insertions(+)
+
+diff --git a/core/hw/maple/maple_devs.cpp b/core/hw/maple/maple_devs.cpp
+index 5ab30b2..6e2ff15 100755
+--- a/core/hw/maple/maple_devs.cpp
++++ b/core/hw/maple/maple_devs.cpp
+@@ -347,6 +347,11 @@ u8 vmu_default[] = {
+ 		0x77,0x19,0x06,0xef,
+ };
+ 
++#ifdef LIBRETRO
++// In shell/libretro/vmu_xhair.cpp
++void showVmuScreen(int bus, int port, const u8 *lcd);
++#endif
++
+ struct maple_sega_vmu: maple_base
+ {
+ 	std::string path;
+@@ -373,6 +378,7 @@ struct maple_sega_vmu: maple_base
+ 		deser >> flash_data;
+ 		deser >> lcd_data;
+ 		deser >> lcd_data_decoded;
++		showScreen(lcd_data);
+ 		for (u8 b : lcd_data)
+ 			if (b != 0)
+ 			{
+@@ -383,6 +389,14 @@ struct maple_sega_vmu: maple_base
+ 		fullSaveNeeded = true;
+ 	}
+ 
++	// Tells the frontend what the screen shows, or that the VMU is gone.
++	void showScreen(const u8 *lcd)
++	{
++#ifdef LIBRETRO
++		showVmuScreen(bus_id, bus_port, lcd);
++#endif
++	}
++
+ 	void updateMapleLinkScreen()
+ 	{
+ 		auto link = MapleLink::GetMapleLink(bus_id, bus_port);
+@@ -452,6 +466,7 @@ struct maple_sega_vmu: maple_base
+ 	{
+ 		memset(flash_data, 0, sizeof(flash_data));
+ 		memset(lcd_data, 0, sizeof(lcd_data));
++		showScreen(lcd_data);
+ 
+         // Load existing vmu file if found
+         std::string rpath = hostfs::getVmuPath(logical_port, false);
+@@ -495,6 +510,7 @@ struct maple_sega_vmu: maple_base
+ 
+ 	~maple_sega_vmu() override
+ 	{
++		showScreen(nullptr);
+ 		memset(lcd_data, 0, sizeof(lcd_data));
+ 		updateMapleLinkScreen();
+ 	}
+@@ -742,6 +758,7 @@ struct maple_sega_vmu: maple_base
+ 							}
+ 						}
+ 						config->SetImage(lcd_data_decoded);
++						showScreen(lcd_data);
+ 						relayMapleLink();
+ 
+ 						return  MDRS_DeviceReply;
+diff --git a/shell/libretro/vmu_xhair.cpp b/shell/libretro/vmu_xhair.cpp
+index d90729f..754b02f 100644
+--- a/shell/libretro/vmu_xhair.cpp
++++ b/shell/libretro/vmu_xhair.cpp
+@@ -17,6 +17,10 @@
+ #include "vmu_xhair.h"
+ #include "cfg/option.h"
+ 
++#include <libretro.h>
++
++extern retro_environment_t environ_cb;
++
+ const char* VMU_SCREEN_COLOR_NAMES[VMU_NUM_COLORS] = {
+ 		"DEFAULT_ON",
+ 		"DEFAULT_OFF",
+@@ -82,6 +86,26 @@ const rgb_t VMU_SCREEN_COLOR_MAP[VMU_NUM_COLORS] = {
+ 
+ vmu_screen_params_t vmu_screen_params[4];
+ 
++// The command of BathynomOS that gives the screen of the VMU in the first slot of a controller: 192
++// bytes as the game writes them, a bit for each point from the last one to the first, or null once
++// the VMU is gone.
++constexpr unsigned ENVIRONMENT_SET_CARD_SCREEN = RETRO_ENVIRONMENT_PRIVATE | 2;
++
++struct retro_card_screen
++{
++	unsigned port;
++	const uint8_t *points;
++};
++
++void showVmuScreen(int bus, int port, const u8 *lcd)
++{
++	// A controller has a window for its first slot alone
++	if (port != 0)
++		return;
++	retro_card_screen screen { (unsigned)bus, lcd };
++	environ_cb(ENVIRONMENT_SET_CARD_SCREEN, &screen);
++}
++
+ u8 lightgun_img_crosshair[LIGHTGUN_CROSSHAIR_SIZE*LIGHTGUN_CROSSHAIR_SIZE] =
+ {
+ 	0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,
+-- 
+2.43.0
+

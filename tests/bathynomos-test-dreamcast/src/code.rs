@@ -150,10 +150,10 @@ pub const GAME: [u16; 688] = [
     0x0010, // 11c
     0xAC03, // 11e
     0x2120, // 120 mov.b r2,@r1
-    0xD401, // 122 li r4,DATA+VIBRATE
+    0xD401, // 122 li r4,DATA+START
     0xA002, // 124
     0x0009, // 126
-    0x2380, // 128
+    0x2800, // 128
     0xAC01, // 12a
     0xD001, // 12c call send
     0xA003, // 12e

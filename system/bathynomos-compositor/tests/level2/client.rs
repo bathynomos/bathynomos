@@ -1036,7 +1036,7 @@ impl Client {
         (width, height): (u32, u32),
     ) -> anyhow::Result<()> {
         self.game()?
-            .set_screen(&window.toplevel, screen, width, height);
+            .set_screen(&window.toplevel, screen, width, height, 0);
         Ok(())
     }
 

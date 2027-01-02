@@ -173,7 +173,8 @@
         their sizes.
       </description>
       <entry name="automatic" value="0"
-             summary="stacked on an output higher than wide, side by side on another"/>
+             summary="stacked on an output higher than wide, side by side on
+                      another; the first alone if a screen of the game is optional"/>
       <entry name="side_by_side" value="1" summary="the first at the left"/>
       <entry name="stacked" value="2" summary="the first above"/>
       <entry name="large_and_small" value="3" summary="three quarters for the first, the rest for the other"/>
@@ -192,7 +193,8 @@
 
         Sent before the game is shown, it applies to the first picture the
         player sees; the game may not be connected yet. Without it the layout
-        is automatic and screen 0 is first. It is forgotten once the game is
+        is automatic, which leaves out an optional screen of the game, and
+        screen 0 is first. It is forgotten once the game is
         gone, or with this object if the game has not connected by then.
       </description>
       <arg name="instance_id" type="string"/>

@@ -1,6 +1,6 @@
 //! Test support: a game for the Dreamcast, written for the tests in the machine code of its
-//! processor. It plays a tone, keeps a save, shows what its controllers tell and makes the
-//! first one vibrate.
+//! processor. It plays a tone, keeps a save, draws on the screen of its memory unit, shows
+//! what its controllers tell and makes the first one vibrate.
 
 mod code;
 mod data;
@@ -41,6 +41,14 @@ pub const NO_DISC: u8 = 0xFF;
 
 /// Which byte of the first column is the number that the console has for its language.
 pub const LANGUAGE_AT: usize = 17;
+
+/// The size of the screen of a memory unit.
+pub const CARD_SCREEN: (u32, u32) = (48, 32);
+
+/// Whether the game darkens the point (`x`, `y`) there, from the top left: the upper left quarter.
+pub fn is_dark_on_card(x: u32, y: u32) -> bool {
+    x < CARD_SCREEN.0 / 2 && y < CARD_SCREEN.1 / 2
+}
 
 /// Where a game is sold, which sets the speed of its picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

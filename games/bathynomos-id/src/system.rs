@@ -84,6 +84,11 @@ impl SystemId {
         matches!(self, Self::Nds | Self::N3ds)
     }
 
+    /// Whether its memory cards have a screen.
+    pub fn has_screens_on_memory_cards(self) -> bool {
+        self == Self::Dc
+    }
+
     pub fn is_declared(self) -> bool {
         matches!(self, Self::Declared(_))
     }

@@ -1,6 +1,7 @@
 //! The game's windows: a fullscreen toplevel for each screen of the console,
 //! drawn with OpenGL ES.
 
+mod cards;
 mod fill;
 mod hardware;
 #[cfg(test)]
@@ -92,8 +93,8 @@ impl Window {
         self.window.request_size(width, height);
     }
 
-    /// Applies the configure sequence `serial`; the next frame drawn has
-    /// the new size.
+    /// Applies the configure sequence `serial`; the frames drawn after the next
+    /// commit have the new size.
     fn configure(&mut self, serial: u32) -> anyhow::Result<()> {
         self.window.configure(serial, native_size(self.geometry))
     }
