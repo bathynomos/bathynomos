@@ -710,6 +710,10 @@ impl App {
                     .take_socket()
                     .is_some_and(|socket| self.link(socket, number));
             }
+            Command::Unlink => {
+                self.unlink();
+                self.follow_link();
+            }
         }
         // A command that made the engine start exiting (a failed present) is
         // not answered either.

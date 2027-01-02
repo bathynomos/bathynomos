@@ -3048,6 +3048,11 @@
         <translation>Змінити диск</translation>
     </message>
     <message>
+        <source>Stop playing together</source>
+        <extracomment>Ends the link of a game with that of a player on another console.</extracomment>
+        <translation>Припинити спільну гру</translation>
+    </message>
+    <message>
         <source>Close app</source>
         <translation>Закрити програму</translation>
     </message>

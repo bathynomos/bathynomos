@@ -4279,6 +4279,7 @@ fn view(shell: &Shell) -> View {
                 MenuEntry::Keyboard => Element::named("entry", "Keyboard"),
                 MenuEntry::ChangeDisc => Element::named("entry", "Change disc"),
                 MenuEntry::PlayTogether => Element::named("entry", "Play together"),
+                MenuEntry::StopPlayingTogether => Element::named("entry", "Stop playing together"),
                 MenuEntry::CloseGame => Element::named("entry", "Close game"),
                 MenuEntry::Downloads => Element::named("entry", "Downloads"),
                 MenuEntry::Sleep => Element::named("entry", "Sleep"),
@@ -5510,6 +5511,8 @@ struct Expect<'a> {
     discs: bool,
     /// Whether it can be played with someone on another console, and is not yet.
     plays_together: bool,
+    /// Whether it is.
+    is_playing_together: bool,
     /// Whether the list of players is open, with one at least.
     players_listed: bool,
     /// Whether it has two screens, and whether they share one display.
@@ -5903,6 +5906,7 @@ impl Expect<'_> {
             "screen-choice" => self.external,
             "several-discs" => self.discs,
             "plays-together" => self.plays_together,
+            "playing-together" => self.is_playing_together,
             "players-listed" => self.players_listed,
             "two-screens" => self.two_screens,
             "two-screens-one-output" => self.two_screens && self.screens_together,
@@ -7754,6 +7758,7 @@ impl State {
             section_after: self.section_beside(Direction::Right),
             discs: self.world.discs,
             plays_together: self.shell.plays_together(),
+            is_playing_together: self.shell.is_playing_together(),
             players_listed: !self.shell.partners().is_empty(),
             two_screens: self.world.two_screens,
             screens_together: self.shell.displays.enabled().len() < 2,
@@ -8164,6 +8169,9 @@ impl State {
                 self.report_partner();
             } else if let Effect::LinkGame(_) = effect {
                 self.handle(game_link(LinkState::Linked));
+            } else if let Effect::UnlinkGame = effect {
+                self.world.linked = false;
+                self.handle(game_link(LinkState::Alone));
             } else if let Effect::HomeDevices(home_devices::Command::AnswerPartner(_, false)) =
                 effect
                 && self.world.partner.is_some()
@@ -9957,7 +9965,7 @@ impl State {
             return Some(Happening::Unseen);
         }
         if waits {
-            let report = home_devices::Report::PlaysAlone(home_devices::NotLinked::Failed);
+            let report = home_devices::Report::PlaysAlone(FRIEND, home_devices::NotLinked::Failed);
             self.handle(Input::HomeDevices(report));
         }
         Some(Happening::Event(&["player-gone"]))

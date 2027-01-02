@@ -3048,6 +3048,11 @@
         <translation>Vyměnit disk</translation>
     </message>
     <message>
+        <source>Stop playing together</source>
+        <extracomment>Ends the link of a game with that of a player on another console.</extracomment>
+        <translation>Přestat hrát spolu</translation>
+    </message>
+    <message>
         <source>Close app</source>
         <translation>Zavřít aplikaci</translation>
     </message>

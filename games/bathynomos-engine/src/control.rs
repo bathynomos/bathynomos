@@ -165,6 +165,8 @@ pub enum Command {
     /// `Link()`, with the number of this console in the link. [`Request::take_socket`] gives what
     /// carries it. It only comes to an engine that offered a link.
     Link(u16),
+    /// `Unlink()`.
+    Unlink,
 }
 
 /// A method call or property write waiting for the main thread.
@@ -632,6 +634,10 @@ impl Game {
         Ok(self.forward_with(command, Some(socket.into())).await)
     }
 
+    async fn unlink(&self) {
+        self.forward(Command::Unlink).await;
+    }
+
     #[zbus(property)]
     async fn link_protocol(&self) -> String {
         lock(&self.shared.inner).link_protocol.clone()
@@ -1083,6 +1089,7 @@ mod tests {
                                 status.link = LinkState::Linked;
                             }
                         }
+                        Command::Unlink => status.link = LinkState::None,
                     }
                     match behaviour {
                         Behaviour::Obey => request.reply(status),

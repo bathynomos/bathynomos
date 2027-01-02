@@ -3033,6 +3033,11 @@
         <translation>Cambiar de disco</translation>
     </message>
     <message>
+        <source>Stop playing together</source>
+        <extracomment>Ends the link of a game with that of a player on another console.</extracomment>
+        <translation>Dejar de jugar juntos</translation>
+    </message>
+    <message>
         <source>Close app</source>
         <translation>Cerrar app</translation>
     </message>

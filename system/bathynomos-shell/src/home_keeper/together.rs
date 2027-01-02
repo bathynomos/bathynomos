@@ -3,47 +3,85 @@
 //!
 //! A console tells the others of its open game once that game looks for another one, or its
 //! player does. Those with a game open that speaks the same answer with theirs. Each player then
-//! agrees or not, and the games are linked once both did. The consoles say so with a [`Word`],
-//! as for the games that are sent.
+//! agrees or not, and the games are linked once both did.
+//!
+//! Each console tells another its whole [`Stance`] at each change of it, and only the last one
+//! counts: what is lost, late or crosses on the way changes nothing in the end. A player's yes
+//! has a number of its own, which the no to it bears too.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
+use std::io;
 use std::os::fd::OwnedFd;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
+use async_io::Timer;
 use bathynomos_library::{ProfileName, is_shown_look, shown_title};
 use bathynomos_peer::{self as peer, PlayerLook, PublicKey, RequestError};
 use futures_util::FutureExt as _;
 use rustix::net::{AddressFamily, SocketFlags, SocketType, socketpair};
+use rustix::rand::{GetRandomFlags, getrandom};
 use serde::{Deserialize, Serialize};
 use tracing::{error, info, warn};
 
 use super::{Answer, Keeper, device_id, key, name_of_look};
 use crate::home_devices::{DeviceId, LinkEnd, Named, NotLinked, OpenGame, Partner, Report};
 
-/// The name of the service that takes a [`Word`].
+#[cfg(test)]
+mod tests;
+
+/// The name of the service that takes a [`Stance`].
 pub(super) const SERVICE: &str = "play-together";
 
-/// What a console tells another of its open game.
+/// How long a console that did not hear twice is left alone.
+const LEFT_ALONE: Duration = Duration::from_secs(5);
+
+/// How a console stands with another one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
-pub(super) enum Word {
-    /// This one can be linked.
-    Open {
-        game: Offer,
-        /// Whether the one told is to tell its own again: it may have lost this console from
-        /// sight, and forgotten its game, unseen from here.
-        asks: bool,
-    },
-    /// The one told of before no longer can.
-    Closed,
-    /// The player agrees to play.
-    Agrees,
-    /// The player does not, or no longer does.
-    Declines,
-    /// The player no longer agrees, now that the one told declined.
-    TakesBack,
-    /// The games could not be linked.
-    Failed,
+pub(super) struct Stance {
+    /// Its open game, while it can be linked.
+    game: Option<Offer>,
+    /// Its player agrees to play.
+    yes: Option<Yes>,
+    /// The last yes of the one told that did not lead to a link.
+    no: Option<No>,
+    /// Whether the one told is to tell its own stance again: it may have lost this console from
+    /// sight unseen from here.
+    asks: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct Yes {
+    number: YesNumber,
+    /// Whether it follows a yes of the other player.
+    is_answer: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct No {
+    to: YesNumber,
+    why: NotLinked,
+}
+
+/// Tells a yes from every other one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct YesNumber(u64);
+
+impl YesNumber {
+    fn new() -> io::Result<Self> {
+        let mut bytes = [0; size_of::<u64>()];
+        getrandom(&mut bytes, GetRandomFlags::empty())?;
+        Ok(Self(u64::from_ne_bytes(bytes)))
+    }
+}
+
+/// What a link is made for: the yes of both players.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Agreement {
+    /// That of the console that makes the link.
+    from: YesNumber,
+    pub(super) to: YesNumber,
 }
 
 /// An [`OpenGame`], as it crosses the network.
@@ -91,17 +129,23 @@ impl Offer {
 
 /// The end of a link for the console that the player agreed to play with, which takes it.
 #[derive(Clone, Default)]
-pub(super) struct Seat(Arc<Mutex<Option<(PublicKey, OwnedFd)>>>);
+pub(super) struct Seat(Arc<Mutex<Option<SeatFor>>>);
+
+struct SeatFor {
+    console: PublicKey,
+    yes: YesNumber,
+    socket: OwnedFd,
+}
 
 impl Seat {
-    /// The end, if it is for `console` and still here.
-    pub(super) fn take(&self, console: &PublicKey) -> Option<OwnedFd> {
+    /// The end, if it is for `console` by this yes of the player and still here.
+    pub(super) fn take(&self, console: &PublicKey, yes: YesNumber) -> Option<OwnedFd> {
         let mut seat = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let (_, socket) = seat.take_if(|(with, _)| with == console)?;
-        Some(socket)
+        let is_for = |seat: &mut SeatFor| seat.console == *console && seat.yes == yes;
+        seat.take_if(is_for).map(|seat| seat.socket)
     }
 
-    fn set(&self, seat: Option<(PublicKey, OwnedFd)>) {
+    fn set(&self, seat: Option<SeatFor>) {
         *self.0.lock().unwrap_or_else(PoisonError::into_inner) = seat;
     }
 }
@@ -112,29 +156,70 @@ pub(super) struct Together {
     game: Option<OpenGame>,
     /// Whether the player looks for someone to play with.
     is_looking: bool,
-    /// The consoles that know of that game.
-    told: BTreeSet<PublicKey>,
-    /// The open games of the other consoles that told of theirs.
     others: BTreeMap<PublicKey, Other>,
-    /// The console that the player agreed to play with, and the end of the link for the game.
-    agreed: Option<(PublicKey, OwnedFd)>,
-    /// The other end.
+    agreed: Option<Agreed>,
+    /// For the console that the player agreed to play with, if that one makes the link.
     pub(super) seat: Seat,
-    /// What each console is being told.
-    unheard: BTreeMap<PublicKey, Unheard>,
+    /// The console of the last link, and the yes that it was made for.
+    linked: Option<(PublicKey, YesNumber)>,
+    /// What was last told of those to play with.
+    partners: Vec<Partner>,
+    /// How many times something was told, to know the answers apart.
+    tellings: u64,
 }
 
-/// Words in order, the first of which is on its way.
+/// What the player waits for.
+struct Agreed {
+    console: PublicKey,
+    yes: Yes,
+    /// The end of the link for the game.
+    socket: OwnedFd,
+    link: Link,
+}
+
+enum Link {
+    /// The other console makes it.
+    Awaited,
+    /// This one does once both players agreed, with the end for the other game.
+    ToMake(OwnedFd),
+    OnItsWay,
+}
+
+/// Another console.
 #[derive(Default)]
-struct Unheard {
-    words: VecDeque<Word>,
-    /// Whether that one is said for the second time, and the last.
-    is_again: bool,
+struct Other {
+    /// Whether it ever told of itself.
+    speaks: bool,
+    /// Whether it is told of the open game here.
+    is_told: bool,
+    game: Option<OpenGame>,
+    /// Whether the players are not to be asked because both games look for each other, until
+    /// one does so anew.
+    is_seek_over: bool,
+    /// Its player agrees, which leads to a link or to a no.
+    yes: Option<Yes>,
+    /// The last yes of it that no longer counts, and why unless it led to a link.
+    over: Option<(YesNumber, Option<NotLinked>)>,
+    telling: Option<Telling>,
 }
 
-struct Other {
-    game: OpenGame,
-    agrees: bool,
+impl Other {
+    fn refuse(&mut self, why: NotLinked) {
+        if let Some(yes) = self.yes.take() {
+            self.over = Some((yes.number, Some(why)));
+        }
+    }
+}
+
+/// The stance that is on its way to a console.
+struct Telling {
+    number: u64,
+    asks: bool,
+    /// Whether another one is to follow.
+    is_stale: bool,
+    /// Whether it was lost before. One connection that gives way to another loses what it
+    /// carried.
+    is_again: bool,
 }
 
 impl<R: Fn(Report)> Keeper<R> {
@@ -144,41 +229,57 @@ impl<R: Fn(Report)> Keeper<R> {
             return;
         }
         let protocol = |game: &Option<OpenGame>| game.as_ref().map(|game| game.protocol.clone());
+        let seeks = |game: &Option<OpenGame>| game.as_ref().is_some_and(|game| game.seeks);
         let is_another = protocol(&self.together.game) != protocol(&game);
-        self.together.game = game;
+        let seeks_anew = seeks(&game) && !seeks(&self.together.game);
         if is_another {
             self.withdraw();
-            self.tell_partners();
         }
-        if self.together.game.is_some() {
-            self.tell_open_game();
-        } else {
-            for console in std::mem::take(&mut self.together.told) {
-                self.say_together(console, Word::Closed);
+        self.together.game = game;
+        let mut to_tell = BTreeSet::new();
+        for (console, other) in &mut self.together.others {
+            other.is_seek_over &= !seeks_anew;
+            if is_another && other.yes.is_some() {
+                other.refuse(NotLinked::Failed);
+                to_tell.insert(*console);
+            }
+            if other.is_told {
+                to_tell.insert(*console);
             }
         }
+        for console in to_tell {
+            self.tell_stance(console, false);
+        }
+        self.tell_open_game();
+        self.tell_partners();
     }
 
     pub(super) fn look_for_partners(&mut self, is_looking: bool) {
         self.together.is_looking = is_looking;
-        if is_looking {
-            self.tell_open_game();
+        self.tell_open_game();
+    }
+
+    /// Tells the open game to those that do not know of it: every console while another game is
+    /// looked for, and otherwise those that have one to play with.
+    fn tell_open_game(&mut self) {
+        let mut consoles: Vec<_> = self.partners().map(|(console, ..)| *console).collect();
+        if self.looks_for_game() {
+            let online = self.online.iter().copied();
+            consoles.extend(online.filter(|key| self.console_name(key).is_some()));
+        }
+        for console in consoles {
+            let other = self.together.others.entry(console).or_default();
+            if !std::mem::replace(&mut other.is_told, true) {
+                self.tell_stance(console, true);
+            }
         }
     }
 
-    /// Tells every console of the open game while another one is looked for, and otherwise
-    /// those that know of it or have one to play with.
-    fn tell_open_game(&mut self) {
-        let mut consoles_to_tell = self.together.told.clone();
-        if self.looks_for_game() {
-            let online = self.online.iter().copied();
-            let consoles = online.filter(|key| self.console_name(key).is_some());
-            consoles_to_tell.extend(consoles);
-        }
-        consoles_to_tell.extend(self.partners().map(|(console, _)| *console));
-        for console in consoles_to_tell {
-            let asks = self.together.told.insert(console);
-            self.show_open_game_to(console, asks);
+    /// A console that just came may have someone to play with.
+    pub(super) fn greet_player(&mut self, console: PublicKey) {
+        if self.looks_for_game() && self.console_name(&console).is_some() {
+            self.together.others.entry(console).or_default().is_told = true;
+            self.tell_stance(console, true);
         }
     }
 
@@ -187,268 +288,400 @@ impl<R: Fn(Report)> Keeper<R> {
         game.is_some_and(|game| game.seeks || self.together.is_looking)
     }
 
-    /// A console that just came may have someone to play with.
-    pub(super) fn tell_open_game_to(&mut self, console: PublicKey) {
-        if self.looks_for_game() && self.console_name(&console).is_some() {
-            self.together.told.insert(console);
-            self.show_open_game_to(console, true);
-        }
-    }
-
-    fn show_open_game_to(&mut self, console: PublicKey, asks: bool) {
-        if let Some(game) = self.together.game.clone() {
-            let game = game.into();
-            self.say_together(console, Word::Open { game, asks });
-        }
-    }
-
     /// The games of the other consoles that the open one can be linked to.
-    fn partners(&self) -> impl Iterator<Item = (&PublicKey, &Other)> {
+    fn partners(&self) -> impl Iterator<Item = (&PublicKey, &Other, &OpenGame)> {
         let own = self.together.game.as_ref();
         let others = self.together.others.iter();
-        others.filter(move |(_, other)| own.is_some_and(|own| own.protocol == other.game.protocol))
+        others.filter_map(move |(console, other)| {
+            let game = other.game.as_ref()?;
+            (own?.protocol == game.protocol).then_some((console, other, game))
+        })
     }
 
     fn is_partner(&self, console: &PublicKey) -> bool {
-        self.partners().any(|(partner, _)| partner == console)
+        self.partners().any(|(partner, ..)| partner == console)
     }
 
-    /// Says `word` once the ones before are heard: two that leave together may arrive in any
-    /// order.
-    fn say_together(&mut self, to: PublicKey, word: Word) {
-        let unheard = self.together.unheard.entry(to).or_default();
-        unheard.words.push_back(word);
-        if unheard.words.len() == 1 {
-            self.say_next(to);
+    fn agreed_with(&self, console: &PublicKey) -> Option<&Agreed> {
+        let agreed = self.together.agreed.as_ref();
+        agreed.filter(|agreed| agreed.console == *console)
+    }
+
+    /// Tells `console` how this one stands with it, once what is on its way there arrived.
+    fn tell_stance(&mut self, console: PublicKey, asks: bool) {
+        let other = self.together.others.entry(console).or_default();
+        if let Some(telling) = &mut other.telling {
+            telling.is_stale = true;
+            telling.asks |= asks;
+        } else {
+            self.say_stance(console, asks, false);
         }
     }
 
-    fn say_next(&mut self, to: PublicKey) {
-        let unheard = self.together.unheard.get(&to);
-        let Some(word) = unheard.and_then(|unheard| unheard.words.front()).cloned() else {
-            self.together.unheard.remove(&to);
+    fn say_stance(&mut self, console: PublicKey, asks: bool, is_again: bool) {
+        let yes = self.agreed_with(&console).map(|agreed| agreed.yes);
+        let Some(other) = self.together.others.get_mut(&console) else {
             return;
         };
-        let asked = self.ask_service(&to, SERVICE, &word);
-        let answer = asked.map(move |is_heard| Answer::TogetherSaid(to, word, is_heard));
+        let game = self.together.game.clone().filter(|_| other.is_told);
+        other.is_told = game.is_some();
+        let game = game.map(|game| OpenGame {
+            seeks: game.seeks && !other.is_seek_over,
+            ..game
+        });
+        let no = other.over.and_then(|(to, why)| Some(No { to, why: why? }));
+        self.together.tellings += 1;
+        let number = self.together.tellings;
+        other.telling = Some(Telling {
+            number,
+            asks,
+            is_stale: false,
+            is_again,
+        });
+        let stance = Stance {
+            game: game.map(Offer::from),
+            yes,
+            no,
+            asks,
+        };
+        let asked = self.ask_service(&console, SERVICE, &stance);
+        let answer = asked.map(move |is_heard| Answer::StanceTold(console, number, is_heard));
         self.awaited_answers.push(answer.boxed());
     }
 
-    /// Another console heard a word or not. One connection that gives way to another loses what
-    /// it carried, so the word is said again.
-    pub(super) fn together_said(&mut self, to: PublicKey, word: &Word, is_heard: bool) {
-        let Some(unheard) = self.together.unheard.get_mut(&to) else {
+    /// Another console heard the stance of this one or not.
+    pub(super) fn stance_told(&mut self, console: PublicKey, number: u64, is_heard: bool) {
+        let Some(other) = self.together.others.get_mut(&console) else {
             return;
         };
-        unheard.is_again = !is_heard && !unheard.is_again;
-        if !unheard.is_again {
-            unheard.words.pop_front();
-            if *word == Word::Agrees && !is_heard && self.is_agreed_with(&to) {
+        let Some(telling) = other.telling.take_if(|telling| telling.number == number) else {
+            return;
+        };
+        if is_heard {
+            if telling.is_stale {
+                self.say_stance(console, telling.asks, false);
+            }
+        } else if !telling.is_again {
+            self.say_stance(console, telling.asks, true);
+        } else if other.speaks {
+            other.telling = Some(telling);
+            let later = Timer::after(LEFT_ALONE).map(move |_| Answer::TellAgain(console, number));
+            self.awaited_answers.push(later.boxed());
+            let agreed = self.agreed_with(&console);
+            if agreed.is_some_and(|agreed| !matches!(agreed.link, Link::OnItsWay)) {
                 self.not_linked(NotLinked::Failed);
             }
         }
-        self.say_next(to);
     }
 
-    fn is_agreed_with(&self, console: &PublicKey) -> bool {
-        let agreed = self.together.agreed.as_ref();
-        agreed.is_some_and(|(with, _)| with == console)
+    /// A console that did not hear was left alone for a while.
+    pub(super) fn tell_again(&mut self, console: PublicKey, number: u64) {
+        let other = self.together.others.get(&console);
+        let telling = other.and_then(|other| other.telling.as_ref());
+        if let Some(telling) = telling.filter(|telling| telling.number == number) {
+            self.say_stance(console, telling.asks, false);
+        }
     }
 
-    pub(super) fn hear_together(&mut self, from: PublicKey, word: Word) {
+    pub(super) fn hear_stance(&mut self, from: PublicKey, stance: Stance) {
         if self.console_name(&from).is_none() {
             warn!(%from, "a device that is no console speaks of an open game");
             return;
         }
-        match word {
-            Word::Open { game, asks } => self.hear_of_game(from, game, asks),
-            Word::Closed => self.forget_partners(|console| *console == from),
-            Word::Agrees => self.hear_agreement(from),
-            Word::Declines => self.hear_refusal(from, NotLinked::Declined),
-            Word::Failed => self.hear_refusal(from, NotLinked::Failed),
-            Word::TakesBack => self.partner_is_done(from),
-        }
-    }
-
-    fn hear_of_game(&mut self, from: PublicKey, offer: Offer, asks: bool) {
-        let Some(game) = offer.shown() else {
+        let is_offered = stance.game.is_some();
+        let game = stance.game.and_then(Offer::shown);
+        if is_offered && game.is_none() {
             warn!(%from, "a console tells of a player who cannot be shown");
             return;
-        };
-        let before = self.together.others.get(&from);
-        let agrees = before.is_some_and(|other| other.agrees);
-        self.together.others.insert(from, Other { game, agrees });
+        }
+        if let Some(no) = stance.no {
+            self.hear_no(from, no);
+        }
+        let changes_by_game = self.hear_game(from, game);
+        let changes_by_yes = self.hear_yes(from, stance.yes);
+        // That of a link on its way is taken, and says so itself if it is not.
+        let agreed = self.agreed_with(&from);
+        if agreed.is_some_and(|agreed| !matches!(agreed.link, Link::OnItsWay))
+            && !self.is_partner(&from)
+        {
+            self.not_linked(NotLinked::Failed);
+        }
         self.tell_partners();
-        if self.is_partner(&from) && (self.together.told.insert(from) || asks) {
-            self.show_open_game_to(from, false);
+        if changes_by_game || changes_by_yes || stance.asks {
+            self.tell_stance(from, false);
         }
-    }
-
-    fn hear_agreement(&mut self, from: PublicKey) {
-        if !self.is_partner(&from) {
-            return self.say_together(from, Word::Failed);
-        }
-        // Once the player here agreed, they are asked nothing more.
-        if !self.is_agreed_with(&from) && !self.may_ask(from) {
-            warn!(%from, "a console asks too often");
-            return self.say_together(from, Word::Declines);
-        }
-        self.partner_agrees(from, true);
         self.link_if_both_agree(from);
     }
 
-    fn hear_refusal(&mut self, from: PublicKey, why: NotLinked) {
-        self.partner_is_done(from);
-        if self.is_agreed_with(&from) {
-            // That console may have heard the agreement after it refused.
-            self.say_together(from, Word::TakesBack);
-            self.not_linked(why);
+    /// Returns whether this changes what that console is to be told.
+    fn hear_game(&mut self, from: PublicKey, game: Option<OpenGame>) -> bool {
+        let other = self.together.others.entry(from).or_default();
+        other.speaks = true;
+        let seeks = |game: &Option<OpenGame>| game.as_ref().is_some_and(|game| game.seeks);
+        let seeks_anew = seeks(&game) && !seeks(&other.game);
+        other.game = game;
+        let before = (other.is_told, other.is_seek_over);
+        let is_partner = self.is_partner(&from);
+        let is_to_ask =
+            is_partner && seeks(&self.together.game) && self.agreed_with(&from).is_none();
+        let is_seek_over = if seeks_anew {
+            is_to_ask && !self.may_ask(from)
+        } else {
+            before.1
+        };
+        let now = (before.0 || is_partner, is_seek_over);
+        if let Some(other) = self.together.others.get_mut(&from) {
+            (other.is_told, other.is_seek_over) = now;
         }
+        now != before
     }
 
-    fn partner_agrees(&mut self, console: PublicKey, agrees: bool) {
-        if let Some(other) = self.together.others.get_mut(&console) {
-            other.agrees = agrees;
-            self.tell_partners();
+    /// Returns whether this changes what that console is to be told.
+    fn hear_yes(&mut self, from: PublicKey, yes: Option<Yes>) -> bool {
+        let Some(other) = self.together.others.get_mut(&from) else {
+            return false;
+        };
+        let is_over = |yes: &Yes| other.over.is_some_and(|(number, _)| number == yes.number);
+        let yes = yes.filter(|yes| !is_over(yes));
+        let is_new = yes.is_some() && yes != other.yes;
+        other.yes = yes;
+        let Some(yes) = yes else {
+            return false;
+        };
+        let is_awaited = self.agreed_with(&from).is_some();
+        let no = if !self.is_partner(&from) {
+            NotLinked::Failed
+        } else if !is_new || is_awaited {
+            return false;
+        } else if yes.is_answer {
+            // The player here gave up before it came.
+            NotLinked::Declined
+        } else if !self.may_ask(from) {
+            warn!(%from, "a console asks too often");
+            NotLinked::Declined
+        } else {
+            return false;
+        };
+        if let Some(other) = self.together.others.get_mut(&from) {
+            other.refuse(no);
         }
+        true
     }
 
-    /// Neither player is asked about the other again until that one's game seeks anew.
-    fn partner_is_done(&mut self, console: PublicKey) {
-        if let Some(other) = self.together.others.get_mut(&console) {
-            other.game.seeks = false;
+    fn hear_no(&mut self, from: PublicKey, no: No) {
+        let agreed = self.agreed_with(&from);
+        if agreed.is_some_and(|agreed| agreed.yes.number == no.to) {
+            self.not_linked(no.why);
+        } else if self.together.linked == Some((from, no.to)) {
+            // That player gave up while the link was made.
+            self.together.linked = None;
+            self.tell(Report::PlaysAlone(device_id(&from), no.why));
         }
-        self.partner_agrees(console, false);
     }
 
     /// The player agrees to play with the one of `console`, or does not, or no longer does.
     pub(super) fn answer_partner(&mut self, console: DeviceId, agrees: bool) {
         let console = key(console);
-        if !agrees {
-            if self.is_agreed_with(&console) {
+        if agrees {
+            self.withdraw();
+            self.together.linked = None;
+            match self.agree_with(console) {
+                Ok(agreed) => {
+                    self.together.agreed = Some(agreed);
+                    self.tell_stance(console, false);
+                    self.link_if_both_agree(console);
+                }
+                Err(error) => self.cannot_link(console, &error),
+            }
+        } else {
+            if self.agreed_with(&console).is_some() {
                 self.leave_seat();
             }
-            self.partner_is_done(console);
-            return self.say_together(console, Word::Declines);
+            self.part(console, NotLinked::Declined);
         }
-        self.withdraw();
-        let ends = socketpair(
+    }
+
+    fn agree_with(&self, console: PublicKey) -> io::Result<Agreed> {
+        let mut partners = self.partners();
+        let partner = partners.find(|(partner, ..)| **partner == console);
+        let (_, other, _) = partner.ok_or(io::ErrorKind::NotConnected)?;
+        let is_answer = other.yes.is_some();
+        let number = YesNumber::new()?;
+        let (socket, theirs) = socketpair(
             AddressFamily::UNIX,
             SocketType::SEQPACKET,
             SocketFlags::CLOEXEC,
             None,
-        );
-        let (own, other) = match ends {
-            Ok(ends) if self.is_partner(&console) => ends,
-            Ok(_) => return self.not_linked(NotLinked::Failed),
-            Err(error) => {
-                error!(%error, "two games cannot be linked");
-                return self.not_linked(NotLinked::Failed);
-            }
+        )?;
+        let link = if self.number_beside(&console)? == 0 {
+            Link::ToMake(theirs)
+        } else {
+            self.together.seat.set(Some(SeatFor {
+                console,
+                yes: number,
+                socket: theirs,
+            }));
+            Link::Awaited
         };
-        self.together.seat.set(Some((console, other)));
-        self.together.agreed = Some((console, own));
-        self.say_together(console, Word::Agrees);
-        self.link_if_both_agree(console);
+        Ok(Agreed {
+            console,
+            yes: Yes { number, is_answer },
+            socket,
+            link,
+        })
     }
 
-    /// Links the games, which the console with the lower key does alone.
+    /// The number of this console in a link with `console`, which the one with the number 0
+    /// makes.
+    fn number_beside(&self, console: &PublicKey) -> io::Result<u16> {
+        let own = self.library.home_key().map_err(io::Error::other)?;
+        Ok(u16::from(own > *console))
+    }
+
     fn link_if_both_agree(&mut self, console: PublicKey) {
         let other = self.together.others.get(&console);
-        let do_both = self.is_agreed_with(&console) && other.is_some_and(|other| other.agrees);
-        if !do_both || self.number_beside(&console) != Some(0) {
-            return;
-        }
-        let Some(socket) = self.together.seat.take(&console) else {
-            // The link is on its way.
+        let Some(yes) = other.and_then(|other| other.yes) else {
             return;
         };
-        let Some(client) = self.client() else {
+        let agreed = self.together.agreed.as_mut();
+        let Some(agreed) = agreed.filter(|agreed| agreed.console == console) else {
+            return;
+        };
+        let socket = match std::mem::replace(&mut agreed.link, Link::OnItsWay) {
+            Link::ToMake(socket) => socket,
+            link => {
+                agreed.link = link;
+                return;
+            }
+        };
+        let agreement = Agreement {
+            from: agreed.yes.number,
+            to: yes.number,
+        };
+        let about = serde_json::to_string(&agreement)
+            .inspect_err(|error| error!(%error, "an agreement cannot be written"));
+        let Some((client, about)) = self.client().zip(about.ok()) else {
             return self.not_linked(NotLinked::Failed);
         };
-        let linked = client.link(&console, String::new(), socket);
-        let answer = linked.map(move |answer| Answer::GamesLinked(console, is_linked(&answer)));
+        let linked = client.link(&console, about, socket);
+        let answer =
+            linked.map(move |answer| Answer::LinkMade(console, agreement, is_linked(&answer)));
         self.awaited_answers.push(answer.boxed());
     }
 
-    /// The number of this console in a link with `console`.
-    fn number_beside(&self, console: &PublicKey) -> Option<u16> {
-        match self.library.home_key() {
-            Ok(own) => Some(u16::from(own > *console)),
-            Err(error) => {
-                error!(%error, "cannot read the key of this console");
-                None
-            }
-        }
-    }
-
-    /// The programs of both consoles carry the packets of the games, or could not.
-    pub(super) fn games_linked(&mut self, console: PublicKey, are_linked: bool) {
-        if !self.is_agreed_with(&console) {
+    /// The link that this console makes stands, or does not.
+    pub(super) fn link_made(&mut self, with: PublicKey, agreement: Agreement, is_made: bool) {
+        let agreed = self.agreed_with(&with);
+        if agreed.is_none_or(|agreed| agreed.yes.number != agreement.from) {
             return;
         }
-        let number = self.number_beside(&console).filter(|_| are_linked);
-        let Some(number) = number else {
-            self.say_together(console, Word::Failed);
-            return self.not_linked(NotLinked::Failed);
-        };
-        if let Some((_, socket)) = self.together.agreed.take() {
-            info!(number, "two consoles play together");
-            self.trust_again(console);
-            self.partner_is_done(console);
-            let end = LinkEnd::new(socket, number);
-            self.tell(Report::PlaysWith(device_id(&console), end));
-        }
-    }
-
-    /// The player waits for nobody any more.
-    fn not_linked(&mut self, why: NotLinked) {
-        if let Some((console, _)) = self.together.agreed {
-            self.partner_is_done(console);
-        }
-        self.leave_seat();
-        self.tell(Report::PlaysAlone(why));
-    }
-
-    fn leave_seat(&mut self) {
-        self.together.agreed = None;
-        self.together.seat.set(None);
-    }
-
-    /// The player no longer agrees with the console they chose, if there is one.
-    fn withdraw(&mut self) {
-        if let Some((console, _)) = self.together.agreed.take() {
-            self.leave_seat();
-            self.partner_is_done(console);
-            self.say_together(console, Word::Declines);
-        }
-    }
-
-    /// These consoles have no game to play with any more.
-    pub(super) fn forget_partners(&mut self, is_gone: impl Fn(&PublicKey) -> bool) {
-        self.together.others.retain(|console, _| !is_gone(console));
-        self.tell_partners();
-        let agreed = self.together.agreed.as_ref().map(|(console, _)| *console);
-        if agreed.is_some_and(|console| is_gone(&console)) {
+        if is_made {
+            self.games_linked(agreement.to);
+        } else {
             self.not_linked(NotLinked::Failed);
         }
     }
 
-    /// These consoles are away: they will know nothing of the open game once back.
-    pub(super) fn forget_told(&mut self, is_away: impl Fn(&PublicKey) -> bool) {
-        self.together.told.retain(|console| !is_away(console));
-        self.together.unheard.retain(|console, _| !is_away(console));
-        self.forget_partners(is_away);
+    /// Another console made the link, and took its seat.
+    pub(super) fn link_came(&mut self, from: PublicKey, agreement: Agreement) {
+        let agreed = self.agreed_with(&from);
+        if agreed.is_some_and(|agreed| agreed.yes.number == agreement.to) {
+            self.games_linked(agreement.from);
+        } else {
+            // The player gave up meanwhile.
+            let other = self.together.others.entry(from).or_default();
+            other.yes = None;
+            other.over = Some((agreement.from, Some(NotLinked::Declined)));
+            self.tell_partners();
+            self.tell_stance(from, false);
+        }
     }
 
-    fn tell_partners(&self) {
-        let partners = self.partners().map(|(console, other)| Partner {
+    /// The programs of both consoles carry the packets of the games.
+    fn games_linked(&mut self, their_yes: YesNumber) {
+        let Some(agreed) = self.leave_seat() else {
+            return;
+        };
+        let console = agreed.console;
+        let number = match self.number_beside(&console) {
+            Ok(number) => number,
+            Err(error) => return self.cannot_link(console, &error),
+        };
+        info!(number, "two consoles play together");
+        self.trust_again(console);
+        self.together.linked = Some((console, agreed.yes.number));
+        let other = self.together.others.entry(console).or_default();
+        other.yes = None;
+        other.over = Some((their_yes, None));
+        other.is_seek_over = true;
+        self.tell_partners();
+        self.tell_stance(console, false);
+        let end = LinkEnd::new(agreed.socket, number);
+        self.tell(Report::PlaysWith(device_id(&console), end));
+    }
+
+    /// The player waits for nobody any more.
+    fn not_linked(&mut self, why: NotLinked) {
+        if let Some(agreed) = self.leave_seat() {
+            self.part(agreed.console, NotLinked::Failed);
+            self.tell(Report::PlaysAlone(device_id(&agreed.console), why));
+        }
+    }
+
+    fn cannot_link(&mut self, console: PublicKey, error: &io::Error) {
+        warn!(%error, "two games cannot be linked");
+        self.part(console, NotLinked::Failed);
+        self.tell(Report::PlaysAlone(device_id(&console), NotLinked::Failed));
+    }
+
+    fn leave_seat(&mut self) -> Option<Agreed> {
+        self.together.seat.set(None);
+        self.together.agreed.take()
+    }
+
+    /// The player no longer agrees with the console they chose, if there is one.
+    fn withdraw(&mut self) {
+        if let Some(agreed) = self.leave_seat() {
+            self.part(agreed.console, NotLinked::Declined);
+        }
+    }
+
+    /// Neither player is asked about the other again until a game seeks anew, or one of them
+    /// asks.
+    fn part(&mut self, console: PublicKey, why: NotLinked) {
+        if let Some(other) = self.together.others.get_mut(&console) {
+            other.refuse(why);
+            other.is_seek_over = true;
+            self.tell_partners();
+            self.tell_stance(console, false);
+        }
+    }
+
+    /// These consoles are away, and know nothing of this one once back.
+    pub(super) fn forget_others(&mut self, is_away: impl Fn(&PublicKey) -> bool) {
+        self.together.others.retain(|console, _| !is_away(console));
+        self.tell_partners();
+        let agreed = self.together.agreed.as_ref();
+        if agreed.is_some_and(|agreed| is_away(&agreed.console)) {
+            self.not_linked(NotLinked::Failed);
+        }
+    }
+
+    fn tell_partners(&mut self) {
+        let partners = self.partners().map(|(console, other, game)| Partner {
             device: device_id(console),
             console: self.console_name(console).unwrap_or_default(),
-            game: other.game.clone(),
-            agrees: other.agrees,
+            game: OpenGame {
+                seeks: game.seeks && !other.is_seek_over,
+                ..game.clone()
+            },
+            agrees: other.yes.is_some(),
         });
-        self.tell(Report::Partners(partners.collect()));
+        let partners: Vec<_> = partners.collect();
+        if partners != self.together.partners {
+            self.together.partners.clone_from(&partners);
+            self.tell(Report::Partners(partners));
+        }
     }
 }
 

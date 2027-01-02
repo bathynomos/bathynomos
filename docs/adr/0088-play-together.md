@@ -1,6 +1,6 @@
 # 0088: Play together: two games linked through a socket that the shell gives
 
-Status: accepted (2027-01-02), built in part: two Game Boy games are linked through the engine; and two consoles carry its packets between them; the shell and the other systems are to come. Amends [0022](0022-libretro-cores.md), which offered no link cable, [0029](0029-player-profiles.md) and [0011](0011-input-focus-in-the-compositor.md), for two games in front at once. Applies [0070](0070-one-home-of-paired-devices.md) and [0093](0093-the-protocol-between-devices.md).
+Status: accepted (2027-01-02), built for the Game Boy and the Game Boy Color between two consoles; the other systems are to come. Amends [0022](0022-libretro-cores.md), which offered no link cable, [0029](0029-player-profiles.md) and [0011](0011-input-focus-in-the-compositor.md), for two games in front at once. Applies [0070](0070-one-home-of-paired-devices.md) and [0093](0093-the-protocol-between-devices.md).
 
 ## Context
 Trades and battles are part of many games of handheld consoles. They need two games that exchange data while they run, by a cable or by the wireless of their console. The cores know how to do so in part, each in its own way: in one process, through libretro's packet interface, or with sockets of their own. Games have no network ([0020](0020-offline-first-and-player-engines.md)), and keep having none.
@@ -46,7 +46,9 @@ No byte was lost or changed in any run, also when the consoles are half a frame 
 
 The screens are in [experience.md](../design/experience.md#play-together).
 
-**How two consoles agree.** The shells speak as peers, over the service `play-together` of the same connection. Each tells its open game (title, protocol, player, whether it waits for a partner) to the consoles that have one of the same protocol, and to all of them when its game starts to wait or its player opens the list. The player's yes or no goes to the console concerned alone. Each side remembers both answers, and once both are yes, the console with the lower key opens the link and is its number 0: no console decides for the other, and words that cross on the way lead both to the same end. A console that hears nothing back in time, or whose connection ends, counts as gone.
+**How two consoles agree.** The shells speak as peers, over the service `play-together` of the same connection. Each tells its open game (title, protocol, player, whether it waits for a partner) to the consoles that have one of the same protocol, and to all of them when its game starts to wait or its player opens the list. The player's yes or no goes to the console concerned alone. Each side remembers both answers, and once both are yes, the console with the lower key opens the link and is its number 0: no console decides for the other.
+
+What a console tells another is how it stands with it, whole: its game, the yes of its player, and its no to the last yes of the other. Only the last one counts, and one at a time is on its way, so what is lost or crosses leads both to the same end, and a console that floods another gets one answer at a time. Each yes has a number of its own, drawn at random. A no names the yes that it refuses, and the link names both, so nothing late is taken for an answer to what came after. A console that hears nothing, or whose connection ends, counts as gone.
 
 ### The order
 1. Game Boy and Game Boy Color, two consoles.

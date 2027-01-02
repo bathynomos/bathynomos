@@ -1038,6 +1038,7 @@ impl ShellController {
             }
             Effect::ChangeDisc(place) => Command::ChangeDisc(place),
             Effect::LinkGame(end) => Command::LinkGame(end),
+            Effect::UnlinkGame => Command::UnlinkGame,
             Effect::ReadSession => Command::ReadSession,
             Effect::ConsoleBusy(busy) => Command::ConsoleBusy(busy),
             Effect::ReleaseInhibitor => Command::ReleaseInhibitor,
@@ -5742,6 +5743,7 @@ fn menu_entry(entry: MenuEntry) -> ffi::MenuEntry {
         MenuEntry::Keyboard => ffi::MenuEntry::KeyboardEntry,
         MenuEntry::ChangeDisc => ffi::MenuEntry::ChangeDisc,
         MenuEntry::PlayTogether => ffi::MenuEntry::PlayTogether,
+        MenuEntry::StopPlayingTogether => ffi::MenuEntry::StopPlayingTogether,
         MenuEntry::CloseGame => ffi::MenuEntry::CloseGame,
         MenuEntry::Downloads => ffi::MenuEntry::DownloadsEntry,
         MenuEntry::Sleep => ffi::MenuEntry::SleepEntry,

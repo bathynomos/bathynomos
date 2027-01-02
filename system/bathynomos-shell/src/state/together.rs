@@ -18,8 +18,10 @@ pub(super) struct Together {
     /// The focused row of the list of those, while it is open.
     list: Option<usize>,
     invitation: Option<Invitation>,
-    /// The player at the other end of the link.
-    with: Option<Named>,
+    /// The player of the last link, and their console.
+    with: Option<(DeviceId, Named)>,
+    /// Whether the open game is being linked.
+    is_linking: bool,
     /// What the other consoles were last told of the open game.
     told: Option<OpenGame>,
     /// Whether they were last told that the player looks for someone.
@@ -46,9 +48,11 @@ impl Together {
         self.list.is_some()
     }
 
+    /// Whether the open game is linked, or about to be.
     fn is_linked(&self) -> bool {
         let link = self.link.as_ref();
-        link.is_some_and(|link| matches!(link.state, LinkState::Linked | LinkState::Held))
+        self.is_linking
+            || link.is_some_and(|link| matches!(link.state, LinkState::Linked | LinkState::Held))
     }
 
     fn seeks(&self) -> bool {
@@ -93,6 +97,11 @@ impl Shell {
             && self.together.link.is_some()
             && !self.together.is_linked()
             && self.receivers().next().is_some()
+    }
+
+    /// Whether the game under quick access is linked to that of another console.
+    pub(super) fn is_playing_together(&self) -> bool {
+        self.game_under_menu().is_some() && self.together.is_linked()
     }
 
     /// Those that the player can choose between, while their list is open.
@@ -221,9 +230,7 @@ impl Shell {
 
     pub(super) fn game_link_changed(&mut self, link: GameLink) {
         self.together.link = Some(link);
-        if !self.together.is_linked() {
-            self.together.with = None;
-        }
+        self.together.is_linking = false;
     }
 
     pub(super) fn plays_with(&mut self, device: DeviceId, end: LinkEnd) -> Vec<Effect> {
@@ -235,22 +242,29 @@ impl Shell {
             return Vec::new();
         };
         self.uncover_game();
-        self.together.with = Some(invitation.partner.game.player);
+        self.together.with = Some((device, invitation.partner.game.player));
+        self.together.is_linking = true;
         vec![Effect::LinkGame(end)]
     }
 
-    pub(super) fn plays_alone(&mut self, why: NotLinked) {
-        let waits = |invitation: &mut Invitation| invitation.stage == InvitationStage::Waits;
+    pub(super) fn plays_alone(&mut self, device: DeviceId, why: NotLinked) {
+        let waits = |invitation: &mut Invitation| {
+            invitation.partner.device == device && invitation.stage == InvitationStage::Waits
+        };
         if let Some(invitation) = self.together.invitation.take_if(waits) {
-            self.together.is_done_with(invitation.partner.device);
+            self.together.is_done_with(device);
             self.uncover_game();
             self.tell_not_linked(invitation.partner.game.player, why);
+        } else if let Some((_, player)) = self.together.with.take_if(|(with, _)| *with == device) {
+            // That player gave up while the games were being linked.
+            self.tell_not_linked(player, why);
         }
     }
 
     /// The open game did not take the link.
     pub(super) fn game_not_linked(&mut self) {
-        if let Some(player) = self.together.with.take() {
+        self.together.is_linking = false;
+        if let Some((_, player)) = self.together.with.take() {
             self.tell_not_linked(player, NotLinked::Failed);
         }
     }
@@ -317,7 +331,7 @@ impl Shell {
         let is_held = link.is_some_and(|link| link.state == LinkState::Held);
         let with = self.together.with.clone().filter(|_| is_held);
         match with {
-            Some(player) if self.playing() => {
+            Some((_, player)) if self.playing() => {
                 if !self.notices.has(Subject::Partner) {
                     self.notify(NoticeKind::PartnerPaused(player), Subject::Partner);
                 }

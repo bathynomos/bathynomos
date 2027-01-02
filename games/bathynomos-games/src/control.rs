@@ -18,6 +18,8 @@ pub(crate) trait Game1 {
 
     fn link(&self, socket: Fd<'_>, number: u16) -> zbus::Result<bool>;
 
+    fn unlink(&self) -> zbus::Result<()>;
+
     /// `running` or `paused`.
     #[zbus(property)]
     fn state(&self) -> zbus::Result<String>;

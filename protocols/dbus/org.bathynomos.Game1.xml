@@ -114,6 +114,12 @@
     </method>
 
     <!--
+      Ends the link, as a cable pulled out does: both games go on alone.
+      Nothing when the game is not linked.
+    -->
+    <method name="Unlink"/>
+
+    <!--
       "running" or "paused". Changes are announced with PropertiesChanged. An
       engine that stops the game itself is "paused" as soon as the game no
       longer runs, before Pause() returns: the save may still be on its way to

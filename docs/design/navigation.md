@@ -386,6 +386,7 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `playing` | The node is Playing: a game is in the foreground, with nothing over it |
 | `several-discs` | The open game comes on several discs |
 | `plays-together` | The open game can be linked to that of another console and is not yet, and the console knows another one |
+| `playing-together` | The open game is linked to that of another console |
 | `players-listed` | The list of [Play together](experience.md#play-together) has a player |
 | `takes-keyboard` | The open game is a PC game, or comes from a recipe: it reads a keyboard |
 | `asks-for-keyboard` | It is an app whose recipe says that it opens the on-screen keyboard itself |

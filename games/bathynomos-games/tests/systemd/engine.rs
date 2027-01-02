@@ -607,6 +607,15 @@ impl Game1 {
         Ok(true)
     }
 
+    async fn unlink(
+        &mut self,
+        #[zbus(signal_emitter)] emitter: SignalEmitter<'_>,
+    ) -> zbus::fdo::Result<()> {
+        self.link = None;
+        self.link_state_changed(&emitter).await?;
+        Ok(())
+    }
+
     #[zbus(property)]
     fn link_protocol(&self) -> &str {
         "test"

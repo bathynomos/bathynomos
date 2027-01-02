@@ -96,7 +96,7 @@ pub struct Core {
     pub(super) library: CoreLibrary,
     /// The console's memory, once [`Core::console_memory`] found it.
     console_memory: Option<bathynomos_rcheevos::Memory>,
-    /// The number of the console in its link to another one, while there is one.
+    /// Where the core stands among the consoles that it speaks to, while it may speak to any.
     pub(super) place: Option<Place>,
     _path: CString,
 }

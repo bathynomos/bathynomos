@@ -112,6 +112,8 @@ pub enum Command {
     ChangeDisc(usize),
     /// Links the open game to that of another console.
     LinkGame(LinkEnd),
+    /// Ends that link.
+    UnlinkGame,
     /// Reports how long the open game has been played.
     ReadSession,
     /// Releases the inhibitor of sleep and shutdown: the system may go on.
@@ -777,6 +779,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             }
             Command::ChangeDisc(place) => self.change_disc(place).await,
             Command::LinkGame(end) => self.link_game(&end).await,
+            Command::UnlinkGame => self.unlink_game().await,
             Command::ReadSession => {
                 self.report_session();
                 false
@@ -991,6 +994,20 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 if !is_linked {
                     (self.report)(Input::GameNotLinked);
                 }
+                false
+            }
+            Err(error) => self.out_of_control(error).await,
+        }
+    }
+
+    /// Ends the link of the open game; returns whether the game ended instead.
+    async fn unlink_game(&mut self) -> bool {
+        let Some(game) = self.game() else {
+            return false;
+        };
+        match game.unlink().await {
+            Ok(()) => {
+                self.report_refrozen();
                 false
             }
             Err(error) => self.out_of_control(error).await,
@@ -1441,7 +1458,8 @@ fn waits_for_closing(command: &Command, closing_current: bool, held: &VecDeque<C
         | Command::Close
         | Command::Stop
         | Command::ChangeDisc(_)
-        | Command::LinkGame(_) => closing_current || behind_start,
+        | Command::LinkGame(_)
+        | Command::UnlinkGame => closing_current || behind_start,
         // Its saves go with it, and a game may be writing one.
         Command::Profile(profiles::Request::Remove(_)) => true,
         // A start is for the profile that the library had when it was asked.

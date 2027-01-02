@@ -3018,6 +3018,11 @@
         <translation>디스크 교체</translation>
     </message>
     <message>
+        <source>Stop playing together</source>
+        <extracomment>Ends the link of a game with that of a player on another console.</extracomment>
+        <translation>함께 플레이 끝내기</translation>
+    </message>
+    <message>
         <source>Close app</source>
         <translation>앱 종료</translation>
     </message>

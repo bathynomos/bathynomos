@@ -48,7 +48,7 @@ use crate::{importer, profiles, storage};
 use games::Games;
 use mailbox::{Heard, Mailbox, Said};
 use sent::Sent;
-use together::Together;
+use together::{Agreement, Together};
 
 mod games;
 mod mailbox;
@@ -236,10 +236,13 @@ enum Answer {
     ReadToSend(PublicKey, GameId, Option<Box<ListedGame>>),
     /// This device heard a word or not.
     WordSaid(PublicKey, sent::Word, bool),
-    TogetherSaid(PublicKey, together::Word, bool),
+    /// It heard what it was told under this number or not.
+    StanceTold(PublicKey, u64, bool),
+    /// It did not, a while ago.
+    TellAgain(PublicKey, u64),
     /// The programs carry the packets between the open game and that of this console, or could
     /// not.
-    GamesLinked(PublicKey, bool),
+    LinkMade(PublicKey, Agreement, bool),
     /// It takes the game that is sent to it, or not.
     GameTaken(PublicKey, GameKey, bool),
 }
@@ -325,8 +328,8 @@ impl<R: Fn(Report)> Keeper<R> {
                 Next::Answer(answer) => self.answered(answer),
                 Next::Heard(Heard { from, said }) => match said {
                     Said::Sent(word) => self.hear_word(from, word),
-                    Said::Together(word) => self.hear_together(from, word),
-                    Said::Linked => self.games_linked(from, true),
+                    Said::Together(stance) => self.hear_stance(from, stance),
+                    Said::Linked(agreement) => self.link_came(from, agreement),
                 },
                 Next::Leave => self.forget_home(),
                 Next::Over => break,
@@ -403,8 +406,11 @@ impl<R: Fn(Report)> Keeper<R> {
             Answer::CoversRead(true) => self.tell_elsewhere(),
             Answer::ReadToSend(to, game, listed) => self.read_to_send(to, game, listed),
             Answer::WordSaid(to, word, is_heard) => self.word_said(to, word, is_heard),
-            Answer::TogetherSaid(to, word, is_heard) => self.together_said(to, &word, is_heard),
-            Answer::GamesLinked(with, are_linked) => self.games_linked(with, are_linked),
+            Answer::StanceTold(to, number, is_heard) => self.stance_told(to, number, is_heard),
+            Answer::TellAgain(to, number) => self.tell_again(to, number),
+            Answer::LinkMade(with, agreement, is_made) => {
+                self.link_made(with, agreement, is_made);
+            }
             Answer::GameTaken(by, game, is_taken) => self.game_taken(by, game, is_taken),
             Answer::GamesRead(number, is_changed) => self.games_read(number, is_changed),
             Answer::Address(meeting, address) => {
@@ -538,7 +544,7 @@ impl<R: Fn(Report)> Keeper<R> {
         }
         self.arriving.clear();
         self.forget_sent(|_| true);
-        self.forget_told(|_| true);
+        self.forget_others(|_| true);
         if let Some((player, game)) = self.awaited {
             self.report_save(player, game);
         }
@@ -648,7 +654,7 @@ impl<R: Fn(Report)> Keeper<R> {
                 self.tell_devices_to(&[device]);
                 self.show_home();
                 self.go_on_with_games_of(&device);
-                self.tell_open_game_to(device);
+                self.greet_player(device);
                 self.tell_transfers();
             }
             Event::Offline { device } => {
@@ -657,7 +663,7 @@ impl<R: Fn(Report)> Keeper<R> {
                 }
                 self.saw(&device, SystemTime::now());
                 self.forget_sent(|away| *away == device);
-                self.forget_told(|away| *away == device);
+                self.forget_others(|away| *away == device);
                 self.show_home();
                 self.tell_transfers();
             }
@@ -981,7 +987,7 @@ impl<R: Fn(Report)> Keeper<R> {
             Command::Remove { device, with } => self.remove(device, &with),
             Command::ForgetFriend(device) => {
                 self.forget_sent(|left| *left == key(device));
-                self.forget_told(|left| *left == key(device));
+                self.forget_others(|left| *left == key(device));
                 self.forget_wishes_with(&BTreeSet::from([device]));
                 let forgotten = self.library.remove_friend(&key(device));
                 self.give_friends();

@@ -13,7 +13,7 @@
 `film-strip-fill.svg`, `folder-simple-fill.svg`, `game-controller-fill.svg`,
 `gauge-bold.svg`, `gear-six-fill.svg`, `globe-bold.svg`, `hard-drive-fill.svg`,
 `headphones-fill.svg`, `house-fill.svg`, `keyboard-fill.svg`, `lightning-fill.svg`,
-`list-bullets-bold.svg`, `lock-simple-fill.svg`, `microphone-fill.svg`,
+`link-break-bold.svg`, `list-bullets-bold.svg`, `lock-simple-fill.svg`, `microphone-fill.svg`,
 `microphone-stage-bold.svg`, `monitor-fill.svg`, `monitor-play-fill.svg`,
 `moon-fill.svg`, `music-notes-fill.svg`, `network-fill.svg`, `pause-fill.svg`,
 `pencil-simple-fill.svg`, `play-fill.svg`, `plus-bold.svg`, `power-bold.svg`,

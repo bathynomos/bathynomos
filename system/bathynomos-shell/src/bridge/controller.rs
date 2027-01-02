@@ -580,6 +580,7 @@ pub mod ffi {
         KeyboardEntry,
         ChangeDisc,
         PlayTogether,
+        StopPlayingTogether,
         CloseGame,
         DownloadsEntry,
         SleepEntry,

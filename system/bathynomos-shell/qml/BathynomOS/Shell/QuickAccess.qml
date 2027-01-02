@@ -47,6 +47,8 @@ Item {
             return "disc";
         case Shell.PlayTogether:
             return "users";
+        case Shell.StopPlayingTogether:
+            return "link-break";
         case Shell.CloseGame:
             return "x";
         case Shell.VolumeRow:
@@ -84,6 +86,9 @@ Item {
             return qsTr("Change disc");
         case Shell.PlayTogether:
             return Strings.playTogether;
+        case Shell.StopPlayingTogether:
+            //: Ends the link of a game with that of a player on another console.
+            return qsTr("Stop playing together");
         case Shell.CloseGame:
             if (installer.title !== undefined)
                 return Strings.stopInstalling;

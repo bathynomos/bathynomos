@@ -3018,6 +3018,11 @@
         <translation>更换光盘</translation>
     </message>
     <message>
+        <source>Stop playing together</source>
+        <extracomment>Ends the link of a game with that of a player on another console.</extracomment>
+        <translation>结束一起玩</translation>
+    </message>
+    <message>
         <source>Close app</source>
         <translation>关闭应用</translation>
     </message>

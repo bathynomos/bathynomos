@@ -1612,6 +1612,13 @@ target = "Play together"
 hint = "Choose"
 [[node.action]]
 button = "A"
+on = "entry:Stop playing together"
+when = "game-in-front, playing-together, not request-pending"
+target = "pop"
+effect = "the games are no longer linked"
+hint = "Choose"
+[[node.action]]
+button = "A"
 on = "entry:Close game"
 when = "game-open, not request-pending"
 target = "Confirm (close)"

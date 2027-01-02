@@ -3033,6 +3033,11 @@
         <translation>Disc wisselen</translation>
     </message>
     <message>
+        <source>Stop playing together</source>
+        <extracomment>Ends the link of a game with that of a player on another console.</extracomment>
+        <translation>Stoppen met samen spelen</translation>
+    </message>
+    <message>
         <source>Close app</source>
         <translation>App sluiten</translation>
     </message>

@@ -87,7 +87,7 @@ impl Console {
     }
 
     fn plays_alone(&mut self, why: NotLinked) {
-        self.input(Input::HomeDevices(Report::PlaysAlone(why)));
+        self.input(Input::HomeDevices(Report::PlaysAlone(DECK, why)));
     }
 
     fn told_together(&self) -> Vec<NoticeKind> {
@@ -217,6 +217,36 @@ fn a_player_who_does_not_play_is_told_of() -> TestResult {
 }
 
 #[test]
+fn a_player_who_gives_up_as_the_games_are_linked_is_told_of() -> TestResult {
+    let mut console = Console::in_linkable_game()?;
+    console.partners_are(&[partner(false, true)]);
+    console.accept();
+    console.is_linked()?;
+    console.link_is(LinkState::Alone);
+    assert_eq!(console.told_together(), []);
+    console.plays_alone(NotLinked::Declined);
+    let declined = NoticeKind::NotLinked(robin(), NotLinked::Declined);
+    assert_eq!(console.told_together(), [declined]);
+    Ok(())
+}
+
+#[test]
+fn nobody_asks_while_the_games_are_being_linked() -> TestResult {
+    let mut console = Console::in_linkable_game()?;
+    console.partners_are(&[partner(false, true)]);
+    console.accept();
+    let (end, _) = UnixStream::pair()?;
+    let end = LinkEnd::new(end.into(), 0);
+    console.input(Input::HomeDevices(Report::PlaysWith(DECK, end)));
+    assert_eq!(console.stage(), None);
+    console.link_is(LinkState::Linked);
+    assert_eq!(console.stage(), None);
+    console.link_is(LinkState::Alone);
+    assert_eq!(console.stage(), Some(ASKED));
+    Ok(())
+}
+
+#[test]
 fn a_game_held_by_the_other_one_says_why_as_long_as_it_is() -> TestResult {
     let mut console = Console::in_linkable_game()?;
     console.partners_are(&[partner(false, true)]);
@@ -245,7 +275,11 @@ fn quick_access_offers_to_play_only_where_someone_could() -> TestResult {
     assert!(console.offers_to_play());
     console.link_is(LinkState::Linked);
     assert!(!console.offers_to_play(), "it is linked");
+    let effects = console.choose(MenuEntry::StopPlayingTogether);
+    assert!(effects.contains(&Effect::UnlinkGame), "{effects:?}");
+    assert_eq!(console.screen(), &Screen::Playing);
     console.link_is(LinkState::Alone);
+    console.press(Action::Quick);
     assert!(console.offers_to_play());
     Ok(())
 }

@@ -10,6 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use super::Services;
 use bathynomos_id::{GameId, ProfileId};
 use bathynomos_peer::{
     CoverSize, DeviceList, GameKey, GameList, GameOffer, Item, Layout, ListedGame, Marks,
@@ -17,7 +18,6 @@ use bathynomos_peer::{
     SecretKey, Statement, Statements, Store, StoreError, StoreResult,
 };
 use bathynomos_save::{Contents, Digest, Made, Part, Record, SessionId};
-use bathynomos_sync::Services;
 use rustix::net::{
     AddressFamily, RecvFlags, SendFlags, SocketFlags, SocketType, recv, send, socketpair,
 };

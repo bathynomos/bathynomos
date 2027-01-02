@@ -15,6 +15,7 @@ use std::time::{Duration, SystemTime};
 
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_library::{Game, ProfileName};
+use serde::{Deserialize, Serialize};
 
 /// The longest name of a device, in characters.
 pub const MAX_NAME: usize = 32;
@@ -278,7 +279,9 @@ impl Command {
             | Self::LookForPartners(_)
             | Self::AnswerPartner(_, false)
             | Self::AnswerProposed { takes: false, .. } => None,
-            Self::AnswerPartner(_, true) => Some(Report::PlaysAlone(NotLinked::Failed)),
+            Self::AnswerPartner(device, true) => {
+                Some(Report::PlaysAlone(device, NotLinked::Failed))
+            }
             Self::ReturnToSave(_, game, _) => Some(Report::News(News::NotReturned(game))),
             Self::DeleteSaveEverywhere { .. } => Some(Report::DeletedEverywhere(false)),
             Self::Rename(_)
@@ -339,8 +342,8 @@ pub enum Report {
     Partners(Vec<Partner>),
     /// Both players agreed: the open game is to be linked to that of this console.
     PlaysWith(DeviceId, LinkEnd),
-    /// The player who was waited for does not play.
-    PlaysAlone(NotLinked),
+    /// The player of this console, who was waited for or just linked, does not play.
+    PlaysAlone(DeviceId, NotLinked),
 }
 
 /// A change that another device made, or something that was not done.
@@ -431,7 +434,8 @@ pub struct Partner {
 }
 
 /// Why two players who were to play together do not.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum NotLinked {
     /// The other one said no.
     Declined,

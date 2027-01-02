@@ -3018,6 +3018,11 @@
         <translation>ディスクの交換</translation>
     </message>
     <message>
+        <source>Stop playing together</source>
+        <extracomment>Ends the link of a game with that of a player on another console.</extracomment>
+        <translation>一緒に遊ぶのをやめる</translation>
+    </message>
+    <message>
         <source>Close app</source>
         <translation>アプリを閉じる</translation>
     </message>

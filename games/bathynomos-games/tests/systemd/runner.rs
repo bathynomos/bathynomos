@@ -907,7 +907,7 @@ impl Run {
         self.clean_up();
     }
 
-    /// A paused game is linked to another one, tells so, and stays frozen.
+    /// A paused game is linked to another one and no longer, tells so, and stays frozen.
     async fn linked(&mut self) {
         let linked = async {
             let game = self.start(&[]).await.map_err(fail)?;
@@ -923,20 +923,25 @@ impl Run {
             if number != [0, 1] {
                 return Err(format!("linked as the console {number:?}"));
             }
-            let expected = GameLink {
-                protocol: "test".to_owned(),
-                state: LinkState::Linked,
-            };
-            let told = async {
-                while let Some(link) = links.next().await {
-                    if link.map_err(fail)? == expected {
-                        return Ok(());
-                    }
+            for state in [LinkState::Linked, LinkState::Seeking] {
+                if state == LinkState::Seeking {
+                    game.unlink().await.map_err(fail)?;
                 }
-                Err("the engine closed the connection".to_owned())
-            };
-            within(Duration::from_secs(5), told).await??;
-            self.expect_state(&game, GameState::Frozen).await?;
+                let expected = GameLink {
+                    protocol: "test".to_owned(),
+                    state,
+                };
+                let told = async {
+                    while let Some(link) = links.next().await {
+                        if link.map_err(fail)? == expected {
+                            return Ok(());
+                        }
+                    }
+                    Err("the engine closed the connection".to_owned())
+                };
+                within(Duration::from_secs(5), told).await??;
+                self.expect_state(&game, GameState::Frozen).await?;
+            }
             self.stop_normally(&game).await
         }
         .await;

@@ -23,14 +23,14 @@ use crate::home_devices::{
     NotTaken, OpenGame, Partner, Runs, VersionId,
 };
 
-type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
+pub(super) type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
 /// How long anything may take. Nothing waits for it to pass unless a test fails.
 const LIMIT: Duration = Duration::from_secs(60);
 
-struct Console {
+pub(super) struct Console {
     name: &'static str,
-    library: Arc<Library>,
+    pub(super) library: Arc<Library>,
     player: ProfileId,
     address: IpAddr,
     commands: Option<Sender<Command>>,
@@ -52,7 +52,7 @@ fn address() -> IpAddr {
 }
 
 impl Console {
-    fn new(name: &'static str) -> TestResult<Self> {
+    pub(super) fn new(name: &'static str) -> TestResult<Self> {
         let dir = tempfile::tempdir()?;
         for made in ["data", "drive"] {
             fs::create_dir(dir.path().join(made))?;
@@ -934,6 +934,32 @@ fn a_game_that_came_another_way_is_asked_about_no_more() -> TestResult {
     ))
 }
 
+impl Console {
+    /// Makes `friend` known here, and returns its key.
+    pub(super) fn befriend(&self, friend: &Self) -> TestResult<PublicKey> {
+        let device = friend.library.introduction()?;
+        assert!(self.library.add_friend(&FriendConsole {
+            key: device.key,
+            transport: friend.library.home_transport()?.public(),
+            name: device.name,
+            seen: None,
+        })?);
+        Ok(device.key)
+    }
+
+    /// A keeper that hears what it is given, and that nobody hears.
+    pub(super) fn keeper_without_program<R: Fn(Report)>(&self, report: R) -> Keeper<R> {
+        let network = Network {
+            socket: self.dir.path().join(SOCKET_NAME),
+            stop: || Box::new(|| Ok(())),
+            address: SocketAddr::new(self.address, PORT),
+            is_announced: false,
+        };
+        let library = Arc::clone(&self.library);
+        Keeper::new(library, Box::new(|| vec![SystemId::Gba]), network, report)
+    }
+}
+
 #[test]
 fn a_game_that_is_sent_again_larger_is_asked_about_again() -> TestResult {
     let (salon, friend, other) = (
@@ -943,37 +969,13 @@ fn a_game_that_is_sent_again_larger_is_asked_about_again() -> TestResult {
     );
     let game = friend.import()?;
     let told = (friend.library.read_game_to_send(&game)?).ok_or("not to send")?;
-    let mut keys = Vec::new();
-    for console in [&friend, &other] {
-        let device = console.library.introduction()?;
-        keys.push(device.key);
-        assert!(salon.library.add_friend(&FriendConsole {
-            key: device.key,
-            transport: console.library.home_transport()?.public(),
-            name: device.name,
-            seen: None,
-        })?);
-    }
-    let (from, other) = (keys[0], keys[1]);
-    let network = Network {
-        socket: salon.dir.path().join(SOCKET_NAME),
-        stop: || Box::new(|| Ok(())),
-        address: SocketAddr::new(salon.address, PORT),
-        is_announced: false,
-    };
-    // Without its program, what it answers is not heard.
-    let library = Arc::clone(&salon.library);
+    let (from, other) = (salon.befriend(&friend)?, salon.befriend(&other)?);
     let asked = RefCell::new(Vec::new());
-    let mut keeper = Keeper::new(
-        library,
-        Box::new(|| vec![SystemId::Gba]),
-        network,
-        |report| {
-            if let Report::Proposed(games) = report {
-                asked.replace(games);
-            }
-        },
-    );
+    let mut keeper = salon.keeper_without_program(|report| {
+        if let Report::Proposed(games) = report {
+            asked.replace(games);
+        }
+    });
     let larger = ListedGame {
         size: told.size * 1000,
         ..told.clone()
@@ -1051,7 +1053,7 @@ fn a_game_sent_is_forgotten_with_the_console_that_leaves() -> TestResult {
     })
 }
 
-fn open_game(console: &Console, protocol: &str, seeks: bool) -> OpenGame {
+pub(super) fn open_game(console: &Console, protocol: &str, seeks: bool) -> OpenGame {
     OpenGame {
         protocol: protocol.into(),
         title: "Two Rivers".into(),
@@ -1090,7 +1092,7 @@ impl Console {
 
     fn wait_alone(&self, expected: NotLinked) -> TestResult {
         self.wait_for(&format!("{expected:?}"), |report| {
-            (report == Report::PlaysAlone(expected)).then_some(())
+            matches!(report, Report::PlaysAlone(_, why) if why == expected).then_some(())
         })
     }
 }

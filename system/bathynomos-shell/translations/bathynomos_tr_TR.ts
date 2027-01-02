@@ -3018,6 +3018,11 @@
         <translation>Disk değiştir</translation>
     </message>
     <message>
+        <source>Stop playing together</source>
+        <extracomment>Ends the link of a game with that of a player on another console.</extracomment>
+        <translation>Birlikte oynamayı bırak</translation>
+    </message>
+    <message>
         <source>Close app</source>
         <translation>Uygulamayı kapat</translation>
     </message>

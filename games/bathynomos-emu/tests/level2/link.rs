@@ -118,9 +118,16 @@ fn linked_games_exchange_packets_until_one_leaves() -> anyhow::Result<()> {
 
     let (other, socket) = Other::new()?;
     ensure!(client.link(socket.as_fd(), 0)?, "a second link");
+    drop(socket);
     other.tell(&[DATA, RELIABLE, 1, 0, 6, 7])?;
     ensure!(other.hear()? == [DATA, RELIABLE, 0, 1, 7, 6]);
     ensure!(told().last().is_some_and(|last| last == "console 1 joined"));
+    client.unlink()?;
+    ensure!(client.link_state()?.is_empty());
+    ensure!(
+        other.hear()?.is_empty(),
+        "the other console is still linked"
+    );
     Ok(())
 }
 

@@ -3023,6 +3023,11 @@
         <translation>Changer de disque</translation>
     </message>
     <message>
+        <source>Stop playing together</source>
+        <extracomment>Ends the link of a game with that of a player on another console.</extracomment>
+        <translation>Arrêter de jouer ensemble</translation>
+    </message>
+    <message>
         <source>Close game</source>
         <translation>Fermer le jeu</translation>
     </message>

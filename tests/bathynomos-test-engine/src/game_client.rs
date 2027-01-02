@@ -23,6 +23,7 @@ trait Game1 {
     fn resume(&self) -> zbus::Result<()>;
     fn quit(&self) -> zbus::Result<bool>;
     fn link(&self, socket: zbus::Fd<'_>, number: u16) -> zbus::Result<bool>;
+    fn unlink(&self) -> zbus::Result<()>;
     #[zbus(property)]
     fn link_protocol(&self) -> zbus::Result<String>;
     #[zbus(property)]
@@ -103,6 +104,11 @@ impl GameClient {
     /// Calls `Link()`; returns whether the game is linked through `socket` as the console `number`.
     pub fn link(&self, socket: BorrowedFd<'_>, number: u16) -> zbus::Result<bool> {
         zbus::block_on(self.proxy.link(socket.into(), number))
+    }
+
+    /// Calls `Unlink()`.
+    pub fn unlink(&self) -> anyhow::Result<()> {
+        zbus::block_on(self.proxy.unlink()).context("Unlink() failed")
     }
 
     /// Reads the `LinkProtocol` property; empty for a game that cannot be linked.

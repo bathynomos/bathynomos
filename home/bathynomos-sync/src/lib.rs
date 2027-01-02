@@ -15,8 +15,6 @@ mod pairing;
 pub mod program;
 mod shell;
 #[cfg(test)]
-extern crate self as bathynomos_sync;
-#[cfg(test)]
 mod tests;
 
 pub use frame::FrameError;

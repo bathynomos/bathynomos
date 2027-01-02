@@ -747,6 +747,8 @@ pub enum Effect {
     /// Links the open game to that of another console. `Input::GameLink` tells that it is, or
     /// `Input::GameNotLinked` that it is not.
     LinkGame(LinkEnd),
+    /// Ends that link; `Input::GameLink` tells once it did.
+    UnlinkGame,
     /// An `Input::Volume` answers it once it is in effect.
     SetVolume(Volume),
     /// In percent; an `Input::Brightness` answers it once it is in effect.
@@ -951,6 +953,8 @@ pub enum MenuEntry {
     ChangeDisc,
     /// Lists those that the game in front can be played with, on other consoles.
     PlayTogether,
+    /// Ends the link of that game with the one of another console.
+    StopPlayingTogether,
     CloseGame,
     /// Opens the page of the downloads, over home.
     Downloads,
@@ -977,6 +981,7 @@ impl MenuEntry {
                 | Self::Keyboard
                 | Self::ChangeDisc
                 | Self::PlayTogether
+                | Self::StopPlayingTogether
                 | Self::CloseGame
         )
     }
@@ -2678,6 +2683,7 @@ impl Shell {
             (MenuEntry::Keyboard, self.program_keyboard_offered()),
             (MenuEntry::ChangeDisc, self.discs().is_some()),
             (MenuEntry::PlayTogether, self.plays_together()),
+            (MenuEntry::StopPlayingTogether, self.is_playing_together()),
             (MenuEntry::CloseGame, program_open),
             (MenuEntry::Downloads, self.downloads_offered()),
             (MenuEntry::Sleep, self.sleep_offered()),
@@ -7608,6 +7614,10 @@ impl Shell {
                 Some(MenuEntry::PlayTogether) => {
                     self.open_partner_list();
                     Vec::new()
+                }
+                Some(MenuEntry::StopPlayingTogether) => {
+                    self.close_menu(over);
+                    vec![Effect::UnlinkGame]
                 }
                 Some(MenuEntry::Keyboard) => {
                     self.close_menu(over);

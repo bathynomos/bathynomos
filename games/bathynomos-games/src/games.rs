@@ -1398,6 +1398,16 @@ impl Game {
         Ok(self.thawed(link).await?.unwrap_or(false))
     }
 
+    /// Asks the engine within 2 s to end the link of the game with that of another console;
+    /// [`Game::links`] tells once it did. [`Error::Ended`] if the game ended instead.
+    pub async fn unlink(&self) -> Result<()> {
+        let Some(link) = &self.0.link else {
+            return Ok(());
+        };
+        let unlink = self.0.unit.obeyed("Unlink", link.control.unlink());
+        self.thawed(unlink).await.map(drop)
+    }
+
     /// What `request` answers, a frozen unit being thawed for that time.
     async fn thawed<T>(&self, request: impl Future<Output = Result<T>>) -> Result<T> {
         let _operation = self.0.operation.lock().await;

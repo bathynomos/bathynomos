@@ -3033,6 +3033,11 @@
         <translation>Byt skiva</translation>
     </message>
     <message>
+        <source>Stop playing together</source>
+        <extracomment>Ends the link of a game with that of a player on another console.</extracomment>
+        <translation>Sluta spela tillsammans</translation>
+    </message>
+    <message>
         <source>Close app</source>
         <translation>Stäng appen</translation>
     </message>
