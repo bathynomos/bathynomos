@@ -1097,29 +1097,34 @@ async fn what_the_players_share_reaches_every_console() -> TestResult {
 }
 
 #[tokio::test]
-async fn a_request_made_and_dropped_as_it_is_read_is_forgotten() -> TestResult {
+async fn a_request_that_replaces_another_as_it_is_read_is_forgotten_with_it() -> TestResult {
     let (mut one, mut other) = (
         Member::console("One").await?,
         Member::console("Other").await?,
     );
     introduce(&one, &other)?;
-    let wanted = GameKey {
-        game: game("A"),
-        version: Digest::of(b"A"),
-    };
+    let [first, second, third] = ["A", "B", "C"].map(|name| GameKey {
+        game: game(name),
+        version: Digest::of(name.as_bytes()),
+    });
     let by = one.id();
-    one.store.set_wanted_next([wanted.clone()]);
+    let asks_for = |game: &GameKey| {
+        let games = vec![game.clone()];
+        move |store: &MemoryStore| store.wanted_by(&by) == games
+    };
+    one.store.set_wanted([first.clone()]);
     connect(&mut one, &mut other).await?;
-    other
-        .wait_until("the request", |store| {
-            store.wanted_by(&by) == [wanted.clone()]
-        })
-        .await?;
-    one.store.set_wanted([]);
+    other.wait_until("a request", asks_for(&first)).await?;
+
+    one.store.set_wanted_next([third.clone()]);
+    one.store.set_wanted([second.clone()]);
     one.node()?.changed();
     other
-        .wait_until("its end", |store| store.wanted_by(&by).is_empty())
-        .await
+        .wait_until("the one that replaced it", asks_for(&third))
+        .await?;
+    one.store.set_wanted([second.clone()]);
+    one.node()?.changed();
+    other.wait_until("the one before", asks_for(&second)).await
 }
 
 #[tokio::test]

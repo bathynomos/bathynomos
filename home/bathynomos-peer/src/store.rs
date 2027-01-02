@@ -23,14 +23,14 @@ pub struct Overview {
     pub marks: Digest,
     pub layouts: Digest,
     pub saves: Digest,
-    /// [`digest_of_wanted`].
+    /// What [`digest_of_wanted`] gives for the games of [`Store::wanted`].
     pub wanted: Digest,
     /// The revision of the list of games of each device, as far as this one knows it.
     pub games: BTreeMap<PublicKey, u64>,
 }
 
-/// The digest of what a device asks for, which the others compare with what they got of it: it
-/// may ask for something else between its overview and its answer.
+/// The digest of what a device asks for, in the order of [`Store::wanted`]. The others compare it
+/// with what they got, since the device may ask for something else after its overview.
 pub fn digest_of_wanted(games: &[GameKey]) -> io::Result<Digest> {
     let text = serde_json::to_vec(games)?;
     Ok(Digest::of(&text))

@@ -40,7 +40,7 @@ A game that plays alone has no `network`: the game and its server talk through t
 ## What comes later
 Each needs its own record:
 - **Another server.** The player will choose where to play, and give the address of a server. The companion will be told the address, and have nothing to serve then.
-- **Other players.** They will come through the connection between consoles of [0088](0088-play-together.md), never by a port open on the network. The recipe will name the doors of its server.
+- **Other players.** They will come through the connection between consoles that were paired, never by a port open on the network. The recipe will name the doors of its server.
 
 Already possible: a server whose live database is among the `local` paths of `[saves]`, and which exports it as it ends. The export is then an ordinary save, which goes from a console to another ([0046](0046-saves-and-profiles-across-consoles.md)).
 

@@ -294,7 +294,7 @@ impl Store for MemoryStore {
             marks: digest_of(&kept.marks)?,
             layouts: digest_of(&kept.layouts)?,
             saves: digest_of(&saves)?,
-            wanted: digest_of_wanted(&Vec::from_iter(kept.wanted.iter().cloned()))?,
+            wanted: digest_of_wanted(&kept.wanted.iter().cloned().collect::<Vec<_>>())?,
             games: kept
                 .lists
                 .iter()
