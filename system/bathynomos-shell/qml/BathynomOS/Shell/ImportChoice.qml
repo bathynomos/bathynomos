@@ -46,8 +46,8 @@ Item {
         if (index < software) {
             const entry = shell.importSoftware[index];
             return {
-                text: Strings.systemSoftware,
-                value: entry.onConsole ? qsTr("Already on the console") : `${Strings.platform(entry.system, "")} · ${Strings.size(entry.bytes)}`
+                text: Strings.platform(entry.system, ""),
+                value: entry.onConsole ? qsTr("Already on the console") : `${Strings.systemSoftware} · ${Strings.size(entry.bytes)}`
             };
         }
         if (index >= imports + programs) {

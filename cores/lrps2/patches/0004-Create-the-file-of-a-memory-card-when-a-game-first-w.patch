@@ -1,15 +1,15 @@
-From f488a46f6b79bf089a3c67eceb0504a577b3fcc3 Mon Sep 17 00:00:00 2001
+From af183a7e5fdd47207125cdba577aa5d4da7e0e34 Mon Sep 17 00:00:00 2001
 From: BathynomOS contributors <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 22:36:29 +0000
-Subject: [PATCH 4/6] Create the file of a memory card when a game first writes
+Subject: [PATCH 4/7] Create the file of a memory card when a game first writes
  to it
 
 ---
- pcsx2/MemoryCardFile.cpp | 84 +++++++++++++++++++++++++++-------------
- 1 file changed, 57 insertions(+), 27 deletions(-)
+ pcsx2/MemoryCardFile.cpp | 94 +++++++++++++++++++++++++++++-----------
+ 1 file changed, 68 insertions(+), 26 deletions(-)
 
 diff --git a/pcsx2/MemoryCardFile.cpp b/pcsx2/MemoryCardFile.cpp
-index bf6f665..2a45b4a 100644
+index bf6f665..bc756b8 100644
 --- a/pcsx2/MemoryCardFile.cpp
 +++ b/pcsx2/MemoryCardFile.cpp
 @@ -38,6 +38,8 @@
@@ -113,41 +113,52 @@ index bf6f665..2a45b4a 100644
  		outways.McdSizeInSectors = static_cast<u32>(m_fileSize[slot]) / (outways.SectorSize + outways.EraseBlockSizeInSectors);
  	else
  		outways.McdSizeInSectors = 0x4000;
-@@ -414,13 +432,27 @@ s32 FileMemoryCard::Save(uint slot, const u8* src, u32 adr, int size)
+@@ -414,13 +432,39 @@ s32 FileMemoryCard::Save(uint slot, const u8* src, u32 adr, int size)
  
  	/* Persist just the changed region immediately (one write, durability
  	 * unchanged from the old per-operation fwrite). */
 -	if (!Seek(m_file[slot], adr))
 -		return 0;
--
--	if (filestream_write(m_file[slot], dst, size) == (int64_t)(size))
--		return 1;
 +	return Store(slot, adr, size);
 +}
  
--	return 0;
+-	if (filestream_write(m_file[slot], dst, size) == (int64_t)(size))
+-		return 1;
 +/* Writes a region of the RAM image to the card's file, which a new card does
-+ * not have yet, past the stream's buffer: the save outlives the process. */
++ * not have yet, with the checksum, and closes it: who watches the file then
++ * knows that the save is there. A .bin is the copy of a file made when the
++ * card was opened, and stays open until it goes back there. */
 +bool FileMemoryCard::Store(uint slot, u32 adr, int size)
 +{
++	const char* fname = m_filenames[slot].c_str();
+ 
+-	return 0;
 +	if (!m_file[slot])
 +	{
-+		const char* fname = m_filenames[slot].c_str();
-+		if (Create(fname, NEW_CARD_MB))
++		if (path_get_size(fname) > 0 || Create(fname, NEW_CARD_MB))
 +			m_file[slot] = filestream_open(fname, RETRO_VFS_FILE_ACCESS_READ_WRITE | RETRO_VFS_FILE_ACCESS_UPDATE_EXISTING, RETRO_VFS_FILE_ACCESS_HINT_NONE);
 +		if (!m_file[slot])
 +		{
-+			log_cb(RETRO_LOG_ERROR, "Could not create a memory card: %s\n", fname);
++			log_cb(RETRO_LOG_ERROR, "Could not open a memory card: %s\n", fname);
 +			return false;
 +		}
 +	}
-+	return Seek(m_file[slot], adr) &&
-+		filestream_write(m_file[slot], m_cardData[slot] + adr, size) == (int64_t)(size) &&
-+		filestream_flush(m_file[slot]) == 0;
++
++	bool stored = Seek(m_file[slot], adr) &&
++		filestream_write(m_file[slot], m_cardData[slot] + adr, size) == (int64_t)(size);
++	if (StringView::EndsWith(m_filenames[slot], ".bin"))
++		return stored;
++
++	if (!m_ispsx[slot])
++		stored = stored && Seek(m_file[slot], m_chkaddr) &&
++			filestream_write(m_file[slot], &m_chksum[slot], sizeof(m_chksum[slot])) == (int64_t)(sizeof(m_chksum[slot]));
++	stored = filestream_close(m_file[slot]) == 0 && stored;
++	m_file[slot] = nullptr;
++	return stored;
  }
  
  s32 FileMemoryCard::EraseBlock(uint slot, u32 adr)
-@@ -435,14 +467,12 @@ s32 FileMemoryCard::EraseBlock(uint slot, u32 adr)
+@@ -435,14 +479,12 @@ s32 FileMemoryCard::EraseBlock(uint slot, u32 adr)
  	 * would return stale (pre-erase) bytes. */
  	memset(m_cardData[slot] + adr, 0xff, MC2_ERASE_SIZE);
  

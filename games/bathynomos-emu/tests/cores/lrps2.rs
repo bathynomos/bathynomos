@@ -224,7 +224,7 @@ fn played() -> Played<'static> {
 }
 
 /// Starts `game` with two controllers at rest.
-fn start(game: Game) -> anyhow::Result<Machine> {
+pub fn start(game: Game) -> anyhow::Result<Machine> {
     let pads = (0..PLAYERS)
         .map(|_| controls::controller(played()))
         .collect::<Result<_, _>>()?;

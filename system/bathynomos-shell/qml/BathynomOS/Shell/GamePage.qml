@@ -50,8 +50,7 @@ Item {
         if (actions.beyond)
             return [Strings.beyond];
         if (actions.lacksSoftware)
-            //: %1 is the name of a console, such as "PlayStation 2".
-            return [qsTr("This game needs the system software of a %1, copied from your own console.").arg(Strings.platform(title.system, title.systemName))];
+            return [qsTr("Needs the system software of its console")];
         return title.slow === true ? [Strings.slow] : [];
     }
 

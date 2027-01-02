@@ -1674,6 +1674,7 @@ pub mod ffi {
         #[qproperty(i32, import_new, READ = import_new, NOTIFY = import_changed)]
         #[qproperty(QList_QVariant, import_software, READ = import_software, NOTIFY = import_changed)]
         #[qproperty(i32, import_selected_software, READ = import_selected_software, NOTIFY = import_changed)]
+        #[qproperty(i32, import_needed_software, READ = import_needed_software, NOTIFY = import_changed)]
         #[qproperty(i32, import_copying_software, READ = import_copying_software, NOTIFY = import_changed)]
         #[qproperty(i32, import_imported_software, READ = import_imported_software, NOTIFY = import_changed)]
         #[qproperty(i32, import_software_there, READ = import_software_there, NOTIFY = import_changed)]
@@ -2182,12 +2183,13 @@ pub mod ffi {
         /// How many programs they bring, from recipes, that the console lacks.
         fn add_programs(self: &ShellController) -> i32;
         /// The entries of the page of the downloads while it is open, each
-        /// `{ title: string, games: int, cover: string, origin: string,
-        /// drive: string, fromDrive: bool, hasOptions: bool, moves: bool, place: int,
-        /// state: TransferState, group: TransferGroup, copied: real,
-        /// total: real, room: real, free: real, remaining: int, speed: real,
-        /// finished: int, added: int }`. `title` is empty for several games,
-        /// `origin` for a drive, `drive` for one without a label. `room` is
+        /// `{ title: string, games: int, software: list<int>, cover: string,
+        /// origin: string, drive: string, fromDrive: bool, hasOptions: bool,
+        /// moves: bool, place: int, state: TransferState, group: TransferGroup,
+        /// copied: real, total: real, room: real, free: real, remaining: int,
+        /// speed: real, finished: int, added: int }`. `title` is empty for several
+        /// games, `software` has the consoles whose system software comes without a
+        /// game, `origin` for a drive, `drive` for one without a label. `room` is
         /// what it takes on the storage, and `free` what it may take there, -1
         /// while unknown. `remaining` is in seconds and `speed`
         /// in bytes a second, both -1 while unknown. `finished` is the title
@@ -2366,6 +2368,8 @@ pub mod ffi {
         /// `onConsole` already and whether it is `included`.
         fn import_software(self: &ShellController) -> QList_QVariant;
         fn import_selected_software(self: &ShellController) -> i32;
+        /// The console whose system software the game that opened the import needs; -1 for none.
+        fn import_needed_software(self: &ShellController) -> i32;
         /// The console whose system software is being copied; -1 for none.
         fn import_copying_software(self: &ShellController) -> i32;
         fn import_imported_software(self: &ShellController) -> i32;

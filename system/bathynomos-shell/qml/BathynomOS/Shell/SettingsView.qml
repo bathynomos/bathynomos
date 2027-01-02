@@ -798,7 +798,7 @@ Item {
             return drive !== null && (drive.action !== Shell.NoDriveAction || drive.games.length > 0);
         if (row === Shell.StorageGamesRow)
             return shell.storageGames.length > 0;
-        return [Shell.PairHeadphonesRow, Shell.HeadphonesRow, Shell.KeptSavesRow, Shell.ControllerRow, Shell.PlayerOrderRow, Shell.PairControllerRow, Shell.DeviceRow, Shell.MyDevicesRow,
+        return [Shell.PairHeadphonesRow, Shell.HeadphonesRow, Shell.KeptSavesRow, Shell.SystemSoftwareRow, Shell.ControllerRow, Shell.PlayerOrderRow, Shell.PairControllerRow, Shell.DeviceRow, Shell.MyDevicesRow,
             Shell.ThemeRow, Shell.LanguageRow, Shell.PhysicalKeyboardRow, Shell.ZoneRow, Shell.DateAndTimeRow, Shell.SystemUpdateRow, Shell.AboutRow, Shell.EnginesRow, Shell.FactoryResetRow].includes(row);
     }
 

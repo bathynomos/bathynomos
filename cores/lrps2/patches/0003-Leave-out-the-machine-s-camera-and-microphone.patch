@@ -1,7 +1,7 @@
 From f4d9fb4235ac76908015852aadd66d2f39390a0f Mon Sep 17 00:00:00 2001
 From: BathynomOS contributors <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 21:14:20 +0000
-Subject: [PATCH 3/6] Leave out the machine's camera and microphone
+Subject: [PATCH 3/7] Leave out the machine's camera and microphone
 
 ---
  pcsx2/CMakeLists.txt             |  2 +-

@@ -1,7 +1,7 @@
 From d6a77d96055870b6cffa932978ed3a71a5a10acb Mon Sep 17 00:00:00 2001
 From: BathynomOS contributors <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 21:13:18 +0000
-Subject: [PATCH 2/6] Leave out the changes to single games, and the network
+Subject: [PATCH 2/7] Leave out the changes to single games, and the network
 
 ---
  libretro/CMakeLists.txt |  2 +-

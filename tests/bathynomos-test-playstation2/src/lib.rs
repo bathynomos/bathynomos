@@ -24,6 +24,9 @@ pub const TOP: u32 = 96;
 pub const FIRST: Rgb = [0xFF, 0, 0];
 pub const AGAIN: Rgb = [0, 0, 0xFF];
 
+/// The two, in that order.
+pub const TOP_COLOURS: [Rgb; 2] = [FIRST, AGAIN];
+
 /// Under it, a column for each player holds what their controller tells, three bytes in a
 /// colour, from top to bottom, as the bus gives it: the answer, what the controller is, its
 /// buttons, its sticks and how far each button is pressed.
@@ -35,6 +38,9 @@ pub const COLOUR_LINES: u32 = 44;
 /// there is none.
 pub const DISC_AT: usize = 23;
 pub const NO_DISC: u8 = 0xFF;
+
+/// Where the program is in the memory of the console's first processor.
+pub const PROGRAM_AT: u32 = data::GAME_ADDRESS;
 
 /// Where a game is sold, which sets the speed of its picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,7 +87,12 @@ impl Game {
 
     /// Its disc: a CD whose sectors hold nothing but their data.
     pub fn disc(self) -> Vec<u8> {
-        disc::iso(self.region, self.disc, &data::program(self))
+        disc::iso(self.region, self.disc, &data::executable(self))
+    }
+
+    /// What the console's first processor has at [`PROGRAM_AT`] when the game starts.
+    pub fn program(self) -> Vec<u8> {
+        data::first_part(self)
     }
 }
 

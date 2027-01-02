@@ -13,7 +13,7 @@ const DATA: usize = 0x200;
 /// Where the parts of the program are in its file, and the first one in memory.
 const GAME_AT: u32 = 0x1000;
 const DEVICES_AT: u32 = 0x2000;
-const GAME_ADDRESS: u32 = 0x0010_0000;
+pub const GAME_ADDRESS: u32 = 0x0010_0000;
 
 /// What the program sends to the drawing chip: how many registers a list sets, each with its
 /// value, in the form of a pair of numbers.
@@ -212,17 +212,17 @@ fn with_data(code: &[u32], data: &[u8]) -> Vec<u8> {
     part
 }
 
+/// The part of the first processor, as its memory has it.
+pub fn first_part(game: Game) -> Vec<u8> {
+    with_data(&GAME, &drawn(game))
+}
+
 /// The executable, in the ELF format: a part for each processor.
-pub fn program(game: Game) -> Vec<u8> {
+pub fn executable(game: Game) -> Vec<u8> {
     const LOADED: u32 = 1;
     const FOR_DEVICES: u32 = 0x6000_0000;
     let parts = [
-        (
-            LOADED,
-            GAME_AT,
-            GAME_ADDRESS,
-            with_data(&GAME, &drawn(game)),
-        ),
+        (LOADED, GAME_AT, GAME_ADDRESS, first_part(game)),
         (
             FOR_DEVICES,
             DEVICES_AT,

@@ -2884,6 +2884,10 @@ impl ShellController {
         index(included.filter(|&&is_included| is_included).count())
     }
 
+    pub(crate) fn import_needed_software(&self) -> i32 {
+        self.view.import.needed_software
+    }
+
     pub(crate) fn import_copying_software(&self) -> i32 {
         self.view.import.copying_software
     }
@@ -4009,6 +4013,8 @@ pub struct TransferView {
     /// The title of the only game; empty for several.
     title: String,
     games: i32,
+    /// The consoles whose system software comes without a game.
+    software: Vec<i32>,
     /// Its address; empty without one.
     cover: String,
     /// Empty for a drive.
@@ -4068,6 +4074,7 @@ impl TransferView {
         Self {
             title: game.title.clone(),
             games: 1,
+            software: Vec::new(),
             cover: cover_url(game).to_string(),
             origin: String::new(),
             drive: String::new(),
@@ -4100,6 +4107,7 @@ impl TransferView {
         Self {
             title: transfer.title.clone(),
             games: 1,
+            software: Vec::new(),
             cover: if transfer.has_cover {
                 covers::of_transfer(transfer.id)
             } else {
@@ -4132,6 +4140,7 @@ impl TransferView {
         Self {
             title: transfer.title.clone(),
             games: 1,
+            software: Vec::new(),
             cover: (transfer.cover.as_deref().and_then(|cover| cover.to_str()))
                 .map(|cover| QUrl::from_local_file(&QString::from(cover)).to_string())
                 .unwrap_or_default(),
@@ -4175,6 +4184,14 @@ impl TransferView {
                 _ => String::new(),
             },
             games: index(copying.games().len()),
+            software: if copying.games().is_empty() {
+                let software = copying.all_software().iter();
+                software
+                    .map(|software| system(software.system()).repr)
+                    .collect()
+            } else {
+                Vec::new()
+            },
             cover: copying
                 .game()
                 .filter(|&at| game(at).is_some_and(Candidate::has_cover))
@@ -4205,6 +4222,7 @@ impl TransferView {
         for (name, value) in [
             ("title", text(&self.title)),
             ("games", QVariant::from(&self.games)),
+            ("software", QVariant::from(&QList::from(&self.software))),
             ("cover", text(&self.cover)),
             ("origin", text(&self.origin)),
             ("drive", text(&self.drive)),
@@ -4404,6 +4422,8 @@ struct ImportView {
     fits: bool,
     /// The games of the import that copies or ended.
     games: i32,
+    /// The console whose system software the page that opened the import needs; -1 for none.
+    needed_software: i32,
     /// The console whose system software is being copied; -1 for none.
     copying_software: i32,
     /// The game being copied, a position among those found; -1 for none.
@@ -4522,6 +4542,7 @@ impl ImportView {
                     .or(outcome.map(Outcome::games))
                     .unwrap_or_default(),
             ),
+            needed_software: (shell.import_needs()).map_or(-1, |console| system(console).repr),
             copying_software: (copying.and_then(Copying::software))
                 .map_or(-1, |console| system(console).repr),
             copying: optional_index(copying.and_then(Copying::game)),

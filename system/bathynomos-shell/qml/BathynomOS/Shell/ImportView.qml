@@ -157,13 +157,16 @@ Item {
         case Shell.ImportStorageFull:
             return shell.importsToDrive ? qsTr("The drive for games is full") : qsTr("Storage is full");
         default:
-            return qsTr("Import games");
+            return shell.importNeededSoftware >= 0 ? Strings.importSystemSoftware : qsTr("Import games");
         }
     }
 
     function body() {
         switch (step) {
         case Shell.ImportNoDrive:
+            if (shell.importNeededSoftware >= 0)
+                //: %1 is the name of a console, such as "PlayStation 2".
+                return qsTr("Copy the system software of your %1 onto a USB drive, then plug it into the console.").arg(Strings.platform(shell.importNeededSoftware, ""));
             return qsTr("Copy your games onto a USB drive, then plug it into the console.");
         case Shell.ImportReading:
             return qsTr("Keep the USB drive connected.");

@@ -15,6 +15,7 @@ use bathynomos_recipe::Recipe;
 
 use super::destination::DestinationPage;
 use super::games_drives::DriveFocus;
+use super::options::Options;
 use super::recipe::{RecipePage, RecipeRow};
 use super::settings::{Place as SettingsPlace, SettingsScreen};
 use super::transfers::{InstallerDrive, Speed};
@@ -509,6 +510,8 @@ pub struct Import {
     copying: Option<Copying>,
     /// While the screen is open.
     step: Option<Step>,
+    /// The game whose page opened the screen, for the system software it needs.
+    opener: Option<GameId>,
     /// Whether the help shows over the step.
     help: bool,
     /// What stays chosen on the drive that is read again.
@@ -1112,6 +1115,7 @@ impl Import {
 
     pub(super) fn close(&mut self) {
         self.step = None;
+        self.opener = None;
         self.help = false;
         self.chosen = None;
         self.recipe = None;
@@ -1298,6 +1302,22 @@ impl Shell {
         vec![Effect::ReadFreeSpace]
     }
 
+    /// The console whose system software the game that opened Import lacks.
+    pub fn import_needs(&self) -> Option<SystemId> {
+        let game = self.library.position(&self.import.opener?)?;
+        let lacks = self.lacks_system_software(game);
+        self.library
+            .get(game)
+            .filter(|_| lacks)
+            .map(|game| game.system)
+    }
+
+    /// The same, from the page of `game`, which takes its place back.
+    pub(super) fn open_import_for(&mut self, game: usize) -> Vec<Effect> {
+        self.import.opener = self.library.get(game).map(|game| game.id);
+        self.open_import()
+    }
+
     /// Opens the list of BathynomOS's own apps, and looks for a newer one.
     pub(super) fn open_bathynomos_apps(&mut self) -> Vec<Effect> {
         self.import.step = Some(Step::BathynomosApps { focus: 0 });
@@ -1361,8 +1381,8 @@ impl Shell {
         }
     }
 
-    /// The Import screen gives way to the one that opened it, the page "Add"
-    /// or home, under quick access if it is open.
+    /// The Import screen gives way to the one that opened it, the page "Add",
+    /// that of a game or home, under quick access if it is open.
     pub(super) fn leave_import(&mut self) {
         self.show_import_opener();
         self.import.close();
@@ -1374,7 +1394,10 @@ impl Shell {
         let (screen, under_menu) = if self.add.is_some() || self.catalogues_open() {
             (Screen::Add { dialog: None }, MenuOver::Add { dialog: None })
         } else {
-            (Screen::HOME, MenuOver::HOME)
+            let game = self.import.opener.and_then(|id| self.library.position(&id));
+            let options = game.map(|game| Options::new(game, &self.game_conditions(game)));
+            let dialog = None;
+            (Screen::home(options), MenuOver::Home { options, dialog })
         };
         match &mut self.screen {
             Screen::QuickAccess { over, .. } => *over = under_menu,

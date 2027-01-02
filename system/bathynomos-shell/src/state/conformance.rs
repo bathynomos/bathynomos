@@ -49,7 +49,7 @@ use bathynomos_library::{
     DriveEntry, DriveFolder, EngineFiles, FoundEngine, FoundRecipe, GameFiles, GamesDrive,
     GamesDriveId, Hold, ImportEnd, ImportReport, InstalledSoftware, Interruption, KnownProgram,
     MAX_PROFILES, Need, Place as GamesPlace, PreviousVersion, Prospect, RecipeOrigin,
-    STORAGE_RESERVE, Save, Transfer, TransferFailure, TransferProgress, Usage,
+    STORAGE_RESERVE, Save, SystemSoftware, Transfer, TransferFailure, TransferProgress, Usage,
 };
 use bathynomos_wireless::bluetooth::{Adapter, DeviceId, Kind};
 use bathynomos_wireless::network::{
@@ -2301,11 +2301,11 @@ const PLANS: [Plan; 62] = [
             node: SETTINGS,
             game_open: false,
         }],
-        depth: 5,
+        depth: 3,
         displays: false,
         can_sleep: true,
         power_key_held: false,
-        system_row: false,
+        system_row: true,
         drives: false,
         profiles: 1,
         profile_button: false,
@@ -10403,14 +10403,17 @@ fn walk(
         shell.handle(0, Input::Display(DisplayEvent::Connected(PANEL.display())));
         shell.handle(0, Input::Display(PANEL.enabled_alone()));
     }
-    // All the new games of the drive do not fit, one less do.
+    // All the new games of the drive do not fit, one less do. Its system software does.
     let games = found.contents.games.iter();
     let new_games = games.filter(|game| !game.already_on_console());
     let needed: u64 = new_games.map(Candidate::size).sum();
-    let free = Report::FreeSpace(vec![(
-        GamesPlace::Console,
-        (STORAGE_RESERVE + needed - 1).cast_signed(),
-    )]);
+    let free = if plan.software.is_some() {
+        let software = found.contents.system_software.iter();
+        STORAGE_RESERVE + software.map(SystemSoftware::size).sum::<u64>()
+    } else {
+        STORAGE_RESERVE + needed - 1
+    };
+    let free = Report::FreeSpace(vec![(GamesPlace::Console, free.cast_signed())]);
     shell.handle(0, Input::Import(free));
     if plan.bathynomos_apps {
         shell.handle(

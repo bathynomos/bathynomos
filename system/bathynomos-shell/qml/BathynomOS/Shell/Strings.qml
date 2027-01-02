@@ -316,7 +316,7 @@ QtObject {
         if (transfer.title !== "")
             return transfer.title;
         // An import without a game copies system software.
-        return transfer.games > 0 ? gameCount(transfer.games) : systemSoftware;
+        return transfer.games > 0 ? gameCount(transfer.games) : consoles(transfer.software);
     }
 
     // What becomes of a transfer, as `ShellController.transfers` has it.
@@ -1524,6 +1524,8 @@ QtObject {
         case Shell.EngineDriveRemoved:
             //: %1 is the name of an engine.
             return qsTr("USB drive removed · %1 wasn't added").arg(name);
+        case Shell.SystemSoftwareNotRemoved:
+            return qsTr("The system software couldn't be removed");
         case Shell.EngineNotRemoved:
             //: %1 is the name of an engine.
             return qsTr("%1 couldn't be removed").arg(name);

@@ -6172,7 +6172,7 @@ impl Shell {
             Act::Accept if !self.option_entries().contains(&options.focus) => Vec::new(),
             Act::Accept => match options.focus {
                 GameOption::Play => self.activate(options.game),
-                GameOption::ImportSystemSoftware => self.open_import(),
+                GameOption::ImportSystemSoftware => self.open_import_for(options.game),
                 GameOption::Favourite => vec![Effect::SetFavourite {
                     game: options.game,
                     favourite: !self.library.play(options.game).favourite,
