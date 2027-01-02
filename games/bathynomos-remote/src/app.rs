@@ -387,7 +387,7 @@ impl App {
             Order::FillScreen(fill_screen) => self.settings.fill_screen = fill_screen,
             Order::ButtonLabels(labels) => self.hints.button_labels = labels,
             Order::ConfirmButton(button) => self.hints.confirm_button = button,
-            Order::Disc(_) | Order::Link(_) => {}
+            Order::Disc(_) | Order::Link(_) | Order::Unlink => {}
             Order::ConsoleBusy(busy) => self.console_busy = busy,
         }
         if !self.exiting() {
