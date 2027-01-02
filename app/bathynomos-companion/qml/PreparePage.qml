@@ -68,6 +68,7 @@ Item {
 
         anchors.fill: parent
         onChosen: (row, picture) => games.cover(row, picture)
+        onClosed: list.takeFocus()
         onPictureAsked: {
             close();
             list.chooseCover(row);

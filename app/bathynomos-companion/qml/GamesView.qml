@@ -20,6 +20,10 @@ ColumnLayout {
     // SteamGridDB may have covers of this game.
     signal coversAsked(row: int, title: string)
 
+    function takeFocus(): void {
+        list.forceActiveFocus();
+    }
+
     // Takes the cover from a file.
     function chooseCover(row: int): void {
         coverDialog.row = row;

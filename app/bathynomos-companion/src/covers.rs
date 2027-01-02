@@ -45,12 +45,14 @@ pub struct CoversRust {
     pub(crate) obstacle: Obstacle,
     found: Vec<Game>,
     covers: Vec<Row>,
-    /// The number of the last request: the answers to those before it are late.
-    request: Arc<AtomicU64>,
+    /// The number of the last request for a list: the answers to those before it are late.
+    lists: Arc<AtomicU64>,
+    /// That of the last request for a cover.
+    takes: Arc<AtomicU64>,
     /// The small pictures of these covers.
-    previews: Option<Arc<TempDir>>,
+    previews: Option<TempDir>,
     /// The covers taken, which the games use until the app is closed.
-    taken: Option<Arc<TempDir>>,
+    taken: Option<TempDir>,
 }
 
 struct Row {
@@ -68,7 +70,8 @@ impl Default for CoversRust {
             obstacle: Obstacle::None,
             found: Vec::new(),
             covers: Vec::new(),
-            request: Arc::default(),
+            lists: Arc::default(),
+            takes: Arc::default(),
             previews: None,
             taken: None,
         }
@@ -90,7 +93,8 @@ struct Request {
     number: u64,
     last: Arc<AtomicU64>,
     window: CxxQtThread<Covers>,
-    folder: Arc<TempDir>,
+    /// Where pictures go. It goes with the window, whatever this still writes.
+    folder: PathBuf,
     client: Client,
 }
 
@@ -102,9 +106,10 @@ impl Request {
 
     fn tell(&self, told: Told) {
         let number = self.number;
+        let last = Arc::clone(&self.last);
         // The window may be gone.
         let _ = self.window.queue(move |covers| {
-            if covers.request.load(Ordering::Relaxed) == number {
+            if last.load(Ordering::Relaxed) == number {
                 covers.hear(told);
             }
         });
@@ -154,7 +159,7 @@ impl Request {
     /// Writes a picture that the console accepts where the window can read it.
     fn fetch(&self, address: &str, name: String) -> anyhow::Result<PathBuf> {
         let picture = fit_cover(self.client.picture(address)?)?;
-        let path = self.folder.path().join(name);
+        let path = self.folder.join(name);
         fs::write(&path, picture)?;
         Ok(path)
     }
@@ -193,9 +198,8 @@ impl Covers {
         if title.trim().is_empty() {
             return;
         }
-        let previews = self.as_mut().empty_previews();
         self.as_mut().set_looking(true);
-        self.ask(previews, move |request| request.look_for(&title));
+        self.list(move |request| request.look_for(&title));
     }
 
     pub fn choose_game(mut self: Pin<&mut Self>, place: i32) {
@@ -207,16 +211,33 @@ impl Covers {
         };
         self.as_mut().show(Vec::new());
         self.as_mut().set_obstacle(Obstacle::None);
-        self.as_mut().set_taking(false);
+        self.as_mut().give_up_taking();
         self.as_mut().set_game(place);
-        let previews = self.as_mut().empty_previews();
         self.as_mut().set_looking(true);
-        self.ask(previews, move |request| request.look_at(game));
+        self.list(move |request| request.look_at(game));
+    }
+
+    /// Answers a request for covers, whose small pictures replace those of the last one.
+    fn list(
+        mut self: Pin<&mut Self>,
+        answer: impl FnOnce(&Request) -> Result<(), Error> + Send + 'static,
+    ) {
+        let previews = new_folder();
+        let folder = previews.as_ref().map(|folder| folder.path().to_owned());
+        self.as_mut().rust_mut().previews = previews;
+        let lists = Arc::clone(&self.lists);
+        self.ask(lists, folder, answer);
+    }
+
+    fn give_up_taking(self: Pin<&mut Self>) {
+        self.takes.fetch_add(1, Ordering::Relaxed);
+        self.set_taking(false);
     }
 
     pub fn take(mut self: Pin<&mut Self>, row: i32) {
         let row = usize::try_from(row).ok();
-        let Some(row) = row.and_then(|row| self.covers.get(row)) else {
+        let row = row.and_then(|row| self.covers.get(row));
+        let Some(row) = row.filter(|_| !self.taking) else {
             return;
         };
         let address = row.cover.picture.clone();
@@ -224,10 +245,11 @@ impl Covers {
         if rust.taken.is_none() {
             rust.taken = new_folder();
         }
-        let taken = rust.taken.clone();
+        let taken = rust.taken.as_ref().map(|taken| taken.path().to_owned());
+        let takes = Arc::clone(&self.takes);
         self.as_mut().set_obstacle(Obstacle::None);
         self.as_mut().set_taking(true);
-        self.ask(taken, move |request| {
+        self.ask(takes, taken, move |request| {
             match request.fetch(&address, request.number.to_string()) {
                 Ok(path) => request.tell(Told::Taken(path)),
                 Err(error) => match error.downcast::<Error>() {
@@ -244,21 +266,22 @@ impl Covers {
 
     /// Forgets what was found, and the answers that are still to come.
     pub fn forget(mut self: Pin<&mut Self>) {
-        self.request.fetch_add(1, Ordering::Relaxed);
+        self.lists.fetch_add(1, Ordering::Relaxed);
         self.as_mut().show(Vec::new());
         self.as_mut().rust_mut().found.clear();
         self.as_mut().rust_mut().previews = None;
         self.as_mut().set_game(-1);
         self.as_mut().set_games(QStringList::default());
         self.as_mut().set_looking(false);
-        self.as_mut().set_taking(false);
+        self.as_mut().give_up_taking();
         self.set_obstacle(Obstacle::None);
     }
 
-    /// Answers one request in a thread of its own, in the place of the one before.
+    /// Answers one request in a thread of its own, in the place of the one that is the last.
     fn ask(
         mut self: Pin<&mut Self>,
-        folder: Option<Arc<TempDir>>,
+        last: Arc<AtomicU64>,
+        folder: Option<PathBuf>,
         answer: impl FnOnce(&Request) -> Result<(), Error> + Send + 'static,
     ) {
         let key = home().map(|home| home.settings().cover_key);
@@ -270,8 +293,8 @@ impl Covers {
             return self.hear(Told::Failed(Obstacle::NoPicture));
         };
         let request = Request {
-            number: self.request.fetch_add(1, Ordering::Relaxed) + 1,
-            last: Arc::clone(&self.request),
+            number: last.fetch_add(1, Ordering::Relaxed) + 1,
+            last,
             window: self.qt_thread(),
             folder,
             client,
@@ -337,12 +360,6 @@ impl Covers {
         self.count_changed();
     }
 
-    fn empty_previews(mut self: Pin<&mut Self>) -> Option<Arc<TempDir>> {
-        let folder = new_folder();
-        self.as_mut().rust_mut().previews.clone_from(&folder);
-        folder
-    }
-
     pub fn count(&self) -> i32 {
         self.covers.len() as i32
     }
@@ -377,9 +394,9 @@ impl Covers {
     }
 }
 
-fn new_folder() -> Option<Arc<TempDir>> {
+fn new_folder() -> Option<TempDir> {
     match tempfile::tempdir() {
-        Ok(folder) => Some(Arc::new(folder)),
+        Ok(folder) => Some(folder),
         Err(error) => {
             error!(%error, "no picture can be kept");
             None

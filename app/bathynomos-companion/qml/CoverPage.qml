@@ -14,12 +14,13 @@ Page {
 
     signal chosen(row: int, picture: url)
     signal pictureAsked
+    signal closed
 
     function show(row: int, title: string): void {
         root.row = row;
         heading.text = title;
         // File names tell regions and versions after the title, which the site does not know.
-        field.text = title.replace(/\s*[(\[].*$/, "");
+        field.text = title.replace(/\s*[(\[].*$/, "") || title;
         visible = true;
         field.forceActiveFocus();
         covers.lookFor(field.text);
@@ -28,6 +29,7 @@ Page {
     function close(): void {
         visible = false;
         covers.forget();
+        closed();
     }
 
     visible: false
@@ -40,6 +42,8 @@ Page {
     Covers {
         id: covers
 
+        // What was chosen was for the covers before.
+        onModelReset: grid.currentIndex = -1
         onTaken: picture => {
             root.chosen(root.row, picture);
             root.close();
@@ -141,6 +145,11 @@ Page {
                 clip: true
                 activeFocusOnTab: true
                 keyNavigationEnabled: true
+                currentIndex: -1
+                onActiveFocusChanged: {
+                    if (activeFocus && currentIndex < 0 && count > 0)
+                        currentIndex = 0;
+                }
                 boundsBehavior: Flickable.StopAtBounds
                 cellWidth: Math.floor(width / columns)
                 cellHeight: cellWidth + Tokens.space5
@@ -167,7 +176,7 @@ Page {
                         }
                         radius: Tokens.radius
                         color: cover.GridView.isCurrentItem ? Qt.alpha(Look.palette.accent, Tokens.outline) : "transparent"
-                        border.width: cover.GridView.isCurrentItem ? Tokens.ring : 0
+                        border.width: !cover.GridView.isCurrentItem ? 0 : grid.activeFocus ? Tokens.ring : Tokens.line
                         border.color: Look.palette.accent
 
                         ColumnLayout {
@@ -206,7 +215,7 @@ Page {
             }
             BusyIndicator {
                 anchors.centerIn: parent
-                visible: covers.looking
+                visible: covers.looking || covers.taking
             }
             Label {
                 anchors.centerIn: parent
@@ -243,7 +252,7 @@ Page {
                     text: Words.useCover
                     glyph: "picture"
                     highlighted: true
-                    enabled: grid.currentIndex >= 0 && covers.count > 0 && !covers.taking
+                    enabled: grid.currentItem !== null && !covers.taking
                     onClicked: covers.take(grid.currentIndex)
                 }
             }
