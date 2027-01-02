@@ -363,6 +363,8 @@ pub enum Input {
         profiles: Vec<Profile>,
         /// The one of `profiles` whose history `library` has.
         current: ProfileId,
+        /// The buttons of the games that do not follow the console's setting.
+        layouts: BTreeMap<GameId, GameLayout>,
     },
     /// The engines in use changed: these are the games they run.
     Systems(Systems),
@@ -416,6 +418,8 @@ pub enum Input {
         game: usize,
         exit: Exit,
     },
+    /// The library keeps the buttons that the player gave to a game.
+    LayoutStored,
     /// The history that `profile` has of a game it marked as a favourite, or no
     /// longer does.
     Marked {
@@ -763,6 +767,8 @@ pub enum Effect {
     /// [`Shell::settings`] changed: they are stored, and the open game takes
     /// those of games.
     StoreSettings,
+    /// The player changed [`Shell::stored_layout`] of a game, which the library keeps.
+    StoreLayout(GameId),
     /// Answered by [`Input::LanguageAnswered`].
     SetLanguage(Language),
     /// Turns the limit of the battery's charge on or off;
@@ -2035,7 +2041,7 @@ impl Shell {
             profiles: Profiles::default(),
             update: SystemUpdate::default(),
             preferences: settings.preferences,
-            game_layouts: settings.game_layouts,
+            game_layouts: BTreeMap::new(),
             engine_choices: settings.engine_choices,
             game_screens: settings.game_screens,
             marks: ButtonMarks::Unknown,
@@ -2401,6 +2407,12 @@ impl Shell {
         }
     }
 
+    /// What the library keeps of the buttons of a game: the default for one that follows the
+    /// console's setting.
+    pub fn stored_layout(&self, game: &GameId) -> GameLayout {
+        self.game_layouts.get(game).cloned().unwrap_or_default()
+    }
+
     fn game_layout(&self, game: usize) -> Option<&GameLayout> {
         self.game_layouts.get(&self.library.get(game)?.id)
     }
@@ -2602,7 +2614,6 @@ impl Shell {
         Settings {
             preferences: self.preferences,
             displays: self.displays.memory().clone(),
-            game_layouts: self.game_layouts.clone(),
             engine_choices: self.engine_choices.clone(),
             game_screens: self.game_screens.clone(),
         }
@@ -3881,8 +3892,10 @@ impl Shell {
                 library,
                 profiles,
                 current,
+                layouts,
             } => {
                 self.library = library;
+                self.game_layouts = layouts;
                 self.profiles.load(profiles, current);
                 vec![
                     Effect::LoadScreens,
@@ -3955,6 +3968,7 @@ impl Shell {
                 }
                 Vec::new()
             }
+            Input::LayoutStored => Vec::new(),
             Input::Marked {
                 profile,
                 game,
@@ -6332,7 +6346,7 @@ impl Shell {
         } else {
             self.game_layouts.insert(id, layout);
         }
-        vec![Effect::StoreSettings]
+        vec![Effect::StoreLayout(id)]
     }
 
     /// Y on the page of the buttons of a game gives it the console's layout

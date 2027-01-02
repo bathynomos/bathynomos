@@ -42,6 +42,7 @@ use crate::home_devices::{
     Home, HomeSave, News, NotAdded, Other, Player, PlayerAnswer, PlaysOn, Removed, Report, SaveId,
     SaveState, Seen, UnknownPlayer,
 };
+use crate::settings::GameLayout;
 use crate::state::{Input, TransferEvent};
 use crate::{importer, profiles, storage};
 
@@ -132,6 +133,7 @@ impl Local {
             Input::Profile(profiles::Report::ReadAgain(..)) => None,
             Input::Profile(_)
             | Input::Marked { .. }
+            | Input::LayoutStored
             | Input::Played { .. }
             | Input::Recovered(_)
             | Input::GameExited(_)
@@ -697,7 +699,15 @@ impl<R: Fn(Report)> Keeper<R> {
                 self.look_further();
                 self.saves_changed();
             }
-            Part::Layouts | Part::Wanted => {}
+            Part::Layouts => self.tell_layouts(),
+            Part::Wanted => {}
+        }
+    }
+
+    fn tell_layouts(&self) {
+        match GameLayout::all(&self.library) {
+            Ok(layouts) => self.tell(Report::LayoutsChanged(layouts)),
+            Err(error) => error!(%error, "cannot read the buttons of the games"),
         }
     }
 

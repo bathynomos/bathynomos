@@ -77,7 +77,7 @@ use crate::library::Library;
 use crate::logind::{self, Inhibit};
 use crate::paths::Paths;
 use crate::profiles;
-use crate::settings::Settings;
+use crate::settings::{GameLayout, Settings};
 use crate::state::{Discs, Input, RecoveredGame, TransferEvent, TransferRun, TransferStopped};
 
 #[derive(Debug, Clone)]
@@ -128,6 +128,8 @@ pub enum Command {
     /// Stores the settings, gives the open game those of games, and puts in use the
     /// engines that developer mode asks for.
     StoreSettings(Settings),
+    /// Stores the buttons of a game.
+    StoreLayout(GameId, GameLayout),
     /// Records that the first boot is done up to a step.
     RecordFirstBoot(Step),
 }
@@ -796,6 +798,10 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             }
             Command::TellController(controller) => self.tell_controller(controller).await,
             Command::StoreSettings(settings) => self.store(settings).await,
+            Command::StoreLayout(game, layout) => {
+                self.store_layout(game, layout).await;
+                false
+            }
             Command::RecordFirstBoot(step) => {
                 self.record_first_boot(step).await;
                 false
@@ -850,6 +856,15 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             }),
             Ok(None) => error!(%game, "no such game to mark"),
             Err(error) => error!(%error, "cannot record a favourite"),
+        }
+    }
+
+    async fn store_layout(&self, game: GameId, layout: GameLayout) {
+        let library = Arc::clone(&self.library);
+        match blocking::unblock(move || layout.store(&library, &game)).await {
+            Ok(true) => (self.report)(Input::LayoutStored),
+            Ok(false) => error!(%game, "the library takes no more buttons of games"),
+            Err(error) => error!(%game, %error, "cannot store the buttons of a game"),
         }
     }
 
@@ -1427,6 +1442,7 @@ fn waits_for_closing(command: &Command, closing_current: bool, held: &VecDeque<C
         | Command::ReadSession
         | Command::SetFavourite { .. }
         | Command::StoreSettings(_)
+        | Command::StoreLayout(..)
         | Command::RecordFirstBoot(_) => false,
     }
 }

@@ -5,7 +5,7 @@
 //! list of the devices, signs its entries and speaks to the program that faces the network: none
 //! of its keys, addresses or messages come here.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -13,6 +13,8 @@ use std::time::{Duration, SystemTime};
 
 use bathynomos_games::{GameId, ProfileId, SystemId};
 use bathynomos_library::{Game, ProfileName};
+
+use crate::settings::GameLayout;
 
 /// The longest name of a device, in characters.
 pub const MAX_NAME: usize = 32;
@@ -302,6 +304,8 @@ pub enum Report {
     Save(ProfileId, GameId, SaveState),
     /// Another console changed the players of this one, or what they did.
     PlayersChanged,
+    /// Another console changed the buttons of games: those of all of them.
+    LayoutsChanged(BTreeMap<GameId, GameLayout>),
     /// A newer save of a game that is open here came from the console of this name; none once
     /// it is no longer the newer, as when the player saved here since.
     WentFurther(ProfileId, GameId, Option<String>),
