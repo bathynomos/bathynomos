@@ -56,17 +56,21 @@ const GLYPH_SIZE: f64 = 48.0;
 const HINT_GAP: f64 = 36.0;
 /// `statusBarHeight`.
 const STATUS_BAR_HEIGHT: f64 = 52.0;
-/// `homeTile`.
-const HOME_TILE: f64 = 360.0;
+/// `homeTile`, at its least and at the standard interface size.
+const HOME_TILE: (f64, f64) = (360.0, 380.0);
 /// `homeTileGap`.
-const HOME_TILE_GAP: f64 = 28.0;
-/// `homeRowGap`.
-const HOME_ROW_GAP: f64 = 74.0;
-/// `systemRowBottom`.
-const SYSTEM_ROW_BOTTOM: f64 = 146.0;
-/// `systemButton`, `systemButtonGap`.
+const HOME_TILE_GAP: f64 = 24.0;
+/// `homeRowGap`, `systemRowBottom`, `homeButton`, `homeButtonGap`,
+/// `homeButtonPadding`, in the same way.
+const HOME_ROW_GAP: (f64, f64) = (60.0, 80.0);
+const SYSTEM_ROW_BOTTOM: (f64, f64) = (146.0, 198.0);
+const HOME_BUTTON: (f64, f64) = (96.0, 128.0);
+const HOME_BUTTON_GAP: (f64, f64) = (40.0, 34.0);
+const HOME_BUTTON_PADDING: (f64, f64) = (16.0, 20.0);
+/// `homeRoom`: the heights in units that leave none, and all of it.
+const HOME_ROOM: (f64, f64) = (830.0, 1080.0);
+/// `systemButton`, of a line of actions.
 const SYSTEM_BUTTON: f64 = 96.0;
-const SYSTEM_BUTTON_GAP: f64 = 40.0;
 /// The buttons of the system row: Add, Settings, then Power.
 const SYSTEM_BUTTONS: usize = 3;
 /// `focusGap`, `focusRingWidth`.
@@ -456,7 +460,7 @@ impl Home {
     /// Whole tiles between the margins.
     fn fit(&self) -> usize {
         let room = self.width / self.unit - 2.0 * MARGIN_X + HOME_TILE_GAP;
-        (room / (HOME_TILE + HOME_TILE_GAP)).floor().max(1.0) as usize
+        (room / (self.tile() + HOME_TILE_GAP)).floor().max(1.0) as usize
     }
 
     /// Whether the shell has drawn home: its background, and the first tile
@@ -521,11 +525,37 @@ impl Home {
 
     /// The y of the middle of the recent row.
     fn row_middle(&self) -> f64 {
-        self.system_row_top() - self.px(HOME_ROW_GAP + HOME_TILE / 2.0)
+        self.system_row_top() - self.px(self.sized(HOME_ROW_GAP) + self.tile() / 2.0)
     }
 
     fn system_row_top(&self) -> f64 {
-        self.height - self.px(SYSTEM_ROW_BOTTOM + SYSTEM_BUTTON)
+        self.height - self.px(self.sized(SYSTEM_ROW_BOTTOM) + self.button())
+    }
+
+    /// The units of a size of home that follows `homeRoom`.
+    fn sized(&self, (least, standard): (f64, f64)) -> f64 {
+        let (none, all) = HOME_ROOM;
+        let room = (self.height / self.unit - none).max(0.0) / (all - none);
+        least + (standard - least) * room
+    }
+
+    /// The side of a tile of the recent row, in units.
+    fn tile(&self) -> f64 {
+        self.sized(HOME_TILE)
+    }
+
+    /// The diameter of a system button, in units.
+    fn button(&self) -> f64 {
+        self.sized(HOME_BUTTON)
+    }
+
+    fn button_gap(&self) -> f64 {
+        self.sized(HOME_BUTTON_GAP)
+    }
+
+    /// From the first system button to the last, in units.
+    fn system_row_width(&self) -> f64 {
+        SYSTEM_BUTTONS as f64 * (self.button() + self.button_gap()) - self.button_gap()
     }
 
     /// The first tile at `marginX` once focus moved right from the first
@@ -541,7 +571,7 @@ impl Home {
     /// The left edge of tile `tile`.
     fn tile_left(&self, tile: usize, first: usize) -> f64 {
         let offset = tile as f64 - first as f64;
-        self.px(MARGIN_X) + offset * self.px(HOME_TILE + HOME_TILE_GAP)
+        self.px(MARGIN_X) + offset * self.px(self.tile() + HOME_TILE_GAP)
     }
 
     /// Whether the focus ring is drawn at the left of an element that starts
@@ -595,10 +625,12 @@ impl Home {
                 ));
             }
             let scale = if tile == focus { TILE_FOCUS_SCALE } else { 1.0 };
-            let ringed = self.ringed(frame, left, y, self.grown(HOME_TILE, scale));
+            let ringed = self.ringed(frame, left, y, self.grown(self.tile(), scale));
             match (tile == focus, ringed) {
                 (true, Some(false)) => failures.push(format!("tile {tile} has no focus ring")),
-                (false, Some(true)) => {
+                // The ring of the focused tile comes as near the next one as its own
+                // would be, which the gap before it shows.
+                (false, Some(true)) if tile != focus + 1 => {
                     failures.push(format!("tile {tile} has a focus ring, unfocused"))
                 }
                 _ => {}
@@ -623,14 +655,14 @@ impl Home {
         library_tile: bool,
     ) -> Vec<String> {
         let first = self.first(focus, tiles);
-        let top = self.row_middle() - self.px(HOME_TILE / 2.0);
+        let top = self.row_middle() - self.px(self.tile() / 2.0);
         // Inside the rounded corners.
         let inset = self.px(RADIUS_LARGE);
         let mut failures = Vec::new();
         for tile in from..tiles {
             let left = self.tile_left(tile, first);
-            let (inner_left, inner_right) = (left + inset, left + self.px(HOME_TILE) - inset);
-            let (inner_top, inner_bottom) = (top + inset, top + self.px(HOME_TILE) - inset);
+            let (inner_left, inner_right) = (left + inset, left + self.px(self.tile()) - inset);
+            let (inner_top, inner_bottom) = (top + inset, top + self.px(self.tile()) - inset);
             if inner_left < 0.0 || inner_right > f64::from(frame.width) {
                 continue;
             }
@@ -670,11 +702,11 @@ impl Home {
                 ));
             }
         }
-        let count_bottom = top + self.px(HOME_TILE - SPACE4);
+        let count_bottom = top + self.px(self.tile() - SPACE4);
         if !frame.differs_in(
             icon_left,
             count_bottom - self.px(HEADING_LINE),
-            left + self.px(HOME_TILE - SPACE4),
+            left + self.px(self.tile() - SPACE4),
             count_bottom,
             BG_RAISED,
         ) {
@@ -688,9 +720,9 @@ impl Home {
     /// its ground fills the tile above and below.
     pub fn check_cover(&self, frame: &Frame, tile: usize, halves: [[u8; 3]; 2]) -> Vec<String> {
         let left = self.tile_left(tile, 0) + INSET;
-        let right = left + self.px(HOME_TILE) - 2.0 * INSET;
+        let right = left + self.px(self.tile()) - 2.0 * INSET;
         let y = self.row_middle();
-        let ground = self.px(HOME_TILE * 3.0 / 8.0);
+        let ground = self.px(self.tile() * 3.0 / 8.0);
         let mut failures = Vec::new();
         for (x, half) in [left, right].into_iter().zip(halves) {
             if frame.is(x, y, half) != Some(true) {
@@ -740,14 +772,14 @@ impl Home {
 
     /// The middle of the first tile of the recent row, scrolled to its start.
     pub fn first_tile(&self) -> (f64, f64) {
-        self.place(self.px(MARGIN_X + HOME_TILE / 2.0), self.row_middle())
+        self.place(self.px(MARGIN_X + self.tile() / 2.0), self.row_middle())
     }
 
     /// The middle of the last of `tiles` in the recent row, scrolled to its
     /// end.
     pub fn last_tile(&self, tiles: usize) -> (f64, f64) {
         let left = self.tile_left(tiles - 1, self.first(tiles - 1, tiles));
-        self.place(left + self.px(HOME_TILE / 2.0), self.row_middle())
+        self.place(left + self.px(self.tile() / 2.0), self.row_middle())
     }
 
     /// Whether the recent row is scrolled to its start: nothing shows in the
@@ -773,7 +805,7 @@ impl Home {
     /// Whether the focused tile is the one at the left margin, wherever the
     /// recent row is scrolled.
     pub fn check_focus_at_margin(&self, frame: &Frame) -> Vec<String> {
-        let grown = self.grown(HOME_TILE, TILE_FOCUS_SCALE);
+        let grown = self.grown(self.tile(), TILE_FOCUS_SCALE);
         if self.ringed(frame, self.px(MARGIN_X), self.row_middle(), grown) == Some(true) {
             Vec::new()
         } else {
@@ -872,7 +904,7 @@ impl Home {
     /// bottom is `space3` above the focus ring.
     fn title_line(&self) -> (f64, f64) {
         let ring = self.row_middle()
-            - self.px((HOME_TILE / 2.0 + FOCUS_GAP + FOCUS_RING_WIDTH) * TILE_FOCUS_SCALE);
+            - self.px((self.tile() / 2.0 + FOCUS_GAP + FOCUS_RING_WIDTH) * TILE_FOCUS_SCALE);
         let bottom = ring - self.px(SPACE3);
         (bottom - self.px(LABEL_LINE), bottom)
     }
@@ -892,7 +924,7 @@ impl Home {
         let mut failures = Vec::new();
         for tile in 0..tiles {
             let left = self.tile_left(tile, first);
-            let right = left + self.px(HOME_TILE);
+            let right = left + self.px(self.tile());
             let drawn = frame.draws_in(left, top, right, bottom);
             if drawn != (titled && tile == focus) {
                 failures.push(format!(
@@ -924,7 +956,7 @@ impl Home {
             failures.push(format!("tile {focus} has a focus ring under a layer"));
         }
         let (top, bottom) = self.title_line();
-        if frame.differs_in(left, top, left + self.px(HOME_TILE), bottom, background) {
+        if frame.differs_in(left, top, left + self.px(self.tile()), bottom, background) {
             failures.push(format!("tile {focus} has a title under a layer"));
         }
         failures
@@ -933,20 +965,24 @@ impl Home {
     /// Whether home's system row shows: the fill of its first button, between the
     /// button's edge and its icon.
     pub fn shows_system_row(&self, frame: &Frame) -> bool {
-        let row = SYSTEM_BUTTONS as f64 * (SYSTEM_BUTTON + SYSTEM_BUTTON_GAP) - SYSTEM_BUTTON_GAP;
+        let row = self.system_row_width();
         let x = self.width / 2.0 - self.px(row / 2.0) + self.px(SPACE3);
-        let y = self.system_row_top() + self.px(SYSTEM_BUTTON / 2.0);
+        let y = self.system_row_top() + self.px(self.button() / 2.0);
         frame.is_background(x, y) == Some(false)
     }
 
     /// Whether home shows at any interface size, with no layer over it: the
     /// first button of its system row, on the shape of the row.
     pub fn shows_open_home(&self, frame: &Frame) -> bool {
-        let row = SYSTEM_BUTTONS as f64 * (SYSTEM_BUTTON + SYSTEM_BUTTON_GAP) - SYSTEM_BUTTON_GAP;
+        let row = self.system_row_width();
         let button = self.width / 2.0 - self.px(row / 2.0);
-        let y = self.system_row_top() + self.px(SYSTEM_BUTTON / 2.0);
+        let y = self.system_row_top() + self.px(self.button() / 2.0);
         frame.is(button + self.px(SPACE3), y, BG_ELEVATED) == Some(true)
-            && frame.is(button - self.px(SPACE3) + INSET, y, BG_RAISED) == Some(true)
+            && frame.is(
+                button - self.px(self.sized(HOME_BUTTON_PADDING)) + INSET,
+                y,
+                BG_RAISED,
+            ) == Some(true)
     }
 
     /// The system row: its buttons on their shape, centred, the one at
@@ -954,12 +990,12 @@ impl Home {
     /// them.
     pub fn check_system_row(&self, frame: &Frame, focus: Option<usize>) -> Vec<String> {
         let top = self.system_row_top();
-        let middle = top + self.px(SYSTEM_BUTTON / 2.0);
+        let middle = top + self.px(self.button() / 2.0);
         let centre = self.width / 2.0;
-        let pitch = SYSTEM_BUTTON + SYSTEM_BUTTON_GAP;
-        let row = SYSTEM_BUTTONS as f64 * pitch - SYSTEM_BUTTON_GAP;
-        let shape = centre - self.px(row / 2.0 + SPACE3);
-        let label = top + self.px(SYSTEM_BUTTON + SPACE4);
+        let pitch = self.button() + self.button_gap();
+        let row = self.system_row_width();
+        let shape = centre - self.px(row / 2.0 + self.sized(HOME_BUTTON_PADDING));
+        let label = top + self.px(self.button() + SPACE4);
         let mut failures = Vec::new();
         for index in 0..SYSTEM_BUTTONS {
             let focused = focus == Some(index);
@@ -972,13 +1008,13 @@ impl Home {
                 ));
             }
             let scale = if focused { BUTTON_FOCUS_SCALE } else { 1.0 };
-            let grown = self.grown(SYSTEM_BUTTON, scale);
+            let grown = self.grown(self.button(), scale);
             if self.ringed(frame, button, middle, grown) != Some(focused) {
                 failures.push(format!(
                     "the focus ring of system button {index} is not as focused: {focused}"
                 ));
             }
-            let right = button + self.px(SYSTEM_BUTTON);
+            let right = button + self.px(self.button());
             if frame.draws_in(button, label, right, label + self.px(LABEL_LINE)) != focused {
                 failures.push(format!(
                     "the label of system button {index} is not as focused: {focused}"
@@ -998,12 +1034,12 @@ impl Home {
                 "the shape of the system row does not {side} at x = {end:.0}"
             ));
         }
-        let beside = self.px(SYSTEM_BUTTON + SPACE3 + INSET);
+        let beside = self.px(self.button() + SPACE3 + INSET);
         for (left, right) in [
             (shape - beside, shape - INSET),
             (2.0 * centre - shape + INSET, 2.0 * centre - shape + beside),
         ] {
-            if frame.draws_in(left, top, right, top + self.px(SYSTEM_BUTTON)) {
+            if frame.draws_in(left, top, right, top + self.px(self.button())) {
                 failures.push("something stands beside the system row".to_owned());
             }
         }

@@ -61,12 +61,12 @@ QtObject {
     readonly property int lineWidth: Math.max(1, Math.round(2 * unit))
     // The cover of the title that home shows: in its row, or over it on a narrow
     // screen, beside its name.
-    readonly property real homeTile: narrow ? Math.min(0.46 * viewWidth, viewHeight - 322 * unit) : 360 * unit
+    readonly property real homeTile: narrow ? Math.min(0.46 * viewWidth, viewHeight - 322 * unit) : Math.min(homeSize(360, 380), viewHeight - 470 * unit)
     // The cover of a game that takes the screen, in its centre.
     readonly property real launchCover: 0.6 * viewHeight
     readonly property real homeTop: marginTop + statusBarHeight + space3
     readonly property real recentTile: narrow ? 92 * unit : homeTile
-    readonly property real homeTileGap: (narrow ? 20 : 28) * unit
+    readonly property real homeTileGap: (narrow ? 20 : 24) * unit
     // The page of a title: its cover, and beside it the words and the actions, or
     // only the words where the actions would leave it too little room.
     // 800 is what four round buttons and the main action take, and 440 the height of a name of two lines, its
@@ -75,8 +75,11 @@ QtObject {
     readonly property bool itemBeside: !narrow && itemRoom >= 440 * unit
     readonly property real itemTop: narrow ? marginTop + space3 : contentTop
     readonly property real itemCover: itemBeside ? Math.min(0.42 * viewWidth, contentBottom - contentTop - space5, itemRoom) : Math.min(0.4 * viewWidth, contentBottom - itemTop - space5 - systemButton - 2 * space3 - labelLine)
-    readonly property real homeRowGap: 74 * unit
-    readonly property real systemRowBottom: 146 * unit
+    // The room that home has for its rows: 1 at the standard interface size, 0 where
+    // the height only just holds them at their least, as at the largest size.
+    readonly property real homeRoom: Math.max(0, viewHeight / unit - 830) / 250
+    readonly property real homeRowGap: homeSize(60, 80)
+    readonly property real systemRowBottom: homeSize(146, 198)
     // The least width of a tile of the library, or the greatest on a narrow
     // screen, where whole rows make a page.
     readonly property real libraryTile: (narrow ? 182 : 228) * unit
@@ -86,10 +89,11 @@ QtObject {
     // The line of the focused title, over the hints.
     readonly property real libraryNameTop: viewHeight - 126 * unit
     readonly property real systemButton: (narrow ? 72 : 96) * unit
-    readonly property real systemButtonGap: 40 * unit
-    readonly property real homeButton: narrow ? 52 * unit : systemButton
-    readonly property real homeButtonIcon: narrow ? 36 * unit : systemButtonIcon
-    readonly property real homeButtonGap: narrow ? space3 : systemButtonGap
+    readonly property real homeButton: narrow ? 52 * unit : homeSize(96, 128)
+    readonly property real homeButtonIcon: narrow ? 36 * unit : homeSize(52, 64)
+    // Around the buttons, in the shape that holds them.
+    readonly property real homeButtonPadding: narrow ? 0 : homeSize(16, 20)
+    readonly property real homeButtonGap: narrow ? space3 : homeSize(40, 34)
     readonly property real systemButtonIcon: (narrow ? 40 : 52) * unit
     readonly property real profileButton: 52 * unit
     readonly property int profileTile: Math.round(192 * unit)
@@ -231,6 +235,12 @@ QtObject {
     readonly property real bootBallSize: 180 * unit
     readonly property real companionArt: (narrow ? 325 : 420) * unit
     readonly property int companionClockSize: Math.round(120 * unit)
+
+    // A size of home: `least` units where the height only just holds its rows, and
+    // `standard` units at the standard interface size.
+    function homeSize(least: real, standard: real): real {
+        return (least + (standard - least) * homeRoom) * unit;
+    }
 
     // Where a stage's control starts: beside the text, in the middle of the
     // room; under it, from the top, with a gap as long as there is room.
