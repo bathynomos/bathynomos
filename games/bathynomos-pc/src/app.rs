@@ -488,10 +488,7 @@ impl App {
                     Timer::from_duration(Companion::STOP_TIMEOUT),
                     |_, (), app| {
                         tracing::warn!("the companion did not end in time");
-                        // What it was writing is cut short.
-                        if let Some(Ok(exit)) = &mut app.exit {
-                            *exit = Exit::SaveFailed;
-                        }
+                        app.save_failed();
                         app.is_over = true;
                         TimeoutAction::Drop
                     },
@@ -508,7 +505,14 @@ impl App {
     /// A game cannot go on without its companion, which outlives it.
     fn companion_ended(&mut self, status: ExitStatus) {
         match self.stage {
-            Stage::Leaving => self.is_over = true,
+            Stage::Leaving => {
+                // A program without a word to say about its end dies of the signal.
+                if status.code().is_some_and(|code| code != 0) {
+                    tracing::warn!(%status, "the companion failed as it ended");
+                    self.save_failed();
+                }
+                self.is_over = true;
+            }
             Stage::Accompanying => self.end(
                 Err(anyhow::anyhow!("the companion is not ready: {status}")).status(Exit::FAILURE),
             ),
@@ -517,6 +521,13 @@ impl App {
                 self.stop(Exit::Crashed);
             }
             _ => {}
+        }
+    }
+
+    /// The companion has not written all it keeps.
+    fn save_failed(&mut self) {
+        if let Some(Ok(exit)) = &mut self.exit {
+            *exit = Exit::SaveFailed;
         }
     }
 

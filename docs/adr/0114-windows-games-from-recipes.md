@@ -27,7 +27,7 @@ None of the three was played for this record.
 **A recipe for Windows can have a `[companion]`**, one Linux program that runs beside the game, in the same sandbox, with the same files and the same network.
 
 - **It starts first.** The game starts once the companion has written the line `ready`, within a minute.
-- **It ends last.** Once no Windows program is left, whether the player closed the game or the game ended, the companion gets SIGTERM and has 15 s to write what it keeps. What is left then is killed, and the save is told as failed: an export cut short must not go to another console. Only its first process gets it: a server with a database ends them in the order it needs.
+- **It ends last.** Once no Windows program is left, whether the player closed the game or the game ended, the companion gets SIGTERM and has 15 s to write what it keeps. What is left then is killed, and the save is told as failed, as it is when the companion ends with another status than 0: an export cut short must not go to another console. Only its first process gets it: a server with a database ends them in the order it needs.
 - **It is a part of the game.** A companion that ends before the game ends the game, as a crash. One that ends before it is ready keeps the game from starting.
 - **It freezes with the game.** Time does not pass for the one without the other, and the connections between them stay.
 

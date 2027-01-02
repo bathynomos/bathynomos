@@ -722,6 +722,9 @@ fn what_a_companion_leaves_ends_before_the_save_is_kept() -> TestResult {
 
     let stubborn = "trap '' TERM; echo ready; while :; do sleep 0.02; done";
     assert_eq!(console.play_recipe("ann", "", stubborn)?.status()?, 7);
+
+    let failing = "trap 'exit 1' TERM; echo ready; while :; do sleep 0.02; done";
+    assert_eq!(console.play_recipe("ann", "", failing)?.status()?, 7);
     Ok(())
 }
 

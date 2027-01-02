@@ -138,7 +138,8 @@ exec = ["{program}/server/start", "--data", "{home}/server"]
 - If it ends before the game, the game ends too, as after a crash.
 - It is frozen and resumed with the game.
 - One that is not ready in time keeps the game from starting, and one that does
-  not end in time has its save told as failed.
+  not end in time, or ends with another status than 0, has its save told as
+  failed.
 
 What a server keeps for one console alone, such as the files of a running
 database, goes in the `local` paths of [`[saves]`](#how-it-fits-the-console). What it
