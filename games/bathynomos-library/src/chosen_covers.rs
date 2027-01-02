@@ -7,6 +7,7 @@
 //! The name changes with the picture, so that what shows it never takes one for the other.
 //! A file is there before the row that names it, and goes after it.
 
+use std::collections::BinaryHeap;
 use std::ffi::OsStr;
 use std::fs;
 use std::io;
@@ -29,8 +30,9 @@ pub(crate) const CHOSEN_COVERS: &str = "chosen-covers";
 /// Deepest folder of a drive whose pictures are listed, as for its games.
 const MAX_DEPTH: usize = bathynomos_game_files::scan::MAX_DEPTH;
 
-/// Most pictures of a drive that are kept to choose from, the best ones.
-const MOST_PICTURES: usize = 500;
+/// Most pictures shown to choose from, and most looked at for them, the best ones.
+const MOST_SHOWN: usize = 500;
+const MOST_LOOKED_AT: usize = 5000;
 
 impl Library {
     /// Gives a game the cover that the player chose, or its own again for `None`. False for a
@@ -49,10 +51,10 @@ impl Library {
         };
         let file = file_name(id, art, picture);
         let before = self.chosen_cover_of(id)?;
-        if before.as_ref() == Some(&file) {
+        let path = self.chosen_cover_path(&file);
+        if before.as_ref() == Some(&file) && path.exists() {
             return Ok(true);
         }
-        let path = self.chosen_cover_path(&file);
         // What a crash left of the same choice.
         remove_if_there(&path)?;
         write_new(&path, picture)?;
@@ -61,7 +63,7 @@ impl Library {
             "INSERT OR REPLACE INTO chosen_covers (game, file) VALUES (?1, ?2)",
             params![id.to_string(), file],
         )?;
-        if let Some(before) = before {
+        if let Some(before) = before.filter(|before| *before != file) {
             self.delete_chosen_file(&before);
         }
         Ok(true)
@@ -79,18 +81,17 @@ impl Library {
     ) -> Result<()> {
         let game = self.game(id)?.ok_or(Error::NotInLibrary)?;
         let chosen = self.chosen_cover_of(id)?;
-        for path in pictures_of(mounts, &game.title, interrupt) {
-            if interrupt.get().is_some() {
-                break;
-            }
-            let picture = read_picture(&path);
-            if picture.is_some_and(|picture| {
-                let art = ArtFormat::of(&picture);
-                art.is_some_and(|art| chosen.as_ref() != Some(&file_name(id, art, &picture)))
-            }) {
-                show(path);
-            }
-        }
+        let is_another = |picture: &[u8]| match (&chosen, ArtFormat::of(picture)) {
+            (Some(chosen), Some(art)) => *chosen != file_name(id, art, picture),
+            (None, art) => art.is_some(),
+            (Some(_), None) => false,
+        };
+        pictures_of(mounts, &game.title, interrupt)
+            .into_iter()
+            .take_while(|_| interrupt.get().is_none())
+            .filter(|path| read_picture(path).is_some_and(|picture| is_another(&picture)))
+            .take(MOST_SHOWN)
+            .for_each(&mut show);
         Ok(())
     }
 
@@ -162,10 +163,10 @@ pub fn read_picture(path: &Path) -> Option<Vec<u8>> {
 }
 
 /// The pictures of the file systems mounted at `mounts`, those named after the game called
-/// `title` first. Empty once `interrupt` is set.
+/// `title` first, [`MOST_LOOKED_AT`] at most. Empty once `interrupt` is set.
 fn pictures_of(mounts: &[PathBuf], title: &str, interrupt: &Interrupt) -> Vec<PathBuf> {
     let words = words_of(title);
-    let mut found = Vec::new();
+    let mut found = BinaryHeap::new();
     let mut folders: Vec<_> = mounts.iter().map(|mount| (mount.clone(), 0)).collect();
     while let Some((folder, depth)) = folders.pop() {
         if interrupt.get().is_some() {
@@ -192,12 +193,14 @@ fn pictures_of(mounts: &[PathBuf], title: &str, interrupt: &Interrupt) -> Vec<Pa
                 let name = name.to_string_lossy().into_owned();
                 let is_named = holds(&words_of(&title::clean(format::stem(&name))), &words);
                 found.push((!is_named, name.to_lowercase(), entry.path()));
+                if found.len() > MOST_LOOKED_AT {
+                    found.pop();
+                }
             }
         }
     }
-    found.sort_unstable();
-    let paths = found.into_iter().map(|(_, _, path)| path);
-    paths.take(MOST_PICTURES).collect()
+    let found = found.into_sorted_vec().into_iter();
+    found.map(|(_, _, path)| path).collect()
 }
 
 fn is_picture(name: &OsStr) -> bool {

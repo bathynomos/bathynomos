@@ -1,7 +1,7 @@
 //! The covers of [SteamGridDB](https://www.steamgriddb.com), a site where players share
 //! them. Each player asks with a key of their own, for one game at a time.
 //!
-//! [`Client`] is what the preparation tool uses. The program beside it answers the console
+//! [`Client`] is for the preparation tool. The program beside it answers the console
 //! (`protocols/cover-source.md`), which installs it from a recipe.
 
 use std::time::Duration;
@@ -13,9 +13,6 @@ use ureq::tls::{RootCerts, TlsConfig};
 use ureq::{Agent, Body};
 
 const SERVICE: &str = "https://www.steamgriddb.com/api/v2";
-
-/// The page where a member finds their key.
-pub const KEY_PAGE: &str = "https://www.steamgriddb.com/profile/preferences/api";
 
 /// Most bytes of a list.
 const LIST_LIMIT: u64 = 4 << 20;
@@ -181,12 +178,16 @@ impl Client {
         let Ok(address) = address.parse::<Uri>() else {
             return false;
         };
-        let is_named = address.scheme_str() == Some("https")
-            && address.host().is_some_and(|host| {
-                host == "steamgriddb.com" || host.ends_with(".steamgriddb.com")
-            });
-        let service = self.service.parse::<Uri>().ok();
-        is_named || service.is_some_and(|service| service.authority() == address.authority())
+        let Ok(service) = self.service.parse::<Uri>() else {
+            return false;
+        };
+        let (Some(host), Some(service_host)) = (address.host(), service.host()) else {
+            return false;
+        };
+        let site = service_host.strip_prefix("www.").unwrap_or(service_host);
+        let below = host.strip_suffix(site);
+        address.scheme() == service.scheme()
+            && below.is_some_and(|below| below.is_empty() || below.ends_with('.'))
     }
 
     /// What the service has in a list; nothing for what it does not know.
@@ -199,6 +200,9 @@ impl Client {
             .agent
             .get(format!("{}/{path}", self.service))
             .header("Authorization", format!("Bearer {}", self.key))
+            .config()
+            .max_redirects(0)
+            .build()
             .call();
         let answer = match answer.map_err(Error::from) {
             Err(Error::Missing) => return Ok(Vec::new()),
@@ -247,9 +251,14 @@ fn encoded(text: &str) -> String {
 
 /// The year of a date in seconds since 1 January 1970.
 fn year_of(date: i64) -> Option<u16> {
-    /// The mean length of a year of the calendar.
-    const YEAR: i64 = 31_556_952;
-    u16::try_from(1970 + date.div_euclid(YEAR)).ok()
+    const DAY: i64 = 24 * 60 * 60;
+    // Counted from 1 March of the year 0, for the leap day to end its year.
+    let days = date.div_euclid(DAY) + 719_468;
+    let (era, day) = (days.div_euclid(146_097), days.rem_euclid(146_097));
+    let year = (day - day / 1460 + day / 36_524 - day / 146_096) / 365;
+    let day_of_year = day - (365 * year + year / 4 - year / 100);
+    let is_past_december = day_of_year >= 306;
+    u16::try_from(era * 400 + year + i64::from(is_past_december)).ok()
 }
 
 impl From<&Error> for bathynomos_cover_source::End {

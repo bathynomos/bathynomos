@@ -44,6 +44,30 @@ Item {
         return cover.inUse ? qsTr("Current cover") : cover.name;
     }
 
+    // The tiles that are there stay as others come.
+    function follow(): void {
+        const kept = Math.min(tiles.count, covers.length);
+        if (kept < tiles.count)
+            tiles.remove(kept, tiles.count - kept);
+        covers.forEach((cover, index) => {
+            const tile = {
+                picture: cover.cover.toString(),
+                inUse: cover.inUse
+            };
+            if (index >= kept)
+                tiles.append(tile);
+            else if (tiles.get(index).picture !== tile.picture || tiles.get(index).inUse !== tile.inUse)
+                tiles.set(index, tile);
+        });
+    }
+
+    onCoversChanged: follow()
+    Component.onCompleted: follow()
+
+    ListModel {
+        id: tiles
+    }
+
     TileGrid {
         id: grid
 
@@ -56,13 +80,14 @@ Item {
         name: root.nameOf(root.shell.coverChoiceFocus)
         tabbed: false
         active: root.active && !root.staged
-        model: root.covers
+        model: tiles
 
         delegate: Item {
             id: cell
 
             required property int index
-            required property var modelData
+            required property string picture
+            required property bool inUse
 
             z: tile.focused ? 1 : 0
             width: grid.cellWidth
@@ -76,12 +101,12 @@ Item {
                 metrics: root.metrics
                 name: root.shell.titleName(root.shell.optionsGame)
                 showsTitle: cell.index === 0
-                cover: cell.modelData.cover
+                cover: cell.picture
                 titleStyle: root.metrics.narrow ? UiText.Label : UiText.Heading
                 focused: root.active && cell.index === root.shell.coverChoiceFocus
 
                 TileMark {
-                    visible: cell.modelData.inUse
+                    visible: cell.inUse
                     metrics: root.metrics
                     icon: "check"
                     atRight: true

@@ -95,7 +95,10 @@ Item {
         id: grid
 
         property real scroll: 0
-        readonly property real shownScroll: contentY - originY + topMargin
+        // The place of the first row, which the view moves with itself when its columns or its model
+        // change while another row shows.
+        property real start: 0
+        readonly property real shownScroll: contentY - start + topMargin
         property bool scrolled: false
 
         // The finger moves the grid from where it is, and leaves it there.
@@ -110,6 +113,20 @@ Item {
             return Math.max(0, Math.min(root.pages - 1, Math.round(shownScroll / root.pageHeight)));
         }
 
+        function place() {
+            if (!moving)
+                contentY = start + scroll - topMargin;
+        }
+
+        onScrollChanged: place()
+        onTopMarginChanged: Qt.callLater(place)
+        onOriginYChanged: {
+            start = originY;
+            Qt.callLater(place);
+        }
+        onHeightChanged: Qt.callLater(place)
+        onCountChanged: Qt.callLater(place)
+        Component.onCompleted: place()
         y: (root.tabbed || root.metrics.narrow ? root.metrics.tabbedContentTop : root.metrics.marginTop + root.metrics.statusBarHeight + root.metrics.space6) - root.ringRoom
         height: root.metrics.narrow ? root.pageRows * root.cellHeight - root.metrics.libraryGap + 2 * root.ringRoom : root.gridRoom
         anchors.left: parent.left
@@ -141,8 +158,6 @@ Item {
         cellHeight: root.cellHeight
         currentIndex: root.focusIndex
         highlightFollowsCurrentItem: false
-        // The first row is not at 0 once the columns changed while another row showed.
-        contentY: originY + scroll - topMargin
         transform: Nudge {
             id: nudge
 

@@ -64,7 +64,7 @@ A folder that the player points at may be the game itself, unlike the root of a 
 ### Titles and covers
 - **Title**: the player's, then the package's when a package is prepared again, then that of the catalog, then the file's name, as on the console. The lists of the catalog are beside the program; without them, only the names of files remain.
 - **Cover**: the player's image, or the one found with the game. One that the console accepts goes in as it is. Another (WebP, GIF, BMP, too large) is made again, whole, as a PNG, or as a JPEG when it would be too heavy. Nothing is cropped or drawn over.
-- **None is fetched by itself.** No source of box art lets BathynomOS redistribute it ([0018](0018-game-library.md)). A player who has a key for SteamGridDB can look there for the cover of one game at a time ([0101](0101-the-cover-a-player-chooses.md)).
+- **None is fetched by itself.** No source of box art lets BathynomOS redistribute it ([0018](0018-game-library.md)). A player who has a key for SteamGridDB will look there for the cover of one game at a time ([0101](0101-the-cover-a-player-chooses.md#order), not built yet).
 
 ### Patches
 The tool applies a patch that players made to the player's own game: IPS, UPS, BPS, VCDIFF (xdelta3) and PPF, on a cartridge, on an uncompressed disc in one file (`.iso`, `.gcm`), or on the first track of a `.cue`. A patch counts the bytes of the disc, so a compressed one (`.chd`, `.cso`, `.rvz` and the like) is refused, with what to turn it into. So is a `.cia`, whose bytes are not those of the game in it.

@@ -33,7 +33,7 @@ impl Console {
         fs::write(drive.join("Night Orchard.gba"), b"game")?;
         fs::write(drive.join("Night Orchard.png"), png(1))?;
         let library = open(dir.path())?;
-        import(&library, &drive)?;
+        import(&library, &drive, Place::Console)?;
         let game = library.games()?.first().ok_or("no game")?.id;
         Ok(Self { dir, library, game })
     }
@@ -67,12 +67,12 @@ fn open(dir: &Path) -> TestResult<Library> {
     Ok(library)
 }
 
-fn import(library: &Library, drive: &Path) -> TestResult {
+fn import(library: &Library, drive: &Path, place: Place) -> TestResult {
     let types = GameTypes::known(&[SystemId::Gba]);
     let contents = library
         .scan(&[drive.to_owned()], &types, &Interrupt::new(), |_| {})?
         .ok_or("interrupted")?;
-    let report = library.import(&contents.games, Place::Console, &Interrupt::new(), |_| {});
+    let report = library.import(&contents.games, place, &Interrupt::new(), |_| {});
     assert!(report.not_imported.is_empty());
     Ok(())
 }
@@ -88,7 +88,11 @@ fn a_chosen_cover_shows_until_the_game_has_its_own_again() -> TestResult {
 
     let console = console.reopened()?;
     assert_eq!(console.picture()?, png(3));
-    import(&console.library, &console.dir.path().join("drive"))?;
+    import(
+        &console.library,
+        &console.dir.path().join("drive"),
+        Place::Console,
+    )?;
     assert_eq!(console.picture()?, png(3), "the same game again");
 
     assert!(console.library.choose_cover(&console.game, None)?);
@@ -120,8 +124,40 @@ fn a_chosen_cover_goes_with_its_game() -> TestResult {
             .choose_cover(&console.game, Some(&png(2)))
             .is_err()
     );
-    import(&console.library, &console.dir.path().join("drive"))?;
+    import(
+        &console.library,
+        &console.dir.path().join("drive"),
+        Place::Console,
+    )?;
     assert_eq!(console.picture()?, png(1));
+    Ok(())
+}
+
+#[test]
+fn a_chosen_cover_goes_with_a_game_whose_files_are_gone() -> TestResult {
+    let console = Console::new()?;
+    assert!(console.library.choose_cover(&console.game, Some(&png(2)))?);
+    let games = console.dir.path().join("data/library/games");
+    fs::remove_dir_all(games.join(console.game.to_string()))?;
+    let console = console.reopened()?;
+    assert!(console.chosen_files()?.is_empty());
+
+    let root = tempfile::tempdir()?;
+    let drive = "0c2ff6b7-4b1c-4e1a-9d2e-1f0a5c3b7d90".parse()?;
+    let library = &console.library;
+    let directory = fs::File::open(root.path())?;
+    assert!(library.add_drive(&drive, &directory, "Fast 1 TB", 1_000)?);
+    assert!(library.connect_drive(&drive, root.path(), directory)?);
+    import(
+        library,
+        &console.dir.path().join("drive"),
+        Place::Drive(drive),
+    )?;
+    assert!(library.choose_cover(&console.game, Some(&png(2)))?);
+    library.disconnect_drive(&drive);
+    assert_eq!(console.picture()?, png(2));
+    assert!(library.forget_drive(&drive)?);
+    assert!(console.chosen_files()?.is_empty());
     Ok(())
 }
 

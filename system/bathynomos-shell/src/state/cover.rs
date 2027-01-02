@@ -28,6 +28,24 @@ impl CoverChoice {
     }
 }
 
+/// A cover that the page offers, whatever its place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Cover {
+    Own,
+    Chosen,
+    OnDrive(PathBuf),
+}
+
+impl From<ChoosableCover<'_>> for Cover {
+    fn from(cover: ChoosableCover<'_>) -> Self {
+        match cover {
+            ChoosableCover::Own(_) => Self::Own,
+            ChoosableCover::Chosen(_) => Self::Chosen,
+            ChoosableCover::OnDrive(picture) => Self::OnDrive(picture.to_owned()),
+        }
+    }
+}
+
 /// A cover that the page offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChoosableCover<'a> {
@@ -86,7 +104,7 @@ impl Shell {
         if of != self.cover_choice.of {
             let look = LookId(self.cover_choice.look.0 + 1);
             let is_looking = of.as_ref().is_some_and(|(_, mounts)| !mounts.is_empty());
-            let focused = self.focused_picture();
+            let focused = self.focused_cover();
             let before = std::mem::take(&mut self.cover_choice);
             let is_same_game = before.of.map(|(game, _)| game) == game;
             let mut pictures = before.pictures;
@@ -100,7 +118,7 @@ impl Shell {
                 is_looking,
                 pictures,
             };
-            self.focus_picture(focused.as_deref());
+            self.focus_cover(focused.as_ref());
             self.settle_cover_focus();
             return vec![Effect::Cover(match of {
                 Some((game, mounts)) if is_looking => Command::Look { look, game, mounts },
@@ -111,27 +129,35 @@ impl Shell {
         Vec::new()
     }
 
-    fn focused_picture(&self) -> Option<PathBuf> {
+    fn cover_at(&self, game: usize, place: usize) -> Option<Cover> {
+        let covers = self.covers_to_choose(game);
+        covers.get(place).map(|&cover| cover.into())
+    }
+
+    /// What A gives the game while the focus is at `focus`: on the stage, whose button goes back
+    /// to the cover of the game, nothing when that one is in use.
+    pub(super) fn cover_to_use(&self, game: usize, focus: usize) -> Option<Cover> {
+        match self.no_pictures() {
+            Some(_) => (self.cover_in_use(game) != 0).then_some(Cover::Own),
+            None => self.cover_at(game, focus),
+        }
+    }
+
+    fn focused_cover(&self) -> Option<Cover> {
         let options = self.options()?;
         let Some(GamePage::Cover(focus)) = options.page else {
             return None;
         };
-        match self.covers_to_choose(options.game).get(focus) {
-            Some(ChoosableCover::OnDrive(picture)) => Some(picture.to_path_buf()),
-            _ => None,
-        }
+        self.cover_at(options.game, focus)
     }
 
-    /// Follows a picture of a drive to its new place; the cover in use has the focus once the
-    /// picture is gone.
-    fn focus_picture(&mut self, picture: Option<&Path>) {
-        let (Some(picture), Some(options)) = (picture, self.options()) else {
+    /// Follows a cover to its new place; the one in use has the focus once it is gone.
+    fn focus_cover(&mut self, cover: Option<&Cover>) {
+        let (Some(cover), Some(options)) = (cover, self.options()) else {
             return;
         };
         let covers = self.covers_to_choose(options.game);
-        let place = covers
-            .iter()
-            .position(|cover| *cover == ChoosableCover::OnDrive(picture));
+        let place = covers.iter().position(|&it| Cover::from(it) == *cover);
         let place = place.unwrap_or_else(|| self.cover_in_use(options.game));
         if let Some(options) = self.options_mut()
             && let Some(GamePage::Cover(focus)) = &mut options.page
@@ -173,7 +199,12 @@ impl Shell {
                     return Vec::new();
                 };
                 match changed {
-                    Some(changed) => return self.add_game(*changed),
+                    Some(changed) => {
+                        let focused = self.focused_cover();
+                        let effects = self.add_game(*changed);
+                        self.focus_cover(focused.as_ref());
+                        return effects;
+                    }
                     None => self.notify(NoticeKind::CoverNotChanged, Subject::Game(game)),
                 }
             }
@@ -203,21 +234,15 @@ impl Shell {
                 }
             }
             Act::Accept => {
-                let in_use = self.cover_in_use(options.game);
-                // The button of the stage gives the game its own cover back.
-                let chosen = match self.no_pictures() {
-                    Some(_) if in_use == 0 => return Vec::new(),
-                    Some(_) => 0,
-                    None => focus,
+                let Some(cover) = self.cover_to_use(options.game, focus) else {
+                    return Vec::new();
                 };
-                let covers = self.covers_to_choose(options.game);
-                let picture = match covers.get(chosen) {
-                    Some(ChoosableCover::OnDrive(picture)) => Some(picture.to_path_buf()),
-                    _ => None,
+                let picture = match cover {
+                    Cover::Own => Some(None),
+                    Cover::Chosen => None,
+                    Cover::OnDrive(picture) => Some(Some(picture)),
                 };
-                if chosen != in_use
-                    && let Some(game) = self.id_of(options.game)
-                {
+                if let Some((game, picture)) = self.id_of(options.game).zip(picture) {
                     effects.push(Effect::Cover(Command::Choose { game, picture }));
                 }
                 None

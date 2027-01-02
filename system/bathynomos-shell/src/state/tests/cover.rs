@@ -94,6 +94,9 @@ fn a_game_takes_a_picture_of_a_drive_then_its_own_cover_again() -> TestResult {
 #[test]
 fn the_cover_in_use_changes_nothing() -> TestResult {
     let mut console = Console::new(3)?;
+    let game = console.id_of_first()?;
+    let changed = console.with_cover(Some("chosen.png"))?;
+    console.cover(Report::Chosen(game, Some(changed)));
     console.input(Input::Drives(vec![usb(1)]));
     console.open_cover();
     assert_eq!(
@@ -114,6 +117,7 @@ fn without_a_picture_only_the_original_can_be_used() -> TestResult {
     assert_eq!(console.page(), Some(GamePage::Cover(0)));
     let changed = console.with_cover(Some("chosen.png"))?;
     console.cover(Report::Chosen(game, Some(changed)));
+    console.settle();
     let back = console.press(Action::Accept);
     assert!(back.contains(&Effect::Cover(Command::Choose {
         game,
@@ -173,5 +177,37 @@ fn a_cover_that_cannot_be_kept_is_told() -> TestResult {
     let game = console.id_of_first()?;
     console.cover(Report::Chosen(game, None));
     assert_eq!(console.kinds(), [NoticeKind::CoverNotChanged]);
+    Ok(())
+}
+
+#[test]
+fn a_choice_that_lands_late_leaves_the_focus_on_its_picture() -> TestResult {
+    let mut console = Console::new(3)?;
+    let game = console.id_of_first()?;
+    console.input(Input::Drives(vec![usb(1)]));
+    let opened = console.open_cover();
+    let look = console.look(&opened)?;
+    console.cover(Report::Found(look, vec![PICTURE.into()]));
+    console.press(Action::Right);
+    let changed = console.with_cover(Some("chosen.png"))?;
+    console.cover(Report::Chosen(game, Some(changed)));
+    assert_eq!(console.page(), Some(GamePage::Cover(2)));
+    Ok(())
+}
+
+#[test]
+fn a_press_as_the_pictures_go_does_not_take_the_original() -> TestResult {
+    let mut console = Console::new(3)?;
+    let game = console.id_of_first()?;
+    let changed = console.with_cover(Some("chosen.png"))?;
+    console.cover(Report::Chosen(game, Some(changed)));
+    console.input(Input::Drives(vec![usb(1)]));
+    let opened = console.open_cover();
+    let look = console.look(&opened)?;
+    console.settle();
+    console.cover(Report::Looked(look));
+    assert_eq!(console.shell.no_pictures(), Some(NoPictures::NoneOnDrive));
+    assert_eq!(console.press(Action::Accept), []);
+    assert_eq!(console.page(), Some(GamePage::Cover(1)));
     Ok(())
 }

@@ -209,7 +209,7 @@ Hints: Y Reset, unless the layout is Same as Settings and no back button has a c
 
 T2 Grid without tabs, status bar title "Cover" with the title of the game beside it. Opened from the [page of the game](#game-page), of an app too. Milestone: Library and import. The player chooses the picture that shows the game wherever it does on this console ([ADR 0101](../adr/0101-the-cover-a-player-chooses.md)).
 
-Tiles, each drawn as the library would draw it: the cover that the game came with, or its plain tile; the one chosen before, if there is one; then the PNG and JPEG pictures of the connected USB drives, those named after the game first, as they are found. The one in use has the `check` mark, and the focus when the page opens. The line of the hints names the focused one: "Original cover", "Current cover", or the file.
+Tiles, each drawn as the library would draw it: the cover that the game came with, or its plain tile; the one chosen before, if there is one; then the PNG and JPEG pictures of the connected USB drives, those named after the game first. They show once the folders of the drives are read, as each is checked; those of a drive connected later come after. The one in use has the `check` mark, and the focus when the page opens. The line of the hints names the focused one: "Original cover", "Current cover", or the file.
 
 A gives the game that cover and goes back to its page. Nothing is asked: the original always stays first. The picture is copied, so that the drive can go. When it cannot be, the notice is "The cover of <title> couldn't be changed".
 

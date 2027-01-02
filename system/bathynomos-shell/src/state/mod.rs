@@ -119,8 +119,8 @@ use airplane::Radios;
 use app_updates::AppUpdates;
 use battery::{BatteryStatus, Change};
 use catalogues::Catalogues;
-use cover::CoverChoice;
 pub use cover::{ChoosableCover, NoPictures};
+use cover::{Cover, CoverChoice};
 use devices::Pairing;
 use displays::{DisplayEffect, Displays};
 use earlier_saves::EarlierSaves;
@@ -1656,7 +1656,7 @@ enum BatteryCheck {
 }
 
 /// What A does on the focused element.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Accepts {
     Nothing,
     /// Plays or resumes the game, or asks to close the one `open` first.
@@ -1688,8 +1688,8 @@ enum Accepts {
     RemoveGame(usize),
     /// Asks whether to go on from the save of this number.
     EarlierSave(u64),
-    /// Gives the game the cover at this place.
-    Cover(usize),
+    /// Gives the game this cover.
+    Cover(Cover),
     Previous(PreviousRow),
     StorageGame {
         game: usize,
@@ -4867,7 +4867,9 @@ impl Shell {
                         Accepts::Choose(button, choice.focus)
                     }),
                     Some(GamePage::EarlierSaves(number)) => Accepts::EarlierSave(number),
-                    Some(GamePage::Cover(focus)) => Accepts::Cover(focus),
+                    Some(GamePage::Cover(focus)) => self
+                        .cover_to_use(options.game, focus)
+                        .map_or(Accepts::Nothing, Accepts::Cover),
                     Some(GamePage::Additions(page))
                         if self.previous_rows(options.game).contains(&page.focus) =>
                     {

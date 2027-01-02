@@ -1,6 +1,6 @@
 # 0101: The cover a player chooses
 
-Status: accepted (2027-01-02), built in part. Amends [0021](0021-game-visuals.md): a chosen cover comes before the others. Extends [0041](0041-recipes.md) with recipes that bring covers, and amends [0091](0091-the-preparation-tool.md): the preparation tool can fetch a cover with the player's own key.
+Status: accepted (2027-01-02); what is not built yet is at the [end](#order). Amends [0021](0021-game-visuals.md): a chosen cover comes before the others. Extends [0041](0041-recipes.md) with recipes that bring covers, and amends [0091](0091-the-preparation-tool.md): the preparation tool can fetch a cover with the player's own key.
 
 ## Context
 A game has the cover of its package, or of the image beside it when it was imported ([0021](0021-game-visuals.md)). The player cannot change it afterwards, nor give one to a game that came without. The project owner wants the player to choose the picture of a game, also among those that players share online, and wants the online part to be something a player adds: not everyone has a use for it.
@@ -30,7 +30,7 @@ Its [terms](https://www.steamgriddb.com/terms), dated 2019-07-31, and its [API](
 ### Choosing, without a network
 - **"Cover" is an action of a game's page**, for every game and app of the library. It opens a T2 Grid of pictures, each drawn as the library will draw it.
 - **The first picture is the game's own**, the one that 0021 gives it, or its plain tile. Choosing it is how the player goes back. A mark shows the picture in use, and one chosen before is listed second.
-- **Then those of the USB drive**: its PNG and JPEG images, found within the limits of the scan of games. Those whose name holds the title of the game come first, then the others by name. Images inside archives are not listed. Without a drive, the page says to connect one; the images show as soon as it is there.
+- **Then those of the USB drive**: its PNG and JPEG images, found within the limits of the scan of games. Those whose name holds the title of the game come first, then the others by name. The 5,000 best by that order are looked at, and 500 shown. Images inside archives are not listed. Without a drive, the page says to connect one; its images show once its folders are read, after those of the drives that were there.
 - **A applies the picture and goes back to the game's page**, which shows it large. Nothing is confirmed, since nothing is lost.
 - **The checks are those of 0021.** An image that fails them is not shown.
 - **The chosen picture is a copy, kept apart from the game's own**, in `/var/lib/bathynomos/library/chosen-covers/<game id>.<SHA-256>.<png|jpg>`, on the console even when the game is on another drive. It wins over every source of 0021. It stays when the game is imported again or updated, and is deleted with the game. The game's own cover is never written over.
@@ -51,7 +51,8 @@ Its [terms](https://www.steamgriddb.com/terms), dated 2019-07-31, and its [API](
 ### The client of SteamGridDB
 The preparation tool finds covers there too, with the player's own key, for one game at a time. `bathynomos-steamgriddb` is its client, and holds a program that answers the protocol above. No image of the console holds the crate. It asks for still PNG and JPEG pictures, the square ones first, without adult pictures or jokes: there is no setting for it. It sends the key to the API alone, and fetches pictures from the site's own addresses only.
 
-The part without a network is delivered first, on its own.
+### Order
+The choice from a drive, which needs no network, and the client come first. Not built yet: the recipes of type `covers`, and the preparation tool's use of the client.
 
 ## Alternatives rejected
 - **SteamGridDB in the system**: every console would carry a service that few use, and another source would need another release.

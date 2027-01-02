@@ -225,12 +225,12 @@ impl Shell {
         }
         let accepts = self.accepts();
         if self.no_controller.is_driven() {
-            if self.closes_a_game(accepts) && armed != Some(accepts) {
+            if self.closes_a_game(&accepts) && armed.as_ref() != Some(&accepts) {
                 self.touch.armed = Some(accepts);
                 self.sound = self.move_sound(false);
                 return Vec::new();
             }
-        } else if self.touch_is_enough() && self.needs_controller(accepts) {
+        } else if self.touch_is_enough() && self.needs_controller(&accepts) {
             self.touch.misses_controller = true;
             return Vec::new();
         }
@@ -243,20 +243,20 @@ impl Shell {
     }
 
     /// Whether what A does is played, or used, with a controller.
-    fn needs_controller(&self, accepts: Accepts) -> bool {
+    fn needs_controller(&self, accepts: &Accepts) -> bool {
         let is_by_touch = |game: usize| {
             self.library
                 .get(game)
                 .is_some_and(|game| game.is_touch_app())
         };
         match accepts {
-            Accepts::Game { game, .. } => !is_by_touch(game),
+            Accepts::Game { game, .. } => !is_by_touch(*game),
             Accepts::Button {
                 dialog: Dialog { confirm, focus },
                 ..
             } => {
-                focus == DialogButton::Confirm
-                    && !matches!(confirm, Confirm::Switch { to } if is_by_touch(to))
+                *focus == DialogButton::Confirm
+                    && !matches!(confirm, Confirm::Switch { to } if is_by_touch(*to))
             }
             Accepts::System(_) | Accepts::Downloads => true,
             _ => false,
@@ -264,12 +264,12 @@ impl Shell {
     }
 
     /// Whether A ends the open game, and what it has not saved.
-    fn closes_a_game(&self, accepts: Accepts) -> bool {
+    fn closes_a_game(&self, accepts: &Accepts) -> bool {
         self.session.is_some()
             && match accepts {
                 Accepts::Button { dialog, .. } => dialog.focus == DialogButton::Confirm,
                 Accepts::Power(PowerRow::Request(request)) | Accepts::CriticalPower(request) => {
-                    request != PowerRequest::Sleep
+                    *request != PowerRequest::Sleep
                 }
                 _ => false,
             }

@@ -612,7 +612,6 @@ impl Library {
         let root = self.root_of(place).ok_or(Error::DriveAway)?;
         self.delete_game_dir(id, &root)?;
         self.delete_cover(id);
-        self.forget_chosen_cover(id)?;
         self.set_place(id, None)?;
         Ok(true)
     }
@@ -746,7 +745,12 @@ impl Library {
         })
     }
 
+    /// Records where a game is, or that it left the library, with all that the player chose
+    /// for it there.
     pub(crate) fn set_place(&self, id: &GameId, place: Option<Place>) -> Result<()> {
+        if place.is_none() {
+            self.forget_chosen_cover(id)?;
+        }
         let mut db = self.db();
         let transaction = db.transaction()?;
         write_place(&transaction, id, place)?;

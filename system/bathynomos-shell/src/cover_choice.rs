@@ -8,6 +8,7 @@ use std::time::Duration;
 use async_channel::Receiver;
 use bathynomos_games::GameId;
 use bathynomos_library::{Game, Interrupt, Library, read_picture};
+use futures_util::future;
 use tracing::{error, info};
 
 use crate::throttle::Throttle;
@@ -53,33 +54,43 @@ pub async fn serve(
     commands: Receiver<Command>,
     report: impl Fn(Report) + Clone + Send + 'static,
 ) {
-    let mut under_way: Option<Arc<Interrupt>> = None;
-    while let Ok(command) = commands.recv().await {
-        if !matches!(command, Command::Choose { .. })
-            && let Some(before) = under_way.take()
-        {
-            before.stop();
+    // One choice after the other: a slow drive must not have an older one win.
+    let (choices, chosen) = async_channel::unbounded::<(GameId, Option<PathBuf>)>();
+    let choosing = async {
+        while let Ok((game, picture)) = chosen.recv().await {
+            let library = Arc::clone(&library);
+            let chosen =
+                blocking::unblock(move || choose(&library, &game, picture.as_deref())).await;
+            report(Report::Chosen(game, chosen.map(Box::new)));
         }
-        let (library, report) = (Arc::clone(&library), report.clone());
-        match command {
-            Command::Look { look, game, mounts } => {
+    };
+    let serving = async {
+        let mut under_way: Option<Arc<Interrupt>> = None;
+        while let Ok(command) = commands.recv().await {
+            let look = match command {
+                Command::Choose { game, picture } => {
+                    let _ = choices.try_send((game, picture));
+                    continue;
+                }
+                Command::Look { look, game, mounts } => Some((look, game, mounts)),
+                Command::Stop => None,
+            };
+            if let Some(before) = under_way.take() {
+                before.stop();
+            }
+            if let Some((look, game, mounts)) = look {
                 let interrupt = Arc::new(Interrupt::new());
                 under_way = Some(Arc::clone(&interrupt));
+                let (library, report) = (Arc::clone(&library), report.clone());
                 blocking::unblock(move || {
                     find(&library, look, &game, &mounts, &interrupt, report);
                 })
                 .detach();
             }
-            Command::Stop => {}
-            Command::Choose { game, picture } => {
-                blocking::unblock(move || {
-                    let chosen = choose(&library, &game, picture.as_deref());
-                    report(Report::Chosen(game, chosen.map(Box::new)));
-                })
-                .detach();
-            }
         }
-    }
+        choices.close();
+    };
+    future::join(serving, choosing).await;
 }
 
 fn find(
@@ -130,11 +141,9 @@ fn choose(library: &Library, game: &GameId, picture: Option<&Path>) -> Option<Ga
 mod tests {
     use std::fs;
 
+    use super::*;
     use bathynomos_games::SystemId;
     use bathynomos_library::{DISC_READER, GameTypes, Place};
-    use futures_util::future;
-
-    use super::*;
 
     /// The headers of a PNG image, all the library reads of a cover.
     const PICTURE: &[u8] =

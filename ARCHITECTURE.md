@@ -106,7 +106,7 @@ The `bathynomos-library` crate keeps the games on the console under `/var/lib/ba
 
 Native games and apps come as [recipes](protocols/recipe.md) (Developer mode and polish; [0041](docs/adr/0041-recipes.md)), which say where a program is published, how to start it and what the player supplies. The `bathynomos-recipe` crate reads the format and that of the [indexes](protocols/recipe-index.md) that list them, `bathynomos-library` the file that holds one and the signed list of BathynomOS's own apps, and `bathynomos-recipe-tool` is the command with which authors check, pack and list them, outside the image.
 
-A recipe can also bring a source of covers ([0101](docs/adr/0101-the-cover-a-player-chooses.md)), a program that answers the [requests](protocols/cover-source.md) of the crate `bathynomos-cover-source`. `bathynomos-steamgriddb`, outside the image, is the client of one site for the preparation tool, and a program that answers them.
+A recipe will also be able to bring a source of covers ([0101](docs/adr/0101-the-cover-a-player-chooses.md#order), not built yet), a program that answers the [requests](protocols/cover-source.md) of the crate `bathynomos-cover-source`. `bathynomos-steamgriddb`, outside the image, is the client of one site for the preparation tool, and a program that answers them.
 
 ## Privileges and IPC
 

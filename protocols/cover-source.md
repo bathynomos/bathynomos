@@ -4,7 +4,7 @@ A source of covers is a program, brought by a [recipe](recipe.md) of
 `type = "covers"`, that finds pictures for a game where players share them
 ([ADR 0101](../docs/adr/0101-the-cover-a-player-chooses.md)). The console starts
 it while the player chooses a cover, and never otherwise. The crate
-`bathynomos-cover-source` has the messages.
+`bathynomos-cover-source` has the messages. The console does not ask any yet.
 
 ## One process for one task
 

@@ -107,6 +107,7 @@ fn what_the_site_refuses_is_told_apart() -> TestResult {
         (429, "Busy"),
         (503, "Busy"),
         (200, "Unreachable"),
+        (302, "Unreachable"),
     ] {
         let (service, _requests) = site(vec![(status, "no".to_owned())])?;
         let Err(error) = client(&service)?.search("Night Orchard") else {
@@ -131,8 +132,10 @@ fn a_picture_comes_from_the_site_alone_and_without_the_key() -> TestResult {
     assert_eq!(client.picture(&address)?, b"bytes");
     assert!(!requests.recv()?.contains("secret"));
     assert!(matches!(client.picture(&address), Err(Error::Missing)));
+    let client = Client::new(agent("test", Duration::from_secs(1)), "secret")?;
     for address in [
         "http://cdn2.steamgriddb.com/a.png",
+        "http://www.steamgriddb.com/a.png",
         "https://steamgriddb.com.example.org/a.png",
         "https://evilsteamgriddb.com/a.png",
         "https://steamgriddb.com@192.168.1.1/a.png",
@@ -143,6 +146,28 @@ fn a_picture_comes_from_the_site_alone_and_without_the_key() -> TestResult {
         let refused = client.picture(address);
         assert!(matches!(refused, Err(Error::ElsewherePicture)), "{address}");
     }
-    assert!(client.is_of_the_site("https://cdn2.steamgriddb.com/grid/a.png"));
+    for address in [
+        "https://cdn2.steamgriddb.com/grid/a.png",
+        "https://steamgriddb.com/a.png",
+    ] {
+        assert!(client.is_of_the_site(address), "{address}");
+    }
     Ok(())
+}
+
+#[test]
+fn the_year_of_a_date_is_that_of_the_calendar() {
+    for (date, year) in [
+        (-1, 1969),
+        (0, 1970),
+        (951_782_400, 2000),
+        (978_307_199, 2000),
+        (978_307_200, 2001),
+        (1_072_915_199, 2003),
+        (1_072_915_200, 2004),
+        (1_735_689_599, 2024),
+        (1_735_689_600, 2025),
+    ] {
+        assert_eq!(year_of(date), Some(year), "{date}");
+    }
 }
