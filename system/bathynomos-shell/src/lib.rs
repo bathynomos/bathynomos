@@ -48,6 +48,7 @@ mod network_view;
 mod paragraphs;
 pub mod paths;
 pub mod player_engines;
+pub mod power;
 pub mod profiles;
 pub mod recipes;
 mod saves_view;

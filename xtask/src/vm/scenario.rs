@@ -142,6 +142,7 @@ const NATIVE_ENGINE_IDENTIFIER: &str = "bathynomos-native";
 const PLAYER_ENGINE_IDENTIFIER: &str = "catatonit";
 /// The shell's `MESSAGE` when its alarm woke the console to look at its battery.
 const WOKEN_FOR_BATTERY: &str = "woken to look at the battery";
+const POWER_SAVED: &str = "the console saves power";
 /// The compositor's `MESSAGE` when the shell lights an output or turns it off, to its `F_LEVEL`.
 const OUTPUT_LEVEL_REQUESTED: &str = "output level requested";
 const GAME_LAUNCHED: &str = "game launched";
@@ -1007,6 +1008,8 @@ pub struct Play {
     pub power_off: bool,
     /// The console woke from sleep to look at its battery.
     pub woken_for_battery: bool,
+    /// The console saved power, for a game that needs little.
+    pub power_saved: bool,
     /// It lit a picture after that.
     pub lit_for_battery: bool,
     /// A game unit failed.
@@ -1025,6 +1028,7 @@ impl Play {
                 Some(GAME_LAUNCHED) => self.games_launched += 1,
                 Some(GAME_RESUMED) => self.games_resumed += 1,
                 Some(WOKEN_FOR_BATTERY) => self.woken_for_battery = true,
+                Some(POWER_SAVED) => self.power_saved = true,
                 _ => return false,
             }
         } else if is_game(unit)
@@ -1771,6 +1775,9 @@ pub fn evaluate(scenario: Scenario, machine: Machine<'_>, observations: &Observa
                     "the game was launched more than {}",
                     times(starts as u32)
                 ));
+            }
+            if scenario == Scenario::Play && observations.gamepad.done && !play.power_saved {
+                return Verdict::Failed("the console saved no power for a light game".to_owned());
             }
             let shell_starts = if scenario == Scenario::ShellKilled {
                 2
@@ -4111,6 +4118,10 @@ mod tests {
         logged(SHELL_UNIT, SHELL_IDENTIFIER, "700", GAME_RESUMED)
     }
 
+    fn power_saved() -> Entry {
+        logged(SHELL_UNIT, SHELL_IDENTIFIER, "700", POWER_SAVED)
+    }
+
     fn engine(message: &str) -> Entry {
         logged(GAME_UNIT, ENGINE_IDENTIFIER, ENGINE, message)
     }
@@ -4134,11 +4145,18 @@ mod tests {
     fn play_passes_once_the_driver_is_done_with_one_game_host() {
         assert_eq!(verdict(Scenario::Play, &played(vec![])), Verdict::Pending);
         assert_eq!(
-            verdict(Scenario::Play, &played(vec![gamepad_done()])),
+            verdict(Scenario::Play, &played(vec![power_saved(), gamepad_done()])),
             Verdict::Passed
         );
+        assert!(matches!(
+            verdict(Scenario::Play, &played(vec![gamepad_done()])),
+            Verdict::Failed(reason) if reason.contains("no power")
+        ));
         assert_eq!(
-            verdict(Scenario::Play, &after_boot(vec![gamepad_done()])),
+            verdict(
+                Scenario::Play,
+                &after_boot(vec![power_saved(), gamepad_done()])
+            ),
             Verdict::Pending
         );
     }
@@ -4196,7 +4214,12 @@ mod tests {
         assert_eq!(
             verdict(
                 Scenario::Play,
-                &played(vec![gamepad_done(), long_press(), engine(ENGINE_EXITING)])
+                &played(vec![
+                    power_saved(),
+                    gamepad_done(),
+                    long_press(),
+                    engine(ENGINE_EXITING),
+                ])
             ),
             Verdict::Passed
         );

@@ -156,6 +156,8 @@ enum Event {
     Discs(zbus::Result<DiscDrive>),
     /// Whether the console keeps up with it, if its engine can tell.
     Speed(zbus::Result<Option<Speed>>),
+    /// Whether little power is enough for it.
+    Light(zbus::Result<bool>),
     /// What was unlocked since it started.
     Unlocked(zbus::Result<Vec<Unlocked>>),
     /// How far the player is in the achievements that count something.
@@ -203,6 +205,8 @@ struct Session {
     running_since: Option<Instant>,
     /// Whether the console does work of its own meanwhile.
     console_busy: bool,
+    /// Whether little power is enough for the game while it runs, as its engine last said.
+    light: bool,
 }
 
 impl Session {
@@ -216,6 +220,7 @@ impl Session {
             ran: false,
             running_since: running.then(Instant::now),
             console_busy: false,
+            light: false,
         }
     }
 
@@ -241,6 +246,12 @@ impl Session {
 
     fn is_paused(&self) -> bool {
         self.running_since.is_none()
+    }
+
+    /// Little power is enough for a light game while it runs, and only then: the engine of one
+    /// that hangs says nothing of its pause.
+    fn needs_little_power(&self) -> bool {
+        self.light && !self.is_paused()
     }
 
     fn resumed(&mut self) {
@@ -382,6 +393,8 @@ pub struct Supervisor<R> {
     /// logind's delay inhibitor for sleep and shutdown, held while the console
     /// is awake.
     inhibitor: Option<zbus::OwnedFd>,
+    /// Told whether the console may save power.
+    saves_power: async_channel::Sender<bool>,
     report: R,
 }
 
@@ -392,6 +405,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         engines: InUse,
         paths: Paths,
         settings: Settings,
+        saves_power: async_channel::Sender<bool>,
         report: R,
     ) -> Self {
         Self {
@@ -408,6 +422,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             session: None,
             monitor: Monitor::new(Path::new(SYS)),
             inhibitor: None,
+            saves_power,
             report,
         }
     }
@@ -591,6 +606,15 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             Event::Speed(Err(error)) => {
                 warn!(%error, "cannot read whether the console keeps up with the game");
             }
+            Event::Light(Ok(light)) => {
+                if let Some(session) = &mut self.session {
+                    session.light = light;
+                }
+                self.save_power();
+            }
+            Event::Light(Err(error)) => {
+                warn!(%error, "cannot read whether the game needs little power");
+            }
             Event::Unlocked(Ok(unlocked)) => {
                 self.record_unlocks(unlocked).await;
             }
@@ -688,6 +712,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let saves = game.save_errors().await.map(Event::Save);
         let discs = game.disc_drive().await.map(Event::Discs);
         let speed = game.speed().await.map(Event::Speed);
+        let light = game.light().await.map(Event::Light);
         let unlocked = game.unlocked().await.map(Event::Unlocked);
         let progress = game.progress().await.map(Event::Progress);
         let achievements = stream::select(unlocked, progress);
@@ -695,7 +720,8 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let ending = async move { Event::Ending(ending.ending().await) }.into_stream();
         let ended = async move { Event::Ended(game.ended().await) }.into_stream();
         let end = stream::select(ending, ended);
-        let state = stream::select(stream::select(saves, discs), speed);
+        let needs = stream::select(speed, light);
+        let state = stream::select(stream::select(saves, discs), needs);
         stream::select(stream::select(state, achievements), end)
             .boxed()
             .fuse()
@@ -942,6 +968,16 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         }
     }
 
+    /// Has the console save power or not. Nobody is told once the shell ends, which gives the
+    /// power back by itself.
+    fn save_power(&self) {
+        let wanted = self
+            .session
+            .as_ref()
+            .is_some_and(Session::needs_little_power);
+        let _ = self.saves_power.try_send(wanted);
+    }
+
     /// Gives the open game the settings; returns whether it ended instead. A
     /// game that is closing is busy with that, and gets them if it stays.
     async fn configure(&mut self) -> bool {
@@ -1092,6 +1128,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         }
         self.current = None;
         self.record_play().await;
+        self.save_power();
         if let Some(session) = self.session.take() {
             let is_whole = matches!(input, Input::GameExited(exit) if is_save_whole(exit));
             end_run(&self.library, session.profile, session.game, is_whole).await;
@@ -1173,6 +1210,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                     self.hold_save(game.profile(), game.id()).await;
                 }
                 self.record_play().await;
+                self.save_power();
                 false
             }
             Err(error) => self.out_of_control(error).await,
@@ -1199,6 +1237,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 if let Some(session) = &mut self.session {
                     session.resumed();
                 }
+                self.save_power();
                 false
             }
             Err(error) => self.out_of_control(error).await,
@@ -1730,6 +1769,19 @@ mod tests {
         }
         held.push_back(removed);
         assert!(waits_for_closing(&added, false, &held), "out of its turn");
+    }
+
+    #[test]
+    fn a_light_game_needs_little_power_only_while_it_runs() -> Result<(), InvalidGameId> {
+        let mut session = Session::new(ProfileId::generate(), format!("{:064x}", 1).parse()?, true);
+        assert!(!session.needs_little_power());
+        session.light = true;
+        assert!(session.needs_little_power());
+        session.paused();
+        assert!(!session.needs_little_power());
+        session.resumed();
+        assert!(session.needs_little_power());
+        Ok(())
     }
 
     #[test]

@@ -61,7 +61,7 @@ The text stops at 8 MiB. The newest entries are taken first, so the oldest are t
 So the file is for someone the player trusts, and the page says that they choose who gets it.
 
 ### How a game runs
-A game that runs badly left nothing in the journal. While one runs, and at no other time, the shell writes a line every ten seconds: the clocks of the processor and of the graphics, each with the limit that heat and power leave it, and the temperatures. What the kernel has turned off, such as the second graphics of a laptop, is left asleep and not told. A command of the player never waits for a measure. At the first line of a game, another tells the range of each clock and what cools the machine.
+A game that runs badly left nothing in the journal. While one runs, and at no other time, the shell writes a line every ten seconds: the clocks of the processor and of the graphics, each with the limit that heat and power leave it, the watts drawn where a driver tells them, with their limit, and the temperatures. What the kernel has turned off, such as the second graphics of a laptop, is left asleep and not told. A command of the player never waits for a measure. At the first line of a game, another tells what drives the clocks of the processor, the range of each clock and what cools the machine.
 - They come from the generic files of the kernel: `cpufreq`, `devfreq`, `hwmon`, the thermal zones, and those of the Intel drivers, which have neither. No machine is named, and no process is started. The files of Intel's `xe` driver come from its documentation and are unverified.
 - The line is in the ordinary journal, on every console. A console that is sent the question afterwards has the answer.
 - Once at each start, the shell also tells the version of the system, and whether the player's programs can have the processor run virtual machines.
@@ -75,7 +75,7 @@ A game that runs badly left nothing in the journal. While one runs, and at no ot
 - **`rqrr`** reads the code in the tests, and is not in the image.
 
 ## Cost on a console with 1 GB
-Nothing while the page is closed but a socket of systemd. The program held 10 MB at its peak on a small journal, and its unit may not pass 256 MB. During a game, the shell reads, every ten seconds, two small files for each clock and one or two for each temperature. That is some ten on a small board. A PC may have a clock for each thread of its processor, and then a hundred files or so. Measured on a PC, not on a console.
+Nothing while the page is closed but a socket of systemd. The program held 10 MB at its peak on a small journal, and its unit may not pass 256 MB. During a game, the shell reads, every ten seconds, two small files for each clock and one or two for each temperature and each power. That is some ten on a small board. A PC may have a clock for each thread of its processor, and then a hundred files or so. Measured on a PC, not on a console.
 
 ## Alternatives rejected
 - **On a USB drive**: it needs a drive and a computer, and 0061 keeps it for a machine that does not start.

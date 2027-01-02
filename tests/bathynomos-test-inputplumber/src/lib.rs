@@ -69,6 +69,7 @@
 //! the release that follows again.
 
 mod debug_report;
+mod power_profiles;
 mod upower;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -88,6 +89,7 @@ use zbus::object_server::ObjectServer;
 use zbus::{ObjectPath, Variant};
 
 pub use crate::debug_report::{GamepadAxis, GamepadButton, capabilities, report};
+pub use crate::power_profiles::FakePowerProfiles;
 pub use crate::upower::{DisplayDevice, FakeUPower};
 
 const BUS_NAME: &str = "org.shadowblip.InputPlumber";

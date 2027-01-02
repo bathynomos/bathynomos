@@ -108,6 +108,8 @@ pub struct Status {
     pub discs: DiscStatus,
     /// Whether this console keeps up with the game, once it was played enough to tell.
     pub speed: Option<Speed>,
+    /// Whether the game runs and little power is enough for it.
+    pub light: bool,
     /// Whether the console does work of its own, which can hold the game back.
     pub console_busy: bool,
 }
@@ -202,6 +204,7 @@ impl Publisher {
         self.shared.update(|stored| {
             stored.state = State::Paused;
             stored.play_time = play_time;
+            stored.light = false;
         });
     }
 
@@ -213,6 +216,11 @@ impl Publisher {
     /// Stores what the play showed, announced like the save error.
     pub fn publish_speed(&self, speed: Option<Speed>) {
         self.shared.update(|stored| stored.speed = speed);
+    }
+
+    /// Stores whether little power is enough for the game, announced like the save error.
+    pub fn publish_light(&self, light: bool) {
+        self.shared.update(|stored| stored.light = light);
     }
 
     /// Adds an achievement that the game has just unlocked, announced like the
@@ -245,6 +253,7 @@ struct Changes {
     disc: bool,
     disc_error: bool,
     speed: bool,
+    light: bool,
     console_busy: bool,
     unlocked: bool,
     progress: bool,
@@ -266,6 +275,7 @@ impl Changes {
             disc: old.discs.disc != new.discs.disc,
             disc_error: old.discs.error != new.discs.error,
             speed: old.speed != new.speed,
+            light: old.light != new.light,
             console_busy: old.console_busy != new.console_busy,
             unlocked: false,
             progress: false,
@@ -285,6 +295,7 @@ impl Changes {
             || self.disc
             || self.disc_error
             || self.speed
+            || self.light
             || self.console_busy
             || self.unlocked
             || self.progress
@@ -457,6 +468,9 @@ async fn emit(connection: &Connection, changes: Changes) -> zbus::Result<()> {
     }
     if changes.speed {
         game.speed_changed(iface.signal_emitter()).await?;
+    }
+    if changes.light {
+        game.light_changed(iface.signal_emitter()).await?;
     }
     if changes.console_busy {
         property_changed(&iface, "ConsoleBusy", game.shared.status().console_busy).await?;
@@ -663,6 +677,11 @@ impl Game {
             .speed
             .map_or("", Speed::as_str)
             .to_owned()
+    }
+
+    #[zbus(property)]
+    async fn light(&self) -> bool {
+        self.shared.status().light
     }
 
     #[zbus(property(emits_changed_signal = "false"))]
@@ -901,6 +920,8 @@ mod tests {
         #[zbus(property)]
         fn speed(&self) -> zbus::Result<String>;
         #[zbus(property)]
+        fn light(&self) -> zbus::Result<bool>;
+        #[zbus(property)]
         fn console_busy(&self) -> zbus::Result<bool>;
         #[zbus(property)]
         fn set_console_busy(&self, value: bool) -> zbus::Result<()>;
@@ -996,6 +1017,7 @@ mod tests {
                 error: false,
             },
             speed: None,
+            light: false,
             console_busy: false,
         }
     }
@@ -1028,6 +1050,27 @@ mod tests {
             assert_eq!(game.play_time().await?, 42);
             game.resume().await?;
             assert_eq!(game.state().await?, "running");
+            Ok(())
+        });
+        Ok(())
+    }
+
+    #[test]
+    fn a_light_game_is_announced_until_it_pauses() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (_control, publisher, path) = serve(dir.path(), Behaviour::Obey)?;
+        run(async move {
+            let game = client(&path).await?;
+            let mut changes = game.receive_light_changed().await;
+            let mut next = async || match changes.next().await {
+                Some(change) => change.get().await.map(Some),
+                None => Ok(None),
+            };
+            assert_eq!(next().await?, Some(false));
+            publisher.publish_light(true);
+            assert_eq!(next().await?, Some(true));
+            publisher.publish_paused(Duration::ZERO);
+            assert_eq!(next().await?, Some(false));
             Ok(())
         });
         Ok(())

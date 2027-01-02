@@ -481,6 +481,7 @@ impl App {
             controller: self.controller,
             discs: self.console.discs(),
             speed: self.adjustment.speed(),
+            light: self.state == State::Running && self.adjustment.is_light(),
             console_busy: self.adjustment.console_busy(),
         }
     }
@@ -715,10 +716,16 @@ impl App {
             self.adjustment.drew(time);
         }
         let rate = self.pacing.shown_rate();
+        let was_light = self.adjustment.is_light();
         match self.adjustment.frames(due, rate, now) {
             Some(Measured::Lower(option)) => self.console.core.change_option(option),
             Some(Measured::Stretch) => self.publisher.publish_speed(self.adjustment.speed()),
             None => {}
+        }
+        let light = self.adjustment.is_light();
+        if light != was_light {
+            tracing::info!(light, "the power that the game needs changed");
+            self.publisher.publish_light(light);
         }
         for _ in 0..due {
             self.host.move_stylus(self.pacing.frame_period());

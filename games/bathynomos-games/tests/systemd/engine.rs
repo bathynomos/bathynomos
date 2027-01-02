@@ -617,6 +617,11 @@ impl Game1 {
     }
 
     #[zbus(property)]
+    fn light(&self) -> bool {
+        false
+    }
+
+    #[zbus(property)]
     fn unlocked(&self) -> Vec<(u32, u64)> {
         vec![UNLOCKED]
     }

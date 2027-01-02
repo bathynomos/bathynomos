@@ -47,6 +47,7 @@ impl Session {
                 controller,
                 discs: DiscStatus::default(),
                 speed: None,
+                light: false,
                 console_busy: false,
             },
             running_since: None,

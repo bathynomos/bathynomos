@@ -1504,6 +1504,16 @@ impl Game {
         changes.then(|change| async move { Ok(Speed::from_property(&change.get().await?)) })
     }
 
+    /// Whether little power is enough for the game: as it stands when the stream starts, then
+    /// at each change; nothing from an engine that does not tell.
+    pub async fn light(&self) -> impl Stream<Item = zbus::Result<bool>> + Send + use<> {
+        let changes = match &self.0.link {
+            Some(link) => link.watch.receive_light_changed().await.left_stream(),
+            None => stream::empty().right_stream(),
+        };
+        changes.then(|change| async move { change.get().await })
+    }
+
     /// The achievements unlocked since the game started, oldest first: all of them when the
     /// stream starts, then at each change; nothing from an engine that has none.
     pub async fn unlocked(&self) -> impl Stream<Item = zbus::Result<Vec<Unlocked>>> + Send + use<> {

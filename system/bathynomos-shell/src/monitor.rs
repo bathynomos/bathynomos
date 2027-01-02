@@ -1,6 +1,6 @@
-//! Tells the journal how fast the machine runs and how hot it is while a game does, so that
-//! the logs of a player ([ADR 0112](../../../docs/adr/0112-the-logs-by-a-phone.md)) explain a
-//! game that runs badly.
+//! Tells the journal how fast the machine runs, what power it draws and how hot it is while a
+//! game does, so that the logs of a player
+//! ([ADR 0112](../../../docs/adr/0112-the-logs-by-a-phone.md)) explain a game that runs badly.
 //!
 //! All of it comes from the files that the kernel has for every machine, under names that the
 //! drivers give.
@@ -71,6 +71,7 @@ impl Monitor {
                 })
                 .await;
                 info!(
+                    drivers = %Listed(&sensors.drivers),
                     ranges = %Listed(&ranges),
                     cooling = %Listed(&sensors.cooling),
                     "what the machine has to run the game"
@@ -78,10 +79,12 @@ impl Monitor {
                 Arc::clone(self.sensors.insert(sensors))
             }
         };
-        let (clocks, temperatures) =
-            blocking::unblock(move || (sensors.clocks(), sensors.temperatures())).await;
+        let (clocks, power, temperatures) =
+            blocking::unblock(move || (sensors.clocks(), sensors.power(), sensors.temperatures()))
+                .await;
         info!(
             clocks = %Listed(&clocks),
+            power = %Listed(&power),
             temperatures = %Listed(&temperatures),
             "how the machine runs the game"
         );
@@ -101,7 +104,10 @@ impl Display for Listed<'_> {
 /// The files that tell of the machine.
 #[derive(Debug, Default)]
 struct Sensors {
+    /// What sets the clocks of the processor.
+    drivers: Vec<String>,
     clocks: Vec<Clock>,
+    power: Vec<Power>,
     temperatures: Vec<Temperature>,
     /// The kinds of what cools the machine, or slows it down to.
     cooling: Vec<String>,
@@ -112,6 +118,16 @@ struct Temperature {
     name: String,
     file: PathBuf,
     /// What it is the temperature of.
+    device: PathBuf,
+}
+
+/// What draws a power that its driver tells.
+#[derive(Debug)]
+struct Power {
+    name: String,
+    file: PathBuf,
+    /// The most that it may draw, where a driver has such a limit.
+    limit: PathBuf,
     device: PathBuf,
 }
 
@@ -211,9 +227,31 @@ impl Sensors {
             .collect::<Vec<_>>();
         let temperatures = temperatures.into_iter().chain(zones).collect();
 
+        let power = monitors
+            .iter()
+            .filter_map(|(name, monitor)| {
+                // The average, where the chip has one, tells more than an instant.
+                let files = ["power1_average", "power1_input"].map(|file| monitor.join(file));
+                Some(Power {
+                    name: name.clone(),
+                    file: files.into_iter().find(|file| file.exists())?,
+                    limit: monitor.join("power1_cap"),
+                    device: monitor.join("device"),
+                })
+            })
+            .collect();
+
+        let processors = entries(&sys.join("devices/system/cpu/cpufreq"));
+        let mut drivers: Vec<_> = processors
+            .iter()
+            .filter_map(|processor| text(&processor.join("scaling_driver")))
+            .collect();
+        drivers.sort();
+        drivers.dedup();
+
         let cards = entries(&sys.join("class/drm"));
         let directories = [
-            (PROCESSOR, entries(&sys.join("devices/system/cpu/cpufreq"))),
+            (PROCESSOR, processors),
             (DEVICE, entries(&sys.join("class/devfreq"))),
             (INTEL, cards.clone()),
         ];
@@ -257,7 +295,9 @@ impl Sensors {
         cooling.sort();
         cooling.dedup();
         Self {
+            drivers,
             clocks,
+            power,
             temperatures,
             cooling,
         }
@@ -289,6 +329,25 @@ impl Sensors {
             .collect()
     }
 
+    /// What is drawn now, each with its limit, in watts.
+    fn power(&self) -> Vec<String> {
+        let sensors = self.power.iter();
+        sensors
+            .filter(|power| !sleeps(&power.device))
+            .filter_map(
+                |Power {
+                     name, file, limit, ..
+                 }| {
+                    let now = watts(file)?;
+                    Some(match watts(limit) {
+                        Some(limit) => format!("{name}={now:.1}/{limit:.1}"),
+                        None => format!("{name}={now:.1}"),
+                    })
+                },
+            )
+            .collect()
+    }
+
     /// In degrees Celsius. A sensor whose part is off has no answer.
     fn temperatures(&self) -> Vec<String> {
         let sensors = self.temperatures.iter();
@@ -308,6 +367,12 @@ impl Clock {
         let value: u64 = text(&self.directory.join(file))?.parse().ok()?;
         Some(value / self.files.in_megahertz)
     }
+}
+
+/// The power in a file of the kernel, which counts it in microwatts.
+fn watts(file: &Path) -> Option<f64> {
+    let microwatts: f64 = text(file)?.parse().ok()?;
+    Some(microwatts / 1_000_000.0)
 }
 
 /// Whether the kernel has turned `device` off since nothing uses it, as it does the second
@@ -412,6 +477,19 @@ mod tests {
             ("class/hwmon/hwmon3/name", "amdgpu"),
             ("class/hwmon/hwmon3/freq1_input", "1600000000"),
             ("class/hwmon/hwmon3/temp1_input", "71000"),
+            ("class/hwmon/hwmon3/power1_average", "8230000"),
+            ("class/hwmon/hwmon3/power1_input", "11500000"),
+            ("class/hwmon/hwmon3/power1_cap", "15000000"),
+            ("class/hwmon/hwmon5/name", "zenpower"),
+            ("class/hwmon/hwmon5/power1_input", "4060000"),
+            (
+                "devices/system/cpu/cpufreq/policy0/scaling_driver",
+                "amd-pstate-epp",
+            ),
+            (
+                "devices/system/cpu/cpufreq/policy1/scaling_driver",
+                "amd-pstate-epp",
+            ),
             ("class/hwmon/hwmon4/name", "k10temp"),
             ("class/hwmon/hwmon4/temp1_input", "79125"),
             ("class/drm/card1/gt_act_freq_mhz", "1100"),
@@ -427,6 +505,8 @@ mod tests {
         );
         assert_eq!(sensors.ranges(), ["card1=100-1300"]);
         assert_eq!(sensors.temperatures(), ["amdgpu=71", "k10temp=79"]);
+        assert_eq!(sensors.power(), ["amdgpu=8.2/15.0", "zenpower=4.1"]);
+        assert_eq!(sensors.drivers, ["amd-pstate-epp"]);
         Ok(())
     }
 
@@ -443,6 +523,7 @@ mod tests {
             ("class/hwmon/hwmon1/device/power/runtime_status", "active"),
             ("class/hwmon/hwmon2/name", "xe"),
             ("class/hwmon/hwmon2/temp1_input", "50000"),
+            ("class/hwmon/hwmon2/power1_input", "30000000"),
             (
                 "class/hwmon/hwmon2/device/power/runtime_status",
                 "suspended",
@@ -452,6 +533,7 @@ mod tests {
         assert_eq!(sensors.clocks(), ["amdgpu=1600"]);
         assert!(sensors.ranges().is_empty());
         assert_eq!(sensors.temperatures(), ["amdgpu=71"]);
+        assert!(sensors.power().is_empty());
         let status = "class/drm/card1/device/power/runtime_status";
         fs::write(sys.path().join(status), "active\n")?;
         assert_eq!(sensors.clocks(), ["card1=2000", "amdgpu=1600"]);

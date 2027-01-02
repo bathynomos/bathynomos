@@ -813,6 +813,10 @@ fn use_headphones() -> String {
     .concat()
 }
 
+/// The name, object and interface of power-profiles-daemon.
+const POWER_PROFILES: &str = "org.freedesktop.UPower.PowerProfiles \
+/org/freedesktop/UPower/PowerProfiles org.freedesktop.UPower.PowerProfiles";
+
 /// User unit of the services scenario: does, as the shell will, what the player's session
 /// may do without a prompt, and checks that a USB drive cannot be mounted writable. The
 /// shell mounts the drive as soon as it sees it: the unit checks that mount, then ends it,
@@ -840,6 +844,7 @@ Wants={device_unit}
 Type=oneshot
 ExecStart=/usr/bin/timedatectl --no-ask-password set-timezone Europe/Paris
 ExecStart=/usr/bin/localectl --no-ask-password set-locale LANG=fr_FR.UTF-8
+ExecStart=/usr/bin/busctl call --quiet {POWER_PROFILES} HoldProfile sss power-saver test {SERVICES_UNIT}
 {wait_for_the_mount}ExecStart={read_only}
 ExecStart=/usr/bin/timeout 30 sh -c 'until udisksctl unmount --no-user-interaction --block-device {drive}; do sleep 0.2; done'
 ExecStart=/usr/bin/sh -c 'if out=$$(udisksctl mount --no-user-interaction --block-device {drive} --options rw 2>&1); then exit 1; fi; case $$out in *\"not allowed\"*) ;; *) echo \"$$out\" >&2; exit 1;; esac'
