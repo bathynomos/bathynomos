@@ -25,7 +25,7 @@ use crate::crash::Reports;
 use crate::display::{Console, Display, STRETCH};
 use crate::environment::{Environment, Preparation};
 use crate::gpu::Usage;
-use crate::layers::{Content, Layers, PLAYER_LAYERS};
+use crate::layers::{Content, Layers, PLAYER_LAYERS, SHADER_CACHE};
 use crate::proton::{Proton, Server, ServerWatch};
 use crate::registry::{Changes, settle_player};
 use crate::{Run, Vulkan};
@@ -296,6 +296,8 @@ impl Game {
                 self.proton
                     .run(layers.data())
                     .arg(&program)
+                    // The directory of the unit is hidden.
+                    .env("MESA_SHADER_CACHE_DIR", SHADER_CACHE)
                     .current_dir(directory),
             )?;
             anyhow::Ok((Stage::Playing(watch), child))
@@ -474,7 +476,8 @@ impl App {
         self.session.answer(request, &self.game.saves);
     }
 
-    /// Leaves the player's files on the storage and nothing in the cache.
+    /// Leaves the player's files on the storage and nothing of the
+    /// layers in the cache.
     fn finish(mut self) -> Result<Exit, Failure> {
         self.session.sync(&self.game.saves);
         if let Some(layers) = self.layers.take()

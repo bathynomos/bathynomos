@@ -181,7 +181,10 @@ impl Console {
             .args(["--gpu-power", self.gpu_power, "--pixel-power", "225"])
             .args(["--vulkan", self.vulkan])
             .arg(self.path(files).join(program))
+            .env("BATHYNOMOS_GAME", "quest")
+            .env("BATHYNOMOS_PROFILE", player)
             .env("CACHE_DIRECTORY", self.path("cache"))
+            .env("MESA_SHADER_CACHE_DIR", self.path("cache"))
             .env("BATHYNOMOS_TEST_LOG", self.path("log"));
         let directory = self.path(format!("unit-{}", self.units));
         Unit::start_with(engine, &directory, |socket| {

@@ -283,6 +283,8 @@ pub(crate) struct UnitPlan<'a> {
 pub(crate) const ENV_GAME: &str = "BATHYNOMOS_GAME";
 pub(crate) const ENV_PROFILE: &str = "BATHYNOMOS_PROFILE";
 pub(crate) const ENV_ENGINE: &str = "BATHYNOMOS_ENGINE";
+/// Where Mesa keeps the shaders it compiled.
+const ENV_SHADER_CACHE: &str = "MESA_SHADER_CACHE_DIR";
 /// Only in the units that watch achievements: a [`Session`] in JSON.
 pub(crate) const ENV_ACHIEVEMENTS: &str = "BATHYNOMOS_ACHIEVEMENTS";
 /// Only in the units of the engines that nothing can be asked of, as `none`.
@@ -310,6 +312,10 @@ impl UnitPlan<'_> {
             format!("{ENV_GAME}={}", self.game),
             format!("{ENV_PROFILE}={}", self.profile),
             format!("{ENV_ENGINE}={}", self.engine),
+            format!(
+                "{ENV_SHADER_CACHE}={}",
+                self.paths.engine_cache_dir(self.engine)
+            ),
         ];
         environment.extend(
             self.achievements
@@ -1073,6 +1079,8 @@ mod tests {
             format!("BATHYNOMOS_GAME={GAME}"),
             format!("BATHYNOMOS_PROFILE={PROFILE}"),
             "BATHYNOMOS_ENGINE=bathynomos-emu".to_owned(),
+            "MESA_SHADER_CACHE_DIR=/var/lib/bathynomos/.cache/bathynomos/engines/bathynomos-emu"
+                .to_owned(),
         ]);
         assert_eq!(find(&properties, "Environment")?, &expected);
         Ok(())

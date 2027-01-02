@@ -244,6 +244,16 @@ impl Mounts {
     }
 }
 
+/// The part of the engine's `cache` that is this program's for this player
+/// alone.
+pub fn program_cache(cache: &Path) -> anyhow::Result<PathBuf> {
+    let variable = |name| std::env::var(name).with_context(|| format!("{name} is not set"));
+    Ok(cache
+        .join("programs")
+        .join(variable("BATHYNOMOS_GAME")?)
+        .join(variable("BATHYNOMOS_PROFILE")?))
+}
+
 fn create(file_system: &OwnedFd, attributes: MountAttrFlags) -> rustix::io::Result<OwnedFd> {
     fsconfig_create(file_system)?;
     fsmount(file_system, FsMountFlags::FSMOUNT_CLOEXEC, attributes)

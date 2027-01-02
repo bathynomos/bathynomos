@@ -2,7 +2,6 @@
 //! their end, and its control.
 
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
 use std::process::ExitStatus;
 use std::rc::Rc;
 use std::time::Duration;
@@ -12,7 +11,7 @@ use bathynomos_engine::SaveError;
 use bathynomos_engine::control::{Command, Request};
 use bathynomos_engine::unit::{cache_directory, notify_stopping, runtime_directory};
 use bathynomos_program::child::signal_all;
-use bathynomos_program::layers::{Mounts, Saves};
+use bathynomos_program::layers::{Mounts, Saves, program_cache};
 use bathynomos_program::{Exit, Failure, Session, StatusContext as _, namespace, network};
 use bathynomos_recipe::{Kind, Recipe};
 use calloop::channel::Channel;
@@ -105,22 +104,13 @@ pub fn run(run: &Run) -> Result<Exit, Failure> {
     played.map(|()| app.session.end(app.exit.unwrap_or(Exit::Ended)))
 }
 
-/// The engine's cache, and the part of it that is this program's for this
-/// player alone.
-fn cache() -> anyhow::Result<(PathBuf, PathBuf)> {
-    let cache = cache_directory().context("CACHE_DIRECTORY is not set")?;
-    let variable = |name| std::env::var(name).with_context(|| format!("{name} is not set"));
-    let own = cache
-        .join("programs")
-        .join(variable("BATHYNOMOS_GAME")?)
-        .join(variable("BATHYNOMOS_PROFILE")?);
-    Ok((cache, own))
-}
-
 impl App {
     /// Mounts what the program sees and starts it.
     fn start(&mut self, run: &Run, recipe: &Recipe, installed: &Installed) -> Result<(), Failure> {
-        let (cache, own) = cache().status(Exit::FAILURE)?;
+        let cache = cache_directory()
+            .context("CACHE_DIRECTORY is not set")
+            .status(Exit::FAILURE)?;
+        let own = program_cache(&cache).status(Exit::FAILURE)?;
         let runtime = runtime_directory().status(Exit::FAILURE)?;
         self.session.listen().status(Exit::FAILURE)?;
         installed

@@ -7,19 +7,21 @@
 //! | the prefix's `C:\windows` and `C:\vrclient` | the environment's | the cache |
 //! | the directory of the game's files | itself | the player's directory |
 //!
+//! [`SHADER_CACHE`] shows the game its own part of the cache, which is kept.
+//!
 //! A game that was installed has no directory of its own files: what its
 //! installer wrote is a layer between the environment Proton prepared and the
 //! player's directory. An installer runs over the environment too, with that
 //! layer above.
 //!
-//! What goes to the cache is deleted when the game ends. The layers themselves
-//! are hidden from the game.
+//! What these layers put in the cache is deleted when the game ends. They are
+//! hidden from the game.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use bathynomos_program::layers::{Layer, Mounts, Saves, Scratch};
+use bathynomos_program::layers::{Layer, Mounts, Saves, Scratch, program_cache};
 
 use crate::environment::Environment;
 use crate::proton::prefix;
@@ -27,6 +29,9 @@ use crate::proton::prefix;
 /// Where every game sees its environment. It never changes: programs write
 /// paths in their registry.
 const MOUNT_POINT: &str = "/tmp/bathynomos-pc";
+
+/// Where a game sees the shaders that the GPU's driver compiled for it.
+pub const SHADER_CACHE: &str = "/tmp/bathynomos-pc-shaders";
 
 /// Directories of the environment's `C:` that belong to the system. Proton
 /// copies its libraries there at every start.
@@ -107,6 +112,12 @@ impl Layers {
             }
             Content::Setup(_) => layers.0.hide(directory)?,
         }
+        let (shaders, target) = (program_cache(cache)?, Path::new(SHADER_CACHE));
+        for directory in [&shaders, target] {
+            fs::create_dir_all(directory)
+                .with_context(|| format!("cannot create {}", directory.display()))?;
+        }
+        layers.0.bind(&shaders, target)?;
         layers.0.hide(saves.path())?;
         layers.0.hide(cache)?;
         Ok(layers)
