@@ -188,12 +188,19 @@ impl MediaSpace {
         let number = search.asked;
         search.awaited = Some(number);
         let podcasts = Arc::clone(&search.podcasts);
-        wait(move || {
+        let is_asked = wait(move || {
             let found = podcasts.find(&words);
             // The window may have closed, here and below.
             let _ = there.queue(move |space| space.learn_found(number, words, found));
         });
-        self.set_search_trouble(ffi::Trouble::NoTrouble);
+        if !is_asked {
+            search.awaited = None;
+        }
+        self.set_search_trouble(if is_asked {
+            ffi::Trouble::NoTrouble
+        } else {
+            ffi::Trouble::Failed
+        });
     }
 
     fn learn_found(
@@ -215,7 +222,12 @@ impl MediaSpace {
                 let outcome = state.space.show_title(title);
                 self.as_mut().follow(outcome);
             }
-            Ok(Answer::Named(found)) if !found.is_empty() => state.space.show_found(words, found),
+            Ok(Answer::Named(found)) if !found.is_empty() => {
+                if let Some(search) = &state.search {
+                    search.podcasts.show(&found);
+                }
+                state.space.show_found(words, found);
+            }
             Ok(Answer::Named(_)) | Err(Trouble::NoServer) => {
                 self.as_mut().set_search_trouble(ffi::Trouble::NoPodcast);
             }
@@ -234,7 +246,8 @@ impl MediaSpace {
             return;
         };
         let podcasts = Arc::clone(&search.podcasts);
-        wait(move || match podcasts.look_at(&address) {
+        // The page tells less until then.
+        let _ = wait(move || match podcasts.look_at(&address) {
             Ok(told) => {
                 let _ = there.queue(move |mut space| {
                     let id = Id::FoundPodcast(address);
@@ -251,8 +264,11 @@ impl MediaSpace {
         let (Some(search), Id::FoundPodcast(address)) = (&self.search, &id) else {
             return;
         };
+        if self.following {
+            return;
+        }
         let (podcasts, address) = (Arc::clone(&search.podcasts), address.clone());
-        wait(move || {
+        let is_asked = wait(move || {
             let followed = podcasts.follow(&address);
             let _ = there.queue(move |mut space| {
                 space.as_mut().set_following(false);
@@ -263,7 +279,10 @@ impl MediaSpace {
                 }
             });
         });
-        self.as_mut().set_following(true);
+        self.as_mut().set_following(is_asked);
+        if !is_asked {
+            self.set_trouble(ffi::Trouble::NotFollowed);
+        }
     }
 
     pub(crate) fn unfollow_podcast(self: Pin<&mut Self>, id: Id) {
@@ -367,11 +386,12 @@ impl MediaSpaceRust {
 
 /// Does what waits for a server apart from all the rest: one that does not answer holds
 /// nothing else, even once the player gave up.
-fn wait(job: impl FnOnce() + Send + 'static) {
+/// Tells whether it has begun.
+fn wait(job: impl FnOnce() + Send + 'static) -> bool {
     let started = thread::Builder::new().name("search".into()).spawn(job);
-    if let Err(error) = started {
-        warn!(%error, "a server of podcasts is not asked");
-    }
+    started
+        .inspect_err(|error| warn!(%error, "a server of podcasts is not asked"))
+        .is_ok()
 }
 
 /// What a button does on the keyboard of the screen.

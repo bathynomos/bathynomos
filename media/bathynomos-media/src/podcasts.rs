@@ -139,21 +139,27 @@ impl Podcasts {
         }
         let found = Directory::default().find(words);
         let found = found.map_err(|error| Trouble::from(&error))?;
-        let mut known = self.found();
-        known.clear();
         let titles = found.into_iter().map(|it| {
             let cover = it.cover.as_deref().map(feeds::cover_at);
+            self.known(found_title(it.address, it.title, it.author, cover))
+        });
+        Ok(Answer::Named(titles.collect()))
+    }
+
+    /// The covers of these titles are asked for from now on, in place of those of the last
+    /// search.
+    pub fn show(&self, found: &[Title]) {
+        let found = found.iter().filter_map(|title| {
+            let Id::FoundPodcast(address) = &title.id else {
+                return None;
+            };
             let found = Found {
-                cover: cover.clone(),
+                cover: Some(title.pictures.cover.clone()).filter(|it| !it.is_empty()),
                 podcast: None,
             };
-            known.insert(it.address.clone(), found);
-            found_title(it.address, it.title, it.author, cover)
+            Some((address.clone(), found))
         });
-        let titles: Vec<_> = titles.collect();
-        drop(known);
-        let titles = titles.into_iter().map(|title| self.known(title));
-        Ok(Answer::Named(titles.collect()))
+        *self.found() = found.collect();
     }
 
     fn find_at(&self, typed: &str) -> Result<Title, Trouble> {

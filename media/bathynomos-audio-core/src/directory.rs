@@ -202,7 +202,8 @@ fn has_path(word: &str) -> bool {
     after.is_some_and(|after| after.contains('/'))
 }
 
-/// Whether a word has the name of a server, such as `sea.example`, or one and its port.
+/// Whether a word has the name of a server, such as `sea.example`, or one and its port, or
+/// one and a path.
 fn has_place(word: &str) -> bool {
     let is_server = |part: &str| {
         let Some((name, last)) = part.rsplit_once('.') else {
@@ -215,7 +216,9 @@ fn has_place(word: &str) -> bool {
     let has_port = word.split_once(':').is_some_and(|(name, port)| {
         name.contains(char::is_alphabetic) && port.starts_with(|it: char| it.is_ascii_digit())
     });
-    has_port || word.split(['/', '?', '@', ':']).any(is_server)
+    // Some names have one slash.
+    let has_long_path = word.matches('/').count() > 1;
+    has_port || has_long_path || word.split(['/', '?', '@', ':']).any(is_server)
 }
 
 fn without_last(words: &str) -> Option<&str> {
@@ -409,6 +412,7 @@ mod tests {
             "sea.example/feed",
             "192.168.1.5",
             "nas:8080",
+            "nas/feeds/key",
             "feed:sea.example",
             "ada@sea.example",
             "https://sea.example/the feed",

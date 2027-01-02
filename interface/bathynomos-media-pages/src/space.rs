@@ -238,7 +238,9 @@ impl MediaSpace {
         let now = state.started.elapsed();
         let acts = state.buttons.press(device, button, now);
         // What is typed follows every finger.
-        if !self.as_mut().press_search(button) && acts {
+        if self.as_mut().press_search(button) {
+            self.as_mut().rust_mut().buttons.give_away(device);
+        } else if acts {
             let mut state = self.as_mut().rust_mut();
             let turns = matches!(button, Button::Previous | Button::Next);
             let moves = matches!(

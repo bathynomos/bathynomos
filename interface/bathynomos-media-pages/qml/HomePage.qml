@@ -30,7 +30,7 @@ Item {
 
     readonly property bool upright: height > width
     // Under the last line, whose focus goes past it.
-    readonly property real end: upright ? metrics.space4 : metrics.space2
+    readonly property real end: upright ? metrics.space4 : metrics.space3
     // The title that the words and the picture tell of, which stays while the focus is
     // on the media.
     property var told: started[0] ?? fresh[0] ?? null
