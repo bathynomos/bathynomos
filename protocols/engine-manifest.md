@@ -357,6 +357,7 @@ be used on BathynomOS.
 | `gc` | GameCube | 1 | More consoles |
 | `wii` | Wii | 1 | More consoles |
 | `dc` | Dreamcast | 1 | More consoles |
+| `n64` | Nintendo 64 | 1 | More consoles |
 | `pc` | PC (Windows) | 1 | PC games, offline |
 | `native` | Native games and apps, from [recipes](recipe.md) | 1 | Developer mode and polish |
 | `remote` | [Games of a computer](#games-of-a-computer) | 1 | Games of a computer |
@@ -413,6 +414,7 @@ processor.x86_64 = ["sse4_1", "sse4_2"]
 | Key | Meaning |
 |---|---|
 | `opengl-es` | The oldest version of OpenGL ES with which the engine draws. |
+| `vulkan` | `true` for an engine that draws with Vulkan, which has to be 1.1 or later. Any GPU of the console may have it: the engine still ends with status 4 when the one it draws with does not. |
 | `processor` | By architecture, as Rust names it: the extensions of the processor that the engine is compiled for, as `/proc/cpuinfo` names them. |
 
 `bathynomos-machine` asks the driver and the kernel what the console has
@@ -437,7 +439,7 @@ resume_points = false
 
 | Key | Values | Meaning |
 |---|---|---|
-| `media` | array of `battery-ram`, `command-chip`, `memory-card`, `system-storage` | The save media the system's games use; each game uses one or more of them. Battery RAM is written byte by byte (NES, SNES, Mega Drive, Master System, Game Gear, Game Boy, GBA SRAM games); a chip is written by commands (GBA flash and EEPROM games, a few NES, Game Gear and Game Boy Color games, N64, DS); a memory card (PlayStation, GameCube, Dreamcast); the console's own storage (Nintendo 3DS, PSP, Wii). |
+| `media` | array of `battery-ram`, `command-chip`, `memory-card`, `system-storage` | The save media the system's games use; each game uses one or more of them. Battery RAM is written byte by byte (NES, SNES, Mega Drive, Master System, Game Gear, Game Boy, GBA SRAM games, some N64 ones); a chip is written by commands (GBA flash and EEPROM games, a few NES, Game Gear and Game Boy Color games, N64, DS); a memory card (PlayStation, GameCube, Dreamcast, some N64 games); the console's own storage (Nintendo 3DS, PSP, Wii). |
 | `resume_points` | boolean | Whether the engine can save a resume point for the system. `false` for every system in v1. |
 
 Each profile has its own save directory for a game,

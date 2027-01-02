@@ -235,7 +235,7 @@ pub struct Console {
 pub const PICTURE_LINES: [usize; 2] = [2, 98];
 
 /// The consoles, in the order of the titles of their games, which is that of home.
-pub const CONSOLES: [Console; 5] = [
+pub const CONSOLES: [Console; 6] = [
     Console {
         first_picture: "dreamcast",
         again_picture: "dreamcast-again",
@@ -261,13 +261,19 @@ pub const CONSOLES: [Console; 5] = [
         lines: PICTURE_LINES,
     },
     Console {
+        first_picture: "nintendo-64",
+        again_picture: "nintendo-64-again",
+        colours: bathynomos_test_n64::COLOURS,
+        lines: [2, 12],
+    },
+    Console {
         first_picture: "wii",
         again_picture: "wii-again",
         colours: bathynomos_test_gamecube_wii::TOP_COLOURS,
         lines: [2, 25],
     },
 ];
-const SEVERAL_CONSOLES_PICTURES: [&str; 11] = [
+const SEVERAL_CONSOLES_PICTURES: [&str; 13] = [
     "import",
     CONSOLES[0].first_picture,
     CONSOLES[0].again_picture,
@@ -279,6 +285,8 @@ const SEVERAL_CONSOLES_PICTURES: [&str; 11] = [
     CONSOLES[3].again_picture,
     CONSOLES[4].first_picture,
     CONSOLES[4].again_picture,
+    CONSOLES[5].first_picture,
+    CONSOLES[5].again_picture,
 ];
 
 /// The pictures it asks for in the scenario of a game that fits the machine: the games to choose

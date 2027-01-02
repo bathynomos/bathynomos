@@ -17,13 +17,11 @@ mod picture;
 mod program;
 mod sound;
 
-pub use picture::{
-    BAR_WIDTH, BARS, BARS_AT, BARS_HEIGHT, BUTTON_PITCH, BUTTON_SIZE, BUTTONS_AT, OVERSCAN,
-    OVERSCAN_COLUMNS, OVERSCAN_LINES, PLAYER_PITCH, PRESSED, PULSE_AT, PULSE_SIZE, RELEASED, Rgb,
-    TRIANGLE, TRIANGLE_AT, TRIANGLE_SIZE, WIDTH,
-};
+pub use picture::{BAR_WIDTH, BARS, BARS_AT, BARS_HEIGHT, PULSE_AT, PULSE_SIZE, Rgb};
 pub use program::{AGAIN, FIRST, SIGNATURE};
-pub use sound::TONE_FREQUENCY;
+
+/// The colour above the bars on a first run, then on one that finds the signature.
+pub const COLOURS: [Rgb; 2] = [FIRST, AGAIN];
 
 /// The controllers that the console takes.
 pub const PLAYERS: usize = 4;

@@ -5824,6 +5824,10 @@ The questions that a game asks before it installs wait behind home.</extracommen
         <translation>Dreamcast</translation>
     </message>
     <message>
+        <source>Nintendo 64</source>
+        <translation>Nintendo 64</translation>
+    </message>
+    <message>
         <source>Shake</source>
         <extracomment>What a button does in place of a movement: shaking the Wii Remote.</extracomment>
         <translation>Secouer</translation>

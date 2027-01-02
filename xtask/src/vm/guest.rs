@@ -187,6 +187,7 @@ const DREAMCAST_DISC: &str = "several-consoles/Dreamcast.chd";
 const GAME_GEAR_ROM: &str = "several-consoles/Game Gear.gg";
 const GAMECUBE_DISC: &str = "several-consoles/GameCube.iso";
 const MASTER_SYSTEM_ROM: &str = "several-consoles/Master System.sms";
+const NINTENDO_64_ROM: &str = "several-consoles/Nintendo 64.z64";
 const WII_DISC: &str = "several-consoles/Wii.iso";
 const HEAVY_GAME: &str = "machine-fit/heavy.cso";
 const REFUSED_GAME: &str = "machine-fit/refused.3ds";
@@ -377,7 +378,9 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
             GAME_GEAR_ROM,
             GAMECUBE_DISC,
             MASTER_SYSTEM_ROM,
+            NINTENDO_64_ROM,
             WII_DISC,
+            VULKAN_DRIVER,
         ],
         Scenario::MachineFit => &[GAMEPAD_BINARY, HEAVY_GAME, REFUSED_GAME],
         Scenario::Boot
@@ -498,6 +501,15 @@ fn vulkan_manifest_tmpfiles() -> String {
         "ICD": { "library_path": VULKAN_DRIVER_PATH, "api_version": "1.4.0" },
     });
     file(VULKAN_DRIVER_MANIFEST, &manifest.to_string())
+}
+
+/// Installs the driver of the payload before the session starts.
+fn add_vulkan(credentials: &mut Vec<Credential>) {
+    add_tmpfiles(credentials, &vulkan_manifest_tmpfiles());
+    credentials.push(Credential::new(
+        format!("systemd.extra-unit.{VULKAN_SERVICE}"),
+        vulkan_service_unit(),
+    ));
 }
 
 /// The wired connection of the image, with the router and the name server that a home network
@@ -1506,13 +1518,19 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
         | Scenario::ProblemReport
         | Scenario::TwoDiscs
         | Scenario::SeveralConsoles
-        | Scenario::MachineFit => credentials.extend([
-            Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
-            Credential::new(
-                format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
-                gamepad_unit(scenario, machine),
-            ),
-        ]),
+        | Scenario::MachineFit => {
+            credentials.extend([
+                Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
+                Credential::new(
+                    format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
+                    gamepad_unit(scenario, machine),
+                ),
+            ]);
+            // For the Nintendo 64.
+            if scenario == Scenario::SeveralConsoles {
+                add_vulkan(&mut credentials);
+            }
+        }
         Scenario::HomeService | Scenario::HomeServer => credentials.extend([
             Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
             Credential::new(
@@ -1630,11 +1648,7 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
                 add_tmpfiles(&mut credentials, &home_network_tmpfiles());
             }
             if scenario == Scenario::WindowsGame {
-                add_tmpfiles(&mut credentials, &vulkan_manifest_tmpfiles());
-                credentials.push(Credential::new(
-                    format!("systemd.extra-unit.{VULKAN_SERVICE}"),
-                    vulkan_service_unit(),
-                ));
+                add_vulkan(&mut credentials);
             }
             if scenario == Scenario::BathynomosApp {
                 add_tmpfiles(&mut credentials, &bathynomos_apps_tmpfiles());
@@ -1773,6 +1787,9 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
         | Scenario::MachineFit
         | Scenario::Endurance => {
             let _ = write!(cmdline, " systemd.wants={GAMEPAD_UNIT}");
+            if scenario == Scenario::SeveralConsoles {
+                let _ = write!(cmdline, " systemd.wants={VULKAN_SERVICE}");
+            }
         }
         Scenario::HomeService | Scenario::HomeServer => {
             let _ = write!(
@@ -2144,6 +2161,7 @@ mod tests {
             (Scenario::SeveralConsoles, GAME_GEAR_ROM),
             (Scenario::SeveralConsoles, GAMECUBE_DISC),
             (Scenario::SeveralConsoles, MASTER_SYSTEM_ROM),
+            (Scenario::SeveralConsoles, NINTENDO_64_ROM),
             (Scenario::SeveralConsoles, WII_DISC),
             (Scenario::MachineFit, HEAVY_GAME),
             (Scenario::MachineFit, REFUSED_GAME),

@@ -11,6 +11,9 @@ use serde::Deserialize;
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub(crate) struct Requirements {
     opengl_es: Option<OpenGlEs>,
+    /// The engine draws with Vulkan, of the version that the report tells of.
+    #[serde(default)]
+    vulkan: bool,
     /// By architecture, as Rust names it: the extensions that the engine was compiled for.
     #[serde(default)]
     processor: HashMap<String, BTreeSet<String>>,
@@ -23,12 +26,13 @@ impl Requirements {
             .opengl_es
             .zip(machine.opengl_es)
             .is_none_or(|(needed, offered)| offered >= needed);
+        let vulkan = !self.vulkan || machine.vulkan != Some(false);
         let processor = self
             .processor
             .get(architecture)
             .zip(machine.processor.as_ref())
             .is_none_or(|(needed, offered)| needed.is_subset(offered));
-        gpu && processor
+        gpu && vulkan && processor
     }
 }
 
@@ -71,6 +75,20 @@ processor.x86_64 = ["sse4_1", "sse4_2"]
                 met,
                 "{opengl_es} {processor:?}"
             );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn an_engine_that_draws_with_vulkan_needs_a_driver_that_offers_it() -> TestResult {
+        let needed: Requirements = toml::from_str("vulkan = true")?;
+        for (vulkan, met) in [(None, true), (Some(true), true), (Some(false), false)] {
+            let machine = Machine {
+                vulkan,
+                ..Machine::default()
+            };
+            assert_eq!(needed.are_met(&machine, "x86_64"), met, "{vulkan:?}");
+            assert!(Requirements::default().are_met(&machine, "x86_64"));
         }
         Ok(())
     }

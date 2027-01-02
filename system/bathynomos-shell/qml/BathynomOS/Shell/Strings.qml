@@ -570,6 +570,8 @@ QtObject {
             return qsTr("Wii");
         case Shell.Dreamcast:
             return qsTr("Dreamcast");
+        case Shell.Nintendo64:
+            return qsTr("Nintendo 64");
         case Shell.Pc:
             return qsTr("PC");
         default:

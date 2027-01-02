@@ -1,0 +1,25 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: BathynomOS contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 22:51:46 +0000
+Subject: [PATCH] Wait until the frontend has done with a picture before
+ letting it go
+
+parallel_begin_frame, which waited, has no caller.
+---
+ mupen64plus-video-paraLLEl/rdp.cpp | 3 +++
+ 1 file changed, 3 insertions(+)
+
+diff --git a/mupen64plus-video-paraLLEl/rdp.cpp b/mupen64plus-video-paraLLEl/rdp.cpp
+index eeb01e1..f4b8b64 100644
+--- a/mupen64plus-video-paraLLEl/rdp.cpp
++++ b/mupen64plus-video-paraLLEl/rdp.cpp
+@@ -316,6 +316,9 @@ void complete_frame()
+ 	opts.downscale_steps = downscaling_steps;
+ 	opts.crop_overscan_pixels = overscan;
+ 	auto image = frontend->scanout(opts);
++
++	// The frontend may still read the image it had for this index.
++	vulkan->wait_sync_index(vulkan->handle);
+ 	unsigned index = vulkan->get_sync_index(vulkan->handle);
+ 
+ 	if (!image)

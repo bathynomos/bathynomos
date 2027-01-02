@@ -1,0 +1,143 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: BathynomOS contributors <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 22:52:16 +0000
+Subject: [PATCH] Change the scale of ParaLLEl-RDP in play
+
+It changes when a display list ends: the next one sets the state of the
+RDP again, and what was drawn is in the memory of the console.
+---
+ libretro/libretro_core_options.h   |  4 +-
+ mupen64plus-video-paraLLEl/rdp.cpp | 76 +++++++++++++++++++-----------
+ 2 files changed, 51 insertions(+), 29 deletions(-)
+
+diff --git a/libretro/libretro_core_options.h b/libretro/libretro_core_options.h
+index f5ab02e..dc68331 100644
+--- a/libretro/libretro_core_options.h
++++ b/libretro/libretro_core_options.h
+@@ -1161,8 +1161,8 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+     },
+     {
+         CORE_NAME "-parallel-rdp-upscaling",
+-        "(ParaLLEl-RDP) Upscaling factor (restart)",
+-        "Upscaling factor (restart)",
++        "(ParaLLEl-RDP) Upscaling factor",
++        "Upscaling factor",
+         "Apply internal upscaling factor.",
+         NULL,
+         "parallel_rdp",
+diff --git a/mupen64plus-video-paraLLEl/rdp.cpp b/mupen64plus-video-paraLLEl/rdp.cpp
+index f4b8b64..aee0ad4 100644
+--- a/mupen64plus-video-paraLLEl/rdp.cpp
++++ b/mupen64plus-video-paraLLEl/rdp.cpp
+@@ -31,6 +31,7 @@ static vector<ImageHandle> retro_image_handles;
+ unsigned width, height;
+ unsigned overscan;
+ unsigned upscaling = 1;
++static unsigned drawn_upscaling;
+ unsigned downscaling_steps = 0;
+ bool native_texture_lod = false;
+ bool native_tex_rect = true;
+@@ -38,6 +39,8 @@ bool synchronous = true, divot_filter = true, gamma_dither = true;
+ bool vi_aa = true, vi_scale = true, dither_filter = true;
+ bool interlacing = true, super_sampled_read_back = false, super_sampled_dither = true;
+ 
++static bool init_command_processor();
++
+ static const unsigned cmd_len_lut[64] = {
+ 	1, 1, 1, 1, 1, 1, 1, 1, 4, 6, 12, 14, 12, 14, 20, 22,
+ 	1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,  1,  1,  1,  1,  1,
+@@ -112,6 +115,16 @@ void process_commands()
+ 			// For synchronous RDP:
+ 			if (synchronous && frontend)
+ 				frontend->wait_for_timeline(frontend->signal_timeline());
++			// A list that ends leaves nothing for the next one but the memory, so the scale may change here.
++			if (frontend && upscaling != drawn_upscaling)
++			{
++				frontend.reset();
++				if (!init_command_processor())
++				{
++					log_cb(RETRO_LOG_ERROR, "ParaLLEl-RDP: cannot draw at the new scale\n");
++					abort();
++				}
++			}
+ 			*gfx_info.MI_INTR_REG |= DP_INTERRUPT;
+ 			gfx_info.CheckInterrupts();
+ 		}
+@@ -163,34 +176,8 @@ void begin_frame()
+ 	//pending_timeline_value = timeline_value;
+ }
+ 
+-bool init()
++static bool init_command_processor()
+ {
+-	if (!context || !vulkan)
+-		return false;
+-
+-	unsigned mask = vulkan->get_sync_index_mask(vulkan->handle);
+-	unsigned num_frames = 0;
+-	unsigned num_sync_frames = 0;
+-	for (unsigned i = 0; i < 32; i++)
+-	{
+-		if (mask & (1u << i))
+-		{
+-			num_frames = i + 1;
+-			num_sync_frames++;
+-		}
+-	}
+-
+-	retro_images.resize(num_frames);
+-	retro_image_handles.resize(num_frames);
+-
+-	device.reset(new Device);
+-	device->set_context(*context);
+-	device->init_frame_contexts(num_sync_frames);
+-	log_cb(RETRO_LOG_INFO, "Using %u sync frames for parallel-RDP.\n", num_sync_frames);
+-	device->set_queue_lock(
+-			[]() { vulkan->lock_queue(vulkan->handle); },
+-			[]() { vulkan->unlock_queue(vulkan->handle); });
+-
+ 	uintptr_t aligned_rdram = reinterpret_cast<uintptr_t>(gfx_info.RDRAM);
+ 	uintptr_t offset = 0;
+ 
+@@ -263,6 +250,41 @@ bool init()
+ 	quirks.set_native_resolution_tex_rect(native_tex_rect);
+ 	frontend->set_quirks(quirks);
+ 
++	drawn_upscaling = upscaling;
++	return true;
++}
++
++bool init()
++{
++	if (!context || !vulkan)
++		return false;
++
++	unsigned mask = vulkan->get_sync_index_mask(vulkan->handle);
++	unsigned num_frames = 0;
++	unsigned num_sync_frames = 0;
++	for (unsigned i = 0; i < 32; i++)
++	{
++		if (mask & (1u << i))
++		{
++			num_frames = i + 1;
++			num_sync_frames++;
++		}
++	}
++
++	retro_images.resize(num_frames);
++	retro_image_handles.resize(num_frames);
++
++	device.reset(new Device);
++	device->set_context(*context);
++	device->init_frame_contexts(num_sync_frames);
++	log_cb(RETRO_LOG_INFO, "Using %u sync frames for parallel-RDP.\n", num_sync_frames);
++	device->set_queue_lock(
++			[]() { vulkan->lock_queue(vulkan->handle); },
++			[]() { vulkan->unlock_queue(vulkan->handle); });
++
++	if (!init_command_processor())
++		return false;
++
+ 	timeline_value = 0;
+ 	pending_timeline_value = 0;
+ 	width = 0;

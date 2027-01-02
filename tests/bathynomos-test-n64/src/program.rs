@@ -6,8 +6,8 @@ use bathynomos_test_mips::{
 
 use crate::cartridge::GAME_ADDRESS;
 use crate::joybus::{self, Block};
-use crate::picture::{self, BUTTONS, COVERED, List, SQUARE_WORDS, WIDTH};
-use crate::{CONTROLLERS_AT, Game, PLAYERS, PRESSED, RELEASED, Rgb, Save, sound};
+use crate::picture::{self, BUTTONS, COVERED, List, PRESSED, RELEASED, SQUARE_WORDS, WIDTH};
+use crate::{CONTROLLERS_AT, Game, PLAYERS, Rgb, Save, sound};
 
 /// The bytes the game keeps in its save memory.
 pub const SIGNATURE: &[u8; 4] = b"HRTH";
