@@ -1,0 +1,87 @@
+Keep a save until what replaces it is whole
+
+The console's save function wrote over the files of the save before, its description
+first, then the data. With no room left, or a power cut, both saves were lost. Both new
+files are now written beside the old ones first, then each takes the place of its own.
+The two are not replaced together: an interruption between them still leaves the new
+data with the old description, whose hash does not match them when the save is
+encrypted. The description is replaced in the same way when a game deletes a file of
+its save, and the game is told when that fails.
+
+diff --git a/Core/Dialog/SavedataParam.cpp b/Core/Dialog/SavedataParam.cpp
+index 7acb2d2..5f9fa4b 100644
+--- a/Core/Dialog/SavedataParam.cpp
++++ b/Core/Dialog/SavedataParam.cpp
+@@ -102,6 +102,18 @@ namespace
+ 		return result == dataSize;
+ 	}
+ 
++	// The file before stays until the new one is whole.
++	bool ReplacePSPFile(const std::string &filename, const u8 *data, SceSize dataSize)
++	{
++		const std::string unfinished = filename + ".tmp";
++		if (WritePSPFile(unfinished, data, dataSize) && pspFileSystem.RenameFile(unfinished, filename) >= 0)
++			return true;
++
++		ERROR_LOG(Log::sceUtility, "Error writing file %s", filename.c_str());
++		pspFileSystem.RemoveFile(unfinished);
++		return false;
++	}
++
+ 	static PSPFileInfo FileFromListing(const std::vector<PSPFileInfo> &listing, std::string_view filename) {
+ 		for (const PSPFileInfo &sub : listing) {
+ 			if (sub.name == filename)
+@@ -411,8 +423,10 @@ int SavedataParam::DeleteData(SceUtilitySavedataParam* param) {
+ 			sfoFile->WriteSFO(&sfoData, &sfoSize);
+ 
+ 			ClearSFOCache();
+-			WritePSPFile(sfoPath, sfoData, (SceSize)sfoSize);
++			const bool sfoReplaced = ReplacePSPFile(sfoPath, sfoData, (SceSize)sfoSize);
+ 			delete[] sfoData;
++			if (!sfoReplaced)
++				return SCE_UTILITY_SAVEDATA_ERROR_RW_MEMSTICK_FULL;
+ 		}
+ 	}
+ 
+@@ -569,9 +583,18 @@ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveD
+ 	}
+ 
+ 	ClearSFOCache();
+-	WritePSPFile(sfopath, sfoData, (SceSize)sfoSize);
++	// Neither file of the save before is touched until both new ones are whole. An interruption
++	// between the two renames still leaves the new data with the old description.
++	const std::string unfinishedSfo = sfopath + ".tmp";
++	const bool sfoWritten = WritePSPFile(unfinishedSfo, sfoData, (SceSize)sfoSize);
+ 	delete[] sfoData;
+ 	sfoData = nullptr;
++	if (!sfoWritten) {
++		ERROR_LOG(Log::sceUtility, "Error writing file %s", sfopath.c_str());
++		pspFileSystem.RemoveFile(unfinishedSfo);
++		delete[] cryptedData;
++		return SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE;
++	}
+ 
+ 	if(param->dataBuf.IsValid())	// Can launch save without save data in mode 13
+ 	{
+@@ -599,14 +622,19 @@ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveD
+ 		strncpy(param->saveName, saveDirName.c_str(), 20);
+ 
+ 		if (!fileName.empty()) {
+-			if (!WritePSPFile(filePath, data_, saveSize)) {
+-				ERROR_LOG(Log::sceUtility, "Error writing file %s", filePath.c_str());
++			if (!ReplacePSPFile(filePath, data_, saveSize)) {
++				pspFileSystem.RemoveFile(unfinishedSfo);
+ 				delete[] cryptedData;
+ 				return SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE;
+ 			}
+ 		}	
+ 		delete[] cryptedData;
+ 	}
++	if (pspFileSystem.RenameFile(unfinishedSfo, sfopath) < 0) {
++		ERROR_LOG(Log::sceUtility, "Error writing file %s", sfopath.c_str());
++		pspFileSystem.RemoveFile(unfinishedSfo);
++		return SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE;
++	}
+ 
+ 	// SAVE ICON0
+ 	if (param->icon0FileData.buf.IsValid()) {

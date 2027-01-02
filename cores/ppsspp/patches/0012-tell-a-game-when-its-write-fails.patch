@@ -1,0 +1,25 @@
+Tell a game when its write fails
+
+What a game wrote, also through the console's save function, stayed in a buffer of
+libretro-common until the file was closed, and a failure was told to nobody then.
+With no room left, the game went on as if it had saved, and an empty file took the
+place of its save. Each write now ends in the file, or fails as it does outside of
+libretro.
+
+diff --git a/Core/FileSystems/DirectoryFileSystem.cpp b/Core/FileSystems/DirectoryFileSystem.cpp
+index 3fccc53..db8d804 100644
+--- a/Core/FileSystems/DirectoryFileSystem.cpp
++++ b/Core/FileSystems/DirectoryFileSystem.cpp
+@@ -427,7 +427,12 @@ size_t DirectoryFileHandle::Write(const u8* pointer, s64 size)
+ 	}
+ #endif
+ #ifdef HAVE_LIBRETRO_VFS
++	// What stays in a buffer could fail later, when the game is no longer told.
+ 	bytesWritten = fwrite(pointer, 1, size, hFile);
++	if (bytesWritten != (size_t)size || fflush(hFile) != 0) {
++		diskFull = errno == ENOSPC;
++		bytesWritten = (size_t)-1;
++	}
+ #elif defined(_WIN32)
+ 	BOOL success = ::WriteFile(hFile, (LPVOID)pointer, (DWORD)size, (LPDWORD)&bytesWritten, 0);
+ 	if (success == FALSE) {

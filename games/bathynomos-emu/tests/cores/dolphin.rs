@@ -2,6 +2,7 @@
 //! `bathynomos-test-gamecube-wii` makes for both.
 
 use std::fs;
+use std::io::Read as _;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -18,6 +19,7 @@ use crate::controls::{self, Control};
 use crate::discs::{self, Changer, Set};
 use crate::games::{BLACK, Rgb};
 use crate::machine::Machine;
+use crate::small_storage::{Filler, run_on_small_storage};
 use crate::support::harness::{
     self, Frame, Game as Running, GameHost as _, Launch, Session, wait_until,
 };
@@ -514,29 +516,91 @@ impl Console {
         )
     }
 
-    /// A game can write its save elsewhere first, then put it in the place of the one before.
+    /// The save file `save` as it is, but without the signature that the game looks for.
+    fn unsigned(&self, save: &Path) -> anyhow::Result<Vec<u8>> {
+        let mut bytes = fs::read(save)?;
+        bytes[self.signature_at..][..SIGNATURE.len()].fill(0);
+        Ok(bytes)
+    }
+
+    /// A save stays whole until the one that takes its place is.
     fn check_replaced_save(&self) -> anyhow::Result<()> {
         let session = Session::start()?;
         let core = session.save_dir()?.join("core");
         let save = core.join(self.save);
-        fs::create_dir_all(save.parent().context("a save without a directory")?)?;
-        fs::write(&save, "written before")?;
         // A session has its saves and its cache mounted apart, where no file moves to the other.
         let cache = tempfile::tempdir_in("/dev/shm")?;
         ensure!(
-            fs::metadata(cache.path())?.dev() != fs::metadata(&save)?.dev(),
+            fs::metadata(cache.path())?.dev() != fs::metadata(session.save_dir()?)?.dev(),
             "the saves and the cache are on one file system"
         );
-        let mut game = self.host(&session, Game::new(self.game), GPU_POWER, cache.path())?;
-        game.connect()?;
-        wait_until(|| self.is_saved(&session), "the save file")?;
-        game.signal(Signal::TERM)?;
-        ensure!(game.exit_code()? == 0, "log:\n{}", game.log());
-        ensure!(fs::read(&save)? == SIGNATURE, "the save is not the new one");
+        let run = || -> anyhow::Result<()> {
+            let mut game = self.host(&session, Game::new(self.game), GPU_POWER, cache.path())?;
+            game.connect()?;
+            wait_until(|| self.is_saved(&session), "the save file")?;
+            game.signal(Signal::TERM)?;
+            ensure!(game.exit_code()? == 0, "log:\n{}", game.log());
+            Ok(())
+        };
+        run()?;
+        let before = self.unsigned(&save)?;
+        fs::write(&save, &before)?;
+        let mut kept = fs::File::open(&save)?;
+        run()?;
+        let mut read = Vec::new();
+        kept.read_to_end(&mut read)?;
+        ensure!(read == before, "the save before was written over");
         let files = files(&core)?;
         ensure!(
             files == [Path::new(self.save)],
             "{files:?} are in the saves"
+        );
+        Ok(())
+    }
+
+    /// With no room left, the save before stays, and the game, which is told, saves once there
+    /// is room again.
+    fn check_full_storage(&self) -> anyhow::Result<()> {
+        let start = || {
+            let disc = Game::new(self.game).disc();
+            Machine::load(self.played(), FILE_NAME, disc, Vec::new())
+        };
+        let is_saved = |save: &Path| {
+            fs::read(save).is_ok_and(|save| save[self.signature_at..].starts_with(&SIGNATURE))
+        };
+        let mut machine = start()?;
+        let save = machine.save_directory().join(self.save);
+        machine.run_until(|_| is_saved(&save))?;
+        let before = self.unsigned(&save)?;
+        drop(machine);
+
+        let mut machine = start()?;
+        let save = machine.save_directory().join(self.save);
+        fs::create_dir_all(save.parent().context("a save without a directory")?)?;
+        fs::write(&save, &before)?;
+        let mut filler = Filler::fill(machine.save_directory())?;
+        // The second time, a Wii has the room to write its save apart, not to put it in place.
+        for _ in 0..2 {
+            machine.run(300)?;
+            ensure!(fs::read(&save)? == before, "the save before is lost");
+            filler.leave_page()?;
+        }
+        drop(filler);
+        machine.run_until(|_| is_saved(&save))
+    }
+
+    /// The game saves before its first picture.
+    fn check_save_at_pause(&self) -> anyhow::Result<()> {
+        let session = Session::start()?;
+        let cache = tempfile::tempdir()?;
+        let game = self.host(&session, Game::new(self.game), GPU_POWER, cache.path())?;
+        let client = game.connect()?;
+        let rect = self.picture();
+        session.capture_until(|frame| Screen::shown(frame, rect).top == FIRST)?;
+        client.pause()?;
+        ensure!(
+            self.is_saved(&session),
+            "the game is paused without its save"
         );
         Ok(())
     }
@@ -781,9 +845,49 @@ fn a_kept_wii_save_is_read() -> anyhow::Result<()> {
 }
 
 #[test]
+fn a_gamecube_game_replaces_its_save() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    GAMECUBE.check_replaced_save()
+}
+
+#[test]
 fn a_wii_game_replaces_its_save() -> anyhow::Result<()> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     WII.check_replaced_save()
+}
+
+#[test]
+fn a_gamecube_game_saves_once_a_full_storage_has_room() -> anyhow::Result<()> {
+    run_on_small_storage("dolphin::saving_a_gamecube_game_on_a_full_storage")
+}
+
+#[test]
+fn a_wii_game_saves_once_a_full_storage_has_room() -> anyhow::Result<()> {
+    run_on_small_storage("dolphin::saving_a_wii_game_on_a_full_storage")
+}
+
+#[test]
+#[ignore = "run by `a_gamecube_game_saves_once_a_full_storage_has_room`"]
+fn saving_a_gamecube_game_on_a_full_storage() -> anyhow::Result<()> {
+    GAMECUBE.check_full_storage()
+}
+
+#[test]
+#[ignore = "run by `a_wii_game_saves_once_a_full_storage_has_room`"]
+fn saving_a_wii_game_on_a_full_storage() -> anyhow::Result<()> {
+    WII.check_full_storage()
+}
+
+#[test]
+fn a_paused_gamecube_game_has_its_save_in_its_file() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    GAMECUBE.check_save_at_pause()
+}
+
+#[test]
+fn a_paused_wii_game_has_its_save_in_its_file() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    WII.check_save_at_pause()
 }
 
 #[test]

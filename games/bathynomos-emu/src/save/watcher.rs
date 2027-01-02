@@ -9,9 +9,8 @@
 //! long as the process.
 
 use std::collections::HashMap;
-use std::fs::{DirEntry, File, OpenOptions};
+use std::fs::{DirEntry, File};
 use std::io::{self, ErrorKind};
-use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,6 +18,8 @@ use std::thread;
 
 use anyhow::Context as _;
 use inotify::{EventMask, Inotify, WatchDescriptor, WatchMask};
+
+use super::files;
 
 const MASK: WatchMask = WatchMask::CLOSE_WRITE
     .union(WatchMask::MOVED_TO)
@@ -223,23 +224,11 @@ pub fn sync_dir(dir: &Path) -> anyhow::Result<()> {
 }
 
 /// Makes `path` durable if it is a regular file. A file removed meanwhile
-/// has nothing to keep; opening without blocking keeps a FIFO from holding
-/// the caller.
+/// has nothing to keep.
 fn sync_file(path: &Path) -> anyhow::Result<()> {
-    let file = match OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK)
-        .open(path)
-    {
-        Ok(file) => file,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
-        Err(error) => {
-            return Err(error).with_context(|| format!("cannot open {}", path.display()));
-        }
-    };
-    if !file.metadata()?.is_file() {
+    let Some(file) = files::open(path)? else {
         return Ok(());
-    }
+    };
     file.sync_all()
         .with_context(|| format!("cannot sync {}", path.display()))
 }

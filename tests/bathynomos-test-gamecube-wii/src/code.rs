@@ -6,7 +6,7 @@
 /// looks for a Wii Remote, r18 is the request it sent last, r15 the next one, r17 how many are
 /// left, and r16 the place of the player among what the Remotes tell.
 #[rustfmt::skip]
-pub const GAME: [u32; 328] = [
+pub const GAME: [u32; 361] = [
     0x3FE0_C002, // 000 start: lis 31,0xC002                ; the data, not cached
     0x3FA0_CC01, // 004 lis 29,0xCC01
     0x3BBD_8000, // 008 addi 29,29,-0x8000                  ; the write gather pipe
@@ -40,8 +40,8 @@ pub const GAME: [u32; 328] = [
     0x9006_6800, // 078 stw 0,0x6800(6)
     0x4800_01FD, // 07c bl known
     0x4182_0070, // 080 beq ready
-    0x3BDF_0040, // 084 addi 30,31,0x40
-    0x3B60_0005, // 088 li 27,5
+    0x3BDF_0040, // 084 write: addi 30,31,0x40
+    0x3B60_0007, // 088 li 27,7
     0x7FC3_F378, // 08c page: mr 3,30
     0x3880_0085, // 090 li 4,133
     0x4800_0261, // 094 bl card
@@ -51,7 +51,7 @@ pub const GAME: [u32; 328] = [
     0x3BDE_0088, // 0a4 addi 30,30,136
     0x377B_FFFF, // 0a8 addic. 27,27,-1
     0x4082_FFE0, // 0ac bne page
-    0x4800_0040, // 0b0 b ready
+    0x4800_0470, // 0b0 b proven
     0x3BDF_0300, // 0b4 nand: addi 30,31,0x300              ; Wii: the same with a file of the console's memory
     0x4800_0279, // 0b8 bl requests
     0x807F_0010, // 0bc lwz 3,0x10(31)
@@ -228,7 +228,7 @@ pub const GAME: [u32; 328] = [
     0x2C00_0001, // 368 cmpwi 0,1
     0x4082_0008, // 36c bne answered
     0x837E_0004, // 370 lwz 27,4(30)
-    0x3BDE_0020, // 374 answered: addi 30,30,0x20
+    0x4800_01F0, // 374 answered: b outcome
     0x4BFF_FF59, // 378 bl field
     0x4BFF_FFB8, // 37c b next
     0x7E68_03A6, // 380 sent: mtlr 19
@@ -335,6 +335,39 @@ pub const GAME: [u32; 328] = [
     0x7F39_1A14, // 514 colour: add 25,25,3             ; in its green
     0x7EC8_03A6, // 518 tail: mtlr 22
     0x4BFF_FD9C, // 51c b send
+    0x387F_002C, // 520 proven: addi 3,31,0x2C              ; GameCube: what the card says of the writes
+    0x3880_0001, // 524 li 4,1
+    0x4BFF_FDCD, // 528 bl card
+    0x3800_0031, // 52c li 0,0x31
+    0x9006_680C, // 530 stw 0,0x680C(6)
+    0x8006_6810, // 534 lwz 0,0x6810(6)
+    0x3860_0000, // 538 li 3,0
+    0x9066_6800, // 53c stw 3,0x6800(6)
+    0x7400_1800, // 540 andis. 0,0,0x1800
+    0x4182_FBAC, // 544 beq ready
+    0x387F_002D, // 548 addi 3,31,0x2D                      ; one failed: clears the error and writes all again
+    0x3880_0001, // 54c li 4,1
+    0x4BFF_FDA5, // 550 bl card
+    0x3800_0000, // 554 li 0,0
+    0x9006_6800, // 558 stw 0,0x6800(6)
+    0x4BFF_FD75, // 55c bl field
+    0x4BFF_FB24, // 560 b write
+    0x801E_0008, // 564 outcome: lwz 0,8(30)                ; Wii: a write or a renaming that failed is asked again
+    0x2C00_0004, // 568 cmpwi 0,4
+    0x4182_0018, // 56c beq checked
+    0x2C00_0006, // 570 cmpwi 0,6
+    0x4082_0028, // 574 bne advance
+    0x807E_000C, // 578 lwz 3,0xC(30)
+    0x2C03_0008, // 57c cmpwi 3,8
+    0x4082_001C, // 580 bne advance
+    0x807E_0004, // 584 checked: lwz 3,4(30)
+    0x2C03_0000, // 588 cmpwi 3,0
+    0x4080_0010, // 58c bge advance
+    0x901E_0000, // 590 stw 0,0(30)
+    0x4BFF_FD3D, // 594 bl field
+    0x4BFF_FD9C, // 598 b next
+    0x3BDE_0020, // 59c advance: addi 30,30,0x20
+    0x4BFF_FDD8, // 5a0 b 0x378
 ];
 
 /// What a disc loads its program with: the console calls it for what to read and where to put

@@ -9,6 +9,7 @@
 //! commit everything at once. The emulation thread only copies memory:
 //! every write and sync happens on the writer thread.
 
+mod files;
 mod policy;
 mod watcher;
 
@@ -172,6 +173,8 @@ impl SaveDirectory {
         std::fs::create_dir_all(&core_dir)
             .with_context(|| format!("cannot create {}", core_dir.display()))?;
         watcher::sync_dir(save_dir)?;
+        // A core that cannot read a save can take it for none, and replace it.
+        files::check(&core_dir)?;
         let store = bathynomos_container::Store::open(save_dir)?;
         let loaded = store.current().cloned().unwrap_or_default();
         let watch = watcher::watch(&core_dir, changed.clone())?;

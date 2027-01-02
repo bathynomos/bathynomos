@@ -47,6 +47,21 @@ fn a_save_of_a_later_version_stops_the_launch_before_the_core_with_status_8() ->
 }
 
 #[test]
+fn a_file_of_the_core_that_cannot_be_read_stops_the_launch_before_the_core_with_status_8()
+-> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let session = Session::start()?;
+    let core = session.save_dir()?.join("core");
+    fs::create_dir(&core)?;
+    // Opening a link to itself fails, for root too.
+    std::os::unix::fs::symlink("card", core.join("card"))?;
+    let mut game = session.launch()?;
+    ensure!(game.exit_code()? == 8, "log:\n{}", game.log());
+    ensure!(!game.log().contains("core loaded"), "log:\n{}", game.log());
+    Ok(())
+}
+
+#[test]
 fn a_game_whose_saves_are_damaged_starts_and_keeps_them_aside() -> anyhow::Result<()> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let session = Session::start()?;

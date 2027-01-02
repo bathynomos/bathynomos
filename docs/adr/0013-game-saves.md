@@ -1,6 +1,6 @@
 # 0013: Game saves: one atomic container per game, committed shortly after each change
 
-Status: accepted (2026-12-21), amended (2026-12-22, 2026-12-23, 2026-12-25, 2026-12-29), amended by [0029](0029-player-profiles.md)
+Status: accepted (2026-12-21), amended (2026-12-22, 2026-12-23, 2026-12-25, 2026-12-29, 2027-01-02), amended by [0029](0029-player-profiles.md)
 
 ## Context
 A libretro core exposes a game's save medium as memory (`RETRO_MEMORY_SAVE_RAM`, `RETRO_MEMORY_RTC`) or writes files itself in the directory the frontend gives it. libretro has no call by which a core says that a save is complete, and neither had the original hardware: battery RAM takes bytes, EEPROM and flash take commands, memory cards take blocks. Every copy of the medium taken between two emulated frames is a state the original could have held at a power cut, and games were written to survive one.
@@ -48,3 +48,6 @@ A libretro call by which cores report completed writes; storage whose write budg
 - **What does not wait:** a power off, a restart, and a game that the shell closes because it failed. A battery that empties, or a system that stops, leaves no time for an answer. The power menu says beforehand what a known failure would lose.
 - **What it does not see:** a file that a core writes only as it unloads, what a Windows game or a native program has not written itself, an engine whose manifest says `control = "none"`, and one that does not answer within 2 s, or a minute more while it writes a save on a slow storage. A failure there is still told after the end, where the engine reports one.
 - The 512 MB that imports and downloads leave free make a full storage rare, not impossible: a Windows game or an app writes there as it runs, and storage also fails for other reasons.
+
+## Amended (2027-01-02)
+- **The launch is refused when a file in `core/` cannot be read**, with status 8, before the core loads: a core can take such a save for none, and replace it. The smallest 1,000 files are opened, and read whole up to 32 MiB in all, so that what a game installed there does not delay its start; a file past that is not seen. Whether what was read is a sound save, only the core can tell.

@@ -214,6 +214,9 @@ jobs:
           name: cores
           path: target/cores-build/built
           key: ${{ steps.cores.outputs.cache-primary-key }}
+      # Ubuntu confines unprivileged user namespaces, which the tests on a full
+      # storage mount theirs in.
+      - run: sudo sysctl --write kernel.apparmor_restrict_unprivileged_userns=0
       - name: Run the cores in the game host
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: BATHYNOMOS_CORES_DIR=$PWD/target/cores/usr/lib/libretro cargo test -p bathynomos-emu --test cores --test cores-ps1 --locked

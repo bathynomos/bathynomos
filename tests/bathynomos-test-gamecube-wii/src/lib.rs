@@ -1,6 +1,6 @@
 //! Test support: a game for the GameCube and the Wii, written for the tests in the machine
-//! code of their processor. It plays a tone, keeps a save, shows what its controllers tell and
-//! makes the first one vibrate.
+//! code of their processor. It plays a tone, keeps a save, which it writes again until the console
+//! takes it, shows what its controllers tell and makes the first one vibrate.
 
 mod code;
 mod data;
