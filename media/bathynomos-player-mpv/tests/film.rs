@@ -3,13 +3,14 @@
 use std::env;
 use std::error::Error;
 use std::fs::{self, File};
-use std::io;
+use std::io::{self, Cursor};
 use std::path::Path;
 use std::ptr;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use bathynomos_player::film::{Opened, Order, Projector, Report};
+use bathynomos_player::given;
 use bathynomos_player::surfaces::{Picture, Pixels};
 use rustix::mm::{MapFlags, ProtFlags, mmap, munmap};
 
@@ -207,4 +208,18 @@ fn what_is_no_film_fails() -> TestResult {
     let viewer = Viewer::new(None)?;
     viewer.projector.open(File::open(&text)?, Vec::new(), 0.0)?;
     viewer.until(|seen| matches!(seen, Seen::Told(Report::Failed)).then_some(()))
+}
+
+#[test]
+fn a_channel_plays_as_it_comes() -> TestResult {
+    let viewer = Viewer::new(None)?;
+    viewer.projector.obey(Order::Fit(128, 72));
+    let channel = given::pour(Cursor::new(film()))?;
+    viewer.projector.open(channel, Vec::new(), 0.0)?;
+    viewer.opened()?;
+    viewer.projector.obey(Order::Play);
+    viewer.shows((128, 72), at(2))?;
+    // What was shown is kept.
+    viewer.projector.obey(Order::Seek(0.5));
+    viewer.shows((128, 72), at(0))
 }
