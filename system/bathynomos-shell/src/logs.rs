@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use async_channel::Receiver;
 use async_io::{Async, Timer};
-use bathynomos_logs::{Opened, Request, SOCKET, UNIT};
+use bathynomos_logs::{Answer, Request, SOCKET, UNIT};
 use bathynomos_system::{bus, system_units};
 use futures_lite::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, BufReader};
 use futures_util::future::{self, Either};
@@ -53,6 +53,8 @@ pub struct Report {
 pub enum News {
     /// A phone can open the page at this address.
     Ready(String),
+    /// The network of the console gives no address that a phone could reach.
+    NoNetwork,
     /// Nothing is there any more, or never was.
     Ended,
 }
@@ -87,14 +89,17 @@ async fn serve_through(
             let offered = pin!(offer_logs(socket, &request, ready));
             match future::select(offered, pin!(commands.recv())).await {
                 Either::Left((ended, _)) => {
-                    match ended {
-                        Ok(()) => info!("the logs are no longer offered"),
-                        Err(error) => warn!(%error, "the logs cannot be offered"),
-                    }
-                    report(Report {
-                        offer,
-                        news: News::Ended,
-                    });
+                    let news = match ended {
+                        Ok(news) => {
+                            info!("the logs are no longer offered");
+                            news
+                        }
+                        Err(error) => {
+                            warn!(%error, "the logs cannot be offered");
+                            News::Ended
+                        }
+                    };
+                    report(Report { offer, news });
                 }
                 Either::Right((command, _)) => next = command.ok(),
             }
@@ -104,12 +109,12 @@ async fn serve_through(
     }
 }
 
-/// Has the program offer the logs until it ends.
+/// Has the program offer the logs until it ends, and tells why it did.
 async fn offer_logs(
     socket: &Path,
     request: &Request,
     ready: impl FnOnce(String),
-) -> io::Result<()> {
+) -> io::Result<News> {
     let mut link = Async::<UnixStream>::connect(socket).await?;
     link.write_all(&request.to_line()?).await?;
     let mut link = BufReader::new(link).take(MAX_ANSWER);
@@ -124,11 +129,13 @@ async fn offer_logs(
             "the program ended, and its journal says why",
         ));
     }
-    let opened: Opened = serde_json::from_slice(&answer)?;
-    ready(opened.address);
+    match serde_json::from_slice(&answer)? {
+        Answer::Opened(address) => ready(address),
+        Answer::NoNetwork => return Ok(News::NoNetwork),
+    }
     // It says nothing more.
     link.read(&mut [0]).await?;
-    Ok(())
+    Ok(News::Ended)
 }
 
 async fn stop() {
@@ -172,9 +179,7 @@ mod tests {
             let (mut link, _) = listener.accept()?;
             let mut line = String::new();
             io::BufReader::new(&link).read_line(&mut line)?;
-            let opened = Opened {
-                address: ADDRESS.to_owned(),
-            };
+            let opened = Answer::Opened(ADDRESS.to_owned());
             link.write_all(&serde_json::to_vec(&opened)?)?;
             link.write_all(b"\n")?;
             // Until the shell leaves.
@@ -207,23 +212,34 @@ mod tests {
     }
 
     #[test]
-    fn a_program_that_ends_is_told() -> TestResult {
+    fn why_a_program_ends_is_told() -> TestResult {
         let directory = tempfile::tempdir()?;
         let socket = directory.path().join("logs");
         let listener = UnixListener::bind(&socket)?;
-        let program = thread::spawn(move || listener.accept().map(drop));
+        let program = thread::spawn(move || {
+            drop(listener.accept()?);
+            let (mut link, _) = listener.accept()?;
+            io::BufReader::new(&link).read_line(&mut String::new())?;
+            link.write_all(&serde_json::to_vec(&Answer::NoNetwork)?)?;
+            link.write_all(b"\n")
+        });
         let (sender, commands) = async_channel::unbounded();
-        let offer = OfferId::default().next();
-        sender.try_send(Command::Offer(offer, request()))?;
+        let first = OfferId::default().next();
+        sender.try_send(Command::Offer(first, request()))?;
         let reports = RefCell::new(Vec::new());
-        let report = |report| {
+        let report = |report: Report| {
+            if report.offer == first {
+                let _ = sender.try_send(Command::Offer(first.next(), request()));
+            } else {
+                sender.close();
+            }
             reports.borrow_mut().push(report);
-            sender.close();
         };
         block_on(serve_through(&socket, async || (), commands, report));
         program.join().map_err(|_| "the program panicked")??;
-        let news = News::Ended;
-        assert_eq!(*reports.borrow(), [Report { offer, news }]);
+        let news = [(first, News::Ended), (first.next(), News::NoNetwork)];
+        let news = news.map(|(offer, news)| Report { offer, news });
+        assert_eq!(*reports.borrow(), news);
         Ok(())
     }
 }

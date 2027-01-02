@@ -6969,6 +6969,8 @@ enum Symbol {
     /// A phone can take the logs, or no longer can.
     LogsReady,
     LogsEnded,
+    /// The network gives no address for a phone.
+    LogsNowhere,
     Installed,
     InstallFailed,
     /// The only controller goes.
@@ -7048,7 +7050,7 @@ impl Symbol {
     }
 }
 
-const SYMBOLS: [Symbol; 82] = [
+const SYMBOLS: [Symbol; 83] = [
     Symbol::A,
     Symbol::OtherA,
     Symbol::B,
@@ -7097,6 +7099,7 @@ const SYMBOLS: [Symbol; 82] = [
     Symbol::OnlineAnswer,
     Symbol::LogsReady,
     Symbol::LogsEnded,
+    Symbol::LogsNowhere,
     Symbol::Installed,
     Symbol::InstallFailed,
     Symbol::ControllerGone,
@@ -9324,6 +9327,7 @@ impl State {
             | Symbol::OnlineAnswer
             | Symbol::LogsReady
             | Symbol::LogsEnded
+            | Symbol::LogsNowhere
             | Symbol::Installed
             | Symbol::InstallFailed
             | Symbol::EngineAdded
@@ -9438,16 +9442,20 @@ impl State {
                     Happening::Unseen
                 });
             }
-            Symbol::LogsReady | Symbol::LogsEnded => {
+            Symbol::LogsReady | Symbol::LogsEnded | Symbol::LogsNowhere => {
                 let offer = self.world.offering?;
-                let (news, event): (_, &[_]) = if symbol == Symbol::LogsEnded {
-                    self.world.offering = None;
-                    (News::Ended, &["report-stopped"])
-                } else if self.on_stack(REPORT_PREPARING) {
-                    (News::Ready(LOGS_ADDRESS.to_owned()), &["report-ready"])
-                } else {
-                    return None;
+                let prepares = self.on_stack(REPORT_PREPARING);
+                let (news, event): (_, &[_]) = match symbol {
+                    Symbol::LogsEnded => (News::Ended, &["report-stopped"]),
+                    Symbol::LogsReady if prepares => {
+                        (News::Ready(LOGS_ADDRESS.to_owned()), &["report-ready"])
+                    }
+                    Symbol::LogsNowhere if prepares => (News::NoNetwork, &["network-unusable"]),
+                    _ => return None,
                 };
+                if symbol != Symbol::LogsReady {
+                    self.world.offering = None;
+                }
                 self.handle(Input::Logs(logs::Report { offer, news }));
                 self.end_spinner();
                 return Some(Happening::Event(event));

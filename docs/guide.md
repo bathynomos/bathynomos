@@ -175,7 +175,7 @@ Look first in the [open issues](https://github.com/bathynomos/bathynomos/issues)
 
 What helps most:
 
-- the file of **Settings > System > Problem report**. With the computer on your network, a code shows: scan it with a phone on the same network, and download the file. It tells what the system did in its last five starts. The names of your networks, profiles and files are taken out as far as the system can find them, but look before you put it in public: a name may be left;
+- the file of **Settings > System > Problem report**. With the computer on your network, a code shows: scan it with a phone on the same network, and download the file. It tells what the system did in its last five starts. The names of your networks, profiles and files are taken out as far as the system can find them, but one may be left: send it to someone you trust, and do not add it to a public page;
 - the version, the processor and the memory, in Settings > System > About;
 - the model of the computer and of the controller;
 - what you did, step by step, and what you saw;

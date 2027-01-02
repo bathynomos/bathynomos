@@ -972,7 +972,7 @@ Settings > System > Problem report. T4 Stage, icon only where the table says. Mi
 
 | State | Left | Right |
 |---|---|---|
-| No network | Icon `network`, "Problem report", "Connect the console first: in Settings, choose Network. A code then shows here." | Nothing |
+| No network, or one that gives no address for a phone | Icon `network`, "Problem report", "Connect the console first: in Settings, choose Network. A code then shows here." | Nothing |
 | Preparing | "Problem report", "Scan the code with a phone that is on the same network as the console. It downloads a file about what the console did lately, and you choose who gets it." | Spinner, "Preparing the file…" |
 | Code | The same | The [QrCode](design-system.md#components) |
 | Expired | "The code has expired", "The file can no longer be downloaded with it." | "Show a new code" |

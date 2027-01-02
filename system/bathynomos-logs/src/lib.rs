@@ -3,8 +3,8 @@
 //! program say to each other.
 //!
 //! The shell connects to [`SOCKET`] and writes one [`Request`]. The program answers with one
-//! [`Opened`] once the page can be opened, and the page is there for as long as the
-//! connection. A connection that ends before the answer is a failure, which the journal
+//! [`Answer`]: once the page can be opened, which is there for as long as the connection, or
+//! when no phone could open it. A connection that ends before the answer is a failure, which the journal
 //! explains.
 
 mod archive;
@@ -49,7 +49,9 @@ impl Request {
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
-pub struct Opened {
-    /// Of the page, which the code holds.
-    pub address: String,
+pub enum Answer {
+    /// The address of the page, which the code holds.
+    Opened(String),
+    /// The console has no address on a home network.
+    NoNetwork,
 }

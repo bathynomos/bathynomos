@@ -7,11 +7,20 @@
 
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, Ipv6Addr};
+use std::ops::Range;
 
+use aho_corasick::{AhoCorasick, MatchKind};
+use anyhow::Context as _;
 use regex::{Captures, Regex};
 
 /// A shorter name would be found in what is not it.
 const SHORTEST_NAME: usize = 3;
+
+/// With an IPv4 address at its end.
+const LONGEST_IPV6: usize = 45;
+
+/// How BlueZ ends the name of the buttons of headphones, after that of the headphones.
+const AVRCP: &str = " (AVRCP)";
 
 /// The directories at the root whose files are those of the system, the same on every
 /// console. The kernel leaves `/sys` out of the paths of its devices, and `org` begins
@@ -29,6 +38,10 @@ const PLAYER_DIRECTORIES: [&str; 5] = [
     "/usr/share/zoneinfo",
     "/var/lib/bathynomos",
 ];
+
+/// What a program says after the path of a file, when it says what is wrong with it. Anything
+/// else there may be the rest of its name.
+const REASONS: &str = r"(?i): (?:no such |not found|permission denied|operation not permitted|input/output error|is a directory|not a directory|directory not empty|file exists|file name too long|no space left|disk quota exceeded|read-only file system|invalid (?:argument|data|input)|unsupported (?:file|format)|structure needs cleaning|stale file handle|timed out|too many open files|unexpected end of file|failed to fill whole buffer|failed to )";
 
 /// The states and the settings that programs quote. A quoted text made of anything else may
 /// be a name.
@@ -162,12 +175,15 @@ pub struct Redactor {
     url: Regex,
     email: Regex,
     path: Regex,
+    reason: Regex,
     windows_path: Regex,
     unit_of_path: Regex,
     secret: Regex,
     serial: Regex,
     hardware_address: Regex,
+    bare_hardware_address: Regex,
     interface: Regex,
+    /// Where an IPv6 address may be, with what touches it.
     ipv6: Regex,
     ipv4: Regex,
     uuid: Regex,
@@ -176,20 +192,22 @@ pub struct Redactor {
     model: Regex,
     local_host: Regex,
     bluetooth: Regex,
-    /// The names to look for, the longest first, since one may begin another.
+    virtual_input: Regex,
+    buttons: Regex,
     names: Vec<String>,
-    any_name: Option<Regex>,
+    any_name: Option<AhoCorasick>,
     placeholders: Placeholders,
 }
 
 impl Redactor {
     /// Takes out `names` wherever they are, with all that looks like something to take out.
-    pub fn new(names: &[String]) -> Result<Self, regex::Error> {
+    pub fn new(names: &[String]) -> anyhow::Result<Self> {
         let mut redactor = Self {
             url: Regex::new(r#"\b([A-Za-z][A-Za-z0-9+.-]*)://[^\s'"`<>)\]]+"#)?,
             email: Regex::new(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")?,
-            path: Regex::new(r#"(?:^|[\s'"`=(\[:,])(/[^\s/'"`:,()\[\]][^\s'"`]*)"#)?,
-            windows_path: Regex::new(r#"\b[A-Za-z]:\\[^'"`\n]*"#)?,
+            path: Regex::new(r#"(?:^|[\s'"`=(\[:,;<>{|@~])(/[^\s/'"`:,()\[\]][^\s'"`]*)"#)?,
+            reason: Regex::new(REASONS)?,
+            windows_path: Regex::new(r#"\b[A-Za-z]:\\[^"\n]*"#)?,
             // The service manager names the unit of a mount after its path.
             unit_of_path: Regex::new(
                 r"\b(?:run-media|run-bathynomos-drives|var-lib-bathynomos|home|dev-disk-by)-[^\s']+",
@@ -197,14 +215,18 @@ impl Redactor {
             secret: Regex::new(
                 r#"(?i)\b(token|password|passphrase|psk|secret|passkey|cookie|authorization|api[_-]?key)(["']?\s*[=:]\s*["']?)((?:(?:bearer|basic)\s+)?[^\s"',;]+)"#,
             )?,
+            // It may have spaces: one that is not quoted takes the rest of its line.
             serial: Regex::new(
-                r#"(?i)\b(serial(?:[ _-]?(?:number|no))?["']?\s*[=:]\s*["']?)([^\s"',;]+)"#,
+                r#"(?i)\b(serial(?:[ _-]?(?:number|no))?["']?[ \t]*[=:][ \t]*)(?:(")([^"\n]+)|(')([^'\n]+)|()([^\s"'][^\n]*))"#,
             )?,
             hardware_address: Regex::new(
                 r"[0-9A-Fa-f]{2}(?:(?::[0-9A-Fa-f]{2}){5,}|(?:-[0-9A-Fa-f]{2}){5,}|(?:_[0-9A-Fa-f]{2}){5,})",
             )?,
+            bare_hardware_address: Regex::new(
+                r"(?i)\b((?:mac|hwaddr|bssid|addr|address)[=: ]+)?([0-9a-f]{12})\b",
+            )?,
             interface: Regex::new(r"\b(enx|wlx|wwx)([0-9a-f]{12})\b")?,
-            ipv6: Regex::new(r"[0-9A-Fa-f]*:[0-9A-Fa-f:]*:(?:[0-9A-Fa-f:.]*[0-9A-Fa-f])?")?,
+            ipv6: Regex::new(r"[0-9A-Fa-f]*:[0-9A-Fa-f]*:[0-9A-Fa-f:.]*")?,
             ipv4: Regex::new(r"\d{1,3}(?:\.\d{1,3}){3}")?,
             uuid: Regex::new(r"[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}")?,
             long_id: Regex::new(r"[0-9A-Za-z_-]{32,}")?,
@@ -214,8 +236,13 @@ impl Redactor {
             )?,
             // What a Bluetooth device calls itself, which its owner may have chosen.
             bluetooth: Regex::new(
-                r"(input: )(.+)( as /devices/virtual/misc/uhid/)|(BLUETOOTH HID \S+ \S+ \[)(.+)(\] on )",
+                r"(?m)(input: )(.+?)( as /devices/(?:virtual/misc/uhid/|\S*/bluetooth/))|(input: )(.+?)( \(AVRCP\) as /devices/)|(BLUETOOTH HID \S+ \S+ \[)(.+)(\] on )",
             )?,
+            // One that a program makes, for another device whose name it may have.
+            virtual_input: Regex::new(r"(?m)(input: )(.+)( as /devices/virtual/)")?,
+            // logind says only the name of the device. That of one with a cable is also in
+            // what the kernel says of it.
+            buttons: Regex::new(r"(?m)(Watching system buttons on \S+ \()(.+)(\))")?,
             names: Vec::new(),
             any_name: None,
             placeholders: Placeholders::default(),
@@ -224,11 +251,26 @@ impl Redactor {
         Ok(redactor)
     }
 
+    /// Learns the names that the devices of Bluetooth gave the kernel in `texts`.
+    pub fn learn_devices<'a>(
+        &mut self,
+        texts: impl IntoIterator<Item = &'a str>,
+    ) -> anyhow::Result<()> {
+        let mut names = Vec::new();
+        for text in texts {
+            for found in self.bluetooth.captures_iter(text) {
+                let name = [2, 5, 8].into_iter().find_map(|group| found.get(group));
+                names.extend(name.map(|name| name.as_str().to_owned()));
+            }
+        }
+        self.learn(names.iter().map(String::as_str))
+    }
+
     /// Learns the names that the services of the network quote in `texts`.
     pub fn learn_quoted<'a>(
         &mut self,
         texts: impl IntoIterator<Item = &'a str>,
-    ) -> Result<(), regex::Error> {
+    ) -> anyhow::Result<()> {
         let mut names = Vec::new();
         for text in texts {
             in_quotes(text, |quoted| {
@@ -241,20 +283,21 @@ impl Redactor {
         self.learn(names.iter().map(String::as_str))
     }
 
-    fn learn<'a>(&mut self, names: impl Iterator<Item = &'a str>) -> Result<(), regex::Error> {
+    fn learn<'a>(&mut self, names: impl Iterator<Item = &'a str>) -> anyhow::Result<()> {
         self.names.extend(
             names
                 .map(str::trim)
                 .filter(|name| name.chars().count() >= SHORTEST_NAME)
                 .map(str::to_owned),
         );
-        self.names
-            .sort_by(|one, other| other.len().cmp(&one.len()).then_with(|| one.cmp(other)));
+        self.names.sort();
         self.names.dedup();
-        if !self.names.is_empty() {
-            let any: Vec<_> = self.names.iter().map(|name| regex::escape(name)).collect();
-            self.any_name = Some(Regex::new(&any.join("|"))?);
-        }
+        // One name may begin another.
+        let any = AhoCorasick::builder()
+            .match_kind(MatchKind::LeftmostLongest)
+            .build(&self.names)
+            .context("too many names")?;
+        self.any_name = Some(any);
         Ok(())
     }
 
@@ -268,17 +311,26 @@ impl Redactor {
         let known = &mut self.placeholders;
         let mut text = text.to_owned();
         if let Some(names) = &self.any_name {
-            text = replace_words(names, &text, |name| Some(known.of(Kind::Name, name)));
+            let found = names.find_iter(&text).map(|found| found.range());
+            text = replace_words(found, &text, |name| Some(known.of(Kind::Name, name)));
         }
         let cleaned = self.bluetooth.replace_all(&text, |found: &Captures<'_>| {
-            let part = |one: usize, other: usize| {
-                let part = found.get(one).or_else(|| found.get(other));
+            let part = |number: usize| {
+                let mut parts = [number, number + 3, number + 6].into_iter();
+                let part = parts.find_map(|group| found.get(group));
                 part.map_or("", |part| part.as_str())
             };
-            let name = known.of(Kind::Name, part(2, 5));
-            format!("{}{name}{}", part(1, 4), part(3, 6))
+            let name = name_in(known, part(2));
+            format!("{}{name}{}", part(1), part(3))
         });
-        let cleaned = self.url.replace_all(&cleaned, |found: &Captures<'_>| {
+        let mut text = cleaned.into_owned();
+        for named in [&self.virtual_input, &self.buttons] {
+            let cleaned = named.replace_all(&text, |found: &Captures<'_>| {
+                format!("{}{}{}", &found[1], name_in(known, &found[2]), &found[3])
+            });
+            text = cleaned.into_owned();
+        }
+        let cleaned = self.url.replace_all(&text, |found: &Captures<'_>| {
             let address = known.of(Kind::Server, &found[0]);
             format!("{}://{address}", &found[1])
         });
@@ -291,9 +343,12 @@ impl Redactor {
             )
         });
         let cleaned = self.serial.replace_all(&cleaned, |found: &Captures<'_>| {
-            format!("{}{}", &found[1], known.of(Kind::Serial, &found[2]))
+            let (_, [what, quote, serial]) = found.extract();
+            format!("{what}{quote}{}", known.of(Kind::Serial, serial.trim_end()))
         });
-        let mut text = replace_paths(&self.path, &cleaned, |path| known.of(Kind::Path, path));
+        text = replace_paths(&self.path, &self.reason, &cleaned, |path| {
+            known.of(Kind::Path, path)
+        });
         for (pattern, kind) in [
             (&self.windows_path, Kind::Path),
             (&self.unit_of_path, Kind::Path),
@@ -303,7 +358,7 @@ impl Redactor {
                 pattern.replace_all(&text, |found: &Captures<'_>| known.of(kind, &found[0]));
             text = cleaned.into_owned();
         }
-        text = replace_words(&self.hardware_address, &text, |address| {
+        text = replace_found(&self.hardware_address, &text, |address| {
             let digits = address.replace([':', '-', '_'], "").to_ascii_lowercase();
             Some(known.of(Kind::HardwareAddress, &digits))
         });
@@ -314,21 +369,34 @@ impl Redactor {
                 known.of(Kind::HardwareAddress, &found[2])
             )
         });
-        text = replace_words(&self.ipv6, &cleaned, |found| {
-            let address: Ipv6Addr = found.parse().ok()?;
-            (!address.is_unspecified() && !address.is_loopback())
-                .then(|| known.of(Kind::IpAddress, &address.to_string()))
+        text = replace_ipv6(&self.ipv6, &cleaned, |address| {
+            known.of(Kind::IpAddress, &address.to_string())
         });
-        text = replace_words(&self.ipv4, &text, |found| {
+        text = replace_found(&self.ipv4, &text, |found| {
             let address: Ipv4Addr = found.parse().ok()?;
             (!address.is_unspecified() && !address.is_loopback() && !address.is_broadcast())
                 .then(|| known.of(Kind::IpAddress, found))
         });
-        text = replace_words(&self.uuid, &text, |found| Some(known.of(Kind::Id, found)));
-        text = replace_words(&self.long_id, &text, |found| {
+        text = replace_found(&self.uuid, &text, |found| Some(known.of(Kind::Id, found)));
+        text = replace_found(&self.long_id, &text, |found| {
             (is_id(found) && !self.model.is_match(found)).then(|| known.of(Kind::Id, found))
         });
-        text = replace_words(&self.local_host, &text, |found| {
+        let cleaned = self
+            .bare_hardware_address
+            .replace_all(&text, |found: &Captures<'_>| {
+                let (what, address) = (found.get(1), found[2].to_ascii_lowercase());
+                let is_number = address.bytes().all(|digit| digit.is_ascii_digit());
+                match what {
+                    None if is_number => found[0].to_owned(),
+                    what => format!(
+                        "{}{}",
+                        what.map_or("", |what| what.as_str()),
+                        known.of(Kind::HardwareAddress, &address)
+                    ),
+                }
+            });
+        text = cleaned.into_owned();
+        text = replace_found(&self.local_host, &text, |found| {
             Some(known.of(Kind::Server, found))
         });
         if source == Source::System {
@@ -368,24 +436,88 @@ fn is_id(word: &str) -> bool {
     !word.starts_with('_') && letters > 0 && digits * 10 >= word.len()
 }
 
-/// Replaces what `pattern` finds, except in the middle of a word.
-fn replace_words(
+/// `name` with a placeholder, unless it was looked for and found before. What BlueZ adds to
+/// it stays.
+fn name_in(known: &mut Placeholders, name: &str) -> String {
+    let (name, added) = match name.strip_suffix(AVRCP) {
+        Some(name) => (name, AVRCP),
+        None => (name, ""),
+    };
+    if is_placeholder(name) {
+        format!("{name}{added}")
+    } else {
+        format!("{}{added}", known.of(Kind::Name, name))
+    }
+}
+
+fn replace_found(
     pattern: &Regex,
+    text: &str,
+    replacement: impl FnMut(&str) -> Option<String>,
+) -> String {
+    let found = pattern.find_iter(text).map(|found| found.range());
+    replace_words(found, text, replacement)
+}
+
+/// Replaces the parts of `text` that are `found`, except in the middle of a word.
+fn replace_words(
+    found: impl Iterator<Item = Range<usize>>,
     text: &str,
     mut replacement: impl FnMut(&str) -> Option<String>,
 ) -> String {
     let mut replaced = String::with_capacity(text.len());
     let mut copied = 0;
-    for found in pattern.find_iter(text) {
-        let before = text[..found.start()].chars().next_back();
-        let after = text[found.end()..].chars().next();
-        if before.is_some_and(char::is_alphanumeric) || after.is_some_and(char::is_alphanumeric) {
+    for found in found {
+        if !is_whole(text, &found) {
             continue;
         }
-        if let Some(new) = replacement(found.as_str()) {
-            replaced.push_str(&text[copied..found.start()]);
+        if let Some(new) = replacement(&text[found.clone()]) {
+            replaced.push_str(&text[copied..found.start]);
             replaced.push_str(&new);
-            copied = found.end();
+            copied = found.end;
+        }
+    }
+    replaced.push_str(&text[copied..]);
+    replaced
+}
+
+/// Whether no letter or digit touches `part` of `text`.
+fn is_whole(text: &str, part: &Range<usize>) -> bool {
+    let before = text[..part.start].chars().next_back();
+    let after = text[part.end..].chars().next();
+    ![before, after]
+        .into_iter()
+        .flatten()
+        .any(char::is_alphanumeric)
+}
+
+/// Replaces the IPv6 addresses in the digits, colons and dots that `pattern` finds: a program
+/// may put a colon before an address, or after it.
+fn replace_ipv6(
+    pattern: &Regex,
+    text: &str,
+    mut replacement: impl FnMut(Ipv6Addr) -> String,
+) -> String {
+    let mut replaced = String::with_capacity(text.len());
+    let mut copied = 0;
+    for found in pattern.find_iter(text) {
+        let mut start = found.start();
+        while start < found.end() {
+            let longest = found.end().min(start + LONGEST_IPV6);
+            let address = (start + 2..=longest).rev().find_map(|end| {
+                let address: Ipv6Addr = text[start..end].parse().ok()?;
+                is_whole(text, &(start..end)).then_some((end, address))
+            });
+            let Some((end, address)) = address else {
+                start += 1;
+                continue;
+            };
+            if !address.is_unspecified() && !address.is_loopback() {
+                replaced.push_str(&text[copied..start]);
+                replaced.push_str(&replacement(address));
+                copied = end;
+            }
+            start = end;
         }
     }
     replaced.push_str(&text[copied..]);
@@ -393,9 +525,14 @@ fn replace_words(
 }
 
 /// Replaces the paths that `start` finds the first word of, except those of the system. The
-/// name of a file may have spaces: a path goes up to the quote that it is in, or else to
-/// where a program says what is wrong with it.
-fn replace_paths(start: &Regex, text: &str, mut replacement: impl FnMut(&str) -> String) -> String {
+/// name of a file may have spaces, quotes and colons: a path goes up to the quote that it is
+/// in, or else to the `reason` that follows it, or to the end of its line.
+fn replace_paths(
+    start: &Regex,
+    reason: &Regex,
+    text: &str,
+    mut replacement: impl FnMut(&str) -> String,
+) -> String {
     let mut replaced = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(word) = start.captures(rest).and_then(|found| found.get(1)) {
@@ -407,13 +544,15 @@ fn replace_paths(start: &Regex, text: &str, mut replacement: impl FnMut(&str) ->
             continue;
         }
         let end = match before.chars().next_back() {
-            Some(quote @ ('"' | '\'' | '`')) => path.find([quote, '\n']),
-            _ => [": ", "\n", "\"", "'", "`"]
-                .iter()
-                .filter_map(|end| path.find(end))
-                .min(),
+            Some(quote @ ('"' | '\'' | '`')) => end_of_quote(path, quote),
+            _ => {
+                let line = path.find('\n').unwrap_or(path.len());
+                reason
+                    .find(&path[..line])
+                    .map_or(line, |found| found.start())
+            }
         };
-        let (path, after) = path.split_at(end.unwrap_or(path.len()));
+        let (path, after) = path.split_at(end);
         replaced.push_str(&replacement(path));
         rest = after;
     }
@@ -477,9 +616,9 @@ fn end_of_quote(inside: &str, quote: char) -> usize {
 mod tests {
     use super::*;
 
-    type TestResult = Result<(), regex::Error>;
+    type TestResult = anyhow::Result<()>;
 
-    fn clean(source: Source, text: &str) -> Result<String, regex::Error> {
+    fn clean(source: Source, text: &str) -> anyhow::Result<String> {
         Ok(Redactor::new(&[])?.clean(text, source))
     }
 
@@ -633,6 +772,144 @@ mod tests {
         }
         let symbol = "#3 0x00 _ZN4core3ptr42drop_in_place17h0123456789abcdefE (bathynomos-shell)";
         assert_eq!(clean(Source::System, symbol)?, symbol);
+        Ok(())
+    }
+
+    #[test]
+    fn what_a_device_of_bluetooth_is_called_goes() -> TestResult {
+        let pad = "input: Zoe's Pad as /devices/pci0000:00/0000:00:14.0/usb3/3-5/3-5:1.0/\
+                   bluetooth/hci0/hci0:11/0005:054C:0CE6.0003/input/input24";
+        let sound = "input: Zoe's WH-1000XM4 (AVRCP) as /devices/virtual/input/input23";
+        let buttons = "Watching system buttons on /dev/input/event22 (Zoe's WH-1000XM4 (AVRCP))";
+        assert_eq!(
+            clean(Source::System, pad)?,
+            pad.replace("Zoe's Pad", "<name-1>")
+        );
+        assert_eq!(
+            clean(Source::System, sound)?,
+            sound.replace("Zoe's WH-1000XM4", "<name-1>")
+        );
+        assert_eq!(
+            clean(Source::Program, buttons)?,
+            "Watching system buttons on /dev/input/event22 (<name-1> (AVRCP))"
+        );
+        assert_eq!(
+            clean(
+                Source::System,
+                "input: Zoe's Pad (virtual) as /devices/virtual/input/input7"
+            )?,
+            "input: <name-1> as /devices/virtual/input/input7"
+        );
+        let mut redactor = Redactor::new(&[])?;
+        redactor.learn_devices([pad, sound])?;
+        assert_eq!(
+            redactor.clean("Zoe's Pad and Zoe's WH-1000XM4", Source::Program),
+            "<name-1> and <name-2>"
+        );
+        assert_eq!(
+            redactor.clean(sound, Source::System),
+            sound.replace("Zoe's WH-1000XM4", "<name-2>")
+        );
+        let wired = "input: Sony DualSense as /devices/pci0000:00/0000:00:14.0/usb1/1-2/input9";
+        assert_eq!(redactor.clean(wired, Source::System), wired);
+        Ok(())
+    }
+
+    #[test]
+    fn an_ipv6_address_goes_beside_a_colon() -> TestResult {
+        for (text, cleaned) in [
+            ("fe80::1: unreachable", "<ip-address-1>: unreachable"),
+            ("addr:fe80::1", "addr:<ip-address-1>"),
+            (
+                "server:2a01:cb00:12:3400::5, [2a01:cb00:12:3400::5]:443",
+                "server:<ip-address-1>, [<ip-address-1>]:443",
+            ),
+            (
+                "to 2a01:cb00:1:2:3:4:5:6: no route",
+                "to <ip-address-1>: no route",
+            ),
+            ("via ::ffff:192.168.1.20.", "via <ip-address-1>."),
+        ] {
+            assert_eq!(clean(Source::System, text)?, cleaned);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_serial_number_goes_whole() -> TestResult {
+        for (text, cleaned) in [
+            (
+                "usb 1-1: SerialNumber: 4C53 0001 99",
+                "usb 1-1: SerialNumber: <serial-1>",
+            ),
+            (
+                "serial=\"4C53 0001\" vendor=one",
+                "serial=\"<serial-1>\" vendor=one",
+            ),
+            ("Serial: AB 12\nnext", "Serial: <serial-1>\nnext"),
+        ] {
+            assert_eq!(clean(Source::System, text)?, cleaned);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_path_goes_whole_wherever_it_is() -> TestResult {
+        for (text, cleaned) in [
+            ("copies </home/zoe/a b>", "copies <<path-1>"),
+            ("link->/run/media/KEY/a.iso", "link-><path-1>"),
+            (
+                "opens /run/media/KEY/Game: The Sequel.iso",
+                "opens <path-1>",
+            ),
+            (
+                "/run/media/KEY/Game: The Sequel.iso: No such file or directory (os error 2)",
+                "<path-1>: No such file or directory (os error 2)",
+            ),
+            (
+                "opens /run/media/KEY/Zoe's Game.iso\nthen",
+                "opens <path-1>\nthen",
+            ),
+            (
+                "opens '/run/media/KEY/Zoe's Game.iso' now",
+                "opens '<path-1>' now",
+            ),
+            ("opens Z:\\games\\Zoe's Game.exe", "opens <path-1>"),
+        ] {
+            assert_eq!(clean(Source::Program, text)?, cleaned);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_hardware_address_goes_without_separators() -> TestResult {
+        for (text, cleaned) in [
+            ("mac=a0b1c2d3e4f5", "mac=<hardware-address-1>"),
+            ("mac=001122334455", "mac=<hardware-address-1>"),
+            (
+                "A0B1C2D3E4F5 is a0:b1:c2:d3:e4:f5",
+                "<hardware-address-1> is <hardware-address-1>",
+            ),
+            (
+                "0a1b2c3d-1111-2222-3333-44445555666a at 170000000000",
+                "<id-1> at 170000000000",
+            ),
+        ] {
+            assert_eq!(clean(Source::System, text)?, cleaned);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_large_library_of_titles_is_looked_for() -> TestResult {
+        let titles: Vec<_> = (0..20_000)
+            .map(|number| format!("The adventures of hero {number}"))
+            .collect();
+        let mut redactor = Redactor::new(&titles)?;
+        assert_eq!(
+            redactor.clean("plays The adventures of hero 19999.", Source::System),
+            "plays <name-1>."
+        );
         Ok(())
     }
 

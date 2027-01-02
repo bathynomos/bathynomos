@@ -25,6 +25,10 @@ const NAMES: [&str; 11] = [
     "address", "content", "file", "folder", "from", "label", "name", "path", "title", "url", "zone",
 ];
 
+/// The field of our programs that tells a game, by the digest of its file. It is the same on
+/// every console, and tells the game to whoever has it too.
+const GAME: &str = "game";
+
 const LEVELS: [&str; 8] = [
     "emergency",
     "alert",
@@ -101,13 +105,13 @@ fn file_name(version: &str, now: Timestamp) -> String {
 
 fn pack(machine: &str, starts: &[Start], names: &[String]) -> anyhow::Result<Vec<u8>> {
     let mut redactor = Redactor::new(names)?;
-    redactor.learn_quoted(
-        starts
-            .iter()
-            .flat_map(|start| &start.entries)
-            .filter(|entry| entry.source == Source::Network)
-            .map(|entry| entry.message.as_str()),
-    )?;
+    let messages = |source| {
+        let entries = starts.iter().flat_map(|start| &start.entries);
+        let entries = entries.filter(move |entry| entry.source == source);
+        entries.map(|entry| entry.message.as_str())
+    };
+    redactor.learn_devices(messages(Source::System))?;
+    redactor.learn_quoted(messages(Source::Network))?;
     let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
     let mut add = |name: &str, text: &str| {
         archive.start_file(name, SimpleFileOptions::default())?;
@@ -127,6 +131,10 @@ fn pack(machine: &str, starts: &[Start], names: &[String]) -> anyhow::Result<Vec
         .finish()
         .context("cannot end the file")?
         .into_inner())
+}
+
+fn is_digest(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|digit| digit.is_ascii_hexdigit())
 }
 
 /// The text of a start, in the order in which it happened.
@@ -150,6 +158,8 @@ fn write(start: &Start, redactor: &mut Redactor) -> anyhow::Result<String> {
         for (name, value) in &entry.fields {
             let value = if NAMES.contains(&name.as_str()) {
                 redactor.name(value)
+            } else if name == GAME && is_digest(value) {
+                value.clone()
             } else {
                 redactor.clean(value, entry.source)
             };
@@ -217,6 +227,45 @@ mod tests {
             text("1-start-ago.log")?,
             "2023-11-14T22:13:20.123Z         12.345 NetworkManager warning: joins '<name-1>'\n"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_game_is_told_by_its_digest_and_not_by_its_file() -> anyhow::Result<()> {
+        let digest = "0123456789abcdef".repeat(4);
+        let mut launched = entry("bathynomos-shell", Source::Program, "game launched");
+        launched.fields = vec![("game".to_owned(), digest.clone())];
+        let mut starting = entry("bathynomos-emu", Source::Program, "starting");
+        starting.fields = vec![
+            (
+                "content".to_owned(),
+                "/content/Game: The Sequel.iso".to_owned(),
+            ),
+            ("game".to_owned(), "Game: The Sequel".to_owned()),
+        ];
+        let text = write(
+            &start(vec![starting, launched]),
+            &mut Redactor::new(&["Game: The Sequel".to_owned()])?,
+        )?;
+        assert!(text.contains(&format!("game launched game={digest}\n")));
+        assert!(text.ends_with("starting content=<name-1> game=<name-2>\n"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_device_of_bluetooth_is_found_where_only_its_name_is() -> anyhow::Result<()> {
+        let kernel = entry(
+            "kernel",
+            Source::System,
+            "input: Zoe's Pad as /devices/pci0000:00/usb3/3-5/bluetooth/hci0/hci0:11/input9",
+        );
+        let other = entry("inputplumber", Source::Program, "Zoe's Pad is there");
+        let content = pack("", &[start(vec![other]), start(vec![kernel])], &[])?;
+        let mut text = String::new();
+        ZipArchive::new(Cursor::new(content))?
+            .by_name("this-start.log")?
+            .read_to_string(&mut text)?;
+        assert!(text.ends_with("<name-1> is there\n"), "{text}");
         Ok(())
     }
 

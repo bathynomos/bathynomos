@@ -22,7 +22,7 @@ The journal is not made to be given. It holds hardware addresses, the addresses 
 - **The `Host` of a request is checked**, so a website open on the phone cannot reach the page under a name of its own.
 - **A game whose engine has the network** ([0083](0083-the-network-of-a-program.md)) can reach the address of the console, and does not know the word.
 - **Requests have limits**: 8 KiB, ten seconds to arrive, and eight connections at once.
-- **IPv4 only, at a private address.** Every home network gives one, and its address is short, which makes a code of large squares. A network of IPv6 alone is told as one that the console is not on.
+- **IPv4 only, at a private address.** Every home network gives one, and its address is short, which makes a code of large squares. The program looks for it before it prepares the file, and waits ten seconds for one that comes late. A network that gives none, as one of IPv6 alone, is told as one that the console is not on.
 
 ### What remains
 The page and the file travel in plain HTTP. No authority certifies a console in a home, and a browser shows a certificate of its own making as a danger, which teaches the wrong thing.
@@ -42,25 +42,27 @@ A ZIP, which phones open by themselves, `bathynomos-logs-<version>-<date>.zip`:
 The text stops at 8 MiB. The newest entries are taken first, so the oldest are those that miss. The journal itself is kept over restarts, in 256 MB at most, as before.
 
 **What tells of a person or of one console is taken out before the program listens.** Each thing leaves a placeholder that stays the same in the whole file, `<name-1>`, `<hardware-address-2>`, so that one network or one file can be followed without being known.
-- The shell gives the names that it knows: profiles, networks, devices, games.
+- The shell gives the names that it knows: profiles, networks, devices, those paired by Bluetooth among them, and the titles of the games on the console.
+- What the kernel says that a Bluetooth device is called is learnt as a name too, then looked for in the rest.
 - What the services of the network quote is learnt as a name, then looked for in the rest.
 - Anything else that a program quotes is taken for a name, except a short list of states and settings.
-- Paths outside the directories of the system, addresses of the web and of mail, IP and hardware addresses, serial numbers, passwords, tokens, UUIDs, the identifier of the machine and long words that look drawn or computed go by their shape. So does the name that a Bluetooth device gives itself.
+- Paths outside the directories of the system, addresses of the web and of mail, IP and hardware addresses, serial numbers, passwords, tokens, UUIDs, the identifier of the machine and long words that look drawn or computed go by their shape. In doubt, more goes than has to: a path that is not quoted takes the rest of its line, unless a known error follows it, and a serial number always does.
 - The EDID of displays and the serial numbers of drives are not in `machine.toml`.
 
-**What stays**: the models of the machine and of its parts, those of USB devices, the versions, the dates.
+**What stays**: the models of the machine and of its parts, those of USB devices, wired controllers among them, the versions, the dates. So does the digest of the file of a game, in the lines that say which game runs. It is the same on every console, so whoever has the same file can tell the game, and nobody can read a title from it. It is how a game that runs badly is found again.
 
 **What cannot be promised.** The journal is the words of programs, most of them not ours.
 - A name that the console does not know, written without quotes by a program that is not ours, stays. An engine that logs the title inside a game's own file is an example.
 - A name of one or two letters stays, since it would be found in every word.
-- A version of four numbers looks like an address, and goes.
+- A version of four numbers looks like an address, and goes. So does the model of a Bluetooth controller, which is also its name.
 
 So the file is for someone the player trusts, and the page says that they choose who gets it.
 
 ### How a game runs
-A game that runs badly left nothing in the journal. While one runs, and at no other time, the shell writes a line every ten seconds: the clocks of the processor and of the graphics, each with the limit that heat and power leave it, and the temperatures. At the first line of a game, another tells the range of each clock and what cools the machine.
+A game that runs badly left nothing in the journal. While one runs, and at no other time, the shell writes a line every ten seconds: the clocks of the processor and of the graphics, each with the limit that heat and power leave it, and the temperatures. What the kernel has turned off, such as the second graphics of a laptop, is left asleep and not told. A command of the player never waits for a measure. At the first line of a game, another tells the range of each clock and what cools the machine.
 - They come from the generic files of the kernel: `cpufreq`, `devfreq`, `hwmon`, the thermal zones, and those of the Intel drivers, which have neither. No machine is named, and no process is started. The files of Intel's `xe` driver come from its documentation and are unverified.
 - The line is in the ordinary journal, on every console. A console that is sent the question afterwards has the answer.
+- Once at each start, the shell also tells the version of the system, and whether the player's programs can have the processor run virtual machines.
 
 ### The code
 `QrCode`, in the design system, is the one way to draw a code. The second screen ([0047](0047-a-phone-as-second-screen.md)) and the catalogues ([0053](0053-catalogues-for-every-player.md)) will show theirs with it. It is black on white in both themes, since many phones do not read the contrary, and its squares are whole pixels.
@@ -71,7 +73,7 @@ A game that runs badly left nothing in the journal. While one runs, and at no ot
 - **`rqrr`** reads the code in the tests, and is not in the image.
 
 ## Cost on a console with 1 GB
-Nothing while the page is closed but a socket of systemd. The program held 10 MB at its peak on a small journal, and its unit may not pass 256 MB. During a game, the shell reads a dozen small files every ten seconds. Measured on a PC, not on a console.
+Nothing while the page is closed but a socket of systemd. The program held 10 MB at its peak on a small journal, and its unit may not pass 256 MB. During a game, the shell reads, every ten seconds, two small files for each clock and one or two for each temperature. That is some ten on a small board. A PC may have a clock for each thread of its processor, and then a hundred files or so. Measured on a PC, not on a console.
 
 ## Alternatives rejected
 - **On a USB drive**: it needs a drive and a computer, and 0061 keeps it for a machine that does not start.
@@ -83,7 +85,7 @@ Nothing while the page is closed but a socket of systemd. The program held 10 MB
 
 ## How it is checked
 - Unit tests for what is taken out, for slow, endless, malformed and stray requests, and for the stage: opened, left, without a network, asleep.
-- The level 3 scenario `problem-report` opens the stage with a gamepad, reads the code from the picture of the screen, takes the file as a phone would, and checks that nothing listens before and after. It looks in the file for the kernel, the shell and the address of the console, which must not be there.
+- The level 3 scenario `problem-report` opens the stage with a gamepad, reads the code from the picture of the screen, takes the file as a phone would, and checks that nothing listens before and after. It looks in the file for the kernel, the shell and the placeholder of the address of the console, which must not be there itself. It runs on a PC, on a 64-bit ARM machine and on the image of each family.
 - Unverified: a phone that scans the code of a television.
 
 ## What would change it

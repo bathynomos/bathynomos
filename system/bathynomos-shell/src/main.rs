@@ -15,6 +15,7 @@ use std::thread::{self, JoinHandle};
 use anyhow::{Context, anyhow};
 use bathynomos_games::{Engines, Games, ProfileId, SystemId};
 use bathynomos_library::{BathynomosApps, Catalogues, Profile};
+use bathynomos_shell::about;
 use bathynomos_shell::bridge::host::Host;
 use bathynomos_shell::catalogues;
 use bathynomos_shell::controller::{Installed, Services, ShellController};
@@ -158,6 +159,9 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         warn!("cannot tell a start from a restart: {error:#}");
         false
     });
+    if first_start {
+        about::log_console();
+    }
     let (avatars, themes) = (paths.avatars.clone(), paths.themes.clone());
     let pictures = paths.achievements.clone();
     let settings = Settings::load(&paths.settings);

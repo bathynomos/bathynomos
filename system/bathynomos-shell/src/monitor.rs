@@ -5,6 +5,7 @@
 //! All of it comes from the files that the kernel has for every machine, under names that the
 //! drivers give.
 
+use std::convert::Infallible;
 use std::fmt::{self, Display};
 use std::fs;
 use std::future;
@@ -43,17 +44,22 @@ impl Monitor {
         self.sensors = None;
     }
 
-    /// Waits for the next measure, which never comes unless a game `runs`.
-    pub async fn due(&mut self, runs: bool) {
-        if !runs {
+    /// Measures the machine again and again while a game `runs`. It may be left at any moment:
+    /// a measure that is not told is taken again.
+    pub async fn follow(&mut self, runs: bool) -> Infallible {
+        if runs {
+            loop {
+                let next = *self.next.get_or_insert_with(Instant::now);
+                Timer::at(next).await;
+                self.measure().await;
+            }
+        } else {
             self.next = None;
-            return future::pending().await;
+            future::pending().await
         }
-        let next = *self.next.get_or_insert_with(Instant::now);
-        Timer::at(next).await;
     }
 
-    pub async fn measure(&mut self) {
+    async fn measure(&mut self) {
         let sensors = match &self.sensors {
             Some(sensors) => Arc::clone(sensors),
             None => {
@@ -91,10 +97,17 @@ impl Display for Listed<'_> {
 #[derive(Debug, Default)]
 struct Sensors {
     clocks: Vec<Clock>,
-    /// Each with its name.
-    temperatures: Vec<(String, PathBuf)>,
+    temperatures: Vec<Temperature>,
     /// The kinds of what cools the machine, or slows it down to.
     cooling: Vec<String>,
+}
+
+#[derive(Debug)]
+struct Temperature {
+    name: String,
+    file: PathBuf,
+    /// What it is the temperature of.
+    device: PathBuf,
 }
 
 /// What runs at a speed that changes.
@@ -102,6 +115,8 @@ struct Sensors {
 struct Clock {
     name: String,
     directory: PathBuf,
+    /// What runs at it.
+    device: PathBuf,
     files: Files,
 }
 
@@ -169,19 +184,29 @@ impl Sensors {
         let zones: Vec<_> = entries(&sys.join("class/thermal"))
             .into_iter()
             .filter(|zone| zone.join("temp").exists())
-            .filter_map(|zone| Some((text(&zone.join("type"))?, zone.join("temp"))))
+            .filter_map(|zone| {
+                Some(Temperature {
+                    name: text(&zone.join("type"))?,
+                    file: zone.join("temp"),
+                    device: zone,
+                })
+            })
             .collect();
         // The kernel shows most zones as monitors too, under nearly the same name.
-        let is_zone = |name: &str| zones.iter().any(|(zone, _)| zone.replace('-', "_") == name);
+        let is_zone = |name: &str| zones.iter().any(|zone| zone.name.replace('-', "_") == name);
         let temperatures = monitors
             .iter()
             .filter(|(name, _)| !is_zone(name))
-            .map(|(name, monitor)| (name.clone(), monitor.join("temp1_input")))
-            .filter(|(_, file)| file.exists());
-        let temperatures = temperatures.chain(zones.iter().cloned()).collect();
+            .map(|(name, monitor)| Temperature {
+                name: name.clone(),
+                file: monitor.join("temp1_input"),
+                device: monitor.join("device"),
+            })
+            .filter(|temperature| temperature.file.exists())
+            .collect::<Vec<_>>();
+        let temperatures = temperatures.into_iter().chain(zones).collect();
 
         let cards = entries(&sys.join("class/drm"));
-        let tiles = cards.iter().map(|card| card.join("device/tile0/gt0/freq0"));
         let directories = [
             (PROCESSOR, entries(&sys.join("devices/system/cpu/cpufreq"))),
             (DEVICE, entries(&sys.join("class/devfreq"))),
@@ -189,23 +214,32 @@ impl Sensors {
         ];
         let named = directories.into_iter().flat_map(|(files, directories)| {
             let directories = directories.into_iter();
-            directories.map(move |directory| (name_of(&directory), directory, files))
+            directories.map(move |directory| {
+                let device = directory.join("device");
+                (name_of(&directory), directory, device, files)
+            })
         });
-        let xe = cards
-            .iter()
-            .map(|card| name_of(card))
-            .zip(tiles)
-            .map(|(name, tile)| (name, tile, INTEL_XE));
-        let monitored = monitors
-            .into_iter()
-            .map(|(name, monitor)| (name, monitor, MONITORED));
+        let xe = cards.iter().map(|card| {
+            let device = card.join("device");
+            (
+                name_of(card),
+                device.join("tile0/gt0/freq0"),
+                device,
+                INTEL_XE,
+            )
+        });
+        let monitored = monitors.into_iter().map(|(name, monitor)| {
+            let device = monitor.join("device");
+            (name, monitor, device, MONITORED)
+        });
         let clocks = named
             .chain(xe)
             .chain(monitored)
-            .filter(|(_, directory, files)| directory.join(files.now).exists())
-            .map(|(name, directory, files)| Clock {
+            .filter(|(_, directory, _, files)| directory.join(files.now).exists())
+            .map(|(name, directory, device, files)| Clock {
                 name,
                 directory,
+                device,
                 files,
             })
             .collect();
@@ -226,7 +260,7 @@ impl Sensors {
 
     /// From the lowest clock to the highest, in megahertz.
     fn ranges(&self) -> Vec<String> {
-        let clocks = self.clocks.iter();
+        let clocks = self.clocks.iter().filter(|clock| !sleeps(&clock.device));
         clocks
             .filter_map(|clock| {
                 let lowest = clock.read(clock.files.lowest)?;
@@ -238,7 +272,7 @@ impl Sensors {
 
     /// The clocks now, each with its limit, in megahertz.
     fn clocks(&self) -> Vec<String> {
-        let clocks = self.clocks.iter();
+        let clocks = self.clocks.iter().filter(|clock| !sleeps(&clock.device));
         clocks
             .filter_map(|clock| {
                 let now = clock.read(clock.files.now)?;
@@ -254,7 +288,8 @@ impl Sensors {
     fn temperatures(&self) -> Vec<String> {
         let sensors = self.temperatures.iter();
         sensors
-            .filter_map(|(name, file)| {
+            .filter(|temperature| !sleeps(&temperature.device))
+            .filter_map(|Temperature { name, file, .. }| {
                 let millidegrees: i64 = text(file)?.parse().ok()?;
                 Some(format!("{name}={}", millidegrees / 1_000))
             })
@@ -268,6 +303,13 @@ impl Clock {
         let value: u64 = text(&self.directory.join(file))?.parse().ok()?;
         Some(value / self.files.in_megahertz)
     }
+}
+
+/// Whether the kernel has turned `device` off since nothing uses it, as it does the second
+/// graphics of a laptop. Reading the files of some drivers would wake it each time.
+fn sleeps(device: &Path) -> bool {
+    text(&device.join("power/runtime_status"))
+        .is_some_and(|status| ["suspended", "suspending"].contains(&status.as_str()))
 }
 
 /// The paths in a directory, in the order of their names.
@@ -293,9 +335,11 @@ fn text(path: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use std::io;
+    use std::pin::pin;
 
     use async_io::block_on;
     use futures_util::FutureExt as _;
+    use futures_util::future::{Either, select};
 
     use super::*;
 
@@ -382,17 +426,50 @@ mod tests {
     }
 
     #[test]
+    fn what_the_kernel_turned_off_is_left_asleep() -> io::Result<()> {
+        let sys = machine(&[
+            ("class/drm/card1/device/tile0/gt0/freq0/act_freq", "2000"),
+            ("class/drm/card1/device/tile0/gt0/freq0/rpn_freq", "300"),
+            ("class/drm/card1/device/tile0/gt0/freq0/rp0_freq", "2400"),
+            ("class/drm/card1/device/power/runtime_status", "suspended"),
+            ("class/hwmon/hwmon1/name", "amdgpu"),
+            ("class/hwmon/hwmon1/freq1_input", "1600000000"),
+            ("class/hwmon/hwmon1/temp1_input", "71000"),
+            ("class/hwmon/hwmon1/device/power/runtime_status", "active"),
+            ("class/hwmon/hwmon2/name", "xe"),
+            ("class/hwmon/hwmon2/temp1_input", "50000"),
+            (
+                "class/hwmon/hwmon2/device/power/runtime_status",
+                "suspended",
+            ),
+        ])?;
+        let sensors = Sensors::find(sys.path());
+        assert_eq!(sensors.clocks(), ["amdgpu=1600"]);
+        assert!(sensors.ranges().is_empty());
+        assert_eq!(sensors.temperatures(), ["amdgpu=71"]);
+        let status = "class/drm/card1/device/power/runtime_status";
+        fs::write(sys.path().join(status), "active\n")?;
+        assert_eq!(sensors.clocks(), ["card1=2000", "amdgpu=1600"]);
+        assert_eq!(sensors.ranges(), ["card1=300-2400"]);
+        Ok(())
+    }
+
+    #[test]
     fn the_machine_is_measured_while_a_game_runs_only() -> io::Result<()> {
         let sys = machine(&[])?;
         let mut monitor = Monitor::new(sys.path());
-        assert!(monitor.due(false).now_or_never().is_none());
-        block_on(monitor.due(true));
-        block_on(monitor.measure());
+        assert!(monitor.follow(false).now_or_never().is_none());
+        assert!(monitor.next.is_none() && monitor.sensors.is_none());
+        block_on(async {
+            let measures = pin!(monitor.follow(true));
+            let ended = select(measures, Timer::after(Duration::from_secs(1))).await;
+            assert!(matches!(ended, Either::Right(_)));
+        });
         assert!(monitor.sensors.is_some());
-        assert!(monitor.due(true).now_or_never().is_none());
-        // Paused, then on again.
-        assert!(monitor.due(false).now_or_never().is_none());
-        block_on(monitor.due(true));
+        assert!(monitor.next.is_some_and(|next| next > Instant::now()));
+        // Paused: the next measure is at once when the game goes on.
+        assert!(monitor.follow(false).now_or_never().is_none());
+        assert!(monitor.next.is_none());
         monitor.forget();
         assert!(monitor.sensors.is_none());
         Ok(())

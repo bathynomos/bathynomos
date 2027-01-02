@@ -12,7 +12,8 @@ use crate::logs::{News, OfferId, Report};
 /// How far the stage is.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash)]
 pub enum LogsStep {
-    /// It waits for a network, and goes on by itself once there is one.
+    /// It waits for a network that a phone can reach the console by, and goes on by itself
+    /// once there is one.
     #[default]
     NoNetwork,
     Preparing,
@@ -41,7 +42,7 @@ pub(super) struct Logs {
 #[derive(Debug, Clone)]
 struct Stage {
     step: LogsStep,
-    /// By which the phone reaches the console.
+    /// By which the phone would reach the console, if any.
     connections: Option<Connections>,
     since_ms: u64,
     /// Held while the spinner has not shown long enough.
@@ -141,11 +142,19 @@ impl Shell {
             Some(stage) => {
                 stage.step == LogsStep::NoNetwork
                     && connections.as_ref().is_some_and(Connections::any)
+                    && connections != stage.connections
                     && !is_asleep
             }
         };
         if begins {
             return self.offer_logs();
+        }
+        if !connections.as_ref().is_some_and(Connections::any)
+            && let Some(stage) = &mut self.logs.stage
+            && stage.step == LogsStep::NoNetwork
+        {
+            // The same network may give an address when it comes back.
+            stage.connections = None;
         }
         let now_ms = self.now_ms;
         let stage = self
@@ -160,6 +169,7 @@ impl Shell {
         if stage.step != LogsStep::Preparing || now_ms >= stage.spinner_end_ms() {
             match stage.news.take() {
                 Some(News::Ready(address)) => stage.step = LogsStep::Code(address),
+                Some(News::NoNetwork) => stage.step = LogsStep::NoNetwork,
                 Some(News::Ended) => stage.stop(),
                 None => {}
             }
@@ -179,12 +189,25 @@ impl Shell {
         let devices = home.devices.iter().chain(&home.undecided);
         let devices = devices.map(|device| &device.name);
         let friends = home.friends.iter().map(|friend| &friend.name);
-        let devices = devices.chain(friends).chain([&home.name]).cloned();
+        let paired = self
+            .no_controller
+            .paired()
+            .iter()
+            .map(|device| &device.name);
+        let devices = devices.chain(friends).chain(paired).chain([&home.name]);
+        let devices = devices.cloned();
+        let library = self.library();
+        let games = (0..library.len()).filter_map(|index| library.get(index));
+        let games = games.map(|game| game.title.clone());
         let wifi = self.networks.wifi();
         let networks = wifi.iter().flat_map(|wifi| &wifi.networks);
         let networks = networks
             .filter(|network| network.known)
             .map(|network| network.id.ssid.to_string());
-        players.chain(devices).chain(networks).collect()
+        players
+            .chain(devices)
+            .chain(networks)
+            .chain(games)
+            .collect()
     }
 }

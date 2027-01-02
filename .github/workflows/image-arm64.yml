@@ -90,6 +90,8 @@ jobs:
         run: |
           cargo build --package bathynomos-test-gamepad --release --locked
           install -D --mode=0755 target/release/bathynomos-test-gamepad out/payload/bathynomos-test-gamepad
+      - name: The logs of the console are taken with the code that Settings shows
+        run: target/debug/xtask vm --twin tv-1080p --scenario problem-report --label problem-report --payload out/payload --cpus 4 --timeout 1800
       - name: Build U-Boot for the virtual machine
         run: tests/u-boot/build.sh
       - name: The previous version is back after an update that does not start, through U-Boot
@@ -185,6 +187,8 @@ jobs:
         run: |
           cargo build --package bathynomos-test-gamepad --release --locked
           install -D --mode=0755 target/release/bathynomos-test-gamepad out/payload/bathynomos-test-gamepad
+      - name: The logs of the console are taken with the code that Settings shows
+        run: target/debug/xtask vm --twin tv-1080p --scenario problem-report --label problem-report --image "out/image/$FAMILY/prod/bathynomos.raw" --payload out/payload --cpus 4 --timeout 1800
       - name: Build U-Boot for the virtual machine
         run: tests/u-boot/build.sh
       - name: The previous version is back after an update that does not start, through U-Boot

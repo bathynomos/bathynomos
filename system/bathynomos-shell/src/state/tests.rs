@@ -23336,6 +23336,15 @@ fn a_console_without_a_network_offers_the_logs_once_it_has_one()
     Console::offered(&console.cable(true))?;
     assert_eq!(console.shell.logs_step(), Some(&LogsStep::Preparing));
 
+    // One that gives no address for a phone.
+    let mut console = Console::at_logs_row(true)?;
+    let offer = Console::offered(&console.press(Action::Accept))?;
+    console.logs(offer, News::NoNetwork);
+    assert_eq!(console.wait(SPINNER_MINIMUM_MS), []);
+    assert_eq!(console.shell.logs_step(), Some(&LogsStep::NoNetwork));
+    assert_eq!(console.cable(false), []);
+    Console::offered(&console.cable(true))?;
+
     let console = Console::new(3)?;
     assert!(
         !Section::System

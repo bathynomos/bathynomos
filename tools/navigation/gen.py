@@ -1394,6 +1394,8 @@ REPORT_FLOW = [
                  event("network-found", "Problem report (preparing)", effect="the code comes without a press")),
     report_state("preparing", "none",
                  event("report-ready", "Problem report (code)"),
+                 event("network-unusable", "Problem report (no network)",
+                       effect="it gives no address that a phone could reach"),
                  event("report-stopped", "Problem report (failed)"),
                  event("network-lost", "Problem report (failed)", effect="or the console is on another network")),
     report_state("code", "none",

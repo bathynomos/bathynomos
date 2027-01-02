@@ -106,5 +106,10 @@ fn check(logs: &Path, address: &str) -> Result<()> {
             "the logs hold the address of the console"
         );
     }
+    // That address was in the journal, and was taken out.
+    ensure!(
+        journal.contains("<ip-address-"),
+        "the logs of this start never held an address"
+    );
     Ok(())
 }

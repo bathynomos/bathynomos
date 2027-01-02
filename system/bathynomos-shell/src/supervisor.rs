@@ -169,8 +169,6 @@ enum Event {
 
 /// What the supervisor waits for.
 enum Next {
-    /// It is time to measure the machine.
-    Measure,
     Command(Result<Command, async_channel::RecvError>),
     Event(Event),
     Closed(Closed),
@@ -546,15 +544,15 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 let closed = pin!(next_of(&mut self.closing));
                 let happened = future::select(event, closed);
                 let runs = self.session.as_ref().is_some_and(|it| !it.is_paused());
-                let measure = pin!(self.monitor.due(runs));
-                let happened = future::select(happened, measure);
-                match future::select(pin!(received), happened).await {
+                let received = pin!(received);
+                let next = future::select(received, happened);
+                // A command does not wait for the end of a measure.
+                let measures = pin!(self.monitor.follow(runs));
+                let Either::Left((next, _)) = future::select(next, measures).await;
+                match next {
                     Either::Left((command, _)) => Next::Command(command),
-                    Either::Right((Either::Left((happened, _)), _)) => match happened {
-                        Either::Left((event, _)) => Next::Event(event),
-                        Either::Right((closed, _)) => Next::Closed(closed),
-                    },
-                    Either::Right((Either::Right(((), _)), _)) => Next::Measure,
+                    Either::Right((Either::Left((event, _)), _)) => Next::Event(event),
+                    Either::Right((Either::Right((closed, _)), _)) => Next::Closed(closed),
                 }
             };
             let rewatch = match next {
@@ -567,10 +565,6 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                     false
                 }
                 Next::Event(event) => self.happened(event).await,
-                Next::Measure => {
-                    self.monitor.measure().await;
-                    false
-                }
                 Next::Closed(closed) => {
                     // Those that wait for another game are held again.
                     waiting = mem::take(&mut held);

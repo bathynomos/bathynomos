@@ -1,6 +1,8 @@
 //! Where the program listens, and whom it answers.
 
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
 use if_addrs::{IfAddr, Ifv4Addr};
@@ -8,6 +10,9 @@ use if_addrs::{IfAddr, Ifv4Addr};
 /// An address of the documentation (RFC 5737), to learn by which interface the console
 /// reaches the others. Nothing is sent to it.
 const ELSEWHERE: (Ipv4Addr, u16) = (Ipv4Addr::new(192, 0, 2, 1), 9);
+
+/// Between two looks for an address.
+const INTERVAL: Duration = Duration::from_millis(500);
 
 /// The network of one interface of the console.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -17,8 +22,20 @@ pub struct Home {
 }
 
 impl Home {
+    /// The network of the console, `patience` being how long it may take to come.
+    pub fn wait(patience: Duration) -> anyhow::Result<Option<Self>> {
+        let deadline = Instant::now() + patience;
+        loop {
+            let home = Self::find()?;
+            if home.is_some() || Instant::now() >= deadline {
+                return Ok(home);
+            }
+            thread::sleep(INTERVAL);
+        }
+    }
+
     /// That of the interface which leads out of the console, else the first one.
-    pub fn find() -> anyhow::Result<Self> {
+    fn find() -> anyhow::Result<Option<Self>> {
         let interfaces = if_addrs::get_if_addrs().context("cannot read the addresses")?;
         let addresses = interfaces
             .into_iter()
@@ -27,7 +44,7 @@ impl Home {
                 IfAddr::V6(_) => None,
             })
             .collect();
-        Self::choose(addresses, leads_out()).context("no address of a home network")
+        Ok(Self::choose(addresses, leads_out()))
     }
 
     /// Only an address that the internet does not route is one of a home.

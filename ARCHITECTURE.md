@@ -69,6 +69,7 @@ Text is always a client's surface ([0015](docs/adr/0015-text-is-a-client-surface
   - `a game was not imported`, from the library, field `reason`, a warning, when a game is refused or cannot be copied, not when the import is interrupted or the console's storage fails;
   - `import finished`, from the library, fields `end`, `imported`, `already` and `failed`, when an import ends, whatever ended it;
   - `the logs are offered`, when Problem report shows its code;
+  - `the console started`, fields `version` and `kvm` (`usable`, `refused` or `absent`), when the first shell of the session starts;
   - `what the machine has to run the game`, fields `ranges` and `cooling`, at the first measure of a game, and `how the machine runs the game`, fields `clocks` and `temperatures`, then and every ten seconds while the game runs ([0112](docs/adr/0112-the-logs-by-a-phone.md)). Clocks are in megahertz, each with the limit of the moment after a slash, and temperatures in degrees Celsius.
 
   `game` is the game id, 64 hexadecimal digits. A game adopted after a shell restart logs neither game line, unless it was still launching: it logs `game launched` once its first toplevel maps. `cargo xtask shell-screens` checks that `READY=1` is sent once and that `ready` and `home shown` are logged once each by the time home shows, and none of them on the boot scene.

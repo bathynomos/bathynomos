@@ -11,7 +11,7 @@ use anyhow::Context as _;
 use crate::archive::Archive;
 use crate::http::Site;
 use crate::network::Home;
-use crate::{Opened, Request, page};
+use crate::{Answer, Request, page};
 
 /// How long the page can be opened.
 const OPEN: Duration = Duration::from_mins(10);
@@ -19,8 +19,13 @@ const OPEN: Duration = Duration::from_mins(10);
 /// How long the shell may take to say what it wants, which it does at once.
 const PATIENCE: Duration = Duration::from_secs(10);
 
-/// The longest request: a few sentences, and the names that the shell knows.
-const MAX_REQUEST: u64 = 1 << 20;
+/// How long a network may take to give an IPv4 address after one of IPv6, with which the
+/// console is already connected.
+const ADDRESS_WAIT: Duration = Duration::from_secs(10);
+
+/// The longest request: a few sentences, and the names that the shell knows, those of
+/// a large library among them.
+const MAX_REQUEST: u64 = 4 << 20;
 
 /// Writes the file, then offers it on the network until the shell leaves `link` or the time
 /// is over.
@@ -28,10 +33,13 @@ pub fn serve(mut link: UnixStream) -> anyhow::Result<()> {
     link.set_read_timeout(Some(PATIENCE))?;
     link.set_write_timeout(Some(PATIENCE))?;
     let request = read_request(&link).context("the request of the shell")?;
+    let Some(home) = Home::wait(ADDRESS_WAIT)? else {
+        tracing::warn!("no address of a home network");
+        return answer(&mut link, &Answer::NoNetwork);
+    };
     let archive = Archive::of_the_console(Path::new("/"), &request.names)?;
     tracing::info!(bytes = archive.content.len(), "the logs are ready");
 
-    let home = Home::find()?;
     let listener = TcpListener::bind((home.address, 0)).context("cannot listen")?;
     let site = Site::new(
         home,
@@ -40,13 +48,16 @@ pub fn serve(mut link: UnixStream) -> anyhow::Result<()> {
         archive.name,
         archive.content,
     )?;
-    let mut opened = serde_json::to_vec(&Opened {
-        address: site.address(),
-    })?;
-    opened.push(b'\n');
+    let opened = Answer::Opened(site.address());
     site.open(listener)?;
-    link.write_all(&opened).context("cannot tell the address")?;
+    answer(&mut link, &opened)?;
     wait(&mut link, OPEN)
+}
+
+fn answer(link: &mut UnixStream, answer: &Answer) -> anyhow::Result<()> {
+    let mut line = serde_json::to_vec(answer)?;
+    line.push(b'\n');
+    link.write_all(&line).context("cannot answer the shell")
 }
 
 fn read_request(link: &UnixStream) -> anyhow::Result<Request> {

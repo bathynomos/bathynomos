@@ -24,9 +24,10 @@ LimitCORE=0
 
 # What the network sends is parsed here. The program sees the journal, what the kernel
 # says of the machine, its own file and journalctl, and nothing else of the console: no
-# game, no save, no setting.
+# game, no save, no setting. The loader of programs is in /lib64 on a PC and in /lib on
+# 64-bit ARM.
 TemporaryFileSystem=/:ro
-BindReadOnlyPaths=/usr/lib /lib64 /usr/bin/bathynomos-logs /usr/bin/journalctl /usr/share/fonts/manrope
+BindReadOnlyPaths=/usr/lib /lib -/lib64 /usr/bin/bathynomos-logs /usr/bin/journalctl /usr/share/fonts/manrope
 BindReadOnlyPaths=/dev/null /sys /etc/machine-id -/var/log/journal -/run/log/journal /run/systemd/journal
 ProtectProc=invisible
 DevicePolicy=closed

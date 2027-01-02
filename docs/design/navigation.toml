@@ -6273,6 +6273,11 @@ button = "event:report-ready"
 target = "Problem report (code)"
 hint = ""
 [[node.action]]
+button = "event:network-unusable"
+target = "Problem report (no network)"
+effect = "it gives no address that a phone could reach"
+hint = ""
+[[node.action]]
 button = "event:report-stopped"
 target = "Problem report (failed)"
 hint = ""

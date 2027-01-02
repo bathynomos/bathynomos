@@ -18,6 +18,9 @@ const OF_THE_NETWORK: [&str; 2] = ["NetworkManager", "wpa_supplicant"];
 /// the file: the others repeat the message in them, or say more than it does.
 const OURS: &str = "bathynomos";
 
+/// What some of them put before the names of these fields.
+const PREFIX: &str = "F_";
+
 /// The fields that describe an entry, and not what happened.
 const DESCRIPTIONS: [&str; 7] = [
     "CODE_",
@@ -131,7 +134,10 @@ impl Entry {
                     && !name.starts_with('_')
                     && !DESCRIPTIONS.iter().any(|start| name.starts_with(start))
             })
-            .filter_map(|(name, value)| Some((name.to_lowercase(), text(value)?)))
+            .filter_map(|(name, value)| {
+                let name = name.strip_prefix(PREFIX).unwrap_or(name);
+                Some((name.to_lowercase(), text(value)?))
+            })
             .collect();
         Some(Self {
             at: number("__REALTIME_TIMESTAMP")?.try_into().ok()?,
