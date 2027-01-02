@@ -331,6 +331,7 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Quick access: Layout | `columns` |
 | Quick access: Swap screens | `swap` |
 | Quick access: Change disc | `disc` |
+| Quick access: Play together, and its notices | `users` |
 | Quick access: Close game | `x` |
 | Quick access: Sleep | `moon` |
 | Quick access: Power | `power` |

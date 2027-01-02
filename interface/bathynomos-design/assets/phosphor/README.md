@@ -21,7 +21,7 @@
 `shuffle-bold.svg`, `skip-back-fill.svg`, `skip-forward-fill.svg`,
 `speaker-high-fill.svg`, `speaker-x-fill.svg`, `squares-four-fill.svg`, `star-fill.svg`, `subtitles-fill.svg`,
 `sun-fill.svg`, `swap-fill.svg`, `text-aa-bold.svg`, `trash-fill.svg`,
-`trophy-fill.svg`, `usb-fill.svg`, `user-fill.svg`, `warning-circle-fill.svg`,
+`trophy-fill.svg`, `usb-fill.svg`, `user-fill.svg`, `users-fill.svg`, `warning-circle-fill.svg`,
 `warning-fill.svg`, `waveform-bold.svg`, `wifi-high-bold.svg`, `wifi-low-bold.svg`, `wifi-medium-bold.svg`,
 `wifi-none-bold.svg`, `x-bold.svg`: Phosphor, fill style, and bold for the
 glyphs that are only lines, for the outline of `arrow-fat-up` and for `columns`,

@@ -44,7 +44,9 @@ No byte was lost or changed in any run, also when the consoles are half a frame 
 - **A row in the menu over the game** does the same when asked, for the games that the console cannot see wait.
 - **Only the paired consoles and the friends of a console are offered**, and only they are told that a game waits.
 
-The exact screens are drawn and agreed before they are built.
+The screens are in [experience.md](../design/experience.md#play-together).
+
+**How two consoles agree.** The shells speak as peers, over the service `play-together` of the same connection. Each tells its open game (title, protocol, player, whether it waits for a partner) to the consoles that have one of the same protocol, and to all of them when its game starts to wait or its player opens the list. The player's yes or no goes to the console concerned alone. Each side remembers both answers, and once both are yes, the console with the lower key opens the link and is its number 0: no console decides for the other, and words that cross on the way lead both to the same end. A console that hears nothing back in time, or whose connection ends, counts as gone.
 
 ### The order
 1. Game Boy and Game Boy Color, two consoles.
@@ -53,7 +55,7 @@ The exact screens are drawn and agreed before they are built.
 4. Game Boy Advance. Its cable exchanges several times a frame, and was made for that alone: it is for two games on one console, where nothing is late. Between two consoles, the Wireless Adapter, which the games expected to be slow.
 5. PSP.
 6. Nintendo DS. Its wireless gives an answer a few milliseconds at most: over a network cable, and not promised over Wi-Fi.
-7. The Game Boy Advance linked to a GameCube, last. It is within reach: Dolphin can run that handheld inside itself, with mGBA. BathynomOS's build leaves that out, the libretro port draws none of its picture and gives it no buttons, and the save of the handheld's game has to be lent. So it starts on one console, with the handheld on a second screen, once Dolphin's port has these. Read in the sources, never run.
+7. The Game Boy Advance linked to a GameCube, last. It is a live link like the others: two games that run, each in its own engine, with its own save, picture and buttons. Dolphin waits for each answer, so it comes first on one console with two games in front, then between two consoles once measured there. Never run.
 
 Each step says what it does not reach. A system is offered only once two games written for it exchange data in the tests, and then only to the consoles fast enough for the game.
 
