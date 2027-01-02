@@ -535,16 +535,22 @@ const ROUTER: &str = "10.0.2.2";
 const NAME_SERVER: &str = "10.0.2.3";
 
 /// System unit that imports the payload's games into the player's library, as the
-/// player, before the session starts.
+/// player, before the session starts. In the power cuts scenario, only the first boot does: a
+/// later one would bring back a game that a cut lost.
 const LIBRARY_SERVICE: &str = "bathynomos-vm-library.service";
 
 fn library_unit(scenario: Scenario) -> String {
     let games = games_folder(scenario);
+    let condition = match scenario {
+        Scenario::PowerCuts => format!("ConditionPathExists=!{FIRST_BOOT_RECORD}\n"),
+        _ => String::new(),
+    };
     format!(
         "\
 [Unit]
 Description=Import the VM test payload's games into the library
 ConditionPathExists=!/etc/initrd-release
+{condition}\
 RequiresMountsFor=/run/payload /var/lib/bathynomos
 Before=bathynomos-session.service
 
@@ -733,7 +739,7 @@ const HOME_SERVICE_UNIT: &str =
     include_str!("../../../home/bathynomos-home/dist/bathynomos-home.service");
 
 /// What makes this machine the `console` of its number on the network that `scenario` shares
-/// with others. In the my devices scenario, the first one alone starts with the game.
+/// with others. In the my devices scenario, the first one alone starts with games.
 pub fn console_credentials(scenario: Scenario, console: u32) -> Vec<Credential> {
     let mut credentials = vec![
         Credential::new("systemd.extra-unit.run-steps.mount", STEPS_MOUNT_UNIT),
@@ -2211,6 +2217,11 @@ mod tests {
                 "ExecStart=/run/payload/{LIBRARY_BINARY} /run/payload/{}\n",
                 games_folder(scenario)
             )));
+        }
+        let only_first_boot = format!("\nConditionPathExists=!{FIRST_BOOT_RECORD}\nRequires");
+        for scenario in [Scenario::Play, Scenario::PowerCuts] {
+            let is_first_only = library_unit(scenario).contains(&only_first_boot);
+            assert_eq!(is_first_only, scenario == Scenario::PowerCuts);
         }
         assert!(RESULTS_MOUNT_UNIT.contains(&format!("What={RESULTS_MOUNT_TAG}\n")));
     }

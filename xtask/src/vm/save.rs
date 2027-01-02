@@ -9,7 +9,7 @@ use std::str::FromStr;
 
 use anyhow::{Context, Result, bail, ensure};
 use bathynomos_games::{GameId, ProfileId};
-use bathynomos_library::{DISC_READER, Library};
+use bathynomos_library::{DISC_READER, Library, Play};
 use bathynomos_test_save::RomCounts;
 
 use super::guest::PLAY_SECONDS;
@@ -209,8 +209,8 @@ pub fn check(scenario: Scenario, saves: &Path) -> Result<u32> {
     Ok(save.seconds / turns(scenario))
 }
 
-/// Checks that `data`, a copy of the player's data, still holds the game `rom` and the save of the
-/// one time it was played.
+/// Checks that `data`, a copy of the player's data, still holds the game `rom`, and the save and the
+/// history of the one time it was played.
 pub fn check_kept(scenario: Scenario, data: &Path, rom: &Path) -> Result<()> {
     check(scenario, &data.join("saves"))?;
     let library = open_library(data)?;
@@ -225,25 +225,34 @@ pub fn check_kept(scenario: Scenario, data: &Path, rom: &Path) -> Result<()> {
         read(&files.content)? == read(rom)?,
         "the game is not what was imported"
     );
+    let played = plays(&library)?;
+    ensure!(
+        played.len() == 1,
+        "the library tells of {} games played, expected one",
+        played.len()
+    );
     Ok(())
 }
 
 /// Checks that the one game played is a favourite in `data`, a copy of the player's data.
 pub fn check_favourite(data: &Path) -> Result<()> {
-    let library = open_library(data)?;
-    let profile = library
-        .current_profile()?
-        .context("the console has no current profile")?;
-    let history = library.history(&profile.id)?;
-    let favourites: Vec<_> = (history.values())
-        .filter(|play| !play.play_time.is_zero())
-        .map(|play| play.favourite)
-        .collect();
+    let played = plays(&open_library(data)?)?;
+    let favourites: Vec<_> = played.iter().map(|play| play.favourite).collect();
     ensure!(
         favourites == [true],
         "whether each game played is a favourite: {favourites:?}, expected one that is"
     );
     Ok(())
+}
+
+/// What the current profile of `library` did in each game that it played.
+fn plays(library: &Library) -> Result<Vec<Play>> {
+    let profile = library
+        .current_profile()?
+        .context("the console has no current profile")?;
+    let history = library.history(&profile.id)?;
+    let played = |play: &Play| !play.play_time.is_zero();
+    Ok(history.into_values().filter(played).collect())
 }
 
 /// The library of `data`, a copy of the player's data.
