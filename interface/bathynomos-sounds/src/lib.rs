@@ -78,12 +78,13 @@ impl Play {
 /// as long as the process lives. `name` is that of the program, for the sound
 /// server.
 pub fn play(name: &'static str) -> Result<SoundSender> {
-    let clips = Arc::new(Clips::decode()?);
     let (sender, asked) = pw::channel::channel();
     thread::Builder::new()
         .name("sounds".into())
         .spawn(move || {
-            if let Err(error) = serve(name, None, &clips, asked) {
+            let served =
+                Clips::decode().and_then(|clips| serve(name, None, &Arc::new(clips), asked));
+            if let Err(error) = served {
                 error!(
                     error = format!("{error:#}"),
                     "the interface sounds are lost"
@@ -94,12 +95,28 @@ pub fn play(name: &'static str) -> Result<SoundSender> {
     Ok(sender)
 }
 
-/// The sounds in memory, each at its level.
-struct Clips([Vec<Frame>; Sound::ALL.len()]);
+/// A sound as its file holds it, in half the memory of the frames it is played
+/// as, and what brings it to its level.
+#[derive(Default)]
+struct Clip {
+    samples: Vec<[i16; CHANNELS]>,
+    gain: f32,
+}
+
+impl Clip {
+    fn frame(&self, at: usize) -> Option<Frame> {
+        self.samples
+            .get(at)
+            .map(|samples| samples.map(|sample| f32::from(sample) * self.gain))
+    }
+}
+
+/// The sounds in memory.
+struct Clips([Clip; Sound::ALL.len()]);
 
 impl Clips {
     fn decode() -> Result<Self> {
-        let mut clips = [const { Vec::new() }; Sound::ALL.len()];
+        let mut clips: [Clip; Sound::ALL.len()] = Default::default();
         for sound in Sound::ALL {
             clips[sound as usize] =
                 decode(sound).with_context(|| format!("cannot decode the sound {sound:?}"))?;
@@ -108,35 +125,33 @@ impl Clips {
     }
 }
 
-fn decode(sound: Sound) -> Result<Vec<Frame>> {
+fn decode(sound: Sound) -> Result<Clip> {
     let reader = hound::WavReader::new(sound.wav())?;
     let spec = reader.spec();
     ensure!(
         spec.sample_rate == RATE && spec.bits_per_sample == 16,
         "unexpected format {spec:?}"
     );
-    let mut samples = reader
+    let samples = reader
         .into_samples::<i16>()
-        .map(|sample| Ok(f32::from(sample?)))
-        .collect::<Result<Vec<f32>>>()?;
+        .collect::<Result<Vec<i16>, _>>()?;
+    let level = |sample: i16| f32::from(sample).abs();
     let peak = samples
         .iter()
-        .fold(0.0_f32, |peak, sample| peak.max(sample.abs()));
+        .fold(0.0_f32, |peak, &sample| peak.max(level(sample)));
     ensure!(peak > 0.0, "a silent file");
-    let gain = 10_f32.powf(sound.peak_db() / 20.0) / peak;
-    for sample in &mut samples {
-        *sample *= gain;
-    }
-    let frames: Vec<Frame> = match spec.channels {
+    let frames: Vec<_> = match spec.channels {
         1 => samples.into_iter().map(|sample| [sample; 2]).collect(),
         2 => samples.as_chunks().0.to_vec(),
         channels => return Err(anyhow!("{channels} channels")),
     };
-    let audible = AUDIBLE * gain * peak;
-    Ok(frames
-        .into_iter()
-        .skip_while(|frame| frame.iter().all(|sample| sample.abs() < audible))
-        .collect())
+    Ok(Clip {
+        samples: frames
+            .into_iter()
+            .skip_while(|frame| frame.iter().all(|&sample| level(sample) < AUDIBLE * peak))
+            .collect(),
+        gain: 10_f32.powf(sound.peak_db() / 20.0) / peak,
+    })
 }
 
 /// Serves the sounds asked for. The connection to the sound server, the one
@@ -381,7 +396,7 @@ impl Mix {
             let Some((at, gains)) = *playing else {
                 continue;
             };
-            *playing = clip.get(at).map(|frame| {
+            *playing = clip.frame(at).map(|frame| {
                 for ((mixed, sample), gain) in mixed.iter_mut().zip(frame).zip(gains) {
                     *mixed += sample * gain;
                 }
@@ -442,6 +457,11 @@ mod tests {
             .fold(0.0, |peak, sample| sample.abs().max(peak))
     }
 
+    fn frames(clips: &Clips, sound: Sound) -> Vec<Frame> {
+        let clip = &clips.0[sound as usize];
+        (0..).map_while(|at| clip.frame(at)).collect()
+    }
+
     fn cue(sound: Sound) -> Cue {
         Cue {
             play: sound.into(),
@@ -453,8 +473,8 @@ mod tests {
     fn every_sound_peaks_at_its_level_and_ends_before_the_stream_does() -> Result<()> {
         let clips = Clips::decode()?;
         for sound in Sound::ALL {
-            let clip = &clips.0[sound as usize];
-            let peak = 20.0 * peak(clip).log10();
+            let clip = frames(&clips, sound);
+            let peak = 20.0 * peak(&clip).log10();
             assert!(
                 (peak - sound.peak_db()).abs() < 0.1,
                 "{sound:?} peaks at {peak} dB"
@@ -528,7 +548,7 @@ mod tests {
                 Sound::Boot => -27.0,
                 Sound::Home => -31.0,
             };
-            let measured = loudness_lufs(&clips.0[sound as usize]);
+            let measured = loudness_lufs(&frames(&clips, sound));
             assert!(
                 (measured - designed).abs() < 0.2,
                 "{sound:?} plays at {measured} LUFS"
@@ -542,7 +562,7 @@ mod tests {
         let clips = Arc::new(Clips::decode()?);
         let (mut cues, queue) = rtrb::RingBuffer::new(QUEUE);
         let mut mix = Mix::new(Arc::clone(&clips), queue);
-        let [tick, accept] = [Sound::Move, Sound::Accept].map(|sound| &clips.0[sound as usize]);
+        let [tick, accept] = [Sound::Move, Sound::Accept].map(|sound| frames(&clips, sound));
         assert_eq!(mix.next(), [0.0; CHANNELS]);
 
         cues.push(cue(Sound::Move))?;
