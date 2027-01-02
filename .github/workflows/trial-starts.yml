@@ -1,0 +1,44 @@
+name: trial-starts
+
+on:
+  push:
+    branches: [claude/project-thread-qfwlpq]
+    paths: [.github/trial/**, .github/workflows/trial-starts.yml]
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  starts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    container:
+      image: archlinux:base-20261213.0.638843@sha256:41533ff3bb032b592d715e3b9cb77853bb2135778af096eb618cec6e80eac08c
+      options: --privileged
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/arch-snapshot
+        with:
+          packages: >-
+            dosfstools mtools qemu-system-x86 qemu-system-x86-firmware qemu-hw-display-virtio-vga
+            qemu-hw-display-virtio-gpu qemu-img edk2-ovmf virt-firmware python python-cryptography python-pyee zstd
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vm-inputs
+          path: out
+          run-id: 53335519874
+          github-token: ${{ github.token }}
+      - run: tar --extract --file=out/vm-inputs.tar.zst && rm out/vm-inputs.tar.zst
+      - run: grep -m1 'model name' /proc/cpuinfo; uname -r; python3 .github/trial/starts.py 45
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hangs-${{ matrix.part }}
+          path: out/hangs
+          if-no-files-found: ignore
+          retention-days: 7
