@@ -104,7 +104,7 @@
       has compared the LinkProtocol of both games before. A link replaces the
       one before. Returns whether the game is linked: false from an engine
       whose LinkProtocol is "", when the core refuses, and when the other end
-      is closed already. The link ends when
+      is found closed meanwhile. The link ends when
       the other end closes the socket. Both games pause together: what that
       means is in protocols/game-link.md.
     -->

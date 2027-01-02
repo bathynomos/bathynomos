@@ -37,9 +37,9 @@ pub(super) const SERVICE: &str = "play-together";
 /// How long a console that did not hear twice is left alone.
 const LEFT_ALONE: Duration = Duration::from_secs(5);
 
-/// How long after a link two games that still look for each other ask nothing: they do for a while
+/// How long after a link two games that look for each other ask nothing: they still do for a while
 /// where a player just stopped.
-const AFTER_LINK: Duration = Duration::from_secs(10);
+const REST: Duration = Duration::from_secs(10);
 
 /// How a console stands with another one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -167,6 +167,7 @@ pub(super) struct Together {
     pub(super) seat: Seat,
     /// The last link.
     linked: Option<Linked>,
+    rest: Option<Rest>,
     /// The questions that both games ask by looking for each other.
     sought: Questions,
     /// What was last told of those to play with.
@@ -198,8 +199,24 @@ struct Linked {
     yes: YesNumber,
     /// Whether the shell did not tell of the open game since.
     is_new: bool,
-    /// When the open game could be linked again.
-    ended: Option<Instant>,
+    has_ended: bool,
+}
+
+/// The time after a link in which its games ask nothing by looking for each other.
+struct Rest {
+    console: PublicKey,
+    since: Instant,
+    /// Whether they would have asked.
+    is_held_back: bool,
+}
+
+impl Rest {
+    /// Whether the games do not ask now because of it, which is noted.
+    fn holds_back(&mut self, console: &PublicKey) -> bool {
+        let is_about = self.console == *console;
+        self.is_held_back |= is_about;
+        is_about
+    }
 }
 
 /// Another console.
@@ -232,11 +249,18 @@ impl Other {
 struct Telling {
     number: u64,
     asks: bool,
-    /// Whether another one is to follow.
-    is_stale: bool,
+    /// The one to follow, which asks or not.
+    next: Option<bool>,
     /// Whether it was lost before. One connection that gives way to another loses what it
     /// carried.
     is_again: bool,
+}
+
+impl Telling {
+    /// Whether the last stance asks, in the place of one that was lost.
+    fn asks_at_last(&self) -> bool {
+        self.asks || self.next.unwrap_or_default()
+    }
 }
 
 impl<R: Fn(Report)> Keeper<R> {
@@ -251,18 +275,21 @@ impl<R: Fn(Report)> Keeper<R> {
         let seeks_anew = seeks(&game) && !seeks(&self.together.game);
         if let Some(linked) = &mut self.together.linked {
             linked.is_new = false;
-            if game.is_some() {
-                linked.ended.get_or_insert_with(Instant::now);
+            if game.is_some() && !std::mem::replace(&mut linked.has_ended, true) {
+                let console = linked.console;
+                self.rest_from(console);
             }
         }
         if is_another {
             self.withdraw();
         }
-        let just_linked = self.just_linked_with();
         self.together.game = game;
         let mut to_tell = BTreeSet::new();
         for (console, other) in &mut self.together.others {
-            other.is_seek_over &= !seeks_anew || just_linked == Some(*console);
+            if seeks_anew {
+                let rest = self.together.rest.as_mut();
+                other.is_seek_over = rest.is_some_and(|rest| rest.holds_back(console));
+            }
             if is_another && other.yes.is_some() {
                 other.refuse(NotLinked::Failed);
                 to_tell.insert(*console);
@@ -310,11 +337,35 @@ impl<R: Fn(Report)> Keeper<R> {
         }
     }
 
-    /// The console whose game was linked to the open one a moment ago.
-    fn just_linked_with(&self) -> Option<PublicKey> {
-        let linked = self.together.linked.as_ref()?;
-        let is_recent = linked.ended.is_none_or(|at| at.elapsed() < AFTER_LINK);
-        is_recent.then_some(linked.console)
+    /// The link with `console` is over.
+    fn rest_from(&mut self, console: PublicKey) {
+        let before = self.together.rest.take();
+        self.together.rest = Some(Rest {
+            console,
+            since: Instant::now(),
+            is_held_back: before.is_some_and(|rest| rest.console == console && rest.is_held_back),
+        });
+        let over = Timer::after(REST).map(|_| Answer::Rested);
+        self.awaited_answers.push(over.boxed());
+    }
+
+    /// The games may ask again, and do if they looked for each other meanwhile.
+    pub(super) fn rested(&mut self) {
+        let is_over = |rest: &mut Rest| rest.since.elapsed() >= REST;
+        let Some(rest) = self.together.rest.take_if(is_over) else {
+            return;
+        };
+        if !rest.is_held_back {
+            return;
+        }
+        let own = self.together.game.as_ref();
+        let do_both = own.is_some_and(|own| own.seeks) && self.seeks_this_one(&rest.console);
+        let is_seek_over = do_both && !self.together.sought.may_ask(rest.console);
+        if let Some(other) = self.together.others.get_mut(&rest.console) {
+            other.is_seek_over = is_seek_over;
+            self.tell_partners();
+            self.tell_stance(rest.console, false);
+        }
     }
 
     fn looks_for_game(&self) -> bool {
@@ -345,8 +396,7 @@ impl<R: Fn(Report)> Keeper<R> {
     fn tell_stance(&mut self, console: PublicKey, asks: bool) {
         let other = self.together.others.entry(console).or_default();
         if let Some(telling) = &mut other.telling {
-            telling.is_stale = true;
-            telling.asks |= asks;
+            telling.next = Some(asks || telling.next.unwrap_or_default());
         } else {
             self.say_stance(console, asks, false);
         }
@@ -369,7 +419,7 @@ impl<R: Fn(Report)> Keeper<R> {
         other.telling = Some(Telling {
             number,
             asks,
-            is_stale: false,
+            next: None,
             is_again,
         });
         let stance = Stance {
@@ -392,11 +442,11 @@ impl<R: Fn(Report)> Keeper<R> {
             return;
         };
         if is_heard {
-            if telling.is_stale {
-                self.say_stance(console, telling.asks, false);
+            if let Some(asks) = telling.next {
+                self.say_stance(console, asks, false);
             }
         } else if !telling.is_again {
-            self.say_stance(console, telling.asks, true);
+            self.say_stance(console, telling.asks_at_last(), true);
         } else if other.speaks {
             other.telling = Some(telling);
             let later = Timer::after(LEFT_ALONE).map(move |_| Answer::TellAgain(console, number));
@@ -413,7 +463,8 @@ impl<R: Fn(Report)> Keeper<R> {
         let other = self.together.others.get(&console);
         let telling = other.and_then(|other| other.telling.as_ref());
         if let Some(telling) = telling.filter(|telling| telling.number == number) {
-            self.say_stance(console, telling.asks, false);
+            let asks = telling.asks_at_last();
+            self.say_stance(console, asks, false);
         }
     }
 
@@ -458,7 +509,8 @@ impl<R: Fn(Report)> Keeper<R> {
         let own = self.together.game.as_ref();
         let is_to_ask = own.is_some_and(|own| own.seeks) && self.agreed_with(&from).is_none();
         let is_seek_over = if self.seeks_this_one(&from) && !did_seek {
-            self.just_linked_with() == Some(from)
+            let rest = self.together.rest.as_mut();
+            rest.is_some_and(|rest| rest.holds_back(&from))
                 || is_to_ask && !self.together.sought.may_ask(from)
         } else {
             before.1
@@ -517,6 +569,7 @@ impl<R: Fn(Report)> Keeper<R> {
         {
             // That player gave up while the link was made.
             self.together.linked = None;
+            self.rest_from(from);
             self.tell(Report::PlaysAlone(device_id(&from), no.why));
         }
     }
@@ -561,6 +614,7 @@ impl<R: Fn(Report)> Keeper<R> {
         let Some(linked) = self.together.linked.take() else {
             return;
         };
+        self.rest_from(linked.console);
         let other = self.together.others.get_mut(&linked.console);
         if let Some((_, reason)) = other.and_then(|other| other.over.as_mut()) {
             reason.get_or_insert(why);
@@ -681,7 +735,7 @@ impl<R: Fn(Report)> Keeper<R> {
             console,
             yes: agreed.yes.number,
             is_new: true,
-            ended: None,
+            has_ended: false,
         });
         let other = self.together.others.entry(console).or_default();
         other.yes = None;
@@ -722,6 +776,10 @@ impl<R: Fn(Report)> Keeper<R> {
     /// Neither player is asked about the other again until a game seeks anew, or one of them
     /// asks.
     fn part(&mut self, console: PublicKey, why: NotLinked) {
+        let rest = self.together.rest.as_mut();
+        if let Some(rest) = rest.filter(|rest| rest.console == console) {
+            rest.is_held_back = false;
+        }
         if let Some(other) = self.together.others.get_mut(&console) {
             other.refuse(why);
             other.is_seek_over = true;

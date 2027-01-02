@@ -240,6 +240,8 @@ enum Answer {
     StanceTold(PublicKey, u64, bool),
     /// It did not, a while ago.
     TellAgain(PublicKey, u64),
+    /// The games that were linked may ask again.
+    Rested,
     /// The programs carry the packets between the open game and that of this console, or could
     /// not.
     LinkMade(PublicKey, Agreement, bool),
@@ -408,6 +410,7 @@ impl<R: Fn(Report)> Keeper<R> {
             Answer::WordSaid(to, word, is_heard) => self.word_said(to, word, is_heard),
             Answer::StanceTold(to, number, is_heard) => self.stance_told(to, number, is_heard),
             Answer::TellAgain(to, number) => self.tell_again(to, number),
+            Answer::Rested => self.rested(),
             Answer::LinkMade(with, agreement, is_made) => {
                 self.link_made(with, agreement, is_made);
             }

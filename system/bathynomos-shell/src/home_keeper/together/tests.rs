@@ -249,11 +249,68 @@ fn games_that_were_just_linked_ask_nothing() -> TestResult {
     keeper.hear_stance(from, stance(&friend, true, None));
     assert!(!played.is_asked());
 
-    let linked = keeper.together.linked.as_mut().ok_or("no link")?;
-    linked.ended = Instant::now().checked_sub(AFTER_LINK);
+    let end_rest = |keeper: &mut Keeper<_>| -> TestResult {
+        let rest = keeper.together.rest.as_mut().ok_or("no rest")?;
+        rest.since = Instant::now().checked_sub(REST).ok_or("no time")?;
+        keeper.rested();
+        Ok(())
+    };
+    keeper.rested();
+    assert!(!played.is_asked(), "the rest is not over");
+    end_rest(&mut keeper)?;
+    assert!(played.is_asked(), "they still look for each other");
+
+    // A player who gives up as the games are linked is not asked at once either.
+    linked(&mut keeper, game.clone(), &friend)?;
+    keeper.answer_partner(device_id(&from), false);
     keeper.hear_stance(from, quiet);
     keeper.hear_stance(from, stance(&friend, true, None));
-    assert!(played.is_asked());
+    assert!(!played.is_asked());
+    Ok(())
+}
+
+#[test]
+fn greetings_that_cross_come_to_rest() -> TestResult {
+    let (friend, salon) = friend_and_console()?;
+    let keys = [salon.befriend(&friend)?, friend.befriend(&salon)?];
+    let mut keepers = [
+        salon.keeper_without_program(drop),
+        friend.keeper_without_program(drop),
+    ];
+    let telling = |keeper: &Keeper<_>, to: &PublicKey| {
+        let telling = keeper.together.others.get(to)?.telling.as_ref()?;
+        Some((telling.number, telling.asks))
+    };
+    for (keeper, to) in keepers.iter_mut().zip(keys) {
+        keeper.greet_player(to);
+    }
+    for _ in 0..3 {
+        // What both say crosses, and is heard before either knows that its own was.
+        let said = [0, 1].map(|one| telling(&keepers[one], &keys[one]));
+        for (one, other) in [(0, 1), (1, 0)] {
+            if let Some((_, asks)) = said[other] {
+                let game = None;
+                let (yes, no) = (None, None);
+                keepers[one].hear_stance(
+                    keys[one],
+                    Stance {
+                        game,
+                        yes,
+                        no,
+                        asks,
+                    },
+                );
+            }
+        }
+        for one in [0, 1] {
+            if let Some((number, _)) = said[one] {
+                keepers[one].stance_told(keys[one], number, true);
+            }
+        }
+    }
+    for (keeper, to) in keepers.iter().zip(&keys) {
+        assert_eq!(telling(keeper, to), None);
+    }
     Ok(())
 }
 
