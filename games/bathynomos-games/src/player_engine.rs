@@ -208,7 +208,7 @@ impl Engine {
         if !manifest.arguments.is_empty() {
             return Err(PlayerEngineError::ReservedKey("arguments").into());
         }
-        if manifest.virtual_machine {
+        if !manifest.virtual_machine.is_empty() {
             return Err(PlayerEngineError::ReservedKey("virtual-machine").into());
         }
         let import_dir = own
@@ -715,7 +715,7 @@ extensions = ["exa", "ex2"]
             ),
             (
                 "control = \"none\"",
-                "virtual-machine = true",
+                "virtual-machine = [\"aarch64\"]",
                 PlayerEngineError::ReservedKey("virtual-machine"),
             ),
             (

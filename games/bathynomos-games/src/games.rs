@@ -28,7 +28,7 @@ use crate::security_context::{ProgramKind, SecurityContext, SecurityContextError
 use crate::systemd::{ManagerProxy, ServiceProxy, UnitProxy};
 use crate::unit::{
     ACHIEVEMENTS, ENV_ACHIEVEMENTS, ENV_CONTROL, ENV_ENGINE, ENV_GAME, ENV_PROFILE,
-    INSTALLATION_PATTERN, NO_CONTROL, PATTERN, RuntimePaths, UnitName, UnitPlan, is_apart,
+    INSTALLATION_PATTERN, KVM, NO_CONTROL, PATTERN, RuntimePaths, UnitName, UnitPlan, is_apart,
 };
 use crate::unit_file::UnitFile;
 use crate::{
@@ -340,7 +340,9 @@ impl Games {
             files,
             save_dir,
             achievements: session.map(|session| (achievements_file.as_str(), session)),
-            virtual_machine: trials && engine.makes_virtual_machines(),
+            virtual_machine: trials
+                && engine.makes_virtual_machines(env::consts::ARCH)
+                && Path::new(KVM).exists(),
             drives: app.is_some_and(|app| app.drives),
             history_off: app.is_some_and(|app| !app.keeps_history),
             network,

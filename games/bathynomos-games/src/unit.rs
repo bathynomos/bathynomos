@@ -199,8 +199,8 @@ const JOURNAL_SOCKET: &str = "/run/systemd/journal/socket";
 /// Directory of the GPUs' device nodes.
 const DRI_DIR: &str = "/dev/dri";
 
-/// The device that makes virtual machines.
-const KVM: &str = "/dev/kvm";
+/// The device that makes virtual machines, absent where the kernel has none.
+pub(crate) const KVM: &str = "/dev/kvm";
 
 /// The render nodes in `dir`, sorted. The primary nodes next to them, `card*`, control the
 /// displays: whoever opens one while the compositor is away takes the screen.

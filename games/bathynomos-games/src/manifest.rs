@@ -311,7 +311,7 @@ pub(crate) struct Manifest {
     #[serde(default)]
     requires: Requirements,
     #[serde(default, rename = "virtual-machine")]
-    pub virtual_machine: bool,
+    pub virtual_machine: Vec<String>,
 }
 
 impl Manifest {
@@ -343,7 +343,7 @@ pub struct Engine {
     /// What only an engine that the player brought has.
     player: Option<PlayerEngine>,
     requirements: Requirements,
-    virtual_machine: bool,
+    virtual_machine: Vec<String>,
     /// Absolute path of the program, `exec[0]`.
     program: String,
     /// `exec[1..]`.
@@ -514,9 +514,9 @@ impl Engine {
         self.args.contains(&Arg::Trials)
     }
 
-    /// Whether those run games in a virtual machine.
-    pub(crate) fn makes_virtual_machines(&self) -> bool {
-        self.virtual_machine
+    /// Whether those run games in a virtual machine on the processors of `arch`.
+    pub(crate) fn makes_virtual_machines(&self, arch: &str) -> bool {
+        self.virtual_machine.iter().any(|known| known == arch)
     }
 
     /// Whether the engine runs installers.
@@ -1568,9 +1568,10 @@ gba = ["--option", "b=2"]
     #[test]
     fn an_engine_says_that_it_makes_virtual_machines() -> TestResult {
         let plain = manifest("\"gba\"");
-        assert!(!Engine::parse("e", &plain)?.makes_virtual_machines());
-        let engine = Engine::parse("e", &format!("virtual-machine = true\n{plain}"))?;
-        assert!(engine.makes_virtual_machines());
+        assert!(!Engine::parse("e", &plain)?.makes_virtual_machines("aarch64"));
+        let engine = Engine::parse("e", &format!("virtual-machine = [\"aarch64\"]\n{plain}"))?;
+        assert!(engine.makes_virtual_machines("aarch64"));
+        assert!(!engine.makes_virtual_machines("x86_64"));
         Ok(())
     }
 

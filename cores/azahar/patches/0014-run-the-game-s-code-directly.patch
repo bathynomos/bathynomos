@@ -91,10 +91,10 @@ index 4ff722b..e83b330 100644
  if (NOT MSVC)
 diff --git a/src/core/arm/direct/arm_direct.cpp b/src/core/arm/direct/arm_direct.cpp
 new file mode 100644
-index 0000000..b53ba00
+index 0000000..deb8f28
 --- /dev/null
 +++ b/src/core/arm/direct/arm_direct.cpp
-@@ -0,0 +1,352 @@
+@@ -0,0 +1,358 @@
 +// Copyright 2026 The BathynomOS Authors
 +// Licensed under GPLv2 or any later version
 +// Refer to the license.txt file included.
@@ -228,10 +228,12 @@ index 0000000..b53ba00
 +        return;
 +    }
 +    while (!halted && GetTimer().GetDowncount() > 0) {
-+        processor.Limit(GetTimer().GetDowncount() * SECOND / TICKS_PER_SECOND + 1);
++        const u64 limit = GetTimer().GetDowncount() * SECOND / TICKS_PER_SECOND + 1;
++        processor.Limit(limit);
 +        const auto start = std::chrono::steady_clock::now();
 +        const Direct::Stopped stopped = processor.Run();
-+        const u64 time = processor.Elapsed();
++        // Linux may have run something else meanwhile.
++        const u64 time = std::min(processor.Elapsed(), limit);
 +        counts.stops++;
 +        counts.outside_ns += Since(start) - time;
 +        direct_time += time;
@@ -279,6 +281,7 @@ index 0000000..b53ba00
 +    ThreadContext context;
 +    SaveContext(context);
 +    translator.LoadContext(context);
++    translator.ClearExclusiveState();
 +    translator.SetCP15Register(CP15_THREAD_UPRW, GetCP15Register(CP15_THREAD_UPRW));
 +    translator.SetCP15Register(CP15_THREAD_URO, GetCP15Register(CP15_THREAD_URO));
 +    translating = true;
@@ -420,13 +423,16 @@ index 0000000..b53ba00
 +}
 +
 +void ARM_Direct::InvalidateCacheRange(u32 start_address, std::size_t length) {
++    translator.InvalidateCacheRange(start_address, length);
++    if (!current_page_table) {
++        return;
++    }
 +    const u64 first = start_address >> Memory::CITRA_PAGE_BITS;
 +    const u64 end = std::min<u64>((u64{start_address} + length + Memory::CITRA_PAGE_MASK) >>
 +                                      Memory::CITRA_PAGE_BITS,
 +                                  Memory::PAGE_TABLE_NUM_ENTRIES);
 +    direct_memory->GetMachine().Unmap(direct_memory->GetSpace(current_page_table), start_address,
 +                                      end - first);
-+    translator.InvalidateCacheRange(start_address, length);
 +}
 +
 +void ARM_Direct::ClearExclusiveState() {
@@ -570,10 +576,10 @@ index 0000000..e352aba
 +} // namespace Core
 diff --git a/src/core/arm/direct/monitor.S b/src/core/arm/direct/monitor.S
 new file mode 100644
-index 0000000..3d5324c
+index 0000000..219b162
 --- /dev/null
 +++ b/src/core/arm/direct/monitor.S
-@@ -0,0 +1,207 @@
+@@ -0,0 +1,215 @@
 +// Copyright 2026 The BathynomOS Authors
 +// Licensed under GPLv2 or any later version
 +// Refer to the license.txt file included.
@@ -604,6 +610,14 @@ index 0000000..3d5324c
 +    stp w10, w11, [sp, #40]
 +    stp w12, w13, [sp, #48]
 +    str w14, [sp, #56]
++.endm
++
++// Some processors give a 32-bit load the data of a 64-bit one at an address whose lower half is
++// the same, unless this register is written in between (erratum 845719 of Cortex-A53). Linux does
++// it for its own programs, and not for those of a virtual machine.
++.macro enter_game
++    msr contextidr_el1, xzr
++    eret
 +.endm
 +
 +.macro load_constant register, value
@@ -695,7 +709,7 @@ index 0000000..3d5324c
 +    load_constant w23, FLOAT_CONTROL
 +    and w23, w22, w23
 +    msr fpcr, x23
-+    eret
++    enter_game
 +1:  msr cntv_ctl_el0, xzr
 +    b saved
 +
@@ -777,16 +791,16 @@ index 0000000..3d5324c
 +again: // also after an interrupt of the time before, or that was gone at once
 +    mov x20, #1
 +    msr cntv_ctl_el0, x20
-+    eret
++    enter_game
 +direct_monitor_end:
 +
 +    .section .note.GNU-stack, "", %progbits
 diff --git a/src/core/arm/direct/processor.cpp b/src/core/arm/direct/processor.cpp
 new file mode 100644
-index 0000000..272910f
+index 0000000..0c4b518
 --- /dev/null
 +++ b/src/core/arm/direct/processor.cpp
-@@ -0,0 +1,518 @@
+@@ -0,0 +1,541 @@
 +// Copyright 2026 The BathynomOS Authors
 +// Licensed under GPLv2 or any later version
 +// Refer to the license.txt file included.
@@ -848,7 +862,6 @@ index 0000000..272910f
 +constexpr std::uint64_t MONITOR_L1 = 0x1000;
 +constexpr std::uint64_t MONITOR_L2 = 0x2000;
 +constexpr std::uint64_t REGISTERS = 0x10000;
-+constexpr std::uint32_t PROCESSORS = 8;
 +constexpr std::uint64_t SPACE_TABLES = 0x20'0000;
 +constexpr std::uint64_t SPACE_L2 = 0x1000;
 +constexpr std::uint64_t SPACE_L3 = 0x5000;
@@ -869,6 +882,7 @@ index 0000000..272910f
 +    OF_SPACE | ACCESSED | SHARED | USER | NEVER_MONITOR | LEAF | VALID;
 +constexpr std::uint64_t DATA = PAGE_OF_GAME | NEVER_USER, CODE = PAGE_OF_GAME | READ_ONLY;
 +
++constexpr std::size_t ENTRIES = PAGE / sizeof(std::uint64_t); // of a page table
 +constexpr std::size_t WORDS = PAGE / sizeof(std::uint32_t);
 +constexpr std::uint32_t ALWAYS = 0xE;
 +
@@ -906,7 +920,68 @@ index 0000000..272910f
 +    Control(device, KVM_SET_DEVICE_ATTR, &attr, "KVM_SET_DEVICE_ATTR");
 +}
 +
++int OpenKvm() {
++    const int file = open("/dev/kvm", O_RDWR | O_CLOEXEC);
++    if (file < 0) {
++        Fail("/dev/kvm");
++    }
++    return file;
++}
++
++/// Sends this thread a signal again and again, which makes a virtual machine give way.
++class Alarm {
++public:
++    explicit Alarm(std::chrono::nanoseconds period) {
++        struct sigaction action {};
++        action.sa_handler = [](int) {};
++        sigaction(NUMBER, &action, &before);
++        sigevent event{};
++        event.sigev_notify = SIGEV_THREAD_ID;
++        event.sigev_signo = NUMBER;
++        event.sigev_notify_thread_id = static_cast<int>(syscall(SYS_gettid));
++        if (timer_create(CLOCK_MONOTONIC, &event, &timer) < 0) {
++            const int error = errno;
++            sigaction(NUMBER, &before, nullptr);
++            errno = error;
++            Fail("timer_create");
++        }
++        const timespec time{0, period.count()};
++        const itimerspec times{time, time};
++        timer_settime(timer, 0, &times, nullptr);
++    }
++    ~Alarm() {
++        timer_delete(timer);
++        sigaction(NUMBER, &before, nullptr);
++    }
++    Alarm(const Alarm&) = delete;
++    Alarm& operator=(const Alarm&) = delete;
++
++private:
++    const int NUMBER = SIGRTMIN + 5;
++    struct sigaction before;
++    timer_t timer;
++};
++
 +} // namespace
++
++File::~File() {
++    if (number >= 0) {
++        close(number);
++    }
++}
++
++Mapping::Mapping(std::size_t size, int file) : size(size) {
++    const int kind = file < 0 ? MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE : MAP_SHARED;
++    void* const area = mmap(nullptr, size, PROT_READ | PROT_WRITE, kind, file, 0);
++    if (area == MAP_FAILED) {
++        Fail("mmap");
++    }
++    start = static_cast<std::uint8_t*>(area);
++}
++
++Mapping::~Mapping() {
++    munmap(start, size);
++}
 +
 +void Machine::Check() {
 +    Machine machine;
@@ -917,26 +992,18 @@ index 0000000..272910f
 +    if ((features & 0xF) != 2) {
 +        throw std::runtime_error("this processor has no 32-bit user mode");
 +    }
-+    if (!processor.Answers()) {
-+        throw std::runtime_error("a virtual machine does not stop as it must");
-+    }
++    // On a Cortex-A57, Linux 6.17 and 7.0 with CONFIG_ARM64_ERRATUM_834220 enter a machine for ever
++    // when its page tables are not there yet, as on the first time here.
++    const Alarm alarm{std::chrono::milliseconds{50}};
++    processor.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds{500};
 +    if (!processor.Conforms()) {
 +        throw std::runtime_error("32-bit code does not run as on the console");
 +    }
 +}
 +
-+Machine::Machine() {
-+    system = open("/dev/kvm", O_RDWR | O_CLOEXEC);
-+    if (system < 0) {
-+        Fail("/dev/kvm");
-+    }
-+    machine = Control(system, KVM_CREATE_VM, 0, "KVM_CREATE_VM");
-+    void* const area = mmap(nullptr, CONTROL_SIZE, PROT_READ | PROT_WRITE,
-+                            MAP_SHARED | MAP_ANONYMOUS | MAP_NORESERVE, -1, 0);
-+    if (area == MAP_FAILED) {
-+        Fail("mmap");
-+    }
-+    control = static_cast<std::uint8_t*>(area);
++Machine::Machine()
++    : system(OpenKvm()), machine(Control(system, KVM_CREATE_VM, 0, "KVM_CREATE_VM")),
++      area(CONTROL_SIZE) {
 +    const auto entry = [this](std::uint64_t table) {
 +        return reinterpret_cast<std::uint64_t*>(control + table);
 +    };
@@ -959,24 +1026,27 @@ index 0000000..272910f
 +        for (std::uint64_t n = 0; n < 2048; n++) {
 +            entry(base + SPACE_L2)[n] = (CONTROL + base + SPACE_L3 + n * PAGE) | TABLE | VALID;
 +        }
-+        spaces[i] = {entry(base + SPACE_L3), (CONTROL + base) | (std::uint64_t{i + 1} << 48)};
++        spaces[i] = {entry(base + SPACE_L3), (CONTROL + base) | (std::uint64_t{i + 1} << 48), {}};
 +    }
 +
 +    const kvm_userspace_memory_region region{0, 0, CONTROL, CONTROL_SIZE,
 +                                             reinterpret_cast<std::uint64_t>(control)};
 +    Control(machine, KVM_SET_USER_MEMORY_REGION, &region, "KVM_SET_USER_MEMORY_REGION");
++    CreateController();
++}
 +
++void Machine::CreateController() {
 +    kvm_create_device device{KVM_DEV_TYPE_ARM_VGIC_V2, 0, 0};
 +    if (ioctl(machine, KVM_CREATE_DEVICE, &device) < 0) {
 +        new_controller = true;
 +        device.type = KVM_DEV_TYPE_ARM_VGIC_V3;
 +        Control(machine, KVM_CREATE_DEVICE, &device, "KVM_CREATE_DEVICE");
 +    }
-+    controller = device.fd;
-+    SetAttribute(controller, KVM_DEV_ARM_VGIC_GRP_ADDR,
++    controller.emplace(device.fd);
++    SetAttribute(*controller, KVM_DEV_ARM_VGIC_GRP_ADDR,
 +                 new_controller ? KVM_VGIC_V3_ADDR_TYPE_DIST : KVM_VGIC_V2_ADDR_TYPE_DIST,
 +                 CONTROLLER);
-+    SetAttribute(controller, KVM_DEV_ARM_VGIC_GRP_ADDR,
++    SetAttribute(*controller, KVM_DEV_ARM_VGIC_GRP_ADDR,
 +                 new_controller ? KVM_VGIC_V3_ADDR_TYPE_REDIST : KVM_VGIC_V2_ADDR_TYPE_CPU,
 +                 CONTROLLER_LOCAL);
 +}
@@ -988,35 +1058,28 @@ index 0000000..272910f
 +    constexpr std::uint64_t PRIORITY_REGISTER = ARM64_SYS_REG(3, 0, 4, 6, 0) & 0xFFFF;
 +    constexpr std::uint64_t ENABLE_REGISTER = ARM64_SYS_REG(3, 0, 12, 12, 7) & 0xFFFF;
 +    const kvm_device_attr ready{0, KVM_DEV_ARM_VGIC_GRP_CTRL, KVM_DEV_ARM_VGIC_CTRL_INIT, 0};
-+    Control(controller, KVM_SET_DEVICE_ATTR, &ready, "KVM_DEV_ARM_VGIC_CTRL_INIT");
++    Control(*controller, KVM_SET_DEVICE_ATTR, &ready, "KVM_DEV_ARM_VGIC_CTRL_INIT");
 +
 +    constexpr std::uint32_t timer = 1u << TIMER;
 +    for (std::uint64_t i = 0; i < processors; i++) {
 +        const std::uint64_t processor = i << 32;
 +        if (new_controller) {
-+            SetAttribute(controller, KVM_DEV_ARM_VGIC_GRP_REDIST_REGS, processor | LOCAL_ENABLE,
++            SetAttribute(*controller, KVM_DEV_ARM_VGIC_GRP_REDIST_REGS, processor | LOCAL_ENABLE,
 +                         timer);
-+            SetAttribute(controller, KVM_DEV_ARM_VGIC_GRP_CPU_SYSREGS,
++            SetAttribute(*controller, KVM_DEV_ARM_VGIC_GRP_CPU_SYSREGS,
 +                         processor | PRIORITY_REGISTER, std::uint64_t{0xFF});
-+            SetAttribute(controller, KVM_DEV_ARM_VGIC_GRP_CPU_SYSREGS, processor | ENABLE_REGISTER,
++            SetAttribute(*controller, KVM_DEV_ARM_VGIC_GRP_CPU_SYSREGS, processor | ENABLE_REGISTER,
 +                         std::uint64_t{1});
 +        } else {
-+            SetAttribute(controller, KVM_DEV_ARM_VGIC_GRP_DIST_REGS, processor | ENABLE, timer);
-+            SetAttribute(controller, KVM_DEV_ARM_VGIC_GRP_CPU_REGS, processor | LOCAL_PRIORITY,
++            SetAttribute(*controller, KVM_DEV_ARM_VGIC_GRP_DIST_REGS, processor | ENABLE, timer);
++            SetAttribute(*controller, KVM_DEV_ARM_VGIC_GRP_CPU_REGS, processor | LOCAL_PRIORITY,
 +                         0xFFu);
-+            SetAttribute(controller, KVM_DEV_ARM_VGIC_GRP_CPU_REGS, processor | LOCAL_CONTROL, 1u);
++            SetAttribute(*controller, KVM_DEV_ARM_VGIC_GRP_CPU_REGS, processor | LOCAL_CONTROL, 1u);
 +        }
 +    }
-+    SetAttribute(controller, KVM_DEV_ARM_VGIC_GRP_DIST_REGS, DISTRIBUTOR_CONTROL,
++    SetAttribute(*controller, KVM_DEV_ARM_VGIC_GRP_DIST_REGS, DISTRIBUTOR_CONTROL,
 +                 new_controller ? 0x12u : 1u);
 +    started = true;
-+}
-+
-+Machine::~Machine() {
-+    munmap(control, CONTROL_SIZE);
-+    close(controller);
-+    close(machine);
-+    close(system);
 +}
 +
 +void Machine::Add(std::uint8_t* start, std::size_t size) {
@@ -1067,6 +1130,7 @@ index 0000000..272910f
 +            if (entry != 0 || access == Access::Execute) {
 +                changes++;
 +            }
++            space.used.set(address / PAGE / ENTRIES);
 +            std::atomic_ref{entry}.store(mapped, std::memory_order_release);
 +            return true;
 +        }
@@ -1094,24 +1158,25 @@ index 0000000..272910f
 +}
 +
 +void Machine::Unmap(Space& space, std::uint32_t address, std::size_t pages) {
-+    std::fill_n(space.pages + address / PAGE, pages, 0);
++    const std::size_t end = address / PAGE + pages;
++    for (std::size_t page = address / PAGE; page < end;) {
++        const std::size_t part = page / ENTRIES;
++        const std::size_t part_end = std::min((part + 1) * ENTRIES, end);
++        if (space.used.test(part)) {
++            std::fill(space.pages + page, space.pages + part_end, 0);
++        }
++        page = part_end;
++    }
 +    changes++;
 +}
 +
-+Processor::Processor(Machine& machine) : machine(machine) {
-+    if (machine.processors == PROCESSORS) {
-+        errno = ENOSPC;
-+        Fail("processors");
-+    }
-+    index = machine.processors++;
-+    registers = reinterpret_cast<Registers*>(machine.control + REGISTERS + index * PAGE);
-+    file = Control(machine.machine, KVM_CREATE_VCPU, index, "KVM_CREATE_VCPU");
-+    run_size = Control(machine.system, KVM_GET_VCPU_MMAP_SIZE, 0, "KVM_GET_VCPU_MMAP_SIZE");
-+    void* const area = mmap(nullptr, run_size, PROT_READ | PROT_WRITE, MAP_SHARED, file, 0);
-+    if (area == MAP_FAILED) {
-+        Fail("mmap");
-+    }
-+    run = static_cast<kvm_run*>(area);
++Processor::Processor(Machine& machine)
++    : machine(machine), index(machine.processors),
++      registers(reinterpret_cast<Registers*>(machine.control + REGISTERS + index * PAGE)),
++      file(Control(machine.machine, KVM_CREATE_VCPU, index, "KVM_CREATE_VCPU")),
++      area(Control(machine.system, KVM_GET_VCPU_MMAP_SIZE, 0, "KVM_GET_VCPU_MMAP_SIZE"), file),
++      run(reinterpret_cast<kvm_run*>(area.Start())) {
++    machine.processors++;
 +
 +    kvm_vcpu_init init{};
 +    Control(machine.machine, KVM_ARM_PREFERRED_TARGET, &init, "KVM_ARM_PREFERRED_TARGET");
@@ -1144,43 +1209,6 @@ index 0000000..272910f
 +    asm("mrs %0, cntfrq_el0" : "=r"(frequency));
 +}
 +
-+Processor::~Processor() {
-+    munmap(run, run_size);
-+    close(file);
-+}
-+
-+bool Processor::Answers() {
-+    // On a Cortex-A57, Linux 6.17 and 7.0 with CONFIG_ARM64_ERRATUM_834220 enter a machine for ever
-+    // when its page tables are not there yet. This one has no memory: it must say so at once.
-+    struct sigaction action {
-+    }, before;
-+    action.sa_handler = [](int) {};
-+    const int number = SIGRTMIN + 5;
-+    if (sigaction(number, &action, &before) < 0) {
-+        Fail("sigaction");
-+    }
-+    sigevent event{};
-+    event.sigev_notify = SIGEV_THREAD_ID;
-+    event.sigev_signo = number;
-+    event.sigev_notify_thread_id = static_cast<int>(syscall(SYS_gettid));
-+    timer_t timer;
-+    if (timer_create(CLOCK_MONOTONIC, &event, &timer) < 0) {
-+        Fail("timer_create");
-+    }
-+    constexpr std::chrono::milliseconds longest{500};
-+    const itimerspec time{{}, {0, std::chrono::nanoseconds{longest}.count()}};
-+    timer_settime(timer, 0, &time, nullptr);
-+    machine.Start();
-+    const auto last = std::chrono::steady_clock::now() + longest;
-+    int result;
-+    do {
-+        result = ioctl(file, KVM_RUN, 0);
-+    } while (result < 0 && errno == EINTR && std::chrono::steady_clock::now() < last);
-+    timer_delete(timer);
-+    sigaction(number, &before, nullptr);
-+    return result == 0 && run->exit_reason == KVM_EXIT_MMIO && run->mmio.is_write;
-+}
-+
 +bool Processor::Conforms() {
 +    constexpr std::uint32_t WHERE = 0x10'0000, THREAD = 0x1234'5678;
 +    constexpr std::uint32_t MODES =
@@ -1192,6 +1220,7 @@ index 0000000..272910f
 +        0xE5923000, // ldr r3, [r2], unaligned
 +        0xEEF14A10, // vmrs r4, fpscr
 +        0xEF000001, // svc 1
++        0xEAFFFFFE, // b to itself
 +    };
 +    struct Release {
 +        void operator()(void* page) const {
@@ -1214,9 +1243,14 @@ index 0000000..272910f
 +    const Stopped stopped = Run();
 +    std::uint32_t unaligned;
 +    std::memcpy(&unaligned, reinterpret_cast<const std::uint8_t*>(code) + 17, sizeof unaligned);
-+    return stopped.reason == Stop::SystemCall && stopped.number == 1 &&
-+           registers->general[1] == THREAD && registers->general[3] == unaligned &&
-+           registers->general[4] == MODES;
++    if (stopped.reason != Stop::SystemCall || stopped.number != 1 ||
++        registers->general[1] != THREAD || registers->general[3] != unaligned ||
++        registers->general[4] != MODES) {
++        return false;
++    }
++    registers->general[15] = WHERE + 4 * (std::size(code) - 1);
++    Limit(1'000'000);
++    return Run().reason == Stop::Time;
 +}
 +
 +std::uint32_t Processor::Enter() {
@@ -1235,6 +1269,9 @@ index 0000000..272910f
 +        }
 +        if (errno != EINTR && errno != EAGAIN) {
 +            Fail("KVM_RUN");
++        }
++        if (deadline && std::chrono::steady_clock::now() > *deadline) {
++            throw std::runtime_error("a virtual machine does not stop as it must");
 +        }
 +    }
 +}
@@ -1307,10 +1344,10 @@ index 0000000..272910f
 +} // namespace Direct
 diff --git a/src/core/arm/direct/processor.h b/src/core/arm/direct/processor.h
 new file mode 100644
-index 0000000..4ffe984
+index 0000000..0534748
 --- /dev/null
 +++ b/src/core/arm/direct/processor.h
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,223 @@
 +// Copyright 2026 The BathynomOS Authors
 +// Licensed under GPLv2 or any later version
 +// Refer to the license.txt file included.
@@ -1320,14 +1357,47 @@ index 0000000..4ffe984
 +#pragma once
 +
 +#include <array>
++#include <bitset>
++#include <chrono>
 +#include <cstddef>
 +#include <cstdint>
-+#include <memory>
++#include <optional>
 +#include <vector>
 +
 +struct kvm_run;
 +
 +namespace Direct {
++
++/// A file that closes with its owner.
++class File {
++public:
++    explicit File(int number) : number(number) {}
++    ~File();
++    File(const File&) = delete;
++    File& operator=(const File&) = delete;
++    operator int() const {
++        return number;
++    }
++
++private:
++    int number;
++};
++
++/// Memory that goes with its owner: `file`'s, or zeroes without one.
++class Mapping {
++public:
++    explicit Mapping(std::size_t size, int file = -1);
++    ~Mapping();
++    Mapping(const Mapping&) = delete;
++    Mapping& operator=(const Mapping&) = delete;
++    std::uint8_t* Start() const {
++        return start;
++    }
++
++private:
++    std::uint8_t* start;
++    std::size_t size;
++};
 +
 +/// The registers of the code, in memory shared with the virtual machine: the
 +/// host reads and writes them between two calls of `Run`.
@@ -1385,13 +1455,14 @@ index 0000000..4ffe984
 +    struct Space {
 +        std::uint64_t* pages;
 +        std::uint64_t table; // value of TTBR0
++        /// Which parts of 2 MiB ever had a page. The others need no look.
++        std::bitset<2048> used;
 +    };
 +
 +    /// Throws, with the reason, if this computer cannot run 32-bit code in a virtual machine.
 +    static void Check();
 +
 +    Machine();
-+    ~Machine();
 +    Machine(const Machine&) = delete;
 +    Machine& operator=(const Machine&) = delete;
 +
@@ -1434,9 +1505,13 @@ index 0000000..4ffe984
 +    };
 +    std::uint64_t CopyCode(std::uint64_t* entry, const std::uint32_t* code);
 +
-+    int system = -1, machine = -1, controller = -1;
++    void CreateController();
++
++    File system, machine;
++    Mapping area;
++    std::uint8_t* const control = area.Start();
++    std::optional<File> controller;
 +    bool new_controller{}, started{};
-+    std::uint8_t* control{};
 +    std::vector<Memory> memories;
 +    std::array<Space, Spaces> spaces{};
 +    std::array<Copy, Copies> copies{};
@@ -1448,7 +1523,6 @@ index 0000000..4ffe984
 +class Processor {
 +public:
 +    explicit Processor(Machine& machine);
-+    ~Processor();
 +    Processor(const Processor&) = delete;
 +    Processor& operator=(const Processor&) = delete;
 +
@@ -1479,8 +1553,6 @@ index 0000000..4ffe984
 +
 +private:
 +    friend class Machine;
-+    /// Whether a machine without memory stops, as it must. Only for a processor that never ran.
-+    bool Answers();
 +    /// Whether it runs what the console's games are made of.
 +    bool Conforms();
 +    std::uint32_t Enter();
@@ -1488,9 +1560,11 @@ index 0000000..4ffe984
 +    Machine& machine;
 +    std::uint32_t index;
 +    Registers* registers;
-+    int file = -1;
-+    kvm_run* run{};
-+    std::size_t run_size{};
++    File file;
++    Mapping area;
++    kvm_run* run;
++    /// When to give up, while the machine is tried.
++    std::optional<std::chrono::steady_clock::time_point> deadline;
 +    std::uint64_t frequency;
 +    std::uint64_t forgotten = 0;
 +    std::uint64_t seen_changes = ~std::uint64_t{};
@@ -1737,14 +1811,14 @@ index f682a2c..902b300 100644
  
      Core::System& system;
 diff --git a/src/core/memory.h b/src/core/memory.h
-index de9178c..513490e 100644
+index de9178c..cdac661 100644
 --- a/src/core/memory.h
 +++ b/src/core/memory.h
 @@ -73,6 +73,10 @@ struct PageTable {
  
              Entry& operator=(MemoryRef value) {
                  pointers.raw[idx] = value.GetPtr();
-+                if (pointers.direct_pages) {
++                if (pointers.direct_pages && pointers.direct_pages[idx] != 0) {
 +                    pointers.direct_pages[idx] = 0;
 +                    ++*pointers.direct_changes;
 +                }
