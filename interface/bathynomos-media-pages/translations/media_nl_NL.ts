@@ -441,6 +441,67 @@
     </message>
 </context>
 <context>
+    <name>KeyWords</name>
+    <message>
+        <source>abc</source>
+        <extracomment>On the key of the on-screen keyboard that shows the letters again.</extracomment>
+        <translation>abc</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <extracomment>On the space bar of the on-screen keyboard.</extracomment>
+        <translation>Spatie</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>On the key of the on-screen keyboard that accepts the text.</extracomment>
+        <translation>Klaar</translation>
+    </message>
+    <message>
+        <source>Keyboard layout: %1</source>
+        <extracomment>The spoken name of the key that changes where the letters of the on-screen keyboard stand. %1 is where they stand: &quot;AZERTY&quot;.</extracomment>
+        <translation>Toetsenbordindeling: %1</translation>
+    </message>
+    <message>
+        <source>Backspace</source>
+        <extracomment>The spoken name of the key that erases the character before.</extracomment>
+        <translation>Wissen</translation>
+    </message>
+    <message>
+        <source>Shift, locked</source>
+        <extracomment>The spoken name of the Shift key while all letters are capitals.</extracomment>
+        <translation>Shift, vergrendeld</translation>
+    </message>
+    <message>
+        <source>Shift, on</source>
+        <extracomment>The spoken name of the Shift key while the next letter is a capital.</extracomment>
+        <translation>Shift, aan</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Shift</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <extracomment>The spoken names of the key that changes the page of the keyboard.</extracomment>
+        <translation>Letters</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>Symbolen</translation>
+    </message>
+    <message>
+        <source>Caret left</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>Cursor naar links</translation>
+    </message>
+    <message>
+        <source>Caret right</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>Cursor naar rechts</translation>
+    </message>
+</context>
+<context>
     <name>MediaView</name>
     <message>
         <source>Films</source>
@@ -495,6 +556,32 @@
         <translation>Alle boeken en strips</translation>
     </message>
     <message>
+        <source>Add a podcast</source>
+        <translation>Podcast toevoegen</translation>
+    </message>
+    <message>
+        <source>Follow</source>
+        <extracomment>A button: to have the new episodes of a podcast.</extracomment>
+        <translation>Volgen</translation>
+    </message>
+    <message>
+        <source>Stop following</source>
+        <extracomment>A button: to have the new episodes of a podcast no more.</extracomment>
+        <translation>Niet meer volgen</translation>
+    </message>
+    <message>
+        <source>Add a server</source>
+        <translation>Server toevoegen</translation>
+    </message>
+    <message>
+        <source>Sign in again</source>
+        <translation>Opnieuw inloggen</translation>
+    </message>
+    <message>
+        <source>Remove this server</source>
+        <translation>Deze server verwijderen</translation>
+    </message>
+    <message>
         <source>Listen</source>
         <translation>Luisteren</translation>
     </message>
@@ -515,16 +602,71 @@
         <translation>Terug</translation>
     </message>
     <message>
+        <source>Servers</source>
+        <translation>Servers</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <translation>Inloggen</translation>
+    </message>
+    <message>
+        <source>Which one of %1?</source>
+        <extracomment>%1 is the address of a machine, which has several servers.</extracomment>
+        <translation>Welke van %1?</translation>
+    </message>
+    <message>
+        <source>Podcasts for “%1”</source>
+        <extracomment>%1 is what the player looked for.</extracomment>
+        <translation>Podcasts voor ‘%1’</translation>
+    </message>
+    <message>
         <source>Now playing</source>
         <translation>Nu aan het spelen</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuleren</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Verwijderen</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of a server.</extracomment>
+        <translation>%1 verwijderen?</translation>
+    </message>
+    <message>
+        <source>What it holds stays on the server. To have it here again, you will need to sign in.</source>
+        <translation>Wat erop staat, blijft op de server. Om het hier weer te hebben, moet je inloggen.</translation>
     </message>
     <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>Je podcasts konden niet worden opgeslagen</translation>
+    </message>
+    <message>
+        <source>Your servers could not be saved</source>
+        <translation>Je servers konden niet worden opgeslagen</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>Dit boek ging niet open</translation>
+    </message>
+    <message>
+        <source>This podcast cannot be followed now</source>
+        <translation>Deze podcast kan nu niet worden gevolgd</translation>
+    </message>
+    <message>
+        <source>Its feed did not answer. Try again later.</source>
+        <translation>De feed heeft niet geantwoord. Probeer het later opnieuw.</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>Misschien is er geen ruimte meer op dit apparaat.</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>
@@ -545,6 +687,72 @@
     <message>
         <source>Something went wrong. Try again in a moment.</source>
         <translation>Er ging iets mis. Probeer het zo opnieuw.</translation>
+    </message>
+</context>
+<context>
+    <name>SearchPage</name>
+    <message>
+        <source>Hold for accents</source>
+        <translation>Vasthouden voor accenten</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Terug</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Annuleren</translation>
+    </message>
+    <message>
+        <source>Where is your server?</source>
+        <translation>Waar is je server?</translation>
+    </message>
+    <message>
+        <source>Your user name on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>Je gebruikersnaam op %1</translation>
+    </message>
+    <message>
+        <source>Your email address on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Komga&quot;.</extracomment>
+        <translation>Je e-mailadres op %1</translation>
+    </message>
+    <message>
+        <source>Your password on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>Je wachtwoord op %1</translation>
+    </message>
+    <message>
+        <source>Which podcast do you want to add?</source>
+        <translation>Welke podcast wil je toevoegen?</translation>
+    </message>
+    <message>
+        <source>Its address on your network, such as 192.168.1.5, or its name on the internet.</source>
+        <translation>Het adres in je netwerk, zoals 192.168.1.5, of de naam op internet.</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Zoeken…</translation>
+    </message>
+    <message>
+        <source>Its name, or the address of its feed.</source>
+        <translation>De naam of het adres van de feed.</translation>
+    </message>
+    <message>
+        <source>Signing in…</source>
+        <translation>Inloggen…</translation>
+    </message>
+    <message>
+        <source>No podcast was found. Check its name, or type the address of its feed.</source>
+        <translation>Er is geen podcast gevonden. Controleer de naam of typ het adres van de feed.</translation>
+    </message>
+    <message>
+        <source>Nothing answers. Check the connection to the internet.</source>
+        <translation>Geen antwoord. Controleer de internetverbinding.</translation>
+    </message>
+    <message>
+        <source>The search did not work. Try again later.</source>
+        <translation>Het zoeken is niet gelukt. Probeer het later opnieuw.</translation>
     </message>
 </context>
 <context>
@@ -646,6 +854,11 @@
         <translation>Hierna komt niets</translation>
     </message>
     <message>
+        <source>%1 · %2 left in the episode</source>
+        <extracomment>%1 is how long a chapter of an episode is, and %2 what is left of the episode, such as &quot;42 min&quot;.</extracomment>
+        <translation>%1 · nog %2 in de aflevering</translation>
+    </message>
+    <message>
         <source>%1 · %2 left in the book</source>
         <extracomment>%1 is how long the chapter of a book is, and %2 what is left of the book, such as &quot;3 h 12 min&quot;.</extracomment>
         <translation>%1 · nog %2 in het boek</translation>
@@ -664,6 +877,34 @@
 ----------
 %1 is a series of books, and %2 &quot;Volume 3&quot; or &quot;Chapter 12&quot;.</extracomment>
         <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>No server that can be used here was found. Check the address.</source>
+        <translation>Er is geen server gevonden die hier kan worden gebruikt. Controleer het adres.</translation>
+    </message>
+    <message>
+        <source>It does not answer. Check that it is on, and on the same network.</source>
+        <translation>Hij antwoordt niet. Controleer of hij aanstaat en in hetzelfde netwerk zit.</translation>
+    </message>
+    <message>
+        <source>Its certificate is not one that can be trusted.</source>
+        <translation>Het certificaat is niet te vertrouwen.</translation>
+    </message>
+    <message>
+        <source>It is not ready yet. Try again in a moment.</source>
+        <translation>Hij is nog niet klaar. Probeer het zo opnieuw.</translation>
+    </message>
+    <message>
+        <source>It does not accept this name or this password.</source>
+        <translation>Hij accepteert deze naam of dit wachtwoord niet.</translation>
+    </message>
+    <message>
+        <source>It does not let applications in with this account.</source>
+        <translation>Hij laat met dit account geen toepassingen toe.</translation>
+    </message>
+    <message>
+        <source>It failed. Try again later.</source>
+        <translation>Het is mislukt. Probeer het later opnieuw.</translation>
     </message>
     <message>
         <source>Volume %1</source>

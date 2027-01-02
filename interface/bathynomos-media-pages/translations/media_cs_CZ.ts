@@ -443,6 +443,67 @@
     </message>
 </context>
 <context>
+    <name>KeyWords</name>
+    <message>
+        <source>abc</source>
+        <extracomment>On the key of the on-screen keyboard that shows the letters again.</extracomment>
+        <translation>abc</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <extracomment>On the space bar of the on-screen keyboard.</extracomment>
+        <translation>Mezera</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>On the key of the on-screen keyboard that accepts the text.</extracomment>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Keyboard layout: %1</source>
+        <extracomment>The spoken name of the key that changes where the letters of the on-screen keyboard stand. %1 is where they stand: &quot;AZERTY&quot;.</extracomment>
+        <translation>Rozložení klávesnice: %1</translation>
+    </message>
+    <message>
+        <source>Backspace</source>
+        <extracomment>The spoken name of the key that erases the character before.</extracomment>
+        <translation>Smazat</translation>
+    </message>
+    <message>
+        <source>Shift, locked</source>
+        <extracomment>The spoken name of the Shift key while all letters are capitals.</extracomment>
+        <translation>Shift, uzamčený</translation>
+    </message>
+    <message>
+        <source>Shift, on</source>
+        <extracomment>The spoken name of the Shift key while the next letter is a capital.</extracomment>
+        <translation>Shift, zapnutý</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Shift</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <extracomment>The spoken names of the key that changes the page of the keyboard.</extracomment>
+        <translation>Písmena</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>Symboly</translation>
+    </message>
+    <message>
+        <source>Caret left</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>Kurzor doleva</translation>
+    </message>
+    <message>
+        <source>Caret right</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>Kurzor doprava</translation>
+    </message>
+</context>
+<context>
     <name>MediaView</name>
     <message>
         <source>Films</source>
@@ -497,6 +558,32 @@
         <translation>Všechny knihy a komiksy</translation>
     </message>
     <message>
+        <source>Add a podcast</source>
+        <translation>Přidat podcast</translation>
+    </message>
+    <message>
+        <source>Follow</source>
+        <extracomment>A button: to have the new episodes of a podcast.</extracomment>
+        <translation>Sledovat</translation>
+    </message>
+    <message>
+        <source>Stop following</source>
+        <extracomment>A button: to have the new episodes of a podcast no more.</extracomment>
+        <translation>Přestat sledovat</translation>
+    </message>
+    <message>
+        <source>Add a server</source>
+        <translation>Přidat server</translation>
+    </message>
+    <message>
+        <source>Sign in again</source>
+        <translation>Znovu se přihlásit</translation>
+    </message>
+    <message>
+        <source>Remove this server</source>
+        <translation>Odebrat tento server</translation>
+    </message>
+    <message>
         <source>Listen</source>
         <translation>Poslouchat</translation>
     </message>
@@ -517,16 +604,71 @@
         <translation>Zpět</translation>
     </message>
     <message>
+        <source>Servers</source>
+        <translation>Servery</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <translation>Přihlásit se</translation>
+    </message>
+    <message>
+        <source>Which one of %1?</source>
+        <extracomment>%1 is the address of a machine, which has several servers.</extracomment>
+        <translation>Který z %1?</translation>
+    </message>
+    <message>
+        <source>Podcasts for “%1”</source>
+        <extracomment>%1 is what the player looked for.</extracomment>
+        <translation>Podcasty pro „%1“</translation>
+    </message>
+    <message>
         <source>Now playing</source>
         <translation>Právě hraje</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Odebrat</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of a server.</extracomment>
+        <translation>Odebrat %1?</translation>
+    </message>
+    <message>
+        <source>What it holds stays on the server. To have it here again, you will need to sign in.</source>
+        <translation>Jeho obsah zůstane na serveru. Abyste ho tu měli znovu, budete se muset přihlásit.</translation>
     </message>
     <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>Vaše podcasty se nepodařilo uložit</translation>
+    </message>
+    <message>
+        <source>Your servers could not be saved</source>
+        <translation>Vaše servery se nepodařilo uložit</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>Tuto knihu se nepodařilo otevřít</translation>
+    </message>
+    <message>
+        <source>This podcast cannot be followed now</source>
+        <translation>Tento podcast teď nelze sledovat</translation>
+    </message>
+    <message>
+        <source>Its feed did not answer. Try again later.</source>
+        <translation>Jeho kanál neodpověděl. Zkuste to znovu později.</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>V tomto zařízení už možná není místo.</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>
@@ -547,6 +689,72 @@
     <message>
         <source>Something went wrong. Try again in a moment.</source>
         <translation>Něco se pokazilo. Zkuste to za chvíli znovu.</translation>
+    </message>
+</context>
+<context>
+    <name>SearchPage</name>
+    <message>
+        <source>Hold for accents</source>
+        <translation>Podržet: diakritika</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Zpět</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Zrušit</translation>
+    </message>
+    <message>
+        <source>Where is your server?</source>
+        <translation>Kde je váš server?</translation>
+    </message>
+    <message>
+        <source>Your user name on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>Vaše uživatelské jméno na %1</translation>
+    </message>
+    <message>
+        <source>Your email address on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Komga&quot;.</extracomment>
+        <translation>Vaše e-mailová adresa na %1</translation>
+    </message>
+    <message>
+        <source>Your password on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>Vaše heslo na %1</translation>
+    </message>
+    <message>
+        <source>Which podcast do you want to add?</source>
+        <translation>Který podcast chcete přidat?</translation>
+    </message>
+    <message>
+        <source>Its address on your network, such as 192.168.1.5, or its name on the internet.</source>
+        <translation>Jeho adresa ve vaší síti, například 192.168.1.5, nebo jeho název na internetu.</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Hledání…</translation>
+    </message>
+    <message>
+        <source>Its name, or the address of its feed.</source>
+        <translation>Jeho název nebo adresa jeho kanálu.</translation>
+    </message>
+    <message>
+        <source>Signing in…</source>
+        <translation>Přihlašování…</translation>
+    </message>
+    <message>
+        <source>No podcast was found. Check its name, or type the address of its feed.</source>
+        <translation>Nenašel se žádný podcast. Zkontrolujte název nebo zadejte adresu jeho kanálu.</translation>
+    </message>
+    <message>
+        <source>Nothing answers. Check the connection to the internet.</source>
+        <translation>Nic neodpovídá. Zkontrolujte připojení k internetu.</translation>
+    </message>
+    <message>
+        <source>The search did not work. Try again later.</source>
+        <translation>Hledání se nezdařilo. Zkuste to znovu později.</translation>
     </message>
 </context>
 <context>
@@ -648,6 +856,11 @@
         <translation>Dál už nic není</translation>
     </message>
     <message>
+        <source>%1 · %2 left in the episode</source>
+        <extracomment>%1 is how long a chapter of an episode is, and %2 what is left of the episode, such as &quot;42 min&quot;.</extracomment>
+        <translation>%1 · do konce epizody %2</translation>
+    </message>
+    <message>
         <source>%1 · %2 left in the book</source>
         <extracomment>%1 is how long the chapter of a book is, and %2 what is left of the book, such as &quot;3 h 12 min&quot;.</extracomment>
         <translation>%1 · do konce knihy %2</translation>
@@ -666,6 +879,34 @@
 ----------
 %1 is a series of books, and %2 &quot;Volume 3&quot; or &quot;Chapter 12&quot;.</extracomment>
         <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>No server that can be used here was found. Check the address.</source>
+        <translation>Nenašel se žádný server, který by tu šel použít. Zkontrolujte adresu.</translation>
+    </message>
+    <message>
+        <source>It does not answer. Check that it is on, and on the same network.</source>
+        <translation>Neodpovídá. Zkontrolujte, že je zapnutý a ve stejné síti.</translation>
+    </message>
+    <message>
+        <source>Its certificate is not one that can be trusted.</source>
+        <translation>Jeho certifikát není důvěryhodný.</translation>
+    </message>
+    <message>
+        <source>It is not ready yet. Try again in a moment.</source>
+        <translation>Ještě není připravený. Zkuste to za chvíli znovu.</translation>
+    </message>
+    <message>
+        <source>It does not accept this name or this password.</source>
+        <translation>Nepřijímá toto jméno nebo toto heslo.</translation>
+    </message>
+    <message>
+        <source>It does not let applications in with this account.</source>
+        <translation>S tímto účtem nepouští dovnitř aplikace.</translation>
+    </message>
+    <message>
+        <source>It failed. Try again later.</source>
+        <translation>Něco selhalo. Zkuste to později.</translation>
     </message>
     <message>
         <source>Volume %1</source>

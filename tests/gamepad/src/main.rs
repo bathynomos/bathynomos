@@ -69,9 +69,9 @@ struct Machine {
 }
 
 impl Machine {
-    /// How long to wait here for what must not take more than `limit` on a real processor.
-    fn wait_time(self, limit: Duration) -> Duration {
-        if self.emulated { limit * 10 } else { limit }
+    /// How long to wait here for what may take `time` on a real processor.
+    fn wait_time(self, time: Duration) -> Duration {
+        if self.emulated { time * 10 } else { time }
     }
 }
 
@@ -171,6 +171,9 @@ enum Mode {
     /// Installs the program of the recipe on the USB drive on the empty console, then goes on as
     /// `profiles` does, without a theme nor a restart, and types into the program.
     NativeGame { recording: PathBuf },
+    /// Has the harness take the logs of the console with the code of Settings, as a phone does,
+    /// and checks that nothing listens before or after.
+    ProblemReport,
     /// Installs the app of the recipe on the USB drive on the empty console, then opens and quits
     /// it by touch, with the gamepad unplugged.
     TouchApp,
@@ -504,6 +507,16 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
             add_the_players(&mut driver)?;
             play_in_turn(&mut driver, &recording, None)?;
             driver.type_into_the_program()?;
+            driver
+        }
+        Mode::ProblemReport => {
+            let mut driver = Driver::start(machine)?;
+            listeners::ensure_none()?;
+            driver.show_the_code_of_the_logs()?;
+            driver.check_what_the_logs_see()?;
+            driver.have_the_code_scanned()?;
+            driver.leave_the_code_of_the_logs()?;
+            listeners::ensure_none()?;
             driver
         }
         Mode::TouchApp => {

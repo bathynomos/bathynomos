@@ -439,6 +439,67 @@
     </message>
 </context>
 <context>
+    <name>KeyWords</name>
+    <message>
+        <source>abc</source>
+        <extracomment>On the key of the on-screen keyboard that shows the letters again.</extracomment>
+        <translation>abc</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <extracomment>On the space bar of the on-screen keyboard.</extracomment>
+        <translation>스페이스</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>On the key of the on-screen keyboard that accepts the text.</extracomment>
+        <translation>완료</translation>
+    </message>
+    <message>
+        <source>Keyboard layout: %1</source>
+        <extracomment>The spoken name of the key that changes where the letters of the on-screen keyboard stand. %1 is where they stand: &quot;AZERTY&quot;.</extracomment>
+        <translation>키보드 배열: %1</translation>
+    </message>
+    <message>
+        <source>Backspace</source>
+        <extracomment>The spoken name of the key that erases the character before.</extracomment>
+        <translation>지우기</translation>
+    </message>
+    <message>
+        <source>Shift, locked</source>
+        <extracomment>The spoken name of the Shift key while all letters are capitals.</extracomment>
+        <translation>Shift, 고정</translation>
+    </message>
+    <message>
+        <source>Shift, on</source>
+        <extracomment>The spoken name of the Shift key while the next letter is a capital.</extracomment>
+        <translation>Shift, 켜짐</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Shift</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <extracomment>The spoken names of the key that changes the page of the keyboard.</extracomment>
+        <translation>문자</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>기호</translation>
+    </message>
+    <message>
+        <source>Caret left</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>커서 왼쪽</translation>
+    </message>
+    <message>
+        <source>Caret right</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>커서 오른쪽</translation>
+    </message>
+</context>
+<context>
     <name>MediaView</name>
     <message>
         <source>Films</source>
@@ -493,6 +554,32 @@
         <translation>모든 책과 만화</translation>
     </message>
     <message>
+        <source>Add a podcast</source>
+        <translation>팟캐스트 추가</translation>
+    </message>
+    <message>
+        <source>Follow</source>
+        <extracomment>A button: to have the new episodes of a podcast.</extracomment>
+        <translation>팔로우</translation>
+    </message>
+    <message>
+        <source>Stop following</source>
+        <extracomment>A button: to have the new episodes of a podcast no more.</extracomment>
+        <translation>팔로우 취소</translation>
+    </message>
+    <message>
+        <source>Add a server</source>
+        <translation>서버 추가</translation>
+    </message>
+    <message>
+        <source>Sign in again</source>
+        <translation>다시 로그인</translation>
+    </message>
+    <message>
+        <source>Remove this server</source>
+        <translation>이 서버 제거</translation>
+    </message>
+    <message>
         <source>Listen</source>
         <translation>듣기</translation>
     </message>
@@ -513,16 +600,71 @@
         <translation>뒤로</translation>
     </message>
     <message>
+        <source>Servers</source>
+        <translation>서버</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <translation>로그인</translation>
+    </message>
+    <message>
+        <source>Which one of %1?</source>
+        <extracomment>%1 is the address of a machine, which has several servers.</extracomment>
+        <translation>%1의 어떤 서버인가요?</translation>
+    </message>
+    <message>
+        <source>Podcasts for “%1”</source>
+        <extracomment>%1 is what the player looked for.</extracomment>
+        <translation>“%1” 팟캐스트</translation>
+    </message>
+    <message>
         <source>Now playing</source>
         <translation>지금 재생 중</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>제거</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of a server.</extracomment>
+        <translation>%1을(를) 제거할까요?</translation>
+    </message>
+    <message>
+        <source>What it holds stays on the server. To have it here again, you will need to sign in.</source>
+        <translation>내용은 서버에 그대로 남습니다. 여기서 다시 이용하려면 로그인해야 합니다.</translation>
     </message>
     <message>
         <source>OK</source>
         <translation>확인</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>팟캐스트를 저장하지 못했습니다</translation>
+    </message>
+    <message>
+        <source>Your servers could not be saved</source>
+        <translation>서버를 저장하지 못했습니다</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>이 책을 열지 못했습니다</translation>
+    </message>
+    <message>
+        <source>This podcast cannot be followed now</source>
+        <translation>지금은 이 팟캐스트를 팔로우할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Its feed did not answer. Try again later.</source>
+        <translation>피드가 응답하지 않았습니다. 나중에 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>이 기기에 남은 공간이 없을 수 있습니다.</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>
@@ -543,6 +685,72 @@
     <message>
         <source>Something went wrong. Try again in a moment.</source>
         <translation>문제가 발생했습니다. 잠시 후 다시 시도하세요.</translation>
+    </message>
+</context>
+<context>
+    <name>SearchPage</name>
+    <message>
+        <source>Hold for accents</source>
+        <translation>길게 눌러 악센트 입력</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>뒤로</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>취소</translation>
+    </message>
+    <message>
+        <source>Where is your server?</source>
+        <translation>서버가 어디에 있나요?</translation>
+    </message>
+    <message>
+        <source>Your user name on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>%1 사용자 이름</translation>
+    </message>
+    <message>
+        <source>Your email address on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Komga&quot;.</extracomment>
+        <translation>%1 이메일 주소</translation>
+    </message>
+    <message>
+        <source>Your password on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>%1 비밀번호</translation>
+    </message>
+    <message>
+        <source>Which podcast do you want to add?</source>
+        <translation>어떤 팟캐스트를 추가할까요?</translation>
+    </message>
+    <message>
+        <source>Its address on your network, such as 192.168.1.5, or its name on the internet.</source>
+        <translation>네트워크의 주소(예: 192.168.1.5) 또는 인터넷에서의 이름입니다.</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>검색 중…</translation>
+    </message>
+    <message>
+        <source>Its name, or the address of its feed.</source>
+        <translation>이름이나 피드 주소를 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Signing in…</source>
+        <translation>로그인 중…</translation>
+    </message>
+    <message>
+        <source>No podcast was found. Check its name, or type the address of its feed.</source>
+        <translation>팟캐스트를 찾을 수 없습니다. 이름을 확인하거나 피드 주소를 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Nothing answers. Check the connection to the internet.</source>
+        <translation>응답이 없습니다. 인터넷 연결을 확인하세요.</translation>
+    </message>
+    <message>
+        <source>The search did not work. Try again later.</source>
+        <translation>검색하지 못했습니다. 나중에 다시 시도하세요.</translation>
     </message>
 </context>
 <context>
@@ -644,6 +852,11 @@
         <translation>다음 곡이 없습니다</translation>
     </message>
     <message>
+        <source>%1 · %2 left in the episode</source>
+        <extracomment>%1 is how long a chapter of an episode is, and %2 what is left of the episode, such as &quot;42 min&quot;.</extracomment>
+        <translation>%1 · 에피소드 끝까지 %2</translation>
+    </message>
+    <message>
         <source>%1 · %2 left in the book</source>
         <extracomment>%1 is how long the chapter of a book is, and %2 what is left of the book, such as &quot;3 h 12 min&quot;.</extracomment>
         <translation>%1 · 책 끝까지 %2</translation>
@@ -662,6 +875,34 @@
 ----------
 %1 is a series of books, and %2 &quot;Volume 3&quot; or &quot;Chapter 12&quot;.</extracomment>
         <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>No server that can be used here was found. Check the address.</source>
+        <translation>여기서 사용할 수 있는 서버를 찾지 못했습니다. 주소를 확인하세요.</translation>
+    </message>
+    <message>
+        <source>It does not answer. Check that it is on, and on the same network.</source>
+        <translation>응답하지 않습니다. 켜져 있고 같은 네트워크에 있는지 확인하세요.</translation>
+    </message>
+    <message>
+        <source>Its certificate is not one that can be trusted.</source>
+        <translation>인증서를 신뢰할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>It is not ready yet. Try again in a moment.</source>
+        <translation>아직 준비되지 않았습니다. 잠시 후 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>It does not accept this name or this password.</source>
+        <translation>이 이름 또는 비밀번호를 받아들이지 않습니다.</translation>
+    </message>
+    <message>
+        <source>It does not let applications in with this account.</source>
+        <translation>이 계정으로는 앱이 로그인할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>It failed. Try again later.</source>
+        <translation>문제가 발생했습니다. 나중에 다시 시도하세요.</translation>
     </message>
     <message>
         <source>Volume %1</source>

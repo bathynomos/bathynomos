@@ -439,6 +439,67 @@
     </message>
 </context>
 <context>
+    <name>KeyWords</name>
+    <message>
+        <source>abc</source>
+        <extracomment>On the key of the on-screen keyboard that shows the letters again.</extracomment>
+        <translation>abc</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <extracomment>On the space bar of the on-screen keyboard.</extracomment>
+        <translation>空格</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>On the key of the on-screen keyboard that accepts the text.</extracomment>
+        <translation>完成</translation>
+    </message>
+    <message>
+        <source>Keyboard layout: %1</source>
+        <extracomment>The spoken name of the key that changes where the letters of the on-screen keyboard stand. %1 is where they stand: &quot;AZERTY&quot;.</extracomment>
+        <translation>鍵盤配置：%1</translation>
+    </message>
+    <message>
+        <source>Backspace</source>
+        <extracomment>The spoken name of the key that erases the character before.</extracomment>
+        <translation>刪除</translation>
+    </message>
+    <message>
+        <source>Shift, locked</source>
+        <extracomment>The spoken name of the Shift key while all letters are capitals.</extracomment>
+        <translation>Shift，已鎖定</translation>
+    </message>
+    <message>
+        <source>Shift, on</source>
+        <extracomment>The spoken name of the Shift key while the next letter is a capital.</extracomment>
+        <translation>Shift，已開啟</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Shift</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <extracomment>The spoken names of the key that changes the page of the keyboard.</extracomment>
+        <translation>字母</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>符號</translation>
+    </message>
+    <message>
+        <source>Caret left</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>游標左移</translation>
+    </message>
+    <message>
+        <source>Caret right</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>游標右移</translation>
+    </message>
+</context>
+<context>
     <name>MediaView</name>
     <message>
         <source>Films</source>
@@ -493,6 +554,32 @@
         <translation>所有書籍與漫畫</translation>
     </message>
     <message>
+        <source>Add a podcast</source>
+        <translation>加入 Podcast</translation>
+    </message>
+    <message>
+        <source>Follow</source>
+        <extracomment>A button: to have the new episodes of a podcast.</extracomment>
+        <translation>追蹤</translation>
+    </message>
+    <message>
+        <source>Stop following</source>
+        <extracomment>A button: to have the new episodes of a podcast no more.</extracomment>
+        <translation>取消追蹤</translation>
+    </message>
+    <message>
+        <source>Add a server</source>
+        <translation>加入伺服器</translation>
+    </message>
+    <message>
+        <source>Sign in again</source>
+        <translation>重新登入</translation>
+    </message>
+    <message>
+        <source>Remove this server</source>
+        <translation>移除這部伺服器</translation>
+    </message>
+    <message>
         <source>Listen</source>
         <translation>聆聽</translation>
     </message>
@@ -513,16 +600,71 @@
         <translation>返回</translation>
     </message>
     <message>
+        <source>Servers</source>
+        <translation>伺服器</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <translation>登入</translation>
+    </message>
+    <message>
+        <source>Which one of %1?</source>
+        <extracomment>%1 is the address of a machine, which has several servers.</extracomment>
+        <translation>%1 上的哪一部？</translation>
+    </message>
+    <message>
+        <source>Podcasts for “%1”</source>
+        <extracomment>%1 is what the player looked for.</extracomment>
+        <translation>「%1」的 Podcast</translation>
+    </message>
+    <message>
         <source>Now playing</source>
         <translation>正在播放</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of a server.</extracomment>
+        <translation>移除 %1？</translation>
+    </message>
+    <message>
+        <source>What it holds stays on the server. To have it here again, you will need to sign in.</source>
+        <translation>其中的內容會留在伺服器上。要在此再次使用，你需要重新登入。</translation>
     </message>
     <message>
         <source>OK</source>
         <translation>好</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>無法儲存你的 Podcast</translation>
+    </message>
+    <message>
+        <source>Your servers could not be saved</source>
+        <translation>無法儲存你的伺服器</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>無法開啟這本書</translation>
+    </message>
+    <message>
+        <source>This podcast cannot be followed now</source>
+        <translation>目前無法追蹤此 Podcast</translation>
+    </message>
+    <message>
+        <source>Its feed did not answer. Try again later.</source>
+        <translation>它的訂閱來源沒有回應。請稍後再試。</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>此裝置可能已沒有剩餘空間。</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>
@@ -543,6 +685,72 @@
     <message>
         <source>Something went wrong. Try again in a moment.</source>
         <translation>發生問題。請稍後再試。</translation>
+    </message>
+</context>
+<context>
+    <name>SearchPage</name>
+    <message>
+        <source>Hold for accents</source>
+        <translation>按住可輸入變音字母</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>返回</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Where is your server?</source>
+        <translation>你的伺服器在哪裡？</translation>
+    </message>
+    <message>
+        <source>Your user name on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>你在 %1 上的使用者名稱</translation>
+    </message>
+    <message>
+        <source>Your email address on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Komga&quot;.</extracomment>
+        <translation>你在 %1 上的電子郵件地址</translation>
+    </message>
+    <message>
+        <source>Your password on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>你在 %1 上的密碼</translation>
+    </message>
+    <message>
+        <source>Which podcast do you want to add?</source>
+        <translation>要加入哪個 Podcast？</translation>
+    </message>
+    <message>
+        <source>Its address on your network, such as 192.168.1.5, or its name on the internet.</source>
+        <translation>它在你網路中的位址，例如 192.168.1.5，或它在網際網路上的名稱。</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>搜尋中…</translation>
+    </message>
+    <message>
+        <source>Its name, or the address of its feed.</source>
+        <translation>名稱或摘要的網址。</translation>
+    </message>
+    <message>
+        <source>Signing in…</source>
+        <translation>正在登入…</translation>
+    </message>
+    <message>
+        <source>No podcast was found. Check its name, or type the address of its feed.</source>
+        <translation>找不到 Podcast。請檢查名稱，或輸入其摘要的網址。</translation>
+    </message>
+    <message>
+        <source>Nothing answers. Check the connection to the internet.</source>
+        <translation>沒有回應。請檢查網際網路連線。</translation>
+    </message>
+    <message>
+        <source>The search did not work. Try again later.</source>
+        <translation>搜尋失敗。請稍後再試。</translation>
     </message>
 </context>
 <context>
@@ -644,6 +852,11 @@
         <translation>接下來沒有內容</translation>
     </message>
     <message>
+        <source>%1 · %2 left in the episode</source>
+        <extracomment>%1 is how long a chapter of an episode is, and %2 what is left of the episode, such as &quot;42 min&quot;.</extracomment>
+        <translation>%1 · 本集剩餘 %2</translation>
+    </message>
+    <message>
         <source>%1 · %2 left in the book</source>
         <extracomment>%1 is how long the chapter of a book is, and %2 what is left of the book, such as &quot;3 h 12 min&quot;.</extracomment>
         <translation>%1 · 全書剩餘 %2</translation>
@@ -662,6 +875,34 @@
 ----------
 %1 is a series of books, and %2 &quot;Volume 3&quot; or &quot;Chapter 12&quot;.</extracomment>
         <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>No server that can be used here was found. Check the address.</source>
+        <translation>找不到可在此使用的伺服器。請檢查位址。</translation>
+    </message>
+    <message>
+        <source>It does not answer. Check that it is on, and on the same network.</source>
+        <translation>它沒有回應。請檢查它是否已開機，並在同一個網路中。</translation>
+    </message>
+    <message>
+        <source>Its certificate is not one that can be trusted.</source>
+        <translation>它的憑證不受信任。</translation>
+    </message>
+    <message>
+        <source>It is not ready yet. Try again in a moment.</source>
+        <translation>它還沒準備好。請稍後再試。</translation>
+    </message>
+    <message>
+        <source>It does not accept this name or this password.</source>
+        <translation>它不接受這個使用者名稱或密碼。</translation>
+    </message>
+    <message>
+        <source>It does not let applications in with this account.</source>
+        <translation>它不允許應用程式使用此帳號登入。</translation>
+    </message>
+    <message>
+        <source>It failed. Try again later.</source>
+        <translation>發生錯誤。請稍後再試。</translation>
     </message>
     <message>
         <source>Volume %1</source>

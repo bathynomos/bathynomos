@@ -4,6 +4,7 @@ use std::io;
 use std::sync::Arc;
 
 use bathynomos_design::navigation::Direction;
+use bathynomos_design::text_entry::Arrangement;
 use bathynomos_kit::activity::{ItemDetails, Journal};
 use jiff::tz::TimeZone;
 use tracing::warn;
@@ -35,7 +36,7 @@ pub enum Sign {
     /// Move the strip by most of a screen; down when true.
     Leap(bool),
     Unreadable(Unreadable),
-    /// Where the reader is in the last book is written.
+    /// Where the reader is in the last book is written, or its server knows it.
     Kept,
 }
 
@@ -280,6 +281,8 @@ impl Lectern {
                 }
             }
             News::Settled(_) => self.signs.push(Sign::Kept),
+            // While a book is read, the next place would be told at once.
+            News::Heard(_) if self.open.is_none() => self.signs.push(Sign::Kept),
             _ => return,
         }
         self.obey();
@@ -437,6 +440,16 @@ impl Lectern {
         }
     }
 
+    /// Where the letters of the on-screen keyboard stand, for the whole application.
+    pub fn arrangement(&self) -> Arrangement {
+        self.preferences.arrangement
+    }
+
+    pub fn arrange(&mut self, arrangement: Arrangement) {
+        self.preferences.arrangement = arrangement;
+        self.workers.send(Order::Keep(self.preferences));
+    }
+
     fn lay(&self, sheets: Sheets, parts: Vec<usize>) {
         if let Some(novel) = self.novel() {
             self.workers.send(Order::Lay {
@@ -532,7 +545,6 @@ mod tests {
     use std::sync::mpsc::{self, Receiver};
     use std::time::Duration;
 
-    use bathynomos_design::text_entry::Arrangement;
     use zip::ZipWriter;
     use zip::write::SimpleFileOptions;
 

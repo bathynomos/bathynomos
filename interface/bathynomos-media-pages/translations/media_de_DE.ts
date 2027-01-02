@@ -441,6 +441,67 @@
     </message>
 </context>
 <context>
+    <name>KeyWords</name>
+    <message>
+        <source>abc</source>
+        <extracomment>On the key of the on-screen keyboard that shows the letters again.</extracomment>
+        <translation>abc</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <extracomment>On the space bar of the on-screen keyboard.</extracomment>
+        <translation>Leerzeichen</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>On the key of the on-screen keyboard that accepts the text.</extracomment>
+        <translation>OK</translation>
+    </message>
+    <message>
+        <source>Keyboard layout: %1</source>
+        <extracomment>The spoken name of the key that changes where the letters of the on-screen keyboard stand. %1 is where they stand: &quot;AZERTY&quot;.</extracomment>
+        <translation>Tastaturlayout: %1</translation>
+    </message>
+    <message>
+        <source>Backspace</source>
+        <extracomment>The spoken name of the key that erases the character before.</extracomment>
+        <translation>Löschen</translation>
+    </message>
+    <message>
+        <source>Shift, locked</source>
+        <extracomment>The spoken name of the Shift key while all letters are capitals.</extracomment>
+        <translation>Umschalt, festgestellt</translation>
+    </message>
+    <message>
+        <source>Shift, on</source>
+        <extracomment>The spoken name of the Shift key while the next letter is a capital.</extracomment>
+        <translation>Umschalt, aktiv</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Umschalt</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <extracomment>The spoken names of the key that changes the page of the keyboard.</extracomment>
+        <translation>Buchstaben</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>Symbole</translation>
+    </message>
+    <message>
+        <source>Caret left</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>Cursor nach links</translation>
+    </message>
+    <message>
+        <source>Caret right</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>Cursor nach rechts</translation>
+    </message>
+</context>
+<context>
     <name>MediaView</name>
     <message>
         <source>Films</source>
@@ -495,6 +556,32 @@
         <translation>Alle Bücher und Comics</translation>
     </message>
     <message>
+        <source>Add a podcast</source>
+        <translation>Podcast hinzufügen</translation>
+    </message>
+    <message>
+        <source>Follow</source>
+        <extracomment>A button: to have the new episodes of a podcast.</extracomment>
+        <translation>Folgen</translation>
+    </message>
+    <message>
+        <source>Stop following</source>
+        <extracomment>A button: to have the new episodes of a podcast no more.</extracomment>
+        <translation>Nicht mehr folgen</translation>
+    </message>
+    <message>
+        <source>Add a server</source>
+        <translation>Server hinzufügen</translation>
+    </message>
+    <message>
+        <source>Sign in again</source>
+        <translation>Erneut anmelden</translation>
+    </message>
+    <message>
+        <source>Remove this server</source>
+        <translation>Diesen Server entfernen</translation>
+    </message>
+    <message>
         <source>Listen</source>
         <translation>Anhören</translation>
     </message>
@@ -515,16 +602,71 @@
         <translation>Zurück</translation>
     </message>
     <message>
+        <source>Servers</source>
+        <translation>Server</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <translation>Anmelden</translation>
+    </message>
+    <message>
+        <source>Which one of %1?</source>
+        <extracomment>%1 is the address of a machine, which has several servers.</extracomment>
+        <translation>Welcher von %1?</translation>
+    </message>
+    <message>
+        <source>Podcasts for “%1”</source>
+        <extracomment>%1 is what the player looked for.</extracomment>
+        <translation>Podcasts für „%1“</translation>
+    </message>
+    <message>
         <source>Now playing</source>
         <translation>Aktuelle Wiedergabe</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of a server.</extracomment>
+        <translation>%1 entfernen?</translation>
+    </message>
+    <message>
+        <source>What it holds stays on the server. To have it here again, you will need to sign in.</source>
+        <translation>Was er enthält, bleibt auf dem Server. Um es hier wieder zu haben, musst du dich anmelden.</translation>
     </message>
     <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>Deine Podcasts konnten nicht gespeichert werden</translation>
+    </message>
+    <message>
+        <source>Your servers could not be saved</source>
+        <translation>Deine Server konnten nicht gespeichert werden</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>Dieses Buch lässt sich nicht öffnen</translation>
+    </message>
+    <message>
+        <source>This podcast cannot be followed now</source>
+        <translation>Diesem Podcast kann gerade nicht gefolgt werden</translation>
+    </message>
+    <message>
+        <source>Its feed did not answer. Try again later.</source>
+        <translation>Sein Feed hat nicht geantwortet. Versuche es später noch einmal.</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>Möglicherweise ist auf diesem Gerät kein Platz mehr.</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>
@@ -545,6 +687,72 @@
     <message>
         <source>Something went wrong. Try again in a moment.</source>
         <translation>Etwas ist schiefgegangen. Versuche es gleich noch einmal.</translation>
+    </message>
+</context>
+<context>
+    <name>SearchPage</name>
+    <message>
+        <source>Hold for accents</source>
+        <translation>Für Akzente halten</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Zurück</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Where is your server?</source>
+        <translation>Wo ist dein Server?</translation>
+    </message>
+    <message>
+        <source>Your user name on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>Dein Benutzername auf %1</translation>
+    </message>
+    <message>
+        <source>Your email address on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Komga&quot;.</extracomment>
+        <translation>Deine E-Mail-Adresse auf %1</translation>
+    </message>
+    <message>
+        <source>Your password on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>Dein Passwort auf %1</translation>
+    </message>
+    <message>
+        <source>Which podcast do you want to add?</source>
+        <translation>Welchen Podcast möchtest du hinzufügen?</translation>
+    </message>
+    <message>
+        <source>Its address on your network, such as 192.168.1.5, or its name on the internet.</source>
+        <translation>Seine Adresse in deinem Netzwerk, etwa 192.168.1.5, oder sein Name im Internet.</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Suche …</translation>
+    </message>
+    <message>
+        <source>Its name, or the address of its feed.</source>
+        <translation>Der Name oder die Adresse des Feeds.</translation>
+    </message>
+    <message>
+        <source>Signing in…</source>
+        <translation>Anmeldung…</translation>
+    </message>
+    <message>
+        <source>No podcast was found. Check its name, or type the address of its feed.</source>
+        <translation>Es wurde kein Podcast gefunden. Prüfe den Namen oder gib die Adresse des Feeds ein.</translation>
+    </message>
+    <message>
+        <source>Nothing answers. Check the connection to the internet.</source>
+        <translation>Keine Antwort. Prüfe die Internetverbindung.</translation>
+    </message>
+    <message>
+        <source>The search did not work. Try again later.</source>
+        <translation>Die Suche hat nicht geklappt. Versuche es später noch einmal.</translation>
     </message>
 </context>
 <context>
@@ -646,6 +854,11 @@
         <translation>Danach kommt nichts</translation>
     </message>
     <message>
+        <source>%1 · %2 left in the episode</source>
+        <extracomment>%1 is how long a chapter of an episode is, and %2 what is left of the episode, such as &quot;42 min&quot;.</extracomment>
+        <translation>%1 · noch %2 in der Folge</translation>
+    </message>
+    <message>
         <source>%1 · %2 left in the book</source>
         <extracomment>%1 is how long the chapter of a book is, and %2 what is left of the book, such as &quot;3 h 12 min&quot;.</extracomment>
         <translation>%1 · noch %2 im Buch</translation>
@@ -664,6 +877,34 @@
 ----------
 %1 is a series of books, and %2 &quot;Volume 3&quot; or &quot;Chapter 12&quot;.</extracomment>
         <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>No server that can be used here was found. Check the address.</source>
+        <translation>Es wurde kein Server gefunden, der hier genutzt werden kann. Prüfe die Adresse.</translation>
+    </message>
+    <message>
+        <source>It does not answer. Check that it is on, and on the same network.</source>
+        <translation>Er antwortet nicht. Prüfe, ob er eingeschaltet und im selben Netzwerk ist.</translation>
+    </message>
+    <message>
+        <source>Its certificate is not one that can be trusted.</source>
+        <translation>Seinem Zertifikat kann nicht vertraut werden.</translation>
+    </message>
+    <message>
+        <source>It is not ready yet. Try again in a moment.</source>
+        <translation>Er ist noch nicht bereit. Versuche es gleich noch einmal.</translation>
+    </message>
+    <message>
+        <source>It does not accept this name or this password.</source>
+        <translation>Er akzeptiert diesen Namen oder dieses Passwort nicht.</translation>
+    </message>
+    <message>
+        <source>It does not let applications in with this account.</source>
+        <translation>Er lässt mit diesem Konto keine Anwendungen zu.</translation>
+    </message>
+    <message>
+        <source>It failed. Try again later.</source>
+        <translation>Es ist ein Fehler aufgetreten. Versuche es später noch einmal.</translation>
     </message>
     <message>
         <source>Volume %1</source>

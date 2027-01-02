@@ -28,8 +28,6 @@ BathynomOS's code, its shell and its cores are compiled and tested on ARM, but t
 
 **Windows games are left out.** Proton for ARM, with the translation of x86 programs, is a test version of Valve's. The image has no engine for them, so none is offered in the library.
 
-**Nor are the programs of recipes there yet** ([0041](0041-recipes.md)): the image has no engine for them, which [0110](0110-recipes-on-64-bit-arm.md) adds.
-
 ## What was tried
 By hand, before the image was in the repository, in a VM of QEMU without KVM, with a Cortex-A53 or A72, U-Boot 2025.10 and systemd-boot 262:
 
@@ -48,7 +46,7 @@ By hand, before the image was in the repository, in a VM of QEMU without KVM, wi
 
 ## Consequences
 - **The dates of the two images differ**, and so do some versions, the kernel first: 7.4 on ARM, 7.3.9 on x86-64. When BathynomOS builds its own kernel (0045), the same version and series serve both.
-- **Raising the date** is a change of `LocalMirror=` to the date of the day, a run of the workflow `arm64-packages`, which refuses another date and one already published, the new digest in `image-arm64.yml`, and `cargo xtask machines` ([0059](0059-arm-machines-from-device-trees.md)). A package added to the image needs the same.
+- **Raising the date** is a change of `LocalMirror=` to the date of the day, a run of the workflow `arm64-packages`, which refuses another date, the new digest in `image-arm64.yml`, and `cargo xtask machines` ([0059](0059-arm-machines-from-device-trees.md)). A package added to the image needs the same.
 - **The packages are redistributed** with the container, as with any image of BathynomOS: the same duty to publish the sources applies to both, which record 0074 meets.
 - **Level 3 is slow on ARM.** GitHub's ARM machines have no KVM, so the VM is emulated, and the time that systemd gives BathynomOS's programs to start and to answer is ten times longer in it. The limits inside the programs, such as the 2 seconds InputPlumber has to answer, stay the same: it runs out there, and the call is made again. The image is built and started every night, when what is specific to ARM changes, and by hand; no merge waits for it, so a change to what both images share may break the ARM one until the next night.
 - **Secure Boot is not tested on ARM**: the firmware of the VM does not have it. On a Chromebook in developer mode and on the machines started by U-Boot, nothing checks the boot loader or the kernel image: dm-verity still finds damage, not someone who holds the machine.

@@ -443,6 +443,67 @@
     </message>
 </context>
 <context>
+    <name>KeyWords</name>
+    <message>
+        <source>abc</source>
+        <extracomment>On the key of the on-screen keyboard that shows the letters again.</extracomment>
+        <translation>абв</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <extracomment>On the space bar of the on-screen keyboard.</extracomment>
+        <translation>Пробіл</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>On the key of the on-screen keyboard that accepts the text.</extracomment>
+        <translation>Готово</translation>
+    </message>
+    <message>
+        <source>Keyboard layout: %1</source>
+        <extracomment>The spoken name of the key that changes where the letters of the on-screen keyboard stand. %1 is where they stand: &quot;AZERTY&quot;.</extracomment>
+        <translation>Розкладка клавіатури: %1</translation>
+    </message>
+    <message>
+        <source>Backspace</source>
+        <extracomment>The spoken name of the key that erases the character before.</extracomment>
+        <translation>Стерти</translation>
+    </message>
+    <message>
+        <source>Shift, locked</source>
+        <extracomment>The spoken name of the Shift key while all letters are capitals.</extracomment>
+        <translation>Shift, зафіксовано</translation>
+    </message>
+    <message>
+        <source>Shift, on</source>
+        <extracomment>The spoken name of the Shift key while the next letter is a capital.</extracomment>
+        <translation>Shift, увімкнено</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Shift</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <extracomment>The spoken names of the key that changes the page of the keyboard.</extracomment>
+        <translation>Літери</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>Символи</translation>
+    </message>
+    <message>
+        <source>Caret left</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>Курсор ліворуч</translation>
+    </message>
+    <message>
+        <source>Caret right</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>Курсор праворуч</translation>
+    </message>
+</context>
+<context>
     <name>MediaView</name>
     <message>
         <source>Films</source>
@@ -497,6 +558,32 @@
         <translation>Усі книги й комікси</translation>
     </message>
     <message>
+        <source>Add a podcast</source>
+        <translation>Додати подкаст</translation>
+    </message>
+    <message>
+        <source>Follow</source>
+        <extracomment>A button: to have the new episodes of a podcast.</extracomment>
+        <translation>Підписатися</translation>
+    </message>
+    <message>
+        <source>Stop following</source>
+        <extracomment>A button: to have the new episodes of a podcast no more.</extracomment>
+        <translation>Відписатися</translation>
+    </message>
+    <message>
+        <source>Add a server</source>
+        <translation>Додати сервер</translation>
+    </message>
+    <message>
+        <source>Sign in again</source>
+        <translation>Увійти ще раз</translation>
+    </message>
+    <message>
+        <source>Remove this server</source>
+        <translation>Прибрати цей сервер</translation>
+    </message>
+    <message>
         <source>Listen</source>
         <translation>Слухати</translation>
     </message>
@@ -517,16 +604,71 @@
         <translation>Назад</translation>
     </message>
     <message>
+        <source>Servers</source>
+        <translation>Сервери</translation>
+    </message>
+    <message>
+        <source>Sign in</source>
+        <translation>Увійти</translation>
+    </message>
+    <message>
+        <source>Which one of %1?</source>
+        <extracomment>%1 is the address of a machine, which has several servers.</extracomment>
+        <translation>Який із %1?</translation>
+    </message>
+    <message>
+        <source>Podcasts for “%1”</source>
+        <extracomment>%1 is what the player looked for.</extracomment>
+        <translation>Подкасти за запитом «%1»</translation>
+    </message>
+    <message>
         <source>Now playing</source>
         <translation>Зараз грає</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Прибрати</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of a server.</extracomment>
+        <translation>Прибрати %1?</translation>
+    </message>
+    <message>
+        <source>What it holds stays on the server. To have it here again, you will need to sign in.</source>
+        <translation>Увесь вміст залишиться на сервері. Щоб він знову з’явився тут, потрібно буде увійти.</translation>
     </message>
     <message>
         <source>OK</source>
         <translation>OK</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>Не вдалося зберегти ваші подкасти</translation>
+    </message>
+    <message>
+        <source>Your servers could not be saved</source>
+        <translation>Не вдалося зберегти ваші сервери</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>Не вдалося відкрити цю книгу</translation>
+    </message>
+    <message>
+        <source>This podcast cannot be followed now</source>
+        <translation>Зараз не можна підписатися на цей подкаст</translation>
+    </message>
+    <message>
+        <source>Its feed did not answer. Try again later.</source>
+        <translation>Його стрічка не відповіла. Спробуйте пізніше.</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>Можливо, на цьому пристрої не залишилося місця.</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>
@@ -547,6 +689,72 @@
     <message>
         <source>Something went wrong. Try again in a moment.</source>
         <translation>Щось пішло не так. Спробуйте ще раз за мить.</translation>
+    </message>
+</context>
+<context>
+    <name>SearchPage</name>
+    <message>
+        <source>Hold for accents</source>
+        <translation>Утримуйте для варіантів</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Назад</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Where is your server?</source>
+        <translation>Де ваш сервер?</translation>
+    </message>
+    <message>
+        <source>Your user name on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>Ваше ім’я користувача на %1</translation>
+    </message>
+    <message>
+        <source>Your email address on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Komga&quot;.</extracomment>
+        <translation>Ваша адреса електронної пошти на %1</translation>
+    </message>
+    <message>
+        <source>Your password on %1</source>
+        <extracomment>%1 is the name of a program of a server, such as &quot;Jellyfin&quot;.</extracomment>
+        <translation>Ваш пароль на %1</translation>
+    </message>
+    <message>
+        <source>Which podcast do you want to add?</source>
+        <translation>Який подкаст додати?</translation>
+    </message>
+    <message>
+        <source>Its address on your network, such as 192.168.1.5, or its name on the internet.</source>
+        <translation>Його адреса у вашій мережі, наприклад 192.168.1.5, або ім’я в інтернеті.</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Пошук…</translation>
+    </message>
+    <message>
+        <source>Its name, or the address of its feed.</source>
+        <translation>Назва або адреса його стрічки.</translation>
+    </message>
+    <message>
+        <source>Signing in…</source>
+        <translation>Вхід…</translation>
+    </message>
+    <message>
+        <source>No podcast was found. Check its name, or type the address of its feed.</source>
+        <translation>Подкаст не знайдено. Перевірте назву або введіть адресу його стрічки.</translation>
+    </message>
+    <message>
+        <source>Nothing answers. Check the connection to the internet.</source>
+        <translation>Відповіді немає. Перевірте з’єднання з інтернетом.</translation>
+    </message>
+    <message>
+        <source>The search did not work. Try again later.</source>
+        <translation>Пошук не вдався. Спробуйте пізніше.</translation>
     </message>
 </context>
 <context>
@@ -648,6 +856,11 @@
         <translation>Далі нічого немає</translation>
     </message>
     <message>
+        <source>%1 · %2 left in the episode</source>
+        <extracomment>%1 is how long a chapter of an episode is, and %2 what is left of the episode, such as &quot;42 min&quot;.</extracomment>
+        <translation>%1 · до кінця випуску %2</translation>
+    </message>
+    <message>
         <source>%1 · %2 left in the book</source>
         <extracomment>%1 is how long the chapter of a book is, and %2 what is left of the book, such as &quot;3 h 12 min&quot;.</extracomment>
         <translation>%1 · до кінця книги %2</translation>
@@ -666,6 +879,34 @@
 ----------
 %1 is a series of books, and %2 &quot;Volume 3&quot; or &quot;Chapter 12&quot;.</extracomment>
         <translation>%1 · %2</translation>
+    </message>
+    <message>
+        <source>No server that can be used here was found. Check the address.</source>
+        <translation>Не знайдено сервера, який можна тут використати. Перевірте адресу.</translation>
+    </message>
+    <message>
+        <source>It does not answer. Check that it is on, and on the same network.</source>
+        <translation>Він не відповідає. Перевірте, чи він увімкнений і в тій самій мережі.</translation>
+    </message>
+    <message>
+        <source>Its certificate is not one that can be trusted.</source>
+        <translation>Його сертифікату не можна довіряти.</translation>
+    </message>
+    <message>
+        <source>It is not ready yet. Try again in a moment.</source>
+        <translation>Він ще не готовий. Спробуйте знову за мить.</translation>
+    </message>
+    <message>
+        <source>It does not accept this name or this password.</source>
+        <translation>Він не приймає це ім’я або цей пароль.</translation>
+    </message>
+    <message>
+        <source>It does not let applications in with this account.</source>
+        <translation>Він не пускає застосунки з цим обліковим записом.</translation>
+    </message>
+    <message>
+        <source>It failed. Try again later.</source>
+        <translation>Стався збій. Спробуйте пізніше.</translation>
     </message>
     <message>
         <source>Volume %1</source>

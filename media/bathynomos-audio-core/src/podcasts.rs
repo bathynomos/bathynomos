@@ -24,7 +24,7 @@ const MOST_MOVES: usize = 4;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Podcast {
-    /// The same wherever its feed goes.
+    /// The same wherever its feed goes, and for who follows it again at its address.
     pub id: Uuid,
     pub feed: Feed,
     /// What came out since then is new to the listener.
@@ -98,7 +98,7 @@ impl Podcast {
             return Err(Error::AnotherServer);
         };
         let mut found = Self {
-            id: Uuid::new_v4(),
+            id: Uuid::new_v5(&Uuid::NAMESPACE_URL, place(address.as_str()).as_bytes()),
             feed: *feed,
             followed: Timestamp::now(),
             address,
@@ -143,16 +143,23 @@ impl Podcast {
         }
     }
 
-    /// Whether they are the same, however the listener came to them.
-    fn is_same(&self, other: &Self) -> bool {
-        let place = |it: &Self| {
-            let address = it.address.as_str();
-            address
-                .split_once("://")
-                .map(|(_, place)| place.trim_end_matches('/').to_owned())
-        };
-        place(self) == place(other)
+    /// Where its feed is. It can hold a key of the listener.
+    pub fn address(&self) -> &str {
+        self.address.as_str()
     }
+
+    /// Whether its feed is at this address, however the listener came to it.
+    fn is_at(&self, address: &str) -> bool {
+        place(self.address()) == place(address)
+    }
+}
+
+/// An address without the way to reach it.
+fn place(address: &str) -> &str {
+    let place = address
+        .split_once("://")
+        .map_or(address, |(_, place)| place);
+    place.trim_end_matches('/')
 }
 
 /// The addresses that a typed one can stand for, the likeliest first.
@@ -222,10 +229,16 @@ impl Podcasts {
         self.all.iter().find(|it| it.id == id)
     }
 
+    /// The one whose feed is at this address.
+    pub fn at(&self, address: &str) -> Option<&Podcast> {
+        self.all.iter().find(|it| it.is_at(address))
+    }
+
     /// Follows this podcast, and tells which it is: one that was followed already stays
     /// itself.
     pub fn follow(&mut self, podcast: Podcast) -> io::Result<Uuid> {
-        if let Some(known) = self.all.iter().find(|it| it.is_same(&podcast)) {
+        let known = self.at(podcast.address()).or_else(|| self.get(podcast.id));
+        if let Some(known) = known {
             return Ok(known.id);
         }
         let id = podcast.id;
