@@ -2813,7 +2813,7 @@ fn play_together(check: &mut Check, scale: UiScale) -> Result<()> {
         console.press(Action::Right);
         console.press(Action::Accept);
         check.menu(&mut console, "Invitation", "the wait for a player");
-        let report = home_devices::Report::PlaysAlone(why);
+        let report = home_devices::Report::PlaysAlone(device, why);
         console.input(Input::HomeDevices(report));
         let scene = format!("notice of a player who does not play: {why:?}");
         check.view(&mut console, "NoticeLayer", "NoticeLayer", &scene);
@@ -2828,6 +2828,10 @@ fn play_together(check: &mut Check, scale: UiScale) -> Result<()> {
     console.input(link(LinkState::Held));
     let scene = "notice of a player who paused the game";
     check.view(&mut console, "NoticeLayer", "NoticeLayer", scene);
+    console.input(link(LinkState::Linked));
+    console.press(Action::Quick);
+    console.press(Action::Down);
+    check.quick_access(&mut console, "Quick access on Stop playing together");
     Ok(())
 }
 
