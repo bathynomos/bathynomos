@@ -97,6 +97,8 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: BathynomOS-windows-x86_64.zip
+          # The archive itself is what is tried.
+          skip-decompress: true
       # A folder of a player has spaces in its name more often than not.
       - run: Expand-Archive BathynomOS-windows-x86_64.zip "$env:RUNNER_TEMP/My games"
       - run: tests/app/window.ps1 "$env:RUNNER_TEMP/My games/BathynomOS/bathynomos-companion.exe" $env:RUNNER_TEMP/window.png
