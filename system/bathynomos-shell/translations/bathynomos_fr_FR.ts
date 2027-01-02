@@ -2830,9 +2830,9 @@
         <translation>Recherche de la dernière version…</translation>
     </message>
     <message>
-        <source>With its later screen</source>
+        <source>Later screen</source>
         <extracomment>Under the model of a console that its maker also sold with another screen later.</extracomment>
-        <translation>Avec son écran plus récent</translation>
+        <translation>Écran plus récent</translation>
     </message>
     <message numerus="yes">
         <source>%Ln models</source>
@@ -4657,9 +4657,9 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Qui joue&#xa0;?</translation>
     </message>
     <message>
-        <source>Prepare another console</source>
+        <source>Prepare a console</source>
         <extracomment>A page that writes the memory card or the USB drive that installs BathynomOS on another console.</extracomment>
-        <translation>Préparer une autre console</translation>
+        <translation>Préparer une console</translation>
     </message>
     <message>
         <source>Problem report</source>

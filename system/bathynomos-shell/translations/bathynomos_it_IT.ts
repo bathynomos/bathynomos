@@ -2830,9 +2830,9 @@
         <translation>Ricerca dell’ultima versione…</translation>
     </message>
     <message>
-        <source>With its later screen</source>
+        <source>Later screen</source>
         <extracomment>Under the model of a console that its maker also sold with another screen later.</extracomment>
-        <translation>Con il suo schermo più recente</translation>
+        <translation>Schermo più recente</translation>
     </message>
     <message numerus="yes">
         <source>%Ln models</source>
@@ -5618,14 +5618,14 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Chi gioca?</translation>
     </message>
     <message>
-        <source>Prepare another console</source>
+        <source>Prepare a console</source>
         <extracomment>A page that writes the memory card or the USB drive that installs BathynomOS on another console.</extracomment>
-        <translation>Prepara un’altra console</translation>
+        <translation>Prepara una console</translation>
     </message>
     <message>
         <source>Problem report</source>
         <extracomment>A page that gives the player a file, which tells others what went wrong on the console.</extracomment>
-        <translation>Segnalazione di un problema</translation>
+        <translation>Segnala un problema</translation>
     </message>
     <message>
         <source>%L1 of %L2</source>

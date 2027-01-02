@@ -569,7 +569,7 @@ pub enum Scenario {
     /// picture of the screen and takes the file, as a phone does, and nothing listens any more
     /// once the player leaves.
     ProblemReport,
-    /// With a gamepad and no network, the player opens "Prepare another console" in Settings,
+    /// With a gamepad and no network, the player opens "Prepare a console" in Settings,
     /// with a USB drive that holds a release, chooses a console under its maker, then the card
     /// that is plugged in, and confirms that it is erased. The card then holds what the release
     /// has for that console.

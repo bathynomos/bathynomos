@@ -34,13 +34,14 @@ RowFrame {
 
     readonly property real room: width - contentX - metrics.rowPadding
     readonly property real besideTrailing: room - trailing.width - metrics.space3
-    readonly property bool stacked: stacks(root.text, root.value, root.checked)
+    readonly property bool stacked: stacks(root.text, root.value, root.checked || root.folds)
 
-    // Whether this row would put `value` under the label `text`.
-    function stacks(text: string, value: string, checked: bool): bool {
+    // Whether this row would put `value` under the label `text`, where it has a mark
+    // at the end or not.
+    function stacks(text: string, value: string, marked: bool): bool {
         // A call does not make a binding follow the font.
         void body.font;
-        return value !== "" && body.advanceWidth(text) + metrics.space3 + body.advanceWidth(value) + (checked || folds ? trailing.spacing + metrics.chevronSize : 0) > room;
+        return value !== "" && body.advanceWidth(text) + metrics.space3 + body.advanceWidth(value) + (marked ? trailing.spacing + metrics.chevronSize : 0) > room;
     }
 
     leadingWidth: {

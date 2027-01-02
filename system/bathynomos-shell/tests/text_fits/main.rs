@@ -1306,7 +1306,7 @@ fn problem_report(check: &mut Check, scale: UiScale) -> Result<()> {
     Ok(())
 }
 
-/// Settings > System > Prepare another console, with a card then with a drive, from the
+/// Settings > System > Prepare a console, with a card then with a drive, from the
 /// network then from a drive. Nothing has the focus while it looks, waits or writes.
 fn other_console(check: &mut Check, scale: UiScale) -> Result<()> {
     const STAGE: &str = "OtherConsoleStage";

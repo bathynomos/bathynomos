@@ -20,7 +20,7 @@ EvenList {
         id: ruler
 
         // A row that takes two lines, or the first one.
-        readonly property var entry: root.rows.find(row => (row.detail ?? "") !== "" || stacks(row.text, row.value ?? "", row.checked ?? false)) ?? root.rows[0]
+        readonly property var entry: root.rows.find(row => (row.detail ?? "") !== "" || stacks(row.text, row.value ?? "", (row.checked || row.folds) ?? false)) ?? root.rows[0]
 
         visible: false
         width: root.width

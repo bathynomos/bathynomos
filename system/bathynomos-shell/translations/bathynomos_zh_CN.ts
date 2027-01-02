@@ -2815,9 +2815,9 @@
         <translation>正在查找最新版本…</translation>
     </message>
     <message>
-        <source>With its later screen</source>
+        <source>Later screen</source>
         <extracomment>Under the model of a console that its maker also sold with another screen later.</extracomment>
-        <translation>配备较新的屏幕</translation>
+        <translation>较新的屏幕</translation>
     </message>
     <message numerus="yes">
         <source>%Ln models</source>
@@ -5582,9 +5582,9 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>谁来玩？</translation>
     </message>
     <message>
-        <source>Prepare another console</source>
+        <source>Prepare a console</source>
         <extracomment>A page that writes the memory card or the USB drive that installs BathynomOS on another console.</extracomment>
-        <translation>准备另一台主机</translation>
+        <translation>准备主机</translation>
     </message>
     <message>
         <source>Problem report</source>

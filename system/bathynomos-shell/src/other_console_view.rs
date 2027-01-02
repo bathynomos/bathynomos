@@ -1,4 +1,4 @@
-//! The part of the view that shows the stage "Prepare another console"
+//! The part of the view that shows the stage "Prepare a console"
 //! (`docs/design/content.md`, "Another console").
 
 use bathynomos_card::machines::{Machine, Medium};

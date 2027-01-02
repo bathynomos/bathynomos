@@ -2830,9 +2830,9 @@
         <translation>Nieuwste versie zoeken…</translation>
     </message>
     <message>
-        <source>With its later screen</source>
+        <source>Later screen</source>
         <extracomment>Under the model of a console that its maker also sold with another screen later.</extracomment>
-        <translation>Met het nieuwere scherm</translation>
+        <translation>Nieuwer scherm</translation>
     </message>
     <message numerus="yes">
         <source>%Ln models</source>
@@ -5618,9 +5618,9 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Wie speelt?</translation>
     </message>
     <message>
-        <source>Prepare another console</source>
+        <source>Prepare a console</source>
         <extracomment>A page that writes the memory card or the USB drive that installs BathynomOS on another console.</extracomment>
-        <translation>Andere console voorbereiden</translation>
+        <translation>Console voorbereiden</translation>
     </message>
     <message>
         <source>Problem report</source>

@@ -24,7 +24,7 @@ QtObject {
     //: The name of a player who chose none: %1 is a number, from 1.
     readonly property string defaultName: qsTr("Profile %1")
     //: A page that writes the memory card or the USB drive that installs BathynomOS on another console.
-    readonly property string otherConsole: qsTr("Prepare another console")
+    readonly property string otherConsole: qsTr("Prepare a console")
     //: A page that gives the player a file, which tells others what went wrong on the console.
     readonly property string problemReport: qsTr("Problem report")
     //: The panel, and the button that opens it, for the order and the filters of the library.

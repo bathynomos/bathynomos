@@ -8,7 +8,7 @@ Until now, a computer with a card reader and a program that writes images was ne
 Everything must work with a controller alone, and without a network once the files are there.
 
 ## Decision
-**Settings > System > "Prepare another console"** writes the card or the USB drive that installs BathynomOS on another console: a PC, or a model of a [family](0069-a-family-with-a-kernel-of-its-own.md). The player chooses the console, in a list grouped by maker, then the card, and confirms that it is erased. They can play while it is written.
+**Settings > System > "Prepare a console"** writes the card or the USB drive that installs BathynomOS on another console: a PC, or a model of a [family](0069-a-family-with-a-kernel-of-its-own.md). The player chooses the console, in a list grouped by maker, then the card, and confirms that it is erased. They can play while it is written.
 
 ### What writes the card
 - **systemd-pull does**, for every file of a release, as for the updates ([0028](0028-updates-and-installation-by-systemd.md)). It reads a file of a release, checks it against `SHA256SUMS` and the signature of that list with the key of the system, decompresses it, and writes it where it is told. `--offset=` puts the boot loader of a model in its place.

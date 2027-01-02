@@ -2,7 +2,7 @@ import QtQuick
 import BathynomOS.Design
 import BathynomOS.Shell
 
-// Settings > System > Prepare another console: the console, the card or the drive that
+// Settings > System > Prepare a console: the console, the card or the drive that
 // installs BathynomOS on it, then the writing.
 StageTemplate {
     id: root
@@ -162,6 +162,7 @@ StageTemplate {
     Row {
         x: root.metrics.stageControlInset
         y: root.metrics.stageControlY(parent.height, height)
+        width: parent.width - 2 * x
         visible: root.place === Shell.LookingForRelease
         spacing: root.metrics.iconGap
 
@@ -176,8 +177,10 @@ StageTemplate {
         UiText {
             // Its first line is level with the spinner.
             topPadding: (spinner.height - root.metrics.bodyLine) / 2
+            width: parent.width - spinner.width - parent.spacing
             metrics: root.metrics
             color: Tokens.textSecondary
+            wrapMode: Text.Wrap
             text: qsTr("Looking for the latest version…")
         }
     }
@@ -194,8 +197,8 @@ StageTemplate {
                     icon: row.nested ? "" : row.name === "" ? "monitor" : "game-controller",
                     text: root.nameOf(row.name),
                     //: Under the model of a console that its maker also sold with another screen later.
-                    detail: row.laterScreen ? qsTr("With its later screen") : "",
-                    value: row.models > 0 ? qsTr("%Ln models", "", row.models) : root.mediumOf(row.isCard),
+                    detail: row.laterScreen ? qsTr("Later screen") : "",
+                    value: row.nested ? "" : row.models > 0 ? qsTr("%Ln models", "", row.models) : root.mediumOf(row.isCard),
                     folds: row.models > 0,
                     unfolded: row.unfolded,
                     nested: row.nested

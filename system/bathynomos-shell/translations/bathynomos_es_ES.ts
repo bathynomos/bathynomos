@@ -2830,9 +2830,9 @@
         <translation>Buscando la última versión…</translation>
     </message>
     <message>
-        <source>With its later screen</source>
+        <source>Later screen</source>
         <extracomment>Under the model of a console that its maker also sold with another screen later.</extracomment>
-        <translation>Con su pantalla más reciente</translation>
+        <translation>Pantalla más nueva</translation>
     </message>
     <message numerus="yes">
         <source>%Ln models</source>
@@ -2844,7 +2844,7 @@
     <message>
         <source>Too small</source>
         <extracomment>Of a memory card or a drive.</extracomment>
-        <translation>Demasiado pequeña</translation>
+        <translation>Muy pequeña</translation>
     </message>
 </context>
 <context>
@@ -5618,9 +5618,9 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>¿Quién juega?</translation>
     </message>
     <message>
-        <source>Prepare another console</source>
+        <source>Prepare a console</source>
         <extracomment>A page that writes the memory card or the USB drive that installs BathynomOS on another console.</extracomment>
-        <translation>Preparar otra consola</translation>
+        <translation>Preparar una consola</translation>
     </message>
     <message>
         <source>Problem report</source>

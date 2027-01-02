@@ -1061,7 +1061,7 @@ impl Console {
     /// Opens the rows of Settings > System, on Developer mode.
     pub fn open_developer_mode(&mut self) {
         self.open_section(5);
-        // Past System update, Prepare another console and About.
+        // Past System update, Prepare a console and About.
         self.presses(&[Action::Down; 3]);
     }
 

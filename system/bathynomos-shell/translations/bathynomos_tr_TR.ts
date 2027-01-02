@@ -2815,9 +2815,9 @@
         <translation>En son sürüm aranıyor…</translation>
     </message>
     <message>
-        <source>With its later screen</source>
+        <source>Later screen</source>
         <extracomment>Under the model of a console that its maker also sold with another screen later.</extracomment>
-        <translation>Daha yeni ekranıyla</translation>
+        <translation>Yeni ekranlı</translation>
     </message>
     <message numerus="yes">
         <source>%Ln models</source>
@@ -5582,9 +5582,9 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Kim oynuyor?</translation>
     </message>
     <message>
-        <source>Prepare another console</source>
+        <source>Prepare a console</source>
         <extracomment>A page that writes the memory card or the USB drive that installs BathynomOS on another console.</extracomment>
-        <translation>Başka bir konsol hazırla</translation>
+        <translation>Konsol hazırla</translation>
     </message>
     <message>
         <source>Problem report</source>

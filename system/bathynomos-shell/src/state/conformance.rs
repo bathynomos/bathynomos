@@ -4145,7 +4145,7 @@ impl Element {
                     SettingsRow::SystemUpdate => "System update",
                     SettingsRow::LookForUpdates => "Look for updates",
                     SettingsRow::About => "About",
-                    SettingsRow::OtherConsole => "Prepare another console",
+                    SettingsRow::OtherConsole => "Prepare a console",
                     SettingsRow::Logs => "Problem report",
                     SettingsRow::DeveloperMode => "Developer mode",
                     SettingsRow::Engines => "Engines",

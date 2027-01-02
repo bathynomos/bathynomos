@@ -673,7 +673,7 @@ Each page in this section returns to its row with B. A list page (language, phys
 | *Software* (section) | | | | |
 | System update `caret-right` | Opens [the stage of the update](lifecycle.md#update), on the step it is at | "Update online or from a USB drive." | Installable and updatable, then Network and wireless | systemd-sysupdate |
 | Look for updates | Toggle, on a console with the hardware for a network | On. "Looks online, in your catalogues too, and tells you when there is an update. Nothing is downloaded until you choose to." | Network and wireless | shell ([lifecycle.md](lifecycle.md#update)) |
-| Prepare another console `caret-right` | [Another console](#another-console) | "Makes the microSD card or the USB drive that installs BathynomOS on it." | Installable and updatable | `bathynomos-card` |
+| Prepare a console `caret-right` | [Another console](#another-console) | "Makes the microSD card or the USB drive that installs BathynomOS on it." | Installable and updatable | `bathynomos-card` |
 | About `caret-right` | [About](#about) | — | One game | — |
 | Problem report `caret-right` | [Problem report](#problem-report) (hidden without the hardware for a network) | "Gives your phone a file that helps to find what goes wrong." | Network and wireless | `bathynomos-logs` |
 | Developer mode | Toggle, off by default, see [Developer mode](#developer-mode) | "Runs games with engines that you bring." | Developer mode and polish | shell |
@@ -969,13 +969,13 @@ Back: from a text page to its row; from the list to the About row; from About to
 
 ## Another console
 
-Settings > System > Prepare another console. T4 Stage, icon only where the table says. Milestone: Installable and updatable. It writes the microSD card or the USB drive that installs BathynomOS on another console ([ADR 0115](../adr/0115-a-console-prepares-another.md)).
+Settings > System > Prepare a console. T4 Stage, icon only where the table says. Milestone: Installable and updatable. It writes the microSD card or the USB drive that installs BathynomOS on another console ([ADR 0115](../adr/0115-a-console-prepares-another.md)).
 
 | State | Left | Right |
 |---|---|---|
-| Looking | "Prepare another console" | Spinner, "Looking for the latest version…" |
-| No release | Icon `network`, "Prepare another console", "Connect the console in Settings › Network, or plug in a USB drive that holds the files of a version of BathynomOS." | "Try again" while the console is connected, or nothing |
-| Consoles | "Prepare another console", "Choose the console to install BathynomOS on." | The list of the consoles |
+| Looking | "Prepare a console" | Spinner, "Looking for the latest version…" |
+| No release | Icon `network`, "Prepare a console", "Connect the console in Settings › Network, or plug in a USB drive that holds the files of a version of BathynomOS." | "Try again" while the console is connected, or nothing |
+| Consoles | "Prepare a console", "Choose the console to install BathynomOS on." | The list of the consoles |
 | Cards | The name of the console. What to insert, or "Choose the microSD card to prepare, of at least <size>. Everything on it will be erased.", then the version and where it comes from. For a Switch, also "The card will also hold hekate from CTCaer, which starts BathynomOS on a Switch." | The list of the cards, or nothing, with the icon `hard-drive` at the left |
 | Cards of a Switch, without hekate | Icon `network`, "Nintendo Switch", "A Switch also needs hekate, which the USB drive doesn't hold. Connect the console in Settings › Network to download it, or copy its archive to the drive, next to the files of BathynomOS." | Nothing. The cards show as soon as the console is connected |
 | Writing | "Preparing the card", and that the player can play in the meantime | A ProgressBar and the percentage |
@@ -984,7 +984,7 @@ Settings > System > Prepare another console. T4 Stage, icon only where the table
 
 Where the other console is a PC, the texts say "USB drive" and "drive" in place of "microSD card" and "card".
 
-- **The consoles are grouped by maker.** The row of a maker has the number of its models as its value, and A shows them under it or hides them; one maker at a time is unfolded. A maker of a single model shows that model at once, and so does the PC. A model that was sold with another screen later has a second row, "With its later screen".
+- **The consoles are grouped by maker.** The row of a maker has the number of its models as its value, and A shows them under it or hides them; one maker at a time is unfolded. A maker of a single model shows that model at once, and so does the PC. A model that was sold with another screen later has a second row, "Later screen".
 - **Only the consoles that the version can install** show.
 - **The cards are the drives that can be taken out**, but for those that keep games of this console and the one that holds the version. One that is too small is greyed, "Too small". They follow what is plugged in.
 - **A on a card** opens a T6 dialog, "Erase <card>?", with its size as the subtitle, "Everything on it will be erased. It will then install BathynomOS on another console.", buttons Cancel (focused) and "Erase and prepare". It closes if the card is taken out.

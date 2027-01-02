@@ -1,4 +1,4 @@
-//! The stage "Prepare another console" of Settings: the console to prepare, the card or the
+//! The stage "Prepare a console" of Settings: the console to prepare, the card or the
 //! drive that installs it, then the writing, which goes on while the stage is closed
 //! (`docs/design/content.md`, "Another console").
 
