@@ -173,7 +173,8 @@
         their sizes.
       </description>
       <entry name="automatic" value="0"
-             summary="stacked on an output higher than wide, side by side on another"/>
+             summary="stacked on an output higher than wide, side by side on
+                      another; the first alone if a screen of the game is optional"/>
       <entry name="side_by_side" value="1" summary="the first at the left"/>
       <entry name="stacked" value="2" summary="the first above"/>
       <entry name="large_and_small" value="3" summary="three quarters for the first, the rest for the other"/>

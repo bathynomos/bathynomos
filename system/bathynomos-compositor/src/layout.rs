@@ -41,7 +41,7 @@ pub enum Role {
         instance_id: String,
         screen: u32,
         size: Option<(u32, u32)>,
-        /// The automatic layout leaves it out.
+        /// The game can be played without it.
         optional: bool,
         arrangement: Arrangement,
     },

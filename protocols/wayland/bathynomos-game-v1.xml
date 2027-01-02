@@ -60,14 +60,14 @@
         their shape kept, fill at the same scale, as on the console.
 
         An optional screen is one that the game can be played without, as that
-        of a memory card. The automatic layout of set_game_screens leaves it
-        out when it would share the output of the other.
+        of a memory card. A game that has one is shown with its first screen
+        alone by the automatic layout of set_game_screens, on one output.
       </description>
       <arg name="toplevel" type="object" interface="xdg_toplevel"/>
       <arg name="screen" type="uint"/>
       <arg name="width" type="uint" summary="not 0"/>
       <arg name="height" type="uint" summary="not 0"/>
-      <arg name="optional" type="uint" summary="1 if the screen is optional, or 0"/>
+      <arg name="optional" type="uint" summary="not 0 if the screen is optional"/>
     </request>
 
     <event name="display_size">
