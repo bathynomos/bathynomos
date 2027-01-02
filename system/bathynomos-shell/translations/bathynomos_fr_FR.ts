@@ -698,6 +698,44 @@
     </message>
 </context>
 <context>
+    <name>CoverChoice</name>
+    <message>
+        <source>Use the original</source>
+        <extracomment>The button that gives a game the cover that it came with.</extracomment>
+        <translation>Reprendre l’originale</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Retour</translation>
+    </message>
+    <message>
+        <source>Use</source>
+        <extracomment>Gives the game the focused picture as its cover.</extracomment>
+        <translation>Utiliser</translation>
+    </message>
+    <message>
+        <source>Original cover</source>
+        <extracomment>The cover that a game came with.</extracomment>
+        <translation>Jaquette d’origine</translation>
+    </message>
+    <message>
+        <source>Current cover</source>
+        <translation>Jaquette actuelle</translation>
+    </message>
+    <message>
+        <source>No pictures on this USB drive</source>
+        <translation>Aucune image sur cette clé USB</translation>
+    </message>
+    <message>
+        <source>Connect a USB drive</source>
+        <translation>Branchez une clé USB</translation>
+    </message>
+    <message>
+        <source>Its PNG and JPEG pictures show here. The one you choose is copied to the console.</source>
+        <translation>Ses images PNG et JPEG s’afficheront ici. Celle que vous choisirez sera copiée sur la console.</translation>
+    </message>
+</context>
+<context>
     <name>CriticalBattery</name>
     <message>
         <source>OK</source>
@@ -4457,6 +4495,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Mise à jour</translation>
     </message>
     <message>
+        <source>Cover</source>
+        <extracomment>The picture that shows a game, and the button and the page that change it.</extracomment>
+        <translation>Jaquette</translation>
+    </message>
+    <message>
         <source>Address of the catalogue</source>
         <extracomment>The title of the screen where the player types where a list of games and apps is, such as &quot;example.org/games&quot;.</extracomment>
         <translation>Adresse du catalogue</translation>
@@ -4641,6 +4684,11 @@ Leaves out a file that a program can do without.</extracomment>
         <source>%1 couldn&apos;t be closed</source>
         <extracomment>%1 is the title of a game.</extracomment>
         <translation>%1 n’a pas pu être fermé</translation>
+    </message>
+    <message>
+        <source>The cover of %1 couldn&apos;t be changed</source>
+        <extracomment>%1 is the title of a game. Its cover is the picture that shows it.</extracomment>
+        <translation>La jaquette de %1 n’a pas pu être modifiée</translation>
     </message>
     <message>
         <source>The console couldn&apos;t go to sleep</source>

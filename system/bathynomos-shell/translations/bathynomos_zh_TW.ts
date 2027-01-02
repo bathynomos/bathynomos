@@ -693,6 +693,44 @@
     </message>
 </context>
 <context>
+    <name>CoverChoice</name>
+    <message>
+        <source>Use the original</source>
+        <extracomment>The button that gives a game the cover that it came with.</extracomment>
+        <translation>使用原本的封面</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>返回</translation>
+    </message>
+    <message>
+        <source>Use</source>
+        <extracomment>Gives the game the focused picture as its cover.</extracomment>
+        <translation>使用</translation>
+    </message>
+    <message>
+        <source>Original cover</source>
+        <extracomment>The cover that a game came with.</extracomment>
+        <translation>原本的封面</translation>
+    </message>
+    <message>
+        <source>Current cover</source>
+        <translation>目前的封面</translation>
+    </message>
+    <message>
+        <source>No pictures on this USB drive</source>
+        <translation>此 USB 隨身碟中沒有圖片</translation>
+    </message>
+    <message>
+        <source>Connect a USB drive</source>
+        <translation>請連接 USB 隨身碟</translation>
+    </message>
+    <message>
+        <source>Its PNG and JPEG pictures show here. The one you choose is copied to the console.</source>
+        <translation>隨身碟中的 PNG 和 JPEG 圖片會顯示在這裡。您選擇的圖片會複製到主機。</translation>
+    </message>
+</context>
+<context>
     <name>CriticalBattery</name>
     <message>
         <source>OK</source>
@@ -5353,6 +5391,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>更新</translation>
     </message>
     <message>
+        <source>Cover</source>
+        <extracomment>The picture that shows a game, and the button and the page that change it.</extracomment>
+        <translation>封面</translation>
+    </message>
+    <message>
         <source>RetroAchievements username</source>
         <extracomment>The title of the screen where the player types the name of their account of RetroAchievements.</extracomment>
         <translation>RetroAchievements 使用者名稱</translation>
@@ -5620,6 +5663,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>The previous version of %1 couldn&apos;t be deleted</source>
         <extracomment>%1 is the title of a game.</extracomment>
         <translation>無法刪除「%1」的先前版本</translation>
+    </message>
+    <message>
+        <source>The cover of %1 couldn&apos;t be changed</source>
+        <extracomment>%1 is the title of a game. Its cover is the picture that shows it.</extracomment>
+        <translation>無法變更「%1」的封面</translation>
     </message>
     <message>
         <source>The save couldn&apos;t be deleted</source>

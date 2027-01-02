@@ -922,6 +922,11 @@ target = "Game buttons"
 hint = "Choose"
 [[node.action]]
 button = "A"
+on = "entry:Cover"
+target = "Cover of a game"
+hint = "Choose"
+[[node.action]]
+button = "A"
 on = "entry:Earlier saves"
 when = "earlier-saves"
 target = "Earlier saves"
@@ -1017,6 +1022,36 @@ hint = "Choose"
 [[node.action]]
 button = "Y"
 target = "pop"
+hint = ""
+
+[[node]]
+id = "Cover of a game"
+kind = "screen"
+template = "T2"
+spec = "content.md#cover-of-a-game"
+entry.fresh = "current-value"
+entry.return = "opener"
+back = "pop"
+home = "clear"
+menu = "open"
+[[node.action]]
+button = "A"
+on = "row:cover"
+when = "pictures-found"
+target = "pop"
+effect = "the game takes that cover"
+hint = "Use"
+[[node.action]]
+button = "A"
+on = "button:Use the original"
+when = "not pictures-found, cover-chosen"
+target = "pop"
+effect = "the game takes back the cover that it came with"
+hint = "Use the original"
+[[node.action]]
+button = "event:opener-gone"
+target = "pop"
+effect = "the page closes with the layers it opened; stable focus under it"
 hint = ""
 
 [[node]]

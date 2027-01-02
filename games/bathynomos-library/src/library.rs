@@ -16,6 +16,8 @@
 //! <data>/library/games/<game id>/cover.<png|jpg>
 //! <data>/library/games/<game id>/sha1  SHA-1 of a game file the catalog did not know
 //! <data>/library/covers/<game id>.<png|jpg>  of a game on a drive
+//! <data>/library/chosen-covers/  the covers that the player chose, as
+//!                                `crate::chosen_covers` describes
 //! <data>/library/incoming/       imports in progress and removals
 //! <data>/saves/                  the saves, as `crate::saves` describes
 //! <data>/home/                   what is shared with other consoles, as `crate::home` describes
@@ -52,6 +54,7 @@ use crate::additions::ChangeableGame;
 use crate::bathynomos_apps::{BathynomosApps, LookError};
 use crate::catalog::{self, Catalog};
 use crate::chd::DiscReader;
+use crate::chosen_covers::CHOSEN_COVERS;
 use crate::cover::{ArtFormat, PARTIAL_COVER};
 use crate::database;
 use crate::discs;
@@ -75,7 +78,7 @@ pub(crate) const SETUP_DIR: &str = "setup";
 const GAME_COLUMNS: &str = "id, system, title, extension, entry, cover, size, added, is_setup,
     EXISTS (SELECT 1 FROM slow_games WHERE game = id) AS is_slow,
     installed, (SELECT drive FROM drive_games WHERE game = id) AS drive, kind, origin, revision,
-    touch";
+    touch, (SELECT file FROM chosen_covers WHERE game = id) AS chosen_cover";
 
 /// The games, with what each is if a recipe installed it.
 const GAMES: &str = "games LEFT JOIN programs ON programs.game = id";
@@ -131,6 +134,8 @@ pub struct Game {
     pub program: Option<InstalledProgram>,
     /// The cover image (PNG or JPEG), when the game came with one.
     pub cover: Option<PathBuf>,
+    /// The one that the player chose instead.
+    pub chosen_cover: Option<PathBuf>,
     /// Size of the game's files, in bytes.
     pub size: u64,
     pub added: SystemTime,
@@ -142,6 +147,11 @@ impl Game {
     /// Where its files are, an error while the drive that has them is away.
     pub fn reachable_files(&self) -> Result<&GameFiles> {
         self.files.as_ref().ok_or(Error::DriveAway)
+    }
+
+    /// The picture that shows the game: the one the player chose, or else its own.
+    pub fn picture(&self) -> Option<&Path> {
+        self.chosen_cover.as_deref().or(self.cover.as_deref())
     }
 
     pub fn is_app(&self) -> bool {
@@ -274,6 +284,7 @@ impl Library {
         let saves = data.join("saves");
         fs::create_dir_all(root.join("games"))?;
         fs::create_dir_all(root.join("covers"))?;
+        fs::create_dir_all(root.join(CHOSEN_COVERS))?;
         fs::create_dir_all(&saves)?;
         sync_dir(data)?;
         for name in ["incoming", "transfers"] {
@@ -601,6 +612,7 @@ impl Library {
         let root = self.root_of(place).ok_or(Error::DriveAway)?;
         self.delete_game_dir(id, &root)?;
         self.delete_cover(id);
+        self.forget_chosen_cover(id)?;
         self.set_place(id, None)?;
         Ok(true)
     }
@@ -971,6 +983,7 @@ impl Library {
             }
         }
         self.delete_stray_covers()?;
+        self.delete_stray_chosen_covers()?;
         let mut catalog = Catalog::new(&self.catalog);
         for entry in fs::read_dir(self.root.join("games"))? {
             let entry = entry?;
@@ -1086,6 +1099,9 @@ impl Library {
                 Place::Console => Some(dir?.join(art.file_name())),
                 Place::Drive(_) => Some(self.cover_path(&id, art)),
             }),
+            chosen_cover: row
+                .get::<_, Option<String>>("chosen_cover")?
+                .map(|file| self.chosen_cover_path(&file)),
             size: u64::try_from(size).unwrap_or(0),
             added: from_unix_seconds(row.get("added")?),
             slow: row.get("is_slow")?,

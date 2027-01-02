@@ -914,6 +914,8 @@ QtObject {
         }
     }
 
+    //: The picture that shows a game, and the button and the page that change it.
+    readonly property string cover: qsTr("Cover")
     //: The page of the saves of a game that others took the place of.
     readonly property string earlierSaves: qsTr("Earlier saves")
     //: The page of the consoles and of the server that share games and saves with this one.
@@ -1520,6 +1522,9 @@ QtObject {
         case Shell.PreviousNotDeleted:
             //: %1 is the title of a game.
             return qsTr("The previous version of %1 couldn't be deleted").arg(name);
+        case Shell.CoverNotChanged:
+            //: %1 is the title of a game. Its cover is the picture that shows it.
+            return qsTr("The cover of %1 couldn't be changed").arg(name);
         case Shell.SaveNotDeleted:
             return qsTr("The save couldn't be deleted");
         case Shell.DriveRemovedInGame:

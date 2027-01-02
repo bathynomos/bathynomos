@@ -40,8 +40,8 @@ use bathynomos_shell::state::{Input, Shell};
 use bathynomos_shell::supervisor::{Command, Supervisor};
 use bathynomos_shell::transfers::Transfers;
 use bathynomos_shell::{
-    achievements, audio, backlight, clock, drives, first_boot, home_devices, installation, logind,
-    machine, player_engines, storage, updates, upower, wifi_files,
+    achievements, audio, backlight, clock, cover_choice, drives, first_boot, home_devices,
+    installation, logind, machine, player_engines, storage, updates, upower, wifi_files,
 };
 use bathynomos_system::{journal, service};
 use bathynomos_wireless::{bluetooth, network};
@@ -182,6 +182,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
     let (installer, disks) = async_channel::unbounded();
     let (home_devices, home_commands) = async_channel::unbounded();
     let (unlocks, achievement_commands) = async_channel::unbounded();
+    let (cover_choices, cover_commands) = async_channel::unbounded();
     let (changes, changed) = async_channel::unbounded();
     let under_way = installer.clone();
     let finds = Finds::default();
@@ -350,6 +351,8 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                     move |id| engine_games.engine_cache_dir(id),
                 );
                 let engine_dirs = store.engine_dirs();
+                let cover_store = Arc::clone(&store);
+                let cover_report = report.clone();
                 let recipe_store = Arc::clone(&store);
                 let recipe_report = report.clone();
                 let catalogue_report = report.clone();
@@ -429,9 +432,14 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                                 )
                                 .await;
                             },
-                            storage::serve(storage, storage_commands, move |report| {
-                                storage_report(Input::Storage(report))
-                            }),
+                            future::join(
+                                storage::serve(storage, storage_commands, move |report| {
+                                    storage_report(Input::Storage(report))
+                                }),
+                                cover_choice::serve(cover_store, cover_commands, move |report| {
+                                    cover_report(Input::Cover(report));
+                                }),
+                            ),
                         ),
                         future::join(
                             installation::serve(cli.installation, disks, move |report| {
@@ -495,6 +503,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         catalogues,
         home_devices,
         achievements: unlocks,
+        covers: cover_choices,
         updates,
         installer,
         bluetooth,

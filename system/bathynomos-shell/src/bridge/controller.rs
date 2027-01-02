@@ -592,6 +592,7 @@ pub mod ffi {
         PlayOption,
         FavouriteOption,
         ButtonsOption,
+        CoverOption,
         EarlierSavesOption,
         SendOption,
         MoveOption,
@@ -599,6 +600,16 @@ pub mod ffi {
         CloseOption,
         RemoveOption,
         AchievementsOption,
+    }
+
+    /// Why the page that chooses a cover has no picture to show.
+    #[qenum]
+    #[namespace = "bathynomos::Shell"]
+    enum NoPictures {
+        /// There are some, or they are looked for.
+        PicturesShow,
+        NoPictureDrive,
+        NoneOnDrive,
     }
 
     /// The layout of the buttons of one game.
@@ -1088,6 +1099,7 @@ pub mod ffi {
         NotRemoved,
         NotWentBack,
         PreviousNotDeleted,
+        CoverNotChanged,
         SaveNotDeleted,
         DriveRemovedInGame,
         /// The game is on the drive named, which is not connected.
@@ -1631,6 +1643,10 @@ pub mod ffi {
         #[qproperty(QList_QVariant, saves_to_choose, READ = saves_to_choose, NOTIFY = saves_to_choose_changed)]
         #[qproperty(QList_QVariant, receivers, READ = receivers, NOTIFY = sending_changed)]
         #[qproperty(QMap_QString_QVariant, proposed_game, READ = proposed_game, NOTIFY = sending_changed)]
+        #[qproperty(bool, cover_choice_open, READ = cover_choice_open, NOTIFY = cover_choice_changed)]
+        #[qproperty(i32, cover_choice_focus, READ = cover_choice_focus, NOTIFY = cover_choice_changed)]
+        #[qproperty(QList_QVariant, covers_to_choose, READ = covers_to_choose, NOTIFY = cover_choice_changed)]
+        #[qproperty(NoPictures, no_pictures, READ = no_pictures, NOTIFY = cover_choice_changed)]
         #[qproperty(bool, earlier_saves_open, READ = earlier_saves_open, NOTIFY = earlier_saves_changed)]
         #[qproperty(i32, earlier_saves_focus, READ = earlier_saves_focus, NOTIFY = earlier_saves_changed)]
         #[qproperty(QList_QVariant, earlier_saves, READ = earlier_saves, NOTIFY = earlier_saves_changed)]
@@ -2286,6 +2302,16 @@ pub mod ffi {
         /// The game that another console sends and that a dialog asks about, as `{ console:
         /// string, title: string, cover: string, size: double }`.
         fn proposed_game(self: &ShellController) -> QMap_QString_QVariant;
+        /// Whether the page that chooses the cover of a game is open over its own.
+        fn cover_choice_open(self: &ShellController) -> bool;
+        /// A position in `coversToChoose`; -1 while the page is closed.
+        fn cover_choice_focus(self: &ShellController) -> i32;
+        /// The cover that the game came with, the one chosen if there is one, then the pictures
+        /// of the drives, each `{ cover: url, name: string, inUse: bool }`. The cover is empty
+        /// for a game that came without, and the name is that of a file of a drive.
+        fn covers_to_choose(self: &ShellController) -> QList_QVariant;
+        /// Why there is no picture to choose.
+        fn no_pictures(self: &ShellController) -> NoPictures;
         /// Whether the page of the earlier saves of a game is open over its own.
         fn earlier_saves_open(self: &ShellController) -> bool;
         /// A position in `earlierSaves`; -1 while their page is closed.
@@ -2919,6 +2945,8 @@ pub mod ffi {
         fn my_devices_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn saves_to_choose_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn cover_choice_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn earlier_saves_changed(self: Pin<&mut ShellController>);
         #[qsignal]

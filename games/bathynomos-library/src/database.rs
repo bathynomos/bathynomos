@@ -26,6 +26,8 @@ const SCHEMA: i64 = 1;
 /// whether it can be used by touch alone, and `slow_games` those that the console did not keep
 /// up with the last times they were played.
 ///
+/// `chosen_covers` has the name of the file of each cover that the player chose.
+///
 /// `additions` has the digest of all that was ever added to a game, itself told by its id.
 /// `installed` is about the console's own storage. A game on a drive is in `drive_games`
 /// instead.
@@ -93,6 +95,10 @@ CREATE TABLE IF NOT EXISTS additions (
 ) STRICT;
 CREATE TABLE IF NOT EXISTS slow_games (
     game TEXT PRIMARY KEY REFERENCES games (id)
+) STRICT;
+CREATE TABLE IF NOT EXISTS chosen_covers (
+    game TEXT PRIMARY KEY REFERENCES games (id),
+    file TEXT NOT NULL
 ) STRICT;
 CREATE TABLE IF NOT EXISTS drives (
     id TEXT PRIMARY KEY,
@@ -347,6 +353,10 @@ const TABLES: &[Table] = &[
     Table {
         name: "slow_games",
         columns: "game",
+    },
+    Table {
+        name: "chosen_covers",
+        columns: "game, file",
     },
     Table {
         name: "drives",

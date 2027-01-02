@@ -29,11 +29,11 @@ Its [terms](https://www.steamgriddb.com/terms), dated 2019-07-31, and its [API](
 ## Decision
 ### Choosing, without a network
 - **"Cover" is an action of a game's page**, for every game and app of the library. It opens a T2 Grid of pictures, each drawn as the library will draw it.
-- **The first picture is the game's own**, the one that 0021 gives it, or its plain tile. Choosing it is how the player goes back. A mark shows the picture in use, which is listed second when the drive does not hold it.
+- **The first picture is the game's own**, the one that 0021 gives it, or its plain tile. Choosing it is how the player goes back. A mark shows the picture in use, and one chosen before is listed second.
 - **Then those of the USB drive**: its PNG and JPEG images, found within the limits of the scan of games. Those whose name holds the title of the game come first, then the others by name. Images inside archives are not listed. Without a drive, the page says to connect one; the images show as soon as it is there.
 - **A applies the picture and goes back to the game's page**, which shows it large. Nothing is confirmed, since nothing is lost.
 - **The checks are those of 0021.** An image that fails them is not shown.
-- **The chosen picture is a copy, kept apart from the game's own**, in `/var/lib/bathynomos/library/chosen-covers/<game id>.<png|jpg>`, on the console even when the game is on another drive. It wins over every source of 0021. It stays when the game is imported again or updated, and is deleted with the game. The game's own cover is never written over.
+- **The chosen picture is a copy, kept apart from the game's own**, in `/var/lib/bathynomos/library/chosen-covers/<game id>.<SHA-256>.<png|jpg>`, on the console even when the game is on another drive. It wins over every source of 0021. It stays when the game is imported again or updated, and is deleted with the game. The game's own cover is never written over.
 - **It is the console's, not a profile's**, like the title and the library itself.
 
 ### A source of covers is a recipe

@@ -77,7 +77,8 @@ Item {
 
     // A tile added before the focused one may add a grid row.
     onLastScrollChanged: Qt.callLater(followFocus)
-    onPageRowsChanged: followFocus()
+    onPageHeightChanged: Qt.callLater(followFocus)
+    onColumnsChanged: Qt.callLater(followFocus)
     onFocusIndexChanged: followFocus()
 
     Connections {
@@ -94,7 +95,7 @@ Item {
         id: grid
 
         property real scroll: 0
-        readonly property real shownScroll: contentY + topMargin
+        readonly property real shownScroll: contentY - originY + topMargin
         property bool scrolled: false
 
         // The finger moves the grid from where it is, and leaves it there.
@@ -140,7 +141,8 @@ Item {
         cellHeight: root.cellHeight
         currentIndex: root.focusIndex
         highlightFollowsCurrentItem: false
-        contentY: scroll - topMargin
+        // The first row is not at 0 once the columns changed while another row showed.
+        contentY: originY + scroll - topMargin
         transform: Nudge {
             id: nudge
 

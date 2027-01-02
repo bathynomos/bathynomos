@@ -17,6 +17,8 @@ WindowContent {
             return "additions";
         if (shell.buttonsOpen)
             return "buttons";
+        if (shell.coverChoiceOpen)
+            return "cover";
         if (shell.earlierSavesOpen)
             return "earlier saves";
         if (shell.achievementListOpen)
@@ -56,7 +58,7 @@ WindowContent {
     readonly property bool recentOpen: !shell.libraryOpen && !shell.settingsOpen && !setupOpen && !shell.addOpen && !shell.importOpen && !shell.profilesOpen && !shell.achievementsOpen && !shell.optionsOpen && !itemShows
     readonly property bool libraryOpen: shell.libraryOpen && !shell.optionsOpen && !itemShows
     // Whether the page of a game is open, without one of those over it.
-    readonly property bool itemOpen: shell.optionsOpen && !shell.additionsOpen && !shell.buttonsOpen
+    readonly property bool itemOpen: shell.optionsOpen && !shell.additionsOpen && !shell.buttonsOpen && !shell.coverChoiceOpen
                                      && !shell.earlierSavesOpen && !shell.achievementListOpen
     // A game launched from its page goes black over it.
     readonly property bool itemShows: itemOpen || launch.leaving !== null && shell.launchedGame >= 0 && !shell.optionsOpen
@@ -375,6 +377,17 @@ WindowContent {
                 visible: root.itemShows
             }
 
+            CoverChoice {
+                id: coverChoice
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                hintsLeft: hintBar.x
+                active: root.shell.coverChoiceOpen && !root.layered && !root.shell.textEntry.open
+                visible: root.shell.coverChoiceOpen
+            }
+
             EarlierSaves {
                 id: earlierSaves
 
@@ -447,6 +460,8 @@ WindowContent {
                         if (root.shell.buttonsOpen)
                             //: Where the buttons of a game are on the controller.
                             return qsTr("Buttons");
+                        if (root.shell.coverChoiceOpen)
+                            return Strings.cover;
                         if (root.shell.earlierSavesOpen)
                             return Strings.earlierSaves;
                         if (root.shell.achievementsOpen || root.shell.achievementListOpen)
@@ -459,11 +474,15 @@ WindowContent {
 
                 UiText {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: root.libraryOpen && !(metrics.narrow && root.shell.libraryTabs.length > 1) || root.elsewhereOpen && elsewhere.hasGames && !metrics.narrow || root.allAchievementsOpen || root.shell.achievementListOpen
+                    visible: root.libraryOpen && !(metrics.narrow && root.shell.libraryTabs.length > 1) || root.elsewhereOpen && elsewhere.hasGames && !metrics.narrow || root.allAchievementsOpen || root.shell.achievementListOpen || root.shell.coverChoiceOpen
                     metrics: metrics
                     textStyle: UiText.Label
                     color: Tokens.textTertiary
+                    width: Math.min(implicitWidth, root.width - 2 * metrics.marginX - metrics.space3 - title.width)
+                    elide: Text.ElideRight
                     text: {
+                        if (root.shell.coverChoiceOpen)
+                            return root.shell.titleName(root.shell.optionsGame);
                         if (root.shell.achievementListOpen)
                             return achievementList.aside;
                         if (root.allAchievementsOpen)
@@ -507,7 +526,7 @@ WindowContent {
                 id: hintBar
 
                 visible: root.takesFocus || gamePage.active || additions.active || gameButtons.active
-                         || earlierSaves.active || achievementList.active
+                         || coverChoice.active || earlierSaves.active || achievementList.active
                 anchors.right: parent.right
                 anchors.rightMargin: metrics.marginX
                 metrics: metrics
@@ -537,6 +556,8 @@ WindowContent {
                         return additions.hints;
                     if (root.shell.buttonsOpen)
                         return gameButtons.hints;
+                    if (root.shell.coverChoiceOpen)
+                        return coverChoice.hints;
                     if (root.shell.earlierSavesOpen)
                         return earlierSaves.hints;
                     if (root.shell.achievementListOpen)
