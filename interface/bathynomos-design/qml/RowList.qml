@@ -43,7 +43,7 @@ Item {
 
     // A signal, and not a function called later: a page can close before, and its functions
     // with it.
-    signal rowsChanged
+    signal rowsPlaced
 
     // Where a row of `items` goes.
     function topOf(item) {
@@ -74,8 +74,8 @@ Item {
 
     onFocusIndexChanged: followFocus()
     // Once all the rows are there.
-    onPlacesChanged: Qt.callLater(rowsChanged)
-    onRowsChanged: {
+    onPlacesChanged: Qt.callLater(rowsPlaced)
+    onRowsPlaced: {
         followFocus();
         placed = places.length > 0;
     }

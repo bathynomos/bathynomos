@@ -146,6 +146,11 @@ Window {
         return String(item).startsWith(`${type}_`) || Array.from(item.children).some(child => made(child, type));
     }
 
+    // Whether a dialog under `item` has not faded in yet.
+    function appears(item) {
+        return item instanceof DialogLayer ? item.present && item.opacity < 1 : Array.from(item.children).some(appears);
+    }
+
     function hasFocus(item) {
         return item.visible && item.opacity > 0 && (item.focused === true || under(item).some(hasFocus));
     }
@@ -407,8 +412,8 @@ Window {
 
         interval: root.view === "NoticeLayer" ? 2 * Tokens.durationBase : 0
         onTriggered: {
-            // Covers load on another thread: wait for them.
-            if (root.shown(root.checked, "GameTile").some(tile => tile.loading))
+            // Dialogs fade in, and covers load on another thread: wait for them.
+            if (root.appears(root.checked) || root.shown(root.checked, "GameTile").some(tile => tile.loading))
                 return restart();
             root.settle(root.checked);
             root.check(root.checked);
