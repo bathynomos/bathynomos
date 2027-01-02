@@ -2926,11 +2926,6 @@
         <translation>Профиль</translation>
     </message>
     <message>
-        <source>Choose a picture</source>
-        <extracomment>The title of the pictures that can stand for a player.</extracomment>
-        <translation>Выберите картинку</translation>
-    </message>
-    <message>
         <source>Profiles</source>
         <extracomment>The players of the console.</extracomment>
         <translation>Профили</translation>
@@ -5400,6 +5395,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Who&apos;s playing?</source>
         <translation>Кто играет?</translation>
+    </message>
+    <message>
+        <source>Choose a picture</source>
+        <extracomment>The title of the pictures that can stand for a player.</extracomment>
+        <translation>Выберите картинку</translation>
     </message>
     <message>
         <source>%L1 of %L2</source>

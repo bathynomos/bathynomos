@@ -51,6 +51,8 @@ QtObject {
     readonly property string notDownloaded: qsTr("Couldn't be downloaded")
     //: A program that a recipe installs, or an engine that the player adds.
     readonly property string usesNetwork: qsTr("Uses the network.")
+    //: The title of the pictures that can stand for a player.
+    readonly property string choosePicture: qsTr("Choose a picture")
     readonly property string enterName: qsTr("Enter a name")
     //: Beside the button that types: held on a letter, it shows its accented forms.
     readonly property string holdForAccents: qsTr("Hold for accents")

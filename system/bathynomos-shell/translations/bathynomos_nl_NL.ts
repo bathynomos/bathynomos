@@ -2911,11 +2911,6 @@
         <translation>Profiel</translation>
     </message>
     <message>
-        <source>Choose a picture</source>
-        <extracomment>The title of the pictures that can stand for a player.</extracomment>
-        <translation>Kies een afbeelding</translation>
-    </message>
-    <message>
         <source>Profiles</source>
         <extracomment>The players of the console.</extracomment>
         <translation>Profielen</translation>
@@ -5365,6 +5360,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Who&apos;s playing?</source>
         <translation>Wie speelt?</translation>
+    </message>
+    <message>
+        <source>Choose a picture</source>
+        <extracomment>The title of the pictures that can stand for a player.</extracomment>
+        <translation>Kies een afbeelding</translation>
     </message>
     <message>
         <source>%L1 of %L2</source>

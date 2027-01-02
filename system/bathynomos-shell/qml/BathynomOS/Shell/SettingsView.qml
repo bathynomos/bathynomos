@@ -35,7 +35,7 @@ Item {
     readonly property bool inEngines: [Shell.AtEngines, Shell.AtAddEngine, Shell.AtEngine, Shell.AtEngineFiles].includes(shell.settingsPlace)
     readonly property bool inController: shell.settingsPlace === Shell.AtController
     readonly property bool inControllerTest: shell.settingsPlace === Shell.AtControllerTest
-    readonly property bool inMyDevices: myDevices.isOpen
+    readonly property bool inMyDevices: [Shell.AtMyDevices, Shell.AtHomeDevice, Shell.AtRemovingDevice, Shell.AtUnknownPlayer].includes(shell.settingsPlace)
     readonly property bool inAbout: shell.settingsPlace === Shell.AtAbout
     readonly property bool inLicences: shell.settingsPlace === Shell.AtLicences
     // A page of text takes the whole width.
@@ -95,9 +95,9 @@ Item {
         if (inClock)
             return qsTr("Date and time");
         if (inNetwork)
-            return networkPage.focusName;
+            return networkPage.view?.focusName ?? "";
         if (inController)
-            return controllerPage.focusName;
+            return controllerPage.view?.focusName ?? "";
         if (inStorageGames)
             return shell.titleName(storedGameFocus);
         if (inDrive)
@@ -109,9 +109,9 @@ Item {
         if (inKeptSaves)
             return keptSave(shell.keptSaves[shell.settingsPageFocus]).text;
         if (inEngines)
-            return enginePages.focusName;
+            return enginePages.view?.focusName ?? "";
         if (inMyDevices)
-            return myDevices.focusName;
+            return myDevices.view?.focusName ?? "";
         return "";
     }
     // What it says of itself.
@@ -121,7 +121,7 @@ Item {
         if (inClock)
             return shell.networkSetsClock ? Strings.networkSetsClock : "";
         if (inNetwork)
-            return networkPage.focusText;
+            return networkPage.view?.focusText ?? "";
         if (inAbout && shell.settingsPageFocus === 1)
             return qsTr("The licence text of each open-source component of the console.");
         if (inLicences)
@@ -136,9 +136,9 @@ Item {
             return pageDrive.games.length > 0 ? qsTr("Games, largest first. Choose one to remove it.") : "";
         }
         if (inEngines)
-            return enginePages.focusText;
+            return enginePages.view?.focusText ?? "";
         if (inMyDevices)
-            return myDevices.focusText;
+            return myDevices.view?.focusText ?? "";
         return "";
     }
     readonly property Component focusPicture: {
@@ -150,7 +150,7 @@ Item {
             return coverPicture;
         if (inController)
             return focusIcon === "game-controller" ? controllerPicture : iconPicture;
-        if (inNetwork || inDrive || focusedRow === Shell.MyDevicesRow || inMyDevices && myDevices.focusIcon !== "")
+        if (inNetwork || inDrive || focusedRow === Shell.MyDevicesRow || inMyDevices && (myDevices.view?.focusIcon ?? "") !== "")
             return iconPicture;
         if (inAbout)
             return wordmarkPicture;
@@ -190,7 +190,7 @@ Item {
         if (device)
             return Strings.deviceIcon(device);
         if (inMyDevices)
-            return myDevices.focusIcon;
+            return myDevices.view?.focusIcon ?? "";
         if (focusedRow === Shell.MyDevicesRow)
             return "devices";
         if (inDrive || driveAt(shell.settingsFocus) !== null)
@@ -213,13 +213,13 @@ Item {
             ];
         if (inClock)
             return Strings.clockHints(shell.editedField !== Shell.NoField);
-        if (inSection && focusedRow < 0 || inEngines && enginePages.empty)
+        if (inSection && focusedRow < 0 || inEngines && enginePages.view?.empty)
             return [back];
         if (inMyDevices)
             return [back,
                 {
                     button: HintBar.Accept,
-                    label: myDevices.choice
+                    label: myDevices.view?.choice ?? ""
                 }
             ];
         if (inText)
@@ -235,7 +235,7 @@ Item {
             //: What left and right do on a setting: they go through its choices.
             label: qsTr("Adjust")
         };
-        if (inEngines && enginePages.onChoice)
+        if (inEngines && enginePages.view?.onChoice)
             return [back, adjust];
         if (inZones || inAbout || inLicences || inLanguages || inThemes || inPhysicalKeyboards || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || inEngines || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
             return [back,
@@ -1091,8 +1091,7 @@ Item {
                 y: root.rowsTop
                 width: parent.width
                 height: root.rowsBottom - y
-                // Only the screen that shows builds the lists.
-                active: root.visible
+                active: root.inZones
 
                 sourceComponent: TimeZonePages {
                     shell: root.shell
@@ -1101,203 +1100,253 @@ Item {
                 }
             }
 
-            NetworkPage {
+            Loader {
                 id: networkPage
 
+                readonly property NetworkPage view: item as NetworkPage
+
                 y: root.rowsTop
                 width: parent.width
                 height: root.rowsBottom - y
-                metrics: root.metrics
-                network: root.network
-                focusIndex: root.inNetwork ? root.shell.settingsPageFocus : -1
-                showsFocus: root.showsFocus
-                visible: root.inNetwork
+                active: root.inNetwork
+
+                sourceComponent: NetworkPage {
+                    metrics: root.metrics
+                    network: root.network
+                    focusIndex: root.shell.settingsPageFocus
+                    showsFocus: root.showsFocus
+                }
             }
 
-            MyDevicesPages {
+            Loader {
                 id: myDevices
 
+                readonly property MyDevicesPages view: item as MyDevicesPages
+
                 y: root.rowsTop
                 width: parent.width
                 height: root.rowsBottom - y
-                shell: root.shell
-                metrics: root.metrics
-                showsFocus: root.showsFocus
-                visible: isOpen
+                active: root.inMyDevices
+
+                sourceComponent: MyDevicesPages {
+                    shell: root.shell
+                    metrics: root.metrics
+                    showsFocus: root.showsFocus
+                }
             }
 
-            ControllerPage {
+            Loader {
                 id: controllerPage
+
+                readonly property ControllerPage view: item as ControllerPage
 
                 y: root.rowsTop
                 width: parent.width
-                metrics: root.metrics
-                title: root.device?.name ?? Strings.controllerNumber(root.shell.focusedController.player ?? 0)
-                rows: root.shell.controllerPageRows
-                focusedRow: root.inController ? root.shell.settingsPageFocus : -1
-                showsFocus: root.showsFocus
-                testBlocker: {
-                    if (root.shell.blocker < 0)
-                        return "";
-                    const reason = root.shell.blockerCloses ? Strings.gameClosing : Strings.closeToTest;
-                    return reason.arg(root.shell.titleName(root.shell.blocker));
+                active: root.inController
+
+                sourceComponent: ControllerPage {
+                    metrics: root.metrics
+                    title: root.device?.name ?? Strings.controllerNumber(root.shell.focusedController.player ?? 0)
+                    rows: root.shell.controllerPageRows
+                    focusedRow: root.shell.settingsPageFocus
+                    showsFocus: root.showsFocus
+                    testBlocker: {
+                        if (root.shell.blocker < 0)
+                            return "";
+                        const reason = root.shell.blockerCloses ? Strings.gameClosing : Strings.closeToTest;
+                        return reason.arg(root.shell.titleName(root.shell.blocker));
+                    }
                 }
-                visible: root.inController
             }
 
-            ControllerTestPage {
+            Loader {
                 y: root.metrics.contentTop
                 width: parent.width
                 height: root.contentBottom - y
-                shell: root.shell
-                metrics: root.metrics
-                controller: root.shell.focusedController
-                visible: root.inControllerTest
+                active: root.inControllerTest
+
+                sourceComponent: ControllerTestPage {
+                    shell: root.shell
+                    metrics: root.metrics
+                    controller: root.shell.focusedController
+                }
             }
 
-            ChoicePage {
+            Loader {
                 y: root.rowsTop
                 width: parent.width
                 height: root.rowsBottom - y
-                metrics: root.metrics
-                title: qsTr("Theme")
-                rows: root.shell.themes.map((name, i) => ({
-                            text: Strings.theme(name),
-                            checked: i === root.shell.themeIndex
-                        }))
-                focusIndex: root.inThemes ? root.shell.settingsPageFocus : -1
-                showsFocus: root.showsFocus
-                visible: root.inThemes
+                active: root.inThemes
+
+                sourceComponent: ChoicePage {
+                    metrics: root.metrics
+                    title: qsTr("Theme")
+                    rows: root.shell.themes.map((name, i) => ({
+                                text: Strings.theme(name),
+                                checked: i === root.shell.themeIndex
+                            }))
+                    focusIndex: root.shell.settingsPageFocus
+                    showsFocus: root.showsFocus
+                }
             }
 
-            ChoicePage {
+            Loader {
                 y: root.rowsTop
                 width: parent.width
                 height: root.rowsBottom - y
-                metrics: root.metrics
-                title: qsTr("Language")
-                rows: root.shell.languages.map((name, i) => ({
-                            text: name,
-                            checked: i === root.shell.languageIndex
-                        }))
-                focusIndex: root.inLanguages ? root.shell.settingsPageFocus : -1
-                showsFocus: root.showsFocus
-                visible: root.inLanguages
+                active: root.inLanguages
+
+                sourceComponent: ChoicePage {
+                    metrics: root.metrics
+                    title: qsTr("Language")
+                    rows: root.shell.languages.map((name, i) => ({
+                                text: name,
+                                checked: i === root.shell.languageIndex
+                            }))
+                    focusIndex: root.shell.settingsPageFocus
+                    showsFocus: root.showsFocus
+                }
             }
 
-            ChoicePage {
+            Loader {
                 y: root.rowsTop
                 width: parent.width
                 height: root.rowsBottom - y
-                metrics: root.metrics
-                title: qsTr("Physical keyboard")
-                rows: root.shell.physicalKeyboards.map(choice => ({
-                            text: Strings.physicalKeyboard(choice),
-                            checked: choice === root.shell.physicalKeyboard
-                        }))
-                focusIndex: root.inPhysicalKeyboards ? root.shell.settingsPageFocus : -1
-                showsFocus: root.showsFocus
-                visible: root.inPhysicalKeyboards
+                active: root.inPhysicalKeyboards
+
+                sourceComponent: ChoicePage {
+                    metrics: root.metrics
+                    title: qsTr("Physical keyboard")
+                    rows: root.shell.physicalKeyboards.map(choice => ({
+                                text: Strings.physicalKeyboard(choice),
+                                checked: choice === root.shell.physicalKeyboard
+                            }))
+                    focusIndex: root.shell.settingsPageFocus
+                    showsFocus: root.showsFocus
+                }
             }
 
-            ChoicePage {
+            Loader {
                 y: root.rowsTop
                 width: parent.width
                 height: root.rowsBottom - y
-                metrics: root.metrics
-                title: qsTr("Games on the console")
-                rows: root.inStorageGames ? root.shell.storageGames.map((game, index) => root.storedGame(game, root.shell.storageGamesSizes[index])) : []
-                focusIndex: root.inStorageGames ? root.shell.settingsPageFocus : -1
-                showsFocus: root.showsFocus
-                visible: root.inStorageGames
+                active: root.inStorageGames
+
+                sourceComponent: ChoicePage {
+                    metrics: root.metrics
+                    title: qsTr("Games on the console")
+                    rows: root.shell.storageGames.map((game, index) => root.storedGame(game, root.shell.storageGamesSizes[index]))
+                    focusIndex: root.shell.settingsPageFocus
+                    showsFocus: root.showsFocus
+                }
             }
 
-            ChoicePage {
+            Loader {
                 y: root.rowsTop
                 width: parent.width
                 height: root.rowsBottom - y
-                metrics: root.metrics
-                title: qsTr("Saves without a game")
-                rows: root.inKeptSaves ? root.shell.keptSaves.map(save => root.keptSave(save)) : []
-                focusIndex: root.inKeptSaves ? root.shell.settingsPageFocus : -1
-                showsFocus: root.showsFocus
-                visible: root.inKeptSaves
+                active: root.inKeptSaves
+
+                sourceComponent: ChoicePage {
+                    metrics: root.metrics
+                    title: qsTr("Saves without a game")
+                    rows: root.shell.keptSaves.map(save => root.keptSave(save))
+                    focusIndex: root.shell.settingsPageFocus
+                    showsFocus: root.showsFocus
+                }
             }
 
-            ChoicePage {
+            Loader {
                 y: root.rowsTop
                 width: parent.width
                 height: root.rowsBottom - y
-                metrics: root.metrics
-                title: Strings.driveName(root.pageDrive)
-                rows: root.pageDrive ? root.driveRows(root.pageDrive) : []
-                focusIndex: root.inDrive ? root.shell.settingsPageFocus : -1
-                showsFocus: root.showsFocus
-                visible: root.inDrive
+                active: root.inDrive
+
+                sourceComponent: ChoicePage {
+                    metrics: root.metrics
+                    title: Strings.driveName(root.pageDrive)
+                    rows: root.pageDrive ? root.driveRows(root.pageDrive) : []
+                    focusIndex: root.shell.settingsPageFocus
+                    showsFocus: root.showsFocus
+                }
             }
 
-            EnginePages {
+            Loader {
                 id: enginePages
 
+                readonly property EnginePages view: item as EnginePages
+
                 y: root.rowsTop
                 width: parent.width
                 height: root.rowsBottom - y
-                shell: root.shell
-                metrics: root.metrics
-                showsFocus: root.showsFocus
-                visible: root.inEngines
-            }
+                active: root.inEngines
 
-            Item {
-                y: root.rowsTop
-                width: parent.width
-                visible: root.inClock
-
-                UiText {
-                    x: root.metrics.rowPadding
+                sourceComponent: EnginePages {
+                    shell: root.shell
                     metrics: root.metrics
-                    textStyle: UiText.Heading
-                    text: qsTr("Date and time")
+                    showsFocus: root.showsFocus
                 }
+            }
 
-                Column {
-                    y: root.metrics.headingLine + root.metrics.space4
-                    width: parent.width
+            Loader {
+                y: root.rowsTop
+                width: parent.width
+                active: root.inClock
 
-                    DateRow {
-                        width: parent.width
-                        shell: root.shell
+                sourceComponent: Item {
+                    UiText {
+                        x: root.metrics.rowPadding
                         metrics: root.metrics
-                        focused: root.inClock && root.shell.settingsPageFocus === Shell.DateRow && root.showsFocus
+                        textStyle: UiText.Heading
+                        text: qsTr("Date and time")
                     }
 
-                    TimeRow {
+                    Column {
+                        y: root.metrics.headingLine + root.metrics.space4
                         width: parent.width
-                        shell: root.shell
-                        metrics: root.metrics
-                        focused: root.inClock && root.shell.settingsPageFocus === Shell.TimeRow && root.showsFocus
+
+                        DateRow {
+                            width: parent.width
+                            shell: root.shell
+                            metrics: root.metrics
+                            focused: root.shell.settingsPageFocus === Shell.DateRow && root.showsFocus
+                        }
+
+                        TimeRow {
+                            width: parent.width
+                            shell: root.shell
+                            metrics: root.metrics
+                            focused: root.shell.settingsPageFocus === Shell.TimeRow && root.showsFocus
+                        }
                     }
                 }
             }
 
-            AboutPage {
+            Loader {
                 y: root.rowsTop
                 width: parent.width
-                shell: root.shell
-                metrics: root.metrics
                 height: root.rowsBottom - y
-                focusIndex: root.inAbout ? root.shell.settingsPageFocus : -1
-                showsFocus: root.showsFocus
-                visible: root.inAbout
+                active: root.inAbout
+
+                sourceComponent: AboutPage {
+                    shell: root.shell
+                    metrics: root.metrics
+                    focusIndex: root.shell.settingsPageFocus
+                    showsFocus: root.showsFocus
+                }
             }
 
-            LicencePages {
+            Loader {
                 y: root.rowsTop
                 width: parent.width
                 height: root.rowsBottom - y
-                shell: root.shell
-                metrics: root.metrics
-                showsFocus: root.showsFocus
+                active: root.inLicences || root.inText
+
+                sourceComponent: LicencePages {
+                    shell: root.shell
+                    metrics: root.metrics
+                    showsFocus: root.showsFocus
+                }
             }
 
             UiText {

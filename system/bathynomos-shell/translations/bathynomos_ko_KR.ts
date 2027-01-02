@@ -2896,11 +2896,6 @@
         <translation>프로필</translation>
     </message>
     <message>
-        <source>Choose a picture</source>
-        <extracomment>The title of the pictures that can stand for a player.</extracomment>
-        <translation>이미지 선택</translation>
-    </message>
-    <message>
         <source>Profiles</source>
         <extracomment>The players of the console.</extracomment>
         <translation>프로필</translation>
@@ -5330,6 +5325,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Who&apos;s playing?</source>
         <translation>누가 플레이하나요?</translation>
+    </message>
+    <message>
+        <source>Choose a picture</source>
+        <extracomment>The title of the pictures that can stand for a player.</extracomment>
+        <translation>이미지 선택</translation>
     </message>
     <message>
         <source>%L1 of %L2</source>

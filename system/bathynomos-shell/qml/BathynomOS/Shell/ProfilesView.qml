@@ -16,8 +16,6 @@ Item {
     // Whether the screen has the focus, and its edges answer.
     property bool active: false
 
-    // Text entry starts with it for a player who chose none.
-    readonly property string defaultName: Strings.defaultName
     // Whether the console asks who plays from now on, as it starts or wakes.
     readonly property bool atStart: shell.profilesPlace === Shell.AtStart
     readonly property bool overPicture: atStart && shell.themeOpacity(shell.themeIndex) > 0
@@ -27,10 +25,8 @@ Item {
             //: The page of one player of the console.
             return qsTr("Profile");
         }
-        if (inPictures) {
-            //: The title of the pictures that can stand for a player.
-            return qsTr("Choose a picture");
-        }
+        if (inPictures)
+            return Strings.choosePicture;
         if (atStart)
             return Strings.whoPlays;
         //: The players of the console.
@@ -74,9 +70,6 @@ Item {
             },
             choose];
     }
-
-    onDefaultNameChanged: shell.setDefaultName(defaultName)
-    Component.onCompleted: shell.setDefaultName(defaultName)
 
     transform: Nudge {
         id: nudge

@@ -816,7 +816,13 @@ bool ShellHost::prepareHome(HomeWindow &window, bool primary)
 bool ShellHost::prepare(QQuickView &view, const char *component, std::uint32_t role,
                         QVariantMap properties)
 {
+    // The compositor makes the window as large as its output once it shows. It
+    // has that size from the start, or all it holds would be laid out twice.
+    const QSize size = view.screen()->size();
+    view.resize(size);
     view.setResizeMode(QQuickView::SizeRootObjectToView);
+    properties.insert(QStringLiteral("width"), size.width());
+    properties.insert(QStringLiteral("height"), size.height());
     properties.insert(QStringLiteral("shell"), QVariant::fromValue(&m_controller));
     view.setInitialProperties(properties);
     view.loadFromModule("BathynomOS.Shell", component);

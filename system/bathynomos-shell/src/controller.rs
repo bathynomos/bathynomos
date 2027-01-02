@@ -265,6 +265,9 @@ impl ShellController {
     /// changed and runs the effects in order.
     pub fn handle(mut self: Pin<&mut Self>, now_ms: u64, input: Input) {
         let effects = self.as_mut().rust_mut().shell.handle(now_ms, input);
+        // A page made by what follows can report its layout, which is another input,
+        // without a sound.
+        let sound = self.shell.sound();
         self.as_mut().update_rows();
         if self.shell.element_pressed() {
             self.as_mut().element_pressed();
@@ -274,7 +277,7 @@ impl ShellController {
         self.as_mut().publish(&before);
         self.as_mut().rust_mut().publish_text_entry();
         self.as_mut().request_game_buttons(&before);
-        if let Some(sound) = self.shell.sound()
+        if let Some(sound) = sound
             && self.services.sounds.send(sound.into()).is_err()
         {
             error!("nothing plays the interface sounds any more");
@@ -2720,6 +2723,10 @@ impl ShellController {
 
     pub(crate) fn added_catalogue(&self) -> QMap<QMapPair_QString_QVariant> {
         self.view.catalogues.added.to_qt()
+    }
+
+    pub(crate) fn elsewhere_kept(&self) -> bool {
+        self.view.elsewhere.is_open
     }
 
     pub(crate) fn elsewhere_open(&self) -> bool {
