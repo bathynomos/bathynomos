@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       runs:
-        description: Runs, 15 of five hours for the 72 hours of the beta
+        description: Runs to play, 15 of five hours for the 72 hours of the beta, or those that remain with `after`
         type: number
         default: 1
       minutes:
@@ -18,7 +18,7 @@ on:
         description: The run of image whose image is played, by default the last one of main that passed; from the last day
         type: string
       after:
-        description: The run of endurance to go on from, on its image and the disk of its last job that passed; from the last five days
+        description: The run of endurance to go on from, on its image and the disk of its last job that passed; from the last five days, without image-run
         type: string
 
 concurrency:
@@ -38,8 +38,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      # That run kept the image too.
-      IMAGE_RUN: ${{ inputs.after || inputs.image-run }}
+      AFTER: ${{ inputs.after }}
+      IMAGE_RUN: ${{ inputs.image-run }}
       MINUTES: ${{ inputs.minutes }}
       RUNS: ${{ inputs.runs }}
     steps:
@@ -50,15 +50,17 @@ jobs:
           [[ $RUNS =~ ^[0-9]+$ ]]
           (( MINUTES >= 210 && MINUTES <= 300 || MINUTES >= 1 && MINUTES <= 45 ))
           (( RUNS >= 1 && RUNS <= 15 ))
+          [[ -z $AFTER || -z $IMAGE_RUN ]]
           echo "runs=$(jq --null-input --compact-output "[range(1; $RUNS + 1)]")" >> "$GITHUB_OUTPUT"
       - name: Find the image
         id: image
-        # A push to main builds the image without keeping it.
+        # A push to main builds the image without keeping it. A run to go on from kept its own.
         run: |
-          run=${IMAGE_RUN:-$(gh api --method GET "repos/$GH_REPO/actions/workflows/image.yml/runs" \
+          run=${AFTER:-$IMAGE_RUN}
+          run=${run:-$(gh api --method GET "repos/$GH_REPO/actions/workflows/image.yml/runs" \
             -f branch=main -f status=success --jq 'first(.workflow_runs[] | select(.event != "push")).id')}
           echo "run=$run" >> "$GITHUB_OUTPUT"
-          gh api "repos/$GH_REPO/actions/runs/$run" --jq '"\(.html_url) at \(.head_sha)"' >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$GH_REPO/actions/runs/$run" --jq '"Image kept by \(.html_url)"' >> "$GITHUB_STEP_SUMMARY"
       # Its artifact is deleted after a day, before a run of several is over.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
