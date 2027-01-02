@@ -3,7 +3,9 @@
 #include "bathynomos-media-pages/src/pictures.cxx.h"
 
 #include <QtCore/QBuffer>
+#include <QtCore/QCryptographicHash>
 #include <QtCore/QFutureWatcher>
+#include <QtCore/QRect>
 #include <QtGui/QImageReader>
 #include <QtQuick/QQuickAsyncImageProvider>
 
@@ -111,24 +113,77 @@ static QByteArray formatOf(const QByteArray &content)
     return content.startsWith("GIF8") ? "gif" : "";
 }
 
-void Reply::finishFile(::rust::Slice<const std::uint8_t> file)
+/// The size of the picture of a file, which is not read.
+static QSize sizeOf(QByteArray content)
 {
-    QByteArray content = QByteArray::fromRawData(reinterpret_cast<const char *>(file.data()),
-                                                 static_cast<qsizetype>(file.size()));
+    QBuffer buffer(&content);
+    QImageReader reader(&buffer, formatOf(content));
+    reader.setAutoDetectImageFormat(false);
+    return reader.size();
+}
+
+/// The picture of a file, smaller if it is larger than `wanted`.
+static QImage readPicture(QByteArray content, const QSize &wanted)
+{
     const QByteArray format = formatOf(content);
     if (format.isEmpty()) {
-        return;
+        return {};
     }
     QBuffer buffer(&content);
     QImageReader reader(&buffer, format);
     reader.setAutoDetectImageFormat(false);
     const QSize size = reader.size();
-    const QSize wanted = size.scaled(m_size, Qt::KeepAspectRatioByExpanding);
+    const QSize scaled = size.scaled(wanted, Qt::KeepAspectRatioByExpanding);
     // A JPEG is read smaller at once.
-    if (!m_size.isNull() && m_size.isValid() && size.isValid() && wanted.height() < size.height()) {
-        reader.setScaledSize(wanted.expandedTo(QSize(1, 1)));
+    if (!wanted.isNull() && wanted.isValid() && size.isValid() && scaled.height() < size.height()) {
+        reader.setScaledSize(scaled.expandedTo(QSize(1, 1)));
     }
-    QImage picture = reader.read();
+    return reader.read();
+}
+
+static QByteArray contentOf(::rust::Slice<const std::uint8_t> file)
+{
+    return QByteArray::fromRawData(reinterpret_cast<const char *>(file.data()),
+                                   static_cast<qsizetype>(file.size()));
+}
+
+void Reply::finishFile(::rust::Slice<const std::uint8_t> file)
+{
+    finish(readPicture(contentOf(file), m_size));
+}
+
+void Reply::finishPart(::rust::Slice<const std::uint8_t> sheet, std::uint32_t x, std::uint32_t y,
+                       std::uint32_t width, std::uint32_t height)
+{
+    const QByteArray content = contentOf(sheet);
+    const QSize size = sizeOf(content);
+    if (size.isEmpty()) {
+        return;
+    }
+    // One that is too large to be kept would be read again for each of its parts.
+    int shrink = 1;
+    while (qint64 { 4 } * (size.width() / shrink) * (size.height() / shrink) > m_shown->most()) {
+        shrink *= 2;
+    }
+    const QByteArray mark = QCryptographicHash::hash(content, QCryptographicHash::Sha1);
+    const QString address = QString::fromLatin1(mark.toHex());
+    QImage whole = m_shown->find(address);
+    if (whole.isNull()) {
+        whole = readPicture(content, size / shrink);
+        if (whole.isNull()) {
+            return;
+        }
+        m_shown->keep(address, whole);
+    }
+    const auto side = [shrink](std::uint32_t of) { return static_cast<int>(of) / shrink; };
+    const QRect part(side(x), side(y), side(width), side(height));
+    if (whole.rect().contains(part)) {
+        finish(whole.copy(part));
+    }
+}
+
+void Reply::finish(QImage picture)
+{
     if (picture.isNull()) {
         return;
     }
@@ -144,9 +199,7 @@ void Reply::finishPixels(std::uint32_t width, std::uint32_t height,
     }
     const QImage given(pixels.data(), static_cast<int>(width), static_cast<int>(height),
                        4 * static_cast<qsizetype>(width), QImage::Format_RGBA8888_Premultiplied);
-    QImage picture = given.copy();
-    m_shown->keep(m_address, picture);
-    m_picture.addResult(std::move(picture));
+    finish(given.copy());
 }
 
 void providePictures(QQmlEngine &engine, const QString &name, std::size_t memory,

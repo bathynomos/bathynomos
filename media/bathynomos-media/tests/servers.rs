@@ -136,7 +136,7 @@ type Opened = (Arc<Songs>, Arc<Bookmarks>, Servers);
 fn open(directory: &Path) -> Result<Opened, Box<dyn Error>> {
     let bookmarks = Arc::new(Bookmarks::open(&directory.join("heard.json"))?);
     let keys = directory.join("keys");
-    let songs = Arc::new(Songs::new(Vec::new(), Arc::clone(&bookmarks), keys, None));
+    let songs = Arc::new(Songs::new(Arc::clone(&bookmarks), keys, None));
     let file = directory.join("linked.json");
     let servers = Servers::open(file, vec![Arc::clone(&songs) as Arc<dyn Served>]);
     Ok((songs, bookmarks, servers))
