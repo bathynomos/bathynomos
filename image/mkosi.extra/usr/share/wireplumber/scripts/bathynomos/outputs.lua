@@ -3,16 +3,16 @@
 -- sound cards by the number of their PCM, which puts those of displays under the
 -- speakers of the console.
 --
--- Only a display that is on has its output available: the driver of the graphics
--- chip tells of no other.
+-- On PCs, only a display that is on has its output available: the driver of the
+-- graphics chip tells of no other.
 
 cutils = require ("common-utils")
 nutils = require ("node-utils")
 putils = require ("profile-utils")
 log = Log.open_topic ("s-bathynomos")
 
--- Over every built-in output (1009 at most), and under USB cards (1109) and
--- Bluetooth (1200, wireplumber.conf.d/50-bathynomos.conf), which
+-- Over every built-in output (1009 at most), and under the first output of USB
+-- cards (1100 or more) and Bluetooth (1200, wireplumber.conf.d/50-bathynomos.conf), which
 -- default-nodes/find-best-default-node then still prefers.
 PRIORITY = 1010
 
@@ -90,10 +90,10 @@ SimpleEventHook {
   end
 }:register ()
 
--- A card that plays either on its jacks and speakers or on a display has a
--- profile for each.
+-- A card whose outputs exclude each other has a profile for each: the one of what
+-- is plugged into a jack, else of the display, before any other.
 SimpleEventHook {
-  name = "bathynomos/find-display-profile",
+  name = "bathynomos/find-plugged-profile",
   after = { "device/find-stored-profile", "device/find-preferred-profile" },
   before = "device/find-best-profile",
   interests = {
@@ -102,23 +102,21 @@ SimpleEventHook {
     },
   },
   execute = function (event)
-    if event:get_data ("selected-profile") then
+    local device = event:get_subject ()
+    if event:get_data ("selected-profile")
+        or device:get_property ("device.api") ~= "alsa" then
       return
     end
 
-    local device = event:get_subject ()
     local routes = {}
-    local of_displays = {}
+    local kinds = {}
     for param in device:iterate_params ("EnumRoute") do
       local route = cutils.parseParam (param, "EnumRoute")
       if route then
         local kind = kindOf (route)
-        if kind == PLUGGED then
-          return
-        end
-        if kind == DISPLAY then
+        if kind then
           for _, index in ipairs (route.profiles or {}) do
-            of_displays [index] = true
+            kinds [index] = math.max (kind, kinds [index] or 0)
           end
         end
         table.insert (routes, route)
@@ -129,14 +127,16 @@ SimpleEventHook {
     local best
     for param in device:iterate_params ("EnumProfile") do
       local profile = cutils.parseParam (param, "EnumProfile")
-      if profile and of_displays [profile.index] and profile.name ~= "pro-audio"
-          and (best == nil or putils.compareProfiles (profile, best, scores)) then
+      local kind = profile and kinds [profile.index]
+      if kind and profile.name ~= "pro-audio" and (best == nil or kind > kinds [best.index]
+          or kind == kinds [best.index]
+          and putils.compareProfiles (profile, best, scores)) then
         best = profile
       end
     end
 
     if best then
-      log:info (device, "the profile of the display is " .. best.name)
+      log:info (device, "the profile of what is plugged in is " .. best.name)
       event:set_data ("selected-profile", best)
     end
   end
