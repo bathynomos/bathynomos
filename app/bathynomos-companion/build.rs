@@ -17,7 +17,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut icons = Vec::new();
     for set in ["fluent", "material", "phosphor"] {
         for icon in fs::read_dir(format!("{ICONS}/{set}"))? {
-            icons.push(icon?.path());
+            let icon = icon?.path();
+            // Its licence is beside them.
+            if icon.extension().is_some_and(|extension| extension == "svg") {
+                icons.push(icon);
+            }
         }
     }
     icons.sort();
@@ -56,8 +60,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qt_module("Svg")
         .crate_include_root(Some("cpp".to_owned()))
         .file("src/bridge.rs")
-        .file("src/icon.rs")
-        .cpp_file("cpp/window_icon.cpp")
+        .file("src/desktop.rs")
+        .cpp_file("cpp/desktop.cpp")
         .qrc_resources(icons)
         .build();
     #[cfg(windows)]

@@ -14,7 +14,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
 APP = "bathynomos-companion"
 PROGRAMS = [APP, "bathynomos-prepare-disc"]
 PAGES = ["app/bathynomos-companion/qml", "interface/bathynomos-gnome-style/qml"]
@@ -90,9 +91,17 @@ def main() -> None:
         copy(qt / "plugins" / plugin, folder / "plugins" / plugin)
     files = [*(folder / "bin").glob("bathynomos-*"), *folder.rglob("*.so")]
     for name, path in libraries(files, qt).items():
-        if path.is_relative_to(qt) or RARE.match(name):
+        if path.is_relative_to(qt):
+            if not name.startswith(("libQt6", "libicu")):
+                sys.exit(f"{name} comes with Qt, and its licence is in neither its lists nor licenses/")
             copy(path, folder / "lib" / name)
+        elif RARE.match(name):
+            copy(path, folder / "lib" / name)
+            package = read("dpkg-query", "--search", path.resolve()).split(":")[0]
+            copy(Path("/usr/share/doc", package, "copyright"), folder / "licenses" / package / "copyright")
 
+    for texts in ("icu", "appimage-runtime"):
+        copy(HERE / "licenses" / texts, folder / "licenses" / texts)
     for module in MODULES:
         copy(next(qt.glob(f"sbom/{module}-*[0-9].spdx")), folder / "licenses/qt" / f"{module}.spdx")
 

@@ -20,13 +20,17 @@ foreach ($program in 'bathynomos-companion', 'bathynomos-prepare-disc') {
 
 # Windows has Direct3D and its compiler. The texts of Qt are not shown.
 $pages = Join-Path $PSScriptRoot '../../app/bathynomos-companion/qml'
-windeployqt --release --no-translations --no-compiler-runtime --no-opengl-sw `
+windeployqt --release --no-translations --skip-plugin-types qmltooling --no-compiler-runtime --no-opengl-sw `
     --no-system-d3d-compiler --no-system-dxc-compiler --qmldir $pages `
     (Join-Path $Folder 'bathynomos-companion.exe')
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
 $runtimes = & $vswhere -latest -find 'VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT'
 Copy-Item (Join-Path (@($runtimes)[-1]) '*.dll') $Folder
+# A computer that builds programs has them in its system, which hides that one is missing.
+foreach ($library in 'msvcp140', 'vcruntime140', 'vcruntime140_1') {
+    if (-not (Test-Path (Join-Path $Folder "$library.dll"))) { throw "$library.dll is missing" }
+}
 
 $lists = New-Item -ItemType Directory (Join-Path $Folder 'licenses/qt')
 $qt = qmake -query QT_INSTALL_PREFIX

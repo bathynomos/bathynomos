@@ -12,9 +12,9 @@ use tracing_subscriber::EnvFilter;
 
 mod bridge;
 mod covers;
+mod desktop;
 mod drives;
 mod home;
-mod icon;
 mod language;
 mod options;
 mod preparation;

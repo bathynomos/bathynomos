@@ -49,13 +49,17 @@ fn texts(list: &str) -> Result<Vec<(&str, &'static str)>> {
         .flat_map(|terms| terms.split([' ', '(', ')']))
         .filter(|name| !matches!(*name, "" | "AND" | "OR" | "WITH" | "NOASSERTION" | "NONE"))
         .collect();
+    let own: BTreeSet<&str> = list
+        .lines()
+        .filter_map(|line| line.strip_prefix("LicenseID: "))
+        .collect();
     let mut texts = Vec::new();
     for name in names {
         if let Some(license) = spdx::license_id(name) {
             texts.push((name, license.text()));
         } else if let Some(exception) = spdx::exception_id(name) {
             texts.push((name, exception.text()));
-        } else if !list.contains(&format!("\nLicenseID: {name}\n")) {
+        } else if !own.contains(name) {
             bail!("{name} has no text");
         }
     }
@@ -80,6 +84,12 @@ LicenseID: LicenseRef-Shop
             ["GPL-3.0-only", "LGPL-3.0-only", "Qt-GPL-exception-1.0"]
         );
         Ok(())
+    }
+
+    #[test]
+    fn a_list_made_on_windows_is_read() {
+        let list = "PackageLicenseDeclared: LicenseRef-Shop\r\nLicenseID: LicenseRef-Shop\r\n";
+        assert!(texts(list).is_ok_and(|texts| texts.is_empty()));
     }
 
     #[test]

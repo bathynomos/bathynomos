@@ -10,7 +10,7 @@ The app holds more than its program: the one that reads discs, which runs with n
 ## Decision
 - **Windows: a `.zip` with one folder.** The player extracts it and opens `bathynomos-companion.exe`. Qt's own `windeployqt` chooses the parts of Qt. The runtime of the compiler is beside the program, as Microsoft allows, so nothing is installed.
 - **Linux: one AppImage**, which starts on a double click. It is the folder of the app in a squashfs image, behind the published runtime of AppImage, pinned by its digest. `tools/app/linux.py` chooses the parts of Qt from what the pages import, and adds the libraries of X11 that desktops do not all install. The others come from the system, with a C library of version 2.39 or later: SteamOS, Ubuntu 24.04, Fedora 40, Debian 13. The dialogs of files are those of the desktop, by its portal.
-- **The notices come from the build**: `cargo xtask licenses app` takes those of the crates for the target, and the texts of the licences that Qt's own lists (SPDX) name. Certificates are those of the system: the app brings no list of authorities.
+- **The notices come from the build**: `cargo xtask licenses app` takes those of the crates for the target, and the texts of the licences that Qt's own lists (SPDX) name. Those of the icons, of ICU, of the libraries of X11 and of the runtime of AppImage are added to them, and `SOURCES.txt` says where the sources of all this are. Certificates are those of the system: the app brings no list of authorities.
 - **The icon of the app is the ball of the logo**, on a tile.
 - **The workflow `App` makes the files**, then opens them on a machine without Qt: each must show its window and say nothing wrong.
 

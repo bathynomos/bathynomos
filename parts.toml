@@ -536,3 +536,21 @@ version = { files = [".github/workflows/tests.yml"], text = "# {} IMAGE: lizardb
 digests = { ".github/workflows/tests.yml" = ["lizardbyte/sunshine@sha256:{}"] }
 follow = { releases = "v{}" }
 test = "The tests `sunshine` of `bathynomos-gamestream` and of `bathynomos-remote`"
+
+# The app for a player's computer, which is published beside the images.
+
+[[part]]
+name = "Qt for Windows"
+source = "https://download.qt.io/online/qtsdkrepository/windows_x86/desktop"
+version = { files = ["tools/qt/windows.sh"], text = "version={}-0-" }
+digests = { "tools/qt/windows.sh" = ["qtbase {}", "qtdeclarative {}", "qtsvg {}", "qttools {}"] }
+follow = { nothing = "it is the version of the image's Qt" }
+test = "The job \"The app for a computer, on Windows\""
+
+[[part]]
+name = "Runtime of AppImage"
+source = "https://github.com/AppImage/type2-runtime"
+version = { files = ["tools/app/appimage.sh"], text = "type2-runtime/releases/download/{}/" }
+digests = { "tools/app/appimage.sh" = ["echo \"{} "] }
+follow = { releases = "{}" }
+test = "The workflow `App`, which opens the file it makes"

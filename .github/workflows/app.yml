@@ -9,9 +9,14 @@ on:
   pull_request:
     paths:
       - .github/workflows/app.yml
+      - app/bathynomos-companion/assets/**
+      - app/bathynomos-companion/build.rs
+      - image/fetch-catalogs.sh
+      - image/licenses/**
       - tests/app/**
       - tools/app/**
       - tools/qt/**
+      - xtask/src/licenses/**
 
 concurrency:
   group: app-${{ github.ref }}
@@ -53,18 +58,6 @@ jobs:
       - name: Put the app in a folder
         shell: pwsh
         run: tools/app/windows.ps1 target/release $env:RUNNER_TEMP/BathynomOS
-      - name: Open it on a computer without Qt
-        shell: pwsh
-        run: |
-          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          tests/app/window.ps1 $env:RUNNER_TEMP/BathynomOS/bathynomos-companion.exe $env:RUNNER_TEMP/window.png
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() }}
-        with:
-          name: app-release-window
-          path: ${{ runner.temp }}/window.png
-          if-no-files-found: ignore
-          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-windows-folder
@@ -89,6 +82,30 @@ jobs:
         with:
           path: BathynomOS-windows-x86_64.zip
           archive: false
+          retention-days: 7
+
+  windows-window:
+    name: Windows, on a computer without Qt
+    needs: windows-archive
+    runs-on: windows-2025
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: BathynomOS-windows-x86_64.zip
+      # A folder of a player has spaces in its name more often than not.
+      - run: Expand-Archive BathynomOS-windows-x86_64.zip "$env:RUNNER_TEMP/My games"
+      - run: tests/app/window.ps1 "$env:RUNNER_TEMP/My games/BathynomOS/bathynomos-companion.exe" $env:RUNNER_TEMP/window.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: app-release-window-windows
+          path: ${{ runner.temp }}/window.png
+          if-no-files-found: ignore
           retention-days: 7
 
   linux:

@@ -1429,6 +1429,7 @@ dependencies = [
  "anyhow",
  "bathynomos-cover-source",
  "log",
+ "rcgen",
  "rustls",
  "serde",
  "serde_json",

@@ -65,6 +65,12 @@ const HOME: &str = "bathynomos-home";
 /// The packages of the app for a player's computer, which is published apart from the image.
 const APP: [&str; 2] = ["bathynomos-companion", "bathynomos-prepare"];
 
+/// The sets of icons that it holds, one for each folder, which has their licence.
+const APP_ICONS: &str = "app/bathynomos-companion/assets/icons";
+
+/// The targets that it is published for.
+const APP_TARGETS: [&str; 2] = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"];
+
 /// Where the image installs licence texts and notices.
 const LICENSES_DIR: &str = "usr/share/licenses";
 
@@ -148,6 +154,7 @@ pub fn run(args: &Args) -> Result<()> {
         Command::Home { destdir } => home(&destdir.join(LICENSES_DIR)),
         Command::App { target, destdir } => {
             Notices::collect_for(&APP, Some(target))?.install(destdir)?;
+            install_icons(&repo_root().join(APP_ICONS), &destdir.join("icons"))?;
             qt::install_texts(&destdir.join("qt"))
         }
         Command::Inputplumber { source, destdir } => {
@@ -217,6 +224,20 @@ fn install_texts(texts: &Path, output: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Installs in `output` the licence of each set of icons in the folder `sets`.
+fn install_icons(sets: &Path, output: &Path) -> Result<()> {
+    for set in list::entries(sets)? {
+        if let (true, Some(name)) = (set.is_dir(), set.file_name()) {
+            copy(
+                &set.join("LICENSE"),
+                &output.join(name).join("LICENSE"),
+                0o644,
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// Writes in `path` the notices of `sources`, files of the directory `source`.
 fn write_notices(source: &Path, sources: &[PathBuf], path: &Path) -> Result<()> {
     let notices = notice::collect(source, sources)?;
@@ -226,9 +247,11 @@ fn write_notices(source: &Path, sources: &[PathBuf], path: &Path) -> Result<()> 
 fn bathynomos(destdir: Option<&Path>) -> Result<()> {
     let image = Notices::collect(&PACKAGES)?;
     let home = Notices::collect(&[HOME])?;
-    let app = Notices::collect(&APP)?;
-    let unused = &image.graph.unused & &home.graph.unused;
-    check_used(&(&unused & &app.graph.unused))?;
+    let mut unused = &image.graph.unused & &home.graph.unused;
+    for target in APP_TARGETS {
+        unused = &unused & &Notices::collect_for(&APP, Some(target))?.graph.unused;
+    }
+    check_used(&unused)?;
     let others = list::others(&repo_root())?;
     println!("{} other components checked", others.len());
     for (name, _) in &image.projects {
@@ -408,6 +431,20 @@ mod tests {
             whole_projects(std::slice::from_ref(&own))?,
             [(PathBuf::from("library"), own.join("library"))]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn each_set_of_icons_comes_with_its_licence() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let sets = root.path().join("icons");
+        fs::create_dir_all(sets.join("one"))?;
+        fs::write(sets.join("README.md"), "")?;
+        let output = root.path().join("licenses");
+        assert!(install_icons(&sets, &output).is_err());
+        fs::write(sets.join("one/LICENSE"), "MIT")?;
+        install_icons(&sets, &output)?;
+        assert_eq!(fs::read_to_string(output.join("one/LICENSE"))?, "MIT");
         Ok(())
     }
 

@@ -3,6 +3,9 @@ use std::net::TcpListener;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
 
+use rustls::pki_types::PrivatePkcs8KeyDer;
+use rustls::{ServerConfig, ServerConnection};
+
 use super::*;
 
 type TestResult = std::result::Result<(), Box<dyn std::error::Error>>;
@@ -144,5 +147,35 @@ fn a_picture_comes_from_the_site_alone_and_without_the_key() -> TestResult {
         assert!(matches!(refused, Err(Error::ElsewherePicture)), "{address}");
     }
     assert!(client.is_of_the_site("https://cdn2.steamgriddb.com/grid/a.png"));
+    Ok(())
+}
+
+#[test]
+fn a_certificate_that_nobody_signed_is_not_trusted() -> TestResult {
+    let own = rcgen::generate_simple_self_signed(["localhost".to_owned()])?;
+    let key = PrivatePkcs8KeyDer::from(own.signing_key.serialize_der());
+    let config = ServerConfig::builder_with_provider(Arc::new(aws_lc_rs::default_provider()))
+        .with_safe_default_protocol_versions()?
+        .with_no_client_auth()
+        .with_single_cert(vec![own.cert.der().clone()], key.into())?;
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let address = format!("https://localhost:{}", listener.local_addr()?.port());
+    thread::spawn(move || -> std::result::Result<(), Box<rustls::Error>> {
+        let config = Arc::new(config);
+        for mut stream in listener.incoming().flatten() {
+            // It fails, as the client leaves.
+            let _ = ServerConnection::new(Arc::clone(&config))?.complete_io(&mut stream);
+        }
+        Ok(())
+    });
+    let client = Client::at(&address, agent("test", Duration::from_secs(10)), "secret")?;
+    let Err(Error::Unreachable(ureq::Error::Io(error))) = client.search("Quest") else {
+        panic!("the site was not refused");
+    };
+    let refusal = error.get_ref().and_then(|error| error.downcast_ref());
+    assert!(matches!(
+        refusal,
+        Some(rustls::Error::InvalidCertificate(_))
+    ));
     Ok(())
 }

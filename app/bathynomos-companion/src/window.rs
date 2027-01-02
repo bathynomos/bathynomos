@@ -12,7 +12,7 @@ use cxx_qt_lib::{
     QUrl, QVariant,
 };
 
-use crate::{home, icon, language};
+use crate::{desktop, home, language};
 
 const VIEW: &str = "qrc:/qt/qml/BathynomOS/Companion/qml/Main.qml";
 
@@ -44,7 +44,7 @@ pub fn run() -> anyhow::Result<i32> {
     }
     QQuickStyle::set_style(&QString::from(&style));
     let mut app = QGuiApplication::new();
-    icon::show();
+    desktop::show_icon();
     language::speak();
     home::open();
 
@@ -55,6 +55,7 @@ pub fn run() -> anyhow::Result<i32> {
         QString::from("style"),
         QVariant::from(&QString::from(&style)),
     );
+    properties.insert(QString::from("room"), QVariant::from(&desktop::room()));
     views.as_mut().set_initial_properties(&properties);
     let has_failed = Arc::new(AtomicBool::new(false));
     let failed = Arc::clone(&has_failed);

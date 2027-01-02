@@ -8,10 +8,11 @@ ApplicationWindow {
     id: root
 
     required property string style
+    /// What the screen leaves to a window, which the title of this one is part of.
+    required property size room
 
-    // A small screen shows the whole window, with the bar that the system puts on it.
-    width: Math.min(Tokens.windowWidth, Screen.desktopAvailableWidth)
-    height: Math.min(Tokens.windowHeight, Screen.desktopAvailableHeight - Tokens.titleBar)
+    width: Math.min(Tokens.windowWidth, room.width)
+    height: Math.min(Tokens.windowHeight, room.height - Tokens.titleBar)
     minimumWidth: Tokens.smallestWidth
     minimumHeight: Tokens.smallestHeight
     visible: true
