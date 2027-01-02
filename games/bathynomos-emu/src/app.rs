@@ -493,10 +493,6 @@ impl App {
         self.publisher.publish_save_error(self.saves.error());
     }
 
-    pub fn look_at_room(&mut self) {
-        self.saves.look_at_room();
-    }
-
     /// Ends the loop; the caller writes the save and exits with `exit`.
     pub fn stop(&mut self, exit: Exit) {
         if self.exit.is_none() {

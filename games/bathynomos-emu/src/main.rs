@@ -373,11 +373,7 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
     let frame_format = core.frame_format();
     let joining = cli.joining_controller.map(Joining::new);
     let console = Console::new(core, set, achievements, joining);
-    let saves = saves.start(
-        console.media(),
-        console_has_storage(),
-        Box::new(SettleOrDeadline::new(timing.fps)),
-    );
+    let saves = saves.start(console.media(), Box::new(SettleOrDeadline::new(timing.fps)));
 
     let presentation = Presentation {
         format: frame_format,
@@ -477,9 +473,8 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
     // From the loop itself, so that a core that never returns from a frame
     // stops the pings.
     handle
-        .insert_source(Timer::from_duration(PING_PERIOD), |_, _, app| {
+        .insert_source(Timer::from_duration(PING_PERIOD), |_, _, _| {
             notify_alive();
-            app.look_at_room();
             TimeoutAction::ToDuration(PING_PERIOD)
         })
         .map_err(|e| e.error)
@@ -514,16 +509,6 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
     let exit = exit.unwrap_or(Exit::Stopped);
     tracing::info!(?exit, "save written; exiting");
     Ok(exit)
-}
-
-/// Whether the console has a card or a storage of its own for the saves of every
-/// game, as the engine's manifest says.
-fn console_has_storage() -> bool {
-    std::env::var("BATHYNOMOS_SAVE_MEDIA").is_ok_and(|media| {
-        media
-            .split(',')
-            .any(|medium| matches!(medium, "memory-card" | "system-storage"))
-    })
 }
 
 /// The level the game starts with, among those that its engine lists.

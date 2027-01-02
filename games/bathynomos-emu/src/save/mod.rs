@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex, MutexGuard, mpsc};
 use std::thread;
 use std::time::Duration;
 
-use anyhow::{Context as _, ensure};
+use anyhow::Context as _;
 use bathynomos_engine::SaveError;
 
 pub use bathynomos_container::{Medium, Snapshot};
@@ -145,30 +145,6 @@ impl Seen {
     }
 }
 
-/// The room that the saves of a game have on the storage, for a core that writes
-/// them as files. It keeps to itself that one did not fit, and some write only
-/// as they unload; but the next one will not fit either, so the room tells.
-struct Room {
-    core_dir: PathBuf,
-    /// In bytes. Less than this is taken for a full storage.
-    least: u64,
-    lacking: bool,
-}
-
-impl Room {
-    /// Twice the largest save of these consoles, 16 MiB on a Wii or a GameCube's
-    /// card: the new one is written before the old one goes.
-    const LEAST: u64 = 32 << 20;
-
-    /// Looks at the storage; returns whether the answer changed.
-    fn look(&mut self) -> bool {
-        // A storage that does not answer fails the syncs, which tell of it.
-        let lacking = rustix::fs::statvfs(&self.core_dir)
-            .is_ok_and(|storage| storage.f_bavail * storage.f_frsize < self.least);
-        std::mem::replace(&mut self.lacking, lacking) != lacking
-    }
-}
-
 /// How often a failed commit is tried again: the game may never write its
 /// save again, and room may come back.
 const RETRY: Duration = Duration::from_secs(5);
@@ -182,7 +158,6 @@ enum Job {
 /// The save directory, ready before the core loads: the core's directory
 /// exists, durably, and is watched, and the last commit is read.
 pub struct SaveDirectory {
-    core_dir: PathBuf,
     writer: Writer,
     health: Health,
     loaded: Snapshot,
@@ -213,12 +188,10 @@ impl SaveDirectory {
             .name("save-writer".into())
             .spawn({
                 let health = health.clone();
-                let core_dir = core_dir.clone();
                 move || write(store, &core_dir, &health, &receiver)
             })
             .context("cannot start the save writer")?;
         Ok(SaveDirectory {
-            core_dir,
             writer: Writer {
                 jobs: Some(jobs),
                 thread: Some(thread),
@@ -234,23 +207,8 @@ impl SaveDirectory {
     }
 
     /// Starts following the media, as the core left them after loading the
-    /// game and its save; nothing is committed for them. `has_storage` says that
-    /// the console always has something to save on, so that a core which exposes
-    /// no save memory writes files.
-    pub fn start(
-        self,
-        media: Media<'_>,
-        has_storage: bool,
-        policy: Box<dyn CommitPolicy>,
-    ) -> Saves {
-        let mut room = (has_storage && media.save_ram.is_none()).then_some(Room {
-            core_dir: self.core_dir,
-            least: Room::LEAST,
-            lacking: false,
-        });
-        if let Some(room) = &mut room {
-            room.look();
-        }
+    /// game and its save; nothing is committed for them.
+    pub fn start(self, media: Media<'_>, policy: Box<dyn CommitPolicy>) -> Saves {
         let mut seen = Seen::new(self.loaded);
         seen.update(media);
         seen.committed();
@@ -259,7 +217,6 @@ impl SaveDirectory {
             policy,
             writer: self.writer,
             health: self.health,
-            room,
         }
     }
 }
@@ -270,36 +227,14 @@ pub struct Saves {
     policy: Box<dyn CommitPolicy>,
     writer: Writer,
     health: Health,
-    room: Option<Room>,
 }
 
 impl Saves {
-    /// Why the last attempt to write the saves failed, or the next one of the
-    /// core would; `None` when every save so far is on the storage. A failed
-    /// commit is retried with the next commit or flush, and every [`RETRY`]
-    /// until then.
+    /// Why the last attempt to write the saves failed; `None` when every
+    /// save so far is on the storage. A failed commit is retried with the
+    /// next commit or flush, and every [`RETRY`] until then.
     pub fn error(&self) -> Option<SaveError> {
-        if self.lack_room() {
-            Some(SaveError::NoSpace)
-        } else {
-            self.health.get()
-        }
-    }
-
-    fn lack_room(&self) -> bool {
-        self.room.as_ref().is_some_and(|room| room.lacking)
-    }
-
-    /// Looks whether the files of the core have room, which another program can
-    /// take or give back at any time.
-    pub fn look_at_room(&mut self) {
-        if self.room.as_mut().is_some_and(Room::look) {
-            if self.lack_room() {
-                tracing::error!("the storage has no room for the files the core writes");
-            }
-            // The receiver is gone only when the engine is exiting.
-            let _ = self.health.changed.send(());
-        }
+        self.health.get()
     }
 
     /// Called after every emulated frame.
@@ -325,19 +260,12 @@ impl Saves {
     }
 
     /// Returns once every commit so far, and every file the core wrote, is
-    /// on the storage, trying a failed commit again. Fails too while the files
-    /// of the core lack room. For the files a core writes as it unloads.
+    /// on the storage, trying a failed commit again. For the files a core
+    /// writes as it unloads.
     pub fn sync(&mut self) -> anyhow::Result<()> {
         let (done, result) = mpsc::channel();
         self.writer.send(Job::Flush(done));
-        let synced = result.recv().context("the save writer stopped")?;
-        self.look_at_room();
-        synced?;
-        ensure!(
-            !self.lack_room(),
-            "the storage has no room for the files the core writes"
-        );
-        Ok(())
+        result.recv().context("the save writer stopped")?
     }
 
     fn commit(&mut self) {
@@ -452,7 +380,7 @@ mod tests {
     }
 
     fn start(directory: SaveDirectory, save_ram: &[u8]) -> Saves {
-        directory.start(media(save_ram), true, Box::new(SettleOrDeadline::new(60.0)))
+        directory.start(media(save_ram), Box::new(SettleOrDeadline::new(60.0)))
     }
 
     #[test]
@@ -497,7 +425,7 @@ mod tests {
         drop(saves);
         // Withheld from the launch on.
         let mut saves =
-            open(dir.path())?.start(clock(&[2; 8]), false, Box::new(SettleOrDeadline::new(60.0)));
+            open(dir.path())?.start(clock(&[2; 8]), Box::new(SettleOrDeadline::new(60.0)));
         saves.flush(clock(&[3; 8]))?;
         saves.flush(clock(&[4; 8]))?;
         drop(saves);
@@ -544,7 +472,7 @@ mod tests {
         };
         for name in [&b"Game (Disc 10).cue"[..], b"Game (Disc 9).cue"] {
             let policy = Box::new(SettleOrDeadline::new(60.0));
-            let mut saves = open(dir.path())?.start(Media::default(), false, policy);
+            let mut saves = open(dir.path())?.start(Media::default(), policy);
             saves.flush(disc(name))?;
             drop(saves);
             assert_eq!(open(dir.path())?.loaded().get(Medium::Disc), Some(name));
@@ -582,7 +510,7 @@ mod tests {
         let policy = || Box::new(SettleOrDeadline::new(60.0));
 
         let dir = tempfile::tempdir()?;
-        let mut saves = open(dir.path())?.start(at(&[0; 16], &[0]), false, policy());
+        let mut saves = open(dir.path())?.start(at(&[0; 16], &[0]), policy());
         for second in 1..=60 {
             for _ in 0..60 {
                 saves.frame(at(&[0; 16], &[second]));
@@ -591,7 +519,7 @@ mod tests {
         drop(saves);
         assert_eq!(clock(dir.path())?, None);
 
-        let mut saves = open(dir.path())?.start(at(&[0; 16], &[60]), false, policy());
+        let mut saves = open(dir.path())?.start(at(&[0; 16], &[60]), policy());
         for _ in 0..=30 {
             saves.frame(at(&[1; 16], &[61]));
         }
@@ -599,7 +527,7 @@ mod tests {
         drop(saves);
         assert_eq!(clock(dir.path())?, Some(61));
 
-        let mut saves = open(dir.path())?.start(at(&[1; 16], &[62]), false, policy());
+        let mut saves = open(dir.path())?.start(at(&[1; 16], &[62]), policy());
         saves.flush(at(&[1; 16], &[63]))?;
         drop(saves);
         assert_eq!(clock(dir.path())?, Some(63));
@@ -635,57 +563,6 @@ mod tests {
         // core's files stays.
         assert!(saves.sync().is_err());
         assert_eq!(saves.error(), Some(SaveError::Failed));
-        Ok(())
-    }
-
-    #[test]
-    fn files_of_a_core_without_room_are_reported_until_there_is_some() -> anyhow::Result<()> {
-        let dir = tempfile::tempdir()?;
-        let (changed, notices) = calloop::channel::channel();
-        let policy = Box::new(SettleOrDeadline::new(60.0));
-        let mut saves =
-            SaveDirectory::open(dir.path(), changed)?.start(Media::default(), true, policy);
-        let need = |saves: &mut Saves, bytes| {
-            saves.room.as_mut().context("not looked at")?.least = bytes;
-            anyhow::Ok(())
-        };
-        need(&mut saves, 0)?;
-        saves.look_at_room();
-        while notices.try_recv().is_ok() {}
-
-        need(&mut saves, u64::MAX)?;
-        saves.look_at_room();
-        saves.look_at_room();
-        assert_eq!(saves.error(), Some(SaveError::NoSpace));
-        assert!(notices.try_recv().is_ok());
-        assert!(notices.try_recv().is_err(), "told twice");
-        assert!(saves.sync().is_err());
-
-        need(&mut saves, 0)?;
-        saves.sync()?;
-        assert_eq!(saves.error(), None);
-        assert!(notices.try_recv().is_ok());
-        Ok(())
-    }
-
-    #[test]
-    fn room_is_looked_at_only_for_a_core_that_writes_files() -> anyhow::Result<()> {
-        for (save_ram, has_storage, looked_at) in [
-            (None, true, true),
-            // The card of a PlayStation is in the container.
-            (Some(&[0; 16][..]), true, false),
-            // A cartridge without a battery.
-            (None, false, false),
-        ] {
-            let dir = tempfile::tempdir()?;
-            let media = Media {
-                save_ram,
-                ..Media::default()
-            };
-            let policy = Box::new(SettleOrDeadline::new(60.0));
-            let saves = open(dir.path())?.start(media, has_storage, policy);
-            assert_eq!(saves.room.is_some(), looked_at);
-        }
         Ok(())
     }
 

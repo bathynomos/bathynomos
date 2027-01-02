@@ -119,10 +119,7 @@
       attempt to write the save failed for lack of space (no room left on
       the storage, or the quota used up); "failed" when it failed for any
       other cause, or when a file the game's core wrote may not have reached
-      the storage. It is also "no-space" while the storage lacks room for the
-      files of a core that writes its saves itself, since such a core does not
-      tell that one did not fit; the value then goes back to "" once there is
-      room. The game keeps running when a save fails: the engine
+      the storage. The game keeps running when a save fails: the engine
       retries at its next write and every few seconds, and the value goes
       back to "" once a write succeeds. A file the core wrote that could not
       be synced keeps the value at "failed" until the game ends: syncing it

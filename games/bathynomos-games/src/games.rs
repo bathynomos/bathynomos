@@ -333,7 +333,6 @@ impl Games {
             player: engine.player(),
             files,
             save_dir,
-            saves: engine.saves(system),
             achievements: session.map(|session| (achievements_file.as_str(), session)),
             drives: app.is_some_and(|app| app.drives),
             history_off: app.is_some_and(|app| !app.keeps_history),

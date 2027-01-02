@@ -11,13 +11,13 @@
 use std::os::unix::process::ExitStatusExt as _;
 
 use anyhow::{Context as _, ensure};
-use bathynomos_games::{GameButton, SystemId};
+use bathynomos_games::GameButton;
 use rustix::process::Signal;
 
 use crate::controls::{self, Control};
 use crate::games::{Rgb, SIGNATURE};
 use crate::machine::Machine;
-use crate::small_storage::{Filler, check_told, run_host_on_small_storage, run_on_small_storage};
+use crate::small_storage::{Filler, run_on_small_storage};
 use crate::support::harness::{self, Frame, Game, GameHost as _, Launch, Session, wait_until};
 use crate::support::kept::{Run, read_kept_save};
 use crate::video::layout::{self, Rect};
@@ -1139,17 +1139,6 @@ fn saving_on_a_full_storage() -> anyhow::Result<()> {
     ensure!(save.exists() && !is_saved(), "the game did not try to save");
     drop(filler);
     machine.run_until(|_| is_saved())
-}
-
-#[test]
-fn a_full_storage_is_told_of_during_a_3ds_game() -> anyhow::Result<()> {
-    run_host_on_small_storage(CORE, SystemId::N3ds, "n3ds::playing_on_a_full_storage")
-}
-
-#[test]
-#[ignore = "run by `a_full_storage_is_told_of_during_a_3ds_game`"]
-fn playing_on_a_full_storage() -> anyhow::Result<()> {
-    check_told(|session| start_game(session, &cxi()))
 }
 
 /// Exiting is how a game goes back to the console's menu.
