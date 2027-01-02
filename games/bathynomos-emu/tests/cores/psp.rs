@@ -6,15 +6,17 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, bail, ensure};
 use bathynomos_games::GameButton;
+use bathynomos_rcheevos::Console;
 use bathynomos_test_psp::{
-    AGAIN, ASK, AUTOSAVE, COUNT, CRASH, FIRST, HEAVY, QUIT, SAVE_FILE, SAVED, SCREEN, SIGNATURE,
-    SPEAK, WRITE, WRITTEN, disc, game, program,
+    AGAIN, ASK, AUTOSAVE, COUNT, CRASH, FIRST, HEAVY, QUIT, SAVE_FILE, SAVE_RESULT, SAVED, SCREEN,
+    SIGNATURE, SPEAK, WRITE, WRITTEN, disc, game, program,
 };
 use rustix::process::Signal;
 
 use crate::controls::{self, Control};
 use crate::games::{BLACK, Rgb};
 use crate::machine::Machine;
+use crate::small_storage::{Filler, run_on_small_storage};
 use crate::support::harness::{self, Frame, Game, GameHost as _, Launch, Session, wait_until};
 use crate::support::kept::{Run, read_kept_save};
 use crate::video::layout;
@@ -423,6 +425,63 @@ fn a_save_of_the_console_does_not_write_over_the_one_before() -> anyhow::Result<
         }
     }
     bail!("no save")
+}
+
+/// The game, which is told when its save finds no room, saves once there is some.
+#[test]
+fn a_psp_game_saves_once_a_full_storage_has_room() -> anyhow::Result<()> {
+    run_on_small_storage("psp::saving_on_a_full_storage")
+}
+
+#[test]
+#[ignore = "run by `a_psp_game_saves_once_a_full_storage_has_room`"]
+fn saving_on_a_full_storage() -> anyhow::Result<()> {
+    let mut machine = Machine::load(CORE, FILE_NAME, game(None), Vec::new())?;
+    let save = machine.save_directory().join(SAVE_FILE);
+    let is_saved = || std::fs::read(&save).is_ok_and(|file| file == SIGNATURE);
+    let filler = Filler::fill(machine.save_directory())?;
+    machine.run(300)?;
+    ensure!(save.exists() && !is_saved(), "the game did not try to save");
+    drop(filler);
+    machine.run_until(|_| is_saved())
+}
+
+/// So is one that saves with the console's own function, and the save before stays.
+#[test]
+fn a_save_of_the_console_without_room_keeps_the_one_before() -> anyhow::Result<()> {
+    run_on_small_storage("psp::saving_with_the_console_on_a_full_storage")
+}
+
+#[test]
+#[ignore = "run by `a_save_of_the_console_without_room_keeps_the_one_before`"]
+fn saving_with_the_console_on_a_full_storage() -> anyhow::Result<()> {
+    const BEFORE: &str = "saved before";
+    const NO_SPACE: u32 = 0x8011_0383;
+    let mut machine = Machine::load(CORE, FILE_NAME, game(Some(&AUTOSAVE)), Vec::new())?;
+    let directory = machine.save_directory().join(SAVED);
+    std::fs::create_dir_all(&directory)?;
+    for name in ["DATA.BIN", "PARAM.SFO"] {
+        std::fs::write(directory.join(name), BEFORE)?;
+    }
+    // The file that the game writes by itself is there already.
+    let save = machine.save_directory().join(SAVE_FILE);
+    std::fs::create_dir_all(save.parent().context("a save without a directory")?)?;
+    std::fs::write(save, SIGNATURE)?;
+    let _filler = Filler::fill(machine.save_directory())?;
+    machine.run_until(|machine| {
+        let Some(shown) = machine.core.console_memory(Console::Psp) else {
+            return false;
+        };
+        let mut result = [0; 4];
+        shown.memory.read(SAVE_RESULT - 0x0800_0000, &mut result);
+        u32::from_le_bytes(result) == NO_SPACE
+    })?;
+    for file in std::fs::read_dir(&directory)? {
+        let path = file?.path();
+        ensure!(std::fs::read(&path)? == BEFORE.as_bytes(), "{path:?}");
+    }
+    ensure!(std::fs::read_dir(&directory)?.count() == 2);
+    Ok(())
 }
 
 /// The console's own dialogs, which many games save with, are written in letters

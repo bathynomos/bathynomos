@@ -109,7 +109,7 @@ const IMPORTS: [(&[u8], &[u32]); 7] = [
 /// The tone goes on all along.
 /// `jal` jumps to a stub, and the instruction after a jump runs before it.
 #[rustfmt::skip]
-const PROGRAM: [u32; 102] = [
+const PROGRAM: [u32; 124] = [
     0x27BD_FFE0, // 000 start: addiu sp, sp, -32
     0x3C04_0880, // 004 lui a0, %hi(path)
     0x3484_4200, // 008 ori a0, a0, %lo(path)
@@ -147,14 +147,14 @@ const PROGRAM: [u32; 102] = [
     0x0E20_1400, // 088 jal open                              ; sceIoOpen(path, write | create | truncate)
     0x0000_0000, // 08c nop
     0x0040_8025, // 090 move s0, v0
-    0x0200_2025, // 094 move a0, s0
+    0x0200_2025, // 094 writing: move a0, s0
     0x3C05_0880, // 098 lui a1, %hi(signature)
     0x34A5_4258, // 09c ori a1, a1, %lo(signature)
     0x2406_0004, // 0a0 li a2, 4
     0x0E20_1404, // 0a4 jal write
     0x0000_0000, // 0a8 nop
-    0x0E20_1406, // 0ac jal close
-    0x0200_2025, // 0b0 move a0, s0
+    0x1000_0046, // 0ac b check
+    0x0000_0000, // 0b0 nop
     0x0000_2025, // 0b4 display: move a0, zero
     0x2405_01E0, // 0b8 li a1, 480
     0x2406_0110, // 0bc li a2, 272
@@ -212,6 +212,17 @@ const PROGRAM: [u32; 102] = [
     0x0000_0000, // 18c nop
     0x1000_FFDA, // 190 b frame
     0x0000_0000, // 194 nop
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // 198                   room for what `HEAVY` adds
+    0x0440_0005, // 1c8 check: bltz v0, refused
+    0x0000_0000, // 1cc nop
+    0x0E20_1406, // 1d0 jal close
+    0x0200_2025, // 1d4 move a0, s0
+    0x1000_FFB6, // 1d8 b display
+    0x0000_0000, // 1dc nop
+    0x0E20_140E, // 1e0 refused: jal vblank                   ; writes again at the next picture
+    0x0000_0000, // 1e4 nop
+    0x1000_FFAA, // 1e8 b writing
+    0x0000_0000, // 1ec nop
 ];
 
 /// Instructions that take the place of the program's own from an address on.
@@ -319,6 +330,8 @@ pub const WRITE: Change = Change { at: WRITING, code: &[
 
 /// The program saves with the console's own function, which shows nothing.
 pub const SAVED: &str = "PSP/SAVEDATA/HRTH00001AUTO";
+/// Where the function tells how it went.
+pub const SAVE_RESULT: u32 = BASE + SAVE + 0x1C;
 #[rustfmt::skip]
 pub const AUTOSAVE: Change = Change { at: FRAME, code: &[
     0x3C04_0880, // lui a0, %hi(save)
