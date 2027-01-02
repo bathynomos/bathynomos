@@ -1,8 +1,10 @@
 //! Asking a server things over HTTP, whichever kind it is.
 
 use std::io;
+use std::sync::Arc;
 use std::time::Duration;
 
+use rustls::crypto::aws_lc_rs;
 use serde::de::DeserializeOwned;
 use ureq::config::ConfigBuilder;
 use ureq::tls::{RootCerts, TlsConfig};
@@ -120,7 +122,12 @@ pub fn config() -> ConfigBuilder<AgentScope> {
         .timeout_global(Some(ANSWER_WITHIN))
         .max_idle_connections_per_host(CONNECTIONS)
         // A server at home may have a certificate of its owner's own.
-        .tls_config(TlsConfig::builder().root_certs(authorities()).build())
+        .tls_config(
+            TlsConfig::builder()
+                .root_certs(authorities())
+                .unversioned_rustls_crypto_provider(Arc::new(aws_lc_rs::default_provider()))
+                .build(),
+        )
 }
 
 pub fn agent() -> Agent {

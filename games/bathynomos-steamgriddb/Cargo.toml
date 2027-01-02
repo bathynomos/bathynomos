@@ -12,6 +12,7 @@ anyhow.workspace = true
 bathynomos-cover-source = { path = "../bathynomos-cover-source" }
 # The bytes that ureq logs at the trace level hold the player's key.
 log = { version = "0.4", features = ["max_level_debug"] }
+rustls = { workspace = true, features = ["aws_lc_rs"] }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

@@ -4,8 +4,10 @@
 //! [`Client`] is what the preparation tool uses. The program beside it answers the console
 //! (`protocols/cover-source.md`), which installs it from a recipe.
 
+use std::sync::Arc;
 use std::time::Duration;
 
+use rustls::crypto::aws_lc_rs;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use ureq::http::{Response, StatusCode, Uri};
@@ -223,6 +225,7 @@ pub fn agent(user_agent: &str, deadline: Duration) -> Agent {
         .tls_config(
             TlsConfig::builder()
                 .root_certs(RootCerts::PlatformVerifier)
+                .unversioned_rustls_crypto_provider(Arc::new(aws_lc_rs::default_provider()))
                 .build(),
         )
         .build()
