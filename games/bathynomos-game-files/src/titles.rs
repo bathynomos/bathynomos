@@ -13,6 +13,7 @@ use bathynomos_id::SystemId;
 use serde::{Deserialize, Serialize};
 
 use crate::n3ds;
+use crate::own_names::OwnNames;
 use crate::package::PackageError;
 
 /// What a game and the titles that go with it share, unique among the games of a system.
@@ -44,6 +45,25 @@ pub struct Title {
     pub contents: BTreeSet<u16>,
     /// As its maker named it.
     pub name: Option<String>,
+}
+
+/// What a file says of itself, which needs none of the keys of its console.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Label {
+    /// The game that it is, or is for.
+    pub game: GameNumber,
+    /// What it brings to that game, when it is not the game itself.
+    pub beside: Option<Beside>,
+    pub names: OwnNames,
+}
+
+/// An update or an add-on, as its label tells it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Beside {
+    pub kind: Kind,
+    pub version: u16,
+    /// The same as its console shows it.
+    pub shown_version: String,
 }
 
 /// What a file of a drive is.
@@ -112,6 +132,12 @@ pub fn read(system: SystemId, path: &Path) -> Result<Title, PackageError> {
         SystemId::N3ds => n3ds::whole_title(path),
         _ => Err(PackageError::NotRecognised),
     }
+}
+
+/// What the file at `path` says of itself, with its system. `None` when it is for no system whose
+/// games have a number.
+pub fn label(path: &Path) -> Result<Option<(SystemId, Label)>, PackageError> {
+    Ok(n3ds::label(path)?.map(|label| (SystemId::N3ds, label)))
 }
 
 impl Title {

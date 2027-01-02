@@ -2,7 +2,8 @@
 //!
 //! The catalog of a system is `<dir>/<system id>.dat`, a clrmamepro DAT as published by
 //! libretro-database (`metadat/no-intro`): one `game` block per release, each naming its
-//! files with their SHA-1. A game file is identified by the SHA-1 of its whole content.
+//! files with their SHA-1. A game file is identified by the SHA-1 of its whole content. A disc
+//! also has the code of its game at its start, which the catalog has in its serial.
 //! See [ADR 0018](../../../docs/adr/0018-game-library.md).
 
 use std::collections::HashMap;
@@ -17,10 +18,21 @@ use crate::title;
 
 pub type Sha1 = [u8; 20];
 
+/// The names of a catalog.
+#[derive(Default)]
+struct Names {
+    by_sha1: HashMap<Sha1, String>,
+    /// Cleaned for display. `None` for a code that games of other titles have too.
+    by_code: HashMap<[u8; CODE], Option<String>>,
+}
+
+/// The length of the code of a game, a word of a serial such as `RVL-RSPE-USA`.
+const CODE: usize = 4;
+
 /// The catalogs of a directory, each read on first use.
 pub struct Catalog {
     dir: PathBuf,
-    systems: HashMap<SystemId, HashMap<Sha1, String>>,
+    systems: HashMap<SystemId, Names>,
 }
 
 impl Catalog {
@@ -33,32 +45,45 @@ impl Catalog {
 
     /// The title of the game file of `system` whose SHA-1 is `sha1`, cleaned for display.
     pub fn title(&mut self, system: SystemId, sha1: &Sha1) -> Option<String> {
+        let names = self.of(system);
+        names.by_sha1.get(sha1).map(|name| title::clean(name))
+    }
+
+    /// The title of the game of `system` whose discs have this code, if it is the only one.
+    pub fn title_of_code(&mut self, system: SystemId, code: [u8; CODE]) -> Option<String> {
+        self.of(system).by_code.get(&code).cloned().flatten()
+    }
+
+    /// Whether there is a catalog for `system`.
+    pub fn has(&mut self, system: SystemId) -> bool {
+        !self.of(system).by_sha1.is_empty()
+    }
+
+    fn of(&mut self, system: SystemId) -> &Names {
         let dir = &self.dir;
-        let names = self
-            .systems
+        self.systems
             .entry(system)
-            .or_insert_with(|| load(&dir.join(format!("{system}.dat"))));
-        names.get(sha1).map(|name| title::clean(name))
+            .or_insert_with(|| load(&dir.join(format!("{system}.dat"))))
     }
 }
 
 /// Reads one catalog. A missing catalog is empty; an unreadable one is logged and empty.
-fn load(path: &Path) -> HashMap<Sha1, String> {
+fn load(path: &Path) -> Names {
     match fs::read_to_string(path) {
         Ok(text) => parse(&text),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => HashMap::new(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Names::default(),
         Err(error) => {
             warn!(path = %path.display(), %error, "cannot read a catalog");
-            HashMap::new()
+            Names::default()
         }
     }
 }
 
-/// The game name of every file listed in a DAT, by SHA-1. Blocks other than `game`, and
+/// The game name of every file listed in a DAT, by SHA-1 and by code. Blocks other than `game`, and
 /// files without a valid SHA-1, are skipped; a malformed DAT yields what was read before
 /// the fault.
-fn parse(text: &str) -> HashMap<Sha1, String> {
-    let mut names = HashMap::new();
+fn parse(text: &str) -> Names {
+    let mut names = Names::default();
     let mut tokens = Tokens(text);
     while let Some(token) = tokens.next() {
         match token {
@@ -73,7 +98,15 @@ fn parse(text: &str) -> HashMap<Sha1, String> {
                     continue;
                 }
                 for sha1 in game.files {
-                    names.insert(sha1, game.name.clone());
+                    names.by_sha1.insert(sha1, game.name.clone());
+                }
+                // Discs of one game, or versions of it, share a code.
+                if let Some(code) = game.code {
+                    let title = Some(title::clean(&game.name));
+                    let known = names.by_code.entry(code).or_insert_with(|| title.clone());
+                    if *known != title {
+                        *known = None;
+                    }
                 }
             }
             Token::Open if !skip_block(&mut tokens) => break,
@@ -85,17 +118,20 @@ fn parse(text: &str) -> HashMap<Sha1, String> {
 
 struct Game {
     name: String,
+    code: Option<[u8; CODE]>,
     files: Vec<Sha1>,
 }
 
 /// Reads a `game` block after its opening parenthesis, through its closing one.
 fn parse_game(tokens: &mut Tokens<'_>) -> Option<Game> {
     let mut name = None;
+    let mut code = None;
     let mut files = Vec::new();
     loop {
         match tokens.next()? {
             Token::Close => break,
             Token::Word("name") => name = Some(tokens.next()?.text()?.to_owned()),
+            Token::Word("serial") => code = code_in(tokens.next()?.text()?),
             Token::Word("rom") => {
                 if tokens.next()? != Token::Open {
                     return None;
@@ -108,8 +144,14 @@ fn parse_game(tokens: &mut Tokens<'_>) -> Option<Game> {
     }
     Some(Game {
         name: name.unwrap_or_default(),
+        code,
         files,
     })
+}
+
+fn code_in(serial: &str) -> Option<[u8; CODE]> {
+    let mut words = serial.split('-').map(str::as_bytes);
+    words.find_map(|word| word.try_into().ok())
 }
 
 /// Reads a `rom` block after its opening parenthesis and returns its SHA-1, if valid.
@@ -237,7 +279,7 @@ game (
 
     #[test]
     fn parses_every_file_of_every_game() {
-        let names = parse(DAT);
+        let names = parse(DAT).by_sha1;
         assert_eq!(names.len(), 3);
         assert_eq!(
             names
@@ -256,16 +298,16 @@ game (
     #[test]
     fn stops_at_a_fault_and_keeps_what_was_read() {
         let truncated = &DAT[..DAT.find("Bad Hash").unwrap_or(DAT.len()) + 4];
-        assert_eq!(parse(truncated).len(), 3);
-        assert!(parse("game ( name \"x\" rom ( sha1").is_empty());
-        assert!(parse(")))(((").is_empty());
-        assert!(parse("").is_empty());
+        assert_eq!(parse(truncated).by_sha1.len(), 3);
+        assert!(parse("game ( name \"x\" rom ( sha1").by_sha1.is_empty());
+        assert!(parse(")))(((").by_sha1.is_empty());
+        assert!(parse("").by_sha1.is_empty());
     }
 
     #[test]
     fn survives_every_truncation() {
         for end in (0..DAT.len()).filter(|&end| DAT.is_char_boundary(end)) {
-            let names = parse(&DAT[..end]);
+            let names = parse(&DAT[..end]).by_sha1;
             assert!(names.len() <= 3);
         }
     }
@@ -283,6 +325,25 @@ game (
         fs::remove_file(dir.path().join("snes.dat"))?;
         assert!(catalog.title(SystemId::Snes, &zelda).is_some());
         assert_eq!(catalog.title(SystemId::Nes, &zelda), None);
+        Ok(())
+    }
+
+    #[test]
+    fn a_disc_is_known_by_its_code() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let discs = r#"
+game ( name "Star Quest (Europe) (Disc 1)" serial "DL-DOL-GSQP-0-EUR" )
+game ( name "Star Quest (Europe) (Disc 2)" serial "DL-DOL-GSQP-1-EUR" )
+game ( name "No Code" serial "DL-DOL" )
+game ( name "Night Race (USA)" serial "DL-DOL-GNRE-USA" )
+game ( name "Night Race Plus (USA)" serial "DL-DOL-GNRE-USA" )
+"#;
+        fs::write(dir.path().join("gc.dat"), discs)?;
+        let mut catalog = Catalog::new(dir.path());
+        let title = catalog.title_of_code(SystemId::Gc, *b"GSQP");
+        assert_eq!(title.as_deref(), Some("Star Quest"));
+        assert_eq!(catalog.title_of_code(SystemId::Gc, *b"GSQE"), None);
+        assert_eq!(catalog.title_of_code(SystemId::Gc, *b"GNRE"), None);
         Ok(())
     }
 }

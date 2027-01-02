@@ -1,6 +1,6 @@
 # 0091: The preparation tool: packages made on a computer, with the console's own readers
 
-Status: accepted (2026-12-25), its window amended by [0106](0106-the-app-of-the-home-service-and-its-books.md); what is not built yet is at the [end](#order). Completes format 1 of the packages of [0018](0018-game-library.md) with the key `folder`, and gives [0070](0070-one-home-of-paired-devices.md) the member that a computer is.
+Status: accepted (2026-12-25), its window amended by [0106](0106-the-app-of-the-home-service-and-its-books.md), its covers by [0101](0101-the-cover-a-player-chooses.md), completed by the plugins of [0117](0117-plugins-of-the-preparation-tool.md) and the window of [0119](0119-the-window-of-the-app.md); what is not built yet is at the [end](#order). Completes format 1 of the packages of [0018](0018-game-library.md) with the key `folder`, and gives [0070](0070-one-home-of-paired-devices.md) the member that a computer is.
 
 ## Context
 Games reach the console from a USB drive as they are: files, archives, folders of Windows games ([0018](0018-game-library.md), [0031](0031-games-of-several-files.md), [0037](0037-the-engine-for-windows-games.md)). A `.bathynomos` package adds a title, a cover and a check of integrity, but it is written by hand today, with a ZIP program and a text editor. Some things are easier with a keyboard and the player's files at hand: naming games, giving them covers, gathering the discs of a set, applying a translation that players made ([#272](https://github.com/bathynomos/bathynomos/issues/272)).
@@ -11,7 +11,7 @@ No version of BathynomOS has been released, so a package of format 1 exists nowh
 
 ## Decision
 ### One program, never required
-- **`bathynomos-prepare` runs on Windows and Linux.** It only reads the player's files, and writes in the folder they name. It needs no installation, no account and no network, and downloads nothing.
+- **`bathynomos-prepare` runs on Windows, Linux and macOS.** It only reads the player's files, and writes in the folder they name. It needs no installation, no account and no network, and downloads nothing.
 - **The console never needs it.** Whatever imports as it is today still does, and no text of the console's interface asks for the tool.
 - **It holds no game, no key and no cover**, and offers none.
 
@@ -27,12 +27,12 @@ What finds and reads games on a drive leaves `bathynomos-library`, and the tool 
 | `bathynomos-library` | The database, the import, the profiles, the installers | the shell |
 | `bathynomos-prepare` | Writing packages, covers and patches | the player's computer |
 
-The first four build on Windows and know neither SQLite, D-Bus nor systemd. A `.chd` is read in a process of its own there too ([0018](0018-game-library.md)): `bathynomos-prepare-disc`, held by the limits of a job object on Windows, and on Linux by those of the process and a filter of its system calls.
+The first four build on Windows and macOS, and know neither SQLite, D-Bus nor systemd. A `.chd` is read in a process of its own there too ([0018](0018-game-library.md)): `bathynomos-prepare-disc`, held by the limits of a job object on Windows, on Linux by those of the process and a filter of its system calls, and on macOS by those of the process and its sandbox.
 
 ### A package
 - **Read back before it appears.** The tool writes a package under a temporary name, finds the game in it with the console's code, and compares the title, the system and the SHA-256 of every file with what it read from the player's. Only then does the package take its name. One that is already there is never replaced without being asked, nor ever by another game of those being prepared.
 - **The same game as the files.** The id is made of the data files ([0031](0031-games-of-several-files.md)), so a game imported from its package finds the saves of the one imported as it was. A test compares both in the real library.
-- **The same bytes from the same files**: no date, no name of a computer, no path, on Windows as on Linux.
+- **The same bytes from the same files**: no date, no name of a computer, no path, on every system.
 - **Stored or deflated, file by file**, by what its first MiB gains: music, films and `.chd` are not compressed twice.
 - **Named by its title**, without what a file system of a drive refuses. Of several games with one title, such as one game on two consoles, the next ones have their system in their name; the same game found twice is prepared once.
 - **Everything the console imports from a drive as files**: cartridges, discs, sets of discs, folders of Windows games. Not:
@@ -62,9 +62,9 @@ A `.chd` in a package was already allowed alone, its manifest naming the system.
 A folder that the player points at may be the game itself, unlike the root of a drive. A folder of downloads with a program in it looks the same, so when such a folder holds other games too, the tool names them and asks which is meant, rather than pack what the player never chose.
 
 ### Titles and covers
-- **Title**: the player's, then the package's when a package is prepared again, then that of the catalog, then the file's name, as on the console. The lists of the catalog are beside the program; without them, only the names of files remain.
+- **Title**: the player's, then the package's when a package is prepared again, then that of the catalog, then the file's name, as on the console. The app also reads the game itself ([0125](0125-what-a-file-is-and-its-title.md)). The lists of the catalog are beside the program; without them, only the names of files remain.
 - **Cover**: the player's image, or the one found with the game. One that the console accepts goes in as it is. Another (WebP, GIF, BMP, too large) is made again, whole, as a PNG, or as a JPEG when it would be too heavy. Nothing is cropped or drawn over.
-- **None is fetched**: no source of box art lets BathynomOS redistribute it ([0018](0018-game-library.md)), and the player's own images need no service.
+- **None is fetched by itself.** No source of box art lets BathynomOS redistribute it ([0018](0018-game-library.md)). A player who has a key for SteamGridDB can look there for the cover of one game at a time ([0101](0101-the-cover-a-player-chooses.md)).
 
 ### Patches
 The tool applies a patch that players made to the player's own game: IPS, UPS, BPS, VCDIFF (xdelta3) and PPF, on a cartridge, on an uncompressed disc in one file (`.iso`, `.gcm`), or on the first track of a `.cue`. A patch counts the bytes of the disc, so a compressed one (`.chd`, `.cso`, `.rvz` and the like) is refused, with what to turn it into. So is a `.cia`, whose bytes are not those of the game in it.
@@ -97,14 +97,14 @@ A command comes first: it is what the tests drive, and what the window calls. Th
 
 ## Consequences
 - A new kind of file is added in `bathynomos-game-files`, for the console and the tool at once.
-- CI builds and tests the first three crates and the tool on Windows, when one of them changes.
+- CI builds and tests the first three crates and the tool on Windows and macOS, when one of them changes.
 - The tool is released with BathynomOS, with the notices of what it links and the lists of the catalog ([0039](0039-licence-notices-from-the-build.md)). The way it is signed for Windows is open: an unsigned program gets a warning there.
 - A game that a patch changed is not in the catalog: its title is that of the original, unless the player writes one.
 - The size of the patched file is needed beside the package while it is made.
 
 ## Order
 1. Packages, covers, titles and patches, as a command. Built.
-2. The window, with its own record.
+2. The window ([0119](0119-the-window-of-the-app.md)). Built for preparing games on Linux; not released yet.
 3. Sending and sharing, after "Local sync".
 4. Perhaps one more page, designed by "Games of a computer": whether Sunshine is there, and which games of the computer it lists.
 
@@ -115,4 +115,4 @@ The milestone ends when:
 - every scenario of the console passes without the tool.
 
 ## What would change it
-A source of covers whose licence allows them to be fetched; a game of more files than a package holds, common enough that copying its folder annoys players.
+A game of more files than a package holds, common enough that copying its folder annoys players.

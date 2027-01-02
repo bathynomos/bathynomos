@@ -9,6 +9,8 @@ targets = [
     "armv7-unknown-linux-musleabihf",
     # The preparation tool.
     "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
 ]
 all-features = true
 
@@ -24,7 +26,6 @@ allow = [
     "Apache-2.0 WITH LLVM-exception",
     "BSD-2-Clause",
     "BSD-3-Clause",
-    "CDLA-Permissive-2.0",
     "IJG",
     "ISC",
     "LGPL-2.1",

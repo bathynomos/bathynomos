@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=BathynomOS
+Comment=Prepare games for the console
+Comment[fr]=Préparer des jeux pour la console
+Exec=bathynomos-companion %F
+Icon=bathynomos-companion
+Categories=Game;Utility;

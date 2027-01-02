@@ -1,0 +1,24 @@
+name: Install Qt for macOS
+description: Puts Qt where the build of the app finds it, from the cache of main if it can.
+
+runs:
+  using: composite
+  steps:
+    - id: qt
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: qt
+        key: qt-6.12.1-macos-${{ hashFiles('tools/qt/macos.sh') }}
+    - if: ${{ steps.qt.outputs.cache-hit != 'true' }}
+      shell: bash
+      run: tools/qt/macos.sh qt
+    # Saved on main only, where every branch finds it.
+    - if: ${{ steps.qt.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main' }}
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: qt
+        key: ${{ steps.qt.outputs.cache-primary-key }}
+    - shell: bash
+      run: |
+        echo "QMAKE=$PWD/qt/bin/qmake" >> "$GITHUB_ENV"
+        echo "$PWD/qt/bin" >> "$GITHUB_PATH"

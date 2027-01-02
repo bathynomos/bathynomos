@@ -1,8 +1,9 @@
 //! The games in what the player points at.
 
+use std::collections::HashSet;
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use bathynomos_game_files::files::At;
 use bathynomos_game_files::format::GameTypes;
@@ -23,19 +24,31 @@ pub struct Found {
     /// When the only game is the folder itself, a Windows game: those in its own folders,
     /// which the player may have meant instead.
     pub within: Vec<FoundGame>,
+    /// The files with the extensions that were asked for, but those of a game found.
+    pub listed: Vec<PathBuf>,
+    /// The files named by the player that are nothing of the above.
+    pub unknown: Vec<PathBuf>,
 }
 
 /// Looks for the games in the folder or the file at `path`. `None` when `interrupt` was set.
-/// `disc_reader` is the program that reads CHD files.
-pub fn search(path: &Path, disc_reader: &Path, interrupt: &Interrupt) -> io::Result<Option<Found>> {
+/// `disc_reader` is the program that reads CHD files. Files with an extension of `listed`, in
+/// lower case, are told too: what plugins take.
+pub fn search(
+    path: &Path,
+    listed: &[&str],
+    disc_reader: &Path,
+    interrupt: &Interrupt,
+) -> io::Result<Option<Found>> {
     // The name of `.` and what a link leads to.
     let path = fs::canonicalize(path)?;
     let looker = Looker {
+        listed,
         disc_reader,
         interrupt,
     };
     if fs::metadata(&path)?.is_file() {
-        return looker.in_file(&path);
+        let folder = path.parent().unwrap_or(&path);
+        return looker.in_files(folder, std::slice::from_ref(&path));
     }
     let Some(mut found) = looker.look(&path, MAX_DEPTH, true)? else {
         return Ok(None);
@@ -48,11 +61,30 @@ pub fn search(path: &Path, disc_reader: &Path, interrupt: &Interrupt) -> io::Res
             return Ok(None);
         };
         found.within = within.games;
+        // They are parts of the game.
+        found.listed.clear();
         found
             .within
             .retain(|game| !matches!(game.source, Source::Installer { .. }));
     }
     Ok(Some(found))
+}
+
+/// Looks for the games that `files` are, or are parts of, as [`search`] does for one. All are in
+/// `folder`, which is read once. Both are paths without links.
+pub fn search_files(
+    folder: &Path,
+    files: &[PathBuf],
+    listed: &[&str],
+    disc_reader: &Path,
+    interrupt: &Interrupt,
+) -> io::Result<Option<Found>> {
+    let looker = Looker {
+        listed,
+        disc_reader,
+        interrupt,
+    };
+    looker.in_files(folder, files)
 }
 
 /// Why a file is not a game, as a sentence for the player.
@@ -66,24 +98,41 @@ pub fn reason(error: PackageError) -> &'static str {
     }
 }
 
+/// Whether a file is a game, or one of its parts.
+fn is_of(file: &Path, game: &FoundGame) -> bool {
+    let is_file = |at: &At| matches!(at, At::File(path) if path == file);
+    game.path() == file || game.files.iter().any(|part| is_file(&part.found.at))
+}
+
 struct Looker<'a> {
+    listed: &'a [&'a str],
     disc_reader: &'a Path,
     interrupt: &'a Interrupt,
 }
 
 impl Looker<'_> {
-    /// The games that `file` is, or is a part of: its folder tells what goes with it.
-    fn in_file(&self, file: &Path) -> io::Result<Option<Found>> {
-        let folder = file.parent().unwrap_or(file);
+    /// The games that `files` are, or are parts of: their folder tells what goes with them.
+    fn in_files(&self, folder: &Path, files: &[PathBuf]) -> io::Result<Option<Found>> {
         let Some(mut found) = self.look(folder, 0, false)? else {
             return Ok(None);
         };
-        found.games.retain(|game| {
-            let is_file = |at: &At| matches!(at, At::File(path) if path == file);
-            game.path() == file || game.files.iter().any(|part| is_file(&part.found.at))
-        });
-        let name = FileName::of(file).file;
-        found.refused.retain(|refused| refused.file.file == name);
+        found
+            .games
+            .retain(|game| files.iter().any(|file| is_of(file, game)));
+        let names: HashSet<_> = files.iter().map(|file| FileName::of(file).file).collect();
+        found
+            .refused
+            .retain(|refused| names.contains(&refused.file.file));
+        found.listed.retain(|path| files.contains(path));
+        let is_known = |file: &PathBuf| {
+            found.games.iter().any(|game| is_of(file, game))
+                || found.listed.contains(file)
+                || found
+                    .refused
+                    .iter()
+                    .any(|refused| refused.file.file == FileName::of(file).file)
+        };
+        found.unknown = files.iter().filter(|it| !is_known(it)).cloned().collect();
         Ok(Some(found))
     }
 
@@ -94,14 +143,17 @@ impl Looker<'_> {
             may_be_games: may_be_game,
             types: &GameTypes::known(&SystemId::ALL),
             installers: true,
-            listed: &[],
+            listed: self.listed,
             disc_reader: self.disc_reader,
         }
         .run(self.interrupt, |_| {})?;
         let Some(findings) = findings else {
             return Ok(None);
         };
-        let mut found = Found::default();
+        let mut found = Found {
+            listed: findings.listed,
+            ..Found::default()
+        };
         for mut examined in findings.examined {
             found.games.append(&mut examined.games);
             found.refused.append(&mut examined.refused);
@@ -112,6 +164,11 @@ impl Looker<'_> {
                     reason,
                 }));
         }
+        found.listed.retain(|file| {
+            let mut games = found.games.iter();
+            !games.any(|game| is_of(file, game))
+        });
+        found.listed.sort();
         found
             .games
             .sort_by_cached_key(|game| (game.title().to_lowercase(), game.path().to_owned()));

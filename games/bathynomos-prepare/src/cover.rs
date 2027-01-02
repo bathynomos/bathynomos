@@ -60,6 +60,11 @@ pub(crate) fn fit(bytes: Vec<u8>) -> Result<(ArtFormat, Vec<u8>), CoverError> {
     }
 }
 
+/// A picture of anyone's within the limits of the console, as a PNG or JPEG file.
+pub fn fit_cover(bytes: Vec<u8>) -> Result<Vec<u8>, CoverError> {
+    Ok(fit(bytes)?.1)
+}
+
 fn remake(bytes: &[u8]) -> Result<(ArtFormat, Vec<u8>), CoverError> {
     let mut limits = Limits::default();
     let mut decoder = ImageReader::new(BufReader::new(Cursor::new(bytes)))

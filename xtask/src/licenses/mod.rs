@@ -1,5 +1,5 @@
 //! `cargo xtask licenses`: the notices of the crates linked into the image's
-//! programs, the home service and the boot loaders
+//! programs, the home service and the app for a computer, and those of the boot loaders
 //! ([ADR 0039](../../../docs/adr/0039-licence-notices-from-the-build.md)).
 
 mod crates;
@@ -8,6 +8,7 @@ mod html;
 mod kbuild;
 mod list;
 pub mod notice;
+mod qt;
 pub mod rule;
 
 use std::collections::BTreeSet;
@@ -63,6 +64,20 @@ const PACKAGES: [&str; 15] = [
 /// The home service, which is published apart from the image.
 const HOME: &str = "bathynomos-home";
 
+/// The packages of the app for a player's computer, which is published apart from the image.
+const APP: [&str; 2] = ["bathynomos-companion", "bathynomos-prepare"];
+
+/// The sets of icons that it holds, one for each folder, which has their licence.
+const APP_ICONS: &str = "app/bathynomos-companion/assets/icons";
+
+/// The targets that it is published for.
+const APP_TARGETS: [&str; 4] = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+];
+
 /// Where the image installs licence texts and notices.
 const LICENSES_DIR: &str = "usr/share/licenses";
 
@@ -84,6 +99,15 @@ enum Command {
     /// The same for the static builds of the home service, with the C library.
     Home {
         /// The tree of the container.
+        #[arg(long, value_name = "DIR")]
+        destdir: PathBuf,
+    },
+    /// The same for the app for a player's computer, with the texts of the licences of Qt.
+    App {
+        /// The Rust target that it is built for.
+        #[arg(long, value_name = "TRIPLE")]
+        target: String,
+        /// The folder of its licences, which has the lists of Qt in `qt`.
         #[arg(long, value_name = "DIR")]
         destdir: PathBuf,
     },
@@ -135,9 +159,14 @@ pub fn run(args: &Args) -> Result<()> {
     match &args.command {
         Command::Bathynomos { destdir } => bathynomos(destdir.as_deref()),
         Command::Home { destdir } => home(&destdir.join(LICENSES_DIR)),
+        Command::App { target, destdir } => {
+            Notices::collect_for(&APP, Some(target))?.install(destdir)?;
+            install_icons(&repo_root().join(APP_ICONS), &destdir.join("icons"))?;
+            qt::install_texts(&destdir.join("qt"))
+        }
         Command::Inputplumber { source, destdir } => {
             let texts = repo_root().join("image/inputplumber/licenses");
-            let graph = Graph::load(source, &["inputplumber"], &texts)?;
+            let graph = Graph::load(source, &["inputplumber"], None, &texts)?;
             check_used(&graph.unused)?;
             println!("{} crates checked", graph.crates.len());
             if let Some(destdir) = destdir {
@@ -202,6 +231,20 @@ fn install_texts(texts: &Path, output: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Installs in `output` the licence of each set of icons in the folder `sets`.
+fn install_icons(sets: &Path, output: &Path) -> Result<()> {
+    for set in list::entries(sets)? {
+        if let (true, Some(name)) = (set.is_dir(), set.file_name()) {
+            copy(
+                &set.join("LICENSE"),
+                &output.join(name).join("LICENSE"),
+                0o644,
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// Writes in `path` the notices of `sources`, files of the directory `source`.
 fn write_notices(source: &Path, sources: &[PathBuf], path: &Path) -> Result<()> {
     let notices = notice::collect(source, sources)?;
@@ -211,7 +254,11 @@ fn write_notices(source: &Path, sources: &[PathBuf], path: &Path) -> Result<()> 
 fn bathynomos(destdir: Option<&Path>) -> Result<()> {
     let image = Notices::collect(&PACKAGES)?;
     let home = Notices::collect(&[HOME])?;
-    check_used(&(&image.graph.unused & &home.graph.unused))?;
+    let mut unused = &image.graph.unused & &home.graph.unused;
+    for target in APP_TARGETS {
+        unused = &unused & &Notices::collect_for(&APP, Some(target))?.graph.unused;
+    }
+    check_used(&unused)?;
     let others = list::others(&repo_root())?;
     println!("{} other components checked", others.len());
     for (name, _) in &image.projects {
@@ -258,8 +305,13 @@ struct Notices {
 impl Notices {
     /// Checks and collects those of the programs that `packages` build.
     fn collect(packages: &[&str]) -> Result<Self> {
+        Self::collect_for(packages, None)
+    }
+
+    /// The same for a target other than this machine.
+    fn collect_for(packages: &[&str], target: Option<&str>) -> Result<Self> {
         let root = repo_root();
-        let graph = Graph::load(&root, packages, &root.join("image/licenses"))?;
+        let graph = Graph::load(&root, packages, target, &root.join("image/licenses"))?;
         println!("{} crates checked", graph.crates.len());
         let tagged = tagged_sources(&root, &graph.own)?;
         let sources = notice::collect(&root, &tagged)?;
@@ -386,6 +438,20 @@ mod tests {
             whole_projects(std::slice::from_ref(&own))?,
             [(PathBuf::from("library"), own.join("library"))]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn each_set_of_icons_comes_with_its_licence() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let sets = root.path().join("icons");
+        fs::create_dir_all(sets.join("one"))?;
+        fs::write(sets.join("README.md"), "")?;
+        let output = root.path().join("licenses");
+        assert!(install_icons(&sets, &output).is_err());
+        fs::write(sets.join("one/LICENSE"), "MIT")?;
+        install_icons(&sets, &output)?;
+        assert_eq!(fs::read_to_string(output.join("one/LICENSE"))?, "MIT");
         Ok(())
     }
 

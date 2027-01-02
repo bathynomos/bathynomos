@@ -60,6 +60,18 @@ fn read_limited(reader: impl Read, limit: u64) -> Result<Vec<u8>, PackageError> 
     Ok(bytes)
 }
 
+/// The `N` bytes of `file` at `offset`.
+pub(crate) fn read_exactly<const N: usize>(
+    mut file: &File,
+    offset: u64,
+) -> Result<[u8; N], PackageError> {
+    let mut bytes = [0; N];
+    file.seek(SeekFrom::Start(offset))
+        .and_then(|_| file.read_exact(&mut bytes))
+        .map_err(package::from_io)?;
+    Ok(bytes)
+}
+
 /// The directory of the files of a game of several, in that of the game on a console.
 pub const CONTENT_DIR: &str = "content";
 

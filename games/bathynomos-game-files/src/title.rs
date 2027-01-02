@@ -59,6 +59,22 @@ pub fn clean(name: &str) -> String {
     if title.is_empty() { name } else { title }
 }
 
+/// The title shown for a game known only by `name`, that of its file without its extension:
+/// without the number of the title before it, as in `0004000000123400 Quest (EUR).trim`, and
+/// without what a tool added after its tags.
+pub fn of_file(name: &str) -> String {
+    let own = match name.rfind([')', ']']) {
+        Some(tags) if name[tags + 1..].starts_with('.') => &name[..=tags],
+        _ => name,
+    };
+    let is_number = |word: &str| word.len() == 16 && word.bytes().all(|it| it.is_ascii_hexdigit());
+    let own = match own.split_once([' ', '_']) {
+        Some((number, rest)) if is_number(number) => rest,
+        _ => own,
+    };
+    clean(own)
+}
+
 /// Words in the name of an installer that say what it does or for which computers it is.
 const INSTALLER_WORDS: &[&str] = &[
     "32bit",
@@ -169,6 +185,19 @@ fn restore_article(title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_dump_adds_to_a_name_is_left_out() {
+        for name in [
+            "0004000000123400 Quest (CTR-P-AAAA) (E).standard",
+            "0004000E00123400 Quest (v1.2.0).a.b",
+            "Quest (Europe).trim",
+        ] {
+            assert_eq!(of_file(name), "Quest");
+        }
+        assert_eq!(of_file("Quest (E) 2.5"), "Quest 2.5");
+        assert_eq!(of_file("0004000000123400"), "0004000000123400");
+    }
 
     #[test]
     fn removes_tags_and_collapses_spaces() {

@@ -9,6 +9,24 @@ SPDX-FileCopyrightText = "2026 The BathynomOS Authors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
+path = "app/bathynomos-companion/assets/icons/fluent/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2020 Microsoft Corporation"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "app/bathynomos-companion/assets/icons/material/**"
+precedence = "override"
+SPDX-FileCopyrightText = "Google LLC"
+SPDX-License-Identifier = "Apache-2.0"
+
+[[annotations]]
+path = "app/bathynomos-companion/assets/icons/phosphor/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2023 Phosphor Icons"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
 path = "interface/bathynomos-design/assets/phosphor/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2023 Phosphor Icons"
@@ -113,6 +131,49 @@ path = "interface/bathynomos-design/assets/kenney-input-prompts/**"
 precedence = "override"
 SPDX-FileCopyrightText = "Kenney (https://kenney.nl)"
 SPDX-License-Identifier = "CC0-1.0"
+
+# The licences of the runtime of the AppImage.
+[[annotations]]
+path = "tools/app/licenses/appimage-runtime/runtime.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2004-2023 probonopd"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "tools/app/licenses/appimage-runtime/squashfuse.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2012 Dave Vasilevsky"
+SPDX-License-Identifier = "BSD-2-Clause"
+
+[[annotations]]
+path = "tools/app/licenses/appimage-runtime/libfuse.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "Free Software Foundation, Inc."
+SPDX-License-Identifier = "LGPL-2.1-or-later"
+
+[[annotations]]
+path = "tools/app/licenses/appimage-runtime/zstd.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "Meta Platforms, Inc. and affiliates"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "tools/app/licenses/appimage-runtime/zlib.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "1995-2024 Jean-loup Gailly and Mark Adler"
+SPDX-License-Identifier = "Zlib"
+
+[[annotations]]
+path = "tools/app/licenses/appimage-runtime/mimalloc.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2018-2021 Microsoft Corporation, Daan Leijen"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "tools/app/licenses/appimage-runtime/musl.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "2005-2020 Rich Felker, et al."
+SPDX-License-Identifier = "MIT"
 
 # The licence of the C library in the static builds of the home service.
 [[annotations]]
@@ -504,6 +565,12 @@ SPDX-License-Identifier = "MIT"
 path = "image/licenses/libseat.txt"
 precedence = "override"
 SPDX-FileCopyrightText = "Poly"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "image/licenses/objc2.txt"
+precedence = "override"
+SPDX-FileCopyrightText = ["2026 Mads Marquart", "Mary"]
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]

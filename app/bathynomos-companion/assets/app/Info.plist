@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleExecutable</key>
+    <string>bathynomos-companion</string>
+    <key>CFBundleIconFile</key>
+    <string>bathynomos-companion</string>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.bathynomos.companion</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <!-- The dialogs of macOS are then in the language of the app. -->
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>en</string>
+        <string>cs</string>
+        <string>de</string>
+        <string>en-GB</string>
+        <string>es</string>
+        <string>fr</string>
+        <string>it</string>
+        <string>ja</string>
+        <string>ko</string>
+        <string>nl</string>
+        <string>pl</string>
+        <string>pt-BR</string>
+        <string>ru</string>
+        <string>sv</string>
+        <string>tr</string>
+        <string>uk</string>
+        <string>zh-Hans</string>
+        <string>zh-Hant</string>
+    </array>
+    <key>CFBundleName</key>
+    <string>BathynomOS</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <!-- What Qt asks for. -->
+    <key>LSMinimumSystemVersion</key>
+    <string>14.4</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+</dict>
+</plist>

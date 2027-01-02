@@ -1,0 +1,6 @@
+#!/bin/sh
+# Starts the app from the file that it comes in.
+
+# The dialogs of files are then those of the desktop, whichever it is.
+export QT_QPA_PLATFORMTHEME="${QT_QPA_PLATFORMTHEME:-xdgdesktopportal}"
+exec "${0%/*}/usr/bin/bathynomos-companion" "$@"

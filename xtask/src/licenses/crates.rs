@@ -73,9 +73,15 @@ struct Package {
 
 impl Graph {
     /// The crates that `packages` of the workspace at `workspace` are
-    /// built from. Fails for a crate whose licence the rule refuses, or which has
-    /// no licence text, neither in its own files nor in `supplements`.
-    pub fn load(workspace: &Path, packages: &[&str], supplements: &Path) -> Result<Self> {
+    /// built from, for `target` or else for this machine. Fails for a crate whose licence the
+    /// rule refuses, or which has no licence text, neither in its own files nor in
+    /// `supplements`.
+    pub fn load(
+        workspace: &Path,
+        packages: &[&str],
+        target: Option<&str>,
+        supplements: &Path,
+    ) -> Result<Self> {
         let metadata = cargo(
             workspace,
             &["metadata", "--locked", "--format-version", "1"],
@@ -85,6 +91,9 @@ impl Graph {
         let mut tree = vec!["tree", "--locked", "--edges", "normal", "--prefix", "none"];
         for package in packages {
             tree.extend(["--package", package]);
+        }
+        if let Some(target) = target {
+            tree.extend(["--target", target]);
         }
         let tree = String::from_utf8(cargo(workspace, &tree)?)
             .context("unexpected output of `cargo tree`")?;
