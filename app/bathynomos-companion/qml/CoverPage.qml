@@ -84,6 +84,9 @@ Page {
                 TextField {
                     id: field
 
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: Tokens.cover
+                    Layout.maximumWidth: Tokens.destination
                     Layout.preferredWidth: Tokens.destination
                     Accessible.name: Words.title
                     onAccepted: covers.lookFor(text)
@@ -101,7 +104,9 @@ Page {
                     }
 
                     Layout.fillWidth: true
+                    Layout.minimumWidth: Tokens.cover
                     Layout.maximumWidth: Tokens.destination
+                    Layout.preferredWidth: Tokens.destination
                     visible: count > 1
                     model: covers.games
                     Accessible.name: Words.game
@@ -114,10 +119,10 @@ Page {
                 }
                 Label {
                     Layout.fillWidth: true
+                    Layout.minimumWidth: implicitWidth
                     text: covers.count > 0 ? Words.pictures(covers.count) : ""
                     opacity: Tokens.quiet
                     horizontalAlignment: Text.AlignRight
-                    elide: Text.ElideRight
                 }
             }
         }
