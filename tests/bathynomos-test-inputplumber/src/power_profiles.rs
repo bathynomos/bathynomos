@@ -61,6 +61,21 @@ impl FakePowerProfiles {
         })
     }
 
+    /// Lets go of every profile, as the daemon does when one is chosen by hand.
+    pub fn release(&self) -> anyhow::Result<()> {
+        let holds = std::mem::take(&mut *self.holds.lock().unwrap_or_else(PoisonError::into_inner));
+        for (program, _) in holds {
+            block_on(self.connection.emit_signal(
+                Some(program),
+                PATH,
+                BUS_NAME,
+                "ProfileReleased",
+                &1_u32,
+            ))?;
+        }
+        Ok(())
+    }
+
     /// The profiles held by programs that are still on the bus: a hold ends with its program.
     pub fn held(&self) -> anyhow::Result<Vec<String>> {
         let holds = self

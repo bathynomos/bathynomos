@@ -10,7 +10,7 @@ use async_io::Timer;
 use futures_util::StreamExt;
 use futures_util::future::{self, Either};
 use tracing::{info, warn};
-use zbus::proxy::OwnerChangedStream;
+use zbus::proxy::{OwnerChangedStream, SignalStream};
 use zbus::{Connection, Proxy};
 
 use bathynomos_system::bus::system;
@@ -18,8 +18,9 @@ use bathynomos_system::bus::system;
 const SERVICE: &str = "org.freedesktop.UPower.PowerProfiles";
 const PATH: &str = "/org/freedesktop/UPower/PowerProfiles";
 
-/// The wait before a daemon that failed is asked again.
+/// The wait before a daemon that failed is asked again. It doubles each time, up to a limit.
 const ASK_AGAIN: Duration = Duration::from_secs(10);
+const LONGEST_DELAY: Duration = Duration::from_mins(10);
 
 /// Saves power while the last of `wanted` is true, until the channel closes.
 pub async fn save(wanted: Receiver<bool>) {
@@ -42,44 +43,55 @@ async fn save_on(
     ask_again: Duration,
 ) {
     let mut wants = false;
+    let mut delay = ask_again;
     loop {
-        let next = if !wants {
-            next_wish(&wanted).await
+        let next = if wants {
+            save_once(&connect, &wanted, delay).await
         } else {
-            match Hold::take(&connect).await {
-                Ok(mut hold) => {
-                    info!("the console saves power");
-                    let next = loop {
-                        match either(next_wish(&wanted), hold.lost()).await {
-                            Next::Wanted(true) => {}
-                            next => break next,
-                        }
-                    };
-                    hold.end().await;
-                    info!("the console has its full power again");
-                    match next {
-                        // The daemon is given the time to start again.
-                        Next::Again => either(next_wish(&wanted), after(ask_again)).await,
-                        next => next,
-                    }
-                }
-                // The image has no daemon where it would have nothing to set.
-                Err(error) if is_absent(&error) => {
-                    info!("the console has no daemon that saves power");
-                    next_wish(&wanted).await
-                }
-                Err(error) => {
-                    warn!(%error, "the console cannot save power");
-                    either(next_wish(&wanted), after(ask_again)).await
-                }
-            }
+            next_wish(&wanted).await
         };
         match next {
-            Next::Wanted(wish) => wants = wish,
-            Next::Again => {}
+            Next::Wanted(wish) => {
+                wants = wish;
+                delay = ask_again;
+            }
+            Next::Again => delay = (delay * 2).min(LONGEST_DELAY),
             Next::Closed => return,
         }
     }
+}
+
+/// Holds the profile until that is no longer wanted. Once it cannot be, or is lost, waits for
+/// `delay` before it is asked for again.
+async fn save_once(
+    connect: &impl AsyncFn() -> zbus::Result<Connection>,
+    wanted: &Receiver<bool>,
+    delay: Duration,
+) -> Next {
+    match Hold::take(connect).await {
+        Ok(mut hold) => {
+            info!("the console saves power");
+            let next = loop {
+                match either(next_wish(wanted), hold.lost()).await {
+                    Next::Wanted(true) => {}
+                    next => break next,
+                }
+            };
+            hold.end().await;
+            if !matches!(next, Next::Again) {
+                info!("the console has its full power again");
+                return next;
+            }
+            warn!("the console no longer saves power: its daemon dropped the request");
+        }
+        // The image has no daemon where it would have nothing to set.
+        Err(error) if is_absent(&error) => {
+            info!("the console has no daemon that saves power");
+            return next_wish(wanted).await;
+        }
+        Err(error) => warn!(%error, "the console cannot save power"),
+    }
+    either(next_wish(wanted), after(delay)).await
 }
 
 async fn next_wish(wanted: &Receiver<bool>) -> Next {
@@ -107,6 +119,7 @@ fn is_absent(error: &zbus::Error) -> bool {
 struct Hold {
     bus: Connection,
     owners: OwnerChangedStream<'static>,
+    releases: SignalStream<'static>,
 }
 
 impl Hold {
@@ -114,6 +127,7 @@ impl Hold {
         let bus = connect().await?;
         let daemon = Proxy::new(&bus, SERVICE, PATH, SERVICE).await?;
         let owners = daemon.receive_owner_changed().await?;
+        let releases = daemon.receive_signal("ProfileReleased").await?;
         let _cookie: u32 = daemon
             .call(
                 "HoldProfile",
@@ -124,18 +138,33 @@ impl Hold {
                 ),
             )
             .await?;
-        Ok(Hold { bus, owners })
+        Ok(Hold {
+            bus,
+            owners,
+            releases,
+        })
     }
 
-    /// Returns once the daemon that holds the profile is gone.
+    /// Returns once the daemon is gone, or has let go of the profile by itself.
     async fn lost(&mut self) -> Next {
-        while let Some(Some(_)) = self.owners.next().await {}
-        Next::Again
+        let gone = async {
+            while let Some(Some(_)) = self.owners.next().await {}
+            Next::Again
+        };
+        let released = async {
+            self.releases.next().await;
+            Next::Again
+        };
+        either(gone, released).await
     }
 
     async fn end(self) {
-        let Hold { bus, owners } = self;
-        drop(owners);
+        let Hold {
+            bus,
+            owners,
+            releases,
+        } = self;
+        drop((owners, releases));
         if let Err(error) = bus.close().await {
             warn!(%error, "cannot end the saving of power in order");
         }
@@ -193,6 +222,8 @@ mod tests {
         // The daemon crashes, and comes back without its holds.
         drop(daemon);
         let daemon = FakePowerProfiles::start(&bus)?;
+        wait_for(&daemon, &["power-saver"])?;
+        daemon.release()?;
         wait_for(&daemon, &["power-saver"])?;
         drop(wants);
         wait_for(&daemon, &[])

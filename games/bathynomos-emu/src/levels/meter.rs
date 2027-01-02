@@ -40,7 +40,7 @@ const NEARLY_ALL: f64 = 0.95;
 /// little power is tried.
 const LIGHT: f64 = 0.5;
 /// Frames shown late within a moment after which little power is not enough. A file that is
-/// long to read makes one late, however long it takes.
+/// long to read makes one late.
 const LATE_FRAMES: u32 = 5;
 /// The stretches before little power is tried again. Each failure doubles them, up to a limit.
 const WAIT: u32 = 8;
@@ -211,9 +211,7 @@ impl Meter {
         if self.is_shown_late(played, rate, since_latest) {
             self.late += 1;
             if self.ease.light && self.late >= LATE_FRAMES {
-                self.ease.failed();
-                // What was late for want of power tells nothing of the game.
-                self.begin_again();
+                self.give_power_back();
                 return None;
             }
         }
@@ -232,9 +230,11 @@ impl Meter {
         let has_room = stretch.has_room_for_less(self.period, rate, now);
         let judged = self.judge(stretch, rate, now);
         if self.ease.light {
-            // What is late may be so for want of power, which tells nothing of the game.
-            let is_late = matches!(judged, Stretch::Late | Stretch::GpuLate);
-            return (!is_late).then_some(Seen::Stretch(judged));
+            if matches!(judged, Stretch::Late | Stretch::GpuLate) {
+                self.give_power_back();
+                return None;
+            }
+            return Some(Seen::Stretch(judged));
         }
         self.ease.played(has_room);
         if self.ease.light {
@@ -242,6 +242,12 @@ impl Meter {
             self.late = 0;
         }
         Some(Seen::Stretch(judged))
+    }
+
+    /// Little power is not enough. What was late for want of it tells nothing of the game.
+    fn give_power_back(&mut self) {
+        self.ease.failed();
+        self.begin_again();
     }
 
     fn measure_from(&mut self, now: Instant) {
@@ -255,13 +261,14 @@ impl Meter {
     /// late: it skips one that the display could have shown, or the host was held back.
     fn is_shown_late(&self, played: u64, rate: f64, since_latest: Duration) -> bool {
         let for_each_shown = 1.0 / (self.period.as_secs_f64() * rate);
-        let in_time = if for_each_shown <= 1.0 + LOCK_TOLERANCE {
-            1
+        let (in_time, gap) = if for_each_shown <= 1.0 + LOCK_TOLERANCE {
+            // A faster display shows a frame for one refresh more or less than another.
+            (1, 2.0 + LOCK_TOLERANCE)
         } else {
-            // A display slower than the game shows its frames by turns one more or one less.
-            (for_each_shown + LOCK_TOLERANCE) as u64 + 1
+            // A slower one shows a frame at each refresh, after one game frame more or less.
+            ((for_each_shown + LOCK_TOLERANCE) as u64 + 1, 1.5)
         };
-        played > in_time || since_latest.as_secs_f64() * rate > 2.0 + LOCK_TOLERANCE
+        played > in_time || since_latest.as_secs_f64() * rate > gap
     }
 
     fn judge(&self, stretch: Span, rate: f64, now: Instant) -> Stretch {
@@ -568,7 +575,7 @@ mod tests {
     fn a_long_read_does_not_end_little_power() {
         let mut game = Played::new();
         game.play(26, None);
-        game.now += Duration::from_secs(1);
+        game.now += Duration::from_millis(500);
         game.play(10, None);
         game.now += Duration::from_secs(5);
         game.play(10, None);
@@ -585,6 +592,25 @@ mod tests {
         assert!(game.meter.is_light());
         game.play(1, Some(60));
         assert!(game.meter.is_light());
+    }
+
+    #[test]
+    fn a_slow_display_that_misses_refreshes_ends_little_power() {
+        for hz in [24, 25, 30] {
+            let mut meter = Meter::new(Duration::from_secs_f64(1.0 / 59.83), 1, None);
+            let start = Instant::now();
+            let mut play = |refreshes: std::ops::Range<u32>, skipped: Option<u32>| {
+                for refresh in refreshes {
+                    if skipped.is_none_or(|every| refresh % every != 0) {
+                        let now = start + Duration::from_secs(1) / hz * refresh;
+                        meter.frames(2, f64::from(hz), now);
+                    }
+                }
+                meter.is_light()
+            };
+            assert!(play(0..hz * 30, None), "{hz} Hz");
+            assert!(!play(hz * 30..hz * 35, Some(10)), "{hz} Hz");
+        }
     }
 
     #[test]

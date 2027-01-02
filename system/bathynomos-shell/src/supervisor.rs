@@ -246,6 +246,12 @@ impl Session {
         self.running_since.is_none()
     }
 
+    /// Little power is enough for a light game while it runs, and only then: the engine of one
+    /// that hangs says nothing of its pause.
+    fn needs_little_power(&self) -> bool {
+        self.light && !self.is_paused()
+    }
+
     fn resumed(&mut self) {
         self.running_since.get_or_insert_with(Instant::now);
     }
@@ -951,14 +957,13 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         }
     }
 
-    /// Has the console save power while a light game runs, and only then: one that hangs is
-    /// paused without a word of its engine. Nobody is told once the shell ends, which gives
-    /// the power back by itself.
+    /// Has the console save power or not. Nobody is told once the shell ends, which gives the
+    /// power back by itself.
     fn save_power(&self) {
         let wanted = self
             .session
             .as_ref()
-            .is_some_and(|session| session.light && !session.is_paused());
+            .is_some_and(Session::needs_little_power);
         let _ = self.saves_power.try_send(wanted);
     }
 
@@ -1753,6 +1758,19 @@ mod tests {
         }
         held.push_back(removed);
         assert!(waits_for_closing(&added, false, &held), "out of its turn");
+    }
+
+    #[test]
+    fn a_light_game_needs_little_power_only_while_it_runs() -> Result<(), InvalidGameId> {
+        let mut session = Session::new(ProfileId::generate(), format!("{:064x}", 1).parse()?, true);
+        assert!(!session.needs_little_power());
+        session.light = true;
+        assert!(session.needs_little_power());
+        session.paused();
+        assert!(!session.needs_little_power());
+        session.resumed();
+        assert!(session.needs_little_power());
+        Ok(())
     }
 
     #[test]
