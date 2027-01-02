@@ -21,7 +21,7 @@ index 2cb2cc4..adba9ce 100644
      ERROR_LOG_FMT(IOS_FS, "Copying {} to {} failed", host_old_path, host_source_path);
      File::Delete(host_source_path);
 -    return ResultCode::NotFound;
-+    return ResultCode::NoFreeSpace;
++    return File::Exists(host_old_path) ? ResultCode::NoFreeSpace : ResultCode::NotFound;
    }
  
 diff --git a/Source/Core/Core/IOS/FS/HostBackend/File.cpp b/Source/Core/Core/IOS/FS/HostBackend/File.cpp

@@ -1,12 +1,12 @@
 Keep a save until what replaces it is whole
 
-The console's save function wrote over the files of the save before, the one with
-the hash of the data first. With no room left, or a power cut, the old data stayed
-with a hash that was not theirs: both saves were lost. Both new files are now written
-beside the old ones first, then each takes the place of its own. The two are not
-replaced together: an interruption between them still leaves the new data with the
-old hash. The list of hashes is replaced in the same way when a game deletes a file
-of its save, and the game is told when that fails.
+The console's save function wrote over the files of the save before, its description
+first, then the data. With no room left, or a power cut, both saves were lost. Both new
+files are now written beside the old ones first, then each takes the place of its own.
+The two are not replaced together: an interruption between them still leaves the new
+data with the old description, whose hash does not match them when the save is
+encrypted. The description is replaced in the same way when a game deletes a file of
+its save, and the game is told when that fails.
 
 diff --git a/Core/Dialog/SavedataParam.cpp b/Core/Dialog/SavedataParam.cpp
 index 7acb2d2..5f9fa4b 100644
@@ -49,7 +49,7 @@ index 7acb2d2..5f9fa4b 100644
  	ClearSFOCache();
 -	WritePSPFile(sfopath, sfoData, (SceSize)sfoSize);
 +	// Neither file of the save before is touched until both new ones are whole. An interruption
-+	// between the two renames still leaves the new data with the old hash.
++	// between the two renames still leaves the new data with the old description.
 +	const std::string unfinishedSfo = sfopath + ".tmp";
 +	const bool sfoWritten = WritePSPFile(unfinishedSfo, sfoData, (SceSize)sfoSize);
  	delete[] sfoData;
