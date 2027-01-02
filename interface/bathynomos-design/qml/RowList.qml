@@ -37,6 +37,13 @@ Item {
     property real target: 0
     property real scroll: target
     readonly property real contentHeight: listEnd()
+    // Whether the list is where its focus took it. Until then, the rows and the height
+    // that come as it is made do not count as a move.
+    property bool placed: false
+
+    // A signal, and not a function called later: a page can close before, and its functions
+    // with it.
+    signal rowsChanged
 
     // Where a row of `items` goes.
     function topOf(item) {
@@ -49,16 +56,17 @@ Item {
 
     function followFocus() {
         const last = places.length - 1;
+        const from = placed ? target : 0;
         // The first stop from which the list shows down to `end`.
         const stopFor = end => (places.find(place => place.stop >= end - height) ?? places[last]).stop;
         const furthest = last < 0 ? 0 : stopFor(listEnd());
         if (focusIndex < 0 || focusIndex > last) {
-            target = Math.min(target, furthest);
+            target = Math.min(from, furthest);
             return;
         }
         const below = focusIndex < last ? places[focusIndex + 1].bottom : listEnd();
         const above = places[focusIndex > firstFocus ? focusIndex - 1 : 0].stop;
-        const withContext = Math.min(Math.max(target, stopFor(below)), furthest, above);
+        const withContext = Math.min(Math.max(from, stopFor(below)), furthest, above);
         // A row higher than the list shows from its start.
         const whole = Math.min(stopFor(places[focusIndex].bottom), places[focusIndex].stop);
         target = Math.max(withContext, whole);
@@ -66,13 +74,17 @@ Item {
 
     onFocusIndexChanged: followFocus()
     // Once all the rows are there.
-    onPlacesChanged: Qt.callLater(followFocus)
+    onPlacesChanged: Qt.callLater(rowsChanged)
+    onRowsChanged: {
+        followFocus();
+        placed = places.length > 0;
+    }
     onHeightChanged: followFocus()
 
     clip: true
 
     Behavior on scroll {
-        enabled: !Motion.reduced
+        enabled: root.placed && !Motion.reduced
 
         SpringAnimation {
             spring: Tokens.scrollSpring

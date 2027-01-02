@@ -67,6 +67,7 @@ Item {
     }
 
     Component.onCompleted: {
+        made.height = 1000;
         Motion.reduced = true;
         next();
     }
@@ -97,6 +98,25 @@ Item {
         }
     }
 
+    // Its height follows once its rows are there, as on a page that opens.
+    RowList {
+        id: made
+
+        width: 100
+        height: 0
+        focusIndex: 3
+        metrics: list.metrics
+
+        Repeater {
+            model: 30
+
+            delegate: Item {
+                width: 100
+                height: 100
+            }
+        }
+    }
+
     // Before the list is where its focus took it.
     Timer {
         id: leaves
@@ -117,6 +137,10 @@ Item {
 
         interval: Motion.reduced ? 20 : 2000
         onTriggered: {
+            if (made.scroll !== 0) {
+                console.error("failed: a list scrolled for a height that it had as it was made");
+                root.failures += 1;
+            }
             const row = list.items[0];
             const at = row ? row.mapToItem(list, 0, 0).y : 0;
             if (list.scroll !== root.steps[root.step].scroll || at !== -list.scroll) {
