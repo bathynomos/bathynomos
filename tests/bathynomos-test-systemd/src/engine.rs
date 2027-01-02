@@ -1,13 +1,13 @@
 //! `org.bathynomos.Game1`, as the engine of a game serves it on the socket of its unit.
 
-use std::future;
 use std::io;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::thread;
+use std::time::Duration;
 
-use async_io::block_on;
+use async_io::{Timer, block_on};
 use zbus::connection::Builder;
 use zbus::object_server::SignalEmitter;
 use zbus::{Connection, Guid};
@@ -30,10 +30,12 @@ pub struct Settings {
 
 #[derive(Default)]
 struct State {
-    /// Its processes do not run: it answers nothing.
+    /// Its processes do not run: what is asked of it waits.
     frozen: bool,
     paused: bool,
     save_error: String,
+    /// What it will find the next time that it writes the save.
+    untold_save_error: Option<String>,
     settings: Settings,
 }
 
@@ -78,8 +80,13 @@ impl Engine {
         Ok(())
     }
 
-    pub fn set_frozen(&self, frozen: bool) {
+    pub async fn set_frozen(&self, frozen: bool) -> zbus::Result<()> {
         locked(&self.state).frozen = frozen;
+        self.tell_saves().await
+    }
+
+    pub fn is_paused(&self) -> bool {
+        locked(&self.state).paused
     }
 
     pub fn is_frozen(&self) -> bool {
@@ -91,7 +98,22 @@ impl Engine {
     }
 
     pub async fn fail_saves(&self, error: &str) -> zbus::Result<()> {
-        locked(&self.state).save_error = error.into();
+        locked(&self.state).untold_save_error = Some(error.into());
+        self.tell_saves().await
+    }
+
+    /// Finds out whether the save can be written, once it is not frozen.
+    async fn tell_saves(&self) -> zbus::Result<()> {
+        {
+            let mut state = locked(&self.state);
+            if state.frozen {
+                return Ok(());
+            }
+            let Some(error) = state.untold_save_error.take() else {
+                return Ok(());
+            };
+            state.save_error = error;
+        }
         let connections = locked(&self.connections).clone();
         for connection in connections {
             let emitter = SignalEmitter::new(&connection, PATH)?;
@@ -100,10 +122,10 @@ impl Engine {
         Ok(())
     }
 
-    /// Changes what it holds, unless it is frozen: it then never answers.
+    /// Changes what it holds, once it is not frozen.
     async fn change(&self, change: impl FnOnce(&mut State)) {
-        if self.is_frozen() {
-            future::pending::<()>().await;
+        while self.is_frozen() {
+            Timer::after(Duration::from_millis(10)).await;
         }
         change(&mut locked(&self.state));
     }

@@ -91,6 +91,7 @@ enum Refusal {
     Bus(zbus::Error),
     NoSuchUnit(String),
     UnitExists(String),
+    UnitInactive(String),
     BadUnitSetting(String),
 }
 
@@ -136,11 +137,11 @@ impl Manager {
             }
             let job = state.next_job()?;
             let unit = Unit::new(&name, environment, Arc::clone(&self.0))?;
-            state.unit = Some(unit.clone());
             (unit, state.start, job, state.runtime_dir.join(&name))
         };
         server.at(unit.path(), unit.clone()).await?;
         server.at(unit.path(), Service(unit.clone())).await?;
+        locked(&self.0).unit = Some(unit.clone());
         let result = match start {
             Start::Loading => return Ok(job),
             Start::Ready => {
@@ -173,7 +174,8 @@ impl Manager {
         };
         if unit.runs() {
             unit.stopping(bus).await?;
-            if !is_held {
+            // One that is frozen does not even get the signal.
+            if !is_held && !unit.is_frozen() {
                 unit.exited(bus, 0).await?;
             }
         }
@@ -187,7 +189,7 @@ impl Manager {
         signal: i32,
         #[zbus(connection)] bus: &Connection,
     ) -> Result<(), Refusal> {
-        Ok(self.unit(&name)?.ended(bus, KILLED, signal).await?)
+        Ok(self.unit(&name)?.killed(bus, signal).await?)
     }
 
     async fn freeze_unit(
@@ -197,6 +199,9 @@ impl Manager {
     ) -> Result<(), Refusal> {
         let unit = self.unit(&name)?;
         self.allow(Request::Freeze)?;
+        if !unit.is_active() {
+            return Err(Refusal::UnitInactive(name));
+        }
         Ok(unit.set_frozen(bus, true).await?)
     }
 
@@ -211,7 +216,12 @@ impl Manager {
     }
 
     fn reset_failed_unit(&self, name: &str) -> Result<(), Refusal> {
-        self.unit(name).map(drop)
+        let unit = self.unit(name)?;
+        let mut facts = locked(&unit.0.facts);
+        if facts.active == "failed" {
+            facts.active = "inactive";
+        }
+        Ok(())
     }
 
     fn load_unit(&self, name: &str) -> Result<OwnedObjectPath, Refusal> {
@@ -230,7 +240,7 @@ impl Manager {
                 unit.name().starts_with(start) && unit.name().ends_with(end)
             })
         });
-        let none = ObjectPath::try_from("/").map_err(zbus::Error::from)?;
+        let none = ObjectPath::try_from("/")?;
         let entry = |unit: Unit| {
             (
                 unit.name().to_owned(),
@@ -311,6 +321,10 @@ impl Unit {
         !matches!(locked(&self.0.facts).active, "inactive" | "failed")
     }
 
+    fn is_active(&self) -> bool {
+        locked(&self.0.facts).active == "active"
+    }
+
     pub fn is_frozen(&self) -> bool {
         self.0.engine.is_frozen()
     }
@@ -336,6 +350,10 @@ impl Unit {
         self.ended(bus, EXITED, status).await
     }
 
+    pub async fn killed(&self, bus: &Connection, signal: i32) -> zbus::Result<()> {
+        self.ended(bus, KILLED, signal).await
+    }
+
     async fn ended(&self, bus: &Connection, code: i32, status: i32) -> zbus::Result<()> {
         if !self.runs() {
             return Ok(());
@@ -348,7 +366,7 @@ impl Unit {
     }
 
     async fn set_frozen(&self, bus: &Connection, frozen: bool) -> zbus::Result<()> {
-        self.0.engine.set_frozen(frozen);
+        self.0.engine.set_frozen(frozen).await?;
         let emitter = SignalEmitter::new(bus, self.path())?;
         self.freezer_state_changed(&emitter).await
     }
@@ -376,10 +394,10 @@ impl Unit {
     #[zbus(name = "Ref")]
     fn add_ref(&self) {}
 
-    /// The shell is the only one to refer to it.
+    /// The shell is the only one to refer to it. One that failed stays until it is reset.
     #[zbus(name = "Unref")]
     fn remove_ref(&self) {
-        if !self.runs() {
+        if locked(&self.0.facts).active == "inactive" {
             let mut manager = locked(&self.0.manager);
             manager.unit.take_if(|unit| unit.name() == self.name());
         }

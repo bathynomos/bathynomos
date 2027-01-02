@@ -10,7 +10,7 @@ use std::process::Command as Process;
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use std::{env, fs};
 
 use async_io::block_on;
@@ -38,7 +38,7 @@ type TestResult<T = ()> = Result<T, Box<dyn Error>>;
 /// The directory of the session, in the process that has it.
 const SESSION: &str = "BATHYNOMOS_TEST_SESSION";
 const DISPLAY: &str = "wayland-test";
-/// No report takes that long, on a machine however busy.
+/// Longer than any report takes.
 const PATIENCE: Duration = Duration::from_secs(60);
 
 const ENGINE: &str = r#"
@@ -61,16 +61,22 @@ fn in_session(name: &str, scenario: impl FnOnce(Console) -> TestResult) -> TestR
         fs::create_dir(at(name))?;
     }
     let bus = SystemBus::start(dir.path())?;
-    let status = Process::new(env::current_exe()?)
-        .args(["--exact", name, "--nocapture"])
+    let output = Process::new(env::current_exe()?)
+        .args(["--exact", name])
         .env(SESSION, dir.path())
         .env("DBUS_SESSION_BUS_ADDRESS", bus.address())
         .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address())
         .env("XDG_RUNTIME_DIR", at("run"))
         .env("XDG_CACHE_HOME", at("cache"))
         .env("WAYLAND_DISPLAY", DISPLAY)
-        .status()?;
-    assert!(status.success(), "{status}");
+        .output()?;
+    let report = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        output.status.success() && report.contains("1 passed"),
+        "{}\n{report}{}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
     Ok(())
 }
 
@@ -337,6 +343,7 @@ fn a_paused_game_gives_its_save_until_it_goes_on_or_closes() -> TestResult {
         console.shell.tell(Command::Resume)?;
         console.settle()?;
         assert!(!console.systemd.is_frozen());
+        assert!(!console.systemd.is_paused());
         assert!(!console.gives_save()?);
 
         console.pause()?;
@@ -388,7 +395,9 @@ fn a_start_that_fails_or_is_given_up_leaves_the_next_one_free() -> TestResult {
 
         console.systemd.starts(Start::Loading);
         console.shell.tell(console.start_command())?;
+        let asked = Instant::now();
         while console.systemd.unit().is_none() {
+            assert!(asked.elapsed() < PATIENCE, "no unit");
             thread::sleep(Duration::from_millis(10));
         }
         console.shell.tell(Command::Stop)?;
@@ -417,6 +426,7 @@ fn a_game_whose_save_cannot_be_written_stays_open() -> TestResult {
         assert!(!console.gives_save()?);
 
         console.systemd.fail_saves("")?;
+        console.shell.tell(Command::Resume)?;
         assert_eq!(console.shell.next()?, Input::SaveError(None));
         console.shell.tell(Command::Close)?;
         console.expect_played()?;
@@ -479,8 +489,8 @@ fn a_game_that_ends_while_it_is_paused_is_told_of() -> TestResult {
         console.play()?;
         console.save(b"start")?;
         console.pause()?;
-        console.systemd.end(1)?;
-        console.expect_exit(Exit::Crashed(Termination::Status(1)))?;
+        console.systemd.kill(9)?;
+        console.expect_exit(Exit::Crashed(Termination::Signal(9)))?;
         assert!(!console.gives_save()?);
         console.shell.tell(Command::Resume)?;
         console.settle()?;
@@ -530,6 +540,38 @@ fn a_paused_game_takes_its_settings_without_going_on() -> TestResult {
         assert_eq!(console.shell.next()?, Input::GameFrozen);
         assert!(!console.systemd.settings().vibration);
         assert!(console.systemd.is_frozen());
+        assert!(console.systemd.is_paused());
+        Ok(())
+    })
+}
+
+#[test]
+fn a_paused_game_that_is_stopped_writes_its_save() -> TestResult {
+    in_session("a_paused_game_that_is_stopped_writes_its_save", |console| {
+        console.play()?;
+        console.save(b"start")?;
+        console.pause()?;
+        console.shell.tell(Command::Stop)?;
+        console.expect_exit(Exit::Normal)?;
+        assert!(console.gives_save()?);
+        Ok(())
+    })
+}
+
+#[test]
+fn a_game_that_begins_to_end_cannot_be_paused() -> TestResult {
+    in_session("a_game_that_begins_to_end_cannot_be_paused", |console| {
+        console.play()?;
+        console.save(b"start")?;
+        console.systemd.begin_to_end()?;
+        console.shell.wait_for(&Input::GameEnding)?;
+        console.shell.tell(Command::Pause)?;
+        assert_eq!(console.shell.next()?, Input::GameEffectFailed);
+        assert!(!console.gives_save()?);
+        console.systemd.end(0)?;
+        console.expect_played()?;
+        console.expect_exit(Exit::Normal)?;
+        assert!(console.gives_save()?);
         Ok(())
     })
 }

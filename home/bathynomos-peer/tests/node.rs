@@ -1106,6 +1106,13 @@ async fn a_request_that_changes_while_it_is_read_and_changes_back_is_learnt() ->
             version: Digest::of(name.as_bytes()),
         }]
     };
+    one.store.set_wanted(request("before"));
+    one.node()?.changed();
+    other
+        .wait_until("an earlier request", |store| {
+            store.wanted_by(&by) == request("before")
+        })
+        .await?;
     one.store.set_wanted(request("A"));
     one.store.set_wanted_while_read(request("B"));
     one.node()?.changed();

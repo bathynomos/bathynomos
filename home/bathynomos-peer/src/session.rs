@@ -255,7 +255,8 @@ enum Pause {
 }
 
 /// What a device held when it was last looked at. A part may change between its digest in the
-/// overview and its content: the digest kept is that of the content.
+/// overview and its content: the digest kept is that of the content. A device of a newer
+/// version may say more than this one reads: its parts then come again at each change there.
 #[derive(Default)]
 struct Seen {
     digests: BTreeMap<Part, Digest>,

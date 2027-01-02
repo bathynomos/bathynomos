@@ -75,6 +75,11 @@ impl FakeSystemd {
         self.loaded().is_some_and(|unit| unit.is_frozen())
     }
 
+    /// Whether the engine has the game paused, frozen or not.
+    pub fn is_paused(&self) -> bool {
+        self.loaded().is_some_and(|unit| unit.engine().is_paused())
+    }
+
     /// The main process of the unit says that it is stopping.
     pub fn begin_to_end(&self) -> zbus::Result<()> {
         self.with_unit(async |unit| unit.stopping(&self.bus).await)
@@ -85,13 +90,19 @@ impl FakeSystemd {
         self.with_unit(async |unit| unit.exited(&self.bus, status).await)
     }
 
+    /// Another than the shell ends the processes of the unit with `signal`.
+    pub fn kill(&self, signal: i32) -> zbus::Result<()> {
+        self.with_unit(async |unit| unit.killed(&self.bus, signal).await)
+    }
+
     /// The state of the unit cannot be read any more, though it runs on.
     pub fn lose(&self) -> zbus::Result<()> {
         self.with_unit(async |unit| unit.lose(&self.bus).await)
     }
 
     /// The engine cannot write the save from now on, for the reason `error` of its `SaveError`
-    /// property; empty when it can.
+    /// property; empty when it can. One
+    /// that is frozen finds out as it goes on.
     pub fn fail_saves(&self, error: &str) -> zbus::Result<()> {
         self.with_unit(async |unit| unit.engine().fail_saves(error).await)
     }

@@ -20,7 +20,7 @@ pub struct FakeLogind {
     inhibitors: Inhibitors,
 }
 
-/// The other end of each inhibitor that was given.
+/// The other end of each inhibitor that delays both.
 type Inhibitors = Arc<Mutex<Vec<UnixStream>>>;
 
 impl FakeLogind {
@@ -37,7 +37,7 @@ impl FakeLogind {
         })
     }
 
-    /// How many inhibitors are held.
+    /// How many inhibitors delay sleep and shutdown.
     pub fn inhibitors(&self) -> usize {
         let mut inhibitors = locked(&self.inhibitors);
         inhibitors.retain_mut(|inhibitor| {
@@ -54,15 +54,17 @@ struct Manager(Inhibitors);
 impl Manager {
     fn inhibit(
         &self,
-        _what: &str,
+        what: &str,
         _who: &str,
         _why: &str,
-        _mode: &str,
+        mode: &str,
     ) -> zbus::fdo::Result<zbus::OwnedFd> {
         let failed = |error: std::io::Error| zbus::fdo::Error::IOError(error.to_string());
         let (held, given) = UnixStream::pair().map_err(failed)?;
         held.set_nonblocking(true).map_err(failed)?;
-        locked(&self.0).push(held);
+        if (what, mode) == ("sleep:shutdown", "delay") {
+            locked(&self.0).push(held);
+        }
         Ok(OwnedFd::from(given).into())
     }
 }
