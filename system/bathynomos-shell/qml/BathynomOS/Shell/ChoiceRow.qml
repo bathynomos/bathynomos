@@ -99,8 +99,9 @@ RowFrame {
             id: detail
 
             anchors.top: label.bottom
-            anchors.topMargin: (root.secondLine - height) / 2
-            visible: text !== ""
+            anchors.topMargin: Math.round((root.secondLine - height) / 2)
+            // A long value can take the whole line.
+            visible: text !== "" && width > 0
             x: portrait.visible ? portrait.width + root.metrics.space2 : 0
             width: root.besideTrailing - x
             height: root.metrics.captionLine

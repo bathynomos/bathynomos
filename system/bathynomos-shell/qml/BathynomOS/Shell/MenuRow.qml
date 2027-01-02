@@ -40,9 +40,14 @@ RowFrame {
 
     // Whether this row would put `value` under the label `text`.
     function stacks(text: string, value: string): bool {
+        return value !== "" && advance(text) + metrics.rowPadding + Math.min(advance(value), valueMaxWidth) > room;
+    }
+
+    // How wide a label or a value is on one line.
+    function advance(text: string): real {
         // A call does not make a binding follow the font.
         void body.font;
-        return value !== "" && body.advanceWidth(text) + metrics.rowPadding + Math.min(body.advanceWidth(value), valueMaxWidth) > room;
+        return body.advanceWidth(text);
     }
 
     readonly property real labelHeight: label.lineCount * metrics.bodyLine
@@ -103,7 +108,6 @@ RowFrame {
             anchors.verticalCenterOffset: choice.valueOffset
             width: Math.min(implicitWidth, root.valueMaxWidth, root.room)
             metrics: root.metrics
-            textStyle: UiText.Body
             horizontalAlignment: Text.AlignRight
             wrapMode: root.stacked ? Text.Wrap : Text.NoWrap
             elide: Text.ElideRight

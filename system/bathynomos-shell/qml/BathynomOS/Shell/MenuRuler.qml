@@ -9,8 +9,6 @@ MenuRow {
     required property int count
     // What goes under a label: whether anything does, and what takes several lines.
     readonly property var under: {
-        // A call does not make a binding follow the font.
-        void body.font;
         const wrapped = new Set();
         let any = false;
         for (let i = 0; i < count; ++i) {
@@ -18,7 +16,7 @@ MenuRow {
             if (!stacks(row.text, row.value))
                 continue;
             any = true;
-            if (body.advanceWidth(row.value) > room)
+            if (advance(row.value) > room)
                 wrapped.add(row.value);
         }
         return {
@@ -37,18 +35,6 @@ MenuRow {
 
     visible: false
     textHeight: metrics.bodyLine + (under.any ? Math.max(metrics.bodyLine, values.implicitHeight) : 0)
-
-    FontMetrics {
-        id: body
-
-        font: one.font
-    }
-
-    UiText {
-        id: one
-
-        metrics: root.metrics
-    }
 
     // One over the other: as high as the highest.
     Item {
