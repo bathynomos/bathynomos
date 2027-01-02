@@ -1,7 +1,7 @@
 From 43a742f671178042ed03da386d98aee541a2ded2 Mon Sep 17 00:00:00 2001
 From: BathynomOS contributors <noreply@anthropic.com>
 Date: Sat, 2 Jan 2027 09:15:22 +0000
-Subject: [PATCH 5/7] Change the resolution while a game runs
+Subject: [PATCH 5/8] Change the resolution while a game runs
 
 ---
  libretro/main.cpp | 32 +++++---------------------------

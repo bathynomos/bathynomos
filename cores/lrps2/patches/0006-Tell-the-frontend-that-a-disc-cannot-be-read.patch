@@ -1,7 +1,7 @@
 From bd2afc98eac9662336825b638bdab762bb9356bb Mon Sep 17 00:00:00 2001
 From: BathynomOS contributors <noreply@anthropic.com>
 Date: Sat, 2 Jan 2027 09:15:23 +0000
-Subject: [PATCH 6/7] Tell the frontend that a disc cannot be read
+Subject: [PATCH 6/8] Tell the frontend that a disc cannot be read
 
 ---
  libretro/main.cpp | 4 +++-
