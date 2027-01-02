@@ -48,6 +48,9 @@ exec = [
     "--option", "citra_region_value=Auto",
     # The core writes its shader cache beside the saves.
     "--option", "citra_use_disk_shader_cache=disabled",
+    # Off until they have run on a real console.
+    "--option", "citra_keep_draws=disabled",
+    "--option", "citra_use_general_shaders=disabled",
     "--option", "citra_use_libretro_save_path=LibRetro Default",
     "{content}",
 ]
@@ -61,6 +64,7 @@ processor.x86_64 = ["sse4_1", "sse4_2"]
 [saves.3ds]
 media = ["system-storage"]
 resume_points = false
+shared = true
 
 [buttons.3ds.original]
 a = "east"
