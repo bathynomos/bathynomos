@@ -37,6 +37,7 @@ evdev = "0.13"
 bathynomos-games = { path = "../bathynomos-games" }
 bathynomos-test-dreamcast = { path = "../../tests/bathynomos-test-dreamcast" }
 bathynomos-test-engine = { path = "../../tests/bathynomos-test-engine" }
+bathynomos-test-game-boy = { path = "../../tests/bathynomos-test-game-boy" }
 bathynomos-test-gamecube-wii = { path = "../../tests/bathynomos-test-gamecube-wii" }
 bathynomos-test-n3ds = { path = "../../tests/bathynomos-test-n3ds" }
 bathynomos-test-pipewire = { path = "../../tests/bathynomos-test-pipewire" }

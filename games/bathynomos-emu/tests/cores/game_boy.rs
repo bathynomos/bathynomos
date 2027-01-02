@@ -5,8 +5,10 @@ use std::collections::VecDeque;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context as _, ensure};
+use bathynomos_test_game_boy as cartridge;
 
-use crate::games::{self, GameBoy, GameBoyBoard};
+use crate::controls;
+use crate::games;
 use crate::libretro::{Memory, Packet};
 use crate::machine::Machine;
 use crate::{SAMEBOY, SAMEBOY_COLOR, SERIAL};
@@ -196,7 +198,7 @@ fn mbc3_game() -> Vec<u8> {
             &copy(0x0B, 3),
         ]
         .concat(),
-        GameBoyBoard::Mbc3Clock,
+        cartridge::Board::Mbc3Clock,
     )
 }
 
@@ -229,12 +231,12 @@ fn huc3_game() -> Vec<u8> {
     // From the first digit.
     repeat(
         &[command(0x40), command(0x50), digits].concat(),
-        GameBoyBoard::Huc3,
+        cartridge::Board::Huc3,
     )
 }
 
 /// A game that runs `program` again and again, with the battery RAM on.
-fn repeat(program: &[u8], board: GameBoyBoard) -> Vec<u8> {
+fn repeat(program: &[u8], board: cartridge::Board) -> Vec<u8> {
     const LOOP: u16 = 0x0156;
     let [loop_lo, loop_hi] = LOOP.to_le_bytes();
     let program = [
@@ -245,7 +247,7 @@ fn repeat(program: &[u8], board: GameBoyBoard) -> Vec<u8> {
         &[0xC3, loop_lo, loop_hi], // jp loop
     ]
     .concat();
-    games::game_boy_rom(&program, GameBoy::Original, board)
+    cartridge::rom(&program, cartridge::Console::Original, board)
 }
 
 /// What the battery RAM holds where a linked game has written nothing.
@@ -285,7 +287,11 @@ fn exchanging_rom(clock: bool, first: u8, rest: u16) -> Vec<u8> {
         &[0x18, 0xE6],               // 173 jr next
     ]
     .concat();
-    games::game_boy_rom(&program, GameBoy::Original, GameBoyBoard::Mbc5)
+    cartridge::rom(
+        &program,
+        cartridge::Console::Original,
+        cartridge::Board::Mbc5,
+    )
 }
 
 /// Two consoles and the cable between them, whose packets take `delay` frames.
@@ -295,29 +301,36 @@ struct Linked {
     /// What is under way to each console, with the frame at which it arrives.
     under_way: [VecDeque<(usize, Vec<u8>)>; 2],
     frames: usize,
+    /// How many packets arrived at each console.
+    exchanged: [usize; 2],
 }
 
 impl Linked {
+    fn new(roms: [Vec<u8>; 2], delay: usize) -> anyhow::Result<Linked> {
+        let [first, second] = roms;
+        let console = |number, rom| Machine::load_linked(SAMEBOY.name, "game.gb", rom, number);
+        Ok(Linked {
+            consoles: [console(0, first)?, console(1, second)?],
+            delay,
+            under_way: Default::default(),
+            frames: 0,
+            exchanged: [0; 2],
+        })
+    }
+
     /// The console 0 gives the clock.
     fn start(delay: usize) -> anyhow::Result<Linked> {
-        let console = |number, rom| -> anyhow::Result<Machine> {
-            let mut console = Machine::load_linked(SAMEBOY.name, "game.gb", rom, number)?;
+        let clock = exchanging_rom(true, 0x00, 0x0400);
+        let other = exchanging_rom(false, 0x80, 0x0001);
+        let mut linked = Linked::new([clock, other], delay)?;
+        for console in &mut linked.consoles {
             console
                 .core
                 .memory_mut(Memory::SaveRam)
                 .context("the game has no battery RAM")?
                 .fill(UNTOUCHED);
-            Ok(console)
-        };
-        Ok(Linked {
-            consoles: [
-                console(0, exchanging_rom(true, 0x00, 0x0400))?,
-                console(1, exchanging_rom(false, 0x80, 0x0001))?,
-            ],
-            delay,
-            under_way: Default::default(),
-            frames: 0,
-        })
+        }
+        Ok(linked)
     }
 
     /// Carries what the consoles sent and what has arrived, until nothing more does.
@@ -335,6 +348,7 @@ impl Linked {
                     under_way.pop_front_if(|(arrival, _)| *arrival <= self.frames)
                 {
                     console.player.received.push_back(Packet { from, data });
+                    self.exchanged[to] += 1;
                     arrived = true;
                 }
                 console.core.receive_packets(&mut console.player)?;
@@ -428,6 +442,26 @@ fn a_console_goes_on_alone_when_the_cable_is_pulled_out() -> anyhow::Result<()> 
     ensure!(
         alone[1..].iter().all(|&byte| byte == NOTHING),
         "{alone:02x?}"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_game_of_the_two_consoles_scenario_sends_once_a_button_is_pressed() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let mut linked = Linked::new([cartridge::linked_game(), cartridge::linked_game()], 1)?;
+    linked.run(START_FRAMES)?;
+    ensure!(linked.exchanged == [0, 0], "{:?}", linked.exchanged);
+    let pad = controls::controller(SAMEBOY.name)?;
+    linked.consoles[1].player.pads.push(pad);
+    for pressed in [true, false] {
+        linked.consoles[1].player.pads[0].apply(controls::SOUTH.event(pressed));
+        linked.run(60)?;
+    }
+    ensure!(
+        linked.exchanged.iter().all(|&packets| packets > 20),
+        "{:?}",
+        linked.exchanged
     );
     Ok(())
 }

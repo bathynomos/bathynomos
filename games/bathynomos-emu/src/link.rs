@@ -30,6 +30,9 @@ pub struct Link {
     buffer: Box<[u8]>,
     held: bool,
     over: bool,
+    /// The packets of the cores that went each way.
+    sent: u64,
+    received: u64,
 }
 
 impl Link {
@@ -40,6 +43,8 @@ impl Link {
             buffer: vec![0; HEADER + MAX_DATA].into_boxed_slice(),
             held: false,
             over: false,
+            sent: 0,
+            received: 0,
         }
     }
 
@@ -51,6 +56,11 @@ impl Link {
     /// Whether the game of the other console is paused, and this one waits for it.
     pub fn is_held(&self) -> bool {
         self.held && !self.over
+    }
+
+    /// The packets of the cores that were sent and received.
+    pub fn exchanged(&self) -> (u64, u64) {
+        (self.sent, self.received)
     }
 
     /// Whether the other console left, or can no longer be followed.
@@ -74,6 +84,7 @@ impl Link {
         }
         let flags = if reliable { RELIABLE } else { 0 };
         let to = u8::try_from(to).unwrap_or(EVERYONE);
+        self.sent += 1;
         self.write(DATA, flags, to, packet);
     }
 
@@ -127,6 +138,10 @@ impl Link {
             }
             match (kind, self.held) {
                 (DATA, false) => {
+                    if self.received == 0 {
+                        tracing::info!("the other game is heard");
+                    }
+                    self.received += 1;
                     return Some(Packet {
                         from: from.into(),
                         data: data.to_vec(),

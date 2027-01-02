@@ -679,6 +679,7 @@ impl<R: Fn(Report)> Keeper<R> {
         });
         let partners: Vec<_> = partners.collect();
         if partners != self.together.partners {
+            info!(players = partners.len(), "who can be played with");
             self.together.partners.clone_from(&partners);
             self.tell(Report::Partners(partners));
         }

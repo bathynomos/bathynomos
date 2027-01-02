@@ -841,9 +841,10 @@ impl App {
         if let Some(source) = self.link_source.take() {
             self.handle.remove(source);
         }
-        if self.host.link.take().is_some() {
+        if let Some(link) = self.host.link.take() {
             self.sought_at = None;
-            tracing::info!("no longer linked");
+            let (sent, received) = link.exchanged();
+            tracing::info!(sent, received, "no longer linked");
         }
     }
 
