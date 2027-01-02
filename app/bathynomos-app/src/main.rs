@@ -130,6 +130,7 @@ fn run(cli: &Cli) -> anyhow::Result<i32> {
         Arc::clone(&reader) as _,
         &places,
         files::cache().map(|cache| cache.join("pictures-of-films")),
+        files::cache().and_then(|cache| files::covers(cache.join("covers-of-films"))),
     )
     .context("cannot read where the films were left")?;
     let films = Arc::new(films);
@@ -141,7 +142,7 @@ fn run(cli: &Cli) -> anyhow::Result<i32> {
     ]);
     let servers = Servers::open(
         places.join("linked.json"),
-        vec![books, Arc::clone(&songs) as _],
+        vec![books, Arc::clone(&songs) as _, Arc::clone(&films) as _],
     );
     let sounds = Sounds { songs, podcasts };
     let equipment = Equipment {

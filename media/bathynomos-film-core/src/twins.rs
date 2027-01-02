@@ -134,9 +134,8 @@ pub fn unite(library: &mut Library, mut drives: Library, on_server: &Library, tw
         ..Library::default()
     });
     for (series, copy) in &copies {
-        // The server is yet to give those of a series that it has.
-        let is_known = !here.contains(series) || library.episodes.contains_key(series);
-        if copy.title.kind == Kind::Series && is_known {
+        // Those of the drive are here before the server gives its own.
+        if copy.title.kind == Kind::Series {
             unite_episodes(library, series, &copy.episodes, on_server);
         }
     }
@@ -157,8 +156,7 @@ pub fn unite(library: &mut Library, mut drives: Library, on_server: &Library, tw
             // The drive may not have all the episodes.
             Kind::Series => copy.title.watched.min(Watched::Partly),
         });
-        let is_followed = library.episodes.contains_key(&title.id);
-        if !is_followed && copy.date() > date {
+        if title.kind == Kind::Film && copy.date() > date {
             watched_last.insert(title.id.clone(), copy.started.as_ref());
         }
     }
@@ -519,7 +517,7 @@ mod tests {
         let mut unread = on_server;
         unread.episodes.clear();
         let unread = united(unread.clone(), drives, &unread);
-        assert!(!unread.episodes.contains_key("server"));
+        assert_eq!(videos(&unread), [("drive 2", true), ("drive 3", false)]);
         assert_eq!(ids(&unread), ["server"]);
     }
 

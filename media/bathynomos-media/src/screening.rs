@@ -1,7 +1,6 @@
 //! A film on the screen: what its program reports and what the viewer does go in, and what
 //! the pages show comes out.
 
-use std::fs::File;
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -11,7 +10,7 @@ use std::time::{Duration, Instant};
 use bathynomos_controller::buttons::{Button, Device};
 use bathynomos_film_core::language::Language;
 use bathynomos_film_core::playback::{
-    Command, Control, Course, Dial, Next, Offer, Order, Playback, Touch,
+    Command, Control, Course, Dial, Next, Order, Playback, Touch,
 };
 use bathynomos_film_core::thumbnails::{self, Thumbnails};
 use bathynomos_film_core::tracks::{Purpose, Taste, Track, Tracks, Wishes, told_by};
@@ -34,6 +33,8 @@ const MOST_PIXELS: f64 = 1920.0 * 1080.0;
 pub enum News {
     /// What there is to play; `None` when it is gone.
     Found(Option<Box<Video>>),
+    /// Where its intro and its credits are.
+    Course(Course),
     Told(Report),
     /// The film is due to be opened again.
     Due,
@@ -84,6 +85,7 @@ pub struct Screening {
     title: Title,
     video: Option<Box<Video>>,
     playback: Playback,
+    course: Course,
     thumbnails: Arc<Thumbnails>,
     height: Height,
     is_visible: bool,
@@ -145,7 +147,7 @@ impl Cinema {
 
     /// Nothing plays any more.
     fn close(&mut self) {
-        if let Some(screening) = self.screening.take() {
+        if let Some(mut screening) = self.screening.take() {
             screening.remember_place();
         }
         self.number += 1;
@@ -160,21 +162,13 @@ impl Cinema {
         };
         let (number, program) = (self.number, self.program.clone());
         let (tell, show) = (Arc::clone(&self.tell), Arc::clone(&self.show));
-        let (film, projector) = (video.file.clone(), Arc::clone(&self.projector));
-        let subtitles = video.subtitles.iter();
-        let subtitles: Vec<_> = subtitles.map(|it| PathBuf::from(&it.location)).collect();
+        let (reel, projector) = (video.reel(), Arc::clone(&self.projector));
         let (width, height) = self.drawn_size();
         let chip = self.chip.clone();
         self.worker.run(move || {
             let report = Arc::clone(&tell);
             let start = || {
-                let film = File::open(film)?;
-                // The film plays without those that are gone.
-                let subtitles = subtitles.iter().enumerate().filter_map(|(place, path)| {
-                    let file = File::open(path)
-                        .inspect_err(|error| warn!(%error, "subtitles are not read"));
-                    Some((place, file.ok()?))
-                });
+                let (film, subtitles) = (reel.open()?, reel.open_subtitles());
                 let projector = Projector::start(
                     &program,
                     chip.as_deref(),
@@ -182,7 +176,7 @@ impl Cinema {
                     move |picture| show(number, picture),
                 )?;
                 projector.obey(film::Order::Fit(width, height));
-                projector.open(film, subtitles.collect(), position)?;
+                projector.open(film, subtitles, position)?;
                 Ok::<_, io::Error>(projector)
             };
             let started = start().inspect_err(|error| {
@@ -387,18 +381,31 @@ impl Cinema {
                 } else {
                     Next::Attended
                 };
-                screening.playback.follows(Course {
+                screening.course = Course {
                     next: video.next.is_some().then_some(starts),
                     dial: video.current.map(|current| Dial {
                         count: video.episodes.len(),
                         current,
                     }),
                     ..Course::default()
-                });
+                };
+                screening.playback.follows(screening.course.clone());
                 let start = video.start;
+                let find_course = video.find_course();
                 screening.title = video.title.clone();
                 screening.video = Some(video);
                 self.open(start);
+                if let Some(find) = find_course {
+                    self.look_for_course(find);
+                }
+            }
+            News::Course(Course { intro, credits, .. }) => {
+                let known = screening.course.clone();
+                screening.playback.follows(Course {
+                    intro,
+                    credits,
+                    ..known
+                });
             }
             News::Due => {
                 let place = screening.playback.position();
@@ -430,9 +437,9 @@ impl Cinema {
                 let before = screening.seen();
                 screening.playback.reached(position);
                 if let (Some(place), Some(video)) =
-                    (screening.playback.due_place(), &screening.video)
+                    (screening.playback.due_place(), &mut screening.video)
                 {
-                    video.place.keep(place);
+                    video.follower.keep(place);
                 }
                 if before == screening.seen() {
                     return Change::Place;
@@ -445,8 +452,9 @@ impl Cinema {
             }
             Report::Starved(is_starved) => screening.playback.starves(is_starved),
             Report::Ended if screening.playback.is_over() => {
-                if let Some(video) = &screening.video {
-                    video.place.finish();
+                let length = screening.playback.length();
+                if let Some(video) = &mut screening.video {
+                    video.follower.finish(length);
                 }
                 if screening.playback.goes_on() {
                     self.go_on();
@@ -487,19 +495,34 @@ impl Cinema {
         self.worker.run(move || *lock(&projector) = None);
     }
 
+    /// The film does not wait for it.
+    fn look_for_course(&self, find: impl FnOnce() -> Option<Course> + Send + 'static) {
+        let (number, tell) = (self.number, Arc::clone(&self.tell));
+        let looking = thread::Builder::new().name("course".into());
+        let looking = looking.spawn(move || {
+            if let Some(course) = find() {
+                tell(number, News::Course(course));
+            }
+        });
+        if let Err(error) = looking {
+            warn!(%error, "the intro of a film is not looked for");
+        }
+    }
+
     fn make_thumbnails(&self) {
         let Some(screening) = &self.screening else {
             return;
         };
-        let Some(video) = &screening.video else {
+        let video = screening.video.as_ref();
+        let Some(pictures) = video.and_then(|video| video.thumbnails(&self.reader)) else {
             return;
         };
         let (number, tell) = (self.number, Arc::clone(&self.tell));
-        let made = screening.thumbnails.make(
-            self.reader.thumbnails(video.file.clone()),
-            screening.playback.length(),
-            move |event| tell(number, News::Thumbnail(event)),
-        );
+        let made = screening
+            .thumbnails
+            .make(pictures, screening.playback.length(), move |event| {
+                tell(number, News::Thumbnail(event))
+            });
         if let Err(error) = made {
             error!(%error, "the bar has no thumbnails");
         }
@@ -509,7 +532,7 @@ impl Cinema {
 /// However the window closes.
 impl Drop for Cinema {
     fn drop(&mut self) {
-        if let Some(screening) = &self.screening {
+        if let Some(screening) = &mut self.screening {
             screening.remember_place();
         }
     }
@@ -525,6 +548,7 @@ impl Screening {
             title,
             video: None,
             playback: Playback::default(),
+            course: Course::default(),
             thumbnails: Arc::default(),
             height: Height::default(),
             is_visible: false,
@@ -594,14 +618,14 @@ impl Screening {
     }
 
     /// Keeps the place of a film that is left, unless only its credits are.
-    fn remember_place(&self) {
-        let Some(video) = &self.video else {
+    fn remember_place(&mut self) {
+        let Some(video) = &mut self.video else {
             return;
         };
         if self.playback.is_watched() {
-            video.place.finish();
+            video.follower.finish(self.playback.length());
         } else if let Some(place) = self.playback.place() {
-            video.place.keep(place);
+            video.follower.keep(place);
         }
     }
 
@@ -623,10 +647,7 @@ impl Screening {
             Height::Hidden
         } else if playback.open_list().is_some() || playback.chosen().is_some() {
             Height::Top
-        } else if playback.focus().is_some()
-            || playback.paused()
-            || matches!(playback.offer(), Some(Offer::Next(_)))
-        {
+        } else if playback.focus().is_some() || playback.paused() || playback.offer().is_some() {
             Height::Middle
         } else {
             Height::Bottom
@@ -667,7 +688,7 @@ fn track(told: film::Track, are_subtitles: bool) -> Track {
 #[cfg(test)]
 mod tests {
     use std::error::Error;
-    use std::fs;
+    use std::fs::{self, File};
     use std::sync::mpsc::{self, Receiver};
 
     use super::*;
@@ -695,7 +716,7 @@ mod tests {
         let nowhere = directory.join("nowhere");
         let reader = Arc::new(FilmReader::new(nowhere.clone()));
         let state = directory.join("state");
-        let films = Films::new(vec![root], Arc::clone(&reader) as _, &state, None)?;
+        let films = Films::new(vec![root], Arc::clone(&reader) as _, &state, None, None)?;
         let films = Arc::new(films);
         let (tell, news) = mpsc::channel();
         let tell = move |number, news| {
