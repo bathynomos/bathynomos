@@ -436,7 +436,8 @@ resume_points = false
 With `shared`, `CONSOLE_SAVES` is the path of a directory that holds, read-only and each under a
 number, the save directories of the other games of the system that the profile played with an engine
 of BathynomOS. The engine shows its game the saves in them beside the game's own, which win over one of the
-same name, then the one written last, and never offers to change them
+same name, then the one written last, and never offers to change them. Data that no game owns alone,
+as on a Nintendo 3DS, is what the last one that changed it left
 ([ADR 0115](../docs/adr/0115-games-that-read-the-saves-of-others.md)).
 
 Each profile has its own save directory for a game,
