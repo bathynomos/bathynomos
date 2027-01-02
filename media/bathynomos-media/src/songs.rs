@@ -37,7 +37,7 @@ const PATIENCE: Duration = Duration::from_secs(3);
 const NEAR: Duration = Duration::from_secs(1);
 
 pub struct Songs {
-    directories: Vec<PathBuf>,
+    directories: Mutex<Arc<[PathBuf]>>,
     read: Mutex<Arc<Read>>,
     /// What each server has, by its account.
     served: Mutex<BTreeMap<String, Server>>,
@@ -58,16 +58,19 @@ pub enum Heard {
     Book(Box<Listening>, Vec<Track>),
 }
 
+/// A file, and the song that it is, if it is one.
+type Opened = (Found, Option<Song>);
+
 /// What the files told.
 #[derive(Default)]
 struct Read {
     /// By the identifiers of the songs; those that are none of one are known too.
-    files: HashMap<String, (Found, Option<Song>)>,
+    files: HashMap<String, Opened>,
     albums: Vec<Album>,
 }
 
 impl Read {
-    fn new(files: HashMap<String, (Found, Option<Song>)>) -> Self {
+    fn new(files: HashMap<String, Opened>) -> Self {
         let songs = files.values().filter_map(|(_, song)| song.as_ref());
         Self {
             albums: albums(songs),
@@ -111,14 +114,9 @@ fn albums<'a>(songs: impl Iterator<Item = &'a Song> + Clone) -> Vec<Album> {
 
 impl Songs {
     /// The keys that the servers change are kept in the directory `keys`.
-    pub fn new(
-        directories: Vec<PathBuf>,
-        bookmarks: Arc<Bookmarks>,
-        keys: PathBuf,
-        covers: Option<Arc<Covers>>,
-    ) -> Self {
+    pub fn new(bookmarks: Arc<Bookmarks>, keys: PathBuf, covers: Option<Arc<Covers>>) -> Self {
         Self {
-            directories,
+            directories: Mutex::default(),
             read: Mutex::default(),
             served: Mutex::default(),
             keys: Keyring::new(keys),
@@ -411,6 +409,16 @@ impl Songs {
         has_moved
     }
 
+    /// Keeps what was read in these directories; false when the drives are others meanwhile.
+    fn keep(&self, directories: &Arc<[PathBuf]>, files: HashMap<String, Opened>) -> bool {
+        let now = lock(&self.directories);
+        let are_still = Arc::ptr_eq(&now, directories);
+        if are_still {
+            *lock(&self.read) = Arc::new(Read::new(files));
+        }
+        are_still
+    }
+
     /// The same title, with where the listener left it.
     fn left(&self, album: &Album) -> Title {
         let title = Title::from(album);
@@ -439,6 +447,16 @@ fn open(found: &Found) -> Option<Option<Song>> {
 }
 
 impl Source for Songs {
+    fn show(&self, directories: &[PathBuf]) {
+        let mut shown = lock(&self.directories);
+        *shown = directories.into();
+        let mut read = lock(&self.read);
+        let is_there = |found: &Found| directories.iter().any(|it| found.path.starts_with(it));
+        let files = read.files.iter().filter(|(_, (found, _))| is_there(found));
+        let files = files.map(|(id, file)| (id.clone(), file.clone()));
+        *read = Arc::new(Read::new(files.collect()));
+    }
+
     fn collection(&self) -> Collection {
         let read = self.read();
         let served = lock(&self.served).clone();
@@ -475,7 +493,8 @@ impl Source for Songs {
 
     fn read_inside(&self) -> bool {
         let before = self.read();
-        let found = self.directories.iter().flat_map(|root| drive::find(root));
+        let directories = Arc::clone(&lock(&self.directories));
+        let found = directories.iter().flat_map(|root| drive::find(root));
         let files: HashMap<_, _> = found
             .filter_map(|found| {
                 let song = match before.files.get(&found.id) {
@@ -487,8 +506,7 @@ impl Source for Songs {
             .collect();
         let is_same = files.len() == before.files.len()
             && files.keys().all(|id| before.files.contains_key(id));
-        *lock(&self.read) = Arc::new(Read::new(files));
-        !is_same
+        self.keep(&directories, files) && !is_same
     }
 
     fn told(&self, id: &Id) -> Option<Told> {
@@ -662,9 +680,10 @@ mod tests {
         fs::write(album.join("cover.png"), "blue")?;
         let kept = directory.path().join("state/places.json");
         let open = |bookmarks: &Arc<_>| {
-            let directories = vec![directory.path().to_owned()];
             let keys = directory.path().join("state/keys");
-            Songs::new(directories, Arc::clone(bookmarks), keys, None)
+            let songs = Songs::new(Arc::clone(bookmarks), keys, None);
+            songs.show(&[directory.path().to_owned()]);
+            songs
         };
         let bookmarks = Arc::new(Bookmarks::open(&kept)?);
         let songs = open(&bookmarks);
@@ -721,6 +740,13 @@ mod tests {
         fs::remove_dir_all(&album)?;
         assert!(songs.read_inside());
         assert_eq!(songs.collection().held, held[1..]);
+        // The drive is unplugged while it is read.
+        let directories = Arc::clone(&lock(&songs.directories));
+        let files = songs.read().files.clone();
+        songs.show(&[]);
+        assert!(songs.collection().held.is_empty());
+        assert!(!songs.keep(&directories, files));
+        assert!(songs.collection().held.is_empty());
         Ok(())
     }
 }

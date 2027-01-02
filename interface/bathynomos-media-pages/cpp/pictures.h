@@ -27,6 +27,8 @@ public:
     // At most so many bytes.
     explicit Shown(qsizetype most) : m_pictures(most) {}
 
+    qsizetype most() const { return m_pictures.maxCost(); }
+
     QImage find(const QString &address);
     void keep(const QString &address, const QImage &picture);
 
@@ -49,12 +51,17 @@ public:
     bool wanted() const { return !m_picture.isCanceled(); }
     // Takes the file of a picture.
     void finishFile(::rust::Slice<const std::uint8_t> file);
+    // The same for a part of a file, which others are parts of too.
+    void finishPart(::rust::Slice<const std::uint8_t> sheet, std::uint32_t x, std::uint32_t y,
+                    std::uint32_t width, std::uint32_t height);
     // Takes its pixels: red, green, blue and opacity, which the colours are already
     // multiplied by. In another number than the size asks for, the picture is missing.
     void finishPixels(std::uint32_t width, std::uint32_t height,
                       ::rust::Slice<const std::uint8_t> pixels);
 
 private:
+    void finish(QImage picture);
+
     QPromise<QImage> m_picture;
     QString m_address;
     QSize m_size;

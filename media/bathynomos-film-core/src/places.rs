@@ -22,6 +22,10 @@ pub struct Place {
     /// To its end, this time or before.
     pub watched: bool,
     pub date: Timestamp,
+    /// The viewer on a server that was to know it too: while it tells what it has, its word
+    /// counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shared_with: Option<String>,
 }
 
 impl Place {
@@ -33,6 +37,7 @@ impl Place {
             position: if has_started { position } else { 0.0 },
             watched,
             date: Timestamp::now(),
+            shared_with: None,
         }
     }
 
@@ -41,6 +46,7 @@ impl Place {
             position: 0.0,
             watched: true,
             date: Timestamp::now(),
+            shared_with: None,
         }
     }
 }
@@ -90,12 +96,17 @@ pub struct PlaceOf {
     pub video: String,
     /// In seconds, when it is known.
     pub length: Option<f64>,
+    /// The viewer on the server that is told too.
+    pub shared_with: Option<String>,
 }
 
 impl PlaceOf {
     /// The viewer is there.
     pub fn keep(&self, position: f64) {
-        let place = Place::left_at(position, self.length);
+        let place = Place {
+            shared_with: self.shared_with.clone(),
+            ..Place::left_at(position, self.length)
+        };
         if place.watched {
             self.places.put(&self.video, Some(place));
             return;
@@ -114,7 +125,11 @@ impl PlaceOf {
     }
 
     pub fn finish(&self) {
-        self.places.put(&self.video, Some(Place::at_the_end()));
+        let place = Place {
+            shared_with: self.shared_with.clone(),
+            ..Place::at_the_end()
+        };
+        self.places.put(&self.video, Some(place));
     }
 }
 
@@ -130,6 +145,7 @@ mod tests {
             places: Arc::new(Places::new(Notes::open(file.clone())?)?),
             video: "film".to_owned(),
             length: Some(1000.0),
+            shared_with: None,
         };
         let kept = || {
             let place = film.places.of("film");

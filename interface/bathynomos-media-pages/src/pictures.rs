@@ -24,6 +24,9 @@ const PROVIDER: &str = "media";
 pub const MOMENTS: &str = "moments";
 /// Of the covers that were shown, so that scrolling back reads none again.
 const MEMORY: usize = 64 << 20;
+/// Of the small pictures of a film, in bytes: a server gives a hundred of them on one sheet,
+/// which is then read once.
+const SHEETS: usize = 32 << 20;
 /// For those that are read here, in bytes.
 const ROOM: u64 = 64 << 20;
 /// As wide as one is ever drawn, in pixels.
@@ -57,6 +60,9 @@ mod ffi {
         fn wanted(self: &Reply) -> bool;
         #[rust_name = "finish_file"]
         fn finishFile(self: Pin<&mut Reply>, file: &[u8]);
+        /// With a part of this file only, which others are parts of too.
+        #[rust_name = "finish_part"]
+        fn finishPart(self: Pin<&mut Reply>, sheet: &[u8], x: u32, y: u32, width: u32, height: u32);
         #[rust_name = "finish_pixels"]
         fn finishPixels(self: Pin<&mut Reply>, width: u32, height: u32, pixels: &[u8]);
     }
@@ -207,17 +213,27 @@ pub fn provide_pages(engine: Pin<&mut QQmlEngine>, gallery: Arc<Gallery>) {
 /// `<number>-<place>`.
 pub fn provide_moments(engine: Pin<&mut QQmlEngine>, moments: Arc<Mutex<(u64, Arc<Thumbnails>)>>) {
     let find = move |address: &str, mut reply: UniquePtr<ffi::Reply>| {
-        let (film, moments) = &*moments.lock().unwrap_or_else(PoisonError::into_inner);
+        // The pages do not wait for the picture to be read.
+        let (film, moments) = moments
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
         let (of, place) = address.split_once('-').unwrap_or_default();
-        let is_of_film = of.parse().is_ok_and(|of: u64| of == *film);
+        let is_of_film = of.parse().is_ok_and(|of: u64| of == film);
         let moment = place.parse().ok().filter(|_| is_of_film);
         let moment = moment.and_then(|place| moments.get(place));
         if let (Some(moment), Some(reply)) = (moment, reply.as_mut()) {
-            reply.finish_file(&moment.jpeg);
+            match moment.area {
+                Some(area) => {
+                    let (width, height) = (area.width, area.height);
+                    reply.finish_part(&moment.jpeg, area.x, area.y, width, height);
+                }
+                None => reply.finish_file(&moment.jpeg),
+            }
         }
     };
     let moments = Box::new(Pictures(Box::new(find)));
-    ffi::provide_pictures(engine, &QString::from(MOMENTS), 0, moments);
+    ffi::provide_pictures(engine, &QString::from(MOMENTS), SHEETS, moments);
 }
 
 #[cfg(test)]

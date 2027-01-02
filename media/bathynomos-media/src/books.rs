@@ -1,6 +1,7 @@
 //! Books and comics, on the drives and on the servers of the reader.
 
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::{io, iter};
 
@@ -93,6 +94,10 @@ fn given<T>(result: Result<T>) -> Option<T> {
 }
 
 impl Source for Books {
+    fn show(&self, directories: &[PathBuf]) {
+        self.drives.show(directories);
+    }
+
     fn collection(&self) -> Collection {
         let mut whole = given(self.of(DRIVES)).unwrap_or_default();
         for of_server in self.served().values() {

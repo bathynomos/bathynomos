@@ -275,6 +275,29 @@ impl Library {
         }
     }
 
+    /// The same with names that no other server has, all in this `scope`, which has no `/`.
+    /// [`named`] gives back those of the server.
+    pub fn scoped(self, scope: &str) -> Self {
+        let outside = |name: String| format!("{scope}/{name}");
+        let titles = self.titles.into_iter().map(|it| Title {
+            id: outside(it.id),
+            ..it
+        });
+        let started = self.started.into_iter().map(|it| Started {
+            title: outside(it.title),
+            video: outside(it.video),
+            ..it
+        });
+        let marks = self.marks.into_iter();
+        Self {
+            titles: titles.collect(),
+            started: started.collect(),
+            marks: marks.map(|(video, mark)| (outside(video), mark)).collect(),
+            viewer: self.viewer,
+            ..Self::default()
+        }
+    }
+
     /// Puts the titles of the drives, or those that the server has no more,
     /// among the others, each in its order.
     pub fn join(&mut self, others: Self) {
@@ -452,6 +475,11 @@ impl Library {
             self.started.insert(0, next);
         }
     }
+}
+
+/// The scope of a name, and what the server calls it. `None` for one of a drive.
+pub fn named(name: &str) -> Option<(&str, &str)> {
+    name.split_once('/')
 }
 
 /// What the titles are sorted by: their name, without the article that the
