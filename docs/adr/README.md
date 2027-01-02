@@ -21,7 +21,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0018](0018-game-library.md) | Game library: one database, games by id, titles from an open catalog, packages for art | accepted, amended by 0021, 0029, 0031, 0055, 0057 and 0091 |
 | [0019](0019-usr-image-and-state-partition.md) | The image carries /usr; state lives on a root partition created at first boot | accepted, amended, also by 0027 |
 | [0020](0020-offline-first-and-player-engines.md) | Offline first, online as a bonus; player engines in developer mode | accepted, amended by 0041, 0047, 0051, 0053, 0056, 0070, 0073 and 0083 |
-| [0021](0021-game-visuals.md) | Game visuals: the package's cover, then an image beside the game, then a plain tile | accepted |
+| [0021](0021-game-visuals.md) | Game visuals: the package's cover, then an image beside the game, then a plain tile | accepted, amended by 0101 |
 | [0022](0022-libretro-cores.md) | One libretro core per system, built by BathynomOS from pinned sources | accepted, amended, also by 0039 and 0048 |
 | [0023](0023-controllers-in-the-shell-protocol.md) | Controllers, player order and raw input in the shell protocol | accepted, amended by 0047, extended by 0058 |
 | [0024](0024-original-screen.md) | "Original screen": the game host renders the screen each system was made for | accepted, amended |
@@ -41,7 +41,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0038](0038-home-goes-home.md) | HOME goes home, holding it opens quick access over a game that goes on | accepted, amended by 0041 and 0066 |
 | [0039](0039-licence-notices-from-the-build.md) | The build writes the licence notices of the image | accepted |
 | [0040](0040-cores-that-draw-with-the-gpu.md) | Cores that draw with the GPU get an OpenGL ES context of their own | accepted, amended by 0043 |
-| [0041](0041-recipes.md) | Recipes: native games, apps and player engines | accepted, amended, also by 0044, 0046, 0051, 0052, 0053, 0062, 0070, 0083 and 0110, extended by 0058 |
+| [0041](0041-recipes.md) | Recipes: native games, apps and player engines | accepted, amended, also by 0044, 0046, 0051, 0052, 0053, 0062, 0070, 0083 and 0110, extended by 0058 and 0101 |
 | [0042](0042-a-shared-interface-library.md) | BathynomOS's interface library is shared from its repository | accepted, amended |
 | [0043](0043-cores-that-draw-with-vulkan.md) | Cores may draw with Vulkan, and the host copies their picture into its own texture | accepted, amended by 0081 |
 | [0044](0044-confirm-follows-the-controller.md) | Confirm is the button the controller's maker uses, unless the player keeps the bottom one | accepted |
@@ -82,7 +82,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0085](0085-the-home-service.md) | The home service: one static program that keeps saves and games as files | accepted, amended by 0106 |
 | [0087](0087-a-theme-for-each-profile.md) | A theme for each profile: light, or a picture behind Home | accepted |
 | [0090](0090-achievements.md) | Achievements: a record of BathynomOS's own, filled by RetroAchievements in its casual mode | accepted |
-| [0091](0091-the-preparation-tool.md) | The preparation tool: packages made on a computer, with the console's own readers | accepted, amended by 0106, completed by 0117; sending waits for 0070 |
+| [0091](0091-the-preparation-tool.md) | The preparation tool: packages made on a computer, with the console's own readers | accepted, amended by 0101 and 0106, completed by 0117; sending waits for 0070 |
 | [0093](0093-the-protocol-between-devices.md) | The devices of a home speak QUIC with raw keys, and meet by six digits | accepted |
 | [0095](0095-boot-loaders-of-single-board-computers.md) | The boot loaders of single-board computers come from a table | accepted, not tried on a board |
 | [0096](0096-arm-laptops-with-uefi.md) | The kernel image gives an ARM laptop its device tree | accepted, not tried on a machine |
@@ -90,6 +90,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0098](0098-memory-for-the-game-first.md) | The memory goes to the game first: compressed swap | accepted |
 | [0099](0099-layouts-of-their-own-for-small-screens.md) | Small screens have layouts of their own, at a scale that follows the real size of the panel | accepted |
 | [0100](0100-the-factory-reset-through-u-boot.md) | On a machine started by U-Boot, the system saves the EFI variables | accepted, not tried on a machine |
+| [0101](0101-the-cover-a-player-chooses.md) | The cover a player chooses, from a drive or a source brought by a recipe | accepted, built in part |
 | [0103](0103-a-sleeping-console-looks-at-its-battery.md) | A sleeping console wakes to look at its battery | accepted, not tried on a machine |
 | [0104](0104-what-a-console-keeps-of-its-home.md) | What a console keeps of its home, and what it takes from it | accepted |
 | [0105](0105-who-plays-as-the-console-starts.md) | The console asks who plays as it starts, not before each game | accepted |
