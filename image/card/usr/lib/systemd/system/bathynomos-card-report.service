@@ -4,6 +4,8 @@ Description=Write a report on this start to the card until the first screen
 # self-test has its own, bathynomos-report.service, which lasts until the end.
 ConditionKernelCommandLine=!bathynomos.self-test
 RequiresMountsFor=/run/reports
+# The reports of before a factory reset go.
+After=systemd-factory-reset-complete.service
 Before=bathynomos-session.service user@1000.service
 
 [Service]

@@ -1,6 +1,5 @@
 //! The folder of one report on the drive. Each start of a machine gets one.
 
-use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -31,8 +30,8 @@ impl Folder {
     pub fn create(drive: &Path, label: &str, reserve: u64) -> anyhow::Result<Self> {
         let context = || format!("cannot use {}", drive.display());
         let numbered = numbered(drive)?;
-        let last = numbered.last_key_value().map_or(0, |(number, _)| *number);
-        for oldest in numbered.values().filter(|folder| is_report(folder)) {
+        let last = numbered.last().map_or(0, |(number, _)| *number);
+        for (_, oldest) in numbered.iter().filter(|(_, folder)| is_report(folder)) {
             if room(drive)? >= reserve {
                 break;
             }
@@ -124,23 +123,24 @@ impl Folder {
 /// Removes every report of `drive`, and nothing else.
 pub fn remove_reports(drive: &Path) -> anyhow::Result<()> {
     numbered(drive)?
-        .values()
-        .filter(|folder| is_report(folder))
-        .try_for_each(|report| remove(report))
+        .iter()
+        .filter(|(_, folder)| is_report(folder))
+        .try_for_each(|(_, report)| remove(report))
 }
 
-/// What `drive` holds whose name starts with a number.
-fn numbered(drive: &Path) -> anyhow::Result<BTreeMap<u32, PathBuf>> {
+/// What `drive` holds whose name starts with a number, in the order of these.
+fn numbered(drive: &Path) -> anyhow::Result<Vec<(u32, PathBuf)>> {
     let context = || format!("cannot use {}", drive.display());
-    let mut numbered = BTreeMap::new();
+    let mut numbered = Vec::new();
     for entry in fs::read_dir(drive).with_context(context)? {
         let entry = entry.with_context(context)?;
         let name = entry.file_name();
         let number = name.to_str().and_then(|name| name.split('-').next());
         if let Some(number) = number.and_then(|number| number.parse().ok()) {
-            numbered.insert(number, entry.path());
+            numbered.push((number, entry.path()));
         }
     }
+    numbered.sort_unstable();
     Ok(numbered)
 }
 

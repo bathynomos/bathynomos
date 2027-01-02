@@ -26,7 +26,7 @@ const AVRCP: &str = " (AVRCP)";
 /// The places that hold what the player brought, or that are named after it. `/content` and
 /// those of `/run/bathynomos` are how a program in its sandbox sees them. Any other path is
 /// one of the system, of the kernel's devices or of the service manager.
-const PLAYER_PLACES: &str = r"/(?:home|root|mnt|media|games|content|run/media|run/bathynomos-installer|run/bathynomos/(?:drives|files|home|program)|tmp/bathynomos-pc|var/lib/bathynomos)(?:/|$)|/dev/disk/by-|/usr/share/zoneinfo/";
+const PLAYER_PLACES: &str = r"/(?:home|root|mnt|media|games|content|run/media|run/bathynomos-installer|run/bathynomos/(?:drives|files|home|program)|tmp|var/tmp|etc/NetworkManager/system-connections|var/lib/bathynomos)(?:/|$)|/dev/disk/by-|/usr/share/zoneinfo/";
 
 /// What a program says after the path of a file, when it says what is wrong with it. Anything
 /// else there may be the rest of its name.
@@ -728,6 +728,10 @@ mod tests {
             (
                 "cannot read /run/media/KEY/My Game (Europe).gba: not found",
                 "cannot read <path-1>: not found",
+            ),
+            (
+                "opened /tmp/Zelda/My Game.iso: permission denied",
+                "opened <path-1>: permission denied",
             ),
             (
                 "cannot open \"/var/lib/bathynomos/games/A: B.iso\"",
