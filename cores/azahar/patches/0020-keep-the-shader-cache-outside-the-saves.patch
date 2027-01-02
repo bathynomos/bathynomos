@@ -1,0 +1,61 @@
+Keep the shader cache outside the saves
+
+The core wrote its shader cache in the directory of the saves, where it would be
+kept, copied and restored with them. It goes to the cache directory that systemd
+gives to the service. Without such a directory, the core keeps no cache.
+
+A file whose lengths are not those of this version is made again.
+
+diff --git a/src/citra_libretro/core_settings.cpp b/src/citra_libretro/core_settings.cpp
+index 7dbaebd..8accefe 100644
+--- a/src/citra_libretro/core_settings.cpp
++++ b/src/citra_libretro/core_settings.cpp
+@@ -1289,6 +1289,16 @@ static void ParseStorageOptions(void) {
+             }
+         }
+     }
++
++    // Shaders can be made again: they stay out of the saves, in the cache that systemd gives to the
++    // service, and are not kept without one.
++    const char* const cache_dir = std::getenv("CACHE_DIRECTORY");
++    const std::string shader_dir = fmt::format("{}/shaders/", cache_dir ? cache_dir : "");
++    if (cache_dir && FileUtil::CreateFullPath(shader_dir)) {
++        FileUtil::UpdateUserPath(FileUtil::UserPath::ShaderDir, shader_dir);
++    } else {
++        Settings::values.use_disk_shader_cache = false;
++    }
+ }
+ 
+ static LibRetro::CStickFunction GetAnalogFunction(const std::string& name) {
+diff --git a/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp b/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp
+index 3edf280..828a5c0 100644
+--- a/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_disk_cache.cpp
+@@ -17,6 +17,7 @@
+ #include "common/scm_rev.h"
+ #include "common/settings.h"
+ #include "common/zstd_compression.h"
++#include "video_core/pica/shader_setup.h"
+ #include "video_core/renderer_opengl/gl_shader_disk_cache.h"
+ 
+ namespace OpenGL {
+@@ -57,7 +58,8 @@ bool ShaderDiskCacheRaw::Load(FileUtil::IOFile& file) {
+     }
+ 
+     u64 reg_array_len{};
+-    if (file.ReadBytes(&reg_array_len, sizeof(u64)) != sizeof(u64)) {
++    if (file.ReadBytes(&reg_array_len, sizeof(u64)) != sizeof(u64) ||
++        reg_array_len != config.reg_array.size()) {
+         return false;
+     }
+ 
+@@ -68,7 +70,8 @@ bool ShaderDiskCacheRaw::Load(FileUtil::IOFile& file) {
+     // Read in type specific configuration
+     if (program_type == ProgramType::VS) {
+         u64 code_len{};
+-        if (file.ReadBytes(&code_len, sizeof(u64)) != sizeof(u64)) {
++        if (file.ReadBytes(&code_len, sizeof(u64)) != sizeof(u64) ||
++            code_len != Pica::MAX_PROGRAM_CODE_LENGTH + Pica::MAX_SWIZZLE_DATA_LENGTH) {
+             return false;
+         }
+         program_code.resize(code_len);

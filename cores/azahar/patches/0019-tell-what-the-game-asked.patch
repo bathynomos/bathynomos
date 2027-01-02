@@ -6,7 +6,7 @@ they were, and the time spent on new programs. It holds figures only, and
 nothing on the player or the game's content.
 
 diff --git a/src/citra_libretro/citra_libretro.cpp b/src/citra_libretro/citra_libretro.cpp
-index 22b9045..7500827 100644
+index cbac582..1a59498 100644
 --- a/src/citra_libretro/citra_libretro.cpp
 +++ b/src/citra_libretro/citra_libretro.cpp
 @@ -3,6 +3,7 @@
@@ -52,7 +52,7 @@ index 22b9045..7500827 100644
  /**
   * libretro callback; Called every game tick.
   */
-@@ -746,6 +763,10 @@ bool retro_load_game(const struct retro_game_info* info) {
+@@ -750,6 +767,10 @@ bool retro_load_game(const struct retro_game_info* info) {
  
  void retro_unload_game() {
      LOG_DEBUG(Frontend, "Unloading game...");
@@ -234,10 +234,10 @@ index 90526d5..778fd13 100644
          // One draw costs less without the command buffer.
          const auto& command = group.commands[0];
 diff --git a/src/video_core/renderer_opengl/gl_shader_manager.cpp b/src/video_core/renderer_opengl/gl_shader_manager.cpp
-index 4d2fb2b..84ef6b3 100644
+index 0a6f740..22ce05c 100644
 --- a/src/video_core/renderer_opengl/gl_shader_manager.cpp
 +++ b/src/video_core/renderer_opengl/gl_shader_manager.cpp
-@@ -585,9 +585,12 @@ void ShaderProgramManager::UseFragmentShader(const Pica::RegsInternal& regs,
+@@ -590,9 +590,12 @@ void ShaderProgramManager::UseFragmentShader(const Pica::RegsInternal& regs,
      }
  }
  
@@ -253,7 +253,7 @@ index 4d2fb2b..84ef6b3 100644
      if (impl->separable) {
          if (driver.HasBug(DriverBug::ShaderStageChangeFreeze)) {
              glUseProgramStages(
-@@ -624,7 +627,7 @@ void ShaderProgramManager::ApplyTo(OpenGLState& state, const Pica::RegsInternal&
+@@ -629,7 +632,7 @@ void ShaderProgramManager::ApplyTo(OpenGLState& state, const Pica::RegsInternal&
                          impl->current_is_general = true;
                          impl->current_has_slots = general->has_slots;
                          state.draw.shader_program = general->program.handle;
@@ -262,7 +262,7 @@ index 4d2fb2b..84ef6b3 100644
                      }
                      program = std::move(*exact);
                  }
-@@ -639,12 +642,14 @@ void ShaderProgramManager::ApplyTo(OpenGLState& state, const Pica::RegsInternal&
+@@ -645,12 +648,14 @@ void ShaderProgramManager::ApplyTo(OpenGLState& state, const Pica::RegsInternal&
                  impl->disk_cache.SaveDumpToFile(unique_identifier, cached.program.handle,
                                                  accurate_mul);
              }

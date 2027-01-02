@@ -1,14 +1,22 @@
 Draw a new material with a general shader while its own is linked
 
-Linking a program stops the picture for tens of milliseconds. A program that
-reads the material from a uniform can draw meanwhile, and a thread with a context
-of its own links the exact one. There is one general program for each scene, made
-by the same thread, and it computes the same thing as the exact one, which takes
-over as soon as it is ready.
+Linking a program stops the picture for tens of milliseconds. A general program
+reads the material from a uniform and draws meanwhile, and a thread with a
+context of its own links the exact one. That thread also makes the general
+programs, one for each scene: until the one of a scene is ready, its new
+materials still stop the picture. A general program computes the same thing as
+the exact one, which takes over as soon as it is ready: a few points differ by
+one or two steps of a colour, which the compiler of the driver rounds otherwise.
 
 It is used only where it helps: once a stop was longer than a picture, with four
 processors or more, and as long as the time measured on the graphics chip stays
-below the time of the stops it avoids.
+below the time of the stops it avoids. That time is the difference of two
+readings of the chip's clock. The frontend may run a query of elapsed time
+around the whole picture, and OpenGL allows one at a time.
+
+Some drivers compile a program after they have linked it, and the first draw
+waits for them. For a program linked in play, that wait counts in the stop where
+the driver can tell (GL_KHR_parallel_shader_compile).
 
 The option "General Shaders" holds it, and is off by default.
 
@@ -24,6 +32,31 @@ index 20b8d60..5356b93 100644
      "shaders_accurate_mul"
      "shaders_fast_precision"
      "use_vsync"
+diff --git a/src/citra_libretro/citra_libretro.cpp b/src/citra_libretro/citra_libretro.cpp
+index 22b9045..cbac582 100644
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -547,14 +547,18 @@ static void context_reset() {
+                               : gladLoadGLLoader((GLADloadproc)load_opengl_func);
+ 
+             if (loaded && Settings::values.use_gles) {
+-                // GL_EXT_multi_draw_indirect and GL_EXT_base_instance, which the loader of
+-                // OpenGL ES leaves out.
++                // GL_EXT_multi_draw_indirect, GL_EXT_base_instance and GL_EXT_disjoint_timer_query,
++                // which the loader of OpenGL ES leaves out.
+                 glad_glDrawElementsInstancedBaseVertexBaseInstance =
+                     reinterpret_cast<PFNGLDRAWELEMENTSINSTANCEDBASEVERTEXBASEINSTANCEPROC>(
+                         load_opengl_func("glDrawElementsInstancedBaseVertexBaseInstanceEXT"));
+                 glad_glMultiDrawElementsIndirect =
+                     reinterpret_cast<PFNGLMULTIDRAWELEMENTSINDIRECTPROC>(
+                         load_opengl_func("glMultiDrawElementsIndirectEXT"));
++                glad_glQueryCounter = reinterpret_cast<PFNGLQUERYCOUNTERPROC>(
++                    load_opengl_func("glQueryCounterEXT"));
++                glad_glGetQueryObjectui64v = reinterpret_cast<PFNGLGETQUERYOBJECTUI64VPROC>(
++                    load_opengl_func("glGetQueryObjectui64vEXT"));
+             }
+ 
+             if (!loaded) {
 diff --git a/src/citra_libretro/core_settings.cpp b/src/citra_libretro/core_settings.cpp
 index eb94b90..7dbaebd 100644
 --- a/src/citra_libretro/core_settings.cpp
@@ -124,12 +157,79 @@ index 3350df7..b8ac98a 100644
  endif()
  if (ENABLE_VULKAN)
      target_sources(video_core PRIVATE
+diff --git a/src/video_core/renderer_opengl/gl_driver.cpp b/src/video_core/renderer_opengl/gl_driver.cpp
+index b6fedf3..05eebc6 100644
+--- a/src/video_core/renderer_opengl/gl_driver.cpp
++++ b/src/video_core/renderer_opengl/gl_driver.cpp
+@@ -2,6 +2,8 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
++#include <chrono>
++#include <thread>
+ #include <glad/glad.h>
+ #include "common/assert.h"
+ #include "common/settings.h"
+@@ -128,6 +130,22 @@ bool Driver::IsCustomFormatSupported(VideoCore::CustomPixelFormat format) const
+     }
+ }
+ 
++void Driver::WaitForProgram(GLuint program) const {
++    if (!parallel_shader_compile) {
++        return;
++    }
++    // Of GL_KHR_parallel_shader_compile, which glad leaves out
++    constexpr GLenum CompletionStatus = 0x91B1;
++    const auto is_completed = [program] {
++        GLint status = GL_TRUE;
++        glGetProgramiv(program, CompletionStatus, &status);
++        return status != GL_FALSE;
++    };
++    while (!is_completed()) {
++        std::this_thread::sleep_for(std::chrono::microseconds{100});
++    }
++}
++
+ void Driver::ReportDriverInfo() {
+     // Report the context version and the vendor string
+     gl_version = std::string_view{reinterpret_cast<const char*>(glGetString(GL_VERSION))};
+@@ -181,6 +199,7 @@ void Driver::CheckExtensionSupport() {
+     nv_fragment_shader_interlock = GLAD_GL_NV_fragment_shader_interlock;
+     intel_fragment_shader_ordering = GLAD_GL_INTEL_fragment_shader_ordering;
+     blend_minmax_factor = GLAD_GL_AMD_blend_minmax_factor || GLAD_GL_NV_blend_minmax_factor;
++    parallel_shader_compile = HasExtension("GL_KHR_parallel_shader_compile");
+ 
+     // The frontend loads the functions of these two, which the loader of OpenGL ES leaves out. With
+     // OpenGL the shaders are separable, and draws are not kept.
+diff --git a/src/video_core/renderer_opengl/gl_driver.h b/src/video_core/renderer_opengl/gl_driver.h
+index 1474ccf..16dea2c 100644
+--- a/src/video_core/renderer_opengl/gl_driver.h
++++ b/src/video_core/renderer_opengl/gl_driver.h
+@@ -139,6 +139,10 @@ public:
+         return grouped_draws;
+     }
+ 
++    /// Waits until a linked program is compiled for the graphics chip, where the driver can tell.
++    /// Some drivers do it after the link, and the first draw waits for them.
++    void WaitForProgram(u32 program) const;
++
+ private:
+     bool HasExtension(std::string_view name) const;
+     void ReportDriverInfo();
+@@ -159,6 +163,7 @@ private:
+     bool arb_get_texture_sub_image{};
+     bool clip_cull_distance{};
+     bool grouped_draws{};
++    bool parallel_shader_compile{};
+     bool ext_texture_compression_s3tc{};
+     bool arb_texture_compression_bptc{};
+     bool arm_shader_framebuffer_fetch{};
 diff --git a/src/video_core/renderer_opengl/gl_general_program_gate.cpp b/src/video_core/renderer_opengl/gl_general_program_gate.cpp
 new file mode 100644
-index 0000000..53c9cdb
+index 0000000..1bd803f
 --- /dev/null
 +++ b/src/video_core/renderer_opengl/gl_general_program_gate.cpp
-@@ -0,0 +1,97 @@
+@@ -0,0 +1,119 @@
 +// Copyright Citra Emulator Project / Azahar Emulator Project
 +// Licensed under GPLv2 or any later version
 +// Refer to the license.txt file included.
@@ -150,15 +250,30 @@ index 0000000..53c9cdb
 +/// The emulated processors, the chip's driver, the sound, and the thread that links
 +constexpr unsigned MinimumCores = 4;
 +
-+static bool HasTimer() {
++/// A longer time between two draws is that of a clock that was set again
++constexpr GeneralProgramGate::Duration LongestTime = 1s;
++
++/// The clock is read instead of a query of elapsed time: only one of those can run, and the
++/// frontend may time the whole picture with it.
++static bool HasClock() {
++    if (glQueryCounter == nullptr || glGetQueryObjectui64v == nullptr) {
++        return false;
++    }
 +    GLint bits = 0;
-+    glGetQueryiv(GL_TIME_ELAPSED, GL_QUERY_COUNTER_BITS, &bits);
-+    return glGetError() == GL_NO_ERROR && bits > 0;
++    glGetQueryiv(GL_TIMESTAMP, GL_QUERY_COUNTER_BITS, &bits);
++    return bits > 0;
++}
++
++static bool HasProgramBinaries() {
++    GLint formats = 0;
++    glGetIntegerv(GL_NUM_PROGRAM_BINARY_FORMATS, &formats);
++    return formats > 0;
 +}
 +
 +GeneralProgramGate::GeneralProgramGate()
 +    : is_possible{Settings::values.use_general_shaders &&
-+                  std::thread::hardware_concurrency() >= MinimumCores && HasTimer()} {}
++                  std::thread::hardware_concurrency() >= MinimumCores &&
++                  HasProgramBinaries() && HasClock()} {}
 +
 +GeneralProgramGate::~GeneralProgramGate() {
 +    EndDraws();
@@ -170,23 +285,26 @@ index 0000000..53c9cdb
 +}
 +
 +void GeneralProgramGate::BeginDraws() {
-+    if (is_measuring) {
-+        return;
++    if (!is_measuring) {
++        ReadClock();
++        is_measuring = true;
 +    }
++}
++
++void GeneralProgramGate::EndDraws() {
++    if (is_measuring) {
++        ReadClock();
++        is_measuring = false;
++    }
++}
++
++void GeneralProgramGate::ReadClock() {
 +    if (unused.empty()) {
 +        glGenQueries(1, &unused.emplace_back());
 +    }
 +    current.push_back(unused.back());
 +    unused.pop_back();
-+    glBeginQuery(GL_TIME_ELAPSED, current.back());
-+    is_measuring = true;
-+}
-+
-+void GeneralProgramGate::EndDraws() {
-+    if (is_measuring) {
-+        glEndQuery(GL_TIME_ELAPSED);
-+        is_measuring = false;
-+    }
++    glQueryCounter(current.back(), GL_TIMESTAMP);
 +}
 +
 +void GeneralProgramGate::EndPicture() {
@@ -215,10 +333,14 @@ index 0000000..53c9cdb
 +            return;
 +        }
 +        Duration drawn{};
-+        for (const GLuint query : queries) {
-+            GLuint time = 0;
-+            glGetQueryObjectuiv(query, GL_QUERY_RESULT, &time);
-+            drawn += Duration{time};
++        for (std::size_t i = 0; i < queries.size(); i += 2) {
++            GLuint64 begin = 0;
++            GLuint64 end = 0;
++            glGetQueryObjectui64v(queries[i], GL_QUERY_RESULT, &begin);
++            glGetQueryObjectui64v(queries[i + 1], GL_QUERY_RESULT, &end);
++            if (const Duration time(end - begin); time >= 0ns && time < LongestTime) {
++                drawn += time;
++            }
 +        }
 +        lost += std::max(drawn - SpareTime, Duration{});
 +        unused.insert(unused.end(), queries.begin(), queries.end());
@@ -229,10 +351,10 @@ index 0000000..53c9cdb
 +} // namespace OpenGL
 diff --git a/src/video_core/renderer_opengl/gl_general_program_gate.h b/src/video_core/renderer_opengl/gl_general_program_gate.h
 new file mode 100644
-index 0000000..f36980d
+index 0000000..b935a88
 --- /dev/null
 +++ b/src/video_core/renderer_opengl/gl_general_program_gate.h
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,65 @@
 +// Copyright Citra Emulator Project / Azahar Emulator Project
 +// Licensed under GPLv2 or any later version
 +// Refer to the license.txt file included.
@@ -280,6 +402,8 @@ index 0000000..f36980d
 +    void EndPicture();
 +
 +private:
++    /// Notes the time at which the chip gets here.
++    void ReadClock();
 +    void ReadPictures();
 +
 +    using Queries = std::vector<GLuint>;
@@ -290,7 +414,7 @@ index 0000000..f36980d
 +    Duration stopped{};
 +    Duration avoided{};
 +    Duration lost{};
-+    Queries current;
++    Queries current; ///< Before and after each run of draws
 +    std::deque<Queries> pictures; ///< Those whose times are not known yet
 +    Queries unused;
 +};
@@ -298,10 +422,10 @@ index 0000000..f36980d
 +} // namespace OpenGL
 diff --git a/src/video_core/renderer_opengl/gl_program_builder.cpp b/src/video_core/renderer_opengl/gl_program_builder.cpp
 new file mode 100644
-index 0000000..9b1e863
+index 0000000..40a4711
 --- /dev/null
 +++ b/src/video_core/renderer_opengl/gl_program_builder.cpp
-@@ -0,0 +1,100 @@
+@@ -0,0 +1,103 @@
 +// Copyright Citra Emulator Project / Azahar Emulator Project
 +// Licensed under GPLv2 or any later version
 +// Refer to the license.txt file included.
@@ -310,12 +434,13 @@ index 0000000..9b1e863
 +#include <EGL/egl.h>
 +#include "common/logging/log.h"
 +#include "common/thread.h"
++#include "video_core/renderer_opengl/gl_driver.h"
 +#include "video_core/renderer_opengl/gl_program_builder.h"
 +#include "video_core/renderer_opengl/gl_shader_util.h"
 +
 +namespace OpenGL {
 +
-+static ShaderDiskCacheDump Link(const ProgramBuilder::Sources& sources) {
++static ShaderDiskCacheDump Link(const Driver& driver, const ProgramBuilder::Sources& sources) {
 +    const std::array shaders{
 +        LoadShader(sources.vertex, GL_VERTEX_SHADER, "vertex"),
 +        sources.geometry.empty() ? 0 : LoadShader(sources.geometry, GL_GEOMETRY_SHADER, "geometry"),
@@ -325,6 +450,7 @@ index 0000000..9b1e863
 +    for (const GLuint shader : shaders) {
 +        glDeleteShader(shader);
 +    }
++    driver.WaitForProgram(program);
 +    GLint size{};
 +    glGetProgramiv(program, GL_PROGRAM_BINARY_LENGTH, &size);
 +    ShaderDiskCacheDump dump{0, std::vector<u8>(size)};
@@ -333,7 +459,8 @@ index 0000000..9b1e863
 +    return dump;
 +}
 +
-+ProgramBuilder::ProgramBuilder() : display{eglGetCurrentDisplay()}, context{EGL_NO_CONTEXT} {
++ProgramBuilder::ProgramBuilder(const Driver& driver_)
++    : driver{driver_}, display{eglGetCurrentDisplay()}, context{EGL_NO_CONTEXT} {
 +    const EGLContext current = eglGetCurrentContext();
 +    std::array<EGLint, 3> wanted{EGL_CONFIG_ID, 0, EGL_NONE};
 +    eglQueryContext(display, current, EGL_CONFIG_ID, &wanted[1]);
@@ -391,7 +518,7 @@ index 0000000..9b1e863
 +        waiting.pop_front();
 +        lock.unlock();
 +        const auto start = std::chrono::steady_clock::now();
-+        ShaderDiskCacheDump dump = Link(sources);
++        ShaderDiskCacheDump dump = Link(driver, sources);
 +        const auto time = std::chrono::steady_clock::now() - start;
 +        lock.lock();
 +        link_time += time;
@@ -404,10 +531,10 @@ index 0000000..9b1e863
 +} // namespace OpenGL
 diff --git a/src/video_core/renderer_opengl/gl_program_builder.h b/src/video_core/renderer_opengl/gl_program_builder.h
 new file mode 100644
-index 0000000..a768f6d
+index 0000000..491b5ee
 --- /dev/null
 +++ b/src/video_core/renderer_opengl/gl_program_builder.h
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,65 @@
 +// Copyright Citra Emulator Project / Azahar Emulator Project
 +// Licensed under GPLv2 or any later version
 +// Refer to the license.txt file included.
@@ -427,6 +554,8 @@ index 0000000..a768f6d
 +
 +namespace OpenGL {
 +
++class Driver;
++
 +/// Links programs on a thread of its own and hands them over as binaries of the driver. Its EGL
 +/// context shares nothing with that of the renderer.
 +class ProgramBuilder {
@@ -438,7 +567,7 @@ index 0000000..a768f6d
 +    };
 +
 +    /// Made on the thread of the renderer, whose EGL display and config it takes.
-+    ProgramBuilder();
++    explicit ProgramBuilder(const Driver& driver);
 +    ~ProgramBuilder();
 +
 +    bool IsRequested(u64 id) const {
@@ -456,6 +585,7 @@ index 0000000..a768f6d
 +private:
 +    void Run(std::stop_token stop);
 +
++    const Driver& driver;
 +    void* display;
 +    void* context;
 +    std::unordered_set<u64> requested;
@@ -551,10 +681,10 @@ index 446728d..90526d5 100644
      if (clip) {
          const s32 right = std::min(state.scissor.x + state.scissor.width, clip->right);
 diff --git a/src/video_core/renderer_opengl/gl_shader_manager.cpp b/src/video_core/renderer_opengl/gl_shader_manager.cpp
-index c11ec2f..4d2fb2b 100644
+index 7ed1e36..0a6f740 100644
 --- a/src/video_core/renderer_opengl/gl_shader_manager.cpp
 +++ b/src/video_core/renderer_opengl/gl_shader_manager.cpp
-@@ -14,6 +14,8 @@
+@@ -15,6 +15,8 @@
  #include "core/frontend/emu_window.h"
  #include "video_core/pica/shader_setup.h"
  #include "video_core/renderer_opengl/gl_driver.h"
@@ -563,7 +693,7 @@ index c11ec2f..4d2fb2b 100644
  #include "video_core/renderer_opengl/gl_resource_manager.h"
  #include "video_core/renderer_opengl/gl_shader_disk_cache.h"
  #include "video_core/renderer_opengl/gl_shader_manager.h"
-@@ -349,11 +351,21 @@ public:
+@@ -354,11 +356,21 @@ public:
          OGLProgram program;
          bool has_slots{}; ///< It reads its vertex uniforms from a slot.
      };
@@ -585,7 +715,7 @@ index c11ec2f..4d2fb2b 100644
  
      // Raw entries of the transferable cache, by the hash of the fragment shader that each holds, or
      // of the vertex shader with the geometry shader that follows it.
-@@ -400,6 +412,65 @@ public:
+@@ -405,6 +417,65 @@ public:
          return program;
      }
  
@@ -651,7 +781,7 @@ index c11ec2f..4d2fb2b 100644
      u64 SaveVertexShader(const Pica::RegsInternal& regs, const Pica::ShaderSetup& setup) {
          const auto& program_code = setup.GetProgramCode();
          const auto& swizzle_data = setup.GetSwizzleData();
-@@ -535,15 +606,42 @@ void ShaderProgramManager::ApplyTo(OpenGLState& state, const Pica::RegsInternal&
+@@ -540,15 +611,43 @@ void ShaderProgramManager::ApplyTo(OpenGLState& state, const Pica::RegsInternal&
          if (cached.program.handle == 0) {
              const PicaFixedGSConfig gs_config{regs};
              const FSConfig fs_config{regs, true, impl->accurate_color_truncation};
@@ -662,7 +792,7 @@ index c11ec2f..4d2fb2b 100644
 +            OGLProgram program;
 +            if (impl->general_gate.IsOpen() && user.IsCacheable()) {
 +                if (!impl->builder) {
-+                    impl->builder.emplace();
++                    impl->builder.emplace(driver);
 +                }
 +                if (const Impl::CachedProgram* const general =
 +                        impl->UseGeneralProgram(geometry, regs, fs_config)) {
@@ -684,6 +814,7 @@ index c11ec2f..4d2fb2b 100644
 +            const auto start = std::chrono::steady_clock::now();
 +            if (program.handle == 0) {
 +                program = impl->LinkProgram(impl->current_vs, geometry, fs_config, user);
++                driver.WaitForProgram(program.handle);
 +            }
 +            cached = Impl::CachedProgram{std::move(program)};
              if (user.IsCacheable()) {
@@ -697,7 +828,7 @@ index c11ec2f..4d2fb2b 100644
          state.draw.shader_program = cached.program.handle;
          impl->current_has_slots = cached.has_slots;
      }
-@@ -553,6 +651,19 @@ bool ShaderProgramManager::HasUniformSlots() const {
+@@ -558,6 +657,19 @@ bool ShaderProgramManager::HasUniformSlots() const {
      return impl->current_has_slots;
  }
  

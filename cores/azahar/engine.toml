@@ -46,11 +46,11 @@ exec = [
     "--option", "citra_enable_motion=disabled",
     "--option", "citra_input_type=none",
     "--option", "citra_region_value=Auto",
-    # The core writes its shader cache beside the saves.
-    "--option", "citra_use_disk_shader_cache=disabled",
-    # Off until they have run on a real console.
+    # The core measures on the GPU whether it gains from them, and stops if not.
+    "--option", "citra_use_general_shaders=enabled",
+    "--option", "citra_use_disk_shader_cache=enabled",
+    # Off until it has run on a real console.
     "--option", "citra_keep_draws=disabled",
-    "--option", "citra_use_general_shaders=disabled",
     "--option", "citra_use_libretro_save_path=LibRetro Default",
     "{content}",
 ]
