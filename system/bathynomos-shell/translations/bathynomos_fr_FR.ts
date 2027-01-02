@@ -2911,11 +2911,6 @@
         <translation>Profil</translation>
     </message>
     <message>
-        <source>Choose a picture</source>
-        <extracomment>The title of the pictures that can stand for a player.</extracomment>
-        <translation>Choisissez une image</translation>
-    </message>
-    <message>
         <source>Profiles</source>
         <extracomment>The players of the console.</extracomment>
         <translation>Profils</translation>
@@ -4404,6 +4399,11 @@ Leaves out a file that a program can do without.</extracomment>
     <message>
         <source>Who&apos;s playing?</source>
         <translation>Qui joue&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Choose a picture</source>
+        <extracomment>The title of the pictures that can stand for a player.</extracomment>
+        <translation>Choisissez une image</translation>
     </message>
     <message>
         <source>%L1 of %L2</source>

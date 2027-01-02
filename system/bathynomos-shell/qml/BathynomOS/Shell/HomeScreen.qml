@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import BathynomOS.Design
 import BathynomOS.Shell
@@ -6,6 +8,9 @@ import BathynomOS.Shell
 // installer, the first boot, Add, Import, Profiles, the page of a game or one of
 // those it opens, and the panel and dialogs over them. A launch is over it, and
 // leaves the place as it was.
+//
+// Only the recent row and the library live as long as the window: every other page and
+// dialog is made as it opens, and goes once it has closed.
 WindowContent {
     id: root
 
@@ -24,7 +29,7 @@ WindowContent {
         if (itemShows)
             return "game";
         if (shell.firstBootOpen)
-            return `first boot, ${firstBoot.page}`;
+            return `first boot, ${firstBootPage()}`;
         if (shell.installerOpen)
             return `installer, step ${shell.installerStep}`;
         if (shell.addOpen)
@@ -72,6 +77,8 @@ WindowContent {
     readonly property bool stageOpen: resetOpen || updateOpen || pairingOpen || playerOrderOpen || addingDeviceOpen
     readonly property bool settingsOpen: shell.settingsOpen && !stageOpen
     readonly property bool setupOpen: shell.firstBootOpen || shell.installerOpen
+    // Whether the pictures that a profile can have show, in Profiles or in the first boot.
+    readonly property bool picturesOpen: (shell.profilesOpen || shell.firstBootOpen) && [Shell.AtProfilePicture, Shell.AtNewProfile].includes(shell.profilesPlace)
     // Whether no layer is over home, so that it shows its focus. A launch is
     // not a layer: the chosen tile stays focused.
     readonly property bool showsFocus: !layered && !shell.optionsOpen && shell.sortingFocus < 0 && !shell.transferOptionsOpen && !shell.textEntry.open
@@ -79,16 +86,37 @@ WindowContent {
     // Whether a dialog or quick access is over what the window shows.
     readonly property bool layered: shell.screen === Shell.QuickAccess || shell.homeDialog !== Shell.NoDialog || shell.elsewhereVersionsOpen || shell.systemLayerOpen
 
+    // Text entry starts with it for a player who chose none.
+    readonly property string defaultName: Strings.defaultName
+
+    onDefaultNameChanged: shell.setDefaultName(defaultName)
+    Component.onCompleted: shell.setDefaultName(defaultName)
+
     // Once the width and the height are both in, as for `narrow`.
     onPortraitChanged: Qt.callLater(reportLayout)
+
+    function leaveFromPage() {
+        launch.leaving = gamePage.view?.tile ?? null;
+    }
 
     // Whichever the shell tells first, that the page of a game closes or that the
     // game is launched, the cover leaves from the page.
     onItemOpenChanged: {
         if (itemOpen)
-            launch.leaving = gamePage.tile;
+            leaveFromPage();
         else
             Qt.callLater(launch.settle);
+    }
+
+    // Tells the page of the first boot that shows from its others.
+    function firstBootPage(): string {
+        if (shell.profilesPlace === Shell.AtProfilePicture)
+            return "pictures";
+        if (shell.firstBootHelp)
+            return "help";
+        if (shell.zoneRegion >= 0)
+            return shell.zoneCity < 0 ? "regions" : "cities";
+        return `step ${shell.firstBootStep}`;
     }
 
     // The primary hint on a game.
@@ -140,6 +168,35 @@ WindowContent {
         value: root.shell.twelveHour ? WallClock.TwelveHour : WallClock.TwentyFourHour
     }
 
+    // A dialog or a menu over the page, made as it opens, and kept until it has faded out.
+    component Layer: Loader {
+        id: layer
+
+        required property bool open
+
+        function settle() {
+            if (open)
+                active = true;
+            else if (!item?.visible)
+                active = false;
+        }
+
+        anchors.fill: parent
+        // What it holds says which of two is over the other.
+        z: item?.z ?? 0
+        active: false
+        onOpenChanged: settle()
+        Component.onCompleted: settle()
+
+        Connections {
+            target: layer.item
+
+            function onVisibleChanged() {
+                layer.settle();
+            }
+        }
+    }
+
     Pages {
         anchors.fill: parent
         page: root.page
@@ -176,240 +233,356 @@ WindowContent {
                 visible: root.libraryOpen
             }
 
-            SettingsView {
+            Loader {
                 id: settings
 
+                readonly property SettingsView view: item as SettingsView
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.takesFocus && root.settingsOpen
-                titleWidth: title.implicitWidth
-                showsFocus: root.showsFocus
-                visible: root.settingsOpen
+                active: root.shell.settingsOpen
+
+                sourceComponent: SettingsView {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.takesFocus && root.settingsOpen
+                    titleWidth: title.implicitWidth
+                    showsFocus: root.showsFocus
+                    visible: root.settingsOpen
+                }
             }
 
-            FactoryResetStage {
+            Loader {
                 id: resetStage
 
+                readonly property FactoryResetStage view: item as FactoryResetStage
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.takesFocus && root.resetOpen
-                showsFocus: root.showsFocus
-                visible: root.resetOpen
+                active: root.resetOpen
+
+                sourceComponent: FactoryResetStage {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.takesFocus && root.resetOpen
+                    showsFocus: root.showsFocus
+                }
             }
 
-            UpdateStage {
+            Loader {
                 id: updateStage
 
+                readonly property UpdateStage view: item as UpdateStage
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.takesFocus && root.updateOpen
-                showsFocus: root.showsFocus
-                visible: root.updateOpen
+                active: root.updateOpen
+
+                sourceComponent: UpdateStage {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.takesFocus && root.updateOpen
+                    showsFocus: root.showsFocus
+                }
             }
 
-            PairingStage {
+            Loader {
                 id: pairingStage
 
+                readonly property PairingStage view: item as PairingStage
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.takesFocus && root.pairingOpen
-                showsFocus: root.showsFocus
-                visible: root.pairingOpen
+                active: root.pairingOpen
+
+                sourceComponent: PairingStage {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.takesFocus && root.pairingOpen
+                    showsFocus: root.showsFocus
+                }
             }
 
-            PlayerOrderStage {
+            Loader {
                 id: playerOrderStage
 
+                readonly property PlayerOrderStage view: item as PlayerOrderStage
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.takesFocus && root.playerOrderOpen
-                glyph: hintBar.glyph(HintBar.Accept)
-                visible: root.playerOrderOpen
+                active: root.playerOrderOpen
+
+                sourceComponent: PlayerOrderStage {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.takesFocus && root.playerOrderOpen
+                    glyph: hintBar.glyph(HintBar.Accept)
+                }
             }
 
-            AddDeviceStage {
+            Loader {
                 id: addDeviceStage
 
+                readonly property AddDeviceStage view: item as AddDeviceStage
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.takesFocus && root.addingDeviceOpen
-                showsFocus: root.showsFocus && focusIndex >= 0
-                visible: root.addingDeviceOpen
+                active: root.addingDeviceOpen
+
+                sourceComponent: AddDeviceStage {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.takesFocus && root.addingDeviceOpen
+                    showsFocus: root.showsFocus && focusIndex >= 0
+                }
             }
 
-            FirstBootView {
+            Loader {
                 id: firstBoot
 
+                readonly property FirstBootView view: item as FirstBootView
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.takesFocus && root.shell.firstBootOpen
-                showsFocus: root.showsFocus
-                confirmGlyph: hintBar.glyph(HintBar.Accept)
-                visible: root.shell.firstBootOpen
+                active: root.shell.firstBootOpen
+
+                sourceComponent: FirstBootView {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.takesFocus && root.shell.firstBootOpen
+                    showsFocus: root.showsFocus
+                    confirmGlyph: hintBar.glyph(HintBar.Accept)
+                }
             }
 
-            InstallerView {
+            Loader {
                 id: installer
 
+                readonly property InstallerView view: item as InstallerView
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.takesFocus && root.shell.installerOpen
-                showsFocus: root.showsFocus
-                visible: root.shell.installerOpen
+                active: root.shell.installerOpen
+
+                sourceComponent: InstallerView {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.takesFocus && root.shell.installerOpen
+                    showsFocus: root.showsFocus
+                }
             }
 
-            AddView {
+            Loader {
                 id: addView
 
+                readonly property AddView view: item as AddView
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.takesFocus && visible
-                showsFocus: root.showsFocus
-                visible: root.shell.addOpen && !root.shell.transfersOpen && !root.shell.cataloguesOpen && !root.shell.elsewhereOpen
+                active: root.shell.addOpen && !root.shell.transfersOpen && !root.shell.cataloguesOpen && !root.shell.elsewhereOpen
+
+                sourceComponent: AddView {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.takesFocus
+                    showsFocus: root.showsFocus
+                }
             }
 
-            DownloadsView {
+            Loader {
                 id: downloads
 
+                readonly property DownloadsView view: item as DownloadsView
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.takesFocus && visible
-                showsFocus: root.showsFocus
-                visible: root.shell.addOpen && root.shell.transfersOpen
+                active: root.shell.addOpen && root.shell.transfersOpen
+
+                sourceComponent: DownloadsView {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.takesFocus
+                    showsFocus: root.showsFocus
+                }
             }
 
-            ElsewhereView {
+            Loader {
                 id: elsewhere
 
+                readonly property ElsewhereView view: item as ElsewhereView
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                hintsLeft: hintBar.x
-                active: root.takesFocus && visible
-                showsFocus: root.showsFocus
+                // The page of a game takes its place, and it is found where it was left.
+                active: root.shell.addOpen && root.shell.elsewhereOpen
                 visible: root.elsewhereOpen
+
+                sourceComponent: ElsewhereView {
+                    shell: root.shell
+                    metrics: metrics
+                    hintsLeft: hintBar.x
+                    active: root.takesFocus
+                    showsFocus: root.showsFocus
+                }
             }
 
-            ElsewherePage {
+            Loader {
                 id: elsewherePage
 
+                readonly property ElsewherePage view: item as ElsewherePage
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.takesFocus && visible
-                visible: root.elsewhereItemOpen
+                active: root.elsewhereItemOpen
+
+                sourceComponent: ElsewherePage {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.takesFocus
+                }
             }
 
-            CataloguesView {
+            Loader {
                 id: catalogues
 
+                readonly property CataloguesView view: item as CataloguesView
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.takesFocus && visible
-                showsFocus: root.showsFocus
+                // So does the page of a program, which is a screen of its own.
+                active: root.shell.cataloguesOpen
                 visible: root.shell.addOpen && root.shell.cataloguesOpen
+
+                sourceComponent: CataloguesView {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.takesFocus
+                    showsFocus: root.showsFocus
+                }
             }
 
-            ImportView {
+            Loader {
                 id: importView
 
+                readonly property ImportView view: item as ImportView
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.takesFocus && root.shell.importOpen
-                showsFocus: root.showsFocus
-                visible: root.shell.importOpen
+                active: root.shell.importOpen
+
+                sourceComponent: ImportView {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.takesFocus && root.shell.importOpen
+                    showsFocus: root.showsFocus
+                }
             }
 
-            ProfilesView {
+            Loader {
                 id: profiles
 
+                readonly property ProfilesView view: item as ProfilesView
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.takesFocus && root.shell.profilesOpen
-                showsFocus: root.showsFocus
-                visible: root.shell.profilesOpen
+                active: root.shell.profilesOpen
+
+                sourceComponent: ProfilesView {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.takesFocus && root.shell.profilesOpen
+                    showsFocus: root.showsFocus
+                }
             }
 
-            AllAchievements {
+            Loader {
                 id: allAchievements
 
+                readonly property AllAchievements view: item as AllAchievements
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.takesFocus && root.allAchievementsOpen
-                showsFocus: root.showsFocus && holdsFocus
+                active: root.shell.achievementsOpen
                 visible: root.allAchievementsOpen
+
+                sourceComponent: AllAchievements {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.takesFocus && root.allAchievementsOpen
+                    showsFocus: root.showsFocus && holdsFocus
+                }
             }
 
-            AchievementsPage {
+            Loader {
                 id: achievementList
 
+                readonly property AchievementsPage view: item as AchievementsPage
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.shell.achievementListOpen && !root.layered && !root.shell.textEntry.open
-                visible: root.shell.achievementListOpen
+                active: root.shell.achievementListOpen
+
+                sourceComponent: AchievementsPage {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.shell.achievementListOpen && !root.layered && !root.shell.textEntry.open
+                }
             }
 
-            GamePage {
+            Loader {
                 id: gamePage
 
+                readonly property GamePage view: item as GamePage
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                away: launch.away
-                active: root.itemOpen && !root.layered && !root.shell.textEntry.open
+                active: root.shell.optionsOpen || root.itemShows
                 visible: root.itemShows
+                onLoaded: {
+                    if (root.itemOpen)
+                        root.leaveFromPage();
+                }
+
+                sourceComponent: GamePage {
+                    shell: root.shell
+                    metrics: metrics
+                    away: launch.away
+                    active: root.itemOpen && !root.layered && !root.shell.textEntry.open
+                }
             }
 
-            EarlierSaves {
+            Loader {
                 id: earlierSaves
 
+                readonly property EarlierSaves view: item as EarlierSaves
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.shell.earlierSavesOpen && !root.layered && !root.shell.textEntry.open
-                visible: root.shell.earlierSavesOpen
+                active: root.shell.earlierSavesOpen
+
+                sourceComponent: EarlierSaves {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.shell.earlierSavesOpen && !root.layered && !root.shell.textEntry.open
+                }
             }
 
-            GameAdditions {
+            Loader {
                 id: additions
 
+                readonly property GameAdditions view: item as GameAdditions
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.shell.additionsOpen && !root.layered && !root.shell.textEntry.open
-                visible: root.shell.additionsOpen
+                active: root.shell.additionsOpen
+
+                sourceComponent: GameAdditions {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.shell.additionsOpen && !root.layered && !root.shell.textEntry.open
+                }
             }
 
-            GameButtons {
+            Loader {
                 id: gameButtons
 
+                readonly property GameButtons view: item as GameButtons
+
                 anchors.fill: parent
-                shell: root.shell
-                metrics: metrics
-                active: root.shell.buttonsOpen && !root.shell.choosingButton && !root.layered && !root.shell.textEntry.open
-                visible: root.shell.buttonsOpen
+                active: root.shell.buttonsOpen
+
+                sourceComponent: GameButtons {
+                    shell: root.shell
+                    metrics: metrics
+                    active: root.shell.buttonsOpen && !root.shell.choosingButton && !root.layered && !root.shell.textEntry.open
+                }
             }
 
             StatusBar {
                 metrics: metrics
                 shell: root.shell
-                showsTime: root.recentOpen || root.shell.profilesOpen && profiles.atStart
-                overPicture: root.recentOpen ? recent.overPicture : root.shell.profilesOpen && profiles.overPicture
+                showsTime: root.recentOpen || (profiles.view?.atStart ?? false)
+                overPicture: root.recentOpen ? recent.overPicture : (profiles.view?.overPicture ?? false)
 
                 ProfileButton {
                     visible: root.recentOpen
@@ -434,7 +607,7 @@ WindowContent {
                 UiText {
                     id: title
 
-                    visible: !(metrics.narrow && (profiles.inPictures && (root.shell.profilesOpen || firstBoot.picturesOpen) || root.libraryOpen && root.shell.libraryTabs.length > 1 || root.elsewhereOpen && elsewhere.hasGames)) && !(root.settingsOpen && !settings.titleShows) && !root.itemShows && !root.shell.additionsOpen && !root.recentOpen && !root.stageOpen && (!root.shell.addOpen || root.elsewhereOpen) && !root.shell.importOpen && (!root.setupOpen || firstBoot.picturesOpen)
+                    visible: !(metrics.narrow && (root.picturesOpen || root.libraryOpen && root.shell.libraryTabs.length > 1 || root.elsewhereOpen && elsewhere.view?.hasGames)) && !(root.settingsOpen && !settings.view?.titleShows) && !root.itemShows && !root.shell.additionsOpen && !root.recentOpen && !root.stageOpen && (!root.shell.addOpen || root.elsewhereOpen) && !root.shell.importOpen && (!root.setupOpen || root.picturesOpen)
                     metrics: metrics
                     textStyle: UiText.Title
                     width: Math.min(implicitWidth, root.width - 2 * metrics.marginX)
@@ -442,8 +615,10 @@ WindowContent {
                     text: {
                         if (root.elsewhereOpen)
                             return Strings.allMyGames;
-                        if (root.shell.profilesOpen || firstBoot.picturesOpen)
-                            return profiles.title;
+                        if (root.picturesOpen)
+                            return Strings.choosePicture;
+                        if (root.shell.profilesOpen)
+                            return profiles.view?.title ?? "";
                         if (root.shell.buttonsOpen)
                             //: Where the buttons of a game are on the controller.
                             return qsTr("Buttons");
@@ -452,25 +627,25 @@ WindowContent {
                         if (root.shell.achievementsOpen || root.shell.achievementListOpen)
                             return Strings.achievements;
                         if (root.shell.settingsOpen)
-                            return metrics.narrow && settings.inControllerTest ? Strings.testButtons : qsTr("Settings");
+                            return metrics.narrow && settings.view?.inControllerTest ? Strings.testButtons : qsTr("Settings");
                         return Strings.library;
                     }
                 }
 
                 UiText {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: root.libraryOpen && !(metrics.narrow && root.shell.libraryTabs.length > 1) || root.elsewhereOpen && elsewhere.hasGames && !metrics.narrow || root.allAchievementsOpen || root.shell.achievementListOpen
+                    visible: root.libraryOpen && !(metrics.narrow && root.shell.libraryTabs.length > 1) || root.elsewhereOpen && elsewhere.view?.hasGames && !metrics.narrow || root.allAchievementsOpen || root.shell.achievementListOpen
                     metrics: metrics
                     textStyle: UiText.Label
                     color: Tokens.textTertiary
                     text: {
                         if (root.shell.achievementListOpen)
-                            return achievementList.aside;
+                            return achievementList.view?.aside ?? "";
                         if (root.allAchievementsOpen)
-                            return allAchievements.aside;
+                            return allAchievements.view?.aside ?? "";
                         if (root.elsewhereOpen) {
                             const count = root.shell.elsewhereGames.length;
-                            return elsewhere.showsRows || !root.shell.elsewhereFiltered ? Strings.gameCount(count) : Strings.filteredCount(root.shell.elsewhereOrder.length, count);
+                            return elsewhere.view?.showsRows || !root.shell.elsewhereFiltered ? Strings.gameCount(count) : Strings.filteredCount(root.shell.elsewhereOrder.length, count);
                         }
                         const total = root.shell.libraryTotal;
                         if (root.shell.libraryTab === Shell.AppsTab)
@@ -506,8 +681,7 @@ WindowContent {
             HintBar {
                 id: hintBar
 
-                visible: root.takesFocus || gamePage.active || additions.active || gameButtons.active
-                         || earlierSaves.active || achievementList.active
+                visible: root.takesFocus || [gamePage, additions, gameButtons, earlierSaves, achievementList].some(page => page.item?.active)
                 anchors.right: parent.right
                 anchors.rightMargin: metrics.marginX
                 metrics: metrics
@@ -525,42 +699,42 @@ WindowContent {
                         label: qsTr("Back")
                     };
                     if (root.shell.firstBootOpen)
-                        return firstBoot.hints;
+                        return firstBoot.view?.hints ?? [];
                     if (root.shell.installerOpen)
-                        return installer.hints;
+                        return installer.view?.hints ?? [];
                     const options = {
                         button: HintBar.Menu,
                         //: What a button does: opens the options of the focused game.
                         label: qsTr("Options")
                     };
                     if (root.shell.additionsOpen)
-                        return additions.hints;
+                        return additions.view?.hints ?? [];
                     if (root.shell.buttonsOpen)
-                        return gameButtons.hints;
+                        return gameButtons.view?.hints ?? [];
                     if (root.shell.earlierSavesOpen)
-                        return earlierSaves.hints;
+                        return earlierSaves.view?.hints ?? [];
                     if (root.shell.achievementListOpen)
-                        return achievementList.hints;
+                        return achievementList.view?.hints ?? [];
                     if (root.itemOpen)
-                        return gamePage.hints;
+                        return gamePage.view?.hints ?? [];
                     if (root.pairingOpen)
-                        return pairingStage.hints;
+                        return pairingStage.view?.hints ?? [];
                     if (root.playerOrderOpen)
-                        return playerOrderStage.hints;
+                        return playerOrderStage.view?.hints ?? [];
                     if (root.addingDeviceOpen)
-                        return addDeviceStage.hints;
+                        return addDeviceStage.view?.hints ?? [];
                     if (root.stageOpen)
-                        return root.updateOpen ? updateStage.hints : resetStage.hints;
+                        return (root.updateOpen ? updateStage.view : resetStage.view)?.hints ?? [];
                     if (root.settingsOpen)
-                        return settings.hints;
+                        return settings.view?.hints ?? [];
                     if (root.shell.addOpen)
-                        return root.shell.cataloguesOpen ? catalogues.hints : root.shell.transfersOpen ? downloads.hints : root.elsewhereItemOpen ? elsewherePage.hints : root.elsewhereOpen ? elsewhere.hints : addView.hints;
+                        return (root.shell.cataloguesOpen ? catalogues.view : root.shell.transfersOpen ? downloads.view : root.elsewhereItemOpen ? elsewherePage.view : root.elsewhereOpen ? elsewhere.view : addView.view)?.hints ?? [];
                     if (root.shell.importOpen)
-                        return importView.hints;
+                        return importView.view?.hints ?? [];
                     if (root.shell.profilesOpen)
-                        return profiles.hints;
+                        return profiles.view?.hints ?? [];
                     if (root.shell.achievementsOpen)
-                        return allAchievements.hints;
+                        return allAchievements.view?.hints ?? [];
                     if (root.shell.libraryOpen) {
                         const game = root.shell.libraryGame;
                         return game < 0 ? [back] : metrics.narrow ? [options, root.playHint(game)] : [options, back, root.playHint(game)];
@@ -589,11 +763,19 @@ WindowContent {
             }
         }
 
-        TextEntryScreen {
+        // Kept once used: laying out its keys again would hold up each entry.
+        Loader {
+            property bool used: false
+
             anchors.fill: parent
-            shell: root.shell
-            metrics: metrics
-            active: !root.layered
+            active: root.shell.textEntry.open || used
+            onLoaded: used = true
+
+            sourceComponent: TextEntryScreen {
+                shell: root.shell
+                metrics: metrics
+                active: !root.layered
+            }
         }
     }
 
@@ -682,258 +864,418 @@ WindowContent {
         ]
     }
 
-    ConfirmDialog {
-        shell: root.shell
-        metrics: metrics
-        kind: Shell.SwitchDialog
-        takesTouch: true
-        dialog: root.shell.homeDialog
-        focusIndex: root.shell.homeDialogFocus
-        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.SwitchDialog
+
+        sourceComponent: ConfirmDialog {
+            shell: root.shell
+            metrics: metrics
+            kind: Shell.SwitchDialog
+            takesTouch: true
+            dialog: root.shell.homeDialog
+            focusIndex: root.shell.homeDialogFocus
+            active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+        }
     }
 
-    ConfirmDialog {
-        shell: root.shell
-        metrics: metrics
-        kind: Shell.CloseDialog
-        dialog: root.shell.homeDialog
-        focusIndex: root.shell.homeDialogFocus
-        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.CloseDialog
+
+        sourceComponent: ConfirmDialog {
+            shell: root.shell
+            metrics: metrics
+            kind: Shell.CloseDialog
+            dialog: root.shell.homeDialog
+            focusIndex: root.shell.homeDialogFocus
+            active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+        }
     }
 
-    ConfirmDialog {
-        shell: root.shell
-        metrics: metrics
-        kind: Shell.SwitchProfileDialog
-        dialog: root.shell.homeDialog
-        focusIndex: root.shell.homeDialogFocus
-        active: root.shell.screen === Shell.ProfilesScreen && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.SwitchProfileDialog
+
+        sourceComponent: ConfirmDialog {
+            shell: root.shell
+            metrics: metrics
+            kind: Shell.SwitchProfileDialog
+            dialog: root.shell.homeDialog
+            focusIndex: root.shell.homeDialogFocus
+            active: root.shell.screen === Shell.ProfilesScreen && !root.shell.systemLayerOpen
+        }
     }
 
-    RemoveGameDialog {
-        shell: root.shell
-        metrics: metrics
-        active: [Shell.Home, Shell.SettingsScreen].includes(root.shell.screen) && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    Layer {
+        open: root.shell.homeDialog === Shell.RemoveGameDialog
+
+        sourceComponent: RemoveGameDialog {
+            shell: root.shell
+            metrics: metrics
+            active: [Shell.Home, Shell.SettingsScreen].includes(root.shell.screen) && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+        }
     }
 
-    GoBackDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.GoBackDialog
+
+        sourceComponent: GoBackDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+        }
     }
 
-    DeletePreviousDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.DeletePreviousDialog
+
+        sourceComponent: DeletePreviousDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+        }
     }
 
-    DeleteSaveDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    Layer {
+        open: root.shell.homeDialog === Shell.DeleteSaveDialog
+
+        sourceComponent: DeleteSaveDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+        }
     }
 
-    ForgetDriveDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    Layer {
+        open: root.shell.homeDialog === Shell.ForgetDriveDialog
+
+        sourceComponent: ForgetDriveDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+        }
     }
 
-    PrepareDriveDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    Layer {
+        open: root.shell.homeDialog === Shell.PrepareDriveDialog
+
+        sourceComponent: PrepareDriveDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+        }
     }
 
-    EngineDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    Layer {
+        open: root.shell.homeDialog === Shell.EngineDialog
+
+        sourceComponent: EngineDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.SettingsScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+        }
     }
 
-    RemoveProfileDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.ProfilesScreen && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.RemoveProfileDialog
+
+        sourceComponent: RemoveProfileDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.ProfilesScreen && !root.shell.systemLayerOpen
+        }
     }
 
-    EraseActivityDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.ProfilesScreen && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.EraseActivityDialog
+
+        sourceComponent: EraseActivityDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.ProfilesScreen && !root.shell.systemLayerOpen
+        }
     }
 
-    ChooseButtonDialog {
-        shell: root.shell
-        metrics: metrics
-        active: !root.layered
+    Layer {
+        open: root.shell.choosingButton
+
+        sourceComponent: ChooseButtonDialog {
+            shell: root.shell
+            metrics: metrics
+            active: !root.layered
+        }
     }
 
-    RemoveTransferDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    Layer {
+        open: root.shell.homeDialog === Shell.RemoveTransferDialog
+
+        sourceComponent: RemoveTransferDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+        }
     }
 
-    AskingCatalogueDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    Layer {
+        open: root.shell.homeDialog === Shell.AskingCatalogueDialog
+
+        sourceComponent: AskingCatalogueDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+        }
     }
 
-    AddCatalogueDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    Layer {
+        open: root.shell.homeDialog === Shell.AddCatalogueDialog
+
+        sourceComponent: AddCatalogueDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+        }
     }
 
-    NoCatalogueDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    Layer {
+        open: root.shell.homeDialog === Shell.NoCatalogueDialog
+
+        sourceComponent: NoCatalogueDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+        }
     }
 
-    CatalogueRefusedDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    Layer {
+        open: root.shell.homeDialog === Shell.CatalogueRefusedDialog
+
+        sourceComponent: CatalogueRefusedDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+        }
     }
 
-    RemoveCatalogueDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    Layer {
+        open: root.shell.homeDialog === Shell.RemoveCatalogueDialog
+
+        sourceComponent: RemoveCatalogueDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+        }
     }
 
-    ChooseSaveDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.ChooseSaveDialog
+
+        sourceComponent: ChooseSaveDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+        }
     }
 
-    ChooseVersionDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.AddScreen && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.elsewhereVersionsOpen
+
+        sourceComponent: ChooseVersionDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.AddScreen && !root.shell.systemLayerOpen
+        }
     }
 
-    SendGameDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.SendGameDialog
+
+        sourceComponent: SendGameDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+        }
     }
 
-    TakeGameDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.TakeGameDialog
+
+        sourceComponent: TakeGameDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+        }
     }
 
-    ReturnToSaveDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.ReturnToSaveDialog
+
+        sourceComponent: ReturnToSaveDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+        }
     }
 
-    WentFurtherDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.WentFurtherDialog
+
+        sourceComponent: WentFurtherDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.Home && !root.shell.systemLayerOpen
+        }
     }
 
-    OpenInstallerDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    Layer {
+        open: root.shell.homeDialog === Shell.OpenInstallerDialog
+
+        sourceComponent: OpenInstallerDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.AddScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+        }
     }
 
-    ReplaceProgramDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.ImportScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+    Layer {
+        open: root.shell.homeDialog === Shell.ReplaceProgramDialog
+
+        sourceComponent: ReplaceProgramDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.ImportScreen && root.shell.powerFocus < 0 && root.shell.criticalFocus < 0
+        }
     }
 
-    StopImportDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.ImportScreen && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.StopImportDialog
+
+        sourceComponent: StopImportDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.ImportScreen && !root.shell.systemLayerOpen
+        }
     }
 
-    ResetDialog {
-        shell: root.shell
-        metrics: metrics
-        dialog: root.shell.homeDialog
-        focusIndex: root.shell.homeDialogFocus
-        active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.EraseDialog
+
+        sourceComponent: ResetDialog {
+            shell: root.shell
+            metrics: metrics
+            dialog: root.shell.homeDialog
+            focusIndex: root.shell.homeDialogFocus
+            active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+        }
     }
 
-    InstallDialog {
-        shell: root.shell
-        metrics: metrics
-        disk: installer.chosenDisk
-        active: root.shell.screen === Shell.InstallerScreen && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.InstallDialog
+
+        sourceComponent: InstallDialog {
+            shell: root.shell
+            metrics: metrics
+            disk: installer.view?.chosenDisk ?? ""
+            active: root.shell.screen === Shell.InstallerScreen && !root.shell.systemLayerOpen
+        }
     }
 
-    ForgetNetworkDialog {
-        shell: root.shell
-        metrics: metrics
-        network: settings.network
-        active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.ForgetNetworkDialog
+
+        sourceComponent: ForgetNetworkDialog {
+            shell: root.shell
+            metrics: metrics
+            network: settings.view?.network ?? null
+            active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+        }
     }
 
-    JoinDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.JoiningDialog
+
+        sourceComponent: JoinDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+        }
     }
 
-    JoinFailedDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.JoinFailedDialog
+
+        sourceComponent: JoinFailedDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+        }
     }
 
-    ForgetDeviceDialog {
-        shell: root.shell
-        metrics: metrics
-        device: settings.device
-        active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.ForgetDeviceDialog
+
+        sourceComponent: ForgetDeviceDialog {
+            shell: root.shell
+            metrics: metrics
+            device: settings.view?.device ?? null
+            active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+        }
     }
 
-    RemoveDeviceDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.RemoveDeviceDialog
+
+        sourceComponent: RemoveDeviceDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+        }
     }
 
-    LeaveDevicesDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.LeaveDevicesDialog
+
+        sourceComponent: LeaveDevicesDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+        }
     }
 
-    CompareCodeDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.CompareCodeDialog
+
+        sourceComponent: CompareCodeDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+        }
     }
 
-    TypeCodeDialog {
-        shell: root.shell
-        metrics: metrics
-        active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+    Layer {
+        open: root.shell.homeDialog === Shell.TypeCodeDialog
+
+        sourceComponent: TypeCodeDialog {
+            shell: root.shell
+            metrics: metrics
+            active: root.shell.screen === Shell.SettingsScreen && !root.shell.systemLayerOpen
+        }
     }
 
-    CriticalBattery {
-        shell: root.shell
-        metrics: metrics
-        here: root.shell.screen !== Shell.QuickAccess && !root.shell.layersOverGame && !root.shell.noControllerOpen
+    Layer {
+        open: root.shell.criticalFocus >= 0
+
+        sourceComponent: CriticalBattery {
+            shell: root.shell
+            metrics: metrics
+            here: root.shell.screen !== Shell.QuickAccess && !root.shell.layersOverGame && !root.shell.noControllerOpen
+        }
     }
 
-    PowerMenu {
-        shell: root.shell
-        metrics: metrics
-        here: root.shell.screen !== Shell.QuickAccess && !root.shell.layersOverGame
+    Layer {
+        open: root.shell.powerFocus >= 0
+
+        sourceComponent: PowerMenu {
+            shell: root.shell
+            metrics: metrics
+            here: root.shell.screen !== Shell.QuickAccess && !root.shell.layersOverGame
+        }
     }
 }

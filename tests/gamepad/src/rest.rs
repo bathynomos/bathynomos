@@ -18,8 +18,8 @@ const LENGTH: Duration = Duration::from_secs(10);
 const MOST_PER_SECOND: u64 = 10;
 
 /// The most memory that the whole system takes during a small game, that game included, in
-/// MiB (ADR 0098). It leaves 340 on a machine of 1 GB before anything is compressed.
-const MOST_MEMORY: u64 = 540;
+/// MiB (ADR 0098). It leaves 370 on a machine of 1 GB before anything is compressed.
+const MOST_MEMORY: u64 = 510;
 
 /// A service that has nothing to do for a running game.
 pub struct Service {

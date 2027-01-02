@@ -12,6 +12,10 @@ Item {
     // As HintBar.confirmsRight.
     property bool confirmsRight: false
     required property bool shown
+    // Whether it shows once it is complete: one made as it opens then appears as one that
+    // was there before.
+    readonly property bool present: shown && complete
+    property bool complete: false
     // Whether the dialog is the topmost layer, which has the focus.
     required property bool active
     required property var hints
@@ -36,9 +40,11 @@ Item {
         push.play(direction);
     }
 
+    Component.onCompleted: complete = true
+
     anchors.fill: parent
     enabled: shown
-    opacity: shown ? 1 : 0
+    opacity: present ? 1 : 0
     visible: opacity > 0
     // It leaves as it was, whatever its focus and its content have become.
     layer.enabled: visible
@@ -67,7 +73,7 @@ Item {
         anchors.horizontalCenterOffset: root.fitsBesidePanel ? -root.panelWidth / 2 : 0
         width: root.cardWidth
         metrics: root.metrics
-        shown: root.shown
+        shown: root.present
         transform: Nudge {
             id: push
 

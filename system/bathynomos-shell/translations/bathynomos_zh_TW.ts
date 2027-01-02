@@ -2896,11 +2896,6 @@
         <translation>使用者</translation>
     </message>
     <message>
-        <source>Choose a picture</source>
-        <extracomment>The title of the pictures that can stand for a player.</extracomment>
-        <translation>選擇圖片</translation>
-    </message>
-    <message>
         <source>Profiles</source>
         <extracomment>The players of the console.</extracomment>
         <translation>使用者</translation>
@@ -5330,6 +5325,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>Who&apos;s playing?</source>
         <translation>誰要玩？</translation>
+    </message>
+    <message>
+        <source>Choose a picture</source>
+        <extracomment>The title of the pictures that can stand for a player.</extracomment>
+        <translation>選擇圖片</translation>
     </message>
     <message>
         <source>%L1 of %L2</source>

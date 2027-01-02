@@ -15,8 +15,7 @@ Item {
     readonly property bool inDevice: shell.settingsPlace === Shell.AtHomeDevice
     readonly property bool inRemoval: shell.settingsPlace === Shell.AtRemovingDevice
     readonly property bool inPlayer: shell.settingsPlace === Shell.AtUnknownPlayer
-    readonly property bool isOpen: inList || inDevice || inRemoval || inPlayer
-    readonly property int focusedRow: isOpen ? shell.settingsPageFocus : -1
+    readonly property int focusedRow: shell.settingsPageFocus
     readonly property var device: shell.homeDevice
     readonly property string playerName: inPlayer ? Strings.profileName(shell.unknownPlayer.profile) : ""
     readonly property bool playsHere: inPlayer && shell.unknownPlayer.playsHere

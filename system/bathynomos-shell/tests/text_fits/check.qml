@@ -141,6 +141,11 @@ Window {
         return found.concat(...under(item).map(child => shown(child, type)));
     }
 
+    // Whether there is an item of a type of the shell under `item`, shown or not.
+    function made(item, type) {
+        return String(item).startsWith(`${type}_`) || Array.from(item.children).some(child => made(child, type));
+    }
+
     function hasFocus(item) {
         return item.visible && item.opacity > 0 && (item.focused === true || under(item).some(hasFocus));
     }
@@ -281,6 +286,23 @@ Window {
             fault(`${shows} does not show`);
         if (named.some(item => item.showsFocus === true && !hasFocus(item)))
             fault(`${shows} shows no focus`);
+        // What takes the place of home, or shows over it, lives only while it is open.
+        if (["RecentView", "LibraryView"].includes(shows)) {
+            for (const type of ["SettingsView", "ProfilesView", "ImportView", "TextEntryScreen", "ResetDialog"]) {
+                if (made(view, type))
+                    fault(`${type} is there while it is closed`);
+            }
+        }
+        // A long list keeps its place while the page of one of its entries is open.
+        const kept = {
+            ElsewhereView: shell.addOpen && shell.elsewhereOpen,
+            CataloguesView: shell.cataloguesOpen,
+            AllAchievements: shell.achievementsOpen
+        };
+        for (const type in kept) {
+            if (root.view === "HomeScreen" && kept[type] && !made(view, type))
+                fault(`${type} has gone with the page over it`);
+        }
         for (const dialog of named.filter(item => item instanceof DialogLayer)) {
             const above = box(view, 0, 0, view.width, dialog.metrics.contentBottom);
             if (shown(dialog, "DialogCard").some(card => !holds(above, box(card, 0, 0, card.width, card.height))))
