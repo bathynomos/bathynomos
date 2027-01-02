@@ -24,6 +24,7 @@ use crate::format::{
 };
 use crate::installers;
 use crate::interrupt::{Interrupt, REMOVAL_REPORTED_WITHIN};
+use crate::mega_drive;
 use crate::package::{self, Archive, Entry, Package, PackageError};
 use crate::pe::Product;
 use crate::title;
@@ -564,10 +565,7 @@ impl WindowsGame {
     fn examine(self, examined: &mut Vec<Examined>, interrupt: &Interrupt) -> bool {
         let is_no_game = examined.iter().any(|found| {
             // An engine of the player may declare an extension that Windows games use too.
-            let is_console_game = |game: &FoundGame| {
-                !game.format.system.is_declared()
-                    && windows::is_console_game(&game.format.extension, game.size)
-            };
+            let is_console_game = |game: &FoundGame| !game.format.system.is_declared();
             let is_package = found
                 .path
                 .extension()
@@ -710,6 +708,11 @@ fn examine(
             return refuse(refused, PackageError::Unreadable);
         };
         let found = Found::on_drive(path.to_owned(), &metadata);
+        match mega_drive::is_text(&name, &found, path, None) {
+            Ok(false) => {}
+            Ok(true) => return true,
+            Err(error) => return refuse(refused, error),
+        }
         let Recognised {
             format,
             files,
@@ -835,6 +838,18 @@ fn examine(
         });
         entries.retain(|entry| !claimed.contains(&At::Entry(entry.index)));
     }
+    entries.retain(|entry| {
+        let is_text = package::found(&mut archive, entry.index)
+            .and_then(|found| mega_drive::is_text(&entry.name, &found, path, Some(&mut archive)));
+        is_text.map_or_else(
+            |error| {
+                read &= error != PackageError::Unreadable;
+                refused.push(Refused::new(FileName::of_entry(path, entry), error));
+                false
+            },
+            |is_text| !is_text,
+        )
+    });
     let count = entries.len();
     let mut games = Vec::new();
     let mut discs = Vec::new();
