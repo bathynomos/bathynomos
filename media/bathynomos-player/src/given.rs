@@ -1,6 +1,7 @@
 //! What the program is given to read. It is an open file, or the end of a socket for what the
 //! application has to fetch: it then tells the size first, and answers each [`Ask`] with one
-//! message, or leaves when it cannot.
+//! message, or leaves when it cannot. What has no size, as a channel, is a plain flow of bytes
+//! instead, which the program reads as they come.
 
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
@@ -11,6 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 
 use rustix::io as calls;
+use rustix::net::sockopt::socket_type;
 use rustix::net::{
     AddressFamily, RecvFlags, SendFlags, Shutdown, SocketFlags, SocketType, recv, send, shutdown,
     socketpair,
@@ -38,6 +40,51 @@ pub fn give(content: impl Read + Seek + Send + 'static) -> io::Result<File> {
         }
     })?;
     Ok(theirs.into())
+}
+
+/// The same for what comes without an end, and is only read from there on. The application
+/// waits for a program that is slower: what waits between them is bounded by the system.
+pub fn pour(mut content: impl Read + Send + 'static) -> io::Result<File> {
+    let (ours, theirs) = socketpair(
+        AddressFamily::UNIX,
+        SocketType::STREAM,
+        SocketFlags::CLOEXEC,
+        None,
+    )?;
+    thread::Builder::new()
+        .name("poured".into())
+        .spawn(move || {
+            let mut piece = vec![0; PIECE];
+            loop {
+                let poured = match content.read(&mut piece) {
+                    Ok(0) => break,
+                    Ok(count) => tell_all(&ours, &piece[..count]),
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(error) => Err(error),
+                };
+                match poured {
+                    Ok(true) => {}
+                    Ok(false) => break,
+                    Err(error) => {
+                        warn!(%error, "what plays does not come any more");
+                        break;
+                    }
+                }
+            }
+        })?;
+    Ok(theirs.into())
+}
+
+/// Whether someone was there to hear all of it.
+fn tell_all(socket: &OwnedFd, mut bytes: &[u8]) -> io::Result<bool> {
+    while !bytes.is_empty() {
+        match calls::retry_on_intr(|| send(socket, bytes, SendFlags::NOSIGNAL)) {
+            Ok(count) => bytes = &bytes[count..],
+            Err(calls::Errno::PIPE | calls::Errno::CONNRESET) => return Ok(false),
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(true)
 }
 
 fn answer(socket: &OwnedFd, mut content: impl Read + Seek) -> io::Result<()> {
@@ -84,6 +131,7 @@ pub struct Given(Kind);
 enum Kind {
     File(File),
     Fetched(Fetched),
+    Poured(OwnedFd),
 }
 
 struct Fetched {
@@ -94,28 +142,32 @@ struct Fetched {
 
 impl Given {
     pub fn new(file: File) -> io::Result<Self> {
-        let is_fetched = file.metadata()?.file_type().is_socket();
-        Ok(Self(if is_fetched {
+        if !file.metadata()?.file_type().is_socket() {
+            return Ok(Self(Kind::File(file)));
+        }
+        let socket = OwnedFd::from(file);
+        Ok(Self(if socket_type(&socket)? == SocketType::STREAM {
+            Kind::Poured(socket)
+        } else {
             Kind::Fetched(Fetched {
-                socket: file.into(),
+                socket,
                 size: OnceLock::new(),
                 place: AtomicU64::new(0),
             })
-        } else {
-            Kind::File(file)
         }))
     }
 
     /// Whether what is read ahead is worth keeping, as it may come late.
     pub fn is_fetched(&self) -> bool {
-        matches!(self.0, Kind::Fetched(_))
+        !matches!(self.0, Kind::File(_))
     }
 
-    /// In bytes. It waits for the application.
+    /// In bytes. It waits for the application. What comes without an end has none.
     pub fn size(&self) -> io::Result<u64> {
         match &self.0 {
             Kind::File(file) => Ok(file.metadata()?.len()),
             Kind::Fetched(fetched) => fetched.size(),
+            Kind::Poured(_) => Err(io::ErrorKind::NotSeekable.into()),
         }
     }
 
@@ -127,6 +179,7 @@ impl Given {
                 file.seek(SeekFrom::Start(place))?;
             }
             Kind::Fetched(fetched) => fetched.place.store(place, Ordering::Relaxed),
+            Kind::Poured(_) => return Err(io::ErrorKind::NotSeekable.into()),
         }
         Ok(())
     }
@@ -138,15 +191,17 @@ impl Given {
                 file.read(into)
             }
             Kind::Fetched(fetched) => fetched.read(into),
+            Kind::Poured(socket) => hear(socket, into),
         }
     }
 
     /// Who waits for what is fetched does not any more.
     pub fn give_up(&self) {
-        if let Kind::Fetched(fetched) = &self.0 {
-            // The application may have left already.
-            let _ = shutdown(&fetched.socket, Shutdown::Both);
-        }
+        let (Kind::Fetched(Fetched { socket, .. }) | Kind::Poured(socket)) = &self.0 else {
+            return;
+        };
+        // The application may have left already.
+        let _ = shutdown(socket, Shutdown::Both);
     }
 }
 
@@ -185,6 +240,8 @@ impl Fetched {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc;
+
     use super::*;
 
     #[test]
@@ -204,6 +261,42 @@ mod tests {
         given.go_to(150_001)?;
         assert_eq!(given.read(&mut into[..3])?, 3);
         assert_eq!(into[..3], content[150_001..150_004]);
+        Ok(())
+    }
+
+    #[test]
+    fn what_has_no_end_is_read_as_it_comes() -> io::Result<()> {
+        let content: Vec<u8> = (0..2_000_000_u32).map(|it| (it % 251) as u8).collect();
+        let given = Given::new(pour(io::Cursor::new(content.clone()))?)?;
+        assert!(given.is_fetched());
+        assert!(given.size().is_err() && given.go_to(3).is_err());
+        let (mut read, mut into) = (Vec::<u8>::new(), vec![0; 100_000]);
+        loop {
+            match given.read(&mut into)? {
+                0 => break,
+                count => read.extend(&into[..count]),
+            }
+        }
+        assert_eq!(read, content);
+        Ok(())
+    }
+
+    #[test]
+    fn what_is_poured_stops_once_nobody_reads_it() -> io::Result<()> {
+        struct Endless(mpsc::Sender<()>);
+        impl Read for Endless {
+            fn read(&mut self, into: &mut [u8]) -> io::Result<usize> {
+                // The test may be over.
+                let _ = self.0.send(());
+                Ok(into.len())
+            }
+        }
+        let (asked, asks) = mpsc::channel();
+        let given = Given::new(pour(Endless(asked))?)?;
+        assert!(given.read(&mut [0; 4])? > 0);
+        given.give_up();
+        // Ends with the thread that reads it.
+        assert!(asks.iter().count() > 0);
         Ok(())
     }
 

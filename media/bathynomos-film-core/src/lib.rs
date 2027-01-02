@@ -4,6 +4,8 @@
 
 pub mod artwork;
 pub mod beside;
+pub mod broadcast;
+pub mod channel_list;
 pub mod companions;
 pub mod decoder;
 pub mod descriptions;
