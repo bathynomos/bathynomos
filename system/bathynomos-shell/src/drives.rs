@@ -12,7 +12,7 @@
 //! (`docs/adr/0057-games-on-a-second-drive.md`): it is written to, may be an
 //! internal disk, and is unmounted when the player ejects it.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io;
@@ -66,6 +66,8 @@ const ERASABLE: &str = "/dev/bathynomos/install";
 /// The smallest disk the installer offers, in bytes: one sold as 32 GB holds
 /// a little less.
 const MINIMUM_INSTALLABLE: u64 = 30_000_000_000;
+/// Where udev links each disk, by the number that the kernel gives it as it comes.
+const BY_SEQUENCE: &str = "/dev/disk/by-diskseq";
 /// Where udev links the device of each file system, by its UUID.
 const BY_UUID: &str = "/dev/disk/by-uuid";
 /// Where udisks2 mounts drives for a session.
@@ -97,6 +99,15 @@ pub struct GamesDrives {
     pub partitions: Vec<GamesPartition>,
     /// Every disk that may be erased to keep games.
     pub disks: Vec<Disk>,
+    /// Those of them that the player can take away.
+    pub removable: Vec<RemovableDisk>,
+}
+
+/// A disk that the player can take away, and where its files are read, if they are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RemovableDisk {
+    pub disk: Disk,
+    pub mounts: Vec<PathBuf>,
 }
 
 /// The partition of a drive for games.
@@ -327,6 +338,8 @@ struct Devices {
     attempts: u32,
     /// The drives being erased, by their object, with who waits for their mounts to end.
     held: BTreeMap<String, Sender<()>>,
+    /// Those written for another console, by their object, until they are taken away.
+    written: BTreeSet<String>,
 }
 
 impl Devices {
@@ -431,7 +444,7 @@ impl Devices {
             if let (Some(block), Some(_)) = (&object.block, &object.filesystem)
                 && !block.ignored
                 && !object.keeps_games()
-                && !self.held.contains_key(&block.drive)
+                && !self.is_left_alone(&block.drive)
                 && !matches!(self.mounts.get(path), Some(Mount::Ejected))
                 && self
                     .drive(&block.drive)
@@ -476,6 +489,10 @@ impl Devices {
                 model: Some(drive.model.trim().to_owned()).filter(|model| !model.is_empty()),
                 size: drive.size,
                 drive: block.drive.clone(),
+                sequence: block.symlinks.iter().find_map(|link| {
+                    let number = link.strip_prefix(BY_SEQUENCE).ok()?;
+                    number.to_str()?.parse().ok()
+                }),
             };
             Some((disk, drive))
         })
@@ -517,6 +534,14 @@ impl Devices {
         GamesDrives {
             partitions: partitions.collect(),
             disks: self.erasable().map(|(disk, _)| disk).collect(),
+            removable: self
+                .erasable()
+                .filter(|(_, drive)| drive.is_removable())
+                .map(|(disk, _)| RemovableDisk {
+                    mounts: self.mounts_of(&disk.drive),
+                    disk,
+                })
+                .collect(),
         }
     }
 
@@ -524,10 +549,16 @@ impl Devices {
     /// but for those mounted already, by a previous shell or after the wait
     /// for their mount ended. They count as asked from now on.
     fn take_unmounted(&mut self) -> Vec<(String, u32, &'static str)> {
+        let objects = &self.objects;
+        // A reader stays without its card.
+        self.written.retain(|drive| {
+            let drive = objects.get(drive).and_then(|object| object.drive.as_ref());
+            drive.is_some_and(|drive| drive.size > 0)
+        });
         let mut asked = Vec::new();
         let games: Vec<_> = self
             .for_games()
-            .filter(|(_, block)| !self.held.contains_key(&block.drive))
+            .filter(|(_, block)| !self.is_left_alone(&block.drive))
             .map(|(path, _)| path.clone())
             .collect();
         for path in self.removable().into_values().flatten().chain(games) {
@@ -549,6 +580,22 @@ impl Devices {
             }
         }
         asked
+    }
+
+    /// Whether the file systems of a drive are not for this shell to mount.
+    fn is_left_alone(&self, drive: &str) -> bool {
+        self.held.contains_key(drive) || self.written.contains(drive)
+    }
+
+    /// Where the file systems of a drive are mounted for the player.
+    fn mounts_of(&self, drive: &str) -> Vec<PathBuf> {
+        let filesystems = self.filesystems_of(drive).into_iter();
+        filesystems
+            .filter_map(|path| match self.mounts.get(&path)? {
+                Mount::At(at) => Some(at.clone()),
+                _ => None,
+            })
+            .collect()
     }
 
     /// The file systems of a drive.
@@ -575,12 +622,20 @@ impl Devices {
                 }
                 self.held.insert(drive, quiet);
             }
-            Hold::Release { drive, erased } => {
+            Hold::Release { drive, now } => {
                 self.held.remove(&drive);
-                // Those there before an erasure wait until udisks2 reads what replaced them.
-                if !erased {
-                    for path in self.filesystems_of(&drive) {
-                        self.mounts.remove(&path);
+                match now {
+                    Now::Unchanged => {
+                        for path in self.filesystems_of(&drive) {
+                            self.mounts.remove(&path);
+                        }
+                    }
+                    // Those there before wait until udisks2 reads what replaced them.
+                    Now::Erased => {
+                        self.written.remove(&drive);
+                    }
+                    Now::ForAnotherConsole => {
+                        self.written.insert(drive);
                     }
                 }
             }
@@ -683,6 +738,16 @@ async fn mount(bus: &Connection, path: &str, options: &str) -> zbus::Result<Path
     }
 }
 
+/// The disk that the kernel calls `name`, if it may be erased.
+pub async fn named(name: &str) -> zbus::Result<Option<Disk>> {
+    let bus = bus::system_waiting(Some(MOUNT_TIMEOUT)).await?;
+    let manager = ObjectManagerProxy::new(&bus, DESTINATION, PATH).await?;
+    let mut devices = Devices::default();
+    list(&manager, &mut devices).await?;
+    let mut disks = devices.erasable().map(|(disk, _)| disk);
+    Ok(disks.find(|disk| disk.name == name))
+}
+
 /// Unmounts every file system of `disk`, so that it can be erased or taken away.
 pub async fn unmount(disk: &Disk) -> zbus::Result<()> {
     unmount_on(&bus::system_waiting(Some(MOUNT_TIMEOUT)).await?, disk).await
@@ -735,8 +800,19 @@ pub enum Hold {
     /// It counts as unplugged, and is not mounted: `quiet` tells once no mount asked before
     /// is under way.
     Take { drive: String, quiet: Sender<()> },
-    /// Its file systems are mounted again, or the new ones if it was `erased`.
-    Release { drive: String, erased: bool },
+    /// It is this console's again.
+    Release { drive: String, now: Now },
+}
+
+/// What a disk that was held has become.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Now {
+    /// Its file systems are mounted again, unless they are for another console.
+    Unchanged,
+    /// Its new file systems are mounted.
+    Erased,
+    /// Nothing on it is for this console: it waits to be taken away.
+    ForAnotherConsole,
 }
 
 /// Keeps the file systems of `disk` from being mounted, until its release.
@@ -1115,6 +1191,7 @@ mod tests {
             model: None,
             size: games.size,
             drive: "/org/freedesktop/UDisks2/drives/nvme1n1".into(),
+            sequence: None,
         };
         let another = Disk {
             drive: "/org/freedesktop/UDisks2/drives/another".into(),
@@ -1157,6 +1234,7 @@ mod tests {
             model: Some("Disk 512".into()),
             size: 512_110_190_592,
             drive: "/org/freedesktop/UDisks2/drives/console".into(),
+            sequence: None,
         };
         assert_eq!(disks.recv_timeout(TIMEOUT)?, std::slice::from_ref(&console));
         udisks.connect("unnamed", "", 31_268_536_320, &link("mmcblk1"))?;
@@ -1165,6 +1243,7 @@ mod tests {
             model: None,
             size: 31_268_536_320,
             drive: "/org/freedesktop/UDisks2/drives/unnamed".into(),
+            sequence: None,
         };
         assert_eq!(disks.recv_timeout(TIMEOUT)?, [console, unnamed]);
         Ok(())
@@ -1212,6 +1291,18 @@ mod tests {
         devices
     }
 
+    /// udisks2 finds the bus of both the same, and only the card removable.
+    #[test]
+    fn a_card_in_a_built_in_reader_can_be_taken_away_and_an_internal_memory_cannot() {
+        let drive = |removable| DriveFacts {
+            bus: "sdio".into(),
+            removable,
+            ..DriveFacts::default()
+        };
+        assert!(drive(true).is_removable());
+        assert!(!drive(false).is_removable());
+    }
+
     #[test]
     fn a_disk_to_erase_counts_as_unplugged_until_it_is_released() {
         let mut devices = devices(&[Some("/run/media/games")], false);
@@ -1242,10 +1333,88 @@ mod tests {
         assert_eq!(devices.drives(), []);
         devices.hold(Hold::Release {
             drive: "/drive".into(),
-            erased: false,
+            now: Now::Unchanged,
         });
         assert_eq!(devices.take_unmounted(), []);
         assert_eq!(devices.drives().len(), 1);
+    }
+
+    #[test]
+    fn a_disk_written_for_another_console_waits_to_be_taken_away() {
+        let mut devices = devices(&[None], false);
+        let drive = devices.objects.entry("/drive".into()).or_default();
+        drive.drive.get_or_insert_default().size = 64;
+        let (quiet, _) = async_channel::bounded(1);
+        let drive = "/drive".to_owned();
+        devices.hold(Hold::Take { drive, quiet });
+        devices.hold(Hold::Release {
+            drive: "/drive".into(),
+            now: Now::ForAnotherConsole,
+        });
+        assert_eq!(devices.take_unmounted(), []);
+        // Its reader has another card later.
+        for (size, mounts) in [(0_u64, 0), (64, 1)] {
+            let size = OwnedVariant::from(size);
+            devices.update("/drive", DRIVE, &HashMap::from([("Size".to_owned(), size)]));
+            devices.mounts.clear();
+            if mounts == 0 {
+                let block = devices.objects.remove("/block/0");
+                assert_eq!(devices.take_unmounted(), []);
+                devices
+                    .objects
+                    .extend(block.map(|block| ("/block/0".to_owned(), block)));
+            } else {
+                assert_eq!(devices.take_unmounted().len(), mounts);
+            }
+        }
+    }
+
+    #[test]
+    fn a_disk_written_for_another_console_can_be_prepared_for_games() {
+        let mut devices = devices(&[None], false);
+        let drive = devices.objects.entry("/drive".into()).or_default();
+        drive.drive.get_or_insert_default().size = 64;
+        for now in [Now::ForAnotherConsole, Now::Unchanged, Now::Erased] {
+            assert_eq!(
+                devices.take_unmounted().len(),
+                usize::from(now == Now::ForAnotherConsole)
+            );
+            devices.mounts.clear();
+            let (quiet, _) = async_channel::bounded(1);
+            let drive = "/drive".to_owned();
+            devices.hold(Hold::Take { drive, quiet });
+            devices.mounts.clear();
+            let drive = "/drive".to_owned();
+            devices.hold(Hold::Release { drive, now });
+        }
+        assert_eq!(devices.take_unmounted().len(), 1, "its new file system");
+    }
+
+    #[test]
+    fn the_next_card_of_a_reader_is_another_disk() {
+        let mut devices = devices(&[], false);
+        let drive = devices.objects.entry("/drive".into()).or_default();
+        drive.drive.get_or_insert_default().size = 64;
+        let mut cards = [7, 8].map(|sequence: u64| {
+            let symlinks = vec![
+                Path::new(ERASABLE).join("sda"),
+                Path::new(BY_SEQUENCE).join(sequence.to_string()),
+            ];
+            let block = Block {
+                drive: "/drive".into(),
+                symlinks,
+                ..Block::default()
+            };
+            devices
+                .objects
+                .entry("/block/sda".into())
+                .or_default()
+                .block = Some(block);
+            devices.erasable().map(|(disk, _)| disk).next()
+        });
+        let [first, second] = cards.each_mut().map(Option::take);
+        assert_eq!(first.as_ref().and_then(|disk| disk.sequence), Some(7));
+        assert_ne!(first, second);
     }
 
     #[test]
@@ -1269,7 +1438,7 @@ mod tests {
         assert_eq!(devices.take_unmounted(), []);
         devices.hold(Hold::Release {
             drive: "/drive".into(),
-            erased: true,
+            now: Now::Erased,
         });
         assert_eq!(devices.take_unmounted().len(), 1);
     }

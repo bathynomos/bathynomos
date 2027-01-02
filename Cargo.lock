@@ -436,6 +436,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-card"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-release",
+ "bathynomos-system",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "signal-hook",
+ "tempfile",
+ "tracing",
+ "zip",
+]
+
+[[package]]
 name = "bathynomos-components"
 version = "0.0.0"
 dependencies = [
@@ -1328,6 +1344,7 @@ dependencies = [
  "async-channel",
  "async-io",
  "bathynomos-achievements",
+ "bathynomos-card",
  "bathynomos-components",
  "bathynomos-design",
  "bathynomos-games",
@@ -6945,6 +6962,7 @@ dependencies = [
  "anyhow",
  "async-io",
  "base64 0.22.1",
+ "bathynomos-card",
  "bathynomos-components",
  "bathynomos-games",
  "bathynomos-library",

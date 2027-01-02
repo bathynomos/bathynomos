@@ -68,6 +68,7 @@ mod earlier_saves;
 mod elsewhere;
 mod home_saves;
 pub(super) mod my_devices;
+mod other_console;
 mod sending;
 
 const UNIT: &str = "bathynomos-game-1.service";
@@ -375,6 +376,7 @@ impl Console {
                 | Subject::UpdateOn(_)
                 | Subject::Controller(_)
                 | Subject::GamesDrives
+                | Subject::Card
                 | Subject::Storage
                 | Subject::Engines
                 | Subject::Battery => None,
@@ -16821,6 +16823,7 @@ fn internal_disk(name: &str) -> Disk {
         model: None,
         size: 512_000_000_000,
         drive: String::new(),
+        sequence: None,
     }
 }
 
@@ -19918,6 +19921,7 @@ fn games_disk(name: &str) -> Disk {
         model: Some("Backup".into()),
         size: 2_000_000_000_000,
         drive: format!("Backup_{name}"),
+        sequence: None,
     }
 }
 
@@ -19952,6 +19956,7 @@ impl Console {
         self.input(Input::GamesDrives(GamesDrives {
             partitions,
             disks: disks.iter().copied().map(games_disk).collect(),
+            removable: Vec::new(),
         }))
     }
 

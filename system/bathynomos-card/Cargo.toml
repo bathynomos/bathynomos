@@ -1,0 +1,23 @@
+[package]
+name = "bathynomos-card"
+description = "Writes the card or the drive that installs BathynomOS on another console"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+bathynomos-release = { path = "../bathynomos-release" }
+bathynomos-system = { path = "../bathynomos-system" }
+rustix = { version = "1", features = ["fs"] }
+serde.workspace = true
+serde_json.workspace = true
+signal-hook = "0.3"
+tempfile.workspace = true
+tracing.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[lints]
+workspace = true
