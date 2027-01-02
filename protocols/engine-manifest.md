@@ -695,7 +695,9 @@ The shell drives game units through the `bathynomos-games` library.
      the user manager's cache root and names in `$CACHE_DIRECTORY`;
    - `Environment`: `WAYLAND_DISPLAY=<absolute path of the security context
      socket>`, `BATHYNOMOS_GAME=<game id>`, `BATHYNOMOS_PROFILE=<profile id>`,
-     `BATHYNOMOS_ENGINE=<engine id>`, and `BATHYNOMOS_ACHIEVEMENTS`, for an engine
+     `BATHYNOMOS_ENGINE=<engine id>`, `BATHYNOMOS_SAVE_MEDIA=<media>`, the `media` of
+     the system's [saves](#saves) with commas between them, when the manifest has
+     them, `BATHYNOMOS_ACHIEVEMENTS`, for an engine
      that watches some, which says [whose they are](achievements.md), and
      `BATHYNOMOS_HISTORY=off`, for an app of a player who keeps no history;
    - `LogExtraFields=BATHYNOMOS_ENGINE=<engine id>`, for its journal entries;

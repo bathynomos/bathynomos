@@ -9,7 +9,7 @@ use bathynomos_achievements::watch::Session;
 use serde_json::json;
 use zbus::{Fd, Variant};
 
-use crate::manifest::Control;
+use crate::manifest::{Control, SystemSaves};
 use crate::{GameId, PlayerEngine, ProfileId, SystemId};
 
 const PREFIX: &str = "bathynomos-game-";
@@ -268,6 +268,8 @@ pub(crate) struct UnitPlan<'a> {
     /// The game's file, or the directory of its files.
     pub files: &'a str,
     pub save_dir: &'a str,
+    /// How the engine keeps the game's saves, if its manifest says.
+    pub saves: Option<&'a SystemSaves>,
     /// The file of the achievements to watch, if there is one, and whose they are.
     pub achievements: Option<(&'a str, &'a Session)>,
     /// Whether the unit has the USB drives.
@@ -311,6 +313,10 @@ impl UnitPlan<'_> {
             format!("{ENV_PROFILE}={}", self.profile),
             format!("{ENV_ENGINE}={}", self.engine),
         ];
+        environment.extend(self.saves.map(|saves| {
+            let (name, media) = saves.environment();
+            format!("{name}={media}")
+        }));
         environment.extend(
             self.achievements
                 .map(|(_, session)| format!("{ENV_ACHIEVEMENTS}={}", json!(session))),
@@ -739,7 +745,7 @@ mod tests {
     use std::collections::HashSet;
 
     use super::*;
-    use crate::{Engine, PlayerEngineDirs};
+    use crate::{Engine, PlayerEngineDirs, SaveMedium};
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -829,6 +835,7 @@ mod tests {
         paths: RuntimePaths,
         content: String,
         save_dir: String,
+        saves: Option<SystemSaves>,
         achievements: Option<(String, Session)>,
         drives: bool,
         history_off: bool,
@@ -849,6 +856,7 @@ mod tests {
                 ),
                 content: "/games/a.gba".into(),
                 save_dir: "/saves/a".into(),
+                saves: None,
                 achievements: None,
                 drives: false,
                 history_off: false,
@@ -876,6 +884,7 @@ mod tests {
                 player: self.player.as_ref(),
                 files: &self.content,
                 save_dir: &self.save_dir,
+                saves: self.saves.as_ref(),
                 achievements: self
                     .achievements
                     .as_ref()
@@ -1270,6 +1279,18 @@ mod tests {
         );
         let whose = r#"BATHYNOMOS_ACHIEVEMENTS={"digest":"0123","user":"Ada"}"#;
         assert!(elements(&properties, "Environment")?.contains(&whose.into()));
+        Ok(())
+    }
+
+    #[test]
+    fn the_unit_says_what_the_saves_are_on() -> TestResult {
+        let mut fixture = Fixture::new();
+        fixture.saves = Some(SystemSaves {
+            media: vec![SaveMedium::BatteryRam, SaveMedium::MemoryCard],
+            resume_points: false,
+        });
+        let media = "BATHYNOMOS_SAVE_MEDIA=battery-ram,memory-card".into();
+        assert!(elements(&fixture.properties()?, "Environment")?.contains(&media));
         Ok(())
     }
 

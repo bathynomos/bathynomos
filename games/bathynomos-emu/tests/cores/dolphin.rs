@@ -19,7 +19,7 @@ use crate::controls::{self, Control};
 use crate::discs::{self, Changer, Set};
 use crate::games::{BLACK, Rgb};
 use crate::machine::Machine;
-use crate::small_storage::{Filler, run_on_small_storage};
+use crate::small_storage::{Filler, check_told, run_host_on_small_storage, run_on_small_storage};
 use crate::support::harness::{
     self, Frame, Game as Running, GameHost as _, Launch, Session, wait_until,
 };
@@ -866,6 +866,45 @@ fn saving_a_gamecube_game_on_a_full_storage() -> anyhow::Result<()> {
 #[ignore = "run by `a_wii_game_saves_once_a_full_storage_has_room`"]
 fn saving_a_wii_game_on_a_full_storage() -> anyhow::Result<()> {
     WII.check_full_storage()
+}
+
+#[test]
+fn a_full_storage_is_told_of_during_a_gamecube_game() -> anyhow::Result<()> {
+    run_host_on_small_storage(
+        CORE,
+        SystemId::Gc,
+        "dolphin::playing_a_gamecube_game_on_a_full_storage",
+    )
+}
+
+#[test]
+#[ignore = "run by `a_full_storage_is_told_of_during_a_gamecube_game`"]
+fn playing_a_gamecube_game_on_a_full_storage() -> anyhow::Result<()> {
+    let cache = tempfile::tempdir()?;
+    check_told(|session| {
+        GAMECUBE.host(
+            session,
+            Game::new(System::GameCube),
+            GPU_POWER,
+            cache.path(),
+        )
+    })
+}
+
+#[test]
+fn a_full_storage_is_told_of_during_a_wii_game() -> anyhow::Result<()> {
+    run_host_on_small_storage(
+        CORE,
+        SystemId::Wii,
+        "dolphin::playing_a_wii_game_on_a_full_storage",
+    )
+}
+
+#[test]
+#[ignore = "run by `a_full_storage_is_told_of_during_a_wii_game`"]
+fn playing_a_wii_game_on_a_full_storage() -> anyhow::Result<()> {
+    let cache = tempfile::tempdir()?;
+    check_told(|session| WII.host(session, Game::new(System::Wii), GPU_POWER, cache.path()))
 }
 
 #[test]

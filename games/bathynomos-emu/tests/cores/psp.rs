@@ -5,7 +5,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, bail, ensure};
-use bathynomos_games::GameButton;
+use bathynomos_games::{GameButton, SystemId};
 use bathynomos_rcheevos::Console;
 use bathynomos_test_psp::{
     AGAIN, ASK, AUTOSAVE, COUNT, CRASH, FIRST, HEAVY, QUIT, SAVE_FILE, SAVE_RESULT, SAVED, SCREEN,
@@ -16,7 +16,7 @@ use rustix::process::Signal;
 use crate::controls::{self, Control};
 use crate::games::{BLACK, Rgb};
 use crate::machine::Machine;
-use crate::small_storage::{Filler, run_on_small_storage};
+use crate::small_storage::{Filler, check_told, run_host_on_small_storage, run_on_small_storage};
 use crate::support::harness::{self, Frame, Game, GameHost as _, Launch, Session, wait_until};
 use crate::support::kept::{Run, read_kept_save};
 use crate::video::layout;
@@ -482,6 +482,17 @@ fn saving_with_the_console_on_a_full_storage() -> anyhow::Result<()> {
     }
     ensure!(std::fs::read_dir(&directory)?.count() == 2);
     Ok(())
+}
+
+#[test]
+fn a_full_storage_is_told_of_during_a_psp_game() -> anyhow::Result<()> {
+    run_host_on_small_storage(CORE, SystemId::Psp, "psp::playing_on_a_full_storage")
+}
+
+#[test]
+#[ignore = "run by `a_full_storage_is_told_of_during_a_psp_game`"]
+fn playing_on_a_full_storage() -> anyhow::Result<()> {
+    check_told(|session| start_game(session, &game(None)))
 }
 
 /// The console's own dialogs, which many games save with, are written in letters

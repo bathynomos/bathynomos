@@ -18,6 +18,7 @@ use crate::controls::{self, Control};
 use crate::discs::{self, Changer, Set};
 use crate::games::BLACK;
 use crate::machine::Machine;
+use crate::small_storage::{check_told, run_host_on_small_storage};
 use crate::support::harness::{
     self, Frame, Game as Running, GameHost as _, Launch, Session, wait_until,
 };
@@ -263,6 +264,18 @@ fn joining_a_dreamcast_game() -> anyhow::Result<()> {
             .with_context(|| format!("{players} players"))?;
     }
     Ok(())
+}
+
+#[test]
+fn a_full_storage_is_told_of_during_a_dreamcast_game() -> anyhow::Result<()> {
+    run_host_on_small_storage(CORE, SYSTEM, "flycast::playing_on_a_full_storage")
+}
+
+#[test]
+#[ignore = "run by `a_full_storage_is_told_of_during_a_dreamcast_game`"]
+fn playing_on_a_full_storage() -> anyhow::Result<()> {
+    let cache = tempfile::tempdir()?;
+    check_told(|session| host(session, Game::new(), GPU_POWER, cache.path()))
 }
 
 #[test]

@@ -265,6 +265,18 @@ pub enum SaveMedium {
     SystemStorage,
 }
 
+impl SaveMedium {
+    /// Its name in a manifest.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::BatteryRam => "battery-ram",
+            Self::CommandChip => "command-chip",
+            Self::MemoryCard => "memory-card",
+            Self::SystemStorage => "system-storage",
+        }
+    }
+}
+
 /// How an engine keeps one system's saves.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -273,6 +285,14 @@ pub struct SystemSaves {
     pub media: Vec<SaveMedium>,
     /// Whether the engine can save a point to resume the game from.
     pub resume_points: bool,
+}
+
+impl SystemSaves {
+    /// The environment variable that names the media to the engine.
+    pub fn environment(&self) -> (&'static str, String) {
+        let media: Vec<_> = self.media.iter().map(|medium| medium.as_str()).collect();
+        ("BATHYNOMOS_SAVE_MEDIA", media.join(","))
+    }
 }
 
 /// How the shell and a running engine work together.
