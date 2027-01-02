@@ -1128,6 +1128,12 @@ fn run_once(
                     .map(|err| format!("{err:#}"))
             })
             .or_else(|| {
+                (args.scenario == Scenario::DevicesApart)
+                    .then(|| save::check_favourite(&results.guest()).err())
+                    .flatten()
+                    .map(|err| format!("{err:#}"))
+            })
+            .or_else(|| {
                 let payload = payload.as_deref()?;
                 (args.scenario == Scenario::PowerCuts)
                     .then(|| {

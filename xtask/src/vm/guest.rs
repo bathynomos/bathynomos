@@ -180,6 +180,10 @@ const IMPORTED_COVER: &str = "import/bathynomos-test.png";
 const IMPORTED_PACKAGE: &str = "import/packaged.bathynomos";
 const DAMAGED_PACKAGE: &str = "import/damaged.bathynomos";
 
+/// The ROM again, with the games that fill home with it.
+const TEST_ROM_ON_A_SHELF: &str = "shelf/bathynomos-test.gba";
+const LAST_GAME_OF_THE_SHELF: &str = "shelf/Shelf 12.gba";
+
 const TWO_SCREEN_TEST_ROM: &str = "two-screens/bathynomos-test.nds";
 const FIRST_TEST_DISC: &str = "two-discs/bathynomos-test (Disc 1).chd";
 const SECOND_TEST_DISC: &str = "two-discs/bathynomos-test (Disc 2).chd";
@@ -225,11 +229,12 @@ const GAME_OF_ENGINE: &str = "player-engine/game.htst";
 const FILE_OF_ENGINE: &str = "player-engine/original.dat";
 pub const CATALOGUE_DOWNLOAD_NAME: &str = "bathynomos-test-program.tar.gz";
 
-/// Folders of the payload that hold the games to import, and those of the import, two
+/// Folders of the payload that hold the games to import, and those of the import, my devices, two
 /// screens, two discs, several consoles, machine fit, Windows game, native game, touch app,
 /// catalogue and player engine scenarios.
 const PAYLOAD_GAMES: &str = "games";
 const PAYLOAD_IMPORT: &str = "import";
+const PAYLOAD_SHELF: &str = "shelf";
 const PAYLOAD_TWO_SCREENS: &str = "two-screens";
 const PAYLOAD_TWO_DISCS: &str = "two-discs";
 const PAYLOAD_SEVERAL_CONSOLES: &str = "several-consoles";
@@ -289,10 +294,16 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         | Scenario::ShellKilled
         | Scenario::Profiles
         | Scenario::Achievements
-        | Scenario::MyDevices
         | Scenario::PowerCuts
         | Scenario::InputPlumberKilled
         | Scenario::EmptyBattery => &[GAMEPAD_BINARY, PLAY_RECORDING, LIBRARY_BINARY, TEST_ROM],
+        Scenario::MyDevices => &[
+            GAMEPAD_BINARY,
+            PLAY_RECORDING,
+            LIBRARY_BINARY,
+            TEST_ROM_ON_A_SHELF,
+            LAST_GAME_OF_THE_SHELF,
+        ],
         Scenario::DevicesApart => &[GAMEPAD_BINARY, PLAY_RECORDING],
         Scenario::HomeService
         | Scenario::HomeServer
@@ -405,6 +416,7 @@ pub fn drive_folders(scenario: Scenario) -> Vec<&'static str> {
 /// The folder of the payload that holds the games `scenario` imports.
 pub fn games_folder(scenario: Scenario) -> &'static str {
     match scenario {
+        Scenario::MyDevices => PAYLOAD_SHELF,
         Scenario::TwoScreens => PAYLOAD_TWO_SCREENS,
         Scenario::TwoDiscs => PAYLOAD_TWO_DISCS,
         Scenario::SeveralConsoles => PAYLOAD_SEVERAL_CONSOLES,
@@ -2163,6 +2175,8 @@ mod tests {
             (Scenario::SeveralConsoles, WII_DISC),
             (Scenario::MachineFit, HEAVY_GAME),
             (Scenario::MachineFit, REFUSED_GAME),
+            (Scenario::MyDevices, TEST_ROM_ON_A_SHELF),
+            (Scenario::MyDevices, LAST_GAME_OF_THE_SHELF),
             (Scenario::WindowsGame, WINDOWS_INSTALLER),
             (Scenario::WindowsGame, WINDOWS_PATCH),
             (Scenario::WindowsGame, ASKING_INSTALLER),

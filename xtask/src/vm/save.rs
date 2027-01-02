@@ -213,9 +213,7 @@ pub fn check(scenario: Scenario, saves: &Path) -> Result<u32> {
 /// one time it was played.
 pub fn check_kept(scenario: Scenario, data: &Path, rom: &Path) -> Result<()> {
     check(scenario, &data.join("saves"))?;
-    // The catalog only names games on their way in.
-    let library = Library::open(data, &data.join("catalog"), Path::new(DISC_READER))
-        .context("failed to open the exported library")?;
+    let library = open_library(data)?;
     let games = library.games()?;
     let [game] = games.as_slice() else {
         bail!("the library has {} games, expected one", games.len());
@@ -228,6 +226,31 @@ pub fn check_kept(scenario: Scenario, data: &Path, rom: &Path) -> Result<()> {
         "the game is not what was imported"
     );
     Ok(())
+}
+
+/// Checks that the one game played is a favourite in `data`, a copy of the player's data.
+pub fn check_favourite(data: &Path) -> Result<()> {
+    let library = open_library(data)?;
+    let profile = library
+        .current_profile()?
+        .context("the console has no current profile")?;
+    let history = library.history(&profile.id)?;
+    let favourites: Vec<_> = (history.values())
+        .filter(|play| !play.play_time.is_zero())
+        .map(|play| play.favourite)
+        .collect();
+    ensure!(
+        favourites == [true],
+        "whether each game played is a favourite: {favourites:?}, expected one that is"
+    );
+    Ok(())
+}
+
+/// The library of `data`, a copy of the player's data.
+pub fn open_library(data: &Path) -> Result<Library> {
+    // The catalog only names games on their way in.
+    Library::open(data, &data.join("catalog"), Path::new(DISC_READER))
+        .context("failed to open the exported library")
 }
 
 #[cfg(test)]

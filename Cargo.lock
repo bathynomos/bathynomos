@@ -1459,12 +1459,15 @@ name = "bathynomos-test-gamepad"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "bathynomos-peer",
  "bathynomos-test-endurance",
  "bathynomos-test-save",
  "clap",
  "evdev",
  "rustix 1.1.6",
  "serde_json",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
