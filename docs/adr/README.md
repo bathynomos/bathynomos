@@ -99,3 +99,4 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0110](0110-recipes-on-64-bit-arm.md) | Recipes on 64-bit ARM | accepted |
 | [0111](0111-what-plays-films-and-music.md) | What plays films and music is a program apart from the pages | accepted, built for an application |
 | [0112](0112-the-logs-by-a-phone.md) | The logs of a console, taken with a phone | accepted |
+| [0113](0113-the-code-of-a-game-on-the-processor.md) | The code of a 3DS game runs on the processor itself, in a virtual machine | accepted, on trial, not tried on a machine |

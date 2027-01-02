@@ -358,6 +358,7 @@ pub mod ffi {
         ProblemReportRow,
         DeveloperModeRow,
         EnginesRow,
+        TrialsRow,
         FactoryResetRow,
     }
 
@@ -1746,6 +1747,7 @@ pub mod ffi {
         #[qproperty(bool, built_in_keyboards_off, READ = built_in_keyboards_off, NOTIFY = built_in_keyboards_off_changed)]
         #[qproperty(bool, reduced_motion, READ = reduced_motion, NOTIFY = reduced_motion_changed)]
         #[qproperty(bool, look_for_updates, READ = look_for_updates, NOTIFY = look_for_updates_changed)]
+        #[qproperty(bool, trials, READ = trials, NOTIFY = trials_changed)]
         #[qproperty(QList_i32, settings_sections, READ = settings_sections, NOTIFY = settings_sections_changed)]
         #[qproperty(bool, wired_on, READ = wired_on, NOTIFY = network_changed)]
         #[qproperty(bool, wired_connected, READ = wired_connected, NOTIFY = network_changed)]
@@ -2528,6 +2530,8 @@ pub mod ffi {
         fn reduced_motion(self: &ShellController) -> bool;
         /// Whether the console looks for updates online by itself.
         fn look_for_updates(self: &ShellController) -> bool;
+        /// Whether the player wants the ways of running games that are still on trial.
+        fn trials(self: &ShellController) -> bool;
         /// The sections of the Settings screen, as `SettingsSection` values.
         fn settings_sections(self: &ShellController) -> QList_i32;
         /// Whether the wired connection is on.
@@ -3034,6 +3038,8 @@ pub mod ffi {
         fn reduced_motion_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn look_for_updates_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn trials_changed(self: Pin<&mut ShellController>);
 
         /// The focused element was pressed and acts. Comes before the change
         /// it makes, while the element still has the focus.

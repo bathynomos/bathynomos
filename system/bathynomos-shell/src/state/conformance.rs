@@ -3987,6 +3987,7 @@ impl Element {
                     SettingsRow::Logs => "Problem report",
                     SettingsRow::DeveloperMode => "Developer mode",
                     SettingsRow::Engines => "Engines",
+                    SettingsRow::Trials => "Speed trials",
                     SettingsRow::FactoryReset => "Factory reset",
                 },
             )
@@ -8045,6 +8046,7 @@ impl State {
             Some(SettingsRow::AirplaneMode) => self.shell.airplane_mode(),
             Some(SettingsRow::Bluetooth) => self.shell.bluetooth_wanted(),
             Some(SettingsRow::DeveloperMode) => preferences.developer_mode,
+            Some(SettingsRow::Trials) => preferences.trials,
             _ => false,
         }
     }
@@ -8248,7 +8250,8 @@ impl State {
             .filter(|_| self.world.engines.is_some_and(|it| it.installed));
         let systems = Systems::known(&SystemId::ALL)
             .with_installed(installed.cloned())
-            .sharing(SystemId::Gba);
+            .sharing(SystemId::Gba)
+            .with_trials();
         self.handle(Input::Systems(systems));
     }
 
@@ -10343,6 +10346,10 @@ fn walk(
     shell.handle(0, Input::TimeZone(TIME_ZONE.into()));
     if plan.beyond {
         shell.handle(0, Input::Beyond(vec![SystemId::Gba]));
+    }
+    if plan.engines {
+        let systems = Systems::known(&SystemId::ALL).with_trials();
+        shell.handle(0, Input::Systems(systems));
     }
     if plan.displays {
         shell.handle(0, Input::Brightness(Some(BRIGHTNESS)));

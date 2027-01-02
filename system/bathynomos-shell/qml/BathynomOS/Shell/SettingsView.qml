@@ -482,6 +482,9 @@ Item {
             return qsTr("Developer mode");
         case Shell.EnginesRow:
             return Strings.engines;
+        case Shell.TrialsRow:
+            //: A switch, off at first. On, games run in ways that should be faster and are still being tried out. Not a test that measures the speed.
+            return qsTr("Speed trials");
         case Shell.FactoryResetRow:
             return qsTr("Factory reset");
         default:
@@ -571,6 +574,8 @@ Item {
             return qsTr("Runs games with engines that you bring.");
         case Shell.EnginesRow:
             return qsTr("Add, remove and choose the engines that you bring.");
+        case Shell.TrialsRow:
+            return qsTr("Runs some games in new ways that can be faster. Some may not work as they should.");
         case Shell.FactoryResetRow:
             return qsTr("Erases games, profiles, saves and settings.");
         default:
@@ -758,7 +763,7 @@ Item {
     function toggles(row) {
         return [Shell.FillScreenRow, Shell.InterfaceSoundsRow, Shell.VibrationRow, Shell.FoldedKeyboardRow, Shell.AirplaneModeRow,
             Shell.BluetoothRow, Shell.WiredRow, Shell.WifiRow, Shell.ReducedMotionRow, Shell.LookForUpdatesRow, Shell.ChargeLimitRow,
-            Shell.DeveloperModeRow].includes(row);
+            Shell.DeveloperModeRow, Shell.TrialsRow].includes(row);
     }
 
     function isOn(row) {
@@ -787,6 +792,8 @@ Item {
             return shell.chargeLimited;
         case Shell.DeveloperModeRow:
             return shell.developerMode;
+        case Shell.TrialsRow:
+            return shell.trials;
         default:
             return false;
         }
