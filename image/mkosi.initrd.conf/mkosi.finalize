@@ -79,16 +79,22 @@ ls -d >"$round" \
 # Then, round after round, the files that these names link to, and the libraries that they ask for.
 while [ -s "$round" ]; do
     cat "$round" >>"$kept"
-    {
-        xargs realpath --relative-to=. <"$round"
-        xargs readelf --dynamic <"$round" 2>/dev/null |
-            sed -n 's/.*(NEEDED).*\[\(.*\)\]$/\1/p' | sort --unique |
-            while read -r library; do
-                find lib lib/systemd -maxdepth 1 -name "$library"
-            done
-    } | sort --unique | grep --invert-match --line-regexp --fixed-strings --file="$kept" \
-        >"$lists/next" || true
-    mv "$lists/next" "$round"
+    xargs realpath --canonicalize-existing --relative-to=. <"$round" >"$lists/found"
+    xargs readelf --dynamic <"$round" >"$lists/dynamic"
+    sed -n 's/.*(NEEDED).*\[\(.*\)\]$/\1/p' "$lists/dynamic" | sort --unique >"$lists/needed"
+    while read -r library; do
+        if [ -e "lib/$library" ]; then
+            echo "lib/$library"
+        elif [ -e "lib/systemd/$library" ]; then
+            echo "lib/systemd/$library"
+        else
+            echo "the initrd lacks $library" >&2
+            exit 1
+        fi
+    done <"$lists/needed" >>"$lists/found"
+    sort --unique "$lists/found" >"$lists/sorted"
+    # grep fails when nothing is new, which ends the rounds.
+    grep --invert-match --line-regexp --fixed-strings --file="$kept" "$lists/sorted" >"$round" || true
 done
 
 find bin lib \( -path lib/modules -o -path lib/firmware \) -prune -o \
