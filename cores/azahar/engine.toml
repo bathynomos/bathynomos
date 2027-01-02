@@ -51,6 +51,7 @@ exec = [
     "--option", "citra_use_disk_shader_cache=enabled",
     # Off until it has run on a real console.
     "--option", "citra_keep_draws=disabled",
+    "--option", "citra_use_host_depth=disabled",
     "--option", "citra_use_libretro_save_path=LibRetro Default",
     "{content}",
 ]

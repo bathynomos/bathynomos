@@ -1,0 +1,589 @@
+Let the graphics chip reject hidden points early
+
+Each fragment shader wrote the depth, and tested the scissor box where the game
+has one, so that the graphics chip had to run it on every point, hidden or not.
+In the usual form of depth, the host's depth range gives the same value, and the
+host has a scissor box. Shaders still write the depth for the other form, and
+when the range of the game leaves [0, 1].
+
+The chip rounds the depth otherwise than the shader: where two surfaces meet, a
+few points may come from the other one.
+
+The option "Early Depth Test" holds it, for OpenGL ES, and is off by default.
+Kept draws are told apart by their depth range in both cases: a game that moves
+it at each picture has those draws translated again. Turning the option on, like
+this patch itself, has the programs of the shader cache linked again once.
+
+diff --git a/CMakeModules/GenerateSettingKeys.cmake b/CMakeModules/GenerateSettingKeys.cmake
+index 5356b93..0a9cbdd 100644
+--- a/CMakeModules/GenerateSettingKeys.cmake
++++ b/CMakeModules/GenerateSettingKeys.cmake
+@@ -46,6 +46,7 @@ foreach(KEY IN ITEMS
+     "use_disk_shader_cache"
+     "keep_draws"
+     "use_general_shaders"
++    "use_host_depth"
+     "shaders_accurate_mul"
+     "shaders_fast_precision"
+     "use_vsync"
+diff --git a/src/citra_libretro/core_settings.cpp b/src/citra_libretro/core_settings.cpp
+index 8accefe..a11b804 100644
+--- a/src/citra_libretro/core_settings.cpp
++++ b/src/citra_libretro/core_settings.cpp
+@@ -65,6 +65,7 @@ static constexpr const char* shaders_fast_precision =
+ static constexpr const char* use_disk_shader_cache = citra_setting(BaseKeys::use_disk_shader_cache);
+ static constexpr const char* keep_draws = citra_setting(BaseKeys::keep_draws);
+ static constexpr const char* use_general_shaders = citra_setting(BaseKeys::use_general_shaders);
++static constexpr const char* use_host_depth = citra_setting(BaseKeys::use_host_depth);
+ static constexpr const char* resolution_factor = citra_setting(BaseKeys::resolution_factor);
+ static constexpr const char* texture_filter = citra_setting(BaseKeys::texture_filter);
+ static constexpr const char* texture_sampling = citra_setting(BaseKeys::texture_sampling);
+@@ -426,6 +427,20 @@ static constexpr retro_core_option_v2_definition option_definitions[] = {
+         },
+         config::disabled
+     },
++    {
++        config::graphics::use_host_depth,
++        "Early Depth Test",
++        "Early Depth Test",
++        "Let the graphics chip reject hidden points before it computes their color. OpenGL ES only. Takes effect when the game starts.",
++        nullptr,
++        config::category::graphics,
++        {
++            { config::enabled, "Enabled" },
++            { config::disabled, "Disabled" },
++            { nullptr, nullptr }
++        },
++        config::disabled
++    },
+     {
+         config::graphics::resolution_factor,
+         "Internal Resolution",
+@@ -1140,6 +1155,9 @@ static void ParseGraphicsOptions(void) {
+         LibRetro::FetchVariable(config::graphics::use_general_shaders, config::disabled) ==
+         config::enabled;
+ 
++    Settings::values.use_host_depth = LibRetro::FetchVariable(config::graphics::use_host_depth,
++                                                              config::disabled) == config::enabled;
++
+     auto resolution = LibRetro::FetchVariable(config::graphics::resolution_factor, "1");
+     Settings::values.resolution_factor = std::stoi(resolution);
+ 
+diff --git a/src/common/settings.cpp b/src/common/settings.cpp
+index 10fb63c..7242fcc 100644
+--- a/src/common/settings.cpp
++++ b/src/common/settings.cpp
+@@ -101,6 +101,7 @@ void LogSettings() {
+     log_setting("Renderer_UseHwShader", values.use_hw_shader.GetValue());
+     log_setting("Renderer_KeepDraws", values.keep_draws.GetValue());
+     log_setting("Renderer_UseGeneralShaders", values.use_general_shaders.GetValue());
++    log_setting("Renderer_UseHostDepth", values.use_host_depth.GetValue());
+     log_setting("Renderer_ShadersAccurateMul", values.shaders_accurate_mul.GetValue());
+     log_setting("Renderer_ShadersFastPrecision", values.shaders_fast_precision.GetValue());
+     log_setting("Renderer_UseShaderJit", values.use_shader_jit.GetValue());
+@@ -230,6 +231,7 @@ void RestoreGlobalState(bool is_powered_on) {
+     values.use_disk_shader_cache.SetGlobal(true);
+     values.keep_draws.SetGlobal(true);
+     values.use_general_shaders.SetGlobal(true);
++    values.use_host_depth.SetGlobal(true);
+     values.shaders_accurate_mul.SetGlobal(true);
+     values.shaders_fast_precision.SetGlobal(true);
+     values.use_vsync.SetGlobal(true);
+diff --git a/src/common/settings.h b/src/common/settings.h
+index c182a4f..001a3ae 100644
+--- a/src/common/settings.h
++++ b/src/common/settings.h
+@@ -573,6 +573,7 @@ struct Values {
+     SwitchableSetting<bool> use_disk_shader_cache{true, Keys::use_disk_shader_cache};
+     SwitchableSetting<bool> keep_draws{false, Keys::keep_draws};
+     SwitchableSetting<bool> use_general_shaders{false, Keys::use_general_shaders};
++    SwitchableSetting<bool> use_host_depth{false, Keys::use_host_depth};
+     SwitchableSetting<bool> use_limit_frames_ahead_of_gpu{false,
+                                                           Keys::use_limit_frames_ahead_of_gpu};
+     SwitchableSetting<bool> use_skip_duplicate_frames{false, Keys::use_skip_duplicate_frames};
+diff --git a/src/video_core/pica/command_trace.cpp b/src/video_core/pica/command_trace.cpp
+index d2bf6a8..f9eef93 100644
+--- a/src/video_core/pica/command_trace.cpp
++++ b/src/video_core/pica/command_trace.cpp
+@@ -36,7 +36,7 @@ constexpr std::array<u8, RegsInternal::NUM_REGS> Kinds = [] {
+     set(PICA_REG_INDEX(irq_request), 16, Breaks);
+ 
+     set(PICA_REG_INDEX(rasterizer.clip_enable), 5, Compared | Written);
+-    set(PICA_REG_INDEX(rasterizer.viewport_depth_range), 2, Written);
++    set(PICA_REG_INDEX(rasterizer.viewport_depth_range), 2, Compared | Written);
+ 
+     for (const std::size_t unit :
+          {PICA_REG_INDEX(texturing.texture0), PICA_REG_INDEX(texturing.texture1),
+diff --git a/src/video_core/pica/regs_rasterizer.h b/src/video_core/pica/regs_rasterizer.h
+index 5f3ab09..1cddf14 100644
+--- a/src/video_core/pica/regs_rasterizer.h
++++ b/src/video_core/pica/regs_rasterizer.h
+@@ -222,6 +222,20 @@ struct RasterizerRegs {
+     BitField<0, 1, DepthBuffering> depthmap_enable;
+ 
+     INSERT_PADDING_WORDS(0x12);
++
++    /// The depths written for z = 0 and for z = -w
++    std::pair<float, float> DepthRange() const {
++        const float offset = f24::FromRaw(viewport_depth_near_plane).ToFloat32();
++        return {offset, offset - f24::FromRaw(viewport_depth_range).ToFloat32()};
++    }
++
++    /// True when the host can compute the depth itself from a depth range, which lets it reject
++    /// hidden fragments before running their shader
++    bool HasHostDepth() const {
++        const auto [near, far] = DepthRange();
++        return depthmap_enable == DepthBuffering::ZBuffering && near >= 0.0f && near <= 1.0f &&
++               far >= 0.0f && far <= 1.0f;
++    }
+ };
+ 
+ static_assert(sizeof(RasterizerRegs) == 0x40 * sizeof(u32),
+diff --git a/src/video_core/renderer_opengl/gl_driver.cpp b/src/video_core/renderer_opengl/gl_driver.cpp
+index 05eebc6..754addb 100644
+--- a/src/video_core/renderer_opengl/gl_driver.cpp
++++ b/src/video_core/renderer_opengl/gl_driver.cpp
+@@ -212,6 +212,8 @@ void Driver::CheckExtensionSupport() {
+                     max_uniform_block_size >=
+                         static_cast<GLint>(sizeof(Pica::Shader::Generator::VSPicaUniformSlots));
+ 
++    host_depth = is_gles && Settings::values.use_host_depth;
++
+     is_suitable = GLAD_GL_VERSION_4_3 || GLAD_GL_ES_VERSION_3_2;
+ }
+ 
+diff --git a/src/video_core/renderer_opengl/gl_driver.h b/src/video_core/renderer_opengl/gl_driver.h
+index 16dea2c..4497e7e 100644
+--- a/src/video_core/renderer_opengl/gl_driver.h
++++ b/src/video_core/renderer_opengl/gl_driver.h
+@@ -143,6 +143,11 @@ public:
+     /// Some drivers do it after the link, and the first draw waits for them.
+     void WaitForProgram(u32 program) const;
+ 
++    /// Returns true if the depth range and the scissor box of the host stand for the game's
++    bool UsesHostDepth() const {
++        return host_depth;
++    }
++
+ private:
+     bool HasExtension(std::string_view name) const;
+     void ReportDriverInfo();
+@@ -164,6 +169,7 @@ private:
+     bool clip_cull_distance{};
+     bool grouped_draws{};
+     bool parallel_shader_compile{};
++    bool host_depth{};
+     bool ext_texture_compression_s3tc{};
+     bool arb_texture_compression_bptc{};
+     bool arm_shader_framebuffer_fetch{};
+diff --git a/src/video_core/renderer_opengl/gl_rasterizer.cpp b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+index 283e805..dbdb513 100644
+--- a/src/video_core/renderer_opengl/gl_rasterizer.cpp
++++ b/src/video_core/renderer_opengl/gl_rasterizer.cpp
+@@ -622,6 +622,11 @@ bool RasterizerOpenGL::Draw(bool accelerate, bool is_indexed) {
+     // Sync the uniform data
+     UploadUniforms(accelerate);
+ 
++    const auto [near, far] = driver.UsesHostDepth() && regs.rasterizer.HasHostDepth()
++                                 ? regs.rasterizer.DepthRange()
++                                 : std::pair{0.0f, 1.0f};
++    state.depth_range = {near, far};
++
+     // Draw the vertex batch once for every wrap of the viewport
+     bool succeeded = true;
+     for (const auto& [viewport, rect] : fb_helper.Placements()) {
+@@ -632,11 +637,20 @@ bool RasterizerOpenGL::Draw(bool accelerate, bool is_indexed) {
+ 
+         // Viewport can have negative offsets or larger dimensions than our framebuffer sub-rect.
+         // Enable scissor test to prevent drawing outside of the framebuffer region
++        Common::Rectangle<s32> box{static_cast<s32>(rect.left), static_cast<s32>(rect.top),
++                                   static_cast<s32>(rect.right), static_cast<s32>(rect.bottom)};
++        if (driver.UsesHostDepth() &&
++            regs.rasterizer.scissor_test.mode == Pica::RasterizerRegs::ScissorMode::Include) {
++            box.left = std::max(box.left, scissor_x1);
++            box.bottom = std::max(box.bottom, scissor_y1);
++            box.right = std::max(box.left, std::min(box.right, scissor_x2));
++            box.top = std::max(box.bottom, std::min(box.top, scissor_y2));
++        }
+         state.scissor.enabled = true;
+-        state.scissor.x = rect.left;
+-        state.scissor.y = rect.bottom;
+-        state.scissor.width = rect.GetWidth();
+-        state.scissor.height = rect.GetHeight();
++        state.scissor.x = box.left;
++        state.scissor.y = box.bottom;
++        state.scissor.width = box.GetWidth();
++        state.scissor.height = box.GetHeight();
+ 
+         if (accelerate) {
+             succeeded = AccelerateDrawBatchInternal(is_indexed);
+diff --git a/src/video_core/renderer_opengl/gl_shader_manager.cpp b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+index 22ce05c..75b55db 100644
+--- a/src/video_core/renderer_opengl/gl_shader_manager.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_manager.cpp
+@@ -147,8 +147,8 @@ private:
+ class TrivialVertexShader {
+ public:
+     explicit TrivialVertexShader(const Driver& driver, bool separable) : program(separable) {
+-        const auto code =
+-            GLSL::GenerateTrivialVertexShader(driver.HasClipCullDistance(), separable);
++        const auto code = GLSL::GenerateTrivialVertexShader(driver.HasClipCullDistance(), separable,
++                                                            driver.UsesHostDepth());
+         program.Create(code.c_str(), GL_VERTEX_SHADER);
+     }
+     GLuint Get() const {
+@@ -276,7 +276,8 @@ public:
+         : separable(separable), accurate_color_truncation(color_truncation),
+           programmable_vertex_shaders(separable), trivial_vertex_shader(driver, separable),
+           fixed_geometry_shaders(separable), fragment_shaders(separable),
+-          disk_cache(title_id, separable), uniform_slots(driver.HasGroupedDraws()) {
++          disk_cache(title_id, separable), uniform_slots(driver.HasGroupedDraws()),
++          host_depth(driver.UsesHostDepth()) {
+         if (separable) {
+             pipeline.Create();
+         }
+@@ -369,6 +370,7 @@ public:
+     OGLPipeline pipeline;
+     ShaderDiskCache disk_cache;
+     bool uniform_slots;
++    bool host_depth;
+     bool current_has_slots{};
+     bool current_is_general{};
+ 
+@@ -390,6 +392,7 @@ public:
+         res.sanitize_mul = accurate_mul;
+         res.separable_shader = separable;
+         res.use_uniform_slots = uniform_slots;
++        res.use_full_depth_range = host_depth;
+         res.load_flags.fill(AttribLoadFlags::Float);
+ 
+         return res;
+@@ -399,6 +402,7 @@ public:
+         const ExtraFixedGSConfig extra{
+             .use_clip_planes = profile.has_clip_planes,
+             .separable_shader = separable,
++            .use_full_depth_range = host_depth,
+         };
+         return std::get<GLuint>(fixed_geometry_shaders.Get(config, extra));
+     }
+@@ -423,11 +427,12 @@ public:
+         const ExtraFixedGSConfig extra{
+             .use_clip_planes = profile.has_clip_planes,
+             .separable_shader = false,
++            .use_full_depth_range = host_depth,
+         };
+         return {
+-            .vertex = current_vs
+-                          ? current_vs->source
+-                          : GLSL::GenerateTrivialVertexShader(profile.has_clip_planes, false),
++            .vertex = current_vs ? current_vs->source
++                                 : GLSL::GenerateTrivialVertexShader(profile.has_clip_planes, false,
++                                                                     host_depth),
+             .geometry =
+                 gs_config ? GLSL::GenerateFixedGeometryShader(*gs_config, extra) : std::string{},
+             .fragment = std::move(fragment),
+@@ -454,7 +459,8 @@ public:
+     const CachedProgram* UseGeneralProgram(const PicaFixedGSConfig* gs_config,
+                                            const Pica::RegsInternal& regs,
+                                            const FSConfig& fs_config) {
+-        const FSConfig scene = FSConfig{regs, false, accurate_color_truncation}.WithoutMaterial();
++        const FSConfig scene =
++            FSConfig{regs, false, accurate_color_truncation, host_depth}.WithoutMaterial();
+         ShaderTuple hashes = current;
+         hashes.fs_hash = scene.Hash();
+         const u64 id = Common::HashCombine(hashes.GetConfigHash(), u64{1});
+@@ -562,7 +568,7 @@ void ShaderProgramManager::UseTrivialGeometryShader() {
+ 
+ void ShaderProgramManager::UseFragmentShader(const Pica::RegsInternal& regs,
+                                              const Pica::Shader::UserConfig& user) {
+-    FSConfig fs_config{regs, false, impl->accurate_color_truncation};
++    FSConfig fs_config{regs, false, impl->accurate_color_truncation, impl->host_depth};
+     const auto [it_regs, new_regs] = impl->reg_hash_to_fs.try_emplace(fs_config.Hash());
+     if (!new_regs) {
+         std::tie(impl->current.fs_hash, impl->current.fs) = it_regs->second;
+@@ -613,7 +619,7 @@ std::chrono::nanoseconds ShaderProgramManager::ApplyTo(OpenGLState& state,
+         Impl::CachedProgram& cached = impl->program_cache[unique_identifier];
+         if (cached.program.handle == 0) {
+             const PicaFixedGSConfig gs_config{regs};
+-            const FSConfig fs_config{regs, true, impl->accurate_color_truncation};
++            const FSConfig fs_config{regs, true, impl->accurate_color_truncation, impl->host_depth};
+             const PicaFixedGSConfig* const geometry = impl->current.gs_hash ? &gs_config : nullptr;
+             OGLProgram program;
+             if (impl->general_gate.IsOpen() && user.IsCacheable()) {
+@@ -716,7 +722,8 @@ void ShaderProgramManager::BuildPrograms(const std::vector<ShaderDiskCacheRaw>&
+             impl->vs_raws.emplace(Common::HashCombine(vertex.shader->hash, gs_hash), id);
+             vertex_shaders.emplace(id, vertex);
+         } else {
+-            const FSConfig config{raw.GetRawShaderConfig(), true, impl->accurate_color_truncation};
++            const FSConfig config{raw.GetRawShaderConfig(), true, impl->accurate_color_truncation,
++                                  impl->host_depth};
+             impl->fs_raws.emplace(config.Hash(), id);
+             fragment_shaders.emplace(id, config);
+         }
+@@ -844,7 +851,7 @@ void ShaderProgramManager::LoadDiskCache(const std::atomic_bool& stop_loading,
+                 } else if (raw.GetProgramType() == ProgramType::FS) {
+                     // TODO: Support UserConfig in disk shader cache
+                     const FSConfig conf(raw.GetRawShaderConfig(), true,
+-                                        impl->accurate_color_truncation);
++                                        impl->accurate_color_truncation, impl->host_depth);
+                     std::scoped_lock lock(mutex);
+                     impl->fragment_shaders.Inject(conf, std::move(shader));
+                 } else {
+@@ -956,7 +963,7 @@ void ShaderProgramManager::LoadDiskCache(const std::atomic_bool& stop_loading,
+             } else if (raw.GetProgramType() == ProgramType::FS) {
+                 // TODO: Support UserConfig in disk shader cache
+                 const FSConfig fs_config{raw.GetRawShaderConfig(), true,
+-                                         impl->accurate_color_truncation};
++                                         impl->accurate_color_truncation, impl->host_depth};
+                 code = GLSL::GenerateFragmentShader(fs_config, {}, impl->profile);
+                 OGLShaderStage stage{impl->separable};
+                 stage.Create(code.c_str(), GL_FRAGMENT_SHADER);
+diff --git a/src/video_core/renderer_opengl/gl_state.cpp b/src/video_core/renderer_opengl/gl_state.cpp
+index 1fbaa1f..eb73f1e 100644
+--- a/src/video_core/renderer_opengl/gl_state.cpp
++++ b/src/video_core/renderer_opengl/gl_state.cpp
+@@ -89,6 +89,8 @@ OpenGLState::OpenGLState() {
+     viewport.width = 0;
+     viewport.height = 0;
+ 
++    depth_range = {0.0f, 1.0f};
++
+     clip_distance = {};
+ 
+     renderbuffer = 0;
+@@ -345,6 +347,10 @@ void OpenGLState::Apply() const {
+         glViewport(viewport.x, viewport.y, viewport.width, viewport.height);
+     }
+ 
++    if (depth_range != cur_state.depth_range) {
++        glDepthRangef(depth_range[0], depth_range[1]);
++    }
++
+     // Clip distance
+     if (!GLES || GLAD_GL_EXT_clip_cull_distance) {
+         for (std::size_t i = 0; i < clip_distance.size(); ++i) {
+diff --git a/src/video_core/renderer_opengl/gl_state.h b/src/video_core/renderer_opengl/gl_state.h
+index c5b9e8c..14bf721 100644
+--- a/src/video_core/renderer_opengl/gl_state.h
++++ b/src/video_core/renderer_opengl/gl_state.h
+@@ -158,6 +158,8 @@ public:
+         GLsizei height;
+     } viewport;
+ 
++    std::array<GLfloat, 2> depth_range; // GL_DEPTH_RANGE
++
+     std::array<bool, 2> clip_distance; // GL_CLIP_DISTANCE
+ 
+     GLuint renderbuffer; // GL_RENDERBUFFER_BINDING
+diff --git a/src/video_core/shader/generator/glsl_fs_shader_gen.cpp b/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
+index a2d627c..b6d48f3 100644
+--- a/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
+@@ -228,7 +228,9 @@ vec4 secondary_fragment_color = vec4(0.0);
+     if (config.framebuffer.shadow_rendering) {
+         WriteShadow();
+     } else {
+-        out += "gl_FragDepth = depth;\n";
++        if (!config.framebuffer.host_depth) {
++            out += "gl_FragDepth = depth;\n";
++        }
+         // Round the final fragment color to maintain the PICA's 8 bits of precision
+         out += "combiner_output = byteround(combiner_output);\n";
+         WriteBlending();
+@@ -243,14 +245,18 @@ vec4 secondary_fragment_color = vec4(0.0);
+ }
+ 
+ void FragmentModule::WriteDepth() {
++    if (config.framebuffer.host_depth) {
++        out += "float depth = gl_FragCoord.z;\n";
++        return;
++    }
+     // The PICA depth range is [-1, 0]. The vertex shader outputs the negated Z value, otherwise
+     // unmodified. When the depth range is [-1, 1], it is converted into [near, far] = [0, 1].
+     // This compresses our effective range into [0.5, 1]. To account for this we un-negate the value
+     // to range [-1, -0.5], multiply by 2 to the range [-2, -1], and add 1 to arrive back at the
+-    // original range of [-1, 0]. If the depth range is [0, 1], so all we need to do is
+-    // un-negate the value to range [-1, 0]. Once we have z_over_w, we can do our own transformation
+-    // according to PICA specification.
+-    if (profile.has_minus_one_to_one_range) {
++    // original range of [-1, 0]. If the depth range is [0, 1], or if the vertex shader spread the
++    // value over the full range, all we need to do is un-negate the value to range [-1, 0]. Once we
++    // have z_over_w, we can do our own transformation according to PICA specification.
++    if (profile.has_minus_one_to_one_range && !config.framebuffer.full_depth_range) {
+         out += "float z_over_w = -2.0 * gl_FragCoord.z + 1.0;\n";
+     } else {
+         out += "float z_over_w = -gl_FragCoord.z;\n";
+diff --git a/src/video_core/shader/generator/glsl_shader_gen.cpp b/src/video_core/shader/generator/glsl_shader_gen.cpp
+index 65eedc2..ff42d6c 100644
+--- a/src/video_core/shader/generator/glsl_shader_gen.cpp
++++ b/src/video_core/shader/generator/glsl_shader_gen.cpp
+@@ -92,6 +92,10 @@ constexpr std::string_view PositionOutput =
+     "    gl_Position = vec4(vtx_pos.x, vtx_pos.y, -vtx_pos.z, vtx_pos.w);\n";
+ #endif
+ 
++/// Spreads z over the whole depth range of OpenGL, [-w, w].
++constexpr std::string_view FullDepthRange =
++    "    gl_Position.z = 2.0 * gl_Position.z - gl_Position.w;\n";
++
+ static std::string GetVertexInterfaceDeclaration(bool is_output, bool use_clip_planes,
+                                                  bool separable_shader) {
+     std::string out;
+@@ -130,7 +134,8 @@ static std::string GetVertexInterfaceDeclaration(bool is_output, bool use_clip_p
+     return out;
+ }
+ 
+-std::string GenerateTrivialVertexShader(bool use_clip_planes, bool separable_shader) {
++std::string GenerateTrivialVertexShader(bool use_clip_planes, bool separable_shader,
++                                        bool use_full_depth_range) {
+     std::string out;
+     if (separable_shader) {
+         out += "#extension GL_ARB_separate_shader_objects : enable\n";
+@@ -166,6 +171,9 @@ void main() {
+     }
+ )";
+     out += PositionOutput;
++    if (use_full_depth_range) {
++        out += FullDepthRange;
++    }
+     if (use_clip_planes) {
+         out += R"(
+         gl_ClipDistance[0] = -vtx_pos.z; // fixed PICA clipping plane z <= 0
+@@ -291,6 +299,9 @@ std::string GenerateVertexShader(const ShaderSetup& setup, const PicaVSConfig& c
+         out += "        vtx_pos.y = -vtx_pos.y;\n";
+         out += "    }\n";
+         out += PositionOutput;
++        if (extra.use_full_depth_range) {
++            out += FullDepthRange;
++        }
+         if (extra.use_clip_planes) {
+             out += "    gl_ClipDistance[0] = -vtx_pos.z;\n"; // fixed PICA clipping plane z <= 0
+             out += "    if (enable_clip1) {\n";
+@@ -393,6 +404,9 @@ struct Vertex {
+     out += "        vtx_pos.y = -vtx_pos.y;\n";
+     out += "    }\n";
+     out += PositionOutput;
++    if (extra.use_full_depth_range) {
++        out += FullDepthRange;
++    }
+     if (extra.use_clip_planes) {
+         out += "    gl_ClipDistance[0] = -vtx_pos.z;\n"; // fixed PICA clipping plane z <= 0
+         out += "    if (enable_clip1) {\n";
+diff --git a/src/video_core/shader/generator/glsl_shader_gen.h b/src/video_core/shader/generator/glsl_shader_gen.h
+index 21bb068..0e4e6ef 100644
+--- a/src/video_core/shader/generator/glsl_shader_gen.h
++++ b/src/video_core/shader/generator/glsl_shader_gen.h
+@@ -37,9 +37,11 @@ namespace Pica::Shader::Generator::GLSL {
+ /**
+  * Generates the GLSL vertex shader program source code that accepts vertices from software shader
+  * and directly passes them to the fragment shader.
++ * @param use_full_depth_range Spreads z over the whole depth range of OpenGL
+  * @returns String of the shader source code
+  */
+-std::string GenerateTrivialVertexShader(bool use_clip_planes, bool separable_shader);
++std::string GenerateTrivialVertexShader(bool use_clip_planes, bool separable_shader,
++                                        bool use_full_depth_range = false);
+ 
+ /**
+  * Generates the GLSL vertex shader program source code for the given VS program
+diff --git a/src/video_core/shader/generator/pica_fs_config.cpp b/src/video_core/shader/generator/pica_fs_config.cpp
+index 79b30ee..0b1277d 100644
+--- a/src/video_core/shader/generator/pica_fs_config.cpp
++++ b/src/video_core/shader/generator/pica_fs_config.cpp
+@@ -10,11 +10,18 @@
+ 
+ namespace Pica::Shader {
+ 
+-FramebufferConfig::FramebufferConfig(const Pica::RegsInternal& regs, bool store_color_format) {
++FramebufferConfig::FramebufferConfig(const Pica::RegsInternal& regs, bool store_color_format,
++                                     bool use_host_depth) {
+     const auto& output_merger = regs.framebuffer.output_merger;
+     scissor_test_mode.Assign(regs.rasterizer.scissor_test.mode);
++    if (use_host_depth && scissor_test_mode == Pica::RasterizerRegs::ScissorMode::Include) {
++        // The rasterizer gives the box to the host
++        scissor_test_mode.Assign(Pica::RasterizerRegs::ScissorMode::Disabled);
++    }
+     depthmap_enable.Assign(regs.rasterizer.depthmap_enable);
+     shadow_rendering.Assign(regs.framebuffer.IsShadowRendering());
++    host_depth.Assign(use_host_depth && regs.rasterizer.HasHostDepth());
++    full_depth_range.Assign(use_host_depth);
+     alpha_test_func.Assign(output_merger.alpha_test.enable
+                                ? output_merger.alpha_test.func.Value()
+                                : Pica::FramebufferRegs::CompareFunc::Always);
+@@ -611,9 +618,10 @@ FramebufferConfig::ColorTruncation FramebufferConfig::GetColorTruncation() const
+     return result;
+ }
+ 
+-FSConfig::FSConfig(const Pica::RegsInternal& regs, bool normalize, bool store_color_format)
+-    : framebuffer{regs, store_color_format}, texture{regs.texturing}, lighting{regs.lighting},
+-      proctex{regs.texturing} {
++FSConfig::FSConfig(const Pica::RegsInternal& regs, bool normalize, bool store_color_format,
++                   bool use_host_depth)
++    : framebuffer{regs, store_color_format, use_host_depth}, texture{regs.texturing},
++      lighting{regs.lighting}, proctex{regs.texturing} {
+     if (normalize) {
+         Normalize();
+     }
+diff --git a/src/video_core/shader/generator/pica_fs_config.h b/src/video_core/shader/generator/pica_fs_config.h
+index ed02428..314140c 100644
+--- a/src/video_core/shader/generator/pica_fs_config.h
++++ b/src/video_core/shader/generator/pica_fs_config.h
+@@ -63,7 +63,8 @@ struct BlendConfig {
+ static_assert(std::has_unique_object_representations_v<BlendConfig>);
+ 
+ struct FramebufferConfig {
+-    explicit FramebufferConfig(const Pica::RegsInternal& regs, bool store_color_format = false);
++    explicit FramebufferConfig(const Pica::RegsInternal& regs, bool store_color_format = false,
++                               bool use_host_depth = false);
+ 
+     /// Stored in color_format when the color format is not needed
+     static constexpr auto NoColorFormat = static_cast<Pica::FramebufferRegs::ColorFormat>(7);
+@@ -81,6 +82,10 @@ struct FramebufferConfig {
+         /// Color buffer format, only stored for the titles that need the accurate color truncation
+         BitField<12, 3, Pica::FramebufferRegs::ColorFormat> color_format;
+         BitField<15, 1, u32> truncate_color;
++        /// The host computes the depth, see RasterizerRegs::HasHostDepth
++        BitField<16, 1, u32> host_depth;
++        /// The vertex shaders spread z over the whole depth range of OpenGL
++        BitField<17, 1, u32> full_depth_range;
+     };
+     BlendConfig requested_rgb_blend{};
+     BlendConfig requested_alpha_blend{};
+@@ -109,7 +114,8 @@ struct FramebufferConfig {
+             // fields
+             FIELD_HASH(alpha_test_func), FIELD_HASH(scissor_test_mode), FIELD_HASH(depthmap_enable),
+             FIELD_HASH(logic_op), FIELD_HASH(shadow_rendering), FIELD_HASH(alphablend_enable),
+-            FIELD_HASH(color_format), FIELD_HASH(truncate_color), FIELD_HASH(requested_rgb_blend),
++            FIELD_HASH(color_format), FIELD_HASH(truncate_color), FIELD_HASH(host_depth),
++            FIELD_HASH(full_depth_range), FIELD_HASH(requested_rgb_blend),
+             FIELD_HASH(requested_alpha_blend), FIELD_HASH(requested_logic_op),
+ 
+             // nested layout
+@@ -407,7 +413,7 @@ static_assert(std::has_unique_object_representations_v<UserConfig>);
+ 
+ struct FSConfig {
+     explicit FSConfig(const Pica::RegsInternal& regs, bool normalize = true,
+-                      bool store_color_format = false);
++                      bool store_color_format = false, bool use_host_depth = false);
+ 
+     void Normalize();
+ 
+diff --git a/src/video_core/shader/generator/shader_gen.h b/src/video_core/shader/generator/shader_gen.h
+index 1710467..627ebd7 100644
+--- a/src/video_core/shader/generator/shader_gen.h
++++ b/src/video_core/shader/generator/shader_gen.h
+@@ -162,6 +162,7 @@ struct ExtraVSConfig {
+     u8 sanitize_mul;
+     u8 separable_shader;
+     u8 use_uniform_slots; // Unless the program reads UniformSlotRegister itself
++    u8 use_full_depth_range;
+ 
+     // Load operations to apply to the input vertex data
+     std::array<AttribLoadFlags, 16> load_flags;
+@@ -181,6 +182,7 @@ struct PicaFixedGSConfig : Common::HashableStruct<PicaGSConfigState> {
+ struct ExtraFixedGSConfig {
+     u8 use_clip_planes;
+     u8 separable_shader;
++    u8 use_full_depth_range{};
+ };
+ 
+ } // namespace Pica::Shader::Generator
