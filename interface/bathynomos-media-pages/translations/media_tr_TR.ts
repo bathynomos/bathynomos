@@ -439,6 +439,67 @@
     </message>
 </context>
 <context>
+    <name>KeyWords</name>
+    <message>
+        <source>abc</source>
+        <extracomment>On the key of the on-screen keyboard that shows the letters again.</extracomment>
+        <translation>abc</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <extracomment>On the space bar of the on-screen keyboard.</extracomment>
+        <translation>Boşluk</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>On the key of the on-screen keyboard that accepts the text.</extracomment>
+        <translation>Tamam</translation>
+    </message>
+    <message>
+        <source>Keyboard layout: %1</source>
+        <extracomment>The spoken name of the key that changes where the letters of the on-screen keyboard stand. %1 is where they stand: &quot;AZERTY&quot;.</extracomment>
+        <translation>Klavye düzeni: %1</translation>
+    </message>
+    <message>
+        <source>Backspace</source>
+        <extracomment>The spoken name of the key that erases the character before.</extracomment>
+        <translation>Sil</translation>
+    </message>
+    <message>
+        <source>Shift, locked</source>
+        <extracomment>The spoken name of the Shift key while all letters are capitals.</extracomment>
+        <translation>Shift, kilitli</translation>
+    </message>
+    <message>
+        <source>Shift, on</source>
+        <extracomment>The spoken name of the Shift key while the next letter is a capital.</extracomment>
+        <translation>Shift, açık</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Shift</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <extracomment>The spoken names of the key that changes the page of the keyboard.</extracomment>
+        <translation>Harfler</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>Simgeler</translation>
+    </message>
+    <message>
+        <source>Caret left</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>İmleç sola</translation>
+    </message>
+    <message>
+        <source>Caret right</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>İmleç sağa</translation>
+    </message>
+</context>
+<context>
     <name>MediaView</name>
     <message>
         <source>Films</source>
@@ -493,6 +554,20 @@
         <translation>Tüm kitaplar ve çizgi romanlar</translation>
     </message>
     <message>
+        <source>Add a podcast</source>
+        <translation>Podcast ekle</translation>
+    </message>
+    <message>
+        <source>Follow</source>
+        <extracomment>A button: to have the new episodes of a podcast.</extracomment>
+        <translation>Takip et</translation>
+    </message>
+    <message>
+        <source>Stop following</source>
+        <extracomment>A button: to have the new episodes of a podcast no more.</extracomment>
+        <translation>Takibi bırak</translation>
+    </message>
+    <message>
         <source>Listen</source>
         <translation>Dinle</translation>
     </message>
@@ -513,6 +588,11 @@
         <translation>Geri</translation>
     </message>
     <message>
+        <source>Podcasts for “%1”</source>
+        <extracomment>%1 is what the player looked for.</extracomment>
+        <translation>“%1” için podcast’ler</translation>
+    </message>
+    <message>
         <source>Now playing</source>
         <translation>Şimdi çalıyor</translation>
     </message>
@@ -521,8 +601,24 @@
         <translation>Tamam</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>Podcast’lerin kaydedilemedi</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>Bu kitap açılmadı</translation>
+    </message>
+    <message>
+        <source>This podcast cannot be followed now</source>
+        <translation>Bu podcast şu anda takip edilemiyor</translation>
+    </message>
+    <message>
+        <source>Its feed did not answer. Try again later.</source>
+        <translation>Akışı yanıt vermedi. Daha sonra yeniden dene.</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>Bu cihazda yer kalmamış olabilir.</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>
@@ -543,6 +639,45 @@
     <message>
         <source>Something went wrong. Try again in a moment.</source>
         <translation>Bir şeyler ters gitti. Birazdan yeniden deneyin.</translation>
+    </message>
+</context>
+<context>
+    <name>SearchPage</name>
+    <message>
+        <source>Hold for accents</source>
+        <translation>Aksan için basılı tut</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Geri</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>İptal</translation>
+    </message>
+    <message>
+        <source>Which podcast do you want to add?</source>
+        <translation>Hangi podcast’i eklemek istiyorsunuz?</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Aranıyor…</translation>
+    </message>
+    <message>
+        <source>Its name, or the address of its feed.</source>
+        <translation>Adı ya da akışının adresi.</translation>
+    </message>
+    <message>
+        <source>No podcast was found. Check its name, or type the address of its feed.</source>
+        <translation>Podcast bulunamadı. Adını denetleyin ya da akışının adresini yazın.</translation>
+    </message>
+    <message>
+        <source>Nothing answers. Check the connection to the internet.</source>
+        <translation>Yanıt yok. İnternet bağlantısını kontrol et.</translation>
+    </message>
+    <message>
+        <source>The search did not work. Try again later.</source>
+        <translation>Arama yapılamadı. Daha sonra yeniden dene.</translation>
     </message>
 </context>
 <context>
@@ -642,6 +777,11 @@
         <source>Nothing comes next</source>
         <extracomment>The queue of songs is empty.</extracomment>
         <translation>Sırada bir şey yok</translation>
+    </message>
+    <message>
+        <source>%1 · %2 left in the episode</source>
+        <extracomment>%1 is how long a chapter of an episode is, and %2 what is left of the episode, such as &quot;42 min&quot;.</extracomment>
+        <translation>%1 · bölümün bitmesine %2</translation>
     </message>
     <message>
         <source>%1 · %2 left in the book</source>

@@ -10,6 +10,7 @@ use bathynomos_player::playback::{Order, Playback, Report, Ticket};
 use bathynomos_player::queue::{Queue, Repeat};
 
 use crate::book::{Bookmark, File, Mark, SPEEDS};
+use crate::library::Kind;
 use crate::listening::Listening;
 use crate::lyrics::Lyrics;
 use crate::timer::{self, Step, Until};
@@ -75,6 +76,8 @@ impl Choice {
 pub enum Errand {
     Play(Order<Track>),
     FindWords(Track),
+    /// The chapters that are told beside an episode.
+    FindMarks(Track),
     /// Remembers where the listener is in this book.
     Keep(String, Bookmark),
 }
@@ -304,7 +307,13 @@ impl Stage {
         let speed = listening.speed();
         self.listening = Some(listening);
         self.order(Order::Speed(speed));
+        let is_unmarked = |it: &&Track| {
+            let song = it.song();
+            song.kind == Kind::Episode && song.in_book.is_none()
+        };
+        let unmarked = files.get(file).filter(is_unmarked).cloned();
         self.change(|playback| playback.play_from(Queue::new(files, file), at.as_secs_f64()));
+        self.errands.extend(unmarked.map(Errand::FindMarks));
     }
 
     /// What plays from now on is not a book any more.
@@ -360,6 +369,9 @@ impl Stage {
 
     pub fn take(&mut self, report: Report, now: Instant) {
         match report {
+            // What was told beside a file stays when there is nothing in it: a chapter that is
+            // alone is the whole.
+            Report::Marked(_, marks) if marks.len() < 2 => {}
             Report::Marked(ticket, marks) if self.is_at(ticket) => self.learn_chapters(marks),
             Report::Reached(ticket, _) => {
                 self.change(|playback| playback.take(report));
@@ -368,6 +380,13 @@ impl Stage {
                 }
             }
             _ => self.change(|playback| playback.take(report)),
+        }
+    }
+
+    /// The chapters that are told beside an episode were found.
+    pub fn learn_marks(&mut self, track: &Track, marks: Vec<Mark>) {
+        if self.song() == Some(track) {
+            self.learn_chapters(marks);
         }
     }
 

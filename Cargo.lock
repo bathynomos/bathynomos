@@ -366,6 +366,7 @@ name = "bathynomos-app"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "bathynomos-audio-core",
  "bathynomos-controller",
  "bathynomos-design",
  "bathynomos-film-reader",
@@ -902,7 +903,6 @@ dependencies = [
  "jiff",
  "tempfile",
  "tracing",
- "uuid",
  "zip",
 ]
 

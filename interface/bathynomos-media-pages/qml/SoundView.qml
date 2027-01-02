@@ -380,7 +380,7 @@ Item {
             metrics: root.metrics
             textStyle: UiText.Title
             elide: Text.ElideRight
-            text: (root.view.isBook && root.view.album || root.view.name) ?? ""
+            text: root.view.name ?? ""
         }
 
         UiText {
@@ -427,6 +427,9 @@ Item {
                     const length = Words.time(root.view.length ?? 0);
                     if (root.view.left === undefined)
                         return length;
+                    if (root.view.isEpisode)
+                        //: %1 is how long a chapter of an episode is, and %2 what is left of the episode, such as "42 min".
+                        return qsTr("%1 · %2 left in the episode").arg(length).arg(Words.minutes(root.view.left));
                     //: %1 is how long the chapter of a book is, and %2 what is left of the book, such as "3 h 12 min".
                     return qsTr("%1 · %2 left in the book").arg(length).arg(Words.minutes(root.view.left));
                 }
