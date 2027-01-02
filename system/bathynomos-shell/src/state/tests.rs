@@ -15330,6 +15330,32 @@ fn a_button_on_the_back_takes_nothing_from_the_front() -> Result<(), Box<dyn std
 }
 
 #[test]
+fn a_layout_that_does_not_fit_here_is_still_kept() -> Result<(), Box<dyn std::error::Error>> {
+    let mut console = on_the_buttons_page_of_a_machine()?;
+    let game = console.shell.library.get(0).ok_or("a game")?.id;
+    let elsewhere = GameLayout {
+        choice: LayoutChoice::Custom,
+        custom: Some(toml::from_str("a = \"south\"")?),
+        ..GameLayout::default()
+    };
+    console.shell.game_layouts.insert(game, elsewhere.clone());
+    assert_eq!(console.shell.layout_choice(0), LayoutChoice::Console);
+
+    console.go_to(Action::Left, TO_L4);
+    console.press(Action::Accept);
+    console.press(Action::Down);
+    assert!(stores_layout(&console.press(Action::Accept)));
+    assert_eq!(
+        console.shell.stored_layout(&game),
+        GameLayout {
+            back: BackButtons::from([(BackButton::L4, GameButton::A)]),
+            ..elsewhere
+        }
+    );
+    Ok(())
+}
+
+#[test]
 fn a_button_on_the_back_can_do_nothing_again() -> Result<(), Box<dyn std::error::Error>> {
     let mut console = on_the_buttons_page_of_a_machine()?;
     console.go_to(Action::Left, TO_L4);

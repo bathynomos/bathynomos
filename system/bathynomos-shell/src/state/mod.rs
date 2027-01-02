@@ -771,7 +771,8 @@ pub enum Effect {
     StoreSettings,
     /// The library has other buttons for the games: answered by [`Input::LayoutsRead`].
     ReadLayouts,
-    /// Answered by [`Input::LayoutStored`]. The player changed [`Shell::stored_layout`] of a game, which the library keeps.
+    /// The player changed [`Shell::stored_layout`] of a game, which the library
+    /// keeps: answered by [`Input::LayoutStored`].
     StoreLayout(GameId),
     /// Answered by [`Input::LanguageAnswered`].
     SetLanguage(Language),
@@ -6350,14 +6351,10 @@ impl Shell {
         self.set_game_layout(game, layout)
     }
 
-    /// What is kept for the game, with the choice that holds here. Places that
-    /// are not those of its buttons stay: they may be of the engine of another
-    /// console.
+    /// What is kept for the game, even if this console does not use it: the
+    /// places may be of the engine of another.
     fn kept_layout(&self, game: usize) -> GameLayout {
-        GameLayout {
-            choice: self.layout_choice(game),
-            ..self.game_layout(game).cloned().unwrap_or_default()
-        }
+        self.game_layout(game).cloned().unwrap_or_default()
     }
 
     fn set_game_layout(&mut self, game: usize, layout: GameLayout) -> Vec<Effect> {
