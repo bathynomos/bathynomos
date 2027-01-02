@@ -1,0 +1,117 @@
+Sample plain textures without a level of detail
+
+The fragment shaders computed the level of detail of each texture from the size
+of a point on it. A texture with a single level and the same filter at every
+distance gives the same color at any level: its shaders now take level 0.
+
+diff --git a/src/video_core/shader/generator/glsl_fs_shader_gen.cpp b/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
+index b6d48f3..42d7366 100644
+--- a/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
++++ b/src/video_core/shader/generator/glsl_fs_shader_gen.cpp
+@@ -1918,12 +1918,20 @@ void FragmentModule::DefineTexUnitSampler(u32 texture_unit) {
+         }
+     }
+ 
++    const auto sample_2d = [&](u32 coord) {
++        if (config.texture.single_level & (1 << texture_unit)) {
++            return fmt::format("return textureLod(tex{}, texcoord{}, 0.0);", texture_unit, coord);
++        }
++        return fmt::format("return textureLod(tex{0}, texcoord{1}, getLod(texcoord{1} * "
++                           "vec2(textureSize(tex{0}, 0))) + tex_lod_bias[{0}]);",
++                           texture_unit, coord);
++    };
++
+     switch (texture_unit) {
+     case 0:
+         switch (config.texture.texture0_type) {
+         case TexturingRegs::TextureConfig::Texture2D:
+-            out += "return textureLod(tex0, texcoord0, getLod(texcoord0 * "
+-                   "vec2(textureSize(tex0, 0))) + tex_lod_bias[0]);";
++            out += sample_2d(texture_unit);
+             break;
+         case TexturingRegs::TextureConfig::Projection2D:
+             // TODO (wwylele): find the exact LOD formula for projection texture
+@@ -1947,17 +1955,9 @@ void FragmentModule::DefineTexUnitSampler(u32 texture_unit) {
+         }
+         break;
+     case 1:
+-        out += "return textureLod(tex1, texcoord1, getLod(texcoord1 * vec2(textureSize(tex1, "
+-               "0))) + tex_lod_bias[1]);";
+-        break;
+     case 2:
+-        if (config.texture.texture2_use_coord1) {
+-            out += "return textureLod(tex2, texcoord1, getLod(texcoord1 * "
+-                   "vec2(textureSize(tex2, 0))) + tex_lod_bias[2]);";
+-        } else {
+-            out += "return textureLod(tex2, texcoord2, getLod(texcoord2 * "
+-                   "vec2(textureSize(tex2, 0))) + tex_lod_bias[2]);";
+-        }
++        out +=
++            sample_2d(config.texture.texture2_use_coord1 && texture_unit == 2 ? 1 : texture_unit);
+         break;
+     case 3:
+         if (config.proctex.enable) {
+diff --git a/src/video_core/shader/generator/pica_fs_config.cpp b/src/video_core/shader/generator/pica_fs_config.cpp
+index 0b1277d..e28d5e2 100644
+--- a/src/video_core/shader/generator/pica_fs_config.cpp
++++ b/src/video_core/shader/generator/pica_fs_config.cpp
+@@ -340,13 +340,19 @@ TextureConfig::TextureConfig(const Pica::TexturingRegs& regs) {
+     shadow_texture_orthographic.Assign(regs.shadow.orthographic != 0);
+ 
+     const auto pica_textures = regs.GetTextures();
++    u32 single_level_units = 0;
+     for (u32 tex_index = 0; tex_index < 3; tex_index++) {
++        const auto& config = pica_textures[tex_index].config;
++        if (config.lod.max_level == 0 && config.mag_filter == config.min_filter) {
++            single_level_units |= 1 << tex_index;
++        }
+         requested_wrap[tex_index].s = pica_textures[tex_index].config.wrap_s;
+         requested_wrap[tex_index].t = pica_textures[tex_index].config.wrap_t;
+ 
+         texture_border_color[tex_index].enable_s.Assign(false);
+         texture_border_color[tex_index].enable_t.Assign(false);
+     }
++    single_level.Assign(single_level_units);
+ 
+     const auto& stages = regs.GetTevStages();
+     for (std::size_t i = 0; i < tev_stages.size(); i++) {
+@@ -633,6 +639,7 @@ FSConfig FSConfig::WithoutMaterial() const {
+     config.framebuffer.alpha_test_func.Assign(Pica::FramebufferRegs::CompareFunc::Always);
+     config.texture.Normalize();
+     config.texture.tev_stages = {};
++    config.texture.single_level.Assign(0);
+     config.texture.combiner_buffer_input.Assign(0);
+     config.lighting.Normalize();
+     return config;
+@@ -681,6 +688,7 @@ void FSConfig::Normalize() {
+         if (!units_read[unit]) {
+             texture.texture_border_color[unit] = {};
+             texture.requested_wrap[unit] = {WrapMode::ClampToEdge, WrapMode::ClampToEdge};
++            texture.single_level.Assign(texture.single_level & ~(1 << unit));
+         }
+     }
+     if (!units_read[0]) {
+diff --git a/src/video_core/shader/generator/pica_fs_config.h b/src/video_core/shader/generator/pica_fs_config.h
+index 314140c..9fd1081 100644
+--- a/src/video_core/shader/generator/pica_fs_config.h
++++ b/src/video_core/shader/generator/pica_fs_config.h
+@@ -191,6 +191,8 @@ struct TextureConfig {
+         BitField<12, 3, Pica::TexturingRegs::FogMode> fog_mode;
+         BitField<15, 1, u32> fog_flip;
+         BitField<16, 1, u32> shadow_texture_orthographic;
++        /// One bit for each unit whose texture is sampled the same way at any level of detail
++        BitField<17, 3, u32> single_level;
+     };
+     std::array<TextureBorder, 3> texture_border_color{};
+     std::array<TevStageConfigRaw, 6> tev_stages{};
+@@ -229,8 +231,8 @@ struct TextureConfig {
+                                    FIELD_HASH(texture0_type), FIELD_HASH(texture2_use_coord1),
+                                    FIELD_HASH(combiner_buffer_input), FIELD_HASH(fog_mode),
+                                    FIELD_HASH(fog_flip), FIELD_HASH(shadow_texture_orthographic),
+-                                   FIELD_HASH(texture_border_color), FIELD_HASH(tev_stages),
+-                                   FIELD_HASH(requested_wrap),
++                                   FIELD_HASH(single_level), FIELD_HASH(texture_border_color),
++                                   FIELD_HASH(tev_stages), FIELD_HASH(requested_wrap),
+ 
+                                    // nested layout
+                                    TextureBorder::StructHash(), TevStageConfigRaw::StructHash(),
