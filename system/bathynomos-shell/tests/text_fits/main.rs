@@ -2384,15 +2384,19 @@ fn covers(check: &mut Check, scale: UiScale) -> Result<()> {
         "StageTemplate",
         "a cover with a drive without pictures",
     );
-    let pictures = (0..30).map(|index| format!("/run/media/drive/{index} {FILE}.png").into());
-    let found = CoverReport::Found(look, pictures.collect());
-    console.input(Input::Cover(found));
+    let found = |pictures: std::ops::Range<usize>| {
+        let pictures = pictures.map(|index| format!("/run/media/drive/{index} {FILE}.png").into());
+        Input::Cover(CoverReport::Found(look, pictures.collect()))
+    };
+    console.input(found(0..30));
     for tile in ["original", "current", "picture"] {
         check.home(&mut console, "TileGrid", &format!("the {tile} cover"));
         console.press(Action::Right);
     }
     console.presses(&[Action::Down; 10]);
     check.home(&mut console, "TileGrid", "covers, scrolled");
+    console.input(found(30..60));
+    check.home(&mut console, "TileGrid", "covers, scrolled, as more come");
     console.input(Input::Cover(CoverReport::Chosen(game.id, None)));
     check.view(
         &mut console,
