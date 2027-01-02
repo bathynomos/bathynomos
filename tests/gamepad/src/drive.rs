@@ -656,7 +656,7 @@ impl Driver {
     /// From the first tile of home, once a game has been closed, goes to that `tiles` to the right.
     pub fn focus_after(&mut self, tiles: usize) -> Result<()> {
         // The shell stores the time played, by which home orders the games.
-        thread::sleep(REST_TIME);
+        self.rest();
         for _ in 0..tiles {
             self.controller.press(Press::Right)?;
         }
@@ -984,7 +984,7 @@ impl Driver {
         self.controller.press(Press::Menu)?;
         self.wait(&[CATALOGUE_OFFERED])?;
         // The shell leaves A alone for a moment once a dialog changes by itself.
-        thread::sleep(REST_TIME);
+        self.rest();
         self.press_all(&[Press::B, Press::Up, Press::A])?;
         self.wait(&[CATALOGUE_OFFERED])?;
         self.capture("add-catalogue")?;
@@ -1038,7 +1038,7 @@ impl Driver {
         let deadline = Instant::now() + self.machine.wait_time(STEP_TIMEOUT);
         let mut held = 0;
         loop {
-            thread::sleep(REST_TIME);
+            self.rest();
             let now = downloaded()?;
             if now > bytes && now == held {
                 println!("{now} bytes are downloaded");
@@ -1085,10 +1085,10 @@ impl Driver {
         // Add is under the recent row, where the drive has the focus. The recipe is under the
         // games.
         self.press_all(&[Press::Down, Press::A, Press::A])?;
-        thread::sleep(REST_TIME);
+        self.rest();
         self.press_all(&[Press::Down; LIST_END])?;
         self.controller.press(Press::A)?;
-        thread::sleep(REST_TIME);
+        self.rest();
         self.install_recipe(confirm, 2)?;
         // The app came first, and the focus stayed on the tile where it was.
         self.press_all(&[Press::Left; LIST_END])
@@ -1125,9 +1125,9 @@ impl Driver {
     /// As `sleep_during_play`, from home and back to it.
     pub fn sleep_on_home(&mut self) -> Result<()> {
         self.controller.hold(Press::Home)?;
-        thread::sleep(REST_TIME);
+        self.rest();
         self.choose_sleep()?;
-        thread::sleep(REST_TIME);
+        self.rest();
         Ok(())
     }
 
@@ -1150,7 +1150,7 @@ impl Driver {
         check_screens(false)?;
         // The console swallows the press that lights its screens.
         self.controller.press(Press::B)?;
-        thread::sleep(REST_TIME);
+        self.rest();
         check_screens(true)
     }
 
@@ -1232,7 +1232,7 @@ impl Driver {
 
     /// Checks that the console leaves the processor and the memory to the game in front.
     pub fn check_rest(&self) -> Result<()> {
-        thread::sleep(REST_TIME);
+        self.rest();
         rest::check(&[
             Service {
                 name: SHELL,
@@ -1411,7 +1411,7 @@ impl Driver {
             thread::sleep(POLL_INTERVAL);
         }
         // What it did there shows on its screen, and here.
-        thread::sleep(REST_TIME);
+        self.rest();
         Ok(())
     }
 
@@ -1440,7 +1440,7 @@ impl Driver {
     /// Chooses the one console found.
     pub fn meet_the_device_found(&mut self) -> Result<()> {
         self.wait(&[DEVICE_FOUND])?;
-        thread::sleep(REST_TIME);
+        self.rest();
         self.controller.press(Press::A)
     }
 
@@ -1450,12 +1450,12 @@ impl Driver {
         self.wait(&[DIGITS_TO_COMPARE])?;
         match picture {
             Some(picture) => self.capture(picture)?,
-            None => thread::sleep(REST_TIME),
+            None => self.rest(),
         }
         // The focus is on the answer that they differ.
         self.press_all(&[Press::Up, Press::A])?;
         self.wait_for(OTHER_CONSOLE_TIMEOUT, DIGITS_ARE_THE_SAME)?;
-        thread::sleep(REST_TIME);
+        self.rest();
         self.controller.press(Press::A)?;
         self.wait(&[DEVICE_ADDED])?;
         println!("device added");
@@ -1665,7 +1665,7 @@ impl Driver {
     /// Holds a first button in the game that has just been launched, which unlocks an achievement.
     pub fn unlock_an_achievement(&mut self) -> Result<()> {
         // An achievement whose condition holds from the start of a game is not unlocked.
-        thread::sleep(REST_TIME);
+        self.rest();
         self.controller.set(Press::A, true)?;
         self.wait(&[ACHIEVEMENT_TOLD])?;
         self.capture("unlocked")?;
@@ -1698,7 +1698,7 @@ impl Driver {
         // To the system row, then to the recent row.
         self.press_all(&[Press::B, Press::B])?;
         // The picture of a theme loads behind home, which shows without it meanwhile.
-        thread::sleep(REST_TIME);
+        self.rest();
         self.capture(name)
     }
 
@@ -1707,7 +1707,7 @@ impl Driver {
     pub fn choose_player(&mut self, side: Press) -> Result<()> {
         self.press_all(&[Press::Up, Press::A, side, Press::A])?;
         // The shell stores the choice, and home shows.
-        thread::sleep(REST_TIME);
+        self.rest();
         Ok(())
     }
 
@@ -1727,7 +1727,7 @@ impl Driver {
         self.press_all(&[Press::Up, Press::A, side, Press::A, Press::Right, Press::A])?;
         self.wait(&[GAME_ENDED])?;
         // The shell then stores the time played and the profile, and home shows.
-        thread::sleep(REST_TIME);
+        self.rest();
         Ok(())
     }
 
@@ -1866,7 +1866,7 @@ impl Driver {
         if pictured {
             self.capture("update-ready")?;
         } else {
-            thread::sleep(REST_TIME);
+            self.rest();
         }
         self.controller.press(Press::A)
     }
@@ -1914,9 +1914,15 @@ impl Driver {
             .try_for_each(|&press| self.controller.press(press))
     }
 
+    /// Leaves the console alone until its screen is at rest, which takes an emulated processor many
+    /// times longer: it draws the screen too.
+    fn rest(&self) {
+        thread::sleep(self.machine.wait_time(REST_TIME));
+    }
+
     /// Has the harness take a picture of the screen, once at rest, under `name`.
     pub fn capture(&mut self, name: &str) -> Result<()> {
-        thread::sleep(REST_TIME);
+        self.rest();
         self.ask(&format!("capture {name}"), &format!("captured-{name}"))
     }
 

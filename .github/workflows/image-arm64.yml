@@ -46,7 +46,7 @@ jobs:
       packages: read
     container: &container
       # The packages of the date in image/mkosi.conf.d/arm64.
-      image: ghcr.io/bathynomos/bathynomos/arm64-packages@sha256:48466fa19585d9c704bc602681f038db7e9f66bd71e9e0edb3b22d0e81412e61
+      image: ghcr.io/bathynomos/bathynomos/arm64-packages@sha256:ff27548f9c9f6067e624df6b81d53c2f9bb34402d1cb1679ad5933539dc4fbda
       credentials:
         username: ${{ github.actor }}
         password: ${{ github.token }}
@@ -90,6 +90,13 @@ jobs:
         run: |
           cargo build --package bathynomos-test-gamepad --release --locked
           install -D --mode=0755 target/release/bathynomos-test-gamepad out/payload/bathynomos-test-gamepad
+          install -D --mode=0644 tests/gamepad/recordings/play.rec out/payload/play.rec
+      - name: Build the native game
+        run: |
+          cargo --locked xtask test-program
+          install -D --mode=0644 --target-directory=out/payload/native-game out/program/drive/*
+      - name: A native game is added from a USB drive with its recipe, and plays
+        run: target/debug/xtask vm --twin arm-handheld --scenario native-game --label native-game --payload out/payload --cpus 4 --timeout 3600
       - name: The logs of the console are taken with the code that Settings shows
         run: target/debug/xtask vm --twin tv-1080p --scenario problem-report --label problem-report --payload out/payload --cpus 4 --timeout 1800
       - name: Build U-Boot for the virtual machine

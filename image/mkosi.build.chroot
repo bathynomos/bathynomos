@@ -36,10 +36,7 @@ for binary in bathynomos-app-network bathynomos-compositor bathynomos-disc bathy
     strip --strip-debug -o "$DESTDIR/usr/bin/$binary" "$BUILDDIR/target/release/$binary"
 done
 
-# Recipes hold programs for x86-64 only.
-if [ "$ARCHITECTURE" = x86-64 ]; then
-    install -D --mode=0644 image/native/engine.toml "$DESTDIR/usr/share/bathynomos/engines/native.toml"
-fi
+install -D --mode=0644 image/native/engine.toml "$DESTDIR/usr/share/bathynomos/engines/native.toml"
 
 "$SRCDIR/image/third-party.sh"
 
