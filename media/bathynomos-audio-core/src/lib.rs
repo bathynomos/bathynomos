@@ -4,10 +4,15 @@
 pub mod book;
 pub mod directory;
 pub mod downloads;
+pub mod drive;
 pub mod feed;
 pub mod library;
+pub mod listening;
 pub mod listing;
 pub mod lyrics;
 pub mod podcasts;
 pub mod server;
+pub mod stage;
+mod tags;
 pub mod timer;
+pub mod track;

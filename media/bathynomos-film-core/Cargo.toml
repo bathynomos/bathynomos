@@ -1,0 +1,29 @@
+[package]
+name = "bathynomos-film-core"
+description = "What is watched, whatever plays it: films, series and television, the servers and drives that have them, and where the viewer is"
+# What the servers are told.
+version = "0.5.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bathynomos-controller = { path = "../../interface/bathynomos-controller", default-features = false }
+bathynomos-kit = { path = "../bathynomos-kit" }
+icu_collator = { version = "2.4.1", default-features = false, features = ["compiled_data"] }
+icu_locale = { version = "2.4.1", default-features = false, features = ["compiled_data"] }
+jiff = { version = "0.2", default-features = false, features = ["serde", "std", "tz-system"] }
+roxmltree = "0.21"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+ureq.workspace = true
+uuid = { version = "1", features = ["v4", "v5"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

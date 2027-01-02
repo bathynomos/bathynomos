@@ -62,6 +62,8 @@ pub enum Control {
     Position,
     Previous,
     Next,
+    /// Back to where a jump left.
+    Return,
     Display,
     RightToLeft,
     Shift,
@@ -230,6 +232,11 @@ impl Reading {
         (self.spread_of(page) != self.spread).then_some(page)
     }
 
+    /// The spread that holds it.
+    pub fn spread_before_jump(&self) -> Option<usize> {
+        self.page_before_jump().map(|page| self.spread_of(page))
+    }
+
     pub fn spread_count(&self) -> usize {
         self.spreads.len()
     }
@@ -387,6 +394,7 @@ impl Reading {
         [
             (Control::Previous, self.has_previous),
             (Control::Next, self.has_next),
+            (Control::Return, self.page_before_jump().is_some()),
             (Control::Display, true),
             (Control::RightToLeft, display != Display::Strip),
             (Control::Shift, display == Display::Two),
@@ -851,6 +859,7 @@ impl Reading {
             Control::Position => self.controls = None,
             Control::Previous => self.wishes.push(Wish::Open(Beside::Previous)),
             Control::Next => self.wishes.push(Wish::Open(Beside::Next)),
+            Control::Return => self.undo_jump(),
             Control::Display => {
                 self.show_as(match self.display() {
                     Display::One => Display::Two,

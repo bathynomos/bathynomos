@@ -99,6 +99,14 @@ QtObject {
     readonly property color scrimLight: Qt.rgba(0, 0, 0, 0.3)
     readonly property color textOverScrim: darkPalette.textPrimary
 
+    // The paper of a novel and its ink, which the reader chooses whatever the theme
+    readonly property color paperDark: darkPalette.bgBase
+    readonly property color inkDark: darkPalette.textSecondary
+    readonly property color paperSepia: "#f1e7d0"
+    readonly property color inkSepia: "#3b3022"
+    readonly property color paperLight: "#faf8f3"
+    readonly property color inkLight: "#1c1b19"
+
     // Type
     readonly property string fontFamily: "Manrope"
     readonly property int fontWeight: Font.Medium
@@ -115,6 +123,13 @@ QtObject {
     readonly property int easingExit: Easing.InCubic
     readonly property int easingMove: Easing.InOutCubic
     readonly property real idleDimLevel: 0.3
+    // The most rows of a long picture in one texture, in pixels of the screen.
+    readonly property int pieceHeight: 2048
+    // A spinner shows for what takes longer.
+    readonly property int waitingDelay: 1000
+    // What could not be read is read again after it, then after twice as long each time.
+    readonly property int retryDelay: 2000
+    readonly property int retryDelayMost: 60000
     readonly property int spinnerPeriod: 1000
     readonly property int blinkInterval: 4000
 

@@ -1,0 +1,23 @@
+[package]
+name = "bathynomos-film-reader-ffmpeg"
+description = "Reads the film that an application gives it, apart from it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+bathynomos-confined = { path = "../../system/bathynomos-confined" }
+bathynomos-film-reader = { path = "../bathynomos-film-reader" }
+ffmpeg-next = { version = "9", default-features = false, features = ["codec", "format", "software-scaling"] }
+jpeg-encoder = "0.7"
+rustix = { version = "1", default-features = false, features = ["std"] }
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -19,7 +19,7 @@ const PROTOCOLS: [&str; 4] = [
 ];
 
 /// The `BathynomOS.Shell` QML module.
-const QML_FILES: [&str; 175] = [
+const QML_FILES: [&str; 171] = [
     "qml/BathynomOS/Shell/ShellWindow.qml",
     "qml/BathynomOS/Shell/WindowContent.qml",
     "qml/BathynomOS/Shell/HomeScreen.qml",
@@ -42,8 +42,6 @@ const QML_FILES: [&str; 175] = [
     "qml/BathynomOS/Shell/FocusedTitle.qml",
     "qml/BathynomOS/Shell/TitleWords.qml",
     "qml/BathynomOS/Shell/NameInText.qml",
-    "qml/BathynomOS/Shell/NamedButton.qml",
-    "qml/BathynomOS/Shell/ActionRow.qml",
     "qml/BathynomOS/Shell/GameActions.qml",
     "qml/BathynomOS/Shell/GamePage.qml",
     "qml/BathynomOS/Shell/EarlierSaves.qml",
@@ -168,11 +166,9 @@ const QML_FILES: [&str; 175] = [
     "qml/BathynomOS/Shell/GamePicture.qml",
     "qml/BathynomOS/Shell/LibraryTile.qml",
     "qml/BathynomOS/Shell/EmptySlot.qml",
-    "qml/BathynomOS/Shell/SystemButton.qml",
     "qml/BathynomOS/Shell/ProfileButton.qml",
     "qml/BathynomOS/Shell/ProfileTile.qml",
     "qml/BathynomOS/Shell/Avatar.qml",
-    "qml/BathynomOS/Shell/Tabs.qml",
     "qml/BathynomOS/Shell/StatusBar.qml",
     "qml/BathynomOS/Shell/StatusGroup.qml",
     "qml/BathynomOS/Shell/BatteryLevel.qml",

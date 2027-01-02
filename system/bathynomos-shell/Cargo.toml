@@ -49,6 +49,7 @@ bathynomos-qt-build = { path = "../../interface/bathynomos-qt-build" }
 pkg-config = "0.3"
 
 [dev-dependencies]
+bathynomos-media-pages = { path = "../../interface/bathynomos-media-pages" }
 bathynomos-test-inputplumber = { path = "../../tests/bathynomos-test-inputplumber" }
 bathynomos-test-localed = { path = "../../tests/bathynomos-test-localed" }
 bathynomos-test-n3ds = { path = "../../tests/bathynomos-test-n3ds" }

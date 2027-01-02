@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+pub use bathynomos_player::playback::Mark;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -43,13 +44,6 @@ pub struct Chapter {
     /// In its file.
     pub start: Duration,
     pub length: Duration,
-}
-
-/// Where a chapter starts, as a file marks it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Mark {
-    pub title: Option<String>,
-    pub start: Duration,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -124,6 +118,16 @@ impl Book {
             starts,
             length,
         }
+    }
+
+    /// The same, one of whose files has these marks.
+    pub fn marked(&self, file: usize, marks: Vec<Mark>) -> Self {
+        let mut files = self.files.clone();
+        if let Some(file) = files.get_mut(file) {
+            file.marks = marks;
+        }
+        let files = self.starts.iter().copied().zip(files);
+        Self::within(files.collect(), self.length)
     }
 
     pub fn chapters(&self) -> &[Chapter] {
