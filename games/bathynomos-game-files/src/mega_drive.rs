@@ -13,7 +13,8 @@ const SHARED_EXTENSION: &str = "md";
 /// What the size of a cartridge is a multiple of, but for some games made since.
 const BANK: u64 = 0x1_0000;
 
-/// The part of the header that names the console, and the word that is always in it.
+/// The part of the header that names the console, and the word that games under licence
+/// have in it.
 const CONSOLE_NAME: Range<usize> = 0x100..0x110;
 const MAKER: &[u8] = b"SEGA";
 

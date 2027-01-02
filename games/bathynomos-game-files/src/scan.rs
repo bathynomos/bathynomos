@@ -838,19 +838,7 @@ fn examine(
         });
         entries.retain(|entry| !claimed.contains(&At::Entry(entry.index)));
     }
-    entries.retain(|entry| {
-        let is_text = package::found(&mut archive, entry.index)
-            .and_then(|found| mega_drive::is_text(&entry.name, &found, path, Some(&mut archive)));
-        is_text.map_or_else(
-            |error| {
-                read &= error != PackageError::Unreadable;
-                refused.push(Refused::new(FileName::of_entry(path, entry), error));
-                false
-            },
-            |is_text| !is_text,
-        )
-    });
-    let count = entries.len();
+    let mut count = entries.len();
     let mut games = Vec::new();
     let mut discs = Vec::new();
     let mut listed = 0;
@@ -868,18 +856,23 @@ fn examine(
         }
         let kind = entry.kind.clone();
         let game = package::found(&mut archive, entry.index).and_then(|found| {
-            Ok((
-                entry_game(&mut archive, &entry, &found, &mut names, None)?,
-                found,
-            ))
+            if mega_drive::is_text(&entry.name, &found, path, Some(&mut archive))? {
+                return Ok(None);
+            }
+            let game = entry_game(&mut archive, &entry, &found, &mut names, None)?;
+            Ok(Some((game, found)))
         });
         let (game, found) = match game {
-            Ok((game, _)) if !types.include(game.format.system) => continue,
-            Ok((game, _)) if listed + game.files.len() > ARCHIVE_FILES_LIMIT => {
+            Ok(None) => {
+                count -= 1;
+                continue;
+            }
+            Ok(Some((game, _))) if !types.include(game.format.system) => continue,
+            Ok(Some((game, _))) if listed + game.files.len() > ARCHIVE_FILES_LIMIT => {
                 too_many = true;
                 continue;
             }
-            Ok(game) => game,
+            Ok(Some(game)) => game,
             Err(error) => {
                 read &= error != PackageError::Unreadable;
                 let refusal = Refused::new(FileName::of_entry(path, &entry), error);
