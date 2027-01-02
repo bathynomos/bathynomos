@@ -300,7 +300,8 @@ Window {
         }
         // A long list keeps its place while the page of one of its entries is open.
         const kept = {
-            ElsewhereView: shell.addOpen && shell.elsewhereOpen,
+            DownloadsView: shell.transfersOpen,
+            ElsewhereView: shell.elsewhereKept,
             CataloguesView: shell.cataloguesOpen,
             AllAchievements: shell.achievementsOpen
         };

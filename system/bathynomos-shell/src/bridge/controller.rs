@@ -1598,6 +1598,7 @@ pub mod ffi {
         #[qproperty(QList_QVariant, catalogue_offers, READ = catalogue_offers, NOTIFY = catalogue_offers_changed)]
         #[qproperty(i32, catalogue_focus, READ = catalogue_focus, NOTIFY = catalogues_changed)]
         #[qproperty(QMap_QString_QVariant, added_catalogue, READ = added_catalogue, NOTIFY = catalogues_changed)]
+        #[qproperty(bool, elsewhere_kept, READ = elsewhere_kept, NOTIFY = elsewhere_changed)]
         #[qproperty(bool, elsewhere_open, READ = elsewhere_open, NOTIFY = elsewhere_changed)]
         #[qproperty(ElsewhereTab, elsewhere_tab, READ = elsewhere_tab, NOTIFY = elsewhere_changed)]
         #[qproperty(bool, elsewhere_filtered, READ = elsewhere_filtered, NOTIFY = elsewhere_changed)]
@@ -2211,6 +2212,8 @@ pub mod ffi {
         /// string, server: string, failure: CatalogueFailure }`: `name` is empty until its
         /// server answered, and `server` unless the address leads to another.
         fn added_catalogue(self: &ShellController) -> QMap_QString_QVariant;
+        /// Whether "All my games" is open, under the list of the transfers or not.
+        fn elsewhere_kept(self: &ShellController) -> bool;
         /// Whether "All my games" shows in place of the rows of the page "Add".
         fn elsewhere_open(self: &ShellController) -> bool;
         fn elsewhere_tab(self: &ShellController) -> ElsewhereTab;

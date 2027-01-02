@@ -15,6 +15,8 @@ use crate::state::{ElsewhereRow, ElsewhereStanding, ElsewhereTab, Listed, Shell}
 
 #[derive(Clone, PartialEq)]
 pub struct ElsewhereView {
+    /// Whether the page is open, under the list of the transfers or not.
+    pub is_open: bool,
     /// Whether it shows, rather than the list of the transfers over it.
     pub is_shown: bool,
     pub tab: ffi::ElsewhereTab,
@@ -139,6 +141,7 @@ impl ElsewhereView {
         let details_open = shell.elsewhere_details_open();
         let version = shell.elsewhere_version();
         Self {
+            is_open,
             is_shown: shell.elsewhere_is_shown(),
             tab: match tab {
                 ElsewhereTab::Selection => ffi::ElsewhereTab::SelectionTab,
@@ -181,6 +184,7 @@ impl ElsewhereView {
             return self;
         }
         Self {
+            is_open: self.is_open,
             is_shown: false,
             games: self.games,
             details_open: self.details_open,
@@ -194,12 +198,14 @@ impl ElsewhereView {
     /// Whether more than the games and their order differs from `after`.
     pub fn shows_other_than(&self, after: &Self) -> bool {
         (
-            (self.is_shown, self.tab, self.is_filtered, self.is_alone),
+            (self.is_open, self.is_shown),
+            (self.tab, self.is_filtered, self.is_alone),
             (self.row, self.focus, &self.row_focuses),
             (self.details_open, self.versions_open, self.version_focus),
             (&self.game, &self.opened),
         ) != (
-            (after.is_shown, after.tab, after.is_filtered, after.is_alone),
+            (after.is_open, after.is_shown),
+            (after.tab, after.is_filtered, after.is_alone),
             (after.row, after.focus, &after.row_focuses),
             (after.details_open, after.versions_open, after.version_focus),
             (&after.game, &after.opened),

@@ -2725,6 +2725,10 @@ impl ShellController {
         self.view.catalogues.added.to_qt()
     }
 
+    pub(crate) fn elsewhere_kept(&self) -> bool {
+        self.view.elsewhere.is_open
+    }
+
     pub(crate) fn elsewhere_open(&self) -> bool {
         self.view.elsewhere.is_shown
     }

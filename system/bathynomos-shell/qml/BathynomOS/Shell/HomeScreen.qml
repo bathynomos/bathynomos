@@ -386,12 +386,14 @@ WindowContent {
                 readonly property DownloadsView view: item as DownloadsView
 
                 anchors.fill: parent
-                active: root.shell.addOpen && root.shell.transfersOpen
+                // What a row opens takes its place, and it is found where it was left.
+                active: root.shell.transfersOpen
+                visible: root.shell.addOpen && root.shell.transfersOpen
 
                 sourceComponent: DownloadsView {
                     shell: root.shell
                     metrics: metrics
-                    active: root.takesFocus
+                    active: root.takesFocus && visible
                     showsFocus: root.showsFocus
                 }
             }
@@ -402,15 +404,15 @@ WindowContent {
                 readonly property ElsewhereView view: item as ElsewhereView
 
                 anchors.fill: parent
-                // The page of a game takes its place, and it is found where it was left.
-                active: root.shell.addOpen && root.shell.elsewhereOpen
+                // As the downloads, which also open over it.
+                active: root.shell.elsewhereKept
                 visible: root.elsewhereOpen
 
                 sourceComponent: ElsewhereView {
                     shell: root.shell
                     metrics: metrics
                     hintsLeft: hintBar.x
-                    active: root.takesFocus
+                    active: root.takesFocus && visible
                     showsFocus: root.showsFocus
                 }
             }
@@ -436,14 +438,14 @@ WindowContent {
                 readonly property CataloguesView view: item as CataloguesView
 
                 anchors.fill: parent
-                // So does the page of a program, which is a screen of its own.
+                // As the downloads.
                 active: root.shell.cataloguesOpen
                 visible: root.shell.addOpen && root.shell.cataloguesOpen
 
                 sourceComponent: CataloguesView {
                     shell: root.shell
                     metrics: metrics
-                    active: root.takesFocus
+                    active: root.takesFocus && visible
                     showsFocus: root.showsFocus
                 }
             }
