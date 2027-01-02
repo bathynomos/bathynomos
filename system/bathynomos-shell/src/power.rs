@@ -1,5 +1,5 @@
 //! The power of the console while a game needs little of it
-//! ([ADR 0121](../../../docs/adr/0121-little-power-for-light-games.md)), through
+//! ([ADR 0122](../../../docs/adr/0122-little-power-for-light-games.md)), through
 //! power-profiles-daemon.
 
 use std::pin::pin;

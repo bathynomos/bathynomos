@@ -247,7 +247,7 @@
     <!--
       Whether the game runs and little power is enough for it, by what the
       engine measures as it is played
-      (docs/adr/0121-little-power-for-light-games.md). The console then saves
+      (docs/adr/0122-little-power-for-light-games.md). The console then saves
       power, and gives it back as soon as this is false again. False when the
       engine starts, while the game is paused and while ConsoleBusy is true.
       An engine that measures nothing leaves it at false. Changes are

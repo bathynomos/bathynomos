@@ -1,4 +1,4 @@
-# 0121: The console saves power during the games that need little of it
+# 0122: The console saves power during the games that need little of it
 
 Status: accepted (2027-01-02). Not tried on a real machine. Extends what [0048](0048-what-a-machine-can-run.md) measures in play, and adds a service to those of [0008](0008-no-in-house-privileged-code.md).
 
@@ -31,7 +31,7 @@ What the profile does depends on the driver of the processor:
 ## Tried
 On 2027-01-02, the daemon of Arch (0.30) ran on a simulated processor with AMD's driver. The hold turned the preference from `balance_performance` to `power` and the boost off, and the end of the connection put both back. The VM has no such processor, so nothing changes there: the scenario `services` checks that the session may hold the profile, and `play` that the console does so for a light game.
 
-Not known before a real machine: how much quieter it is, which driver a Steam Deck runs with this kernel, and how often a game is found light and then not.
+Not known before a real machine: how much quieter it is, which driver a Steam Deck runs with this kernel, and how often a game is found light and then not. The logs of a player ([0112](0112-the-logs-by-a-phone.md)) tell all but the noise: the driver, the watts drawn and each change.
 
 ## Cost
 150 KB in the image for PCs, and about 5 MB of memory once a light game was played, until the console restarts. Nothing wakes up during a game, unless the daemon failed: the engine measured already. The ARM images do not have the daemon, which would have nothing to set there.

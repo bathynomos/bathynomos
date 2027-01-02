@@ -98,4 +98,5 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0109](0109-each-session-of-a-profile.md) | The console keeps each session of each profile | accepted, built in part |
 | [0110](0110-recipes-on-64-bit-arm.md) | Recipes on 64-bit ARM | accepted |
 | [0111](0111-what-plays-films-and-music.md) | What plays films and music is a program apart from the pages | accepted, built for an application |
-| [0121](0121-little-power-for-light-games.md) | The console saves power during the games that need little of it | accepted, not tried on a machine |
+| [0112](0112-the-logs-by-a-phone.md) | The logs of a console, taken with a phone | accepted |
+| [0122](0122-little-power-for-light-games.md) | The console saves power during the games that need little of it | accepted, not tried on a machine |
