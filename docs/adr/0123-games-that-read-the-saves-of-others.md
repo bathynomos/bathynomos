@@ -1,4 +1,4 @@
-# 0115: A game reads what the others of its console saved
+# 0123: A game reads what the others of its console saved
 
 Status: accepted (2027-01-02). Amends [0013](0013-game-saves.md) (each game saw its own saves alone) and [0022](0022-libretro-cores.md) (one more patch each for PPSSPP and Azahar)
 
