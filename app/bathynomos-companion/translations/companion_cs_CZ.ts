@@ -147,6 +147,142 @@
             <numerusform>Nalezeno %Ln her</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Settings</source>
+        <translation>Nastavení</translation>
+    </message>
+    <message>
+        <source>Add files to this game</source>
+        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
+        <translation>Přidat soubory k této hře</translation>
+    </message>
+    <message>
+        <source>Made with</source>
+        <extracomment>Above the names of the extensions that turn files into a game.</extracomment>
+        <translation>Vytvořeno pomocí</translation>
+    </message>
+    <message>
+        <source>A file is needed</source>
+        <translation>Je potřeba soubor</translation>
+    </message>
+    <message>
+        <source>It is asked for once, and stays on this computer.</source>
+        <translation>Je vyžádán jen jednou a zůstane v tomto počítači.</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Vybrat</translation>
+    </message>
+    <message>
+        <source>Prepare the others</source>
+        <extracomment>Starts the work without the games that need a file.</extracomment>
+        <translation>Připravit ostatní</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Pokračovat</translation>
+    </message>
+    <message>
+        <source>Developer</source>
+        <translation>Vývojář</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>Režim pro vývojáře</translation>
+    </message>
+    <message>
+        <source>Lets you add extensions, which turn other files into games</source>
+        <translation>Umožňuje přidat rozšíření, která z jiných souborů udělají hry</translation>
+    </message>
+    <message>
+        <source>Add an extension</source>
+        <translation>Přidat rozšíření</translation>
+    </message>
+    <message>
+        <source>It acts with your rights on this computer. Add only those whose author you know.</source>
+        <translation>Jedná s vašimi právy v tomto počítači. Přidávejte jen ta, jejichž autora znáte.</translation>
+    </message>
+    <message>
+        <source>Extensions</source>
+        <translation>Rozšíření</translation>
+    </message>
+    <message>
+        <source>Adding…</source>
+        <translation>Přidávání…</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Odebrat</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>Nepovinné</translation>
+    </message>
+    <message>
+        <source>Needed to prepare games</source>
+        <translation>Potřebné k přípravě her</translation>
+    </message>
+    <message>
+        <source>The files that you chose for it are forgotten, and stay where they are.</source>
+        <translation>Soubory, které jste pro něj vybrali, se zapomenou a zůstanou na svém místě.</translation>
+    </message>
+    <message>
+        <source>Use this extension</source>
+        <translation>Používat toto rozšíření</translation>
+    </message>
+    <message>
+        <source>The app is already open in another window. Change the settings there.</source>
+        <translation>Aplikace je už otevřená v jiném okně. Změňte nastavení tam.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 needs it for %Ln games</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>
+            <numerusform>%1 ho potřebuje pro %Ln hru</numerusform>
+            <numerusform>%1 ho potřebuje pro %Ln hry</numerusform>
+            <numerusform>%1 ho potřebuje pro %Ln her</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
+        <translation>Verze %1</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>Odebrat %1?</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files, %1</source>
+        <extracomment>%1 is the size of all the files: &quot;3 files, 1.1 GB&quot;.</extracomment>
+        <translation>
+            <numerusform>%Ln soubor, %1</numerusform>
+            <numerusform>%Ln soubory, %1</numerusform>
+            <numerusform>%Ln souborů, %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This file isn&apos;t an extension</source>
+        <translation>Tento soubor není rozšíření</translation>
+    </message>
+    <message>
+        <source>This extension is damaged</source>
+        <translation>Toto rozšíření je poškozené</translation>
+    </message>
+    <message>
+        <source>This extension is too large</source>
+        <translation>Toto rozšíření je příliš velké</translation>
+    </message>
+    <message>
+        <source>This extension can&apos;t be used: %1</source>
+        <extracomment>%1 is what is wrong, in English, for whoever wrote the extension.</extracomment>
+        <translation>Toto rozšíření nelze použít: %1</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be added. Check the space on this computer.</source>
+        <translation>Rozšíření se nepodařilo přidat. Zkontrolujte místo v tomto počítači.</translation>
+    </message>
     <message numerus="yes">
         <source>%Ln files not added</source>
         <translation>
@@ -338,6 +474,25 @@
     <message>
         <source>It couldn&apos;t be written</source>
         <translation>Zápis se nezdařil</translation>
+    </message>
+    <message>
+        <source>%1 couldn&apos;t make a game of it</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1 z něj nedokázalo udělat hru</translation>
+    </message>
+    <message>
+        <source>%1 doesn&apos;t work on this computer</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1 v tomto počítači nefunguje</translation>
+    </message>
+    <message>
+        <source>%1 needs another extension to finish</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1 potřebuje k dokončení další rozšíření</translation>
+    </message>
+    <message>
+        <source>These files can&apos;t be made into one game</source>
+        <translation>Z těchto souborů nelze udělat jednu hru</translation>
     </message>
     <message>
         <source>It couldn&apos;t be read</source>

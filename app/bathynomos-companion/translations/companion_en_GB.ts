@@ -4,6 +4,22 @@
 <context>
     <name>Words</name>
     <message numerus="yes">
+        <source>%1 needs it for %Ln games</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>
+            <numerusform>%1 needs it for %Ln game</numerusform>
+            <numerusform>%1 needs it for %Ln games</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files, %1</source>
+        <extracomment>%1 is the size of all the files: &quot;3 files, 1.1 GB&quot;.</extracomment>
+        <translation>
+            <numerusform>%Ln file, %1</numerusform>
+            <numerusform>%Ln files, %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%Ln games found</source>
         <translation>
             <numerusform>%Ln game found</numerusform>

@@ -14,6 +14,7 @@ The interface of the console is QML on Qt 6 with Rust behind it (cxx-qt). Its de
 - **Each system has the icons that its own apps resemble**: Fluent on Windows, Material Symbols on Android, Phosphor elsewhere, as on the console. A page names an icon by what it means, and each set has all of them.
 - **Files are chosen in the dialogs of the system** (`QtQuick.Dialogs`).
 - **Games are read and written outside the thread of the window**, by `bathynomos-prepare` as a library. The window hears of it by messages, and closing it stops the work.
+- **One window keeps what the player sets**: the settings and the plugins ([0117](0117-plugins-of-the-preparation-tool.md)) are in the folder that the system gives to the data of a program, held by a lock. A second window prepares games without them, and says so in its settings.
 - **A mode for a controller comes later**, with the design system of the console and the same Rust behind it.
 
 ## Consequences

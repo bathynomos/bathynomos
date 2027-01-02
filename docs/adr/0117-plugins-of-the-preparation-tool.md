@@ -1,6 +1,6 @@
 # 0117: Plugins of the preparation tool
 
-Status: accepted (2027-01-02). The engine and the command `convert` are built; the window that adds plugins and draws their settings is not. Amends [0091](0091-the-preparation-tool.md): in developer mode, the tool also prepares what programs of the player turn into games.
+Status: accepted (2027-01-02). The engine, the command `convert` and the settings of the window ([0118](0118-the-window-of-the-app.md)) are built. Amends [0091](0091-the-preparation-tool.md): in developer mode, the tool also prepares what programs of the player turn into games.
 
 ## Context
 The preparation tool ([0091](0091-the-preparation-tool.md)) turns the player's files into packages for the console. It reads the formats that the console reads, and no other. Players have games in other forms, such as old archives, and may write the conversion themselves.
@@ -8,7 +8,7 @@ The preparation tool ([0091](0091-the-preparation-tool.md)) turns the player's f
 ## Decision
 ### What a plugin is
 - **A program of its own, in any language**, that takes the player's files and gives back a folder. The tool does the rest: title, cover, package, sending.
-- **Behind a switch in the settings of the window, "Developer mode"**, off at first, as the console has for the engines that players bring ([0020](0020-offline-first-and-player-engines.md)). BathynomOS ships, names and lists none.
+- **Behind a switch in the settings of the window, "Developer mode"**, off at first, where players read "extension", as the console has for the engines that players bring ([0020](0020-offline-first-and-player-engines.md)). BathynomOS ships, names and lists none.
 - **On Windows, Linux and macOS**, where the window of the tool is planned to run.
 - **It has the rights of the player's account.** The tool does not confine it, and says so when one is added.
 
@@ -161,7 +161,6 @@ What the files contain is checked by whoever takes them: the tool for a `game`, 
 - **Asking the plugin to stop** and waiting: no signal does it on all three systems, and every plugin would have to answer. Deleting two folders is always right.
 - **Plugins that call the next one**: each would have to know the others.
 - **A server or a two-way protocol**: nothing needs an answer.
-
 - **A file picker that only shows the extensions a plugin expects**: the files that plugins ask for have any name.
 
 ## Consequences

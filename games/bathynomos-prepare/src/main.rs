@@ -168,7 +168,7 @@ fn find(
     let mut games = Vec::new();
     let mut is_whole = true;
     for path in &places.paths {
-        let found = search(path, disc_reader, interrupt)
+        let found = search(path, &[], disc_reader, interrupt)
             .with_context(|| format!("cannot read {}", path.display()))?
             .context("stopped")?;
         for refused in &found.refused {

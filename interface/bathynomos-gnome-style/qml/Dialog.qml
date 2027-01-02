@@ -20,9 +20,6 @@ T.Dialog {
     }
     footer: DialogButtonBox {
         visible: count > 0
-        padding: 2 * Tokens.margin
-        topPadding: 0
-        background: null
     }
     background: Rectangle {
         radius: Tokens.dialogRadius

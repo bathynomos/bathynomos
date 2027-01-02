@@ -145,6 +145,138 @@
             <numerusform>%Ln oyun bulundu</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Settings</source>
+        <translation>Ayarlar</translation>
+    </message>
+    <message>
+        <source>Add files to this game</source>
+        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
+        <translation>Bu oyuna dosya ekle</translation>
+    </message>
+    <message>
+        <source>Made with</source>
+        <extracomment>Above the names of the extensions that turn files into a game.</extracomment>
+        <translation>Şununla yapıldı</translation>
+    </message>
+    <message>
+        <source>A file is needed</source>
+        <translation>Bir dosya gerekiyor</translation>
+    </message>
+    <message>
+        <source>It is asked for once, and stays on this computer.</source>
+        <translation>Yalnızca bir kez istenir ve bu bilgisayarda kalır.</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Seç</translation>
+    </message>
+    <message>
+        <source>Prepare the others</source>
+        <extracomment>Starts the work without the games that need a file.</extracomment>
+        <translation>Diğerlerini hazırla</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Devam et</translation>
+    </message>
+    <message>
+        <source>Developer</source>
+        <translation>Geliştirici</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>Geliştirici modu</translation>
+    </message>
+    <message>
+        <source>Lets you add extensions, which turn other files into games</source>
+        <translation>Başka dosyaları oyuna dönüştüren uzantılar eklemenizi sağlar</translation>
+    </message>
+    <message>
+        <source>Add an extension</source>
+        <translation>Uzantı ekle</translation>
+    </message>
+    <message>
+        <source>It acts with your rights on this computer. Add only those whose author you know.</source>
+        <translation>Bu bilgisayarda sizin haklarınızla çalışır. Yalnızca yapımcısını bildiklerinizi ekleyin.</translation>
+    </message>
+    <message>
+        <source>Extensions</source>
+        <translation>Uzantılar</translation>
+    </message>
+    <message>
+        <source>Adding…</source>
+        <translation>Ekleniyor…</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Kaldır</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>İsteğe bağlı</translation>
+    </message>
+    <message>
+        <source>Needed to prepare games</source>
+        <translation>Oyun hazırlamak için gerekli</translation>
+    </message>
+    <message>
+        <source>The files that you chose for it are forgotten, and stay where they are.</source>
+        <translation>Onun için seçtiğiniz dosyalar unutulur ve yerlerinde kalır.</translation>
+    </message>
+    <message>
+        <source>Use this extension</source>
+        <translation>Bu uzantıyı kullan</translation>
+    </message>
+    <message>
+        <source>The app is already open in another window. Change the settings there.</source>
+        <translation>Uygulama zaten başka bir pencerede açık. Ayarları orada değiştirin.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 needs it for %Ln games</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>
+            <numerusform>%1 bunu %Ln oyun için istiyor</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
+        <translation>Sürüm %1</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1 kaldırılsın mı?</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files, %1</source>
+        <extracomment>%1 is the size of all the files: &quot;3 files, 1.1 GB&quot;.</extracomment>
+        <translation>
+            <numerusform>%Ln dosya, %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This file isn&apos;t an extension</source>
+        <translation>Bu dosya bir uzantı değil</translation>
+    </message>
+    <message>
+        <source>This extension is damaged</source>
+        <translation>Bu uzantı bozuk</translation>
+    </message>
+    <message>
+        <source>This extension is too large</source>
+        <translation>Bu uzantı çok büyük</translation>
+    </message>
+    <message>
+        <source>This extension can&apos;t be used: %1</source>
+        <extracomment>%1 is what is wrong, in English, for whoever wrote the extension.</extracomment>
+        <translation>Bu uzantı kullanılamıyor: %1</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be added. Check the space on this computer.</source>
+        <translation>Uzantı eklenemedi. Bu bilgisayardaki boş alanı denetleyin.</translation>
+    </message>
     <message numerus="yes">
         <source>%Ln files not added</source>
         <translation>
@@ -324,6 +456,25 @@
     <message>
         <source>It couldn&apos;t be written</source>
         <translation>Yazılamadı</translation>
+    </message>
+    <message>
+        <source>%1 couldn&apos;t make a game of it</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1 bundan bir oyun yapamadı</translation>
+    </message>
+    <message>
+        <source>%1 doesn&apos;t work on this computer</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1 bu bilgisayarda çalışmıyor</translation>
+    </message>
+    <message>
+        <source>%1 needs another extension to finish</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1, bitirmek için başka bir uzantıya ihtiyaç duyuyor</translation>
+    </message>
+    <message>
+        <source>These files can&apos;t be made into one game</source>
+        <translation>Bu dosyalardan tek bir oyun yapılamaz</translation>
     </message>
     <message>
         <source>It couldn&apos;t be read</source>

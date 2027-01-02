@@ -145,6 +145,138 @@
             <numerusform>找到%Ln款遊戲</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Settings</source>
+        <translation>設定</translation>
+    </message>
+    <message>
+        <source>Add files to this game</source>
+        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
+        <translation>將檔案加入此遊戲</translation>
+    </message>
+    <message>
+        <source>Made with</source>
+        <extracomment>Above the names of the extensions that turn files into a game.</extracomment>
+        <translation>使用的擴充功能</translation>
+    </message>
+    <message>
+        <source>A file is needed</source>
+        <translation>需要一個檔案</translation>
+    </message>
+    <message>
+        <source>It is asked for once, and stays on this computer.</source>
+        <translation>只會詢問一次，檔案會留在這台電腦上。</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>選擇</translation>
+    </message>
+    <message>
+        <source>Prepare the others</source>
+        <extracomment>Starts the work without the games that need a file.</extracomment>
+        <translation>準備其他遊戲</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>繼續</translation>
+    </message>
+    <message>
+        <source>Developer</source>
+        <translation>開發者</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>開發人員模式</translation>
+    </message>
+    <message>
+        <source>Lets you add extensions, which turn other files into games</source>
+        <translation>可加入擴充功能，將其他檔案變成遊戲</translation>
+    </message>
+    <message>
+        <source>Add an extension</source>
+        <translation>加入擴充功能</translation>
+    </message>
+    <message>
+        <source>It acts with your rights on this computer. Add only those whose author you know.</source>
+        <translation>它會以您的權限在這台電腦上執行。請只加入您知道作者的擴充功能。</translation>
+    </message>
+    <message>
+        <source>Extensions</source>
+        <translation>擴充功能</translation>
+    </message>
+    <message>
+        <source>Adding…</source>
+        <translation>正在加入…</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>移除</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>選用</translation>
+    </message>
+    <message>
+        <source>Needed to prepare games</source>
+        <translation>準備遊戲時需要</translation>
+    </message>
+    <message>
+        <source>The files that you chose for it are forgotten, and stay where they are.</source>
+        <translation>為它選擇的檔案會被忘記，但仍留在原處。</translation>
+    </message>
+    <message>
+        <source>Use this extension</source>
+        <translation>使用此擴充功能</translation>
+    </message>
+    <message>
+        <source>The app is already open in another window. Change the settings there.</source>
+        <translation>應用程式已在另一個視窗中開啟。請在那裡變更設定。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 needs it for %Ln games</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>
+            <numerusform>%1需要用它準備%Ln款遊戲</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
+        <translation>版本%1</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>要移除%1嗎？</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files, %1</source>
+        <extracomment>%1 is the size of all the files: &quot;3 files, 1.1 GB&quot;.</extracomment>
+        <translation>
+            <numerusform>%Ln個檔案，%1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This file isn&apos;t an extension</source>
+        <translation>此檔案不是擴充功能</translation>
+    </message>
+    <message>
+        <source>This extension is damaged</source>
+        <translation>此擴充功能已損壞</translation>
+    </message>
+    <message>
+        <source>This extension is too large</source>
+        <translation>此擴充功能過大</translation>
+    </message>
+    <message>
+        <source>This extension can&apos;t be used: %1</source>
+        <extracomment>%1 is what is wrong, in English, for whoever wrote the extension.</extracomment>
+        <translation>無法使用此擴充功能：%1</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be added. Check the space on this computer.</source>
+        <translation>無法加入擴充功能。請檢查這台電腦的空間。</translation>
+    </message>
     <message numerus="yes">
         <source>%Ln files not added</source>
         <translation>
@@ -324,6 +456,25 @@
     <message>
         <source>It couldn&apos;t be written</source>
         <translation>無法寫入</translation>
+    </message>
+    <message>
+        <source>%1 couldn&apos;t make a game of it</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1無法將它變成遊戲</translation>
+    </message>
+    <message>
+        <source>%1 doesn&apos;t work on this computer</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1無法在這台電腦上執行</translation>
+    </message>
+    <message>
+        <source>%1 needs another extension to finish</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1需要另一個擴充功能才能完成</translation>
+    </message>
+    <message>
+        <source>These files can&apos;t be made into one game</source>
+        <translation>這些檔案無法合成一款遊戲</translation>
     </message>
     <message>
         <source>It couldn&apos;t be read</source>

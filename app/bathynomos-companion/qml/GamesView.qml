@@ -85,6 +85,10 @@ ColumnLayout {
                     required property url cover
                     required property bool chosen
                     required property string patch
+                    required property var ways
+                    required property int way
+                    required property bool several
+                    required property int files
 
                     width: ListView.view.width
                     height: Tokens.row
@@ -140,6 +144,8 @@ ColumnLayout {
             onCoverAsked: coverDialog.open()
             onPatchAsked: patchDialog.open()
             onPatchRemoved: root.preparation.patch(list.currentIndex, "")
+            onFilesAsked: filesDialog.open()
+            onWayChosen: way => root.preparation.chooseWay(list.currentIndex, way)
         }
     }
     Rectangle {
@@ -218,6 +224,16 @@ ColumnLayout {
         title: Words.addTranslation
         nameFilters: [Words.patches + " (*.ips *.bps *.ups *.xdelta *.vcdiff)"]
         onAccepted: root.preparation.patch(list.currentIndex, selectedFile)
+    }
+    FileDialog {
+        id: filesDialog
+
+        title: Words.joinFiles
+        fileMode: FileDialog.OpenFiles
+        onAccepted: root.preparation.join(list.currentIndex, selectedFiles)
+    }
+    MissingDialog {
+        preparation: root.preparation
     }
     TitleDialog {
         id: titleDialog

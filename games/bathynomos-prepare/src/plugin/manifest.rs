@@ -293,6 +293,14 @@ impl Manifest {
             .map_or(text, String::as_str)
     }
 
+    /// The extensions of the player's files that it takes, in lower case.
+    pub fn extensions(&self) -> &[String] {
+        match &self.takes.input {
+            Input::Files { extensions, .. } => extensions,
+            Input::Folder(_) => &[],
+        }
+    }
+
     /// Whether the plugin is made for the file of the player at `path`.
     pub fn takes_file(&self, path: &Path) -> io::Result<bool> {
         let Input::Files { extensions, marks } = &self.takes.input else {

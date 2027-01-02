@@ -14,6 +14,11 @@ Rectangle {
     signal coverAsked
     signal patchAsked
     signal patchRemoved
+    signal filesAsked
+    signal wayChosen(way: int)
+
+    // Whether plugins make this game.
+    readonly property bool raw: (game?.ways.length ?? 0) > 0
 
     color: Look.palette.base
 
@@ -47,7 +52,7 @@ Rectangle {
         Label {
             Layout.fillWidth: true
             Layout.bottomMargin: Tokens.space3
-            text: root.game ? Words.about(root.game.system, root.game.size) : ""
+            text: !root.game ? "" : root.raw ? Words.ofFiles(root.game.files, root.game.size) : Words.about(root.game.system, root.game.size)
             opacity: Tokens.quiet
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
@@ -66,7 +71,7 @@ Rectangle {
         }
         ActionButton {
             Layout.fillWidth: true
-            visible: !root.game?.patch
+            visible: !root.raw && !root.game?.patch
             text: Words.addTranslation
             glyph: "patch"
             onClicked: root.patchAsked()
@@ -77,6 +82,34 @@ Rectangle {
             text: Words.removeTranslation
             glyph: "remove"
             onClicked: root.patchRemoved()
+        }
+        ActionButton {
+            Layout.fillWidth: true
+            visible: root.game?.several ?? false
+            text: Words.joinFiles
+            glyph: "files"
+            onClicked: root.filesAsked()
+        }
+        Label {
+            Layout.topMargin: Tokens.space3
+            visible: root.raw
+            text: Words.madeWith
+            opacity: Tokens.quiet
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: root.raw && root.game.ways.length === 1
+            text: root.raw ? root.game.ways[0] : ""
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+        }
+        ComboBox {
+            Layout.fillWidth: true
+            visible: root.raw && root.game.ways.length > 1
+            model: root.game?.ways ?? []
+            currentIndex: root.game?.way ?? -1
+            Accessible.name: Words.madeWith
+            onActivated: index => root.wayChosen(index)
         }
         Label {
             Layout.fillWidth: true

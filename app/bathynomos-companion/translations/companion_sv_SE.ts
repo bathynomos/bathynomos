@@ -146,6 +146,140 @@
             <numerusform>%Ln spel hittade</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Settings</source>
+        <translation>Inställningar</translation>
+    </message>
+    <message>
+        <source>Add files to this game</source>
+        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
+        <translation>Lägg till filer i spelet</translation>
+    </message>
+    <message>
+        <source>Made with</source>
+        <extracomment>Above the names of the extensions that turn files into a game.</extracomment>
+        <translation>Gjort med</translation>
+    </message>
+    <message>
+        <source>A file is needed</source>
+        <translation>En fil behövs</translation>
+    </message>
+    <message>
+        <source>It is asked for once, and stays on this computer.</source>
+        <translation>Den efterfrågas en gång och stannar på den här datorn.</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Välj</translation>
+    </message>
+    <message>
+        <source>Prepare the others</source>
+        <extracomment>Starts the work without the games that need a file.</extracomment>
+        <translation>Förbered de andra</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Fortsätt</translation>
+    </message>
+    <message>
+        <source>Developer</source>
+        <translation>Utvecklare</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>Utvecklarläge</translation>
+    </message>
+    <message>
+        <source>Lets you add extensions, which turn other files into games</source>
+        <translation>Låter dig lägga till tillägg, som gör spel av andra filer</translation>
+    </message>
+    <message>
+        <source>Add an extension</source>
+        <translation>Lägg till ett tillägg</translation>
+    </message>
+    <message>
+        <source>It acts with your rights on this computer. Add only those whose author you know.</source>
+        <translation>Det agerar med dina rättigheter på den här datorn. Lägg bara till sådana vars upphovsperson du känner till.</translation>
+    </message>
+    <message>
+        <source>Extensions</source>
+        <translation>Tillägg</translation>
+    </message>
+    <message>
+        <source>Adding…</source>
+        <translation>Lägger till…</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Ta bort</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>Valfritt</translation>
+    </message>
+    <message>
+        <source>Needed to prepare games</source>
+        <translation>Behövs för att förbereda spel</translation>
+    </message>
+    <message>
+        <source>The files that you chose for it are forgotten, and stay where they are.</source>
+        <translation>Filerna som du valde för det glöms och stannar där de är.</translation>
+    </message>
+    <message>
+        <source>Use this extension</source>
+        <translation>Använd tillägget</translation>
+    </message>
+    <message>
+        <source>The app is already open in another window. Change the settings there.</source>
+        <translation>Appen är redan öppen i ett annat fönster. Ändra inställningarna där.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 needs it for %Ln games</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>
+            <numerusform>%1 behöver den för %Ln spel</numerusform>
+            <numerusform>%1 behöver den för %Ln spel</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
+        <translation>Version %1</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>Ta bort %1?</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files, %1</source>
+        <extracomment>%1 is the size of all the files: &quot;3 files, 1.1 GB&quot;.</extracomment>
+        <translation>
+            <numerusform>%Ln fil, %1</numerusform>
+            <numerusform>%Ln filer, %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This file isn&apos;t an extension</source>
+        <translation>Filen är inte ett tillägg</translation>
+    </message>
+    <message>
+        <source>This extension is damaged</source>
+        <translation>Tillägget är skadat</translation>
+    </message>
+    <message>
+        <source>This extension is too large</source>
+        <translation>Tillägget är för stort</translation>
+    </message>
+    <message>
+        <source>This extension can&apos;t be used: %1</source>
+        <extracomment>%1 is what is wrong, in English, for whoever wrote the extension.</extracomment>
+        <translation>Tillägget kan inte användas: %1</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be added. Check the space on this computer.</source>
+        <translation>Tillägget kunde inte läggas till. Kontrollera utrymmet på den här datorn.</translation>
+    </message>
     <message numerus="yes">
         <source>%Ln files not added</source>
         <translation>
@@ -331,6 +465,25 @@
     <message>
         <source>It couldn&apos;t be written</source>
         <translation>Det gick inte att skriva</translation>
+    </message>
+    <message>
+        <source>%1 couldn&apos;t make a game of it</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1 kunde inte göra ett spel av den</translation>
+    </message>
+    <message>
+        <source>%1 doesn&apos;t work on this computer</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1 fungerar inte på den här datorn</translation>
+    </message>
+    <message>
+        <source>%1 needs another extension to finish</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1 behöver ett annat tillägg för att bli klart</translation>
+    </message>
+    <message>
+        <source>These files can&apos;t be made into one game</source>
+        <translation>Filerna kan inte bli ett enda spel</translation>
     </message>
     <message>
         <source>It couldn&apos;t be read</source>

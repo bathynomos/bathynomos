@@ -147,6 +147,142 @@
             <numerusform>Найдено %Ln игр</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Settings</source>
+        <translation>Настройки</translation>
+    </message>
+    <message>
+        <source>Add files to this game</source>
+        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
+        <translation>Добавить файлы к этой игре</translation>
+    </message>
+    <message>
+        <source>Made with</source>
+        <extracomment>Above the names of the extensions that turn files into a game.</extracomment>
+        <translation>Сделано с помощью</translation>
+    </message>
+    <message>
+        <source>A file is needed</source>
+        <translation>Нужен файл</translation>
+    </message>
+    <message>
+        <source>It is asked for once, and stays on this computer.</source>
+        <translation>Он запрашивается один раз и остаётся на этом компьютере.</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Выбрать</translation>
+    </message>
+    <message>
+        <source>Prepare the others</source>
+        <extracomment>Starts the work without the games that need a file.</extracomment>
+        <translation>Подготовить остальные</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Продолжить</translation>
+    </message>
+    <message>
+        <source>Developer</source>
+        <translation>Разработчик</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>Режим разработки</translation>
+    </message>
+    <message>
+        <source>Lets you add extensions, which turn other files into games</source>
+        <translation>Позволяет добавлять расширения, которые делают игры из других файлов</translation>
+    </message>
+    <message>
+        <source>Add an extension</source>
+        <translation>Добавить расширение</translation>
+    </message>
+    <message>
+        <source>It acts with your rights on this computer. Add only those whose author you know.</source>
+        <translation>Оно действует с вашими правами на этом компьютере. Добавляйте только те, автора которых вы знаете.</translation>
+    </message>
+    <message>
+        <source>Extensions</source>
+        <translation>Расширения</translation>
+    </message>
+    <message>
+        <source>Adding…</source>
+        <translation>Добавление…</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Удалить</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>Необязательно</translation>
+    </message>
+    <message>
+        <source>Needed to prepare games</source>
+        <translation>Нужно для подготовки игр</translation>
+    </message>
+    <message>
+        <source>The files that you chose for it are forgotten, and stay where they are.</source>
+        <translation>Выбранные для него файлы забываются и остаются на своём месте.</translation>
+    </message>
+    <message>
+        <source>Use this extension</source>
+        <translation>Использовать это расширение</translation>
+    </message>
+    <message>
+        <source>The app is already open in another window. Change the settings there.</source>
+        <translation>Приложение уже открыто в другом окне. Измените настройки там.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 needs it for %Ln games</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>
+            <numerusform>Нужен расширению %1 для %Ln игры</numerusform>
+            <numerusform>Нужен расширению %1 для %Ln игр</numerusform>
+            <numerusform>Нужен расширению %1 для %Ln игр</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
+        <translation>Версия %1</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>Удалить %1?</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files, %1</source>
+        <extracomment>%1 is the size of all the files: &quot;3 files, 1.1 GB&quot;.</extracomment>
+        <translation>
+            <numerusform>%Ln файл, %1</numerusform>
+            <numerusform>%Ln файла, %1</numerusform>
+            <numerusform>%Ln файлов, %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This file isn&apos;t an extension</source>
+        <translation>Этот файл — не расширение</translation>
+    </message>
+    <message>
+        <source>This extension is damaged</source>
+        <translation>Это расширение повреждено</translation>
+    </message>
+    <message>
+        <source>This extension is too large</source>
+        <translation>Это расширение слишком большое</translation>
+    </message>
+    <message>
+        <source>This extension can&apos;t be used: %1</source>
+        <extracomment>%1 is what is wrong, in English, for whoever wrote the extension.</extracomment>
+        <translation>Это расширение нельзя использовать: %1</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be added. Check the space on this computer.</source>
+        <translation>Не удалось добавить расширение. Проверьте место на этом компьютере.</translation>
+    </message>
     <message numerus="yes">
         <source>%Ln files not added</source>
         <translation>
@@ -338,6 +474,25 @@
     <message>
         <source>It couldn&apos;t be written</source>
         <translation>Не удалось записать</translation>
+    </message>
+    <message>
+        <source>%1 couldn&apos;t make a game of it</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>Расширение %1 не смогло сделать из этого игру</translation>
+    </message>
+    <message>
+        <source>%1 doesn&apos;t work on this computer</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>Расширение %1 не работает на этом компьютере</translation>
+    </message>
+    <message>
+        <source>%1 needs another extension to finish</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>Расширению %1 нужно ещё одно, чтобы закончить</translation>
+    </message>
+    <message>
+        <source>These files can&apos;t be made into one game</source>
+        <translation>Из этих файлов нельзя сделать одну игру</translation>
     </message>
     <message>
         <source>It couldn&apos;t be read</source>

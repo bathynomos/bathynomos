@@ -146,6 +146,140 @@
             <numerusform>%Ln Spiele gefunden</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>Add files to this game</source>
+        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
+        <translation>Dateien zu diesem Spiel hinzufügen</translation>
+    </message>
+    <message>
+        <source>Made with</source>
+        <extracomment>Above the names of the extensions that turn files into a game.</extracomment>
+        <translation>Erstellt mit</translation>
+    </message>
+    <message>
+        <source>A file is needed</source>
+        <translation>Eine Datei wird benötigt</translation>
+    </message>
+    <message>
+        <source>It is asked for once, and stays on this computer.</source>
+        <translation>Sie wird nur einmal verlangt und bleibt auf diesem Computer.</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Auswählen</translation>
+    </message>
+    <message>
+        <source>Prepare the others</source>
+        <extracomment>Starts the work without the games that need a file.</extracomment>
+        <translation>Die anderen vorbereiten</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Weiter</translation>
+    </message>
+    <message>
+        <source>Developer</source>
+        <translation>Entwickler</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>Entwicklermodus</translation>
+    </message>
+    <message>
+        <source>Lets you add extensions, which turn other files into games</source>
+        <translation>Erlaubt Erweiterungen, die aus anderen Dateien Spiele machen</translation>
+    </message>
+    <message>
+        <source>Add an extension</source>
+        <translation>Erweiterung hinzufügen</translation>
+    </message>
+    <message>
+        <source>It acts with your rights on this computer. Add only those whose author you know.</source>
+        <translation>Sie handelt mit deinen Rechten auf diesem Computer. Füge nur solche hinzu, deren Autor du kennst.</translation>
+    </message>
+    <message>
+        <source>Extensions</source>
+        <translation>Erweiterungen</translation>
+    </message>
+    <message>
+        <source>Adding…</source>
+        <translation>Wird hinzugefügt …</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>Optional</translation>
+    </message>
+    <message>
+        <source>Needed to prepare games</source>
+        <translation>Wird zum Vorbereiten von Spielen benötigt</translation>
+    </message>
+    <message>
+        <source>The files that you chose for it are forgotten, and stay where they are.</source>
+        <translation>Die dafür ausgewählten Dateien werden vergessen und bleiben, wo sie sind.</translation>
+    </message>
+    <message>
+        <source>Use this extension</source>
+        <translation>Diese Erweiterung verwenden</translation>
+    </message>
+    <message>
+        <source>The app is already open in another window. Change the settings there.</source>
+        <translation>Die App ist bereits in einem anderen Fenster geöffnet. Ändere die Einstellungen dort.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 needs it for %Ln games</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>
+            <numerusform>%1 braucht sie für %Ln Spiel</numerusform>
+            <numerusform>%1 braucht sie für %Ln Spiele</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
+        <translation>Version %1</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1 entfernen?</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files, %1</source>
+        <extracomment>%1 is the size of all the files: &quot;3 files, 1.1 GB&quot;.</extracomment>
+        <translation>
+            <numerusform>%Ln Datei, %1</numerusform>
+            <numerusform>%Ln Dateien, %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This file isn&apos;t an extension</source>
+        <translation>Diese Datei ist keine Erweiterung</translation>
+    </message>
+    <message>
+        <source>This extension is damaged</source>
+        <translation>Diese Erweiterung ist beschädigt</translation>
+    </message>
+    <message>
+        <source>This extension is too large</source>
+        <translation>Diese Erweiterung ist zu groß</translation>
+    </message>
+    <message>
+        <source>This extension can&apos;t be used: %1</source>
+        <extracomment>%1 is what is wrong, in English, for whoever wrote the extension.</extracomment>
+        <translation>Diese Erweiterung kann nicht verwendet werden: %1</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be added. Check the space on this computer.</source>
+        <translation>Die Erweiterung konnte nicht hinzugefügt werden. Prüfe den Speicherplatz auf diesem Computer.</translation>
+    </message>
     <message numerus="yes">
         <source>%Ln files not added</source>
         <translation>
@@ -331,6 +465,25 @@
     <message>
         <source>It couldn&apos;t be written</source>
         <translation>Konnte nicht geschrieben werden</translation>
+    </message>
+    <message>
+        <source>%1 couldn&apos;t make a game of it</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1 konnte daraus kein Spiel machen</translation>
+    </message>
+    <message>
+        <source>%1 doesn&apos;t work on this computer</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1 funktioniert auf diesem Computer nicht</translation>
+    </message>
+    <message>
+        <source>%1 needs another extension to finish</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1 braucht eine weitere Erweiterung, um fertig zu werden</translation>
+    </message>
+    <message>
+        <source>These files can&apos;t be made into one game</source>
+        <translation>Aus diesen Dateien lässt sich kein einzelnes Spiel machen</translation>
     </message>
     <message>
         <source>It couldn&apos;t be read</source>

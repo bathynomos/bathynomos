@@ -6,6 +6,7 @@ import BathynomOS.Companion
 // What the app says.
 QtObject {
     readonly property string prepareGames: qsTr("Prepare games")
+    readonly property string settings: qsTr("Settings")
     readonly property string dropGames: qsTr("Drop your games here")
     readonly property string whatItDoes: qsTr("They become files that your console recognises, with their title and cover. Your own files are never changed.")
     readonly property string looking: qsTr("Looking for games…")
@@ -20,6 +21,10 @@ QtObject {
     //: Adds a translation of the game made by fans, from a file.
     readonly property string addTranslation: qsTr("Add a translation")
     readonly property string removeTranslation: qsTr("Remove the translation")
+    //: Adds files to those that an extension turns into one game.
+    readonly property string joinFiles: qsTr("Add files to this game")
+    //: Above the names of the extensions that turn files into a game.
+    readonly property string madeWith: qsTr("Made with")
     //: The kind of files to choose from.
     readonly property string pictures: qsTr("Pictures")
     //: The kind of files to choose from.
@@ -37,6 +42,66 @@ QtObject {
     readonly property string stop: qsTr("Stop")
     readonly property string plugItIn: qsTr("Plug it into your console, which will offer to add them.")
     readonly property string prepareOthers: qsTr("Prepare other games")
+
+    readonly property string missingTitle: qsTr("A file is needed")
+    readonly property string missingText: qsTr("It is asked for once, and stays on this computer.")
+    readonly property string choose: qsTr("Choose")
+    //: Starts the work without the games that need a file.
+    readonly property string prepareWithoutThem: qsTr("Prepare the others")
+    readonly property string continues: qsTr("Continue")
+
+    readonly property string developer: qsTr("Developer")
+    readonly property string developerMode: qsTr("Developer mode")
+    readonly property string developerText: qsTr("Lets you add extensions, which turn other files into games")
+    readonly property string addExtension: qsTr("Add an extension")
+    readonly property string addExtensionText: qsTr("It acts with your rights on this computer. Add only those whose author you know.")
+    readonly property string extensions: qsTr("Extensions")
+    readonly property string adding: qsTr("Adding…")
+    readonly property string remove: qsTr("Remove")
+    readonly property string optional: qsTr("Optional")
+    readonly property string needed: qsTr("Needed to prepare games")
+    readonly property string removeText: qsTr("The files that you chose for it are forgotten, and stay where they are.")
+    readonly property string useExtension: qsTr("Use this extension")
+    readonly property string otherWindow: qsTr("The app is already open in another window. Change the settings there.")
+
+    function neededBy(extension: string, games: int): string {
+        //: %1 is the name of an extension.
+        return qsTr("%1 needs it for %Ln games", "", games).arg(extension);
+    }
+
+    function version(version: string): string {
+        //: %1 is the version of an extension: "Version 1.2".
+        return qsTr("Version %1").arg(version);
+    }
+
+    function removeExtension(name: string): string {
+        //: %1 is the name of an extension.
+        return qsTr("Remove %1?").arg(name);
+    }
+
+    function ofFiles(files: int, bytes: real): string {
+        //: %1 is the size of all the files: "3 files, 1.1 GB".
+        return qsTr("%Ln files, %1", "", files).arg(size(bytes));
+    }
+
+    // Why an extension was not added; empty when it was.
+    function refusal(refusal: int, detail: string): string {
+        switch (refusal) {
+        case Options.NotAPlugin:
+            return qsTr("This file isn't an extension");
+        case Options.Damaged:
+            return qsTr("This extension is damaged");
+        case Options.TooLarge:
+            return qsTr("This extension is too large");
+        case Options.Invalid:
+            //: %1 is what is wrong, in English, for whoever wrote the extension.
+            return qsTr("This extension can't be used: %1").arg(detail);
+        case Options.NotKept:
+            return qsTr("The extension couldn't be added. Check the space on this computer.");
+        default:
+            return "";
+        }
+    }
 
     function found(count: int): string {
         return qsTr("%Ln games found", "", count);
@@ -107,7 +172,7 @@ QtObject {
             qsTr("%1 TB")
         ];
         let unit = 0;
-        let value = bytes / 1000;
+        let value = Math.max(0.1, bytes / 1000);
         while (value >= 999.5 && unit < units.length - 1) {
             value /= 1000;
             unit += 1;
@@ -159,7 +224,8 @@ QtObject {
         }
     }
 
-    function problem(problem: int): string {
+    // `detail` is a sentence of an extension, or its name.
+    function problem(problem: int, detail: string): string {
         switch (problem) {
         case Preparation.Damaged:
             return qsTr("This file is damaged or incomplete");
@@ -187,6 +253,19 @@ QtObject {
             return qsTr("Not enough space");
         case Preparation.NotWritten:
             return qsTr("It couldn't be written");
+        case Preparation.Said:
+            return detail;
+        case Preparation.PluginFailed:
+            //: %1 is the name of an extension.
+            return qsTr("%1 couldn't make a game of it").arg(detail);
+        case Preparation.NotForThisComputer:
+            //: %1 is the name of an extension.
+            return qsTr("%1 doesn't work on this computer").arg(detail);
+        case Preparation.Unfinished:
+            //: %1 is the name of an extension.
+            return qsTr("%1 needs another extension to finish").arg(detail);
+        case Preparation.NotTogether:
+            return qsTr("These files can't be made into one game");
         default:
             return qsTr("It couldn't be read");
         }

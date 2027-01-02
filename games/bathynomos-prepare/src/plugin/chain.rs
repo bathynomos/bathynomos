@@ -280,7 +280,7 @@ impl<'a> Chain<'a> {
         let [given] = given else {
             return Err(ChainError::NotOneGame(plugin));
         };
-        let found = search(given, disc_reader, interrupt)?.ok_or(ChainError::Stopped)?;
+        let found = search(given, &[], disc_reader, interrupt)?.ok_or(ChainError::Stopped)?;
         if let Some(refused) = found.refused.first() {
             return Err(ChainError::Refused {
                 plugin,

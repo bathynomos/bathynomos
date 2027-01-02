@@ -13,6 +13,9 @@ use tracing_subscriber::EnvFilter;
 
 mod bridge;
 mod drives;
+mod home;
+mod language;
+mod options;
 mod preparation;
 mod window;
 mod work;

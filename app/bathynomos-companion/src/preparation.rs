@@ -12,14 +12,16 @@ use bathynomos_prepare::Interrupt;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{
     QByteArray, QHash, QHashPair_i32_QByteArray, QList, QMap, QMapPair_QString_QVariant,
-    QModelIndex, QString, QUrl, QVariant,
+    QModelIndex, QString, QStringList, QUrl, QVariant,
 };
 use tempfile::TempDir;
 use tracing::{error, warn};
 
 use crate::bridge::ffi::{Preparation, Problem, Stage, Step};
 use crate::drives::{self, Drive};
-use crate::work::{self, Found, Game, Told, Tools, Trouble};
+use crate::home::{self, Home};
+use crate::language;
+use crate::work::{self, Found, Game, Missing, Source, Told, Tools, Trouble};
 
 /// The roles of the model, `Qt::UserRole` and after.
 const TITLE: i32 = 0x100;
@@ -29,6 +31,10 @@ const COVER: i32 = 0x103;
 const CHOSEN: i32 = 0x104;
 const PATCH: i32 = 0x105;
 const STEP: i32 = 0x106;
+const WAYS: i32 = 0x107;
+const WAY: i32 = 0x108;
+const SEVERAL: i32 = 0x109;
+const FILES: i32 = 0x10a;
 
 /// The program that reads CHD files, beside this one.
 const DISC_READER: &str = "bathynomos-prepare-disc";
@@ -55,6 +61,8 @@ pub struct PreparationRust {
     /// Until the end of it, or -1 when that is not known yet.
     pub(crate) seconds_left: i32,
     pub(crate) prepared: i32,
+    /// What plugins need before the games can be prepared.
+    pub(crate) missing: QList<QVariant>,
     state: State,
 }
 
@@ -73,6 +81,8 @@ struct State {
     interrupt: Option<Arc<Interrupt>>,
     /// How many threads look for games.
     lookers: usize,
+    /// The files that plugins need, in the order of the property.
+    needed: Vec<Missing>,
     /// A thread is looking at which drives are there.
     looks_at_drives: bool,
     /// The covers, for the window to read.
@@ -100,6 +110,7 @@ impl Default for PreparationRust {
             share: 0.0,
             seconds_left: -1,
             prepared: 0,
+            missing: QList::default(),
             state: State::default(),
         }
     }
@@ -145,24 +156,28 @@ impl State {
         let sizes = self
             .working
             .iter()
-            .map(|&row| self.games[row].game.found.size);
+            .map(|&row| self.games[row].game.source.size());
         (sizes.clone().take(place).sum(), sizes.sum())
     }
 }
 
-/// What is beside this program.
+/// What the work uses, beside this program and in the folder of the app.
 fn tools() -> Option<Tools> {
     let program = env::current_exe().ok()?;
     let beside = program.parent()?;
+    let home = home::home();
     Some(Tools {
         disc_reader: beside
             .join(DISC_READER)
             .with_extension(env::consts::EXE_EXTENSION),
         catalog: beside.join(CATALOG),
+        plugins: home.map(Home::used_plugins).unwrap_or_default(),
+        work: home.map(Home::work).unwrap_or_default(),
+        language: language::spoken(),
     })
 }
 
-fn path_of(url: &QUrl) -> Option<PathBuf> {
+pub fn path_of(url: &QUrl) -> Option<PathBuf> {
     let path = url.to_local_file()?;
     (!path.is_empty()).then(|| PathBuf::from(path.to_string()))
 }
@@ -196,6 +211,7 @@ told_to_window! {
     set_share(share: f64), share_changed;
     set_seconds_left(seconds_left: i32), seconds_left_changed;
     set_prepared(prepared: i32), prepared_changed;
+    set_missing(missing: QList<QVariant>), missing_changed;
 }
 
 impl Preparation {
@@ -211,7 +227,7 @@ impl Preparation {
     /// The bytes of the games chosen.
     pub fn size(&self) -> f64 {
         let chosen = self.state.games.iter().filter(|row| row.chosen);
-        chosen.map(|row| row.game.found.size).sum::<u64>() as f64
+        chosen.map(|row| row.game.source.size()).sum::<u64>() as f64
     }
 
     pub fn add(mut self: Pin<&mut Self>, places: &QList<QUrl>) {
@@ -253,7 +269,7 @@ impl Preparation {
                 let row = self.state.working.get(place).map_or(-1, |&row| row as i32);
                 self.as_mut().set_current(row);
                 self.as_mut().set_place(place as i32 + 1);
-                self.as_mut().steps_changed();
+                self.as_mut().roles_changed(STEP);
                 self.advance(0.0);
             }
             Told::Done(share) => self.advance(share),
@@ -265,7 +281,7 @@ impl Preparation {
                 let row = usize::try_from(self.current).ok();
                 let title = row
                     .and_then(|row| self.state.games.get(row))
-                    .map(|row| row.title().to_owned());
+                    .map(|row| row.title());
                 self.note(title.unwrap_or_default(), trouble);
             }
             Told::Ended => {
@@ -279,7 +295,7 @@ impl Preparation {
     fn advance(mut self: Pin<&mut Self>, share: f64) {
         let place = usize::try_from(self.place - 1).unwrap_or_default();
         let row = self.state.working.get(place);
-        let size = row.map_or(0, |&row| self.state.games[row].game.found.size);
+        let size = row.map_or(0, |&row| self.state.games[row].game.source.size());
         let (before, all) = self.state.bytes(place);
         let done = (before as f64 + share * size as f64) / all.max(1) as f64;
         let left = self.state.started.filter(|_| done >= MEANINGFUL);
@@ -291,12 +307,14 @@ impl Preparation {
     }
 
     fn take(mut self: Pin<&mut Self>, found: Found) {
-        if self
-            .state
-            .games
-            .iter()
-            .any(|row| row.game.found == *found.game)
-        {
+        let same = |row: &Row| match (&row.game.source, &found.game.source) {
+            // Its files may have been joined to others.
+            (Source::Raw(here), Source::Raw(new)) => {
+                new.files.iter().all(|file| here.files.contains(file))
+            }
+            (here, new) => here == new,
+        };
+        if self.state.games.iter().any(same) {
             return;
         }
         let last = self.count();
@@ -305,12 +323,7 @@ impl Preparation {
         let state = &mut self.as_mut().rust_mut().state;
         let own_cover = found.cover.and_then(|cover| state.keep_cover(&cover));
         state.games.push(Row {
-            game: Game {
-                found: *found.game,
-                title: None,
-                cover: None,
-                patch: None,
-            },
+            game: found.game,
             chosen: found.chosen,
             own_cover,
         });
@@ -325,7 +338,8 @@ impl Preparation {
         let problems = troubles.iter().map(|(name, trouble)| {
             map(&[
                 ("name", QVariant::from(&QString::from(name))),
-                ("problem", QVariant::from(&problem(*trouble).repr)),
+                ("problem", QVariant::from(&problem(trouble).0.repr)),
+                ("detail", QVariant::from(&QString::from(problem(trouble).1))),
             ])
         });
         let problems = problems.collect::<Vec<_>>().into();
@@ -352,6 +366,53 @@ impl Preparation {
     pub fn patch(self: Pin<&mut Self>, row: i32, patch: &QUrl) {
         let patch = path_of(patch);
         self.change(row, |row| row.game.patch = patch);
+    }
+
+    pub fn choose_way(self: Pin<&mut Self>, row: i32, way: i32) {
+        self.change(row, |row| {
+            if let (Source::Raw(raw), Ok(way)) = (&mut row.game.source, usize::try_from(way)) {
+                raw.way = way.min(raw.ways.len().saturating_sub(1));
+            }
+        });
+    }
+
+    pub fn join(mut self: Pin<&mut Self>, row: i32, files: &QList<QUrl>) {
+        let place = usize::try_from(row).ok();
+        let (Some(tools), Some(here)) = (tools(), place.and_then(|it| self.state.games.get(it)))
+        else {
+            return;
+        };
+        let Source::Raw(raw) = &here.game.source else {
+            return;
+        };
+        let title = here.title();
+        // As the search names them, so that one is known for the same.
+        let files = files.iter().filter_map(path_of);
+        let files = files
+            .filter_map(|file| fs::canonicalize(file).ok())
+            .collect();
+        let joined = match raw.with(files, &tools.plugins) {
+            Ok(joined) => joined,
+            Err(why) => return self.note(title, work::no_chain(why)),
+        };
+        // Those that were games of their own are a part of this one now.
+        let is_part = |row: &Row| match &row.game.source {
+            Source::Raw(raw) => raw.files.iter().all(|file| joined.files.contains(file)),
+            Source::Found(_) => false,
+        };
+        let parts: Vec<_> = (0..self.state.games.len())
+            .filter(|&other| Some(other) != place && is_part(&self.state.games[other]))
+            .collect();
+        self.as_mut()
+            .change(row, |row| row.game.source = Source::Raw(joined));
+        for part in parts.into_iter().rev() {
+            let part_row = part as i32;
+            self.as_mut()
+                .begin_remove_rows(&QModelIndex::default(), part_row, part_row);
+            self.as_mut().rust_mut().state.games.remove(part);
+            self.as_mut().end_remove_rows();
+        }
+        self.games_changed();
     }
 
     fn change(mut self: Pin<&mut Self>, row: i32, change: impl FnOnce(&mut Row)) {
@@ -459,6 +520,13 @@ impl Preparation {
         if games.is_empty() || self.stage != Stage::Listed || self.looking {
             return;
         }
+        let needed = work::missing(games.iter(), &tools.plugins);
+        // So that the same files are asked for again after the player closed the question.
+        self.as_mut().set_missing(QList::default());
+        self.as_mut().show_missing(needed);
+        if !self.missing.is_empty() {
+            return;
+        }
         let interrupt = Arc::new(Interrupt::new());
         let window = self.qt_thread();
         let tell = move |told| {
@@ -479,7 +547,67 @@ impl Preparation {
         self.as_mut().set_share(0.0);
         self.as_mut().set_seconds_left(-1);
         self.as_mut().set_stage(Stage::Working);
-        self.steps_changed();
+        self.roles_changed(STEP);
+    }
+
+    fn show_missing(mut self: Pin<&mut Self>, needed: Vec<Missing>) {
+        let language = language::spoken();
+        let missing = needed.iter().map(|it| {
+            let manifest = &it.plugin.manifest;
+            let label = manifest.translated(&it.asked.label, &language);
+            let given = it.plugin.file(&it.asked);
+            let given = given.and_then(|path| path.file_name()).unwrap_or_default();
+            map(&[
+                ("plugin", QVariant::from(&QString::from(&manifest.name))),
+                ("label", QVariant::from(&QString::from(label))),
+                (
+                    "file",
+                    QVariant::from(&QString::from(&*given.to_string_lossy())),
+                ),
+                ("games", QVariant::from(&(it.games as i32))),
+            ])
+        });
+        let missing = missing.collect::<Vec<_>>().into();
+        self.as_mut().rust_mut().state.needed = needed;
+        self.set_missing(missing);
+    }
+
+    pub fn give(mut self: Pin<&mut Self>, missing: i32, file: &QUrl) {
+        let mut needed = self.state.needed.clone();
+        let chosen = usize::try_from(missing)
+            .ok()
+            .and_then(|it| needed.get_mut(it));
+        let (Some(missing), Some(home)) = (chosen, home::home()) else {
+            return;
+        };
+        let asked = missing.asked.clone();
+        missing.plugin.give(&asked, path_of(file));
+        if let Err(error) = home.plugins().keep(&missing.plugin) {
+            error!(%error, "what was given to a plugin is not kept");
+            return;
+        }
+        // The other files of the same plugin are kept with this one.
+        let plugin = missing.plugin.clone();
+        for other in &mut needed {
+            if other.plugin.manifest.id == plugin.manifest.id {
+                other.plugin = plugin.clone();
+            }
+        }
+        self.as_mut().show_missing(needed);
+    }
+
+    pub fn prepare_others(mut self: Pin<&mut Self>) {
+        let Some(tools) = tools() else {
+            return;
+        };
+        let games = &mut self.as_mut().rust_mut().state.games;
+        for row in games {
+            row.chosen &= work::lacks(&row.game, &tools.plugins).is_empty();
+        }
+        self.as_mut().roles_changed(CHOSEN);
+        self.as_mut().games_changed();
+        self.as_mut().show_missing(Vec::new());
+        self.prepare();
     }
 
     pub fn stop(mut self: Pin<&mut Self>) {
@@ -510,10 +638,14 @@ impl Preparation {
             return QVariant::default();
         };
         let text = |text: &str| QVariant::from(&QString::from(text));
+        let raw = match &row.game.source {
+            Source::Raw(raw) => Some(raw),
+            Source::Found(_) => None,
+        };
         match role {
-            TITLE => text(row.title()),
-            SYSTEM => text(row.game.found.system().as_str()),
-            SIZE => QVariant::from(&(row.game.found.size as f64)),
+            TITLE => text(&row.title()),
+            SYSTEM => text(&row.game.source.system()),
+            SIZE => QVariant::from(&(row.game.source.size() as f64)),
             COVER => {
                 let cover = row.game.cover.as_ref().or(row.own_cover.as_ref());
                 QVariant::from(&cover.map(|cover| url_of(cover)).unwrap_or_default())
@@ -524,6 +656,20 @@ impl Preparation {
                 text(&name.unwrap_or_default().to_string_lossy())
             }
             STEP => QVariant::from(&self.step(index.row()).repr),
+            WAYS => {
+                let ways = raw.iter().flat_map(|raw| &raw.ways);
+                QVariant::from(&QStringList::from(
+                    &ways
+                        .map(|way| QString::from(&way.name))
+                        .collect::<QList<_>>(),
+                ))
+            }
+            WAY => QVariant::from(&raw.map_or(-1, |raw| raw.way as i32)),
+            SEVERAL => {
+                let way = raw.and_then(|raw| raw.ways.get(raw.way));
+                QVariant::from(&way.is_some_and(|way| way.several))
+            }
+            FILES => QVariant::from(&raw.map_or(1, |raw| raw.files.len() as i32)),
             _ => QVariant::default(),
         }
     }
@@ -543,12 +689,12 @@ impl Preparation {
         }
     }
 
-    /// Tells that the games have another place in the work.
-    fn steps_changed(self: Pin<&mut Self>) {
+    /// Tells that a role of all the games changed.
+    fn roles_changed(self: Pin<&mut Self>, role: i32) {
         let first = self.index(0, 0, &QModelIndex::default());
         let last = self.index(self.count() - 1, 0, &QModelIndex::default());
         let mut roles = QList::default();
-        roles.append(STEP);
+        roles.append(role);
         self.data_changed(&first, &last, &roles);
     }
 
@@ -562,6 +708,10 @@ impl Preparation {
             (CHOSEN, "chosen"),
             (PATCH, "patch"),
             (STEP, "step"),
+            (WAYS, "ways"),
+            (WAY, "way"),
+            (SEVERAL, "several"),
+            (FILES, "files"),
         ] {
             names.insert(role, QByteArray::from(name));
         }
@@ -570,13 +720,13 @@ impl Preparation {
 }
 
 impl Row {
-    fn title(&self) -> &str {
-        let found = || self.game.found.title();
-        self.game.title.as_deref().unwrap_or_else(found)
+    fn title(&self) -> String {
+        let title = self.game.title.clone();
+        title.unwrap_or_else(|| self.game.source.title())
     }
 }
 
-fn map(entries: &[(&str, QVariant)]) -> QVariant {
+pub fn map(entries: &[(&str, QVariant)]) -> QVariant {
     let mut map = QMap::<QMapPair_QString_QVariant>::default();
     for (key, value) in entries {
         map.insert(QString::from(*key), value.clone());
@@ -584,8 +734,13 @@ fn map(entries: &[(&str, QVariant)]) -> QVariant {
     QVariant::from(&map)
 }
 
-fn problem(trouble: Trouble) -> Problem {
-    match trouble {
+/// The problem that the window tells, and what comes with it.
+fn problem(trouble: &Trouble) -> (Problem, &str) {
+    let plain = match trouble {
+        Trouble::Said(sentence) => return (Problem::Said, sentence),
+        Trouble::PluginFailed(plugin) => return (Problem::PluginFailed, plugin),
+        Trouble::NotForThisComputer(plugin) => return (Problem::NotForThisComputer, plugin),
+        Trouble::Unfinished(plugin) => return (Problem::Unfinished, plugin),
         Trouble::Damaged => Problem::Damaged,
         Trouble::Encrypted => Problem::Encrypted,
         Trouble::Unknown => Problem::Unknown,
@@ -600,5 +755,7 @@ fn problem(trouble: Trouble) -> Problem {
         Trouble::OutputInGame => Problem::OutputInGame,
         Trouble::NoRoom => Problem::NoRoom,
         Trouble::NotWritten => Problem::NotWritten,
-    }
+        Trouble::NotTogether => Problem::NotTogether,
+    };
+    (plain, "")
 }

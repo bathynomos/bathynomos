@@ -63,7 +63,8 @@ ColumnLayout {
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: Words.problem(entry.modelData.problem)
+                        text: Words.problem(entry.modelData.problem, entry.modelData.detail)
+                        textFormat: Text.PlainText
                         opacity: Tokens.quiet
                         elide: Text.ElideRight
                     }

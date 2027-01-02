@@ -145,6 +145,138 @@
             <numerusform>게임 %Ln개 찾음</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Settings</source>
+        <translation>설정</translation>
+    </message>
+    <message>
+        <source>Add files to this game</source>
+        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
+        <translation>이 게임에 파일 추가</translation>
+    </message>
+    <message>
+        <source>Made with</source>
+        <extracomment>Above the names of the extensions that turn files into a game.</extracomment>
+        <translation>사용하는 확장 기능</translation>
+    </message>
+    <message>
+        <source>A file is needed</source>
+        <translation>파일이 필요합니다</translation>
+    </message>
+    <message>
+        <source>It is asked for once, and stays on this computer.</source>
+        <translation>한 번만 물어보며, 파일은 이 컴퓨터에만 남습니다.</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>선택</translation>
+    </message>
+    <message>
+        <source>Prepare the others</source>
+        <extracomment>Starts the work without the games that need a file.</extracomment>
+        <translation>나머지 준비</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>계속</translation>
+    </message>
+    <message>
+        <source>Developer</source>
+        <translation>개발자</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>개발자 모드</translation>
+    </message>
+    <message>
+        <source>Lets you add extensions, which turn other files into games</source>
+        <translation>다른 파일을 게임으로 바꾸는 확장 기능을 추가할 수 있습니다</translation>
+    </message>
+    <message>
+        <source>Add an extension</source>
+        <translation>확장 기능 추가</translation>
+    </message>
+    <message>
+        <source>It acts with your rights on this computer. Add only those whose author you know.</source>
+        <translation>이 컴퓨터에서 사용자의 권한으로 동작합니다. 제작자를 아는 것만 추가하세요.</translation>
+    </message>
+    <message>
+        <source>Extensions</source>
+        <translation>확장 기능</translation>
+    </message>
+    <message>
+        <source>Adding…</source>
+        <translation>추가하는 중…</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>삭제</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>선택 사항</translation>
+    </message>
+    <message>
+        <source>Needed to prepare games</source>
+        <translation>게임을 준비하는 데 필요함</translation>
+    </message>
+    <message>
+        <source>The files that you chose for it are forgotten, and stay where they are.</source>
+        <translation>이 확장 기능에 지정한 파일 정보는 지워지고, 파일은 그대로 남습니다.</translation>
+    </message>
+    <message>
+        <source>Use this extension</source>
+        <translation>이 확장 기능 사용</translation>
+    </message>
+    <message>
+        <source>The app is already open in another window. Change the settings there.</source>
+        <translation>앱이 이미 다른 창에서 열려 있습니다. 설정은 그 창에서 변경하세요.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 needs it for %Ln games</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>
+            <numerusform>%1에서 게임 %Ln개에 사용합니다</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
+        <translation>버전 %1</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1을(를) 제거할까요?</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files, %1</source>
+        <extracomment>%1 is the size of all the files: &quot;3 files, 1.1 GB&quot;.</extracomment>
+        <translation>
+            <numerusform>파일 %Ln개, %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This file isn&apos;t an extension</source>
+        <translation>확장 기능 파일이 아닙니다</translation>
+    </message>
+    <message>
+        <source>This extension is damaged</source>
+        <translation>손상된 확장 기능입니다</translation>
+    </message>
+    <message>
+        <source>This extension is too large</source>
+        <translation>확장 기능이 너무 큽니다</translation>
+    </message>
+    <message>
+        <source>This extension can&apos;t be used: %1</source>
+        <extracomment>%1 is what is wrong, in English, for whoever wrote the extension.</extracomment>
+        <translation>사용할 수 없는 확장 기능입니다: %1</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be added. Check the space on this computer.</source>
+        <translation>확장 기능을 추가하지 못했습니다. 이 컴퓨터의 공간을 확인하세요.</translation>
+    </message>
     <message numerus="yes">
         <source>%Ln files not added</source>
         <translation>
@@ -324,6 +456,25 @@
     <message>
         <source>It couldn&apos;t be written</source>
         <translation>저장할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>%1 couldn&apos;t make a game of it</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1에서 게임으로 만들지 못했습니다</translation>
+    </message>
+    <message>
+        <source>%1 doesn&apos;t work on this computer</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1은(는) 이 컴퓨터에서 작동하지 않습니다</translation>
+    </message>
+    <message>
+        <source>%1 needs another extension to finish</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>%1에는 마무리할 다른 확장 기능이 필요합니다</translation>
+    </message>
+    <message>
+        <source>These files can&apos;t be made into one game</source>
+        <translation>이 파일들을 게임 하나로 만들 수 없습니다</translation>
     </message>
     <message>
         <source>It couldn&apos;t be read</source>

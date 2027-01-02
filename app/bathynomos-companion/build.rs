@@ -38,6 +38,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/ProblemList.qml")
         .qml_file("qml/Card.qml")
         .qml_file("qml/TitleDialog.qml")
+        .qml_file("qml/MissingDialog.qml")
+        .qml_file("qml/SettingsPage.qml")
+        .qml_file("qml/SettingRow.qml")
+        .qml_file("qml/PluginCard.qml")
         .qml_file("qml/ActionButton.qml")
         .qml_file("qml/Glyph.qml");
     CxxQtBuilder::new_qml_module(module)

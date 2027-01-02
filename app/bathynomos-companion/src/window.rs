@@ -13,15 +13,14 @@ use cxx_qt_lib::{
     QGuiApplication, QList, QMap, QMapPair_QString_QVariant, QQmlApplicationEngine, QQuickStyle,
     QString, QUrl, QVariant,
 };
+use tracing::warn;
+
+use crate::{home, language};
 
 const VIEW: &str = "qrc:/qt/qml/BathynomOS/Companion/qml/Main.qml";
 
 /// Names the style to draw with, whatever the system: a variable of Qt itself.
 const STYLE: &str = "QT_QUICK_CONTROLS_STYLE";
-
-// `TRANSLATIONS`, every translation by its locale, and `SOURCE`, the place there of the source
-// text's.
-include!(concat!(env!("OUT_DIR"), "/translations.rs"));
 
 /// The style of Qt for this system.
 fn style_of_system() -> &'static str {
@@ -56,7 +55,10 @@ pub fn run(places: impl Iterator<Item = OsString>) -> anyhow::Result<i32> {
     }
     QQuickStyle::set_style(&QString::from(&style));
     let mut app = QGuiApplication::new();
-    bathynomos_language::speak(TRANSLATIONS, SOURCE);
+    language::speak();
+    if let Err(error) = home::open() {
+        warn!(%error, "the folder of the app cannot be opened");
+    }
 
     let mut engine = QQmlApplicationEngine::new();
     let mut views = engine.as_mut().context("the views could not be made")?;

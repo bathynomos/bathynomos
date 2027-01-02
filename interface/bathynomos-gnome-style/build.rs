@@ -15,6 +15,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/CheckBox.qml")
         .qml_file("qml/ComboBox.qml")
         .qml_file("qml/Dialog.qml")
+        .qml_file("qml/DialogButtonBox.qml")
         .qml_file("qml/ItemDelegate.qml")
         .qml_file("qml/ProgressBar.qml")
         .qml_file("qml/Switch.qml")

@@ -45,24 +45,49 @@ ApplicationWindow {
                 }
                 spacing: Tokens.space1
 
-                ItemDelegate {
-                    Layout.fillWidth: true
+                SidebarItem {
                     text: Words.prepareGames
-                    icon.source: Look.icon("prepare")
-                    icon.width: Tokens.glyph
-                    icon.height: Tokens.glyph
-                    spacing: Tokens.space3
-                    highlighted: true
+                    glyph: "prepare"
+                    page: preparePage
                 }
                 Item {
                     Layout.fillHeight: true
                 }
+                SidebarItem {
+                    text: Words.settings
+                    glyph: "settings"
+                    page: settingsPage
+                }
             }
         }
-        PreparePage {
-            places: root.places
+        StackLayout {
+            id: pages
+
             Layout.fillWidth: true
             Layout.fillHeight: true
+
+            PreparePage {
+                id: preparePage
+
+                places: root.places
+            }
+            SettingsPage {
+                id: settingsPage
+            }
         }
+    }
+
+    component SidebarItem: ItemDelegate {
+        required property string glyph
+        // That of `pages` which it shows.
+        required property Item page
+
+        Layout.fillWidth: true
+        icon.source: Look.icon(glyph)
+        icon.width: Tokens.glyph
+        icon.height: Tokens.glyph
+        spacing: Tokens.space3
+        highlighted: pages.currentIndex === page.StackLayout.index
+        onClicked: pages.currentIndex = page.StackLayout.index
     }
 }

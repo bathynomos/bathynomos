@@ -147,6 +147,142 @@
             <numerusform>Знайдено %Ln ігор</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Settings</source>
+        <translation>Налаштування</translation>
+    </message>
+    <message>
+        <source>Add files to this game</source>
+        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
+        <translation>Додати файли до цієї гри</translation>
+    </message>
+    <message>
+        <source>Made with</source>
+        <extracomment>Above the names of the extensions that turn files into a game.</extracomment>
+        <translation>Зроблено за допомогою</translation>
+    </message>
+    <message>
+        <source>A file is needed</source>
+        <translation>Потрібен файл</translation>
+    </message>
+    <message>
+        <source>It is asked for once, and stays on this computer.</source>
+        <translation>Його запитують один раз, і він залишається на цьому комп’ютері.</translation>
+    </message>
+    <message>
+        <source>Choose</source>
+        <translation>Вибрати</translation>
+    </message>
+    <message>
+        <source>Prepare the others</source>
+        <extracomment>Starts the work without the games that need a file.</extracomment>
+        <translation>Підготувати решту</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Продовжити</translation>
+    </message>
+    <message>
+        <source>Developer</source>
+        <translation>Розробник</translation>
+    </message>
+    <message>
+        <source>Developer mode</source>
+        <translation>Режим розробника</translation>
+    </message>
+    <message>
+        <source>Lets you add extensions, which turn other files into games</source>
+        <translation>Дає змогу додавати розширення, які роблять ігри з інших файлів</translation>
+    </message>
+    <message>
+        <source>Add an extension</source>
+        <translation>Додати розширення</translation>
+    </message>
+    <message>
+        <source>It acts with your rights on this computer. Add only those whose author you know.</source>
+        <translation>Воно діє з вашими правами на цьому комп’ютері. Додавайте лише ті, автора яких ви знаєте.</translation>
+    </message>
+    <message>
+        <source>Extensions</source>
+        <translation>Розширення</translation>
+    </message>
+    <message>
+        <source>Adding…</source>
+        <translation>Додавання…</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Видалити</translation>
+    </message>
+    <message>
+        <source>Optional</source>
+        <translation>Необов’язково</translation>
+    </message>
+    <message>
+        <source>Needed to prepare games</source>
+        <translation>Потрібно для підготовки ігор</translation>
+    </message>
+    <message>
+        <source>The files that you chose for it are forgotten, and stay where they are.</source>
+        <translation>Вибрані для нього файли забуваються й залишаються на своєму місці.</translation>
+    </message>
+    <message>
+        <source>Use this extension</source>
+        <translation>Використовувати це розширення</translation>
+    </message>
+    <message>
+        <source>The app is already open in another window. Change the settings there.</source>
+        <translation>Застосунок уже відкрито в іншому вікні. Змініть налаштування там.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 needs it for %Ln games</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>
+            <numerusform>Потрібен розширенню %1 для %Ln гри</numerusform>
+            <numerusform>Потрібен розширенню %1 для %Ln ігор</numerusform>
+            <numerusform>Потрібен розширенню %1 для %Ln ігор</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Version %1</source>
+        <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
+        <translation>Версія %1</translation>
+    </message>
+    <message>
+        <source>Remove %1?</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>Видалити %1?</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln files, %1</source>
+        <extracomment>%1 is the size of all the files: &quot;3 files, 1.1 GB&quot;.</extracomment>
+        <translation>
+            <numerusform>%Ln файл, %1</numerusform>
+            <numerusform>%Ln файли, %1</numerusform>
+            <numerusform>%Ln файлів, %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This file isn&apos;t an extension</source>
+        <translation>Цей файл — не розширення</translation>
+    </message>
+    <message>
+        <source>This extension is damaged</source>
+        <translation>Це розширення пошкоджене</translation>
+    </message>
+    <message>
+        <source>This extension is too large</source>
+        <translation>Це розширення завелике</translation>
+    </message>
+    <message>
+        <source>This extension can&apos;t be used: %1</source>
+        <extracomment>%1 is what is wrong, in English, for whoever wrote the extension.</extracomment>
+        <translation>Це розширення не можна використати: %1</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be added. Check the space on this computer.</source>
+        <translation>Не вдалося додати розширення. Перевірте місце на цьому комп’ютері.</translation>
+    </message>
     <message numerus="yes">
         <source>%Ln files not added</source>
         <translation>
@@ -338,6 +474,25 @@
     <message>
         <source>It couldn&apos;t be written</source>
         <translation>Не вдалося записати</translation>
+    </message>
+    <message>
+        <source>%1 couldn&apos;t make a game of it</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>Розширення %1 не змогло зробити з цього гру</translation>
+    </message>
+    <message>
+        <source>%1 doesn&apos;t work on this computer</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>Розширення %1 не працює на цьому комп’ютері</translation>
+    </message>
+    <message>
+        <source>%1 needs another extension to finish</source>
+        <extracomment>%1 is the name of an extension.</extracomment>
+        <translation>Розширенню %1 потрібне ще одне, щоб закінчити</translation>
+    </message>
+    <message>
+        <source>These files can&apos;t be made into one game</source>
+        <translation>Із цих файлів не можна зробити одну гру</translation>
     </message>
     <message>
         <source>It couldn&apos;t be read</source>

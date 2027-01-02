@@ -377,7 +377,7 @@ impl Packer {
         progress: &mut dyn FnMut(u64),
     ) -> Result<(), PackError> {
         let Some(written) =
-            search(package, &self.disc_reader, interrupt).map_err(PackError::Output)?
+            search(package, &[], &self.disc_reader, interrupt).map_err(PackError::Output)?
         else {
             return Err(PackError::Stopped);
         };
