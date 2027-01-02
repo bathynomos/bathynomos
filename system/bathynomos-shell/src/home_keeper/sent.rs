@@ -5,6 +5,7 @@
 //! consoles ([ADR 0093](../../../../docs/adr/0093-the-protocol-between-devices.md)).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -12,8 +13,9 @@ use async_channel::Sender;
 use bathynomos_games::{GameId, SystemId};
 use bathynomos_library::{Error, shown_game};
 use bathynomos_peer::{
-    self as peer, DeviceKind, GameKey, ListedGame, PublicKey, Request, RequestError, Services,
+    self as peer, DeviceKind, GameKey, ListedGame, PublicKey, Request, RequestError,
 };
+use bathynomos_sync::Services;
 use futures_util::FutureExt as _;
 use serde::{Deserialize, Serialize};
 use tracing::{error, info, warn};
@@ -72,6 +74,10 @@ impl Services for Mailbox {
             .ok()?;
         self.0.try_send((*from, word)).ok()?;
         Some(String::new())
+    }
+
+    fn link(&self, _from: &PublicKey, _about: &str) -> Option<OwnedFd> {
+        None
     }
 }
 

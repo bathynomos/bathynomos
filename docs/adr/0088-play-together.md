@@ -1,6 +1,6 @@
 # 0088: Play together: two games linked through a socket that the shell gives
 
-Status: accepted (2027-01-02), built in part: two Game Boy games are linked through the engine; the shell, the network and the other systems are to come. Amends [0022](0022-libretro-cores.md), which offered no link cable, [0029](0029-player-profiles.md) and [0011](0011-input-focus-in-the-compositor.md), for two games in front at once. Applies [0070](0070-one-home-of-paired-devices.md) and [0093](0093-the-protocol-between-devices.md).
+Status: accepted (2027-01-02), built in part: two Game Boy games are linked through the engine; and two consoles carry its packets between them; the shell and the other systems are to come. Amends [0022](0022-libretro-cores.md), which offered no link cable, [0029](0029-player-profiles.md) and [0011](0011-input-focus-in-the-compositor.md), for two games in front at once. Applies [0070](0070-one-home-of-paired-devices.md) and [0093](0093-the-protocol-between-devices.md).
 
 ## Context
 Trades and battles are part of many games of handheld consoles. They need two games that exchange data while they run, by a cable or by the wireless of their console. The cores know how to do so in part, each in its own way: in one process, through libretro's packet interface, or with sockets of their own. Games have no network ([0020](0020-offline-first-and-player-engines.md)), and keep having none.
@@ -15,6 +15,9 @@ A player of such a console took a cable out of a bag and walked into the trade r
 - **What is at the other end** is the host of another game on the same console, or the program that holds the connection to the other device ([0070](0070-one-home-of-paired-devices.md)). The host cannot tell.
 - **Two games are linked when their engines say the same `LinkProtocol`.** The core names it, and changes it with what its packets mean, so two versions of BathynomOS can play together until then. Which games have something to say to each other is for the games: Red with Blue, or a game of one console with that of the next, as it was.
 - **Consoles have numbers from the start.** Only two are linked today. The packets name who sends and who receives, so four on a cable or more by wireless need no other format.
+
+### Between two consoles
+The packets take a stream of the connection that paired consoles already have ([0093](0093-the-protocol-between-devices.md)), in `bathynomos-sync`, the one program that faces the network. The shell gives it the socket of the game, so no packet goes through the shell, and the games of a home or of a friend are told from strangers by the same keys as everything else. A console or a friend may ask for a link; the shell there gives a socket only for what its player agreed to. The packets go before the files of the same connection. A lost one is sent again and holds up those after it, also those that could be lost: a game that suffers from this is a reason to send these apart.
 
 ### One pause for both
 HOME on one console pauses both games. The game that is left waiting would otherwise count the silence as a cable pulled out, in the middle of a trade. The host says that it is paused before `Pause()` returns, so before its unit is frozen. The other one stops its game, writes its save, and reports `held`, which the shell shows; it stays awake, unfrozen, for as long as it takes. Its player can go home or close the game meanwhile. The one that was paused and closes, or whose console is gone, ends the link, and the other game goes on alone.

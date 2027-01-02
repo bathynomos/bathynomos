@@ -18,6 +18,12 @@ of pairing.
   end, and by exiting. What carries the packets closes both ends when one is
   lost.
 
+Between two consoles, `bathynomos-sync` carries the packets in one stream of the
+connection that they already have, each after its size on four bytes,
+big-endian. All arrive there, in order, and go before anything else between the
+two, such as a game being copied. A socket that is full on one side fills that
+of the other, so an engine sees a slow network as it sees a slow engine.
+
 ## Packets
 
 | Bytes | Content |
