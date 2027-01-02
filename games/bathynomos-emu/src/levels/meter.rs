@@ -229,9 +229,19 @@ impl Meter {
             return None;
         }
         let stretch = std::mem::replace(&mut self.stretch, Span::since(now));
-        self.ease
-            .played(stretch.has_room_for_less(self.period, rate, now));
-        Some(Seen::Stretch(self.judge(stretch, rate, now)))
+        let has_room = stretch.has_room_for_less(self.period, rate, now);
+        let judged = self.judge(stretch, rate, now);
+        if self.ease.light {
+            // What is late may be so for want of power, which tells nothing of the game.
+            let is_late = matches!(judged, Stretch::Late | Stretch::GpuLate);
+            return (!is_late).then_some(Seen::Stretch(judged));
+        }
+        self.ease.played(has_room);
+        if self.ease.light {
+            self.moment = Span::without_threads(now);
+            self.late = 0;
+        }
+        Some(Seen::Stretch(judged))
     }
 
     fn measure_from(&mut self, now: Instant) {
@@ -245,8 +255,13 @@ impl Meter {
     /// late: it skips one that the display could have shown, or the host was held back.
     fn is_shown_late(&self, played: u64, rate: f64, since_latest: Duration) -> bool {
         let for_each_shown = 1.0 / (self.period.as_secs_f64() * rate);
-        let in_time = (for_each_shown - LOCK_TOLERANCE).ceil() as u64;
-        played > in_time || since_latest > self.period * 2
+        let in_time = if for_each_shown <= 1.0 + LOCK_TOLERANCE {
+            1
+        } else {
+            // A display slower than the game shows its frames by turns one more or one less.
+            (for_each_shown + LOCK_TOLERANCE) as u64 + 1
+        };
+        played > in_time || since_latest.as_secs_f64() * rate > 2.0 + LOCK_TOLERANCE
     }
 
     fn judge(&self, stretch: Span, rate: f64, now: Instant) -> Stretch {
@@ -561,6 +576,18 @@ mod tests {
     }
 
     #[test]
+    fn what_was_late_before_little_power_does_not_end_it() {
+        let mut game = Played::new();
+        game.play(24, None);
+        // Four late frames, in the last of the moments before it is tried.
+        game.play(1, Some(15));
+        game.play(1, None);
+        assert!(game.meter.is_light());
+        game.play(1, Some(60));
+        assert!(game.meter.is_light());
+    }
+
+    #[test]
     fn a_console_that_works_gets_its_power_back() {
         let mut game = Played::new();
         game.play(26, None);
@@ -572,15 +599,31 @@ mod tests {
     /// of 50 on a display of 60 Hz none.
     #[test]
     fn a_display_of_another_rate_makes_no_frame_late() {
-        for (fps, hz) in [(60, 50), (50, 60)] {
-            let mut meter = Meter::new(Duration::from_secs(1) / fps, 1, None);
+        for (fps, hz) in [
+            (60.0, 50),
+            (50.0, 60),
+            (59.83, 30),
+            (60.1, 30),
+            (59.83, 24),
+            (119.7, 60),
+            (30.0, 60),
+        ] {
+            let mut meter = Meter::new(Duration::from_secs_f64(1.0 / fps), 1, None);
             let start = Instant::now();
-            for refresh in 0..hz * 60 {
-                let played = (refresh + 1) * fps / hz - refresh * fps / hz;
-                let now = start + Duration::from_secs(1) / hz * refresh;
-                meter.frames(u64::from(played), f64::from(fps.min(hz)), now);
+            let mut emulated = 0;
+            let mut was_light = false;
+            for refresh in 0..hz * 120 {
+                // Each refresh is told of up to 0.4 ms late.
+                let late = f64::from(refresh * 7 % 5) * 1e-4;
+                let elapsed = f64::from(refresh) / f64::from(hz) + late;
+                let due = (elapsed * fps) as u64;
+                let now = start + Duration::from_secs_f64(elapsed);
+                meter.frames(due - emulated, fps.min(f64::from(hz)), now);
+                emulated = due;
+                assert!(meter.is_light() || !was_light, "{fps} on {hz} Hz");
+                was_light = meter.is_light();
             }
-            assert!(meter.is_light(), "{fps} on {hz} Hz");
+            assert!(was_light, "{fps} on {hz} Hz");
         }
     }
 

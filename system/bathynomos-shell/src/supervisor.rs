@@ -203,6 +203,8 @@ struct Session {
     running_since: Option<Instant>,
     /// Whether the console does work of its own meanwhile.
     console_busy: bool,
+    /// Whether little power is enough for the game while it runs, as its engine last said.
+    light: bool,
 }
 
 impl Session {
@@ -216,6 +218,7 @@ impl Session {
             ran: false,
             running_since: running.then(Instant::now),
             console_busy: false,
+            light: false,
         }
     }
 
@@ -587,7 +590,12 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             Event::Speed(Err(error)) => {
                 warn!(%error, "cannot read whether the console keeps up with the game");
             }
-            Event::Light(Ok(light)) => self.save_power(light),
+            Event::Light(Ok(light)) => {
+                if let Some(session) = &mut self.session {
+                    session.light = light;
+                }
+                self.save_power();
+            }
             Event::Light(Err(error)) => {
                 warn!(%error, "cannot read whether the game needs little power");
             }
@@ -943,9 +951,14 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         }
     }
 
-    /// Has the console save power or not. Nobody is told once the shell ends, which gives the
-    /// power back by itself.
-    fn save_power(&self, wanted: bool) {
+    /// Has the console save power while a light game runs, and only then: one that hangs is
+    /// paused without a word of its engine. Nobody is told once the shell ends, which gives
+    /// the power back by itself.
+    fn save_power(&self) {
+        let wanted = self
+            .session
+            .as_ref()
+            .is_some_and(|session| session.light && !session.is_paused());
         let _ = self.saves_power.try_send(wanted);
     }
 
@@ -1098,8 +1111,8 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             self.record_unlocks(unlocked).await;
         }
         self.current = None;
-        self.save_power(false);
         self.record_play().await;
+        self.save_power();
         if let Some(session) = self.session.take() {
             let is_whole = matches!(input, Input::GameExited(exit) if is_save_whole(exit));
             end_run(&self.library, session.profile, session.game, is_whole).await;
@@ -1181,6 +1194,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                     self.hold_save(game.profile(), game.id()).await;
                 }
                 self.record_play().await;
+                self.save_power();
                 false
             }
             Err(error) => self.out_of_control(error).await,
@@ -1207,6 +1221,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
                 if let Some(session) = &mut self.session {
                     session.resumed();
                 }
+                self.save_power();
                 false
             }
             Err(error) => self.out_of_control(error).await,
