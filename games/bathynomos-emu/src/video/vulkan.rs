@@ -384,7 +384,10 @@ impl HardwareContext for VulkanContext {
     fn present(&mut self, size: Option<(u32, u32)>) -> anyhow::Result<bool> {
         // For a core that presents two pictures in one frame.
         self.wait()?;
-        let handed = self.exchange.take();
+        let handed = match size {
+            Some(_) => self.exchange.take(),
+            None => self.exchange.take_repeated(),
+        };
         let drawn = handed.picture.zip(size);
         if let Some((picture, size)) = &drawn {
             self.record(picture, *size)?;

@@ -78,6 +78,17 @@ impl Exchange {
     pub fn take(&self) -> Handed {
         std::mem::take(&mut *lock(&self.handed))
     }
+
+    /// Takes what comes with a frame that repeats the last one. A picture and its semaphores
+    /// wait for the next frame that is not.
+    pub fn take_repeated(&self) -> Handed {
+        let mut handed = lock(&self.handed);
+        Handed {
+            commands: std::mem::take(&mut handed.commands),
+            signal: std::mem::take(&mut handed.signal),
+            ..Handed::default()
+        }
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

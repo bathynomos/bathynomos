@@ -455,3 +455,17 @@ fn the_host_creates_the_device_of_a_core_that_declines() -> anyhow::Result<()> {
     assert_eq!(seen, Some(picture(RED)));
     Ok(())
 }
+
+#[test]
+fn a_picture_handed_over_before_a_repeated_frame_comes_with_the_next() -> anyhow::Result<()> {
+    let host = Headless::new()?;
+    let mut context = VulkanContext::new(None, SIZE)?;
+    let core = TestCore::new(&context)?;
+    context.enter()?;
+    core.draw(RED, Handing::Semaphore, vk::ImageLayout::GENERAL)?;
+    assert!(!context.present(None)?);
+    context.leave()?;
+    let seen = run(&host, &mut context, || Ok(()))?;
+    assert_eq!(seen, Some(picture(RED)));
+    Ok(())
+}
