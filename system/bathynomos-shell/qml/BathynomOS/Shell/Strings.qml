@@ -23,6 +23,8 @@ QtObject {
     readonly property string close: qsTr("Close")
     //: The name of a player who chose none: %1 is a number, from 1.
     readonly property string defaultName: qsTr("Profile %1")
+    //: A page that gives the player a file, which tells others what went wrong on the console.
+    readonly property string problemReport: qsTr("Problem report")
     //: The panel, and the button that opens it, for the order and the filters of the library.
     readonly property string sortAndFilter: qsTr("Sort and filter")
     readonly property string whoPlays: qsTr("Who's playing?")
@@ -507,7 +509,7 @@ QtObject {
         case Shell.NotForThisConsole:
             return beyond;
         case Shell.EncryptedGame:
-            return qsTr("Encrypted game");
+            return qsTr("Decrypt this game first");
         case Shell.DoesNotGoWith:
             //: An update or an add-on that the installed game doesn't take: %1 is its title.
             return game !== "" ? qsTr("Doesn't go with %1").arg(game) : gameMissing;

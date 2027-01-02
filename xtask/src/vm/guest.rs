@@ -273,7 +273,8 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         | Scenario::Install
         | Scenario::FactoryReset
         | Scenario::ResetPowerCut
-        | Scenario::Recovery => &[GAMEPAD_BINARY],
+        | Scenario::Recovery
+        | Scenario::ProblemReport => &[GAMEPAD_BINARY],
         Scenario::Wireless => &[
             RADIOS_BINARY,
             RADIOS_BLUETOOTH,
@@ -606,6 +607,7 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
             format!("several-consoles {}", names.join(" "))
         }
         Scenario::MachineFit => "machine-fit".to_owned(),
+        Scenario::ProblemReport => "problem-report".to_owned(),
         Scenario::Profiles => format!("profiles /run/payload/{PLAY_RECORDING}"),
         Scenario::Achievements => format!("achievements /run/payload/{PLAY_RECORDING}"),
         Scenario::MyDevices => {
@@ -1505,6 +1507,7 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
             ),
         ]),
         Scenario::Controller
+        | Scenario::ProblemReport
         | Scenario::TwoDiscs
         | Scenario::SeveralConsoles
         | Scenario::MachineFit => credentials.extend([
@@ -1767,6 +1770,7 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
             let _ = write!(cmdline, " systemd.wants={SOUND_CARD_SERVICE}");
         }
         Scenario::Controller
+        | Scenario::ProblemReport
         | Scenario::Install
         | Scenario::TwoDiscs
         | Scenario::SeveralConsoles
