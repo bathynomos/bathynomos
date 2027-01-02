@@ -5,7 +5,7 @@ import QtQuick.Controls
 ComboBox {
     id: root
 
-    delegate: ItemDelegate {
+    delegate: ListEntry {
         id: entry
 
         required property string modelData

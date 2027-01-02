@@ -77,7 +77,7 @@ ApplicationWindow {
         }
     }
 
-    component SidebarItem: ItemDelegate {
+    component SidebarItem: ListEntry {
         required property string glyph
         // That of `pages` which it shows.
         required property Item page

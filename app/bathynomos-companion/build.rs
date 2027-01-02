@@ -56,7 +56,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/RepositoryDialog.qml")
         .qml_file("qml/ActionButton.qml")
         .qml_file("qml/Choice.qml")
-        .qml_file("qml/Glyph.qml");
+        .qml_file("qml/Glyph.qml")
+        .qml_file("qml/ListEntry.qml");
     CxxQtBuilder::new_qml_module(module)
         .qt_module("Quick")
         .qt_module("QuickControls2")

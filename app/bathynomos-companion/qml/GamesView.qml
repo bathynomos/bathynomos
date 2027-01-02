@@ -104,7 +104,7 @@ ColumnLayout {
                 boundsBehavior: Flickable.StopAtBounds
 
                 ScrollBar.vertical: ScrollBar {}
-                delegate: ItemDelegate {
+                delegate: ListEntry {
                     id: game
 
                     required property int index
