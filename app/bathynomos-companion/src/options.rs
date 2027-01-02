@@ -16,7 +16,7 @@ use tracing::{error, warn};
 use crate::bridge::ffi::{Access, Options, Refusal};
 use crate::home::{Closed, Home, Settings, closed, home};
 use crate::language;
-use crate::preparation::{map, path_of};
+use crate::preparation::{list, map, path_of, text};
 
 /// The role of the model, `Qt::UserRole`.
 const PLUGIN: i32 = 0x100;
@@ -46,6 +46,8 @@ pub struct OptionsRust {
 struct Added {
     plugin: Plugin,
     used: bool,
+    /// The address of the repository that it comes from.
+    repository: Option<String>,
 }
 
 impl Default for OptionsRust {
@@ -120,7 +122,7 @@ impl Options {
         let stopped = Arc::clone(&interrupt);
         // A plugin can be large.
         let adding = thread::Builder::new().name("plugin".into()).spawn(move || {
-            let added = home.plugins().add(&archive, &stopped);
+            let added = home.add_plugin(&archive, None, &stopped);
             // The window may be gone.
             let _ = window.queue(move |options| options.added(added));
         });
@@ -134,12 +136,12 @@ impl Options {
         }
     }
 
-    fn added(mut self: Pin<&mut Self>, added: Result<Plugin, StoreError>) {
+    fn added(mut self: Pin<&mut Self>, added: Result<(), StoreError>) {
         self.as_mut().set_adding(false);
         if let Err(error) = added {
             warn!(%error, "a plugin is not added");
             let refusal = match &error {
-                StoreError::NotAPlugin => Refusal::NotAPlugin,
+                StoreError::NotAPlugin | StoreError::Another => Refusal::NotAPlugin,
                 StoreError::Damaged | StoreError::Stopped => Refusal::Damaged,
                 StoreError::TooLarge => Refusal::TooLarge,
                 StoreError::Manifest(_) | StoreError::Tree(_) => Refusal::Invalid,
@@ -151,17 +153,20 @@ impl Options {
             };
             self.as_mut().refuse(refusal, &detail);
         }
-        self.refresh_plugins();
+        self.as_mut().refresh_plugins();
+        self.plugins_changed();
     }
 
-    pub fn remove_plugin(self: Pin<&mut Self>, plugin: &QString) {
-        self.change(plugin, |home, plugin| {
+    pub fn remove_plugin(mut self: Pin<&mut Self>, plugin: &QString) {
+        self.as_mut().change(plugin, |home, plugin| {
             home.plugins().remove(plugin)?;
             // One of this name that comes later is a new one.
             home.change(|settings| {
                 settings.off.remove(&plugin.manifest.id);
+                settings.origins.remove(&plugin.manifest.id);
             })
         });
+        self.plugins_changed();
     }
 
     pub fn use_plugin(mut self: Pin<&mut Self>, plugin: &QString, used: bool) {
@@ -305,27 +310,31 @@ impl Options {
 }
 
 /// Changes the settings. The app goes on with the change when it cannot be kept.
-fn keep(change: impl FnOnce(&mut Settings)) {
+pub fn keep(change: impl FnOnce(&mut Settings)) {
     if let Some(Err(error)) = home().map(|home| home.change(change)) {
         error!(%error, "the settings are not kept");
     }
 }
 
 fn added(home: &Home) -> Vec<Added> {
-    let off = home.settings().off;
+    let Settings { off, origins, .. } = home.settings();
     let plugins = home.plugins().list().unwrap_or_else(|error| {
         error!(%error, "the plugins cannot be read");
         Vec::new()
     });
     let added = plugins.into_iter().map(|plugin| Added {
         used: !off.contains(&plugin.manifest.id),
+        repository: origins
+            .get(&plugin.manifest.id)
+            .map(|origin| origin.repository.clone()),
         plugin,
     });
     added.collect()
 }
 
 /// A plugin as the window shows it.
-fn shown(Added { plugin, used }: &Added) -> QVariant {
+fn shown(added: &Added) -> QVariant {
+    let Added { plugin, used, .. } = added;
     let language = language::spoken();
     let manifest = &plugin.manifest;
     let options = manifest.options.iter();
@@ -345,6 +354,10 @@ fn shown(Added { plugin, used }: &Added) -> QVariant {
         ("version", text(&manifest.version)),
         ("runs", QVariant::from(&manifest.exec.is_some())),
         ("used", QVariant::from(used)),
+        (
+            "repository",
+            text(added.repository.as_deref().unwrap_or_default()),
+        ),
         ("options", list(options)),
         ("files", list(files)),
     ])
@@ -369,12 +382,4 @@ fn shown_option(plugin: &Plugin, option: &PluginOption, language: &str) -> QVari
             QVariant::from(&QStringList::from(&labels.collect::<QList<_>>())),
         ),
     ])
-}
-
-fn text(text: &str) -> QVariant {
-    QVariant::from(&QString::from(text))
-}
-
-fn list(items: impl Iterator<Item = QVariant>) -> QVariant {
-    QVariant::from(&QList::from(items.collect::<Vec<_>>()))
 }

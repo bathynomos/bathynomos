@@ -1,11 +1,12 @@
-//! The QObjects `Preparation`, `Options` and `Covers`, implemented in `crate::preparation`,
-//! `crate::options` and `crate::covers`: their declarations to C++ are unsafe code.
+//! The QObjects `Preparation`, `Options`, `Covers` and `Repositories`, implemented in
+//! `crate::preparation`, `crate::options`, `crate::covers` and `crate::repositories`: their declarations to C++ are unsafe code.
 
 #![allow(unsafe_code)]
 
 use crate::covers::CoversRust;
 use crate::options::OptionsRust;
 use crate::preparation::PreparationRust;
+use crate::repositories::RepositoriesRust;
 
 #[cxx_qt::bridge]
 pub mod ffi {
@@ -270,6 +271,9 @@ pub mod ffi {
         /// Reads the plugins again, whose files may have moved.
         #[qinvokable]
         fn refresh_plugins(self: Pin<&mut Options>);
+        /// The player added or removed one.
+        #[qsignal]
+        fn plugins_changed(self: Pin<&mut Options>);
 
         #[cxx_override]
         fn row_count(self: &Options, parent: &QModelIndex) -> i32;
@@ -375,4 +379,77 @@ pub mod ffi {
     }
 
     impl cxx_qt::Threading for Covers {}
+
+    /// Why a repository was not added, or does not give its plugins.
+    #[qenum(Repositories)]
+    enum Failure {
+        None,
+        WrongAddress,
+        AlreadyThere,
+        /// There is none there, or it asks for a key.
+        Closed,
+        /// It does not accept the key.
+        Key,
+        /// It publishes no plugin.
+        Empty,
+        Busy,
+        Unreachable,
+        /// Its list cannot be read.
+        Invalid,
+        NeedsNewer,
+        /// What came is not the plugin of the list.
+        Damaged,
+        NotInstalled,
+        /// The system does not keep the key, or does not give it back.
+        NoPasswords,
+    }
+
+    // SAFETY: the declarations below are generated into C++ by cxx-qt and implemented in Rust
+    // in `crate::repositories`.
+    #[auto_cxx_name]
+    unsafe extern "RustQt" {
+        /// The repositories that the player added, and the plugins that they publish.
+        #[qobject]
+        #[qml_element]
+        #[qml_singleton]
+        #[qproperty(QList_QVariant, list, READ, NOTIFY)]
+        #[qproperty(bool, adding, READ, NOTIFY)]
+        /// Why the last one was not added.
+        #[qproperty(Failure, failure, READ, NOTIFY)]
+        type Repositories = super::RepositoriesRust;
+
+        /// Reads the repository at an address, and adds it. One that is there gets the key.
+        #[qinvokable]
+        fn add(self: Pin<&mut Repositories>, address: &QString, key: &QString);
+        /// Forgets why the last one was not added.
+        #[qinvokable]
+        fn start_over(self: Pin<&mut Repositories>);
+        #[qsignal]
+        fn added(self: Pin<&mut Repositories>);
+        /// Where the player makes a key for the repository at an address, or nothing.
+        #[qinvokable]
+        fn key_page(self: &Repositories, address: &QString) -> QString;
+        /// Removes a repository and its key. Its plugins stay.
+        #[qinvokable]
+        fn forget(self: Pin<&mut Repositories>, address: &QString);
+        #[qinvokable]
+        fn update_by_itself(self: Pin<&mut Repositories>, address: &QString, automatic: bool);
+
+        /// Updates the plugins of the repositories that do it by themselves.
+        #[qinvokable]
+        fn update_all(self: Pin<&mut Repositories>);
+        /// Reads the list of a repository again, and updates its plugins if it does it by itself.
+        #[qinvokable]
+        fn check(self: Pin<&mut Repositories>, address: &QString);
+        #[qinvokable]
+        fn install(self: Pin<&mut Repositories>, address: &QString, plugin: &QString);
+        /// Compares the lists with the plugins again.
+        #[qinvokable]
+        fn refresh(self: Pin<&mut Repositories>);
+        /// Plugins came, or are of no repository any more.
+        #[qsignal]
+        fn plugins_changed(self: Pin<&mut Repositories>);
+    }
+
+    impl cxx_qt::Threading for Repositories {}
 }

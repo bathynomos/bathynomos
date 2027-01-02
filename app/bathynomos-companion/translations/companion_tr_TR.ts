@@ -252,6 +252,72 @@
         <translation>Bu bilgisayarda sizin haklarınızla çalışır. Yalnızca yapımcısını bildiklerinizi ekleyin.</translation>
     </message>
     <message>
+        <source>Add a repository</source>
+        <extracomment>A place on the internet that publishes extensions.</extracomment>
+        <translation>Depo ekle</translation>
+    </message>
+    <message>
+        <source>Its extensions are installed and updated from here. Add only those whose author you know.</source>
+        <translation>Uzantıları buradan kurulur ve güncellenir. Yalnızca yapımcısını bildiklerinizi ekleyin.</translation>
+    </message>
+    <message>
+        <source>Address of the repository</source>
+        <translation>Deponun adresi</translation>
+    </message>
+    <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
+        <translation>Bu depo özelse yalnızca okuyabilen bir anahtar oluşturun ve buraya yapıştırın.</translation>
+    </message>
+    <message>
+        <source>Private repository</source>
+        <translation>Özel depo</translation>
+    </message>
+    <message>
+        <source>Access key</source>
+        <translation>Erişim anahtarı</translation>
+    </message>
+    <message>
+        <source>It is kept with the passwords of this computer.</source>
+        <translation>Bu bilgisayarın parolalarıyla birlikte saklanır.</translation>
+    </message>
+    <message>
+        <source>Create the key</source>
+        <translation>Anahtar oluştur</translation>
+    </message>
+    <message>
+        <source>Change the key</source>
+        <translation>Anahtarı değiştir</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <extracomment>Reads the list of a repository again.</extracomment>
+        <translation>Denetle</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Denetleniyor…</translation>
+    </message>
+    <message>
+        <source>Update automatically</source>
+        <translation>Otomatik güncelle</translation>
+    </message>
+    <message>
+        <source>When the app opens</source>
+        <translation>Uygulama açıldığında</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Kur</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Güncelle</translation>
+    </message>
+    <message>
+        <source>Its extensions stay, and are no longer updated.</source>
+        <translation>Uzantıları kalır ama artık güncellenmez.</translation>
+    </message>
+    <message>
         <source>Extensions</source>
         <translation>Uzantılar</translation>
     </message>
@@ -326,13 +392,67 @@
         </translation>
     </message>
     <message>
+        <source>This isn&apos;t the address of a repository</source>
+        <translation>Bu bir depo adresi değil</translation>
+    </message>
+    <message>
+        <source>This repository is already there</source>
+        <translation>Bu depo zaten var</translation>
+    </message>
+    <message>
+        <source>No extensions were found at this address</source>
+        <translation>Bu adreste uzantı bulunamadı</translation>
+    </message>
+    <message>
+        <source>This repository doesn&apos;t accept the key</source>
+        <translation>Bu depo anahtarı kabul etmiyor</translation>
+    </message>
+    <message>
+        <source>This repository is busy. Try again in a moment.</source>
+        <translation>Bu depo meşgul. Biraz sonra yeniden deneyin.</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be reached. Check your connection.</source>
+        <translation>Bu depoya ulaşılamıyor. Bağlantınızı denetleyin.</translation>
+    </message>
+    <message>
+        <source>The list of this repository can&apos;t be read</source>
+        <translation>Bu deponun listesi okunamıyor</translation>
+    </message>
+    <message>
+        <source>This repository needs a newer version of the app</source>
+        <translation>Bu depo, uygulamanın daha yeni bir sürümünü gerektiriyor</translation>
+    </message>
+    <message>
+        <source>The download is damaged. Try again.</source>
+        <translation>İndirilen dosya hasarlı. Yeniden deneyin.</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be installed</source>
+        <translation>Uzantı kurulamadı</translation>
+    </message>
+    <message>
+        <source>The passwords of this computer can&apos;t be opened</source>
+        <translation>Bu bilgisayarın parolaları açılamıyor</translation>
+    </message>
+    <message>
+        <source>Updates available, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>Güncellemeler var, denetlendi: %1</translation>
+    </message>
+    <message>
+        <source>Up to date, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>Güncel, denetlendi: %1</translation>
+    </message>
+    <message>
         <source>Version %1</source>
         <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
         <translation>Sürüm %1</translation>
     </message>
     <message>
         <source>Remove %1?</source>
-        <extracomment>%1 is the name of an extension.</extracomment>
+        <extracomment>%1 is the name of an extension, or of a repository.</extracomment>
         <translation>%1 kaldırılsın mı?</translation>
     </message>
     <message numerus="yes">

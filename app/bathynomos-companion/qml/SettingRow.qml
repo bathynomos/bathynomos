@@ -17,6 +17,7 @@ RowLayout {
 
     Glyph {
         Layout.leftMargin: Tokens.space4
+        Layout.preferredWidth: Tokens.glyph
         // Without one, the text stays in line with that of the other settings.
         opacity: root.glyph ? 1 : 0
         glyph: root.glyph

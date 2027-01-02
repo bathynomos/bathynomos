@@ -252,6 +252,72 @@
         <translation>このパソコンであなたの権限を使って動作します。作者がわかるものだけを追加してください。</translation>
     </message>
     <message>
+        <source>Add a repository</source>
+        <extracomment>A place on the internet that publishes extensions.</extracomment>
+        <translation>リポジトリを追加</translation>
+    </message>
+    <message>
+        <source>Its extensions are installed and updated from here. Add only those whose author you know.</source>
+        <translation>拡張機能をここからインストール、更新できます。作者がわかるものだけを追加してください。</translation>
+    </message>
+    <message>
+        <source>Address of the repository</source>
+        <translation>リポジトリのアドレス</translation>
+    </message>
+    <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
+        <translation>非公開のリポジトリの場合は、読み取り専用のキーを作成して、ここに貼り付けてください。</translation>
+    </message>
+    <message>
+        <source>Private repository</source>
+        <translation>非公開のリポジトリ</translation>
+    </message>
+    <message>
+        <source>Access key</source>
+        <translation>アクセスキー</translation>
+    </message>
+    <message>
+        <source>It is kept with the passwords of this computer.</source>
+        <translation>このパソコンのパスワードと一緒に保管されます。</translation>
+    </message>
+    <message>
+        <source>Create the key</source>
+        <translation>キーを作成</translation>
+    </message>
+    <message>
+        <source>Change the key</source>
+        <translation>キーを変更</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <extracomment>Reads the list of a repository again.</extracomment>
+        <translation>確認</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>確認中…</translation>
+    </message>
+    <message>
+        <source>Update automatically</source>
+        <translation>自動で更新</translation>
+    </message>
+    <message>
+        <source>When the app opens</source>
+        <translation>アプリを開いたとき</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>インストール</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>更新</translation>
+    </message>
+    <message>
+        <source>Its extensions stay, and are no longer updated.</source>
+        <translation>拡張機能は残りますが、更新されなくなります。</translation>
+    </message>
+    <message>
         <source>Extensions</source>
         <translation>拡張機能</translation>
     </message>
@@ -326,13 +392,67 @@
         </translation>
     </message>
     <message>
+        <source>This isn&apos;t the address of a repository</source>
+        <translation>リポジトリのアドレスではありません</translation>
+    </message>
+    <message>
+        <source>This repository is already there</source>
+        <translation>このリポジトリはすでにあります</translation>
+    </message>
+    <message>
+        <source>No extensions were found at this address</source>
+        <translation>このアドレスに拡張機能は見つかりませんでした</translation>
+    </message>
+    <message>
+        <source>This repository doesn&apos;t accept the key</source>
+        <translation>このリポジトリはキーを受け付けません</translation>
+    </message>
+    <message>
+        <source>This repository is busy. Try again in a moment.</source>
+        <translation>このリポジトリは混み合っています。しばらくしてからもう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be reached. Check your connection.</source>
+        <translation>このリポジトリに接続できません。接続を確認してください。</translation>
+    </message>
+    <message>
+        <source>The list of this repository can&apos;t be read</source>
+        <translation>このリポジトリの一覧を読み込めません</translation>
+    </message>
+    <message>
+        <source>This repository needs a newer version of the app</source>
+        <translation>このリポジトリには新しいバージョンのアプリが必要です</translation>
+    </message>
+    <message>
+        <source>The download is damaged. Try again.</source>
+        <translation>ダウンロードしたファイルが破損しています。もう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be installed</source>
+        <translation>拡張機能をインストールできませんでした</translation>
+    </message>
+    <message>
+        <source>The passwords of this computer can&apos;t be opened</source>
+        <translation>このパソコンのパスワードを開けません</translation>
+    </message>
+    <message>
+        <source>Updates available, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>更新があります（%1に確認）</translation>
+    </message>
+    <message>
+        <source>Up to date, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>最新です（%1に確認）</translation>
+    </message>
+    <message>
         <source>Version %1</source>
         <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
         <translation>バージョン%1</translation>
     </message>
     <message>
         <source>Remove %1?</source>
-        <extracomment>%1 is the name of an extension.</extracomment>
+        <extracomment>%1 is the name of an extension, or of a repository.</extracomment>
         <translation>「%1」を削除しますか？</translation>
     </message>
     <message numerus="yes">

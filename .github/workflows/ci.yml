@@ -54,7 +54,7 @@ jobs:
         uses: ./.github/actions/changes
         with:
           related: |
-            ^[a-z]+/bathynomos-(id|toml|confined|game-files|prepare|test-n3ds)/
+            ^[a-z]+/bathynomos-(id|toml|confined|game-files|plugin-repository|prepare|test-n3ds)/
             ^games/bathynomos-library/tests/(image|program)/
             ^media/bathynomos-kit/
             ^interface/bathynomos-(controller|design)/
@@ -68,7 +68,7 @@ jobs:
         with:
           related: |
             ^[a-z]+/bathynomos-(companion|gnome-style|language|linguist|qt-build)/
-            ^[a-z]+/bathynomos-(confined|cover-source|game-files|id|library|prepare|steamgriddb|toml)/
+            ^[a-z]+/bathynomos-(confined|cover-source|game-files|id|library|plugin-repository|prepare|steamgriddb|toml)/
             ^(tests/app|tools/qt)/
             ^Cargo\.(toml|lock)$
             ^rust-toolchain\.toml$
@@ -232,7 +232,7 @@ jobs:
       PACKAGES: >-
         --package bathynomos-id --package bathynomos-toml --package bathynomos-confined
         --package bathynomos-game-files --package bathynomos-prepare
-        --package bathynomos-kit
+        --package bathynomos-plugin-repository --package bathynomos-kit
     defaults:
       run:
         shell: bash

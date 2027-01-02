@@ -70,6 +70,24 @@ QtObject {
     readonly property string developerText: qsTr("Lets you add extensions, which turn other files into games")
     readonly property string addExtension: qsTr("Add an extension")
     readonly property string addExtensionText: qsTr("It acts with your rights on this computer. Add only those whose author you know.")
+    //: A place on the internet that publishes extensions.
+    readonly property string addRepository: qsTr("Add a repository")
+    readonly property string addRepositoryText: qsTr("Its extensions are installed and updated from here. Add only those whose author you know.")
+    readonly property string repositoryAddress: qsTr("Address of the repository")
+    readonly property string privateRepository: qsTr("If this repository is private, create a key that can only read it, then paste it here.")
+    readonly property string isPrivate: qsTr("Private repository")
+    readonly property string repositoryKey: qsTr("Access key")
+    readonly property string repositoryKeyText: qsTr("It is kept with the passwords of this computer.")
+    readonly property string createKey: qsTr("Create the key")
+    readonly property string changeKey: qsTr("Change the key")
+    //: Reads the list of a repository again.
+    readonly property string check: qsTr("Check")
+    readonly property string checking: qsTr("Checking…")
+    readonly property string updateByItself: qsTr("Update automatically")
+    readonly property string updateByItselfText: qsTr("When the app opens")
+    readonly property string install: qsTr("Install")
+    readonly property string update: qsTr("Update")
+    readonly property string forgetText: qsTr("Its extensions stay, and are no longer updated.")
     readonly property string extensions: qsTr("Extensions")
     readonly property string adding: qsTr("Adding…")
     readonly property string remove: qsTr("Remove")
@@ -114,13 +132,53 @@ QtObject {
         return qsTr("%1 needs it for %Ln games", "", games).arg(extension);
     }
 
+    // Why a repository was not added, or does not give its extensions.
+    function failure(failure: int): string {
+        switch (failure) {
+        case Repositories.WrongAddress:
+            return qsTr("This isn't the address of a repository");
+        case Repositories.AlreadyThere:
+            return qsTr("This repository is already there");
+        case Repositories.Closed:
+        case Repositories.Empty:
+            return qsTr("No extensions were found at this address");
+        case Repositories.Key:
+            return qsTr("This repository doesn't accept the key");
+        case Repositories.Busy:
+            return qsTr("This repository is busy. Try again in a moment.");
+        case Repositories.Unreachable:
+            return qsTr("This repository can't be reached. Check your connection.");
+        case Repositories.Invalid:
+            return qsTr("The list of this repository can't be read");
+        case Repositories.NeedsNewer:
+            return qsTr("This repository needs a newer version of the app");
+        case Repositories.Damaged:
+            return qsTr("The download is damaged. Try again.");
+        case Repositories.NotInstalled:
+            return qsTr("The extension couldn't be installed");
+        case Repositories.NoPasswords:
+            return qsTr("The passwords of this computer can't be opened");
+        default:
+            return "";
+        }
+    }
+
+    function checked(time: var, updates: bool): string {
+        const shown = Qt.formatTime(time, Qt.locale(), Locale.ShortFormat);
+        if (updates)
+            //: %1 is the time of day.
+            return qsTr("Updates available, checked at %1").arg(shown);
+        //: %1 is the time of day.
+        return qsTr("Up to date, checked at %1").arg(shown);
+    }
+
     function version(version: string): string {
         //: %1 is the version of an extension: "Version 1.2".
         return qsTr("Version %1").arg(version);
     }
 
     function removeExtension(name: string): string {
-        //: %1 is the name of an extension.
+        //: %1 is the name of an extension, or of a repository.
         return qsTr("Remove %1?").arg(name);
     }
 

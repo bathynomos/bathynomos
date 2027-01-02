@@ -253,6 +253,72 @@
         <translation>Die werkt met jouw rechten op deze computer. Voeg alleen extensies toe waarvan je de maker kent.</translation>
     </message>
     <message>
+        <source>Add a repository</source>
+        <extracomment>A place on the internet that publishes extensions.</extracomment>
+        <translation>Repository toevoegen</translation>
+    </message>
+    <message>
+        <source>Its extensions are installed and updated from here. Add only those whose author you know.</source>
+        <translation>De extensies ervan worden hier geïnstalleerd en bijgewerkt. Voeg alleen repository’s toe waarvan je de maker kent.</translation>
+    </message>
+    <message>
+        <source>Address of the repository</source>
+        <translation>Adres van de repository</translation>
+    </message>
+    <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
+        <translation>Als deze repository privé is, maak dan een sleutel die alleen mag lezen en plak die hier.</translation>
+    </message>
+    <message>
+        <source>Private repository</source>
+        <translation>Privérepository</translation>
+    </message>
+    <message>
+        <source>Access key</source>
+        <translation>Toegangssleutel</translation>
+    </message>
+    <message>
+        <source>It is kept with the passwords of this computer.</source>
+        <translation>Die wordt bewaard bij de wachtwoorden van deze computer.</translation>
+    </message>
+    <message>
+        <source>Create the key</source>
+        <translation>Sleutel maken</translation>
+    </message>
+    <message>
+        <source>Change the key</source>
+        <translation>Sleutel wijzigen</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <extracomment>Reads the list of a repository again.</extracomment>
+        <translation>Controleren</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Controleren…</translation>
+    </message>
+    <message>
+        <source>Update automatically</source>
+        <translation>Automatisch bijwerken</translation>
+    </message>
+    <message>
+        <source>When the app opens</source>
+        <translation>Als de app wordt geopend</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Installeren</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Bijwerken</translation>
+    </message>
+    <message>
+        <source>Its extensions stay, and are no longer updated.</source>
+        <translation>De extensies ervan blijven, maar worden niet meer bijgewerkt.</translation>
+    </message>
+    <message>
         <source>Extensions</source>
         <translation>Extensies</translation>
     </message>
@@ -329,13 +395,67 @@
         </translation>
     </message>
     <message>
+        <source>This isn&apos;t the address of a repository</source>
+        <translation>Dit is niet het adres van een repository</translation>
+    </message>
+    <message>
+        <source>This repository is already there</source>
+        <translation>Deze repository is er al</translation>
+    </message>
+    <message>
+        <source>No extensions were found at this address</source>
+        <translation>Geen extensies gevonden op dit adres</translation>
+    </message>
+    <message>
+        <source>This repository doesn&apos;t accept the key</source>
+        <translation>Deze repository accepteert de sleutel niet</translation>
+    </message>
+    <message>
+        <source>This repository is busy. Try again in a moment.</source>
+        <translation>Deze repository is bezet. Probeer het zo meteen opnieuw.</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be reached. Check your connection.</source>
+        <translation>Deze repository is niet bereikbaar. Controleer je verbinding.</translation>
+    </message>
+    <message>
+        <source>The list of this repository can&apos;t be read</source>
+        <translation>De lijst van deze repository kan niet worden gelezen</translation>
+    </message>
+    <message>
+        <source>This repository needs a newer version of the app</source>
+        <translation>Deze repository heeft een nieuwere versie van de app nodig</translation>
+    </message>
+    <message>
+        <source>The download is damaged. Try again.</source>
+        <translation>De download is beschadigd. Probeer het opnieuw.</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be installed</source>
+        <translation>De extensie kon niet worden geïnstalleerd</translation>
+    </message>
+    <message>
+        <source>The passwords of this computer can&apos;t be opened</source>
+        <translation>De wachtwoorden van deze computer kunnen niet worden geopend</translation>
+    </message>
+    <message>
+        <source>Updates available, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>Updates beschikbaar, gecontroleerd om %1</translation>
+    </message>
+    <message>
+        <source>Up to date, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>Bijgewerkt, gecontroleerd om %1</translation>
+    </message>
+    <message>
         <source>Version %1</source>
         <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
         <translation>Versie %1</translation>
     </message>
     <message>
         <source>Remove %1?</source>
-        <extracomment>%1 is the name of an extension.</extracomment>
+        <extracomment>%1 is the name of an extension, or of a repository.</extracomment>
         <translation>%1 verwijderen?</translation>
     </message>
     <message numerus="yes">

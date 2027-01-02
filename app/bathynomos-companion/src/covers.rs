@@ -26,10 +26,10 @@ use crate::told::told_to_window;
 const PREVIEW: i32 = 0x100;
 const AUTHOR: i32 = 0x101;
 
-const USER_AGENT: &str = concat!("BathynomOS/", env!("CARGO_PKG_VERSION"));
+pub const USER_AGENT: &str = concat!("BathynomOS/", env!("CARGO_PKG_VERSION"));
 
 /// For one answer of the site.
-const DEADLINE: Duration = Duration::from_secs(20);
+pub const DEADLINE: Duration = Duration::from_secs(20);
 
 /// How many small pictures come at the same time.
 const FETCHERS: usize = 4;

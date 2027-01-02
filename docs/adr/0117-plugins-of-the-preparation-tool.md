@@ -1,6 +1,6 @@
 # 0117: Plugins of the preparation tool
 
-Status: accepted (2027-01-02). The engine, the command `convert` and the settings of the window ([0119](0119-the-window-of-the-app.md)) are built. Amends [0091](0091-the-preparation-tool.md): in developer mode, the tool also prepares what programs of the player turn into games.
+Status: accepted (2027-01-02). The engine, the command `convert` and the settings of the window ([0119](0119-the-window-of-the-app.md)) are built, and plugins also come from repositories ([0121](0121-repositories-of-plugins.md)). Amends [0091](0091-the-preparation-tool.md): in developer mode, the tool also prepares what programs of the player turn into games.
 
 ## Context
 The preparation tool ([0091](0091-the-preparation-tool.md)) turns the player's files into packages for the console. It reads the formats that the console reads, and no other. Players have games in other forms, such as old archives, and may write the conversion themselves.

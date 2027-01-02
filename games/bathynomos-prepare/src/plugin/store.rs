@@ -51,6 +51,8 @@ pub enum StoreError {
     Manifest(#[from] ManifestError),
     #[error("the plugin holds something that it may not: {0}")]
     Tree(#[from] TreeError),
+    #[error("it is not the plugin that was announced")]
+    Another,
     #[error("the plugins cannot be written")]
     Io(#[from] io::Error),
 }
@@ -198,13 +200,22 @@ impl Plugins {
     }
 
     /// Adds the plugin in the archive at `path`, in place of the one with its id. What the
-    /// player gave to that one stays.
-    pub fn add(&self, path: &Path, interrupt: &Interrupt) -> Result<Plugin, StoreError> {
+    /// player gave to that one stays. An archive that was announced as the plugin `id` has to
+    /// hold it.
+    pub fn add(
+        &self,
+        path: &Path,
+        id: Option<&str>,
+        interrupt: &Interrupt,
+    ) -> Result<Plugin, StoreError> {
         let mut archive = package::open(path)?;
         if archive.index_for_name(MANIFEST).is_none() {
             return Err(StoreError::NotAPlugin);
         }
         let manifest = Manifest::read(&package::read_manifest(&mut archive, MANIFEST)?)?;
+        if id.is_some_and(|id| id != manifest.id) {
+            return Err(StoreError::Another);
+        }
         let passing = TempDir::with_prefix_in(PASSING, &self.folder)?;
         let new = passing.path().join("new");
         unpack(&mut archive, &new, interrupt)?;

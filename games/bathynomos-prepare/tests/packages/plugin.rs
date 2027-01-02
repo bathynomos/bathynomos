@@ -81,7 +81,7 @@ fn plugins(player: &Player) -> TestResult<Plugins> {
 
 fn add(player: &Player, manifest: &str) -> TestResult<Plugin> {
     let archive = archive(player, manifest, &[])?;
-    Ok(plugins(player)?.add(&archive, &Interrupt::new())?)
+    Ok(plugins(player)?.add(&archive, None, &Interrupt::new())?)
 }
 
 /// Has a plugin do something wrong.
@@ -341,7 +341,7 @@ fn what_the_player_gave_stays_with_a_plugin_until_it_is_removed() -> TestResult 
 fn an_archive_that_is_no_plugin_adds_nothing() -> TestResult {
     let player = Player::with(&[("a.zip", b"PK")])?;
     let store = plugins(&player)?;
-    let refusal = |path: &Path| store.add(path, &Interrupt::new()).err();
+    let refusal = |path: &Path| store.add(path, None, &Interrupt::new()).err();
     assert!(refusal(&player.at("games/a.zip")).is_some());
     let outside = archive(&player, &quests(""), &[("../../outside", b"")])?;
     assert!(matches!(refusal(&outside), Some(StoreError::Tree(_))));
@@ -351,6 +351,9 @@ fn an_archive_that_is_no_plugin_adds_nothing() -> TestResult {
         &[],
     )?;
     assert!(matches!(refusal(&newer), Some(StoreError::Manifest(_))));
+    let quests = archive(&player, &quests(""), &[])?;
+    let another = store.add(&quests, Some("other"), &Interrupt::new());
+    assert!(matches!(another, Err(StoreError::Another)));
     assert!(is_empty(&player.at("plugins"))?);
     assert!(!player.at("plugins/outside").exists());
     Ok(())

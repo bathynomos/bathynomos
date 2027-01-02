@@ -809,6 +809,14 @@ pub fn map(entries: &[(&str, QVariant)]) -> QVariant {
     QVariant::from(&map)
 }
 
+pub fn text(text: &str) -> QVariant {
+    QVariant::from(&QString::from(text))
+}
+
+pub fn list(items: impl Iterator<Item = QVariant>) -> QVariant {
+    QVariant::from(&QList::from(items.collect::<Vec<_>>()))
+}
+
 /// The problem that the window tells, and what comes with it.
 fn problem(trouble: &Trouble) -> (Problem, &str) {
     let plain = match trouble {

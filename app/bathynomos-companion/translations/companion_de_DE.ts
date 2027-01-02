@@ -253,6 +253,72 @@
         <translation>Sie handelt mit deinen Rechten auf diesem Computer. Füge nur solche hinzu, deren Autor du kennst.</translation>
     </message>
     <message>
+        <source>Add a repository</source>
+        <extracomment>A place on the internet that publishes extensions.</extracomment>
+        <translation>Repository hinzufügen</translation>
+    </message>
+    <message>
+        <source>Its extensions are installed and updated from here. Add only those whose author you know.</source>
+        <translation>Seine Erweiterungen werden von hier aus installiert und aktualisiert. Füge nur solche hinzu, deren Autor du kennst.</translation>
+    </message>
+    <message>
+        <source>Address of the repository</source>
+        <translation>Adresse des Repositorys</translation>
+    </message>
+    <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
+        <translation>Falls dieses Repository privat ist, erstelle einen Schlüssel, der es nur lesen kann, und füge ihn hier ein.</translation>
+    </message>
+    <message>
+        <source>Private repository</source>
+        <translation>Privates Repository</translation>
+    </message>
+    <message>
+        <source>Access key</source>
+        <translation>Zugangsschlüssel</translation>
+    </message>
+    <message>
+        <source>It is kept with the passwords of this computer.</source>
+        <translation>Er wird bei den Passwörtern dieses Computers aufbewahrt.</translation>
+    </message>
+    <message>
+        <source>Create the key</source>
+        <translation>Schlüssel erstellen</translation>
+    </message>
+    <message>
+        <source>Change the key</source>
+        <translation>Schlüssel ändern</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <extracomment>Reads the list of a repository again.</extracomment>
+        <translation>Prüfen</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Wird geprüft…</translation>
+    </message>
+    <message>
+        <source>Update automatically</source>
+        <translation>Automatisch aktualisieren</translation>
+    </message>
+    <message>
+        <source>When the app opens</source>
+        <translation>Beim Öffnen der App</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Installieren</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Aktualisieren</translation>
+    </message>
+    <message>
+        <source>Its extensions stay, and are no longer updated.</source>
+        <translation>Seine Erweiterungen bleiben, werden aber nicht mehr aktualisiert.</translation>
+    </message>
+    <message>
         <source>Extensions</source>
         <translation>Erweiterungen</translation>
     </message>
@@ -329,13 +395,67 @@
         </translation>
     </message>
     <message>
+        <source>This isn&apos;t the address of a repository</source>
+        <translation>Das ist nicht die Adresse eines Repositorys</translation>
+    </message>
+    <message>
+        <source>This repository is already there</source>
+        <translation>Dieses Repository ist schon da</translation>
+    </message>
+    <message>
+        <source>No extensions were found at this address</source>
+        <translation>Unter dieser Adresse wurden keine Erweiterungen gefunden</translation>
+    </message>
+    <message>
+        <source>This repository doesn&apos;t accept the key</source>
+        <translation>Dieses Repository nimmt den Schlüssel nicht an</translation>
+    </message>
+    <message>
+        <source>This repository is busy. Try again in a moment.</source>
+        <translation>Dieses Repository ist ausgelastet. Versuche es gleich noch einmal.</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be reached. Check your connection.</source>
+        <translation>Dieses Repository ist nicht erreichbar. Prüfe deine Verbindung.</translation>
+    </message>
+    <message>
+        <source>The list of this repository can&apos;t be read</source>
+        <translation>Die Liste dieses Repositorys kann nicht gelesen werden</translation>
+    </message>
+    <message>
+        <source>This repository needs a newer version of the app</source>
+        <translation>Dieses Repository braucht eine neuere Version der App</translation>
+    </message>
+    <message>
+        <source>The download is damaged. Try again.</source>
+        <translation>Der Download ist beschädigt. Versuche es noch einmal.</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be installed</source>
+        <translation>Die Erweiterung konnte nicht installiert werden</translation>
+    </message>
+    <message>
+        <source>The passwords of this computer can&apos;t be opened</source>
+        <translation>Die Passwörter dieses Computers können nicht geöffnet werden</translation>
+    </message>
+    <message>
+        <source>Updates available, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>Updates verfügbar, geprüft um %1</translation>
+    </message>
+    <message>
+        <source>Up to date, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>Aktuell, geprüft um %1</translation>
+    </message>
+    <message>
         <source>Version %1</source>
         <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
         <translation>Version %1</translation>
     </message>
     <message>
         <source>Remove %1?</source>
-        <extracomment>%1 is the name of an extension.</extracomment>
+        <extracomment>%1 is the name of an extension, or of a repository.</extracomment>
         <translation>%1 entfernen?</translation>
     </message>
     <message numerus="yes">

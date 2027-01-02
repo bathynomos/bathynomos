@@ -11,15 +11,18 @@ publish.workspace = true
 anyhow.workspace = true
 bathynomos-gnome-style = { path = "../../interface/bathynomos-gnome-style" }
 bathynomos-language = { path = "../../interface/bathynomos-language" }
+bathynomos-plugin-repository = { path = "../../games/bathynomos-plugin-repository" }
 bathynomos-prepare = { path = "../../games/bathynomos-prepare" }
 bathynomos-steamgriddb = { path = "../../games/bathynomos-steamgriddb" }
 cxx = "1"
 cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml", "qt_quickcontrols"] }
+keyring = "4.2"
 serde.workspace = true
 serde_json.workspace = true
 sysinfo = { version = "0.40", default-features = false, features = ["disk"] }
 tempfile.workspace = true
+thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 

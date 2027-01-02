@@ -253,6 +253,72 @@
         <translation>Elle agit avec vos droits sur cet ordinateur. N’ajoutez que celles dont vous connaissez l’auteur.</translation>
     </message>
     <message>
+        <source>Add a repository</source>
+        <extracomment>A place on the internet that publishes extensions.</extracomment>
+        <translation>Ajouter un dépôt</translation>
+    </message>
+    <message>
+        <source>Its extensions are installed and updated from here. Add only those whose author you know.</source>
+        <translation>Ses extensions s’installent et se mettent à jour d’ici. N’ajoutez que ceux dont vous connaissez l’auteur.</translation>
+    </message>
+    <message>
+        <source>Address of the repository</source>
+        <translation>Adresse du dépôt</translation>
+    </message>
+    <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
+        <translation>Si ce dépôt est privé, créez une clé qui ne permet que de le lire, puis collez-la ici.</translation>
+    </message>
+    <message>
+        <source>Private repository</source>
+        <translation>Dépôt privé</translation>
+    </message>
+    <message>
+        <source>Access key</source>
+        <translation>Clé d’accès</translation>
+    </message>
+    <message>
+        <source>It is kept with the passwords of this computer.</source>
+        <translation>Elle est gardée avec les mots de passe de cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>Create the key</source>
+        <translation>Créer la clé</translation>
+    </message>
+    <message>
+        <source>Change the key</source>
+        <translation>Changer la clé</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <extracomment>Reads the list of a repository again.</extracomment>
+        <translation>Vérifier</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Vérification…</translation>
+    </message>
+    <message>
+        <source>Update automatically</source>
+        <translation>Mettre à jour automatiquement</translation>
+    </message>
+    <message>
+        <source>When the app opens</source>
+        <translation>À l’ouverture de l’application</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Installer</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Mettre à jour</translation>
+    </message>
+    <message>
+        <source>Its extensions stay, and are no longer updated.</source>
+        <translation>Ses extensions restent, mais ne sont plus mises à jour.</translation>
+    </message>
+    <message>
         <source>Extensions</source>
         <translation>Extensions</translation>
     </message>
@@ -329,13 +395,67 @@
         </translation>
     </message>
     <message>
+        <source>This isn&apos;t the address of a repository</source>
+        <translation>Ce n’est pas l’adresse d’un dépôt</translation>
+    </message>
+    <message>
+        <source>This repository is already there</source>
+        <translation>Ce dépôt est déjà là</translation>
+    </message>
+    <message>
+        <source>No extensions were found at this address</source>
+        <translation>Aucune extension trouvée à cette adresse</translation>
+    </message>
+    <message>
+        <source>This repository doesn&apos;t accept the key</source>
+        <translation>Ce dépôt n’accepte pas la clé</translation>
+    </message>
+    <message>
+        <source>This repository is busy. Try again in a moment.</source>
+        <translation>Ce dépôt est occupé. Réessayez dans un instant.</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be reached. Check your connection.</source>
+        <translation>Ce dépôt est injoignable. Vérifiez votre connexion.</translation>
+    </message>
+    <message>
+        <source>The list of this repository can&apos;t be read</source>
+        <translation>La liste de ce dépôt est illisible</translation>
+    </message>
+    <message>
+        <source>This repository needs a newer version of the app</source>
+        <translation>Ce dépôt demande une version plus récente de l’application</translation>
+    </message>
+    <message>
+        <source>The download is damaged. Try again.</source>
+        <translation>Le téléchargement est endommagé. Réessayez.</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be installed</source>
+        <translation>L’extension n’a pas pu être installée</translation>
+    </message>
+    <message>
+        <source>The passwords of this computer can&apos;t be opened</source>
+        <translation>Les mots de passe de cet ordinateur ne peuvent pas être ouverts</translation>
+    </message>
+    <message>
+        <source>Updates available, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>Mises à jour disponibles, vérifié à %1</translation>
+    </message>
+    <message>
+        <source>Up to date, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>À jour, vérifié à %1</translation>
+    </message>
+    <message>
         <source>Version %1</source>
         <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
         <translation>Version %1</translation>
     </message>
     <message>
         <source>Remove %1?</source>
-        <extracomment>%1 is the name of an extension.</extracomment>
+        <extracomment>%1 is the name of an extension, or of a repository.</extracomment>
         <translation>Retirer %1 ?</translation>
     </message>
     <message numerus="yes">

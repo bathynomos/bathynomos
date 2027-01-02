@@ -254,6 +254,72 @@
         <translation>Оно действует с вашими правами на этом компьютере. Добавляйте только те, автора которых вы знаете.</translation>
     </message>
     <message>
+        <source>Add a repository</source>
+        <extracomment>A place on the internet that publishes extensions.</extracomment>
+        <translation>Добавить репозиторий</translation>
+    </message>
+    <message>
+        <source>Its extensions are installed and updated from here. Add only those whose author you know.</source>
+        <translation>Его расширения устанавливаются и обновляются отсюда. Добавляйте только те, автора которых вы знаете.</translation>
+    </message>
+    <message>
+        <source>Address of the repository</source>
+        <translation>Адрес репозитория</translation>
+    </message>
+    <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
+        <translation>Если этот репозиторий закрытый, создайте ключ только для чтения и вставьте его сюда.</translation>
+    </message>
+    <message>
+        <source>Private repository</source>
+        <translation>Закрытый репозиторий</translation>
+    </message>
+    <message>
+        <source>Access key</source>
+        <translation>Ключ доступа</translation>
+    </message>
+    <message>
+        <source>It is kept with the passwords of this computer.</source>
+        <translation>Он хранится вместе с паролями этого компьютера.</translation>
+    </message>
+    <message>
+        <source>Create the key</source>
+        <translation>Создать ключ</translation>
+    </message>
+    <message>
+        <source>Change the key</source>
+        <translation>Изменить ключ</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <extracomment>Reads the list of a repository again.</extracomment>
+        <translation>Проверить</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Проверка…</translation>
+    </message>
+    <message>
+        <source>Update automatically</source>
+        <translation>Обновлять автоматически</translation>
+    </message>
+    <message>
+        <source>When the app opens</source>
+        <translation>При открытии приложения</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Установить</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Обновить</translation>
+    </message>
+    <message>
+        <source>Its extensions stay, and are no longer updated.</source>
+        <translation>Его расширения останутся, но больше не будут обновляться.</translation>
+    </message>
+    <message>
         <source>Extensions</source>
         <translation>Расширения</translation>
     </message>
@@ -332,13 +398,67 @@
         </translation>
     </message>
     <message>
+        <source>This isn&apos;t the address of a repository</source>
+        <translation>Это не адрес репозитория</translation>
+    </message>
+    <message>
+        <source>This repository is already there</source>
+        <translation>Этот репозиторий уже добавлен</translation>
+    </message>
+    <message>
+        <source>No extensions were found at this address</source>
+        <translation>По этому адресу расширений не найдено</translation>
+    </message>
+    <message>
+        <source>This repository doesn&apos;t accept the key</source>
+        <translation>Этот репозиторий не принимает ключ</translation>
+    </message>
+    <message>
+        <source>This repository is busy. Try again in a moment.</source>
+        <translation>Этот репозиторий занят. Повторите попытку чуть позже.</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be reached. Check your connection.</source>
+        <translation>Не удаётся связаться с этим репозиторием. Проверьте подключение.</translation>
+    </message>
+    <message>
+        <source>The list of this repository can&apos;t be read</source>
+        <translation>Не удаётся прочитать список этого репозитория</translation>
+    </message>
+    <message>
+        <source>This repository needs a newer version of the app</source>
+        <translation>Этому репозиторию нужна более новая версия приложения</translation>
+    </message>
+    <message>
+        <source>The download is damaged. Try again.</source>
+        <translation>Загруженный файл повреждён. Повторите попытку.</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be installed</source>
+        <translation>Не удалось установить расширение</translation>
+    </message>
+    <message>
+        <source>The passwords of this computer can&apos;t be opened</source>
+        <translation>Не удаётся открыть пароли этого компьютера</translation>
+    </message>
+    <message>
+        <source>Updates available, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>Есть обновления, проверено в %1</translation>
+    </message>
+    <message>
+        <source>Up to date, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>Обновлений нет, проверено в %1</translation>
+    </message>
+    <message>
         <source>Version %1</source>
         <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
         <translation>Версия %1</translation>
     </message>
     <message>
         <source>Remove %1?</source>
-        <extracomment>%1 is the name of an extension.</extracomment>
+        <extracomment>%1 is the name of an extension, or of a repository.</extracomment>
         <translation>Удалить %1?</translation>
     </message>
     <message numerus="yes">

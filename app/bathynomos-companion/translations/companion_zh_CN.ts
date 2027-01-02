@@ -252,6 +252,72 @@
         <translation>它会以您的权限在这台电脑上运行。请只添加您知道作者的扩展。</translation>
     </message>
     <message>
+        <source>Add a repository</source>
+        <extracomment>A place on the internet that publishes extensions.</extracomment>
+        <translation>添加仓库</translation>
+    </message>
+    <message>
+        <source>Its extensions are installed and updated from here. Add only those whose author you know.</source>
+        <translation>其中的扩展会从这里安装和更新。请只添加您知道作者的仓库。</translation>
+    </message>
+    <message>
+        <source>Address of the repository</source>
+        <translation>仓库地址</translation>
+    </message>
+    <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
+        <translation>如果此仓库是私有的，请创建一个只读密钥，然后粘贴到这里。</translation>
+    </message>
+    <message>
+        <source>Private repository</source>
+        <translation>私有仓库</translation>
+    </message>
+    <message>
+        <source>Access key</source>
+        <translation>访问密钥</translation>
+    </message>
+    <message>
+        <source>It is kept with the passwords of this computer.</source>
+        <translation>它与这台电脑的密码保存在一起。</translation>
+    </message>
+    <message>
+        <source>Create the key</source>
+        <translation>创建密钥</translation>
+    </message>
+    <message>
+        <source>Change the key</source>
+        <translation>更改密钥</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <extracomment>Reads the list of a repository again.</extracomment>
+        <translation>检查</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>正在检查…</translation>
+    </message>
+    <message>
+        <source>Update automatically</source>
+        <translation>自动更新</translation>
+    </message>
+    <message>
+        <source>When the app opens</source>
+        <translation>打开应用时</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>安装</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>更新</translation>
+    </message>
+    <message>
+        <source>Its extensions stay, and are no longer updated.</source>
+        <translation>其中的扩展会保留，但不再更新。</translation>
+    </message>
+    <message>
         <source>Extensions</source>
         <translation>扩展</translation>
     </message>
@@ -326,13 +392,67 @@
         </translation>
     </message>
     <message>
+        <source>This isn&apos;t the address of a repository</source>
+        <translation>这不是仓库的地址</translation>
+    </message>
+    <message>
+        <source>This repository is already there</source>
+        <translation>此仓库已经添加</translation>
+    </message>
+    <message>
+        <source>No extensions were found at this address</source>
+        <translation>在此地址未找到扩展</translation>
+    </message>
+    <message>
+        <source>This repository doesn&apos;t accept the key</source>
+        <translation>此仓库不接受该密钥</translation>
+    </message>
+    <message>
+        <source>This repository is busy. Try again in a moment.</source>
+        <translation>此仓库正忙。请稍后重试。</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be reached. Check your connection.</source>
+        <translation>无法连接此仓库。请检查网络连接。</translation>
+    </message>
+    <message>
+        <source>The list of this repository can&apos;t be read</source>
+        <translation>无法读取此仓库的列表</translation>
+    </message>
+    <message>
+        <source>This repository needs a newer version of the app</source>
+        <translation>此仓库需要更新版本的应用</translation>
+    </message>
+    <message>
+        <source>The download is damaged. Try again.</source>
+        <translation>下载的文件已损坏。请重试。</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be installed</source>
+        <translation>无法安装此扩展</translation>
+    </message>
+    <message>
+        <source>The passwords of this computer can&apos;t be opened</source>
+        <translation>无法打开这台电脑的密码</translation>
+    </message>
+    <message>
+        <source>Updates available, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>有可用更新，检查时间：%1</translation>
+    </message>
+    <message>
+        <source>Up to date, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>已是最新，检查时间：%1</translation>
+    </message>
+    <message>
         <source>Version %1</source>
         <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
         <translation>版本%1</translation>
     </message>
     <message>
         <source>Remove %1?</source>
-        <extracomment>%1 is the name of an extension.</extracomment>
+        <extracomment>%1 is the name of an extension, or of a repository.</extracomment>
         <translation>要移除%1吗？</translation>
     </message>
     <message numerus="yes">

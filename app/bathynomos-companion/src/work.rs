@@ -14,6 +14,7 @@ use bathynomos_prepare::{
 };
 use tracing::warn;
 
+use crate::home::{Home, home};
 use crate::language;
 
 /// What the work uses beside the files of the player.
@@ -449,13 +450,18 @@ fn name_of(path: &Path) -> String {
 pub fn prepare(
     games: Vec<Game>,
     output: PathBuf,
-    tools: Tools,
+    mut tools: Tools,
     interrupt: Arc<Interrupt>,
     tell: impl Fn(Told) + Send + 'static,
 ) -> io::Result<JoinHandle<()>> {
     thread::Builder::new()
         .name("prepare".into())
         .spawn(move || {
+            let _held = home().map(Home::hold_plugins);
+            // An update may just have replaced one.
+            if let Some(home) = home() {
+                tools.plugins = home.used_plugins();
+            }
             let sources: Vec<_> = games
                 .iter()
                 .filter_map(|game| match &game.source {

@@ -50,7 +50,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/MissingDialog.qml")
         .qml_file("qml/SettingsPage.qml")
         .qml_file("qml/SettingRow.qml")
-        .qml_file("qml/PluginCard.qml")
+        .qml_file("qml/PluginRows.qml")
+        .qml_file("qml/RemovalDialog.qml")
+        .qml_file("qml/RepositoryCard.qml")
+        .qml_file("qml/RepositoryDialog.qml")
         .qml_file("qml/ActionButton.qml")
         .qml_file("qml/Choice.qml")
         .qml_file("qml/Glyph.qml");

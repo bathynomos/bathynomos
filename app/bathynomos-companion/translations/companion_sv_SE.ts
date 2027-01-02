@@ -253,6 +253,72 @@
         <translation>Det agerar med dina rättigheter på den här datorn. Lägg bara till sådana vars upphovsperson du känner till.</translation>
     </message>
     <message>
+        <source>Add a repository</source>
+        <extracomment>A place on the internet that publishes extensions.</extracomment>
+        <translation>Lägg till ett arkiv</translation>
+    </message>
+    <message>
+        <source>Its extensions are installed and updated from here. Add only those whose author you know.</source>
+        <translation>Dess tillägg installeras och uppdateras härifrån. Lägg bara till sådana vars upphovsperson du känner till.</translation>
+    </message>
+    <message>
+        <source>Address of the repository</source>
+        <translation>Arkivets adress</translation>
+    </message>
+    <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
+        <translation>Om arkivet är privat skapar du en nyckel som bara kan läsa det och klistrar in den här.</translation>
+    </message>
+    <message>
+        <source>Private repository</source>
+        <translation>Privat arkiv</translation>
+    </message>
+    <message>
+        <source>Access key</source>
+        <translation>Åtkomstnyckel</translation>
+    </message>
+    <message>
+        <source>It is kept with the passwords of this computer.</source>
+        <translation>Den sparas med lösenorden på den här datorn.</translation>
+    </message>
+    <message>
+        <source>Create the key</source>
+        <translation>Skapa nyckeln</translation>
+    </message>
+    <message>
+        <source>Change the key</source>
+        <translation>Byt nyckel</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <extracomment>Reads the list of a repository again.</extracomment>
+        <translation>Kontrollera</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Kontrollerar…</translation>
+    </message>
+    <message>
+        <source>Update automatically</source>
+        <translation>Uppdatera automatiskt</translation>
+    </message>
+    <message>
+        <source>When the app opens</source>
+        <translation>När appen öppnas</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Installera</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Uppdatera</translation>
+    </message>
+    <message>
+        <source>Its extensions stay, and are no longer updated.</source>
+        <translation>Dess tillägg finns kvar men uppdateras inte längre.</translation>
+    </message>
+    <message>
         <source>Extensions</source>
         <translation>Tillägg</translation>
     </message>
@@ -329,13 +395,67 @@
         </translation>
     </message>
     <message>
+        <source>This isn&apos;t the address of a repository</source>
+        <translation>Det här är inte adressen till ett arkiv</translation>
+    </message>
+    <message>
+        <source>This repository is already there</source>
+        <translation>Arkivet finns redan</translation>
+    </message>
+    <message>
+        <source>No extensions were found at this address</source>
+        <translation>Inga tillägg hittades på den här adressen</translation>
+    </message>
+    <message>
+        <source>This repository doesn&apos;t accept the key</source>
+        <translation>Arkivet godtar inte nyckeln</translation>
+    </message>
+    <message>
+        <source>This repository is busy. Try again in a moment.</source>
+        <translation>Arkivet är upptaget. Försök igen om en stund.</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be reached. Check your connection.</source>
+        <translation>Arkivet kan inte nås. Kontrollera din anslutning.</translation>
+    </message>
+    <message>
+        <source>The list of this repository can&apos;t be read</source>
+        <translation>Arkivets lista kan inte läsas</translation>
+    </message>
+    <message>
+        <source>This repository needs a newer version of the app</source>
+        <translation>Arkivet kräver en nyare version av appen</translation>
+    </message>
+    <message>
+        <source>The download is damaged. Try again.</source>
+        <translation>Nedladdningen är skadad. Försök igen.</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be installed</source>
+        <translation>Tillägget kunde inte installeras</translation>
+    </message>
+    <message>
+        <source>The passwords of this computer can&apos;t be opened</source>
+        <translation>Lösenorden på den här datorn kan inte öppnas</translation>
+    </message>
+    <message>
+        <source>Updates available, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>Uppdateringar finns, kontrollerat %1</translation>
+    </message>
+    <message>
+        <source>Up to date, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>Uppdaterat, kontrollerat %1</translation>
+    </message>
+    <message>
         <source>Version %1</source>
         <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
         <translation>Version %1</translation>
     </message>
     <message>
         <source>Remove %1?</source>
-        <extracomment>%1 is the name of an extension.</extracomment>
+        <extracomment>%1 is the name of an extension, or of a repository.</extracomment>
         <translation>Ta bort %1?</translation>
     </message>
     <message numerus="yes">

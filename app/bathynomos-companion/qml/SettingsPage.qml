@@ -21,6 +21,23 @@ ScrollView {
         if (visible)
             Options.refreshPlugins();
     }
+    Component.onCompleted: Repositories.updateAll()
+
+    Connections {
+        target: Options
+
+        function onPluginsChanged(): void {
+            Repositories.refresh();
+        }
+    }
+    Connections {
+        target: Repositories
+
+        function onPluginsChanged(): void {
+            Options.refreshPlugins();
+            Repositories.refresh();
+        }
+    }
 
     ColumnLayout {
         width: root.availableWidth
@@ -122,6 +139,19 @@ ScrollView {
                 SettingRow {
                     Layout.fillWidth: true
                     visible: Options.developer
+                    glyph: "addRepository"
+                    title: Words.addRepository
+                    text: Words.addRepositoryText
+
+                    ActionButton {
+                        text: Words.add
+                        glyph: "addRepository"
+                        onClicked: newRepository.show("")
+                    }
+                }
+                SettingRow {
+                    Layout.fillWidth: true
+                    visible: Options.developer
                     glyph: "files"
                     title: Words.addExtension
                     text: Words.addExtensionText
@@ -142,23 +172,56 @@ ScrollView {
             }
         }
         Heading {
-            visible: plugins.count > 0
+            visible: Options.developer && (repositories.count > 0 || plugins.count > 0)
             text: Words.extensions
         }
         Repeater {
-            id: plugins
+            id: repositories
 
-            model: Options.developer ? Options : null
-            delegate: PluginCard {
+            // A number, so that the rows stay when what they show changes.
+            model: Options.developer ? Repositories.list.length : 0
+            delegate: RepositoryCard {
+                required property int index
+
+                repository: Repositories.list[index]
                 enabled: !root.locked
                 Layout.fillWidth: true
                 Layout.leftMargin: Tokens.space5
                 Layout.rightMargin: Tokens.space5
+                onKeyAsked: newRepository.show(repository.address)
+            }
+        }
+        // Those that come from a file.
+        Repeater {
+            id: plugins
+
+            model: Options.developer ? Options : null
+            delegate: Card {
+                id: alone
+
+                required property var plugin
+
+                enabled: !root.locked
+                visible: !plugin.repository
+                Layout.fillWidth: true
+                Layout.leftMargin: Tokens.space5
+                Layout.rightMargin: Tokens.space5
+                implicitHeight: rows.implicitHeight
+
+                PluginRows {
+                    id: rows
+
+                    width: parent.width
+                    plugin: alone.plugin
+                }
             }
         }
         Item {
             implicitHeight: Tokens.space5
         }
+    }
+    RepositoryDialog {
+        id: newRepository
     }
     FileDialog {
         id: archive

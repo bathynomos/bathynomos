@@ -252,6 +252,72 @@
         <translation>이 컴퓨터에서 사용자의 권한으로 동작합니다. 제작자를 아는 것만 추가하세요.</translation>
     </message>
     <message>
+        <source>Add a repository</source>
+        <extracomment>A place on the internet that publishes extensions.</extracomment>
+        <translation>저장소 추가</translation>
+    </message>
+    <message>
+        <source>Its extensions are installed and updated from here. Add only those whose author you know.</source>
+        <translation>여기에서 저장소의 확장 기능을 설치하고 업데이트합니다. 제작자를 아는 것만 추가하세요.</translation>
+    </message>
+    <message>
+        <source>Address of the repository</source>
+        <translation>저장소 주소</translation>
+    </message>
+    <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
+        <translation>비공개 저장소라면 읽기만 할 수 있는 키를 만들어 여기에 붙여 넣으세요.</translation>
+    </message>
+    <message>
+        <source>Private repository</source>
+        <translation>비공개 저장소</translation>
+    </message>
+    <message>
+        <source>Access key</source>
+        <translation>액세스 키</translation>
+    </message>
+    <message>
+        <source>It is kept with the passwords of this computer.</source>
+        <translation>이 컴퓨터의 비밀번호와 함께 보관됩니다.</translation>
+    </message>
+    <message>
+        <source>Create the key</source>
+        <translation>키 만들기</translation>
+    </message>
+    <message>
+        <source>Change the key</source>
+        <translation>키 변경</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <extracomment>Reads the list of a repository again.</extracomment>
+        <translation>확인</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>확인 중…</translation>
+    </message>
+    <message>
+        <source>Update automatically</source>
+        <translation>자동으로 업데이트</translation>
+    </message>
+    <message>
+        <source>When the app opens</source>
+        <translation>앱을 열 때</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>설치</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>업데이트</translation>
+    </message>
+    <message>
+        <source>Its extensions stay, and are no longer updated.</source>
+        <translation>확장 기능은 남지만 더 이상 업데이트되지 않습니다.</translation>
+    </message>
+    <message>
         <source>Extensions</source>
         <translation>확장 기능</translation>
     </message>
@@ -326,13 +392,67 @@
         </translation>
     </message>
     <message>
+        <source>This isn&apos;t the address of a repository</source>
+        <translation>저장소 주소가 아닙니다</translation>
+    </message>
+    <message>
+        <source>This repository is already there</source>
+        <translation>이미 추가된 저장소입니다</translation>
+    </message>
+    <message>
+        <source>No extensions were found at this address</source>
+        <translation>이 주소에서 확장 기능을 찾을 수 없습니다</translation>
+    </message>
+    <message>
+        <source>This repository doesn&apos;t accept the key</source>
+        <translation>이 저장소에서 키를 받아들이지 않습니다</translation>
+    </message>
+    <message>
+        <source>This repository is busy. Try again in a moment.</source>
+        <translation>이 저장소가 사용 중입니다. 잠시 후 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be reached. Check your connection.</source>
+        <translation>이 저장소에 연결할 수 없습니다. 연결을 확인하세요.</translation>
+    </message>
+    <message>
+        <source>The list of this repository can&apos;t be read</source>
+        <translation>이 저장소의 목록을 읽을 수 없습니다</translation>
+    </message>
+    <message>
+        <source>This repository needs a newer version of the app</source>
+        <translation>이 저장소에는 더 새로운 버전의 앱이 필요합니다</translation>
+    </message>
+    <message>
+        <source>The download is damaged. Try again.</source>
+        <translation>다운로드한 파일이 손상되었습니다. 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be installed</source>
+        <translation>확장 기능을 설치할 수 없습니다</translation>
+    </message>
+    <message>
+        <source>The passwords of this computer can&apos;t be opened</source>
+        <translation>이 컴퓨터의 비밀번호를 열 수 없습니다</translation>
+    </message>
+    <message>
+        <source>Updates available, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>업데이트 있음, %1에 확인함</translation>
+    </message>
+    <message>
+        <source>Up to date, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>최신 상태, %1에 확인함</translation>
+    </message>
+    <message>
         <source>Version %1</source>
         <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
         <translation>버전 %1</translation>
     </message>
     <message>
         <source>Remove %1?</source>
-        <extracomment>%1 is the name of an extension.</extracomment>
+        <extracomment>%1 is the name of an extension, or of a repository.</extracomment>
         <translation>%1을(를) 제거할까요?</translation>
     </message>
     <message numerus="yes">

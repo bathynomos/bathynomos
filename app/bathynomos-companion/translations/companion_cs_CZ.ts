@@ -254,6 +254,72 @@
         <translation>Jedná s vašimi právy v tomto počítači. Přidávejte jen ta, jejichž autora znáte.</translation>
     </message>
     <message>
+        <source>Add a repository</source>
+        <extracomment>A place on the internet that publishes extensions.</extracomment>
+        <translation>Přidat repozitář</translation>
+    </message>
+    <message>
+        <source>Its extensions are installed and updated from here. Add only those whose author you know.</source>
+        <translation>Jeho rozšíření se instalují a aktualizují odsud. Přidávejte jen ty, jejichž autora znáte.</translation>
+    </message>
+    <message>
+        <source>Address of the repository</source>
+        <translation>Adresa repozitáře</translation>
+    </message>
+    <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
+        <translation>Pokud je tento repozitář soukromý, vytvořte klíč, který ho umí jen číst, a vložte ho sem.</translation>
+    </message>
+    <message>
+        <source>Private repository</source>
+        <translation>Soukromý repozitář</translation>
+    </message>
+    <message>
+        <source>Access key</source>
+        <translation>Přístupový klíč</translation>
+    </message>
+    <message>
+        <source>It is kept with the passwords of this computer.</source>
+        <translation>Je uložen s hesly tohoto počítače.</translation>
+    </message>
+    <message>
+        <source>Create the key</source>
+        <translation>Vytvořit klíč</translation>
+    </message>
+    <message>
+        <source>Change the key</source>
+        <translation>Změnit klíč</translation>
+    </message>
+    <message>
+        <source>Check</source>
+        <extracomment>Reads the list of a repository again.</extracomment>
+        <translation>Zkontrolovat</translation>
+    </message>
+    <message>
+        <source>Checking…</source>
+        <translation>Kontroluje se…</translation>
+    </message>
+    <message>
+        <source>Update automatically</source>
+        <translation>Aktualizovat automaticky</translation>
+    </message>
+    <message>
+        <source>When the app opens</source>
+        <translation>Při otevření aplikace</translation>
+    </message>
+    <message>
+        <source>Install</source>
+        <translation>Nainstalovat</translation>
+    </message>
+    <message>
+        <source>Update</source>
+        <translation>Aktualizovat</translation>
+    </message>
+    <message>
+        <source>Its extensions stay, and are no longer updated.</source>
+        <translation>Jeho rozšíření zůstanou, ale už se nebudou aktualizovat.</translation>
+    </message>
+    <message>
         <source>Extensions</source>
         <translation>Rozšíření</translation>
     </message>
@@ -332,13 +398,67 @@
         </translation>
     </message>
     <message>
+        <source>This isn&apos;t the address of a repository</source>
+        <translation>Toto není adresa repozitáře</translation>
+    </message>
+    <message>
+        <source>This repository is already there</source>
+        <translation>Tento repozitář už tu je</translation>
+    </message>
+    <message>
+        <source>No extensions were found at this address</source>
+        <translation>Na této adrese nebyla nalezena žádná rozšíření</translation>
+    </message>
+    <message>
+        <source>This repository doesn&apos;t accept the key</source>
+        <translation>Tento repozitář klíč nepřijímá</translation>
+    </message>
+    <message>
+        <source>This repository is busy. Try again in a moment.</source>
+        <translation>Tento repozitář je zaneprázdněný. Zkuste to za chvíli znovu.</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be reached. Check your connection.</source>
+        <translation>Tento repozitář není dostupný. Zkontrolujte připojení.</translation>
+    </message>
+    <message>
+        <source>The list of this repository can&apos;t be read</source>
+        <translation>Seznam tohoto repozitáře nelze přečíst</translation>
+    </message>
+    <message>
+        <source>This repository needs a newer version of the app</source>
+        <translation>Tento repozitář vyžaduje novější verzi aplikace</translation>
+    </message>
+    <message>
+        <source>The download is damaged. Try again.</source>
+        <translation>Stažený soubor je poškozený. Zkuste to znovu.</translation>
+    </message>
+    <message>
+        <source>The extension couldn&apos;t be installed</source>
+        <translation>Rozšíření se nepodařilo nainstalovat</translation>
+    </message>
+    <message>
+        <source>The passwords of this computer can&apos;t be opened</source>
+        <translation>Hesla tohoto počítače nelze otevřít</translation>
+    </message>
+    <message>
+        <source>Updates available, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>Jsou dostupné aktualizace, zkontrolováno v %1</translation>
+    </message>
+    <message>
+        <source>Up to date, checked at %1</source>
+        <extracomment>%1 is the time of day.</extracomment>
+        <translation>Aktuální, zkontrolováno v %1</translation>
+    </message>
+    <message>
         <source>Version %1</source>
         <extracomment>%1 is the version of an extension: &quot;Version 1.2&quot;.</extracomment>
         <translation>Verze %1</translation>
     </message>
     <message>
         <source>Remove %1?</source>
-        <extracomment>%1 is the name of an extension.</extracomment>
+        <extracomment>%1 is the name of an extension, or of a repository.</extracomment>
         <translation>Odebrat %1?</translation>
     </message>
     <message numerus="yes">

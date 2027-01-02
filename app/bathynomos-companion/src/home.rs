@@ -1,14 +1,15 @@
 //! What the app keeps between two starts: the settings of the player and their plugins.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::ffi::OsString;
 use std::fs::{self, File, TryLockError};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError, RwLock, RwLockReadGuard};
 
-use bathynomos_prepare::plugin::{Plugin, Plugins};
+use bathynomos_prepare::Interrupt;
+use bathynomos_prepare::plugin::{Plugin, Plugins, StoreError};
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 use tracing::warn;
@@ -28,6 +29,30 @@ pub struct Settings {
     /// Whether covers can come from SteamGridDB, with the player's own key.
     pub covers: bool,
     pub cover_key: String,
+    /// Where plugins come from, beside the files of the player.
+    pub repositories: Vec<Repository>,
+    /// By the id of a plugin, where it comes from. One that the player added from a file has none.
+    pub origins: BTreeMap<String, Origin>,
+}
+
+/// A repository of plugins that the player added.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Repository {
+    pub address: String,
+    pub name: String,
+    /// Whether it asks for a key, which the system keeps.
+    pub private: bool,
+    /// Whether its plugins are updated when the app opens.
+    pub automatic: bool,
+}
+
+/// Where a plugin comes from.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Origin {
+    /// The address of the repository.
+    pub repository: String,
+    /// That of the archive.
+    pub sha256: String,
 }
 
 /// The folder of the app.
@@ -35,6 +60,8 @@ pub struct Home {
     folder: PathBuf,
     settings: Mutex<Settings>,
     plugins: Plugins,
+    /// Read while plugins work, and written while one is replaced.
+    plugins_at_work: RwLock<()>,
     /// Held as long as the app runs.
     _lock: File,
 }
@@ -103,6 +130,7 @@ impl Home {
         let home = Self {
             settings: Mutex::new(read(&folder.join(SETTINGS))),
             plugins: Plugins::open(&folder.join("plugins"))?,
+            plugins_at_work: RwLock::default(),
             folder: folder.to_owned(),
             _lock: lock,
         };
@@ -124,6 +152,34 @@ impl Home {
 
     pub fn plugins(&self) -> &Plugins {
         &self.plugins
+    }
+
+    /// Keeps the plugins as they are until what it returns is dropped.
+    pub fn hold_plugins(&self) -> RwLockReadGuard<'_, ()> {
+        let held = self.plugins_at_work.read();
+        held.unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Adds the plugin in `archive`, once no plugin works. One that comes from a repository is
+    /// known by its id.
+    pub fn add_plugin(
+        &self,
+        archive: &Path,
+        origin: Option<(&str, Origin)>,
+        interrupt: &Interrupt,
+    ) -> Result<(), StoreError> {
+        let id = origin.as_ref().map(|(id, _)| *id);
+        let changing = self.plugins_at_work.write();
+        let _changing = changing.unwrap_or_else(PoisonError::into_inner);
+        let plugin = self.plugins.add(archive, id, interrupt)?;
+        self.change(|settings| {
+            let id = plugin.manifest.id;
+            match origin {
+                Some((_, origin)) => settings.origins.insert(id, origin),
+                None => settings.origins.remove(&id),
+            };
+        })?;
+        Ok(())
     }
 
     /// The plugins that are used: none outside developer mode.
