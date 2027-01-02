@@ -443,6 +443,67 @@
     </message>
 </context>
 <context>
+    <name>KeyWords</name>
+    <message>
+        <source>abc</source>
+        <extracomment>On the key of the on-screen keyboard that shows the letters again.</extracomment>
+        <translation>абв</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <extracomment>On the space bar of the on-screen keyboard.</extracomment>
+        <translation>Пробіл</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>On the key of the on-screen keyboard that accepts the text.</extracomment>
+        <translation>Готово</translation>
+    </message>
+    <message>
+        <source>Keyboard layout: %1</source>
+        <extracomment>The spoken name of the key that changes where the letters of the on-screen keyboard stand. %1 is where they stand: &quot;AZERTY&quot;.</extracomment>
+        <translation>Розкладка клавіатури: %1</translation>
+    </message>
+    <message>
+        <source>Backspace</source>
+        <extracomment>The spoken name of the key that erases the character before.</extracomment>
+        <translation>Стерти</translation>
+    </message>
+    <message>
+        <source>Shift, locked</source>
+        <extracomment>The spoken name of the Shift key while all letters are capitals.</extracomment>
+        <translation>Shift, зафіксовано</translation>
+    </message>
+    <message>
+        <source>Shift, on</source>
+        <extracomment>The spoken name of the Shift key while the next letter is a capital.</extracomment>
+        <translation>Shift, увімкнено</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Shift</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <extracomment>The spoken names of the key that changes the page of the keyboard.</extracomment>
+        <translation>Літери</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>Символи</translation>
+    </message>
+    <message>
+        <source>Caret left</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>Курсор ліворуч</translation>
+    </message>
+    <message>
+        <source>Caret right</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>Курсор праворуч</translation>
+    </message>
+</context>
+<context>
     <name>MediaView</name>
     <message>
         <source>Films</source>
@@ -497,6 +558,20 @@
         <translation>Усі книги й комікси</translation>
     </message>
     <message>
+        <source>Add a podcast</source>
+        <translation>Додати подкаст</translation>
+    </message>
+    <message>
+        <source>Follow</source>
+        <extracomment>A button: to have the new episodes of a podcast.</extracomment>
+        <translation>Підписатися</translation>
+    </message>
+    <message>
+        <source>Stop following</source>
+        <extracomment>A button: to have the new episodes of a podcast no more.</extracomment>
+        <translation>Відписатися</translation>
+    </message>
+    <message>
         <source>Listen</source>
         <translation>Слухати</translation>
     </message>
@@ -517,6 +592,11 @@
         <translation>Назад</translation>
     </message>
     <message>
+        <source>Podcasts for “%1”</source>
+        <extracomment>%1 is what the player looked for.</extracomment>
+        <translation>Подкасти за запитом «%1»</translation>
+    </message>
+    <message>
         <source>Now playing</source>
         <translation>Зараз грає</translation>
     </message>
@@ -525,8 +605,24 @@
         <translation>OK</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>Не вдалося зберегти ваші подкасти</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>Не вдалося відкрити цю книгу</translation>
+    </message>
+    <message>
+        <source>This podcast cannot be followed now</source>
+        <translation>Зараз не можна підписатися на цей подкаст</translation>
+    </message>
+    <message>
+        <source>Its feed did not answer. Try again later.</source>
+        <translation>Його стрічка не відповіла. Спробуйте пізніше.</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>Можливо, на цьому пристрої не залишилося місця.</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>
@@ -547,6 +643,45 @@
     <message>
         <source>Something went wrong. Try again in a moment.</source>
         <translation>Щось пішло не так. Спробуйте ще раз за мить.</translation>
+    </message>
+</context>
+<context>
+    <name>SearchPage</name>
+    <message>
+        <source>Hold for accents</source>
+        <translation>Утримуйте для варіантів</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Назад</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Скасувати</translation>
+    </message>
+    <message>
+        <source>Which podcast do you want to add?</source>
+        <translation>Який подкаст додати?</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Пошук…</translation>
+    </message>
+    <message>
+        <source>Its name, or the address of its feed.</source>
+        <translation>Назва або адреса його стрічки.</translation>
+    </message>
+    <message>
+        <source>No podcast was found. Check its name, or type the address of its feed.</source>
+        <translation>Подкаст не знайдено. Перевірте назву або введіть адресу його стрічки.</translation>
+    </message>
+    <message>
+        <source>Nothing answers. Check the connection to the internet.</source>
+        <translation>Відповіді немає. Перевірте з’єднання з інтернетом.</translation>
+    </message>
+    <message>
+        <source>The search did not work. Try again later.</source>
+        <translation>Пошук не вдався. Спробуйте пізніше.</translation>
     </message>
 </context>
 <context>
@@ -646,6 +781,11 @@
         <source>Nothing comes next</source>
         <extracomment>The queue of songs is empty.</extracomment>
         <translation>Далі нічого немає</translation>
+    </message>
+    <message>
+        <source>%1 · %2 left in the episode</source>
+        <extracomment>%1 is how long a chapter of an episode is, and %2 what is left of the episode, such as &quot;42 min&quot;.</extracomment>
+        <translation>%1 · до кінця випуску %2</translation>
     </message>
     <message>
         <source>%1 · %2 left in the book</source>

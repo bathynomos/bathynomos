@@ -441,6 +441,67 @@
     </message>
 </context>
 <context>
+    <name>KeyWords</name>
+    <message>
+        <source>abc</source>
+        <extracomment>On the key of the on-screen keyboard that shows the letters again.</extracomment>
+        <translation>abc</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <extracomment>On the space bar of the on-screen keyboard.</extracomment>
+        <translation>Espacio</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>On the key of the on-screen keyboard that accepts the text.</extracomment>
+        <translation>Listo</translation>
+    </message>
+    <message>
+        <source>Keyboard layout: %1</source>
+        <extracomment>The spoken name of the key that changes where the letters of the on-screen keyboard stand. %1 is where they stand: &quot;AZERTY&quot;.</extracomment>
+        <translation>Distribución del teclado: %1</translation>
+    </message>
+    <message>
+        <source>Backspace</source>
+        <extracomment>The spoken name of the key that erases the character before.</extracomment>
+        <translation>Retroceso</translation>
+    </message>
+    <message>
+        <source>Shift, locked</source>
+        <extracomment>The spoken name of the Shift key while all letters are capitals.</extracomment>
+        <translation>Mayúsculas, bloqueadas</translation>
+    </message>
+    <message>
+        <source>Shift, on</source>
+        <extracomment>The spoken name of the Shift key while the next letter is a capital.</extracomment>
+        <translation>Mayúsculas, activadas</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Mayúsculas</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <extracomment>The spoken names of the key that changes the page of the keyboard.</extracomment>
+        <translation>Letras</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>Símbolos</translation>
+    </message>
+    <message>
+        <source>Caret left</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>Cursor a la izquierda</translation>
+    </message>
+    <message>
+        <source>Caret right</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>Cursor a la derecha</translation>
+    </message>
+</context>
+<context>
     <name>MediaView</name>
     <message>
         <source>Films</source>
@@ -495,6 +556,20 @@
         <translation>Todos los libros y cómics</translation>
     </message>
     <message>
+        <source>Add a podcast</source>
+        <translation>Añadir un pódcast</translation>
+    </message>
+    <message>
+        <source>Follow</source>
+        <extracomment>A button: to have the new episodes of a podcast.</extracomment>
+        <translation>Seguir</translation>
+    </message>
+    <message>
+        <source>Stop following</source>
+        <extracomment>A button: to have the new episodes of a podcast no more.</extracomment>
+        <translation>Dejar de seguir</translation>
+    </message>
+    <message>
         <source>Listen</source>
         <translation>Escuchar</translation>
     </message>
@@ -515,6 +590,11 @@
         <translation>Atrás</translation>
     </message>
     <message>
+        <source>Podcasts for “%1”</source>
+        <extracomment>%1 is what the player looked for.</extracomment>
+        <translation>Pódcasts para «%1»</translation>
+    </message>
+    <message>
         <source>Now playing</source>
         <translation>Reproduciendo ahora</translation>
     </message>
@@ -523,8 +603,24 @@
         <translation>Aceptar</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>No se han podido guardar tus pódcasts</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>Este libro no se ha abierto</translation>
+    </message>
+    <message>
+        <source>This podcast cannot be followed now</source>
+        <translation>No se puede seguir este pódcast ahora</translation>
+    </message>
+    <message>
+        <source>Its feed did not answer. Try again later.</source>
+        <translation>Su feed no ha respondido. Inténtalo más tarde.</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>Puede que no quede espacio en este dispositivo.</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>
@@ -545,6 +641,45 @@
     <message>
         <source>Something went wrong. Try again in a moment.</source>
         <translation>Algo ha ido mal. Inténtalo de nuevo en un momento.</translation>
+    </message>
+</context>
+<context>
+    <name>SearchPage</name>
+    <message>
+        <source>Hold for accents</source>
+        <translation>Mantén para ver acentos</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Atrás</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Cancelar</translation>
+    </message>
+    <message>
+        <source>Which podcast do you want to add?</source>
+        <translation>¿Qué pódcast quieres añadir?</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>Buscando…</translation>
+    </message>
+    <message>
+        <source>Its name, or the address of its feed.</source>
+        <translation>Su nombre o la dirección de su feed.</translation>
+    </message>
+    <message>
+        <source>No podcast was found. Check its name, or type the address of its feed.</source>
+        <translation>No se ha encontrado ningún pódcast. Comprueba el nombre o escribe la dirección de su feed.</translation>
+    </message>
+    <message>
+        <source>Nothing answers. Check the connection to the internet.</source>
+        <translation>No hay respuesta. Comprueba la conexión a Internet.</translation>
+    </message>
+    <message>
+        <source>The search did not work. Try again later.</source>
+        <translation>La búsqueda no ha funcionado. Inténtalo más tarde.</translation>
     </message>
 </context>
 <context>
@@ -644,6 +779,11 @@
         <source>Nothing comes next</source>
         <extracomment>The queue of songs is empty.</extracomment>
         <translation>No hay nada a continuación</translation>
+    </message>
+    <message>
+        <source>%1 · %2 left in the episode</source>
+        <extracomment>%1 is how long a chapter of an episode is, and %2 what is left of the episode, such as &quot;42 min&quot;.</extracomment>
+        <translation>%1 · quedan %2 en el episodio</translation>
     </message>
     <message>
         <source>%1 · %2 left in the book</source>

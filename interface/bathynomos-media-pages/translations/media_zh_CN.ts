@@ -439,6 +439,67 @@
     </message>
 </context>
 <context>
+    <name>KeyWords</name>
+    <message>
+        <source>abc</source>
+        <extracomment>On the key of the on-screen keyboard that shows the letters again.</extracomment>
+        <translation>abc</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <extracomment>On the space bar of the on-screen keyboard.</extracomment>
+        <translation>空格</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>On the key of the on-screen keyboard that accepts the text.</extracomment>
+        <translation>完成</translation>
+    </message>
+    <message>
+        <source>Keyboard layout: %1</source>
+        <extracomment>The spoken name of the key that changes where the letters of the on-screen keyboard stand. %1 is where they stand: &quot;AZERTY&quot;.</extracomment>
+        <translation>键盘布局：%1</translation>
+    </message>
+    <message>
+        <source>Backspace</source>
+        <extracomment>The spoken name of the key that erases the character before.</extracomment>
+        <translation>退格</translation>
+    </message>
+    <message>
+        <source>Shift, locked</source>
+        <extracomment>The spoken name of the Shift key while all letters are capitals.</extracomment>
+        <translation>Shift，已锁定</translation>
+    </message>
+    <message>
+        <source>Shift, on</source>
+        <extracomment>The spoken name of the Shift key while the next letter is a capital.</extracomment>
+        <translation>Shift，已开启</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Shift</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <extracomment>The spoken names of the key that changes the page of the keyboard.</extracomment>
+        <translation>字母</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>符号</translation>
+    </message>
+    <message>
+        <source>Caret left</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>光标左移</translation>
+    </message>
+    <message>
+        <source>Caret right</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>光标右移</translation>
+    </message>
+</context>
+<context>
     <name>MediaView</name>
     <message>
         <source>Films</source>
@@ -493,6 +554,20 @@
         <translation>所有图书和漫画</translation>
     </message>
     <message>
+        <source>Add a podcast</source>
+        <translation>添加播客</translation>
+    </message>
+    <message>
+        <source>Follow</source>
+        <extracomment>A button: to have the new episodes of a podcast.</extracomment>
+        <translation>关注</translation>
+    </message>
+    <message>
+        <source>Stop following</source>
+        <extracomment>A button: to have the new episodes of a podcast no more.</extracomment>
+        <translation>取消关注</translation>
+    </message>
+    <message>
         <source>Listen</source>
         <translation>收听</translation>
     </message>
@@ -513,6 +588,11 @@
         <translation>返回</translation>
     </message>
     <message>
+        <source>Podcasts for “%1”</source>
+        <extracomment>%1 is what the player looked for.</extracomment>
+        <translation>“%1”的播客</translation>
+    </message>
+    <message>
         <source>Now playing</source>
         <translation>正在播放</translation>
     </message>
@@ -521,8 +601,24 @@
         <translation>好</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>无法保存你的播客</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>无法打开这本书</translation>
+    </message>
+    <message>
+        <source>This podcast cannot be followed now</source>
+        <translation>现在无法关注此播客</translation>
+    </message>
+    <message>
+        <source>Its feed did not answer. Try again later.</source>
+        <translation>它的订阅源没有响应。请稍后再试。</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>此设备可能已没有剩余空间。</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>
@@ -543,6 +639,45 @@
     <message>
         <source>Something went wrong. Try again in a moment.</source>
         <translation>出了点问题。请稍后再试。</translation>
+    </message>
+</context>
+<context>
+    <name>SearchPage</name>
+    <message>
+        <source>Hold for accents</source>
+        <translation>长按输入变音字母</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>返回</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Which podcast do you want to add?</source>
+        <translation>要添加哪个播客？</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>正在搜索…</translation>
+    </message>
+    <message>
+        <source>Its name, or the address of its feed.</source>
+        <translation>名称或订阅源地址。</translation>
+    </message>
+    <message>
+        <source>No podcast was found. Check its name, or type the address of its feed.</source>
+        <translation>未找到播客。请检查名称，或输入其订阅源地址。</translation>
+    </message>
+    <message>
+        <source>Nothing answers. Check the connection to the internet.</source>
+        <translation>没有响应。请检查互联网连接。</translation>
+    </message>
+    <message>
+        <source>The search did not work. Try again later.</source>
+        <translation>搜索失败。请稍后再试。</translation>
     </message>
 </context>
 <context>
@@ -642,6 +777,11 @@
         <source>Nothing comes next</source>
         <extracomment>The queue of songs is empty.</extracomment>
         <translation>接下来没有内容</translation>
+    </message>
+    <message>
+        <source>%1 · %2 left in the episode</source>
+        <extracomment>%1 is how long a chapter of an episode is, and %2 what is left of the episode, such as &quot;42 min&quot;.</extracomment>
+        <translation>%1 · 本集剩余 %2</translation>
     </message>
     <message>
         <source>%1 · %2 left in the book</source>

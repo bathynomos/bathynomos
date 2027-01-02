@@ -29,6 +29,8 @@ Item {
     }
 
     readonly property bool upright: height > width
+    // Under the last line, whose focus goes past it.
+    readonly property real end: upright ? metrics.space4 : metrics.space3
     // The title that the words and the picture tell of, which stays while the focus is
     // on the media.
     property var told: started[0] ?? fresh[0] ?? null
@@ -44,7 +46,7 @@ Item {
             return;
         const top = lines.y + line.y;
         const last = Math.max(0, page.contentHeight - page.height);
-        page.contentY = Math.min(last, Math.max(0, Math.min(page.contentY, top - headHeight), top + line.height - page.height));
+        page.contentY = Math.min(last, Math.max(0, Math.min(page.contentY, top - headHeight), top + line.height + end - page.height));
     }
 
     onFocusLineChanged: follow()
@@ -65,7 +67,7 @@ Item {
 
         anchors.fill: parent
         anchors.bottomMargin: root.footHeight
-        contentHeight: lines.y + lines.height + (root.upright ? root.metrics.space4 : 0)
+        contentHeight: lines.y + lines.height + root.end
         boundsBehavior: Flickable.StopAtBounds
         interactive: contentHeight > height
         onContentHeightChanged: root.follow()

@@ -43,7 +43,7 @@ Item {
             metrics: root.metrics
             textStyle: UiText.Caption
             elide: Text.ElideRight
-            text: [root.view.isBook && root.view.album || root.view.name, root.view.by].filter(part => part).join(" · ")
+            text: [root.view.name, root.view.by].filter(part => part).join(" · ")
         }
 
         ProgressLine {
