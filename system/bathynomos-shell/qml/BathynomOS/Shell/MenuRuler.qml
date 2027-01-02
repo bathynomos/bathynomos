@@ -10,7 +10,7 @@ MenuRow {
     // What goes under a label: whether anything does, and what takes several lines.
     readonly property var under: {
         // A call does not make a binding follow the font.
-        void caption.font;
+        void body.font;
         const wrapped = new Set();
         let any = false;
         for (let i = 0; i < count; ++i) {
@@ -18,7 +18,7 @@ MenuRow {
             if (!stacks(row.text, row.value))
                 continue;
             any = true;
-            if (caption.advanceWidth(row.value) > room)
+            if (body.advanceWidth(row.value) > room)
                 wrapped.add(row.value);
         }
         return {
@@ -36,10 +36,10 @@ MenuRow {
     }
 
     visible: false
-    textHeight: metrics.bodyLine + (under.any ? Math.max(metrics.captionLine, values.implicitHeight) : 0)
+    textHeight: metrics.bodyLine + (under.any ? Math.max(metrics.bodyLine, values.implicitHeight) : 0)
 
     FontMetrics {
-        id: caption
+        id: body
 
         font: one.font
     }
@@ -48,7 +48,6 @@ MenuRow {
         id: one
 
         metrics: root.metrics
-        textStyle: UiText.Caption
     }
 
     // One over the other: as high as the highest.
@@ -65,7 +64,6 @@ MenuRow {
 
                 width: root.room
                 metrics: root.metrics
-                textStyle: UiText.Caption
                 wrapMode: Text.Wrap
                 maximumLineCount: root.valueLines
                 elide: Text.ElideRight

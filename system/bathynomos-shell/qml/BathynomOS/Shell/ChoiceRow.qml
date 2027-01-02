@@ -43,7 +43,14 @@ RowFrame {
             return metrics.rowArt;
         return player > 0 || icon !== "" ? metrics.iconRow : 0;
     }
-    textHeight: metrics.bodyLine + (root.detail !== "" || stacked ? metrics.captionLine : 0)
+    // The second line holds the value or the detail, or both.
+    readonly property int secondLine: {
+        if (stacked)
+            return metrics.bodyLine;
+        return root.detail !== "" ? metrics.captionLine : 0;
+    }
+
+    textHeight: metrics.bodyLine + secondLine
 
     FontMetrics {
         id: body
@@ -92,6 +99,7 @@ RowFrame {
             id: detail
 
             anchors.top: label.bottom
+            anchors.topMargin: (root.secondLine - height) / 2
             visible: text !== ""
             x: portrait.visible ? portrait.width + root.metrics.space2 : 0
             width: root.besideTrailing - x
@@ -105,7 +113,7 @@ RowFrame {
         Avatar {
             id: portrait
 
-            anchors.top: label.bottom
+            anchors.verticalCenter: detail.verticalCenter
             visible: root.avatar !== null
             width: root.metrics.captionLine
             metrics: root.metrics
@@ -127,7 +135,6 @@ RowFrame {
 
             anchors.verticalCenter: parent.verticalCenter
             metrics: root.metrics
-            textStyle: root.stacked ? UiText.Caption : UiText.Body
             color: root.focused || root.held ? root.tint : Tokens.textSecondary
         }
 
