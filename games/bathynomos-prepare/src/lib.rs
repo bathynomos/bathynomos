@@ -10,6 +10,7 @@
 
 mod copy;
 mod cover;
+mod identity;
 mod names;
 mod pack;
 mod patch;
@@ -19,8 +20,11 @@ mod search;
 pub use bathynomos_game_files::interrupt::Interrupt;
 pub use bathynomos_game_files::package::PackageError;
 pub use bathynomos_game_files::scan::{FileName, FoundGame, Refused};
+pub use bathynomos_game_files::title::of_file as title_of_file;
+pub use bathynomos_game_files::titles::{Beside, GameNumber, Kind};
 pub use bathynomos_id::{GameId, SystemId};
 pub use cover::{CoverError, fit_cover};
+pub use identity::{Identifier, Identity};
 pub use pack::{Order, PackError, Packed, Packer};
 pub use patch::{PatchError, Verified};
 pub use search::{Found, reason, search, search_files};

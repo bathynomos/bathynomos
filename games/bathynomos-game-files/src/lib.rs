@@ -23,6 +23,8 @@ mod gdi;
 pub mod installers;
 pub mod interrupt;
 mod n3ds;
+pub mod nds;
+pub mod own_names;
 pub mod package;
 pub mod pe;
 pub mod scan;
@@ -31,3 +33,4 @@ pub mod titles;
 pub mod windows;
 
 pub use chd::{DISC_READER, read_disc};
+pub use disc::nintendo_code;

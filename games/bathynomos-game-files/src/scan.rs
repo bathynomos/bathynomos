@@ -968,7 +968,7 @@ fn folder_of<'a>(
 /// The title of the game that a file called `name` is or goes with.
 fn title_of(holds: &Holds, name: &str) -> String {
     let own = holds.title().and_then(|title| title.name.clone());
-    own.unwrap_or_else(|| title::clean(format::stem(name)))
+    own.unwrap_or_else(|| title::of_file(format::stem(name)))
 }
 
 /// The size of a game: of its one file, or of all its files.

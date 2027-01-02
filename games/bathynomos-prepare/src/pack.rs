@@ -477,7 +477,7 @@ fn holds(outer: &Path, inner: &Path) -> bool {
 }
 
 /// The files of a game, the one the engine opens first.
-fn parts(game: &FoundGame) -> Result<Vec<GameFile>, PackError> {
+pub(crate) fn parts(game: &FoundGame) -> Result<Vec<GameFile>, PackError> {
     if !game.files.is_empty() {
         return Ok(game.files.clone());
     }

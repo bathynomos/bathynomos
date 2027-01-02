@@ -1,15 +1,17 @@
 //! The console a disc image is for, as its own file system tells: other consoles' discs
 //! have the same file names ([ADR 0018](../../../docs/adr/0018-game-library.md)).
 
+use std::fs::File;
 use std::ops::RangeInclusive;
+use std::path::Path;
 
 use bathynomos_id::SystemId;
 use flate2::{Decompress, FlushDecompress, Status};
 
 use crate::cue::{self, DataTrack};
-use crate::files::{At, Folder, Found, GameFile};
+use crate::files::{At, Folder, Found, GameFile, read_exactly};
 use crate::gdi;
-use crate::package::PackageError;
+use crate::package::{self, PackageError};
 
 /// The bytes of a sector that belong to its files.
 pub const SECTOR: usize = 2048;
@@ -68,6 +70,22 @@ pub enum Container {
     Gcz,
     /// WIA and RVZ, compressed.
     Rvz,
+}
+
+impl Container {
+    /// Where the disc starts in a file that starts like this, or `None` when that is another
+    /// container, or when the disc is compressed from its start.
+    fn disc(self, start: &[u8]) -> Option<u64> {
+        match self {
+            Self::Plain => Some(0),
+            Self::Ciso if start.starts_with(b"CISO") => Some(0x8000),
+            Self::Wbfs if start.starts_with(b"WBFS") && start[8] < 32 => Some(1 << start[8]),
+            Self::Rvz if start.starts_with(b"RVZ\x01") || start.starts_with(b"WIA\x01") => {
+                Some(0x58)
+            }
+            _ => None,
+        }
+    }
 }
 
 impl Image {
@@ -162,44 +180,56 @@ fn discjuggler(file: &Found, folder: &mut dyn Folder) -> Result<Option<SystemId>
         .map(|_| SystemId::Dc))
 }
 
-/// The console of a disc of the GameCube or of the Wii, which the words of its header
-/// tell apart.
+/// How much of the header of a disc of the GameCube or of the Wii is read.
+const NINTENDO_HEADER: usize = 0x20;
+
+/// The console of a disc of the GameCube or of the Wii.
 fn nintendo(
     container: Container,
     file: &Found,
     folder: &mut dyn Folder,
 ) -> Result<Option<SystemId>, PackageError> {
-    const HEADER: usize = 0x20;
+    let Some(start) = read_at(folder, file, 0, NINTENDO_HEADER)? else {
+        return Ok(None);
+    };
+    if container == Container::Gcz && start.starts_with(&[0x01, 0xC0, 0x0B, 0xB1]) {
+        return Ok(match little_endian(&start, 4) {
+            0 => Some(SystemId::Gc),
+            1 => Some(SystemId::Wii),
+            _ => None,
+        });
+    }
+    let Some(disc) = container.disc(&start) else {
+        return Ok(None);
+    };
+    let header = read_at(folder, file, disc, NINTENDO_HEADER)?;
+    Ok(header.and_then(|header| system_of_header(&header)))
+}
+
+/// The console of a disc with this header, which its words tell apart.
+fn system_of_header(header: &[u8]) -> Option<SystemId> {
     const WII: [u8; 4] = [0x5D, 0x1C, 0x9E, 0xA3];
     const GAMECUBE: [u8; 4] = [0xC2, 0x33, 0x9F, 0x3D];
 
-    let Some(start) = read_at(folder, file, 0, HEADER)? else {
-        return Ok(None);
-    };
-    let disc = match container {
-        Container::Plain => 0,
-        Container::Ciso if start.starts_with(b"CISO") => 0x8000,
-        Container::Wbfs if start.starts_with(b"WBFS") && start[8] < 32 => 1 << start[8],
-        Container::Rvz if start.starts_with(b"RVZ\x01") || start.starts_with(b"WIA\x01") => 0x58,
-        Container::Gcz if start.starts_with(&[0x01, 0xC0, 0x0B, 0xB1]) => {
-            return Ok(match little_endian(&start, 4) {
-                0 => Some(SystemId::Gc),
-                1 => Some(SystemId::Wii),
-                _ => None,
-            });
-        }
-        _ => return Ok(None),
-    };
-    let Some(header) = read_at(folder, file, disc, HEADER)? else {
-        return Ok(None);
-    };
-    Ok(if header[0x18..0x1C] == WII {
+    if header[0x18..0x1C] == WII {
         Some(SystemId::Wii)
     } else if header[0x1C..] == GAMECUBE {
         Some(SystemId::Gc)
     } else {
         None
-    })
+    }
+}
+
+/// The console and the code of the game on the disc of the GameCube or of the Wii in the file at
+/// `path`, if it is one whose header is not compressed.
+pub fn nintendo_code(path: &Path) -> Result<Option<(SystemId, [u8; 4])>, PackageError> {
+    let file = File::open(path).map_err(package::from_io)?;
+    let start: [u8; NINTENDO_HEADER] = read_exactly(&file, 0)?;
+    let containers = [Container::Ciso, Container::Wbfs, Container::Rvz];
+    let disc = containers.iter().find_map(|it| it.disc(&start));
+    let header: [u8; NINTENDO_HEADER] = read_exactly(&file, disc.unwrap_or_default())?;
+    let [a, b, c, d, ..] = header;
+    Ok(system_of_header(&header).map(|system| (system, [a, b, c, d])))
 }
 
 /// The size that a `.wbfs` file gives for itself and the parts that follow it.

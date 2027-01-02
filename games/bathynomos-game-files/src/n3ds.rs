@@ -18,9 +18,9 @@ use std::io::{Read as _, Seek as _, SeekFrom};
 use std::ops::Range;
 use std::path::Path;
 
+use crate::own_names::{OwnNames, text};
 use crate::package::{self, PackageError};
-use crate::title;
-use crate::titles::{GameNumber, Holds, Kind, Title};
+use crate::titles::{Beside, GameNumber, Holds, Kind, Label, Title};
 
 const HEADER: usize = 0x200;
 /// Unit of the offsets of an NCSD partition table, in bytes.
@@ -67,10 +67,23 @@ const ADD_ON: u64 = 0x0004_008c;
 const META_SMDH: u64 = 0x400;
 const SMDH_NAMES: usize = 8;
 const SMDH_NAME: usize = 0x200;
-const SMDH_LANGUAGES: usize = 16;
-const SMDH_ENGLISH: usize = 1;
+/// What is read of it: up to the last of them.
+const SMDH_SIZE: u64 = (SMDH_NAMES + SMDH_LANGUAGES.len() * SMDH_NAME) as u64;
+/// Their languages, in order. The places after them are empty.
+const SMDH_LANGUAGES: [&str; 12] = [
+    "ja", "en", "fr", "de", "it", "es", "zh-CN", "ko", "nl", "pt", "ru", "zh-TW",
+];
 /// The long name of the program, after its short one, in UTF-16.
 const SMDH_LONG_NAME: Range<usize> = 0x80..0x180;
+
+/// Where the header of an NCCH says that its files (ExeFS) are, in units of [`MEDIA_UNIT`].
+const FILES: usize = 0x1a0;
+/// Their own header: what each is called, where it starts after this header, and its length.
+const FILES_HEADER: u64 = 0x200;
+const FILES_COUNT: usize = 10;
+const FILE: usize = 0x10;
+/// That with the icon and names of the program.
+const ICON: [u8; 8] = *b"icon\0\0\0\0";
 
 /// Reads up to so many bytes of a file, from an offset.
 pub type ReadAt<'a> = dyn FnMut(u64, u64) -> Result<Vec<u8>, PackageError> + 'a;
@@ -84,17 +97,25 @@ pub fn of_program(read: &mut ReadAt<'_>) -> Result<Holds, PackageError> {
     if magic(&start) != b"NCSD" {
         return check_title(&start).map(Holds::Game);
     }
-    let offset = u64::from(u32::from_le_bytes(array(&start, FIRST_PARTITION)?)) * MEDIA_UNIT;
+    check_title(&header(read, first_partition(&start)?)?).map(Holds::Game)
+}
+
+/// Where the game is in a cartridge image that starts with this.
+fn first_partition(start: &[u8; HEADER]) -> Result<u64, PackageError> {
+    let offset = u64::from(u32::from_le_bytes(array(start, FIRST_PARTITION)?)) * MEDIA_UNIT;
     if !(HEADER as u64..=READ_LIMIT).contains(&offset) {
         return Err(PackageError::Damaged);
     }
-    check_title(&header(read, offset)?).map(Holds::Game)
+    Ok(offset)
 }
 
 /// What the CIA of `size` bytes that `read` reads is, if nothing at its start is encrypted.
 /// Its name is only read when `is_near`, that is when the end is as near as the start.
 pub fn of_cia(read: &mut ReadAt<'_>, size: u64, is_near: bool) -> Result<Holds, PackageError> {
     let cia = Cia::read(read, size)?;
+    if cia.is_encrypted {
+        return Err(PackageError::Encrypted);
+    }
     let first = cia.contents.first().ok_or(PackageError::Damaged)?;
     let number = check_title(&header(read, first.place.start)?)?;
     let kind = match cia.title >> 32 {
@@ -104,7 +125,11 @@ pub fn of_cia(read: &mut ReadAt<'_>, size: u64, is_near: bool) -> Result<Holds, 
         ADD_ON => Kind::AddOn,
         _ => return Err(PackageError::NotRecognised),
     };
-    let name = if is_near { cia.name(read)? } else { None };
+    let name = if is_near {
+        cia.names(read)?.spoken("en").map(str::to_owned)
+    } else {
+        None
+    };
     Ok(Holds::Title(Title {
         kind,
         game: game_number(cia.title),
@@ -137,6 +162,92 @@ pub fn number_of(path: &Path) -> Result<Option<GameNumber>, PackageError> {
         Holds::Game(number) => Ok(number),
         Holds::GameIn(..) | Holds::Title(_) => Ok(None),
     }
+}
+
+/// What the file at `path` says of itself, whether or not its contents are encrypted. `None`
+/// when it is no game of this console, nor what goes with one.
+pub fn label(path: &Path) -> Result<Option<Label>, PackageError> {
+    let file = File::open(path).map_err(package::from_io)?;
+    let size = file.metadata().map_err(package::from_io)?.len();
+    let mut read = read_file(&file);
+    let start = header(&mut read, 0)?;
+    if u32::from_le_bytes(array(&start, 0)?) == CIA_HEADER {
+        return label_of_cia(&mut read, size);
+    }
+    let program = match magic(&start) {
+        b"NCSD" => first_partition(&start)?,
+        b"NCCH" => 0,
+        _ => return Ok(None),
+    };
+    let start = header(&mut read, program)?;
+    let Some(game) = title_number(&start)? else {
+        return Ok(None);
+    };
+    Ok(Some(Label {
+        game,
+        beside: None,
+        names: names_in_program(&mut read, program, &start)?,
+    }))
+}
+
+fn label_of_cia(read: &mut ReadAt<'_>, size: u64) -> Result<Option<Label>, PackageError> {
+    let cia = Cia::read(read, size)?;
+    let kind = match cia.title >> 32 {
+        GAME => None,
+        UPDATE => Some(Kind::Update),
+        ADD_ON => Some(Kind::AddOn),
+        _ => return Ok(None),
+    };
+    let mut names = cia.names(read)?;
+    let program = cia.contents.first().filter(|first| first.is_program);
+    if let Some(program) = program.filter(|_| names == OwnNames::default() && !cia.is_encrypted) {
+        let start = header(read, program.place.start)?;
+        names = names_in_program(read, program.place.start, &start)?;
+    }
+    Ok(Some(Label {
+        game: game_number(cia.title),
+        beside: kind.map(|kind| Beside {
+            kind,
+            version: shown_version(cia.version),
+        }),
+        names,
+    }))
+}
+
+/// The names in the program at `offset`, which has this header: none when it is encrypted.
+fn names_in_program(
+    read: &mut ReadAt<'_>,
+    offset: u64,
+    header: &[u8; HEADER],
+) -> Result<OwnNames, PackageError> {
+    let files = u64::from(u32::from_le_bytes(array(header, FILES)?)) * MEDIA_UNIT;
+    if magic(header) != b"NCCH" || header[CRYPTO_FLAGS] & NO_CRYPTO == 0 || files == 0 {
+        return Ok(OwnNames::default());
+    }
+    let files = offset + files;
+    let listed = read(files, (FILES_COUNT * FILE) as u64)?;
+    let mut listed = listed.as_chunks::<FILE>().0.iter();
+    let Some(icon) = listed.find(|file| file.starts_with(&ICON)) else {
+        return Ok(OwnNames::default());
+    };
+    let icon = files + FILES_HEADER + u64::from(u32::from_le_bytes(array(icon, ICON.len())?));
+    names_at(read, icon)
+}
+
+/// The names in the SMDH at `offset`, if there is one.
+fn names_at(read: &mut ReadAt<'_>, offset: u64) -> Result<OwnNames, PackageError> {
+    let smdh = read(offset, SMDH_SIZE)?;
+    if !smdh.starts_with(b"SMDH") {
+        return Ok(OwnNames::default());
+    }
+    let names = smdh
+        .get(SMDH_NAMES..)
+        .ok_or(PackageError::Damaged)?
+        .as_chunks::<SMDH_NAME>()
+        .0
+        .iter()
+        .map(|name| text(&name[SMDH_LONG_NAME]));
+    Ok(OwnNames::new(SMDH_LANGUAGES.into_iter().zip(names)))
 }
 
 /// The version of a title as its console shows it.
@@ -191,6 +302,11 @@ fn check_title(header: &[u8; HEADER]) -> Result<Option<GameNumber>, PackageError
     if header[CRYPTO_FLAGS] & NO_CRYPTO == 0 {
         return Err(PackageError::Encrypted);
     }
+    title_number(header)
+}
+
+/// The number in the header of a program, which nothing encrypts.
+fn title_number(header: &[u8; HEADER]) -> Result<Option<GameNumber>, PackageError> {
     let number = u64::from_le_bytes(array(header, PROGRAM_ID)?);
     Ok((number >> 32 == GAME).then(|| game_number(number)))
 }
@@ -211,8 +327,10 @@ struct Cia {
     version: u16,
     /// Those that it has, in their order.
     contents: Vec<Content>,
-    /// Where its last part starts, and its length.
+    /// Its last part.
     meta: Range<u64>,
+    /// Whether its key encrypts some of its contents.
+    is_encrypted: bool,
 }
 
 struct Content {
@@ -271,6 +389,7 @@ impl Cia {
             .and_then(|list| list.get(..usize::from(count) * TMD_CONTENT))
             .ok_or(PackageError::Damaged)?;
         let mut contents = Vec::new();
+        let mut is_encrypted = false;
         let mut end = contents_place.start;
         for (position, content) in listed.as_chunks::<TMD_CONTENT>().0.iter().enumerate() {
             let index = u16::from_be_bytes(array(content, 4)?);
@@ -278,9 +397,7 @@ impl Cia {
             if bits.unwrap_or_default() & (0x80 >> (index % 8)) == 0 {
                 continue;
             }
-            if u16::from_be_bytes(array(content, 6)?) & CONTENT_ENCRYPTED != 0 {
-                return Err(PackageError::Encrypted);
-            }
+            is_encrypted |= u16::from_be_bytes(array(content, 6)?) & CONTENT_ENCRYPTED != 0;
             let size = u64::from_be_bytes(array(content, 8)?);
             if size < HEADER as u64 {
                 return Err(PackageError::Damaged);
@@ -301,32 +418,17 @@ impl Cia {
             version: u16::from_be_bytes(array(body, TMD_VERSION)?),
             contents,
             meta,
+            is_encrypted,
         })
     }
 
-    /// The name of the title, in English if it has one.
-    fn name(&self, read: &mut ReadAt<'_>) -> Result<Option<String>, PackageError> {
+    /// The names in its last part.
+    fn names(&self, read: &mut ReadAt<'_>) -> Result<OwnNames, PackageError> {
         let start = self.meta.start + META_SMDH;
-        let length = SMDH_NAMES + SMDH_LANGUAGES * SMDH_NAME;
-        if start + length as u64 > self.meta.end {
-            return Ok(None);
+        if start + SMDH_SIZE > self.meta.end {
+            return Ok(OwnNames::default());
         }
-        let smdh = read(start, length as u64)?;
-        if !smdh.starts_with(b"SMDH") {
-            return Ok(None);
-        }
-        let names = smdh[SMDH_NAMES..].as_chunks::<SMDH_NAME>().0;
-        let name = |language: &[u8; SMDH_NAME]| {
-            let units = language[SMDH_LONG_NAME].as_chunks::<2>().0;
-            let units: Vec<_> = units
-                .iter()
-                .map(|unit| u16::from_le_bytes(*unit))
-                .take_while(|unit| *unit != 0)
-                .collect();
-            Some(title::sanitize(&String::from_utf16_lossy(&units))).filter(|name| !name.is_empty())
-        };
-        let english = names.get(SMDH_ENGLISH);
-        Ok(english.into_iter().chain(names).find_map(name))
+        names_at(read, start)
     }
 }
 
@@ -391,6 +493,38 @@ mod tests {
         assert_eq!(number_of(0x0004_0000_0012_3400), Ok(game));
         let demo = number_of(0x0004_0002_0012_3400);
         assert_eq!(demo, Ok(Holds::Game(None)));
+    }
+
+    #[test]
+    fn a_program_has_its_names_in_its_icon() -> Result<(), Box<dyn std::error::Error>> {
+        let at = |offset: usize| cartridge(0x20, &[]).len() + offset;
+        let mut image = cartridge(0x20, &title(NO_CRYPTO));
+        let number = 0x0004_0000_0012_3400_u64.to_le_bytes();
+        image[at(PROGRAM_ID)..][..8].copy_from_slice(&number);
+        image[at(FILES)..][..4].copy_from_slice(&2_u32.to_le_bytes());
+        image.resize(at(0x400 + 0x200 + 0x10 + SMDH_SIZE as usize), 0);
+        // The second of the files, after another.
+        image[at(0x400 + FILE)..][..8].copy_from_slice(&ICON);
+        image[at(0x400 + FILE + 8)..][..4].copy_from_slice(&0x10_u32.to_le_bytes());
+        let icon = at(0x400 + 0x200 + 0x10);
+        image[icon..][..4].copy_from_slice(b"SMDH");
+        let name: Vec<_> = "Quête".encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let french = icon + SMDH_NAMES + 2 * SMDH_NAME + SMDH_LONG_NAME.start;
+        image[french..][..name.len()].copy_from_slice(&name);
+
+        let file = tempfile::NamedTempFile::new()?;
+        std::fs::write(file.path(), &image)?;
+        let read = label(file.path())?.ok_or("no label")?;
+        assert_eq!(read.game, GameNumber(0x0012_3400));
+        assert_eq!(read.names.spoken("fr"), Some("Quête"));
+
+        // Its number stays readable when it is encrypted, and its names do not.
+        image[at(CRYPTO_FLAGS)] = 0;
+        std::fs::write(file.path(), &image)?;
+        let read = label(file.path())?.ok_or("no label")?;
+        assert_eq!(read.game, GameNumber(0x0012_3400));
+        assert_eq!(read.names, OwnNames::default());
+        Ok(())
     }
 
     #[test]

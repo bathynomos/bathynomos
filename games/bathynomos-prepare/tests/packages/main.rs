@@ -2,6 +2,7 @@
 
 #[cfg(target_os = "linux")]
 mod console;
+mod identity;
 mod pack;
 mod player;
 mod plugin;
