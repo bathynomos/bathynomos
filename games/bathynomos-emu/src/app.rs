@@ -1,6 +1,7 @@
 //! The game host's main thread: emulation, presentation and control.
 
 use std::ffi::c_uint;
+use std::mem;
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -68,6 +69,10 @@ impl Exit {
     }
 }
 
+/// How long a game still looks for another console once it sent its last packet to none. It tries
+/// again and again while it waits, with the texts of its own between.
+const SEEKING: Duration = Duration::from_secs(5);
+
 /// What the core reaches while it runs a frame.
 pub struct Host {
     pub screens: Screens,
@@ -79,6 +84,8 @@ pub struct Host {
     timing: Option<Timing>,
     /// The link to the game of another console.
     link: Option<Link>,
+    /// The game sent something to another console without a link.
+    seeks: bool,
     /// The console was turned off during the frame.
     powered_off: bool,
     /// The last video error, logged once per kind.
@@ -99,6 +106,7 @@ impl Host {
             touch_screen,
             timing: None,
             link: None,
+            seeks: false,
             powered_off: false,
             video_error: None,
         }
@@ -259,6 +267,8 @@ impl Frontend for Host {
     fn send_packet(&mut self, to: u16, packet: &[u8], reliable: bool) {
         if let Some(link) = &mut self.link {
             link.send(to, packet, reliable);
+        } else {
+            self.seeks = true;
         }
     }
 
@@ -352,6 +362,8 @@ pub struct App {
     wayland: Wayland<App>,
     handle: LoopHandle<'static, App>,
     loop_signal: LoopSignal,
+    /// The time played when the game last sent something to a console that is not there.
+    sought_at: Option<Duration>,
     /// What wakes the loop for the link.
     link_source: Option<RegistrationToken>,
     pacing: Pacing,
@@ -449,7 +461,7 @@ impl Client for App {
 impl App {
     pub fn new(
         mut console: Console,
-        host: Host,
+        mut host: Host,
         saves: Saves,
         wayland: Wayland<App>,
         event_loop: &EventLoop<'static, App>,
@@ -457,6 +469,7 @@ impl App {
         publisher: Publisher,
     ) -> App {
         let (_, timing) = console.core.av_info();
+        console.core.await_link(&mut host);
         App {
             console,
             host,
@@ -464,6 +477,7 @@ impl App {
             wayland,
             handle: event_loop.handle(),
             loop_signal: event_loop.get_signal(),
+            sought_at: None,
             link_source: None,
             pacing: Pacing::new(timing.fps),
             adjustment,
@@ -515,10 +529,23 @@ impl App {
 
     fn link_state(&self) -> LinkState {
         match &self.host.link {
-            None => LinkState::None,
+            None => {
+                let now = self.time_played();
+                let is_seeking = self.sought_at.is_some_and(|at| now < at + SEEKING);
+                if is_seeking {
+                    LinkState::Seeking
+                } else {
+                    LinkState::None
+                }
+            }
             Some(link) if link.is_held() => LinkState::Held,
             Some(_) => LinkState::Linked,
         }
+    }
+
+    fn time_played(&self) -> Duration {
+        let since = self.running_since.map(|since| since.elapsed());
+        self.played + since.unwrap_or_default()
     }
 
     /// Whether the game goes on: not while this console is paused, nor the one it is linked to.
@@ -811,6 +838,7 @@ impl App {
             self.handle.remove(source);
         }
         if self.host.link.take().is_some() {
+            self.sought_at = None;
             tracing::info!("no longer linked");
         }
     }
@@ -863,6 +891,9 @@ impl App {
             self.saves.set_frame_rate(timing.fps);
             self.adjustment.set_period(self.pacing.frame_period());
             self.host.audio.set_source_rate(timing.sample_rate);
+        }
+        if mem::take(&mut self.host.seeks) {
+            self.sought_at = Some(self.time_played());
         }
         self.follow_link();
     }

@@ -40,6 +40,7 @@ No byte was lost or changed in any run, also when the consoles are half a frame 
 
 ### How two players find each other
 - **A question, asked by the console**: when a game waits for a partner, and so does one of another paired console or a friend nearby with the same protocol, both players see one question, "Play with <player>?". Until both agree, nothing is linked. With nobody near, nothing is shown, and the game says that no one is there, as it always did.
+- **A game waits when it sends to a console that is not there**, which its core gives to the host as any packet, without a link. `LinkState` then says `seeking`, until five seconds of play after the last one. A game that only listens is not seen: one of the two always speaks first, and the row below is for the others.
 - **A row in the menu over the game** does the same when asked, for the games that the console cannot see wait.
 - **Only the paired consoles and the friends of a console are offered**, and only they are told that a game waits.
 

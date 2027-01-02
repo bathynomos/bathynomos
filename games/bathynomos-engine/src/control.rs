@@ -93,6 +93,8 @@ impl Speed {
 pub enum LinkState {
     #[default]
     None,
+    /// The game looks for another console, as with a cable that leads nowhere.
+    Seeking,
     Linked,
     /// Linked, and stopped while the other game is paused.
     Held,
@@ -102,6 +104,7 @@ impl LinkState {
     fn as_str(self) -> &'static str {
         match self {
             LinkState::None => "",
+            LinkState::Seeking => "seeking",
             LinkState::Linked => "linked",
             LinkState::Held => "held",
         }

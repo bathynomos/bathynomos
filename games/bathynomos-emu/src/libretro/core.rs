@@ -24,6 +24,7 @@ use super::drive::DiskControl;
 use super::environment::{Environment, OptionOverride};
 use super::ffi;
 use super::hardware::{Hardware, HardwareContext, HardwareFrame};
+use super::packets::Place;
 use super::{Frame, FrameFormat, Frontend, Geometry, Memory, RumbleEffect, Timing};
 
 thread_local! {
@@ -96,7 +97,7 @@ pub struct Core {
     /// The console's memory, once [`Core::console_memory`] found it.
     console_memory: Option<bathynomos_rcheevos::Memory>,
     /// The number of the console in its link to another one, while there is one.
-    pub(super) linked_as: Option<u16>,
+    pub(super) place: Option<Place>,
     _path: CString,
 }
 
@@ -206,7 +207,7 @@ impl CoreLibrary {
         Ok(Core {
             library: self,
             console_memory: None,
-            linked_as: None,
+            place: None,
             _path: c_path,
         })
     }
@@ -442,7 +443,7 @@ impl Core {
 
 impl Drop for Core {
     fn drop(&mut self) {
-        self.stop_link(None);
+        self.leave(None);
         if let Err(error) = self.library.stop_hardware() {
             tracing::error!("cannot release the core's rendering context: {error:#}");
         }

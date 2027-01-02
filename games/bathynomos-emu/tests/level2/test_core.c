@@ -54,8 +54,8 @@
  * cannot be read. The core tells which one it starts with, when the lid opens and
  * on which disc it closes.
  *
- * The core can be linked to another. It tells when a link starts, with the
- * number of its console, and when it ends; it answers each packet with the
+ * The core can be linked to another. It tells when it starts to speak to others,
+ * with the number of its console, who joins or leaves it, and when it stops; it answers each packet with the
  * same bytes in the opposite order, before the next frame too. When the content
  * ends with SEEKER_SUFFIX it sends the number of each frame as well.
  *
@@ -370,7 +370,7 @@ static void link_start(uint16_t client, retro_netpacket_send_t send,
                        retro_netpacket_poll_receive_t poll)
 {
     (void)poll;
-    fprintf(stderr, "linked as %u\n", client);
+    fprintf(stderr, "console %u\n", client);
     linked_to = client ? 0 : 1;
     send_packet = send;
 }
@@ -387,7 +387,7 @@ static void link_receive(const void *data, size_t size, uint16_t client)
 
 static void link_stop(void)
 {
-    fprintf(stderr, "link over\n");
+    fprintf(stderr, "no more links\n");
     send_packet = NULL;
 }
 
@@ -401,6 +401,11 @@ static bool link_connected(uint16_t client)
 {
     fprintf(stderr, "console %u joined\n", client);
     return true;
+}
+
+static void link_disconnected(uint16_t client)
+{
+    fprintf(stderr, "console %u left\n", client);
 }
 
 static void attach(unsigned program, unsigned type, const char *text)
@@ -540,6 +545,7 @@ void retro_init(void)
         .stop = link_stop,
         .poll = link_poll,
         .connected = link_connected,
+        .disconnected = link_disconnected,
         .protocol_version = PROTOCOL,
     };
     environment(RETRO_ENVIRONMENT_SET_NETPACKET_INTERFACE, &link);

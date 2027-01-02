@@ -397,6 +397,19 @@ fn two_linked_consoles_lose_no_byte_whatever_the_delay() -> anyhow::Result<()> {
 }
 
 #[test]
+fn a_game_that_sends_to_no_console_is_heard() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    for (clock, sends) in [(true, true), (false, false)] {
+        let rom = exchanging_rom(clock, 0, 0x0400);
+        let mut console = Machine::load(SAMEBOY.name, "game.gb", rom, Vec::new())?;
+        console.core.await_link(&mut console.player);
+        console.run(START_FRAMES + 60)?;
+        ensure!(console.player.sent.is_empty() != sends, "clock: {clock}");
+    }
+    Ok(())
+}
+
+#[test]
 fn a_console_goes_on_alone_when_the_cable_is_pulled_out() -> anyhow::Result<()> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     // With a delay, the console with the clock waits for an answer most of the time.

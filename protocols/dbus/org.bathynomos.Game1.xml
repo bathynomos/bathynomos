@@ -280,7 +280,8 @@
     <property name="LinkProtocol" type="s" access="read"/>
 
     <!--
-      "" without a link, "linked", or "held" while the game waits for the
+      "" without a link, "seeking" while the game tries to speak to another
+      console without one, "linked", or "held" while the game waits for the
       other one, which is paused: it then shows its last picture, without
       sound, and State stays "running". Changes are announced with
       PropertiesChanged, also during play.

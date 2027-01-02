@@ -97,9 +97,22 @@ fn linked_games_exchange_packets_until_one_leaves() -> anyhow::Result<()> {
         || client.link_state().is_ok_and(|state| state.is_empty()),
         "the end of the link",
     )?;
-    let log = game.log();
-    ensure!(log.contains("linked as 1\n") && log.contains("link over\n"));
-    ensure!(!log.contains("joined"), "only the console 0 is joined");
+    let told = || -> Vec<String> {
+        let log = game.log();
+        let of_core = |line: &&str| line.starts_with("console ") || *line == "no more links";
+        log.lines().filter(of_core).map(str::to_owned).collect()
+    };
+    ensure!(
+        told()
+            == [
+                "console 0",
+                "no more links",
+                "console 1",
+                "no more links",
+                "console 0"
+            ],
+        "only the console 0 is joined"
+    );
     let first = frame_count(&session.capture()?);
     session.capture_until(|frame| frame_count(frame) > first + 30)?;
 
@@ -107,8 +120,27 @@ fn linked_games_exchange_packets_until_one_leaves() -> anyhow::Result<()> {
     ensure!(client.link(socket.as_fd(), 0)?, "a second link");
     other.tell(&[DATA, RELIABLE, 1, 0, 6, 7])?;
     ensure!(other.hear()? == [DATA, RELIABLE, 0, 1, 7, 6]);
-    ensure!(game.log().contains("linked as 0\nconsole 1 joined\n"));
+    ensure!(told().last().is_some_and(|last| last == "console 1 joined"));
     Ok(())
+}
+
+#[test]
+fn a_game_that_looks_for_another_console_says_so() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let session = Session::start()?;
+    let game = session.launch_with(test_core::SEEKER_CONTENT)?;
+    let client = game.connect()?;
+    let is = |expected: &str| client.link_state().is_ok_and(|state| state == expected);
+    wait_until(|| is("seeking"), "the game that looks for another console")?;
+    client.pause()?;
+    ensure!(is("seeking"), "a pause changes nothing");
+    let (other, socket) = Other::new()?;
+    ensure!(client.link(socket.as_fd(), 0)?);
+    drop(socket);
+    ensure!(is("linked"));
+    client.resume()?;
+    drop(other);
+    wait_until(|| is("seeking"), "the game that looks for another again")
 }
 
 #[test]
@@ -186,6 +218,6 @@ fn linked_games_pause_together() -> anyhow::Result<()> {
     drop(other);
     let paused = frame_count(&session.capture()?);
     session.capture_until(|frame| frame_count(frame) > paused + 30)?;
-    ensure!(client.link_state()?.is_empty());
+    ensure!(client.link_state()? == "seeking");
     Ok(())
 }
