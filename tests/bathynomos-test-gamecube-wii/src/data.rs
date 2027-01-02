@@ -22,6 +22,8 @@ const REQUESTS: usize = 0x14;
 /// Whether the program tells the language of its console.
 const TELLS_LANGUAGE: usize = 0x18;
 const CARD_READ: usize = 0x20;
+/// The commands that ask the card whether a write failed, and that clear the error.
+const CARD_STATUS: usize = 0x2C;
 const CARD_WRITES: usize = 0x40;
 const FILE_READ: usize = 0x300;
 const BLUETOOTH: usize = 0x440;
@@ -390,6 +392,7 @@ impl Data {
         };
         let save = 5 * BLOCK;
         self.put(CARD_READ, &command(0x52, save));
+        self.put(CARD_STATUS, &[0x83, 0x89]);
 
         // The second copies of the card's own blocks are the ones in use from there on. Which
         // blocks are taken: the first one, of one file.

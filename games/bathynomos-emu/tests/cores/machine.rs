@@ -373,6 +373,19 @@ impl Machine {
         Ok(())
     }
 
+    /// Runs the game until `done`, which looks at it after each frame.
+    pub fn run_until(&mut self, mut done: impl FnMut(&mut Machine) -> bool) -> anyhow::Result<()> {
+        const LIMIT: usize = 900;
+
+        for _ in 0..LIMIT {
+            self.run(1)?;
+            if done(self) {
+                return Ok(());
+            }
+        }
+        bail!("not what is expected within {LIMIT} frames")
+    }
+
     /// Runs the game until the core draws, after the time its console takes to start.
     fn run_until_drawn(&mut self) -> anyhow::Result<()> {
         const LIMIT: usize = 600;

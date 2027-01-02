@@ -17,6 +17,7 @@ use rustix::process::Signal;
 use crate::controls::{self, Control};
 use crate::games::{Rgb, SIGNATURE};
 use crate::machine::Machine;
+use crate::small_storage::{Filler, run_on_small_storage};
 use crate::support::harness::{self, Frame, Game, GameHost as _, Launch, Session, wait_until};
 use crate::support::kept::{Run, read_kept_save};
 use crate::video::layout::{self, Rect};
@@ -229,8 +230,8 @@ const PROGRAM: [u32; 344] = [
     0x059F_72E0, // 0cc ldreq r7, =0x00ff00ff                  ; saved: green
     0x0A00_0003, // 0d0 beq close
     0xE58D_1000, // 0d4 str r1, [sp]
-    0xE28F_0FE5, // 0d8 adr r0, write
-    0xEB00_0098, // 0dc bl file                                ; Write(0, 4 bytes, flushed)
+    0xEB00_0188, // 0d8 bl save                                ; Write(0, 4 bytes, flushed)
+    0xE1A0_0000, // 0dc
     0xE59F_72D0, // 0e0 ldr r7, =0xff0000ff                    ; first run: red
     0xE59F_02D0, // 0e4 close: ldr r0, =0x08080000             ; Close
     0xE1A0_1005, // 0e8 mov r1, r5
@@ -528,6 +529,22 @@ const PROGRAM: [u32; 344] = [
     0x0001_0000, // 55c
 ];
 
+/// Where the program has the code that saves, after what the tests add to it.
+const SAVE_AT: usize = 0x700;
+/// Writes until the console takes it, every 8 ms.
+#[rustfmt::skip]
+const SAVE: [u32; 9] = [
+    0xE1A0_900E, // 700 save: mov r9, lr
+    0xE24F_0FA6, // 704 again: adr r0, write
+    0xEBFF_FF0D, // 708 bl file
+    0xE350_0000, // 70c cmp r0, #0
+    0xA12F_FF19, // 710 bxge r9
+    0xE51F_0348, // 714 ldr r0, =8000000
+    0xE3A0_1000, // 718 mov r1, #0
+    0xEF00_000A, // 71c svc 0x0a                               ; SleepThread(8 ms)
+    0xEAFF_FFF7, // 720 b again
+];
+
 /// Where the program jumps back to its loop, after it painted.
 const LOOP_END: usize = 0x234;
 
@@ -769,6 +786,7 @@ fn cxi() -> Vec<u8> {
     files[..5].copy_from_slice(b".code");
     write_words(&mut files[0x0C..], &[size as u32]);
     write_words(&mut files[FILE_SYSTEM_HEADER..], &PROGRAM);
+    write_words(&mut files[FILE_SYSTEM_HEADER + SAVE_AT..], &SAVE);
     image
 }
 
@@ -1102,6 +1120,25 @@ fn azahar_goes_down_a_level_in_play() -> anyhow::Result<()> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
     let picture = (UPPER.0, UPPER.1 + LOWER.1);
     Machine::check_levels_go_down(CORE, FILE_NAME, &cxi(), picture)
+}
+
+/// The game, which is told when its save finds no room, saves once there is some.
+#[test]
+fn a_3ds_game_saves_once_a_full_storage_has_room() -> anyhow::Result<()> {
+    run_on_small_storage("n3ds::saving_on_a_full_storage")
+}
+
+#[test]
+#[ignore = "run by `a_3ds_game_saves_once_a_full_storage_has_room`"]
+fn saving_on_a_full_storage() -> anyhow::Result<()> {
+    let mut machine = Machine::load(CORE, FILE_NAME, cxi(), Vec::new())?;
+    let save = machine.save_directory().join(SAVE_FILE);
+    let is_saved = || std::fs::read(&save).is_ok_and(|save| save == SIGNATURE);
+    let filler = Filler::fill(machine.save_directory())?;
+    machine.run(300)?;
+    ensure!(save.exists() && !is_saved(), "the game did not try to save");
+    drop(filler);
+    machine.run_until(|_| is_saved())
 }
 
 /// Exiting is how a game goes back to the console's menu.

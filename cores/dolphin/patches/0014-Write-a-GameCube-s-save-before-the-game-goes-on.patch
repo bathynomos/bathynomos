@@ -7,13 +7,16 @@ A thread wrote the file of a save one second after the last block of it, so that
 a frontend that paused the game, or stopped in the meantime, kept the save before.
 It wrote over the file, which a failure left in part, and nobody was told.
 
-The file is now written when the game writes the directory of the card, which ends
-each save, beside the one before, which it replaces once whole. When that fails,
-the card answers the game with an error, as one that is worn out does.
+The consoles' library ends each write to a file of the card with the directory of
+the card. The file is now written then, beside the one before, which it replaces
+once whole. A game that saves with several writes can so leave, when it is
+interrupted between two of them, what it would leave on a card: part of its new
+save. When the file cannot be written, the card answers the game with an error, as
+one that is worn out does.
 ---
- .../Core/Core/HW/EXI/EXI_DeviceMemoryCard.cpp |  6 +-
- .../Core/HW/GCMemcard/GCMemcardDirectory.cpp  | 90 +++++--------------
- .../Core/HW/GCMemcard/GCMemcardDirectory.h    |  8 +-
+ Source/Core/Core/HW/EXI/EXI_DeviceMemoryCard.cpp |  6 +-
+ .../Core/HW/GCMemcard/GCMemcardDirectory.cpp     | 90 +++++---------------
+ .../Core/Core/HW/GCMemcard/GCMemcardDirectory.h  |  8 +-
  3 files changed, 27 insertions(+), 77 deletions(-)
 
 diff --git a/Source/Core/Core/HW/EXI/EXI_DeviceMemoryCard.cpp b/Source/Core/Core/HW/EXI/EXI_DeviceMemoryCard.cpp
@@ -37,7 +40,7 @@ index 73ff1d6..e3884aa 100644
  
    if (((m_address + size) % Memcard::BLOCK_SIZE) == 0)
 diff --git a/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.cpp b/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.cpp
-index 1228b2a..c3f2294 100644
+index 1228b2a..456fb59 100644
 --- a/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.cpp
 +++ b/Source/Core/Core/HW/GCMemcard/GCMemcardDirectory.cpp
 @@ -5,5 +5,4 @@
@@ -114,7 +117,7 @@ index 1228b2a..c3f2294 100644
          length -= to_write;
        }
 +      l.unlock();
-+      // A game writes the directory last, once its save is whole.
++      // The consoles' library writes the directory at the end of each write to a file.
 +      if (offset + bytes_written == Memcard::BLOCK_SIZE && !FlushToFile())
 +        return -1;
        return bytes_written;

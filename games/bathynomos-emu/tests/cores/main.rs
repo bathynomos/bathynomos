@@ -39,6 +39,7 @@ mod nds;
 mod players;
 mod psp;
 mod saves;
+mod small_storage;
 #[path = "../../src/touch.rs"]
 #[allow(
     dead_code,
@@ -284,10 +285,12 @@ fn manifest_arguments<'a>(played: impl Into<Played<'a>>) -> anyhow::Result<Vec<S
 /// Runs the test `name` in a process of its own, as each game has one: the core stays loaded
 /// in this one, with the controllers of the last game.
 fn run_alone(name: &str) -> anyhow::Result<()> {
+    run_by(Command::new(std::env::current_exe()?), name)
+}
+
+fn run_by(mut test: Command, name: &str) -> anyhow::Result<()> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let output = Command::new(std::env::current_exe()?)
-        .args(["--exact", "--ignored", name])
-        .output()?;
+    let output = test.args(["--exact", "--ignored", name]).output()?;
     let report = String::from_utf8_lossy(&output.stdout);
     ensure!(
         output.status.success() && report.contains("1 passed"),
