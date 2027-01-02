@@ -7,7 +7,7 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail, ensure};
 
-use super::checkout::{Checkout, Submodule, is_remote};
+use super::checkout::{Checkout, Submodule, is_hexadecimal, is_remote};
 use super::recipe::{Hash, Source};
 use super::{Exceptions, Proton, limited};
 use crate::{output, run_command};
@@ -73,7 +73,7 @@ impl<'a> Fetcher<'a> {
             } else if let Some(address) = address.strip_prefix("git+") {
                 let repository = Repository::parse(address)?;
                 let name = source.name.clone().unwrap_or_else(|| repository.name());
-                let Some((kind, reference)) = &repository.reference else {
+                let Some((kind, reference)) = repository.version(source.hash.is_some()) else {
                     submodules.push((name, repository));
                     continue;
                 };
@@ -286,6 +286,14 @@ fn place_submodules(
 }
 
 impl Repository {
+    /// The kind of reference to fetch, and its name. `makepkg` lets a recipe call a tag a
+    /// commit, which names one version only when the recipe gives its hash too.
+    fn version(&self, has_hash: bool) -> Option<(&str, &str)> {
+        let (kind, name) = self.reference.as_ref()?;
+        let is_tag = kind == "commit" && has_hash && !is_hexadecimal(name);
+        Some((if is_tag { "tag" } else { kind }, name))
+    }
+
     /// The query, `signed`, may come before or after the reference.
     fn parse(address: &str) -> Result<Self> {
         let address = address.replace("?signed", "");
@@ -448,6 +456,16 @@ mod tests {
         );
         assert!(Repository::parse("--upload-pack=command").is_err());
         assert!(Repository::parse("ext::command#tag=v1").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_tag_called_a_commit_needs_a_hash() -> Result<()> {
+        let tag = Repository::parse("https://example.org/tool.git#commit=v1.2")?;
+        assert_eq!(tag.version(true), Some(("tag", "v1.2")));
+        assert_eq!(tag.version(false), Some(("commit", "v1.2")));
+        let commit = Repository::parse("https://example.org/tool.git#commit=12ab")?;
+        assert_eq!(commit.version(true), Some(("commit", "12ab")));
         Ok(())
     }
 

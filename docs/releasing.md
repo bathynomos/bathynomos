@@ -79,7 +79,7 @@ If another name is asked for, change it before the release.
    ```
 
    The signed files are then in a draft release. A run left waiting holds back the next ones, and fails after 30 days.
-4. **Publish.** Write the notes of the draft on GitHub, keep its link to the sources, then publish it with "None" as its release label and as the latest release: consoles are told of no other. They find it within a day.
+4. **Publish.** Write the notes of the draft on GitHub, keep its link to the sources, then publish it as the latest release, with the release label "None": consoles look at no other release. They find it within a day.
 
 If a signature fails because of a secret, set it again, then choose "Re-run failed jobs": nothing is built again.
 
