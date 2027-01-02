@@ -35,7 +35,7 @@ PLUGINS = [
     "xcbglintegrations",
 ]
 # What Qt uses of X11 that not every desktop installs.
-RARE = re.compile(r"libxcb-(cursor|icccm|image|keysyms|render-util|util|xkb)\.so|libxkbcommon-x11\.so")
+RARE = re.compile(r"libxcb-(cursor|icccm|image|keysyms|render-util|shape|util|xkb)\.so|libxkbcommon-x11\.so")
 MODULES = ["qtbase", "qtdeclarative", "qtsvg", "qtwayland"]
 
 
