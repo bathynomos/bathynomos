@@ -17,6 +17,9 @@ on:
       image-run:
         description: The run of image whose image is played, by default the last one of main that passed; from the last day
         type: string
+      after:
+        description: The run of endurance to go on from, on its image and the disk of its last job that passed; from the last five days
+        type: string
 
 concurrency:
   group: endurance
@@ -35,7 +38,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      IMAGE_RUN: ${{ inputs.image-run }}
+      # That run kept the image too.
+      IMAGE_RUN: ${{ inputs.after || inputs.image-run }}
       MINUTES: ${{ inputs.minutes }}
       RUNS: ${{ inputs.runs }}
     steps:
@@ -96,9 +100,18 @@ jobs:
           name: state
           path: out/earlier
 
+      - name: Get what the last job of the run to go on from left
+        if: ${{ matrix.run == 1 && inputs.after }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: state
+          run-id: ${{ inputs.after }}
+          github-token: ${{ github.token }}
+          path: out/earlier
+
       - name: Play, sleep and rest, over and over
         env:
-          EARLIER: ${{ matrix.run > 1 && 'out/earlier' || '' }}
+          EARLIER: ${{ (matrix.run > 1 || inputs.after) && 'out/earlier' || '' }}
           MINUTES: ${{ inputs.minutes }}
         run: target/debug/xtask vm --twin tv-1080p --scenario endurance --label endurance --payload out/payload --length $((MINUTES * 60)) ${EARLIER:+--after "$EARLIER"}
 
