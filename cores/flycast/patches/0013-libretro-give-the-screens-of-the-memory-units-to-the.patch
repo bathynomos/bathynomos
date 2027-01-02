@@ -7,12 +7,12 @@ Subject: [PATCH 12/12] libretro: give the screens of the memory units to the
 The core draws them over the picture of the game, or not at all. A frontend that
 has a place for them beside it needs them apart.
 ---
- core/hw/maple/maple_devs.cpp | 16 ++++++++++++++++
+ core/hw/maple/maple_devs.cpp | 17 +++++++++++++++++
  shell/libretro/vmu_xhair.cpp | 24 ++++++++++++++++++++++++
- 2 files changed, 40 insertions(+)
+ 2 files changed, 41 insertions(+)
 
 diff --git a/core/hw/maple/maple_devs.cpp b/core/hw/maple/maple_devs.cpp
-index 5ab30b2..d42998c 100755
+index 5ab30b2..6e2ff15 100755
 --- a/core/hw/maple/maple_devs.cpp
 +++ b/core/hw/maple/maple_devs.cpp
 @@ -347,6 +347,11 @@ u8 vmu_default[] = {
@@ -27,7 +27,15 @@ index 5ab30b2..d42998c 100755
  struct maple_sega_vmu: maple_base
  {
  	std::string path;
-@@ -383,6 +388,14 @@ struct maple_sega_vmu: maple_base
+@@ -373,6 +378,7 @@ struct maple_sega_vmu: maple_base
+ 		deser >> flash_data;
+ 		deser >> lcd_data;
+ 		deser >> lcd_data_decoded;
++		showScreen(lcd_data);
+ 		for (u8 b : lcd_data)
+ 			if (b != 0)
+ 			{
+@@ -383,6 +389,14 @@ struct maple_sega_vmu: maple_base
  		fullSaveNeeded = true;
  	}
  
@@ -42,7 +50,7 @@ index 5ab30b2..d42998c 100755
  	void updateMapleLinkScreen()
  	{
  		auto link = MapleLink::GetMapleLink(bus_id, bus_port);
-@@ -452,6 +465,7 @@ struct maple_sega_vmu: maple_base
+@@ -452,6 +466,7 @@ struct maple_sega_vmu: maple_base
  	{
  		memset(flash_data, 0, sizeof(flash_data));
  		memset(lcd_data, 0, sizeof(lcd_data));
@@ -50,7 +58,7 @@ index 5ab30b2..d42998c 100755
  
          // Load existing vmu file if found
          std::string rpath = hostfs::getVmuPath(logical_port, false);
-@@ -495,6 +509,7 @@ struct maple_sega_vmu: maple_base
+@@ -495,6 +510,7 @@ struct maple_sega_vmu: maple_base
  
  	~maple_sega_vmu() override
  	{
@@ -58,7 +66,7 @@ index 5ab30b2..d42998c 100755
  		memset(lcd_data, 0, sizeof(lcd_data));
  		updateMapleLinkScreen();
  	}
-@@ -742,6 +757,7 @@ struct maple_sega_vmu: maple_base
+@@ -742,6 +758,7 @@ struct maple_sega_vmu: maple_base
  							}
  						}
  						config->SetImage(lcd_data_decoded);

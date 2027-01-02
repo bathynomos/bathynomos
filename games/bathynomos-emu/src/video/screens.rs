@@ -238,15 +238,16 @@ impl Screens {
             at_size &= window.window.is_drawn_at_size()?;
         }
         let turn = |screen| pace.filter(|pace| pace.screen == screen).map(|p| p.turn);
-        for (screen, window) in self.windows.iter().enumerate() {
-            window.window.commit(queue, turn(screen))?;
+        let cards_turn = turn(self.windows.len());
+        let mut drawn_cards = None;
+        if let Some(cards) = &mut self.cards
+            && cards.draw(cards_turn.is_some())?
+        {
+            at_size &= !cards.stale;
+            drawn_cards = Some(&cards.window);
         }
-        if let Some(cards) = &mut self.cards {
-            let turn = turn(self.windows.len());
-            if cards.draw(turn.is_some())? {
-                at_size &= cards.window.window.is_drawn_at_size()?;
-                cards.window.window.commit(queue, turn)?;
-            }
+        for (screen, window) in self.windows.iter().chain(drawn_cards).enumerate() {
+            window.window.commit(queue, turn(screen))?;
         }
         Ok(at_size)
     }

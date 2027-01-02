@@ -220,17 +220,14 @@ pub fn start(game: Game) -> anyhow::Result<Machine> {
 fn host(session: &Session, game: Game, gpu_power: &str, cache: &Path) -> anyhow::Result<Running> {
     let mut arguments = manifest_arguments(played())?;
     arguments.extend(["--gpu-power", gpu_power].map(str::to_owned));
-    let game = session.start_game(&Launch {
+    session.start_game(&Launch {
         core: &core_library(CORE)?,
         system: SYSTEM.as_str(),
         file_name: FILE_NAME,
         content: &game.disc(),
         options: &arguments.iter().map(String::as_str).collect::<Vec<_>>(),
         cache: Some(cache),
-    })?;
-    // As the shell does, until the player wants to see the memory card.
-    game.arrange(ScreenLayout::Single, 0, 0)?;
-    Ok(game)
+    })
 }
 
 /// Where an output shows the picture.
@@ -427,7 +424,7 @@ fn the_screen_of_a_dreamcast_memory_card_has_its_place() -> anyhow::Result<()> {
 
     // It stays while the game is paused, and comes back to its place.
     client.pause()?;
-    game.arrange(ScreenLayout::Single, 0, 0)?;
+    game.arrange(ScreenLayout::Automatic, 0, 0)?;
     session.capture_until(|frame| Screen::shown(frame, whole).top == FIRST)?;
     game.arrange(ScreenLayout::LargeAndSmall, 0, 0)?;
     session.capture_until(|frame| shows_card(frame, card))?;

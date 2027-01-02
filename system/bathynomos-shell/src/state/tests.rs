@@ -2145,7 +2145,7 @@ fn the_screen_of_memory_cards_comes_beside_the_game_when_the_player_asks() -> Te
         (console, arranged)
     };
     let (mut console, arranged) = start(attended());
-    assert_eq!(arranged, changed(ScreenLayout::Single, false, false)[..1]);
+    assert_eq!(arranged, []);
 
     console.input(Input::GameMapped(UNIT.into()));
     console.input(Input::Foreground(Some(UNIT.into())));
@@ -2162,7 +2162,7 @@ fn the_screen_of_memory_cards_comes_beside_the_game_when_the_player_asks() -> Te
 
     assert_eq!(
         console.press(Action::Right),
-        changed(ScreenLayout::Single, false, false)
+        changed(ScreenLayout::Automatic, false, false)
     );
     assert!(console.shell.settings().game_screens.is_empty());
     console.configured(0, &[TELEVISION, PANEL], TELEVISION);

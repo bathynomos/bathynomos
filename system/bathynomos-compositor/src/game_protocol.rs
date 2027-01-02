@@ -26,6 +26,8 @@ pub struct AssignedScreen {
     pub screen: u32,
     /// In the console's pixels.
     pub size: (u32, u32),
+    /// The game can be played without it.
+    pub optional: bool,
 }
 
 /// Per-surface storage of the screen a game assigned to its toplevel.
@@ -102,9 +104,14 @@ impl Dispatch<BathynomosGameV1, ()> for State {
                 screen,
                 width,
                 height,
+                optional,
             } => {
-                let size = (width, height);
-                set_screen(state, game, &toplevel, AssignedScreen { screen, size });
+                let assigned = AssignedScreen {
+                    screen,
+                    size: (width, height),
+                    optional: optional != 0,
+                };
+                set_screen(state, game, &toplevel, assigned);
             }
             bathynomos_game_v1::Request::SetDisplayHeight { height: 0 } => {
                 game.post_error(
@@ -167,7 +174,7 @@ fn set_screen(
     toplevel: &XdgToplevel,
     assigned: AssignedScreen,
 ) {
-    let AssignedScreen { screen, size } = assigned;
+    let AssignedScreen { screen, size, .. } = assigned;
     if screen > LAST_SCREEN {
         game.post_error(
             bathynomos_game_v1::Error::InvalidScreen,

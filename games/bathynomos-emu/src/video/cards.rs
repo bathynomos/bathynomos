@@ -32,7 +32,8 @@ const SETTINGS: PictureSettings = PictureSettings {
 pub struct CardWindow {
     pub(super) window: Window,
     cards: Cards,
-    stale: bool,
+    /// What the window shows is not the latest, or not at its size.
+    pub(super) stale: bool,
 }
 
 impl CardWindow {

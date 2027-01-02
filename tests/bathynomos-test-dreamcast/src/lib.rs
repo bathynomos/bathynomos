@@ -1,6 +1,6 @@
 //! Test support: a game for the Dreamcast, written for the tests in the machine code of its
-//! processor. It plays a tone, keeps a save, draws on the screen of its memory unit, shows what its controllers tell and makes the
-//! first one vibrate.
+//! processor. It plays a tone, keeps a save, draws on the screen of its memory unit, shows
+//! what its controllers tell and makes the first one vibrate.
 
 mod code;
 mod data;

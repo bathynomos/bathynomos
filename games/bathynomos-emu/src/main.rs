@@ -35,7 +35,7 @@ use bathynomos_engine::{ControllerHints, Picture, PictureSettings, Surround};
 use bathynomos_engine_io::audio::{self, Audio};
 use bathynomos_engine_io::egl::Description;
 use bathynomos_engine_io::input::{Button, Gamepads, Layout, Position, Side};
-use bathynomos_engine_io::wayland::{Client as _, Toplevels};
+use bathynomos_engine_io::wayland::{Client as _, SecondScreen, Toplevels, TwoScreens};
 use bathynomos_engine_io::window::WindowError;
 use calloop::EventLoop;
 use calloop::signals::{Signal, Signals};
@@ -292,14 +292,21 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
         fill_screen: cli.fill_screen,
     };
     // Before the core loads: the size at which it draws depends on theirs.
-    let card_screens = (cli.console_size.filter(|_| cli.memory_card_screens))
-        .map(|size| [(size.width, size.height), CARD_SCREEN]);
-    let screens = split.as_ref().map(Split::sizes).or(card_screens);
+    let card_screens =
+        (cli.console_size.filter(|_| cli.memory_card_screens)).map(|size| TwoScreens {
+            sizes: [(size.width, size.height), CARD_SCREEN],
+            second: SecondScreen::Optional,
+        });
+    let split_screens = split.as_ref().map(|split| TwoScreens {
+        sizes: split.sizes(),
+        second: SecondScreen::Touch,
+    });
+    let screens = split_screens.or(card_screens);
     let toplevels = Toplevels::connect(&engine, screens).status(Exit::WaylandLost.status())?;
     let gpu = toplevels.gpu().status(Exit::Gpu.status())?;
     let description = gpu.description().status(Exit::Gpu.status())?;
     tracing::info!(
-        screens = screens.map_or(1, |sizes| sizes.len()),
+        screens = screens.map_or(1, |screens| screens.sizes.len()),
         "windows configured"
     );
     let mut options = cli.options.clone();

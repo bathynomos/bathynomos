@@ -8,10 +8,10 @@ The memory cards of the Dreamcast have a screen of 48 by 32 points, which a play
 BathynomOS already places two screens: on two displays, on a phone, or together on one ([multi-screen.md](../design/multi-screen.md)).
 
 ## Decision
-**The cards have a window of their own, as screen 1 of the game.** The compositor places it as that of any game with two screens, and knows nothing of cards.
+**The cards have a window of their own, as screen 1 of the game.** The compositor places it as that of any game with two screens. The host tells it that this one is optional: the compositor knows that the game can do without it, and nothing of cards.
 
 - **With a second display, or a phone, the cards are on it** and the game keeps the whole of the first.
-- **On one display the game is alone until the player asks.** The cards are an extra, and the game must not get smaller for one. The "Layout" row then has two values, "One screen" and "One larger", and the choice is remembered for each game. The layouts that give both screens one scale are left out: a card has a tenth of the lines of the game and would be a stamp. So is "Swap screens": nobody plays with the game in the small place.
+- **On one display the game is alone until the player asks.** The cards are an extra, and the game must not get smaller for one: the automatic layout leaves an optional screen out, from the first picture on. The "Layout" row then has two values, "One screen" and "One larger", and the choice is remembered for each game. The layouts that give both screens one scale are left out: a card has a tenth of the lines of the game and would be a stamp. So is "Swap screens": nobody plays with the game in the small place.
 - **All the cards are in one window**, in the order of the players, in the rows and columns that show them the largest. Each controller shows the card in its first slot, which is the one in its window.
 - **Their points stay sharp**, in the colours of the glass, whatever the player chose for the picture of the game.
 - **The window is drawn when a card changes**, so that it costs a frame now and then, and nothing in a game that does not use it.
