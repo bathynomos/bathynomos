@@ -178,6 +178,7 @@ pub struct ShellControllerRust {
     /// What the page that offers the logs says, in the language of the console.
     logs_words: Words,
     installed: Installed,
+    held_keys: input::HeldKeys,
     /// The machines of the sheets asked for, none for one that cannot be read:
     /// each is read once, as players may take turns with their controllers.
     machines: HashMap<String, Option<Arc<Drawing>>>,
@@ -261,6 +262,7 @@ impl ShellController {
                 logs_words: Words::default(),
                 text_entry: TextEntryView::create(),
                 program_keyboard: TextEntryView::create(),
+                held_keys: input::HeldKeys::default(),
                 installed,
                 machines: HashMap::new(),
             }),
@@ -379,6 +381,10 @@ impl ShellController {
             (
                 before.confirms_right != after.confirms_right,
                 Self::confirms_right_changed,
+            ),
+            (
+                before.hints_confirm_right != after.hints_confirm_right,
+                Self::hints_confirm_right_changed,
             ),
             (
                 before.confirm_choice != after.confirm_choice,
@@ -547,6 +553,10 @@ impl ShellController {
             (
                 before.button_labels != after.button_labels,
                 Self::button_labels_changed,
+            ),
+            (
+                before.hint_labels != after.hint_labels,
+                Self::hint_labels_changed,
             ),
             (
                 before.button_labels != after.button_labels || before.machine != after.machine,
@@ -1615,7 +1625,12 @@ impl ShellController {
         }
     }
 
-    pub(crate) fn action(self: Pin<&mut Self>, action: ShellAction, pressed: bool, time: u32) {
+    /// An action without a controller: a key that the compositor takes for itself.
+    pub(crate) fn action(mut self: Pin<&mut Self>, action: ShellAction, pressed: bool, time: u32) {
+        if pressed {
+            let now_ms = input::event_time(time, input::now_ms());
+            self.as_mut().handle(now_ms, Input::KeyboardUsed);
+        }
         if let Some(action) = input::from_action(action) {
             self.press(action, pressed, time);
         }
@@ -1625,18 +1640,27 @@ impl ShellController {
         mut self: Pin<&mut Self>,
         key: HardwareKey,
         text: &QString,
+        shift: bool,
         pressed: bool,
         time: u32,
     ) {
         if self.shell.awaits_controller() {
             return;
         }
+        let now_ms = input::event_time(time, input::now_ms());
+        let action = self
+            .as_mut()
+            .rust_mut()
+            .held_keys
+            .follow(key, shift, pressed);
+        if pressed {
+            self.as_mut().handle(now_ms, Input::KeyboardUsed);
+        }
         if self.shell.is_typing() {
-            let now_ms = input::event_time(time, input::now_ms());
             for typed in text_entry::Input::of_key(key, &text.to_string(), pressed) {
                 self.as_mut().handle(now_ms, Input::Typing(typed));
             }
-        } else if let Some(action) = input::from_key(key) {
+        } else if let Some(action) = action {
             self.press(action, pressed, time);
         }
     }
@@ -2569,6 +2593,14 @@ impl ShellController {
 
     pub(crate) fn confirms_right(&self) -> bool {
         self.view.confirms_right
+    }
+
+    pub(crate) fn hint_labels(&self) -> ffi::ButtonLabels {
+        self.view.hint_labels
+    }
+
+    pub(crate) fn hints_confirm_right(&self) -> bool {
+        self.view.hints_confirm_right
     }
 
     pub(crate) fn system_focus(&self) -> ffi::SystemButton {
@@ -3537,6 +3569,8 @@ struct View {
     button_labels: ffi::ButtonLabels,
     machine: Option<Arc<Drawing>>,
     confirms_right: bool,
+    hint_labels: ffi::ButtonLabels,
+    hints_confirm_right: bool,
     menu_over_game: bool,
     menu_entries: Vec<ffi::MenuEntry>,
     /// Those that left and right change.
@@ -5411,6 +5445,12 @@ impl View {
             button_labels: button_labels(shell.marks()),
             machine: shell.machine().cloned(),
             confirms_right: shell.confirms_right(),
+            hint_labels: if shell.keyboard_drives() {
+                ffi::ButtonLabels::Keyboard
+            } else {
+                button_labels(shell.marks())
+            },
+            hints_confirm_right: shell.confirms_right() && !shell.keyboard_drives(),
             menu_focus: optional_index(
                 shell
                     .menu_entry()
@@ -6702,6 +6742,33 @@ mod tests {
         found.offer = Offer::Outdated;
         assert!(standing(Some(revision), &found)? == ffi::ProgramStanding::ProgramOnConsole);
         assert!(standing(Some(revision - 1), &found)? == ffi::ProgramStanding::ProgramOutdated);
+        Ok(())
+    }
+
+    #[test]
+    fn the_hints_show_the_keys_and_keep_what_the_controller_has() -> Result<(), InvalidGameId> {
+        let mut shell = opened(library(1)?, Settings::default());
+        shell.handle(0, Input::ConfirmsRight(true));
+        let by_keyboard = View::of(&shell);
+        assert!(by_keyboard.hint_labels == ffi::ButtonLabels::Keyboard);
+        assert!(!by_keyboard.hints_confirm_right);
+        assert!(by_keyboard.confirms_right);
+        assert!(by_keyboard.button_labels == button_labels(shell.marks()));
+
+        for event in [
+            ControllerEvent::Connected { id: 1 },
+            ControllerEvent::Connection {
+                id: 1,
+                connection: Connection::Usb,
+            },
+            ControllerEvent::Player { id: 1, number: 1 },
+            ControllerEvent::Done,
+        ] {
+            shell.handle(0, Input::Controller(event));
+        }
+        let by_controller = View::of(&shell);
+        assert!(by_controller.hint_labels == by_controller.button_labels);
+        assert!(by_controller.hints_confirm_right);
         Ok(())
     }
 

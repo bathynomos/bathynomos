@@ -82,6 +82,11 @@ WindowContent {
     // Whether a dialog or quick access is over what the window shows.
     readonly property bool layered: shell.screen === Shell.QuickAccess || shell.homeDialog !== Shell.NoDialog || shell.elsewhereVersionsOpen || shell.systemLayerOpen
 
+    // The button that confirms, as on the controller, for what asks to press it there.
+    readonly property string printedAccept: ControllerGlyphs.glyph(shell.confirmsRight ? Controller.RightButton : Controller.BottomButton, shell.buttonLabels)
+    // Whether the hints are those of the controller that is tested, whatever opened its page.
+    readonly property bool testsController: settingsOpen && settings.inControllerTest
+
     // Once the width and the height are both in, as for `narrow`.
     onPortraitChanged: Qt.callLater(reportLayout)
 
@@ -242,7 +247,7 @@ WindowContent {
                 shell: root.shell
                 metrics: metrics
                 active: root.takesFocus && root.playerOrderOpen
-                glyph: hintBar.glyph(HintBar.Accept)
+                glyph: root.printedAccept
                 visible: root.playerOrderOpen
             }
 
@@ -265,7 +270,7 @@ WindowContent {
                 metrics: metrics
                 active: root.takesFocus && root.shell.firstBootOpen
                 showsFocus: root.showsFocus
-                confirmGlyph: hintBar.glyph(HintBar.Accept)
+                confirmGlyph: root.shell.players.length > 0 ? root.printedAccept : hintBar.glyph(HintBar.Accept)
                 visible: root.shell.firstBootOpen
             }
 
@@ -525,8 +530,8 @@ WindowContent {
                 anchors.right: parent.right
                 anchors.rightMargin: metrics.marginX
                 metrics: metrics
-                buttonLabels: root.shell.buttonLabels
-                confirmsRight: root.shell.confirmsRight
+                buttonLabels: root.testsController ? root.shell.buttonLabels : root.shell.hintLabels
+                confirmsRight: root.testsController ? root.shell.confirmsRight : root.shell.hintsConfirmRight
                 takesTouch: root.libraryOpen
                 onBackTapped: finger => root.shell.touchBack(finger)
                 hints: {
@@ -677,8 +682,8 @@ WindowContent {
         anchors.rightMargin: metrics.marginX
         metrics: metrics
         color: Tokens.textOverScrim
-        buttonLabels: root.shell.buttonLabels
-        confirmsRight: root.shell.confirmsRight
+        buttonLabels: root.shell.hintLabels
+        confirmsRight: root.shell.hintsConfirmRight
         takesTouch: true
         onBackTapped: finger => root.shell.touchBack(finger)
         hints: [

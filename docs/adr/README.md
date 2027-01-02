@@ -11,7 +11,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0008](0008-no-in-house-privileged-code.md) | No in-house privileged code | accepted, amended by 0015, 0028, 0045 and 0047 |
 | [0009](0009-inputplumber-and-standard-hardware-knowledge.md) | InputPlumber owns controllers; hardware knowledge in standard places | accepted, amended by 0011 |
 | [0010](0010-ui-toolkit-by-prototype.md) | UI toolkit decided by prototype: Qt Quick | accepted, amended by 0016 |
-| [0011](0011-input-focus-in-the-compositor.md) | Input focus policy lives in the compositor | accepted, amended, also by 0038 and 0041, extended by 0023, 0035 and 0058 |
+| [0011](0011-input-focus-in-the-compositor.md) | Input focus policy lives in the compositor | accepted, amended, also by 0038, 0041 and 0121, extended by 0023, 0035 and 0058 |
 | [0012](0012-shell-protocol-input-and-outputs.md) | Controller labels, primary output, idleness and HOME keys in the shell protocol | accepted, amended, also by 0026, extended by 0038, 0041, 0044 and 0058 |
 | [0013](0013-game-saves.md) | Game saves: one atomic container per game, committed shortly after each change | accepted, amended, also by 0029 |
 | [0014](0014-no-splash-before-the-compositor.md) | Nothing draws between the firmware and the compositor | accepted, with an exception in 0061, amended by 0080 |
@@ -58,7 +58,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0055](0055-updates-and-add-ons-of-imported-games.md) | Updates and add-ons of imported games: a new state of the game beside the previous one | accepted |
 | [0056](0056-a-pointer-moved-by-the-controller.md) | A pointer moved by the controller, for installers that ask | accepted |
 | [0057](0057-games-on-a-second-drive.md) | Games on a second drive, which BathynomOS prepares and udisks2 mounts; saves stay on the console | accepted |
-| [0058](0058-home-by-touch.md) | An app opened by touch, and a built-in keyboard that turns off when it is folded back | accepted |
+| [0058](0058-home-by-touch.md) | An app opened by touch, and a built-in keyboard that turns off when it is folded back | accepted, amended by 0105 and 0121 |
 | [0059](0059-arm-machines-from-device-trees.md) | The ARM machines are found in Linux's device trees | accepted, no machine tried |
 | [0060](0060-releases-signed-outside-ci.md) | A release is built and tested under its number, then signed outside CI | accepted, amended by 0107 |
 | [0061](0061-a-drive-that-tests-a-machine.md) | A drive that tests a machine, and writes its report on itself | accepted |
@@ -99,3 +99,4 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0110](0110-recipes-on-64-bit-arm.md) | Recipes on 64-bit ARM | accepted |
 | [0111](0111-what-plays-films-and-music.md) | What plays films and music is a program apart from the pages | accepted, built for an application |
 | [0112](0112-the-logs-by-a-phone.md) | The logs of a console, taken with a phone | accepted |
+| [0121](0121-controller-keyboard-or-finger.md) | The interface follows what the player uses: a controller, a keyboard or a finger | accepted, built in part |

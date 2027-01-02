@@ -1054,6 +1054,7 @@ bool ShellHost::eventFilter(QObject *watched, QEvent *event)
     const auto *key = static_cast<QKeyEvent *>(event);
     if (!key->isAutoRepeat()) {
         m_controller.key(static_cast<Qt::Key>(key->key()), key->text(),
+                         key->modifiers().testFlag(Qt::ShiftModifier),
                          event->type() == QEvent::KeyPress,
                          static_cast<std::uint32_t>(key->timestamp()));
     }

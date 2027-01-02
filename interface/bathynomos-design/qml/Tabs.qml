@@ -32,8 +32,9 @@ Item {
     readonly property bool pictured: icons.length > 0
     readonly property bool spread: pictured && metrics.narrow
     // With icons, the width they take while the longest label shows.
-    readonly property real widest: 2 * ends + tabs.count * (metrics.iconRow + 2 * metrics.space3) + (tabs.count - 1) * metrics.space2 + 2 * (metrics.tabPaddingX - metrics.space3) + metrics.space3 + Math.max(0, ...labels.map(label => font.advanceWidth(label)))
-    readonly property real ends: metrics.glyphSize + (spread ? metrics.space2 : metrics.space3)
+    readonly property real widest: startRoom + endRoom + tabs.count * (metrics.iconRow + 2 * metrics.space3) + (tabs.count - 1) * metrics.space2 + 2 * (metrics.tabPaddingX - metrics.space3) + metrics.space3 + Math.max(0, ...labels.map(label => font.advanceWidth(label)))
+    readonly property real endRoom: nextGlyphs.width + (spread ? metrics.space2 : metrics.space3)
+    readonly property real startRoom: previousGlyphs.width + (spread ? metrics.space2 : metrics.space3)
     property real scroll: activeTab ? Math.max(0, Math.min(activeTab.x + (activeTab.width - viewport.width) / 2, overflow)) : 0
 
     implicitHeight: row.height
@@ -55,19 +56,17 @@ Item {
         }
     }
 
-    ControllerGlyph {
-        anchors.verticalCenter: parent.verticalCenter
+    Ends {
+        id: previousGlyphs
+
         place: Controller.L1Button
-        buttonLabels: root.buttonLabels
-        size: root.metrics.glyphSize
-        color: Tokens.textPrimary
     }
 
     Item {
         id: viewport
 
-        x: root.spread ? (parent.width - width) / 2 : root.ends
-        width: Math.min(row.width, root.width - 2 * root.ends)
+        x: root.spread ? (parent.width - width) / 2 : root.startRoom
+        width: Math.min(row.width, root.width - root.startRoom - (root.spread ? root.startRoom : root.endRoom))
         height: parent.height
 
         Flickable {
@@ -84,7 +83,7 @@ Item {
 
                 y: root.touchRoom
                 // Between glyphs at both ends, tabs spread as far as they can.
-                spacing: root.spread ? Math.max(0, Math.min(root.metrics.space3, (root.width - 2 * root.ends - root.tabWidths) / Math.max(1, tabs.count - 1))) : root.metrics.space2
+                spacing: root.spread ? Math.max(0, Math.min(root.metrics.space3, (root.width - 2 * root.startRoom - root.tabWidths) / Math.max(1, tabs.count - 1))) : root.metrics.space2
 
                 Repeater {
                     id: tabs
@@ -166,13 +165,33 @@ Item {
         }
     }
 
-    ControllerGlyph {
+    Ends {
+        id: nextGlyphs
+
         x: root.spread ? parent.width - width : viewport.x + viewport.width + root.metrics.space3
-        anchors.verticalCenter: parent.verticalCenter
         place: Controller.R1Button
-        buttonLabels: root.buttonLabels
-        size: root.metrics.glyphSize
-        color: Tokens.textPrimary
+    }
+
+    // The button of an end, or the keys that stand for it.
+    component Ends: Row {
+        id: end
+
+        required property int place
+
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: root.metrics.space1
+
+        Repeater {
+            model: ControllerGlyphs.glyphs(end.place, root.buttonLabels)
+
+            delegate: ButtonGlyph {
+                required property string modelData
+
+                name: modelData
+                size: root.metrics.glyphSize
+                color: Tokens.textPrimary
+            }
+        }
     }
 
     // From the background, at its left, to the tabs that scroll under it.

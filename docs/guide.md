@@ -61,7 +61,7 @@ These settings belong to the computer, not to BathynomOS, so their names change 
 
 On a handheld, buttons replace these keys, often a volume button held while you press Power: look in its maker's documentation. If it only has USB-C ports, the drive needs an adapter.
 
-BathynomOS then asks for your language. From here on, the controller is enough. A wireless one has to be paired. If there is no keyboard either, BathynomOS tells you how on the screen. If there is one, as on a laptop, connect the controller with a cable or use the arrows, Enter and Escape, and pair it at the end in Settings > Controllers.
+BathynomOS then asks for your language. From here on, the controller is enough. A wireless one has to be paired. If there is no keyboard either, BathynomOS tells you how on the screen. If there is one, as on a laptop, connect the controller with a cable or use the keys shown at the bottom of the screen, and pair it at the end in Settings > Controllers.
 
 ## 4. Install
 
@@ -150,7 +150,7 @@ BathynomOS has no button to go back from a version that starts. You can install 
 | It refuses to start the drive, or speaks of a "security violation" | Secure Boot is still on ([step 3](#3-start-the-computer-from-the-drive)) |
 | The screen stays dark | Wait two minutes. Then try another output of the computer, and another screen or cable. With both Intel or AMD and NVIDIA graphics, plug the screen into the output of the first |
 | "No internal storage large enough was found" | BathynomOS needs an internal disk of 32 GB, and does not install on a USB drive. If the setup of the computer has a storage mode called RAID or Intel RST, choose AHCI instead. A Windows on another disk may then not start |
-| The controller does nothing | Connect it with a cable. A keyboard works too: the arrows, Enter and Escape |
+| The controller does nothing | Connect it with a cable. A keyboard works too: the arrows, Enter, Escape, and the keys shown at the bottom of the screen |
 | A game does not start | Remove it and add it again. Its save is kept |
 | Nothing answers any more | Hold the power button until the computer turns off, then turn it on |
 | "The console couldn't start" | Choose **Restart**. If it comes back each time, **Factory reset** may repair it |

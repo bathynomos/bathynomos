@@ -76,7 +76,7 @@ Item {
         x: root.metrics.marginX
         y: root.metrics.tabBarTop
         width: parent.width - 2 * x - (sorting.visible ? sorting.width + root.metrics.space5 : 0)
-        buttonLabels: root.shell.buttonLabels
+        buttonLabels: root.shell.hintLabels
         metrics: root.metrics
         labels: root.shell.libraryTabs.map(root.tabLabel)
         current: Math.max(0, root.shell.libraryTabs.indexOf(root.shell.libraryTab))
@@ -87,7 +87,7 @@ Item {
     SortingHint {
         id: sorting
 
-        visible: root.shell.sortingOffered && root.shell.buttonLabels !== Controller.Remote
+        visible: root.shell.sortingOffered && root.shell.hintLabels !== Controller.Remote
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
         y: tabs.y + (tabs.height - height) / 2

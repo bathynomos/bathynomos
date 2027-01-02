@@ -1,11 +1,13 @@
 import BathynomOS.Design
 
 // The controller button that presses a key of the on-screen keyboard; no
-// drawing for a key without a button.
+// drawing for a key without a button, nor while a keyboard types by itself.
 ControllerGlyph {
     required property int kind
 
     place: {
+        if (buttonLabels === Controller.Keyboard)
+            return -1;
         switch (kind) {
         case TextEntryView.BackspaceKey:
             return Controller.LeftButton;

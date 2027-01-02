@@ -17,7 +17,7 @@ Column {
     ControllerGlyph {
         anchors.horizontalCenter: parent.horizontalCenter
         place: root.place
-        buttonLabels: root.controller.buttonLabels
+        buttonLabels: root.controller.printedLabels
         size: root.metrics.dialogArt
         color: Tokens.textPrimary
     }

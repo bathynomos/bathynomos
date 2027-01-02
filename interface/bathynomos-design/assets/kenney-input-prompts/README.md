@@ -1,5 +1,9 @@
 # Kenney Input Prompts
 
+`keyboard_arrow_down.svg`, `keyboard_arrow_left.svg`,
+`keyboard_arrow_right.svg`, `keyboard_arrow_up.svg`, `keyboard_escape.svg`,
+`keyboard_f.svg`, `keyboard_return.svg`, `keyboard_shift_icon.svg`,
+`keyboard_space_icon.svg`, `keyboard_tab.svg`,
 `playstation5_button_create.svg`, `playstation5_button_options.svg`,
 `playstation_button_circle.svg`, `playstation_button_cross.svg`,
 `playstation_button_l3.svg`, `playstation_button_r3.svg`,
@@ -16,18 +20,20 @@
 `switch_button_zr.svg`, `switch_buttons_down_outline.svg`,
 `switch_buttons_left_outline.svg`, `switch_buttons_right_outline.svg`,
 `switch_buttons_up_outline.svg`, `xbox_button_a.svg`,
-`xbox_button_a_outline.svg`, `xbox_button_b.svg`, `xbox_button_b_outline.svg`,
-`xbox_button_menu.svg`, `xbox_button_view.svg`, `xbox_button_x.svg`,
-`xbox_button_x_outline.svg`, `xbox_button_y.svg`, `xbox_button_y_outline.svg`,
-`xbox_dpad.svg`, `xbox_dpad_down_outline.svg`,
+`xbox_button_a_outline.svg`, `xbox_button_b.svg`,
+`xbox_button_b_outline.svg`, `xbox_button_menu.svg`, `xbox_button_view.svg`,
+`xbox_button_x.svg`, `xbox_button_x_outline.svg`, `xbox_button_y.svg`,
+`xbox_button_y_outline.svg`, `xbox_dpad.svg`, `xbox_dpad_down_outline.svg`,
 `xbox_dpad_horizontal_outline.svg`, `xbox_dpad_left_outline.svg`,
 `xbox_dpad_right_outline.svg`, `xbox_dpad_up_outline.svg`,
 `xbox_dpad_vertical_outline.svg`, `xbox_guide.svg`, `xbox_lb.svg`,
-`xbox_ls.svg`, `xbox_lt.svg`, `xbox_rb.svg`, `xbox_rs.svg` and `xbox_rt.svg`:
+`xbox_ls.svg`, `xbox_lt.svg`, `xbox_rb.svg`, `xbox_rs.svg` and
+`xbox_rt.svg`:
 Kenney Input Prompts 1.5A, unmodified, from
 <https://kenney.nl/assets/input-prompts> (`kenney_input-prompts_1.5.zip`,
 SHA-256 `ac2fcf599080b0f3ba2d174c9474db6df1a0e96ff0662580e2da79a122ab78a1`);
-those of the Steam Deck and the outlines of the face buttons from a copy of
+those of the keyboard, of the Steam Deck and the outlines of the face buttons
+from a copy of
 the same version,
 <https://opengameart.org/sites/default/files/kenney_input-prompts_1.zip>
 (SHA-256 `9e192e9cd572b1bb87c18960074cae7f4ea40b68341423aacdd78506080ade0e`).

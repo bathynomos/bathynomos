@@ -333,6 +333,8 @@ pub enum Input {
     Released(Action),
     /// A finger, or a key of a hardware keyboard, on text entry.
     Typing(text_entry::Input),
+    /// A key of a hardware keyboard is pressed, whatever it does, which follows.
+    KeyboardUsed,
     /// A finger on home, or on a layer over it.
     Touch(Touch),
     /// `bathynomos_shell_v1.primary_touch`.
@@ -1891,6 +1893,8 @@ pub struct Shell {
     marks: ButtonMarks,
     machine: Option<Arc<Drawing>>,
     confirms_right: bool,
+    /// Whether a key was pressed since the last press on a controller.
+    keyboard_used: bool,
     screen: Screen,
     /// Over home and Settings, and under every other layer.
     asked_text: Option<AskedText>,
@@ -2055,6 +2059,7 @@ impl Shell {
             marks: ButtonMarks::Unknown,
             machine: None,
             confirms_right: false,
+            keyboard_used: false,
             screen: Screen::Starting,
             asked_text: None,
             program_keyboard: ProgramKeyboard::default(),
@@ -2469,6 +2474,13 @@ impl Shell {
     /// Whether the right button confirms on the controller last used.
     pub fn confirms_right(&self) -> bool {
         self.confirms_right
+    }
+
+    /// Whether a keyboard drives the interface, so that the hints show its keys: it
+    /// was used last, or no controller is there.
+    pub fn keyboard_drives(&self) -> bool {
+        let keyboard = self.no_controller.is_keyboard_on();
+        keyboard && (self.keyboard_used || !self.no_controller.has_controller())
     }
 
     /// What has the focus in the recent row or the library; none in the
@@ -3866,10 +3878,15 @@ impl Shell {
             Input::Pressed(action) => self.pressed(action),
             Input::PressedOn { controller, action } => {
                 self.pressed_by = Some(controller);
+                self.keyboard_used = false;
                 self.pressed(action)
             }
             Input::Released(action) => self.released(action),
             Input::Typing(input) => self.typed(input),
+            Input::KeyboardUsed => {
+                self.keyboard_used = true;
+                Vec::new()
+            }
             Input::Touch(touch) => self.touched(touch),
             Input::TouchScreen(present) => {
                 self.touch_screen_changed(present);

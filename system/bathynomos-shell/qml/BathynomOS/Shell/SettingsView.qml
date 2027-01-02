@@ -918,7 +918,7 @@ Item {
         x: root.metrics.marginX + (!root.metrics.narrow && root.titleShows ? root.titleWidth + root.metrics.space5 : 0)
         y: root.metrics.narrow ? root.metrics.tabBarTop : root.metrics.marginTop + (root.metrics.statusBarHeight - height) / 2
         width: parent.width - root.metrics.marginX - x
-        buttonLabels: root.shell.buttonLabels
+        buttonLabels: root.shell.hintLabels
         metrics: root.metrics
         labels: root.shell.settingsSections.map(root.sectionLabel)
         icons: root.shell.settingsSections.map(root.sectionIcon)

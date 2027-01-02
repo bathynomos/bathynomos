@@ -9,7 +9,47 @@
 use crate::svg::attribute;
 
 /// The glyphs under their names in Kenney Input Prompts.
-const GLYPHS: [(&str, &str); 57] = [
+const GLYPHS: [(&str, &str); 67] = [
+    (
+        "keyboard_arrow_down",
+        include_str!("../assets/kenney-input-prompts/keyboard_arrow_down.svg"),
+    ),
+    (
+        "keyboard_arrow_left",
+        include_str!("../assets/kenney-input-prompts/keyboard_arrow_left.svg"),
+    ),
+    (
+        "keyboard_arrow_right",
+        include_str!("../assets/kenney-input-prompts/keyboard_arrow_right.svg"),
+    ),
+    (
+        "keyboard_arrow_up",
+        include_str!("../assets/kenney-input-prompts/keyboard_arrow_up.svg"),
+    ),
+    (
+        "keyboard_escape",
+        include_str!("../assets/kenney-input-prompts/keyboard_escape.svg"),
+    ),
+    (
+        "keyboard_f",
+        include_str!("../assets/kenney-input-prompts/keyboard_f.svg"),
+    ),
+    (
+        "keyboard_return",
+        include_str!("../assets/kenney-input-prompts/keyboard_return.svg"),
+    ),
+    (
+        "keyboard_shift_icon",
+        include_str!("../assets/kenney-input-prompts/keyboard_shift_icon.svg"),
+    ),
+    (
+        "keyboard_space_icon",
+        include_str!("../assets/kenney-input-prompts/keyboard_space_icon.svg"),
+    ),
+    (
+        "keyboard_tab",
+        include_str!("../assets/kenney-input-prompts/keyboard_tab.svg"),
+    ),
     (
         "playstation5_button_create",
         include_str!("../assets/kenney-input-prompts/playstation5_button_create.svg"),

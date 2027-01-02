@@ -21249,6 +21249,11 @@ fn a_folded_keyboard_is_off_only_with_something_else_to_use() -> TestResult {
     assert!(!is_off(&console));
     console.connect(1, None);
     assert!(is_off(&console));
+    console.input(Input::KeyboardUsed);
+    assert!(
+        !console.shell.keyboard_drives(),
+        "no key shows once it is off"
+    );
     for open in [Some(false), None] {
         console.input(Input::Folded(open));
         assert!(!is_off(&console));
@@ -23253,6 +23258,24 @@ fn the_recipe_of_an_engine_that_its_catalogue_lost_asks_nothing() -> ImportResul
     let opened = catalogues::Report::OpenedEngine(*scan, Ok(Box::new(listed_engine()?)));
     console.catalogues(opened);
     assert_eq!(console.shell.settings_dialog(), None);
+    Ok(())
+}
+
+#[test]
+fn the_hints_follow_what_was_used_last() -> TestResult {
+    let mut console = Console::new(1)?;
+    assert!(console.shell.keyboard_drives(), "there is only a keyboard");
+
+    console.connect(1, None);
+    assert!(!console.shell.keyboard_drives(), "no key was pressed yet");
+    console.input(Input::KeyboardUsed);
+    assert!(console.shell.keyboard_drives());
+    console.accept_on(1);
+    assert!(!console.shell.keyboard_drives());
+
+    console.input(Input::KeyboardUsed);
+    console.unplug_keyboard();
+    assert!(!console.shell.keyboard_drives(), "the keyboard is gone");
     Ok(())
 }
 

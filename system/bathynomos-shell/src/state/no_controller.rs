@@ -175,7 +175,12 @@ impl NoController {
 
     /// Whether a controller or a keyboard drives the interface.
     pub(super) fn is_driven(&self) -> bool {
-        self.has_controller() || self.driving_keyboards().next().is_some()
+        self.has_controller() || self.is_keyboard_on()
+    }
+
+    /// Whether a keyboard drives the interface.
+    pub(super) fn is_keyboard_on(&self) -> bool {
+        self.driving_keyboards().next().is_some()
     }
 
     /// The keyboards that drive the interface.
