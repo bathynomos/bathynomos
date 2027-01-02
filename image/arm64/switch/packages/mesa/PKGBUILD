@@ -1,7 +1,7 @@
 # Mesa for the Nintendo Switch, which takes the place of Arch Linux ARM's in its image (ADR
 # 0069): without mojyack's series, no program gets an OpenGL context from its GPU. It is here
-# as Armada carries it (https://github.com/ETCHDEV/armada, 8c71a6a). Only the drivers that the
-# Switch and a VM use are built.
+# as Armada carries it (https://github.com/ETCHDEV/armada, 8c71a6a), less the patches of
+# Vulkan, which is not built. Of the drivers, only those of the Switch and of a VM are.
 
 pkgname=mesa
 pkgver=26.3.3

@@ -1,3 +1,0 @@
-[Unit]
-Description=The console has shown its first screen
-Conflicts=bathynomos-report.service

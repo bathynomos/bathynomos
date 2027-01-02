@@ -50,7 +50,7 @@ Level 4 of the tests is "a self-test USB drive", for the day a real machine exis
 - **A report sent over the network**: the network is among what is tested, and the console sends nothing.
 
 ## Consequences
-- Every installed system holds `bathynomos-report` and the profile. Both are idle there: only the drive's command line names the unit.
+- Every installed system holds `bathynomos-report` and the profile. Both are idle there: only the drive's command line names the unit. The card of a family starts the same program with a unit of its own, until the first screen ([0069](0069-a-family-with-a-kernel-of-its-own.md)).
 - The drive must come before the disk in the firmware's order, and on a Chromebook or a board its boot loader must find it ([0050](0050-an-image-for-64-bit-arm.md)).
 - The level 3 scenario `self-test` starts the drive beside a disk that holds BathynomOS. It reads the report back, compares the disk with what it was, byte for byte, and looks for the token of the boot loader in the firmware. Nobody answers there, so the tests have to come to their end with every one blocked, but those that the guest has nothing for, and the shell to start all the same. It starts a session and powers off as usual: that a report outlives a session that never starts, or the plug, is unverified.
 - A program that writes logs to a drive exists. Those of an installed console are taken with a phone ([0112](0112-the-logs-by-a-phone.md)).

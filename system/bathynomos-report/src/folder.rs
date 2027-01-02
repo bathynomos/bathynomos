@@ -30,26 +30,13 @@ impl Folder {
     /// free, or none is left.
     pub fn create(drive: &Path, label: &str, reserve: u64) -> anyhow::Result<Self> {
         let context = || format!("cannot use {}", drive.display());
-        let mut last = 0;
-        let mut reports = BTreeMap::new();
-        for entry in fs::read_dir(drive).with_context(context)? {
-            let entry = entry.with_context(context)?;
-            let name = entry.file_name();
-            let number = name.to_str().and_then(|name| name.split('-').next());
-            let Some(number) = number.and_then(|number| number.parse::<u32>().ok()) else {
-                continue;
-            };
-            last = last.max(number);
-            if entry.path().join(REPORT).is_file() {
-                reports.insert(number, entry.path());
-            }
-        }
-        for oldest in reports.values() {
+        let numbered = numbered(drive)?;
+        let last = numbered.last_key_value().map_or(0, |(number, _)| *number);
+        for oldest in numbered.values().filter(|folder| is_report(folder)) {
             if room(drive)? >= reserve {
                 break;
             }
-            fs::remove_dir_all(oldest)
-                .with_context(|| format!("cannot remove {}", oldest.display()))?;
+            remove(oldest)?;
         }
         let path = drive.join(format!("{:03}-{label}", last + 1));
         fs::create_dir(&path).with_context(|| format!("cannot create {}", path.display()))?;
@@ -112,8 +99,8 @@ impl Folder {
     }
 
     /// Copies the core dumps of `from` that this account may read, the session's, that are of
-    /// the start `boot` and that are not there yet. One that would leave less than `reserve` bytes on the drive for the
-    /// rest of the report is left out.
+    /// the start `boot` and that are not there yet. One that would leave less than `reserve`
+    /// bytes on the drive for the rest of the report is left out.
     pub fn copy_core_dumps(&self, from: &Path, boot: &str, reserve: u64) -> anyhow::Result<()> {
         let to = self.path.join(CORE_DUMPS);
         let mut failures = Vec::new();
@@ -132,6 +119,37 @@ impl Folder {
         ensure!(failures.is_empty(), failures.join("; "));
         Ok(())
     }
+}
+
+/// Removes every report of `drive`, and nothing else.
+pub fn remove_reports(drive: &Path) -> anyhow::Result<()> {
+    numbered(drive)?
+        .values()
+        .filter(|folder| is_report(folder))
+        .try_for_each(|report| remove(report))
+}
+
+/// What `drive` holds whose name starts with a number.
+fn numbered(drive: &Path) -> anyhow::Result<BTreeMap<u32, PathBuf>> {
+    let context = || format!("cannot use {}", drive.display());
+    let mut numbered = BTreeMap::new();
+    for entry in fs::read_dir(drive).with_context(context)? {
+        let entry = entry.with_context(context)?;
+        let name = entry.file_name();
+        let number = name.to_str().and_then(|name| name.split('-').next());
+        if let Some(number) = number.and_then(|number| number.parse().ok()) {
+            numbered.insert(number, entry.path());
+        }
+    }
+    Ok(numbered)
+}
+
+fn is_report(folder: &Path) -> bool {
+    folder.join(REPORT).is_file()
+}
+
+fn remove(report: &Path) -> anyhow::Result<()> {
+    fs::remove_dir_all(report).with_context(|| format!("cannot remove {}", report.display()))
 }
 
 /// The start that the system is in, as systemd-coredump writes it in the name of a dump.
@@ -219,6 +237,23 @@ mod tests {
             .collect::<Result<_, _>>()?;
         names.sort();
         assert_eq!(names, ["2026-holidays", "2029-machine"]);
+        Ok(())
+    }
+
+    #[test]
+    fn the_reports_are_removed_and_nothing_else() -> anyhow::Result<()> {
+        let drive = tempfile::tempdir()?;
+        fs::create_dir(drive.path().join("2026-holidays"))?;
+        fs::create_dir(drive.path().join("bootloader"))?;
+        for _ in 0..2 {
+            Folder::create(drive.path(), "machine", 0)?.write_report(&toml::toml! { value = 1 })?;
+        }
+        remove_reports(drive.path())?;
+        let mut names: Vec<_> = fs::read_dir(drive.path())?
+            .map(|entry| entry.map(|entry| entry.file_name()))
+            .collect::<Result<_, _>>()?;
+        names.sort();
+        assert_eq!(names, ["2026-holidays", "bootloader"]);
         Ok(())
     }
 

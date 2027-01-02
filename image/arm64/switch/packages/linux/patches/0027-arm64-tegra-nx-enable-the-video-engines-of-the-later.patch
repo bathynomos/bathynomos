@@ -1,13 +1,9 @@
-From db80c7e2ee230124f3f7acdbf04e487a127fb8e8 Mon Sep 17 00:00:00 2001
-From: Claude <noreply@anthropic.com>
-Date: Fri, 1 Jan 2027 14:08:43 +0000
+From: The BathynomOS Authors
 Subject: [PATCH] arm64: tegra: nx: enable the video engines of the later
  models
 
 VIC, NVDEC and NVENC are the blocks of the first model, which has them on.
 Never tried on a console.
-
-Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
  arch/arm64/boot/dts/nvidia/tegra210b01-nx.dtsi | 6 +++---
  1 file changed, 3 insertions(+), 3 deletions(-)
