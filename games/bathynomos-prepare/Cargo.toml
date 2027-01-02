@@ -42,7 +42,7 @@ windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }
 [dev-dependencies]
 bathynomos-test-n3ds = { path = "../../tests/bathynomos-test-n3ds" }
 
-[target.'cfg(unix)'.dev-dependencies]
+[target.'cfg(target_os = "linux")'.dev-dependencies]
 bathynomos-library = { path = "../bathynomos-library" }
 
 [lints]

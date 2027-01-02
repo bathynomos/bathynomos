@@ -551,7 +551,7 @@ test = "The job \"The app for a computer, on Windows\""
 name = "Qt for macOS"
 source = "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop"
 version = { files = ["tools/qt/macos.sh"], text = "version={}-0-" }
-digests = { "tools/qt/macos.sh" = ["qtbase {}", "qtdeclarative {}", "qtsvg {}", "qttools {}"] }
+digests = { "tools/qt/macos.sh" = ["qtbase {}", "qtdeclarative {}", "qtsvg {}", "qttools {}", "qtimageformats {}"] }
 follow = { nothing = "it is the version of the image's Qt" }
 test = "The job \"The app for a computer, on macOS\""
 

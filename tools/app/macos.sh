@@ -20,9 +20,10 @@ for program in bathynomos-companion bathynomos-prepare-disc; do
         "$built/aarch64-apple-darwin/release/$program" "$built/x86_64-apple-darwin/release/$program"
 done
 
+# The style of macOS has pictures in WebP, which qtimageformats reads.
 macdeployqt "$app" -qmldir="$companion/qml" -no-codesign
 
 qt=$(qmake -query QT_INSTALL_PREFIX)
-for module in qtbase qtdeclarative qtsvg; do
+for module in qtbase qtdeclarative qtsvg qtimageformats; do
     cp "$qt/sbom/$module-"*[0-9].spdx "$resources/licenses/qt/$module.spdx"
 done

@@ -1,6 +1,6 @@
 //! The preparation tool on games that the tests write.
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 mod console;
 mod pack;
 mod player;
