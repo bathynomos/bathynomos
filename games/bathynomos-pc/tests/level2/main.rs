@@ -258,6 +258,22 @@ fn a_game_that_proton_cannot_start_is_a_failure() -> TestResult {
 }
 
 #[test]
+fn a_full_storage_that_keeps_a_game_from_starting_is_told() -> TestResult {
+    for (room, environment) in [
+        // Proton fails, or does not notice.
+        ("size=4m", "8m"),
+        ("size=4m", "3500k"),
+        // Not even a directory can be made.
+        ("nr_inodes=1", "0"),
+    ] {
+        let mut console = Console::new()?;
+        console.small_cache = Some((room, environment));
+        assert_eq!(console.play("ann", "")?.status()?, 7, "{room}");
+    }
+    Ok(())
+}
+
+#[test]
 fn a_file_that_is_no_windows_program_is_unreadable_content() -> TestResult {
     let mut console = Console::new()?;
     fs::write(console.path("content/bin/game.exe"), "#!/bin/sh\n")?;

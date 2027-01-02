@@ -10,7 +10,7 @@ use bathynomos_engine::control::{Command, Request};
 use bathynomos_engine::unit::{
     cache_directory, extend_timeout, notify_stopping, runtime_directory,
 };
-use bathynomos_engine::{ControllerHints, PictureSettings, SaveError};
+use bathynomos_engine::{ControllerHints, PictureSettings};
 use bathynomos_program::child::spawn;
 use bathynomos_program::layers::{Directory, Saves, Scratch};
 use bathynomos_program::{Exit, Failure, Session, StatusContext as _, namespace};
@@ -117,7 +117,7 @@ pub fn run(run: &Run) -> Result<Exit, Failure> {
         let (stage, child, layers) = game.start(&mut session)?;
         (stage, child, Some(layers))
     } else {
-        let (stage, child) = game.prepare().status(Exit::FAILURE)?;
+        let (stage, child) = game.prepare().map_err(Failure::before_start)?;
         (stage, child, None)
     };
     let mut app = App {
@@ -218,7 +218,7 @@ impl Game {
             .and_then(|name| name.to_str())
             .context("RUNTIME_DIRECTORY has no name")
             .status(Exit::FAILURE)?;
-        let scratch = Scratch::create(&cache, name).status(Exit::FAILURE)?;
+        let scratch = Scratch::create(&cache, name).map_err(Failure::before_start)?;
         let proton = match run.vulkan {
             Vulkan::False => Proton::new(&run.proton).without_vulkan(),
             Vulkan::True | Vulkan::Unknown => Proton::new(&run.proton),
@@ -284,13 +284,7 @@ impl Game {
                 &self.cache,
             )
         };
-        let layers = mount().map_err(|error| Failure {
-            status: match SaveError::of(&error) {
-                SaveError::NoSpace => Exit::SaveFailed.status(),
-                SaveError::Failed => Exit::FAILURE,
-            },
-            error,
-        })?;
+        let layers = mount().map_err(Failure::before_start)?;
         let start = || {
             let watch = ServerWatch::new(layers.data())?;
             let program = content.seen(&self.program);
@@ -341,17 +335,17 @@ impl App {
     fn advance(&mut self, status: ExitStatus) -> Result<(), Failure> {
         match std::mem::replace(&mut self.stage, Stage::Emptying) {
             Stage::Preparing(preparation) => {
-                succeeded(status, "Proton could not prepare the environment")?;
+                preparation.check(status).map_err(Failure::before_start)?;
                 self.child =
                     spawn(&mut preparation.settle(&self.game.proton)).status(Exit::FAILURE)?;
                 self.stage = Stage::Settling(preparation);
             }
             Stage::Settling(preparation) => {
-                succeeded(status, "the environment's registry may not be written")?;
+                preparation.check(status).map_err(Failure::before_start)?;
                 self.game
                     .environment
                     .install(preparation)
-                    .status(Exit::FAILURE)?;
+                    .map_err(Failure::before_start)?;
                 tracing::info!("environment prepared");
                 let (stage, child, layers) = self.game.start(&mut self.session)?;
                 self.layers = Some(layers);
