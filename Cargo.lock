@@ -1022,6 +1022,8 @@ dependencies = [
  "bathynomos-player",
  "bathynomos-reader-core",
  "jiff",
+ "serde",
+ "serde_json",
  "tempfile",
  "tracing",
  "zip",
