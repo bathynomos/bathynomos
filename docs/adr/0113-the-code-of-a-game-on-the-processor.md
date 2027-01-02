@@ -18,7 +18,7 @@ An ordinary process is a poor place for it. The game's addresses must be where t
 
 **The time of the game follows the time that its code ran**, since a processor that runs it directly counts no instructions. The virtual machine's own timer ends the code's turn, and what Linux ran meanwhile is not counted beyond that turn.
 
-**The core tries it out before each game, and falls back.** It makes a virtual machine, checks that a few instructions do what they do on the console and that its timer stops them, and gives up after half a second. If anything is missing or differs, the game is translated as before, and the journal says why. So no list of machines is kept: one needs a processor that takes 32-bit code in user mode, and a kernel with KVM and pages of 4 KiB, started at the level of the processor that KVM needs. Once a game has started there is no way back: a failure of KVM then ends it like a crash.
+**The core tries it out before each game, and falls back.** It makes a virtual machine, checks that a few instructions do what they do on the console and that its timer stops them, and gives up after half a second. If anything is missing or differs, the game is translated as before, and on 64-bit ARM the journal says why. Elsewhere the core is built without this way. So no list of machines is kept: one needs a processor that takes 32-bit code in user mode, and a kernel with KVM and pages of 4 KiB, started at the level of the processor that KVM needs. Once a game has started there is no way back: a failure of KVM then ends it like a crash.
 
 **It is on trial.** One setting of the developer mode, "Speed trials", off by default, covers every way of running games that real games have not proven yet. An engine gives its trials in its manifest ([engine protocol](../../protocols/engine-manifest.md)). When a game closes, the journal says how long its code ran directly, how often it stopped and what each stop cost, and how much was translated. A trial leaves the setting, for all machines or none, once those figures and played games are good.
 
@@ -39,7 +39,7 @@ What is left is the risk of a fault in KVM, reached through a fault in the core.
 - **No setting, on everywhere at once.** Nobody has played a real game with it yet.
 
 ## Cost on the smallest machine
-Nothing while the setting is off. With it on, a game has one virtual machine with a processor for each of the console's, two or four, which all run on the thread that the translator uses. 72 MB of addresses are reserved, and take memory only where used: 4 KiB of page table for each 2 MiB that the game touches, 4 KiB for each page of code that had to be copied, at most 4 MB in all. There is no wake-up while the game is paused. The library of the core grows by about 50 KB.
+Nothing while the setting is off. With it on, a game has one virtual machine with a processor for each of the console's, two or four, which all run on the thread that the translator uses. 70 MiB of addresses are reserved, and take memory only where used: about 200 KB at once, then 4 KiB of page table for each 2 MiB that the game touches, and copies of code that take at most 4 MiB. The kernel keeps its own tables of the game's memory besides. There is no wake-up while the game is paused. The library of the core grows by about 50 KB.
 
 ## Consequences
 - Azahar has one more patch, `0014-run-the-game-s-code-directly.patch`, with the monitor in assembly. It is compiled for 64-bit ARM only, and must follow each update of the core.
