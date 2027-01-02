@@ -38,6 +38,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::SystemTime;
 
+use bathynomos_peer::Overview;
 use bathynomos_save::Digest;
 use serde::Serialize;
 use tracing::error;
@@ -164,6 +165,5 @@ impl Library {
 
 /// The digest of a value as it is sent, which tells whether it changed.
 fn digest_of(value: &(impl Serialize + ?Sized)) -> Result<Digest> {
-    let bytes = serde_json::to_vec(value).map_err(io::Error::from)?;
-    Ok(Digest::of(&bytes))
+    Ok(Overview::digest_of(value).map_err(io::Error::from)?)
 }

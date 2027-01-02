@@ -265,8 +265,7 @@ impl Kept {
 }
 
 fn digest_of(value: &impl Serialize) -> StoreResult<Digest> {
-    let text = serde_json::to_vec(value).map_err(|error| StoreError::Other(error.to_string()))?;
-    Ok(Digest::of(&text))
+    Overview::digest_of(value).map_err(|error| StoreError::Other(error.to_string()))
 }
 
 fn contents_of(offer: &Offer) -> &Contents {

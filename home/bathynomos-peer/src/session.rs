@@ -376,13 +376,17 @@ async fn fetch_wanted(
         Answer::Wanted(games) => Some(games),
         _ => None,
     });
+    let mut digest = theirs.wanted;
     if let Some(games) = wanted.await? {
+        // The list may have changed since the overview, and change back before the next one.
+        digest =
+            Overview::digest_of(&games).map_err(|error| StoreError::Other(error.to_string()))?;
         let from = session.peer.key;
         hub.store(move |store| store.learn_wanted(&from, games))
             .await?;
         hub.tell(Event::Learnt(Part::Wanted));
     }
-    saw(theirs, seen, Part::Wanted);
+    seen.digests.insert(Part::Wanted, digest);
     Ok(())
 }
 

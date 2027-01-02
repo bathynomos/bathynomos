@@ -195,9 +195,7 @@ fn contents(offer: &Offer) -> &Contents {
 }
 
 fn digest(of: &impl Serialize) -> StoreResult<Digest> {
-    serde_json::to_vec(of)
-        .map(|text| Digest::of(&text))
-        .map_err(|error| StoreError::Other(error.to_string()))
+    Overview::digest_of(of).map_err(|error| StoreError::Other(error.to_string()))
 }
 
 impl Store for Memory {

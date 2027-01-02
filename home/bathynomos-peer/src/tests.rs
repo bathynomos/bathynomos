@@ -3,6 +3,7 @@
 #[path = "../tests/home/mod.rs"]
 mod home;
 
+use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,7 +19,8 @@ use crate::key::SecretKey;
 use crate::message::{Answer, REQUEST_LIMIT, Request};
 use crate::node::{Event, PairingFailure};
 use crate::pairing::{Introduction, Random, Side};
-use crate::store::{Item, SMALL_FILE, SMALL_FILES_COUNT};
+use crate::shared::GameKey;
+use crate::store::{Item, Overview, SMALL_FILE, SMALL_FILES_COUNT};
 use crate::transport::{Connection, Guests, Transport, TransportError, Use};
 use crate::wire;
 
@@ -423,6 +425,59 @@ async fn a_save_does_not_wait_for_the_small_files_of_games() -> TestResult {
     assert_eq!(answer, Answer::Bytes(10));
     assert_eq!(stream.read_to_end(LIMIT).await?, bytes(5, 10));
     Ok(())
+}
+
+#[tokio::test]
+async fn a_request_dropped_while_it_was_read_is_dropped_here_too() -> TestResult {
+    let (mut one, stranger, connection) = known_connection().await?;
+    give_no_devices(&connection).await?;
+    let from = stranger.key.public();
+    let wanted = vec![GameKey {
+        game: game("A"),
+        version: Digest::of(b"A"),
+    }];
+    let nothing = Overview::digest_of(&Vec::<GameKey>::new())?;
+    let overview = Overview {
+        devices: nothing,
+        players: nothing,
+        marks: nothing,
+        layouts: nothing,
+        saves: nothing,
+        wanted: nothing,
+        games: BTreeMap::new(),
+    };
+    // Each overview comes while nothing is asked for; the game is, between the two.
+    for games in [wanted, Vec::new()] {
+        let asked = answer_until_wanted(&connection, &overview, &games);
+        timeout(Duration::from_secs(20), asked).await??;
+        one.wait_until("the request", |store| store.wanted_by(&from) == games)
+            .await?;
+        assert_eq!(say(&connection, br#""changed""#).await?, Answer::Done);
+    }
+    Ok(())
+}
+
+/// Answers the requests of a console with a device that holds nothing, until it has asked for
+/// the games that are wanted there.
+async fn answer_until_wanted(
+    connection: &Connection,
+    overview: &Overview,
+    wanted: &[GameKey],
+) -> TestResult {
+    loop {
+        let (mut sending, mut receiving) = connection.streams().accept_bi().await?;
+        let answer = match wire::receive(&mut receiving, LIMIT).await? {
+            Request::Overview => Answer::Overview(overview.clone()),
+            Request::Devices(_) => Answer::Devices(Statements::default()),
+            Request::Wanted => Answer::Wanted(wanted.to_vec()),
+            Request::Changed => Answer::Done,
+            _ => Answer::Unsupported,
+        };
+        wire::send(&mut sending, &answer, LIMIT).await?;
+        if matches!(answer, Answer::Wanted(_)) {
+            return Ok(());
+        }
+    }
 }
 
 #[tokio::test]

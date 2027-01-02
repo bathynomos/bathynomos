@@ -28,6 +28,14 @@ pub struct Overview {
     pub games: BTreeMap<PublicKey, u64>,
 }
 
+impl Overview {
+    /// The digest that tells of `part`, as the store gives it: whoever receives the part finds
+    /// the same one.
+    pub fn digest_of(part: &(impl Serialize + ?Sized)) -> serde_json::Result<Digest> {
+        Ok(Digest::of(&serde_json::to_vec(part)?))
+    }
+}
+
 /// Something made of files that goes from one device to another.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]

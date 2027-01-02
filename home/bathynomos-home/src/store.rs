@@ -1008,8 +1008,7 @@ impl Store for HomeStore {
 }
 
 fn digest_of(value: &impl Serialize) -> StoreResult<Digest> {
-    let bytes = serde_json::to_vec(value).map_err(io::Error::from)?;
-    Ok(Digest::of(&bytes))
+    Ok(Overview::digest_of(value).map_err(io::Error::from)?)
 }
 
 fn from_list(error: ListError) -> StoreError {
