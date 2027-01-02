@@ -125,9 +125,9 @@ jobs:
         run: >-
           cargo rustc --release --locked --package bathynomos-companion --bin bathynomos-companion --
           -C 'link-arg=-Wl,-rpath,$ORIGIN/../lib'
-      - run: tools/app/linux.py target/release app
-      - run: tools/app/texts.sh x86_64-unknown-linux-gnu app app/bin
-      - run: tools/app/appimage.sh app BathynomOS-linux-x86_64.AppImage
+      - run: tools/app/linux.py target/release BathynomOS
+      - run: tools/app/texts.sh x86_64-unknown-linux-gnu BathynomOS BathynomOS/bin
+      - run: tools/app/appimage.sh BathynomOS BathynomOS-linux-x86_64.AppImage
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: BathynomOS-linux-x86_64.AppImage
