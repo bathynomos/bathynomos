@@ -44,7 +44,8 @@ const MOST_SUBTITLES: u64 = 32 << 20;
 const TOLD_EVERY: Duration = Duration::from_secs(5);
 
 pub struct Films {
-    directories: Vec<PathBuf>,
+    /// Other ones each time that a drive comes or goes.
+    directories: Mutex<Arc<[PathBuf]>>,
     decoder: Arc<dyn Decoder>,
     /// `None` until they are looked for.
     drive: Mutex<Option<Arc<Drive>>>,
@@ -215,7 +216,6 @@ impl Films {
     /// Where the viewer is in the films, and what was read in them, are kept in
     /// `directory`. Their pictures are in `pictures`, and in `covers` those of the servers.
     pub fn new(
-        directories: Vec<PathBuf>,
         decoder: Arc<dyn Decoder>,
         directory: &Path,
         pictures: Option<PathBuf>,
@@ -223,7 +223,7 @@ impl Films {
     ) -> io::Result<Self> {
         let notes = Notes::open(directory.join("watched.json"))?;
         Ok(Self {
-            directories,
+            directories: Mutex::default(),
             decoder,
             drive: Mutex::default(),
             read: Mutex::new(Book::open(directory.join("films.json"))),
@@ -245,9 +245,27 @@ impl Films {
         if let Some(drive) = &*lock(&self.drive) {
             return Arc::clone(drive);
         }
-        let found = drive::find(&self.directories);
-        let found = Arc::new(lock(&self.read).drive(&found));
-        Arc::clone(lock(&self.drive).get_or_insert(found))
+        let read = lock(&self.read);
+        // Another thread may have looked meanwhile.
+        if let Some(drive) = &*lock(&self.drive) {
+            return Arc::clone(drive);
+        }
+        let directories = Arc::clone(&lock(&self.directories));
+        let found = Arc::new(read.drive(&drive::find(&directories)));
+        self.keep(&directories, Arc::clone(&found));
+        found
+    }
+
+    fn are_still(&self, directories: &Arc<[PathBuf]>) -> bool {
+        Arc::ptr_eq(&lock(&self.directories), directories)
+    }
+
+    /// Unless the drives are others meanwhile.
+    fn keep(&self, directories: &Arc<[PathBuf]>, drive: Arc<Drive>) {
+        let now = lock(&self.directories);
+        if Arc::ptr_eq(&now, directories) {
+            *lock(&self.drive) = Some(drive);
+        }
     }
 
     /// What is both on a server and on a drive is there once, as the server tells it.
@@ -384,6 +402,12 @@ fn lock<T>(shared: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl Source for Films {
+    fn show(&self, directories: &[PathBuf]) {
+        let mut shown = lock(&self.directories);
+        *shown = directories.into();
+        *lock(&self.drive) = None;
+    }
+
     fn collection(&self) -> Collection {
         let library = self.library();
         Collection {
@@ -393,17 +417,19 @@ impl Source for Films {
     }
 
     fn read_inside(&self) -> bool {
-        let started = Instant::now();
-        let found = drive::find(&self.directories);
+        let directories = Arc::clone(&lock(&self.directories));
+        let found = drive::find(&directories);
         let mut read = lock(&self.read);
-        let has_time = || Ok(started.elapsed() < TOLD_EVERY);
+        let started = Instant::now();
+        // The pages wait for it when the drives are others.
+        let has_time = || Ok(self.are_still(&directories) && started.elapsed() < TOLD_EVERY);
         let is_new = read.read_new(&found, &*self.decoder, has_time);
         let is_new = is_new.unwrap_or_else(|error| {
             warn!(%error, "the films are not read");
             false
         });
         if is_new {
-            *lock(&self.drive) = Some(Arc::new(read.drive(&found)));
+            self.keep(&directories, Arc::new(read.drive(&found)));
         }
         is_new
     }
@@ -556,7 +582,8 @@ mod tests {
         }
         let state = directory.path().join("state");
         let pictures = directory.path().join("pictures");
-        let films = Films::new(vec![root], Arc::new(Films100), &state, Some(pictures), None)?;
+        let films = Films::new(Arc::new(Films100), &state, Some(pictures), None)?;
+        films.show(&[root]);
 
         // Their names tell them, before they are read.
         let held = films.collection().held;

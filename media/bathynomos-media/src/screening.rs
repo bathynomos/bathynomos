@@ -716,7 +716,8 @@ mod tests {
         let nowhere = directory.join("nowhere");
         let reader = Arc::new(FilmReader::new(nowhere.clone()));
         let state = directory.join("state");
-        let films = Films::new(vec![root], Arc::clone(&reader) as _, &state, None, None)?;
+        let films = Films::new(Arc::clone(&reader) as _, &state, None, None)?;
+        films.show(&[root]);
         let films = Arc::new(films);
         let (tell, news) = mpsc::channel();
         let tell = move |number, news| {

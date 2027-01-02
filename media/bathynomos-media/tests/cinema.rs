@@ -7,7 +7,7 @@ use std::error::Error;
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -179,7 +179,9 @@ impl Decoder for Films100 {
 }
 
 fn films(roots: Vec<PathBuf>, state: &Path) -> io::Result<Films> {
-    Films::new(roots, Arc::new(Films100), state, None, None)
+    let films = Films::new(Arc::new(Films100), state, None, None)?;
+    films.show(&roots);
+    Ok(films)
 }
 
 fn names(titles: &[Title]) -> Vec<&str> {
@@ -377,5 +379,55 @@ fn a_place_left_while_the_server_was_away_is_not_lost() -> TestResult {
     drop(video);
     let known = server.wait_for(|it| it.stopped.iter().any(|(_, at)| *at == 4200));
     assert!(known.stopped.iter().any(|(_, at)| *at == 4200));
+    Ok(())
+}
+
+/// Its drive is unplugged as it opens a film.
+#[derive(Default)]
+struct Unplugged(OnceLock<Weak<Films>>);
+
+impl Decoder for Unplugged {
+    fn contents(&self, file: &Path) -> io::Result<Contents> {
+        if let Some(films) = self.0.get().and_then(Weak::upgrade) {
+            films.show(&[]);
+        }
+        Films100.contents(file)
+    }
+
+    fn cover(&self, file: &Path) -> Result<Vec<u8>, decoder::Error> {
+        Films100.cover(file)
+    }
+
+    fn frame(&self, file: &Path, place: u32) -> Result<Vec<u8>, decoder::Error> {
+        Films100.frame(file, place)
+    }
+}
+
+#[test]
+fn a_drive_that_goes_while_it_is_read_takes_its_films() -> TestResult {
+    let directory = tempfile::tempdir()?;
+    let root = directory.path().join("drive");
+    fs::create_dir(&root)?;
+    for name in ["Reef (2019).mkv", "Tide (2021).mkv"] {
+        File::create(root.join(name))?.set_len(1 << 20)?;
+    }
+    let decoder = Arc::new(Unplugged::default());
+    let films = Films::new(
+        Arc::clone(&decoder) as _,
+        &directory.path().join("state"),
+        None,
+        None,
+    )?;
+    let films = Arc::new(films);
+    films.show(std::slice::from_ref(&root));
+    assert_eq!(films.collection().held.len(), 2);
+    let _ = decoder.0.set(Arc::downgrade(&films));
+    // The second one is not opened.
+    assert!(films.read_inside());
+    assert!(films.collection().held.is_empty());
+    assert!(!films.read_inside());
+
+    films.show(&[root]);
+    assert_eq!(names(&films.collection().held), ["Reef", "Tide"]);
     Ok(())
 }
