@@ -199,6 +199,8 @@ impl Shell {
         let library = self.library();
         let games = (0..library.len()).filter_map(|index| library.get(index));
         let games = games.map(|game| game.title.clone());
+        // Such as "2048", which is also a clock: it would take the measures out.
+        let games = games.filter(|title| !title.bytes().all(|byte| byte.is_ascii_digit()));
         let wifi = self.networks.wifi();
         let networks = wifi.iter().flat_map(|wifi| &wifi.networks);
         let networks = networks

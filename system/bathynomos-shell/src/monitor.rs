@@ -64,9 +64,14 @@ impl Monitor {
             Some(sensors) => Arc::clone(sensors),
             None => {
                 let sys = self.sys.clone();
-                let sensors = Arc::new(blocking::unblock(move || Sensors::find(&sys)).await);
+                let (sensors, ranges) = blocking::unblock(move || {
+                    let sensors = Sensors::find(&sys);
+                    let ranges = sensors.ranges();
+                    (Arc::new(sensors), ranges)
+                })
+                .await;
                 info!(
-                    ranges = %Listed(&sensors.ranges()),
+                    ranges = %Listed(&ranges),
                     cooling = %Listed(&sensors.cooling),
                     "what the machine has to run the game"
                 );

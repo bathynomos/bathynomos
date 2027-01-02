@@ -106,10 +106,28 @@ fn check(logs: &Path, address: &str) -> Result<()> {
             "the logs hold the address of the console"
         );
     }
-    // That address was in the journal, and was taken out.
     ensure!(
-        journal.contains("<ip-address-"),
-        "the logs of this start never held an address"
+        hides_the_lease(&journal),
+        "the logs do not tell that the console was given an address"
     );
     Ok(())
+}
+
+/// Whether `journal` has the line by which NetworkManager tells the address that the console
+/// was given, without that address.
+fn hides_the_lease(journal: &str) -> bool {
+    journal.contains("state changed new lease, address=<ip-address-")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_address_of_the_console_is_one_that_was_taken_out() {
+        let lease = "NetworkManager info: dhcp4 (eth0): state changed new lease, address=";
+        assert!(hides_the_lease(&format!("{lease}<ip-address-3>")));
+        assert!(!hides_the_lease(&format!("{lease}10.0.2.15")));
+        assert!(!hides_the_lease("asks the name server <ip-address-1>"));
+    }
 }

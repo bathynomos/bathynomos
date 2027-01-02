@@ -23356,6 +23356,20 @@ fn a_console_without_a_network_offers_the_logs_once_it_has_one()
 }
 
 #[test]
+fn the_logs_are_cleaned_of_the_titles_that_are_not_numbers()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut games: Vec<_> = (1..=2).map(game).collect::<Result<_, _>>()?;
+    "2048".clone_into(&mut games[0].title);
+    "1942: Second Front".clone_into(&mut games[1].title);
+    let mut console = Console::new(0)?;
+    console.shell.library = Library::new(games, HashMap::new());
+    let names = console.shell.given_names();
+    assert!(names.contains(&"1942: Second Front".to_owned()));
+    assert!(!names.contains(&"2048".to_owned()));
+    Ok(())
+}
+
+#[test]
 fn a_code_that_is_over_comes_back_only_by_a_press() -> Result<(), Box<dyn std::error::Error>> {
     let mut console = Console::at_logs_row(true)?;
     let offer = console.show_logs_code()?;

@@ -46,13 +46,15 @@ The text stops at 8 MiB. The newest entries are taken first, so the oldest are t
 - What the kernel says that a Bluetooth device is called is learnt as a name too, then looked for in the rest.
 - What the services of the network quote is learnt as a name, then looked for in the rest.
 - Anything else that a program quotes is taken for a name, except a short list of states and settings.
-- Paths outside the directories of the system, addresses of the web and of mail, IP and hardware addresses, serial numbers, passwords, tokens, UUIDs, the identifier of the machine and long words that look drawn or computed go by their shape. In doubt, more goes than has to: a path that is not quoted takes the rest of its line, unless a known error follows it, and a serial number always does.
+- Paths in the places that hold what the player brought, addresses of the web and of mail, IP and hardware addresses, serial numbers, passwords, tokens, UUIDs, the identifier of the machine and long words that look drawn or computed go by their shape. In doubt, more goes than has to: a path that is not quoted takes the rest of its line, unless a known error follows it, and a serial number always does.
 - The EDID of displays and the serial numbers of drives are not in `machine.toml`.
 
 **What stays**: the models of the machine and of its parts, those of USB devices, wired controllers among them, the versions, the dates. So does the digest of the file of a game, in the lines that say which game runs. It is the same on every console, so whoever has the same file can tell the game, and nobody can read a title from it. It is how a game that runs badly is found again.
 
 **What cannot be promised.** The journal is the words of programs, most of them not ours.
 - A name that the console does not know, written without quotes by a program that is not ours, stays. An engine that logs the title inside a game's own file is an example.
+- A title made of digits alone is not looked for, since it may also be a clock or a size.
+- What the kernel and the service manager name ends at the first colon and space: the rest of a file's name after one stays.
 - A name of one or two letters stays, since it would be found in every word.
 - A version of four numbers looks like an address, and goes. So does the model of a Bluetooth controller, which is also its name.
 
