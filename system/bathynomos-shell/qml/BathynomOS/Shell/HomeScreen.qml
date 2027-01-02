@@ -42,6 +42,8 @@ WindowContent {
         switch (shell.settingsPlace) {
         case Shell.AtUpdateStage:
             return `update, step ${shell.updateStep}`;
+        case Shell.AtProblemReport:
+            return `problem report, step ${shell.logsStep}`;
         case Shell.AtFactoryReset:
             return "factory reset";
         case Shell.AtPairing:
@@ -71,7 +73,8 @@ WindowContent {
     readonly property bool pairingOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtPairing
     readonly property bool playerOrderOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtPlayerOrder
     readonly property bool addingDeviceOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtAddingDevice
-    readonly property bool stageOpen: resetOpen || updateOpen || pairingOpen || playerOrderOpen || addingDeviceOpen
+    readonly property bool reportOpen: shell.settingsOpen && shell.settingsPlace === Shell.AtProblemReport
+    readonly property bool stageOpen: resetOpen || reportOpen || updateOpen || pairingOpen || playerOrderOpen || addingDeviceOpen
     readonly property bool settingsOpen: shell.settingsOpen && !stageOpen
     readonly property bool setupOpen: shell.firstBootOpen || shell.installerOpen
     // Whether no layer is over home, so that it shows its focus. A launch is
@@ -199,6 +202,17 @@ WindowContent {
                 active: root.takesFocus && root.resetOpen
                 showsFocus: root.showsFocus
                 visible: root.resetOpen
+            }
+
+            ProblemReportStage {
+                id: reportStage
+
+                anchors.fill: parent
+                shell: root.shell
+                metrics: metrics
+                active: root.takesFocus && root.reportOpen
+                showsFocus: root.showsFocus
+                visible: root.reportOpen
             }
 
             UpdateStage {
@@ -571,7 +585,7 @@ WindowContent {
                     if (root.addingDeviceOpen)
                         return addDeviceStage.hints;
                     if (root.stageOpen)
-                        return root.updateOpen ? updateStage.hints : resetStage.hints;
+                        return root.updateOpen ? updateStage.hints : root.reportOpen ? reportStage.hints : resetStage.hints;
                     if (root.settingsOpen)
                         return settings.hints;
                     if (root.shell.addOpen)
