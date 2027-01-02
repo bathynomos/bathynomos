@@ -68,7 +68,7 @@ jobs:
         with:
           related: |
             ^[a-z]+/bathynomos-(companion|gnome-style|language|linguist|qt-build)/
-            ^games/bathynomos-(game-files|id|library|prepare)/
+            ^[a-z]+/bathynomos-(confined|game-files|id|library|prepare|toml)/
             ^(tests/app|tools/qt)/
             ^Cargo\.(toml|lock)$
             ^rust-toolchain\.toml$
@@ -287,7 +287,7 @@ jobs:
       - run: cargo clippy $PACKAGES --all-targets --locked -- -D warnings
       - run: cargo test $PACKAGES --locked
       - run: cargo build --package bathynomos-companion --locked
-      - name: The window opens and finds a game
+      - name: Open the window
         shell: pwsh
         run: tests/app/window.ps1 target/debug/bathynomos-companion.exe $env:RUNNER_TEMP/window.png
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

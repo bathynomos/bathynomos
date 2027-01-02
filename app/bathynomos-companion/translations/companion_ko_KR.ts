@@ -229,6 +229,10 @@
         <translation>이 확장 기능 사용</translation>
     </message>
     <message>
+        <source>The app can&apos;t open its folder on this computer. Your settings aren&apos;t kept.</source>
+        <translation>이 컴퓨터에서 앱의 폴더를 열 수 없습니다. 설정이 저장되지 않습니다.</translation>
+    </message>
+    <message>
         <source>The app is already open in another window. Change the settings there.</source>
         <translation>앱이 이미 다른 창에서 열려 있습니다. 설정은 그 창에서 변경하세요.</translation>
     </message>
@@ -420,6 +424,10 @@
     <message>
         <source>This format isn&apos;t recognised</source>
         <translation>인식할 수 없는 형식입니다</translation>
+    </message>
+    <message>
+        <source>There is no game in this folder</source>
+        <translation>이 폴더에는 게임이 없습니다</translation>
     </message>
     <message>
         <source>The files of this game have changed since it was added</source>

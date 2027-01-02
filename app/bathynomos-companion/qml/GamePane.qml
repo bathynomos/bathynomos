@@ -103,13 +103,23 @@ Rectangle {
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
         }
-        ComboBox {
+        Choice {
+            id: ways
+
+            function follow(): void {
+                currentIndex = Qt.binding(() => root.game?.way ?? -1);
+            }
+
             Layout.fillWidth: true
             visible: root.raw && root.game.ways.length > 1
             model: root.game?.ways ?? []
-            currentIndex: root.game?.way ?? -1
             Accessible.name: Words.madeWith
-            onActivated: index => root.wayChosen(index)
+            Component.onCompleted: follow()
+            onModelChanged: follow()
+            onActivated: index => {
+                root.wayChosen(index);
+                follow();
+            }
         }
         Label {
             Layout.fillWidth: true

@@ -229,6 +229,10 @@
         <translation>使用此扩展</translation>
     </message>
     <message>
+        <source>The app can&apos;t open its folder on this computer. Your settings aren&apos;t kept.</source>
+        <translation>应用无法打开它在这台电脑上的文件夹。您的设置不会被保存。</translation>
+    </message>
+    <message>
         <source>The app is already open in another window. Change the settings there.</source>
         <translation>应用已在另一个窗口中打开。请在那里更改设置。</translation>
     </message>
@@ -420,6 +424,10 @@
     <message>
         <source>This format isn&apos;t recognised</source>
         <translation>无法识别此格式</translation>
+    </message>
+    <message>
+        <source>There is no game in this folder</source>
+        <translation>此文件夹中没有游戏</translation>
     </message>
     <message>
         <source>The files of this game have changed since it was added</source>

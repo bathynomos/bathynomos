@@ -62,6 +62,7 @@ QtObject {
     readonly property string needed: qsTr("Needed to prepare games")
     readonly property string removeText: qsTr("The files that you chose for it are forgotten, and stay where they are.")
     readonly property string useExtension: qsTr("Use this extension")
+    readonly property string notOpened: qsTr("The app can't open its folder on this computer. Your settings aren't kept.")
     readonly property string otherWindow: qsTr("The app is already open in another window. Change the settings there.")
 
     function neededBy(extension: string, games: int): string {
@@ -233,6 +234,8 @@ QtObject {
             return qsTr("This file is encrypted");
         case Preparation.Unknown:
             return qsTr("This format isn't recognised");
+        case Preparation.NoGame:
+            return qsTr("There is no game in this folder");
         case Preparation.Changed:
             return qsTr("The files of this game have changed since it was added");
         case Preparation.AlreadyThere:

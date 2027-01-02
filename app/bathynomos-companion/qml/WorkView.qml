@@ -83,6 +83,7 @@ ColumnLayout {
                             Layout.topMargin: Tokens.space2
                             Layout.bottomMargin: Tokens.space2
                             value: root.preparation.share
+                            indeterminate: root.preparation.unmeasured
                         }
                         RowLayout {
                             Label {
@@ -91,7 +92,7 @@ ColumnLayout {
                                 opacity: Tokens.quiet
                             }
                             Label {
-                                text: Words.left(root.preparation.secondsLeft)
+                                text: Words.left(root.preparation.unmeasured ? -1 : root.preparation.secondsLeft)
                                 opacity: Tokens.quiet
                             }
                         }

@@ -14,6 +14,7 @@ ColumnLayout {
 
     signal folderAsked
     signal filesAsked
+    signal stopped
 
     spacing: Tokens.space4
 
@@ -82,6 +83,7 @@ ColumnLayout {
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter
                 Layout.topMargin: Tokens.space2
+                visible: !root.looking
                 spacing: Tokens.space2
 
                 ActionButton {
@@ -95,6 +97,14 @@ ColumnLayout {
                     glyph: "files"
                     onClicked: root.filesAsked()
                 }
+            }
+            ActionButton {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.topMargin: Tokens.space2
+                visible: root.looking
+                text: Words.stop
+                glyph: "stop"
+                onClicked: root.stopped()
             }
             ProblemList {
                 Layout.fillWidth: true

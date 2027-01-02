@@ -15,7 +15,7 @@ use tracing::warn;
 
 const SETTINGS: &str = "settings.json";
 
-static HOME: OnceLock<Home> = OnceLock::new();
+static HOME: OnceLock<Result<Home, Closed>> = OnceLock::new();
 
 /// What the player chose.
 #[derive(Clone, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -36,20 +36,39 @@ pub struct Home {
     _lock: File,
 }
 
-/// That of this player, once [`open`] found it.
-pub fn home() -> Option<&'static Home> {
-    HOME.get()
+/// Why the app runs without its folder.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Closed {
+    /// Another window of the app has it: what both would write there would be lost.
+    Elsewhere,
+    Failed,
 }
 
-/// Opens the folder of the app. A second window of the app has none: what both would write
-/// there would be lost.
-pub fn open() -> io::Result<()> {
-    let folder = place().ok_or(io::ErrorKind::NotFound)?;
-    if let Some(home) = Home::open(&folder)? {
-        // Only the start of the app opens it.
-        let _ = HOME.set(home);
-    }
-    Ok(())
+/// That of this player, once [`open`] opened it.
+pub fn home() -> Option<&'static Home> {
+    HOME.get()?.as_ref().ok()
+}
+
+/// Why there is none.
+pub fn closed() -> Option<Closed> {
+    HOME.get()?.as_ref().err().copied()
+}
+
+/// Opens the folder of the app.
+pub fn open() {
+    let opened = place()
+        .ok_or_else(|| io::ErrorKind::NotFound.into())
+        .and_then(|folder| Home::open(&folder));
+    let home = match opened {
+        Ok(Some(home)) => Ok(home),
+        Ok(None) => Err(Closed::Elsewhere),
+        Err(error) => {
+            warn!(%error, "the folder of the app cannot be opened");
+            Err(Closed::Failed)
+        }
+    };
+    // Only the start of the app opens it.
+    let _ = HOME.set(home);
 }
 
 /// Where programs of this system keep what is theirs.

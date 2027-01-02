@@ -231,6 +231,10 @@
         <translation>Використовувати це розширення</translation>
     </message>
     <message>
+        <source>The app can&apos;t open its folder on this computer. Your settings aren&apos;t kept.</source>
+        <translation>Застосунок не може відкрити свою папку на цьому комп’ютері. Налаштування не зберігаються.</translation>
+    </message>
+    <message>
         <source>The app is already open in another window. Change the settings there.</source>
         <translation>Застосунок уже відкрито в іншому вікні. Змініть налаштування там.</translation>
     </message>
@@ -438,6 +442,10 @@
     <message>
         <source>This format isn&apos;t recognised</source>
         <translation>Формат не розпізнано</translation>
+    </message>
+    <message>
+        <source>There is no game in this folder</source>
+        <translation>У цій папці немає ігор</translation>
     </message>
     <message>
         <source>The files of this game have changed since it was added</source>

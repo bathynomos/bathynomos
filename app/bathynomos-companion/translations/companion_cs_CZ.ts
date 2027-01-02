@@ -231,6 +231,10 @@
         <translation>Používat toto rozšíření</translation>
     </message>
     <message>
+        <source>The app can&apos;t open its folder on this computer. Your settings aren&apos;t kept.</source>
+        <translation>Aplikace nemůže na tomto počítači otevřít svou složku. Nastavení se neukládá.</translation>
+    </message>
+    <message>
         <source>The app is already open in another window. Change the settings there.</source>
         <translation>Aplikace je už otevřená v jiném okně. Změňte nastavení tam.</translation>
     </message>
@@ -438,6 +442,10 @@
     <message>
         <source>This format isn&apos;t recognised</source>
         <translation>Tento formát nebyl rozpoznán</translation>
+    </message>
+    <message>
+        <source>There is no game in this folder</source>
+        <translation>V této složce není žádná hra</translation>
     </message>
     <message>
         <source>The files of this game have changed since it was added</source>

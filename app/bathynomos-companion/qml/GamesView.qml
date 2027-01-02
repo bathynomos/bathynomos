@@ -49,6 +49,12 @@ ColumnLayout {
                         opacity: Tokens.quiet
                     }
                 }
+                ActionButton {
+                    visible: root.preparation.looking
+                    text: Words.stop
+                    glyph: "stop"
+                    onClicked: root.preparation.stop()
+                }
                 Label {
                     text: Words.add
                     opacity: Tokens.quiet
@@ -71,6 +77,7 @@ ColumnLayout {
                 Layout.fillHeight: true
                 clip: true
                 focus: true
+                activeFocusOnTab: true
                 model: root.preparation
                 boundsBehavior: Flickable.StopAtBounds
 
@@ -103,14 +110,32 @@ ColumnLayout {
                         list.forceActiveFocus();
                     }
 
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: game.ListView.isCurrentItem && list.activeFocus
+                        radius: Tokens.radius
+                        color: "transparent"
+                        border.width: Tokens.ring
+                        border.color: Look.palette.accent
+                    }
+
                     contentItem: RowLayout {
                         spacing: Tokens.space2
                         opacity: game.chosen ? 1 : Tokens.quiet
 
                         CheckBox {
-                            checked: game.chosen
+                            function follow(): void {
+                                checked = Qt.binding(() => game.chosen);
+                            }
+
+                            // The space bar does it for the current game.
+                            focusPolicy: Qt.NoFocus
                             Accessible.name: game.title
-                            onToggled: root.preparation.choose(game.index, checked)
+                            Component.onCompleted: follow()
+                            onToggled: {
+                                root.preparation.choose(game.index, checked);
+                                follow();
+                            }
                         }
                         GameRow {
                             Layout.fillWidth: true
@@ -168,7 +193,7 @@ ColumnLayout {
                 text: Words.writeTo
                 opacity: Tokens.quiet
             }
-            ComboBox {
+            Choice {
                 id: destination
 
                 // The last one names a folder.
@@ -180,7 +205,7 @@ ColumnLayout {
 
                 Layout.preferredWidth: Tokens.destination
                 model: root.preparation.drives.map(drive => Words.drive(drive)).concat(Words.otherFolder)
-                displayText: currentIndex < 0 ? Words.noDrive : currentText
+                displayText: currentIndex >= 0 ? currentText : other > 0 ? Words.choose : Words.noDrive
                 Component.onCompleted: follow()
                 onModelChanged: follow()
                 onActivated: index => {

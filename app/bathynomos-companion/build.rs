@@ -43,6 +43,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/SettingRow.qml")
         .qml_file("qml/PluginCard.qml")
         .qml_file("qml/ActionButton.qml")
+        .qml_file("qml/Choice.qml")
         .qml_file("qml/Glyph.qml");
     CxxQtBuilder::new_qml_module(module)
         .qt_module("Quick")

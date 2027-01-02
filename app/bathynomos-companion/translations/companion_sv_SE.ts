@@ -230,6 +230,10 @@
         <translation>Använd tillägget</translation>
     </message>
     <message>
+        <source>The app can&apos;t open its folder on this computer. Your settings aren&apos;t kept.</source>
+        <translation>Appen kan inte öppna sin mapp på den här datorn. Dina inställningar sparas inte.</translation>
+    </message>
+    <message>
         <source>The app is already open in another window. Change the settings there.</source>
         <translation>Appen är redan öppen i ett annat fönster. Ändra inställningarna där.</translation>
     </message>
@@ -429,6 +433,10 @@
     <message>
         <source>This format isn&apos;t recognised</source>
         <translation>Formatet känns inte igen</translation>
+    </message>
+    <message>
+        <source>There is no game in this folder</source>
+        <translation>Det finns inget spel i den här mappen</translation>
     </message>
     <message>
         <source>The files of this game have changed since it was added</source>

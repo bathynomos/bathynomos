@@ -230,6 +230,10 @@
         <translation>Diese Erweiterung verwenden</translation>
     </message>
     <message>
+        <source>The app can&apos;t open its folder on this computer. Your settings aren&apos;t kept.</source>
+        <translation>Die App kann ihren Ordner auf diesem Computer nicht öffnen. Deine Einstellungen werden nicht gespeichert.</translation>
+    </message>
+    <message>
         <source>The app is already open in another window. Change the settings there.</source>
         <translation>Die App ist bereits in einem anderen Fenster geöffnet. Ändere die Einstellungen dort.</translation>
     </message>
@@ -429,6 +433,10 @@
     <message>
         <source>This format isn&apos;t recognised</source>
         <translation>Dieses Format wird nicht erkannt</translation>
+    </message>
+    <message>
+        <source>There is no game in this folder</source>
+        <translation>In diesem Ordner ist kein Spiel</translation>
     </message>
     <message>
         <source>The files of this game have changed since it was added</source>

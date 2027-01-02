@@ -29,6 +29,7 @@ T.ComboBox {
     }
     contentItem: Text {
         text: control.displayText
+        textFormat: Text.PlainText
         font: control.font
         color: Tokens.text
         verticalAlignment: Text.AlignVCenter

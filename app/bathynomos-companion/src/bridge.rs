@@ -61,6 +61,8 @@ pub mod ffi {
         Damaged,
         Encrypted,
         Unknown,
+        /// A folder without any.
+        NoGame,
         Unreadable,
         Changed,
         AlreadyThere,
@@ -79,6 +81,15 @@ pub mod ffi {
         NotForThisComputer,
         Unfinished,
         NotTogether,
+    }
+
+    /// Whether what the player changes is kept.
+    #[qenum(Options)]
+    enum Access {
+        Open,
+        /// Another window of the app keeps it.
+        Elsewhere,
+        Failed,
     }
 
     /// Why a plugin was not added.
@@ -112,6 +123,7 @@ pub mod ffi {
         #[qproperty(i32, current, READ, NOTIFY)]
         #[qproperty(i32, place, READ, NOTIFY)]
         #[qproperty(f64, share, READ, NOTIFY)]
+        #[qproperty(bool, unmeasured, READ, NOTIFY)]
         #[qproperty(i32, seconds_left, READ, NOTIFY)]
         #[qproperty(i32, prepared, READ, NOTIFY)]
         #[qproperty(QList_QVariant, missing, READ, NOTIFY)]
@@ -128,6 +140,9 @@ pub mod ffi {
         /// Looks for games in files and folders.
         #[qinvokable]
         fn add(self: Pin<&mut Preparation>, places: &QList_QUrl);
+        /// Looks for games in what the command line names.
+        #[qinvokable]
+        fn add_named(self: Pin<&mut Preparation>);
         #[qinvokable]
         fn choose(self: Pin<&mut Preparation>, row: i32, chosen: bool);
         /// An empty title, picture or patch is none of the player's.
@@ -214,13 +229,13 @@ pub mod ffi {
     // in `crate::options`.
     #[auto_cxx_name]
     unsafe extern "RustQt" {
-        /// The settings of the app, and the plugins that the player added.
+        /// The settings of the app, and the plugins that the player added, as a model.
         #[qobject]
         #[qml_element]
         #[qml_singleton]
-        #[qproperty(bool, available, READ, CONSTANT)]
+        #[base = QAbstractListModel]
+        #[qproperty(Access, access, READ, CONSTANT)]
         #[qproperty(bool, developer, READ, WRITE = choose_developer, NOTIFY)]
-        #[qproperty(QList_QVariant, plugins, READ, NOTIFY)]
         #[qproperty(bool, adding, READ, NOTIFY)]
         #[qproperty(Refusal, refusal, READ, NOTIFY)]
         #[qproperty(QString, detail, READ, NOTIFY)]
@@ -247,6 +262,32 @@ pub mod ffi {
         /// Reads the plugins again, whose files may have moved.
         #[qinvokable]
         fn refresh_plugins(self: Pin<&mut Options>);
+
+        #[cxx_override]
+        fn row_count(self: &Options, parent: &QModelIndex) -> i32;
+        #[cxx_override]
+        fn data(self: &Options, index: &QModelIndex, role: i32) -> QVariant;
+        #[cxx_override]
+        fn role_names(self: &Options) -> QHash_i32_QByteArray;
+
+        #[inherit]
+        fn begin_insert_rows(self: Pin<&mut Options>, parent: &QModelIndex, first: i32, last: i32);
+        #[inherit]
+        fn end_insert_rows(self: Pin<&mut Options>);
+        #[inherit]
+        fn begin_remove_rows(self: Pin<&mut Options>, parent: &QModelIndex, first: i32, last: i32);
+        #[inherit]
+        fn end_remove_rows(self: Pin<&mut Options>);
+        #[inherit]
+        fn index(self: &Options, row: i32, column: i32, parent: &QModelIndex) -> QModelIndex;
+        #[inherit]
+        #[qsignal]
+        fn data_changed(
+            self: Pin<&mut Options>,
+            top_left: &QModelIndex,
+            bottom_right: &QModelIndex,
+            roles: &QList_i32,
+        );
     }
 
     impl cxx_qt::Threading for Options {}

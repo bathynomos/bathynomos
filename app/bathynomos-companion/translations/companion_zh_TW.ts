@@ -229,6 +229,10 @@
         <translation>使用此擴充功能</translation>
     </message>
     <message>
+        <source>The app can&apos;t open its folder on this computer. Your settings aren&apos;t kept.</source>
+        <translation>應用程式無法開啟它在這台電腦上的資料夾。您的設定不會被保存。</translation>
+    </message>
+    <message>
         <source>The app is already open in another window. Change the settings there.</source>
         <translation>應用程式已在另一個視窗中開啟。請在那裡變更設定。</translation>
     </message>
@@ -420,6 +424,10 @@
     <message>
         <source>This format isn&apos;t recognised</source>
         <translation>無法辨識此格式</translation>
+    </message>
+    <message>
+        <source>There is no game in this folder</source>
+        <translation>此資料夾中沒有遊戲</translation>
     </message>
     <message>
         <source>The files of this game have changed since it was added</source>

@@ -14,7 +14,6 @@ QtObject {
     readonly property int space3: 12
     readonly property int space4: 16
     readonly property int space5: 24
-    readonly property int space6: 32
 
     readonly property int sidebar: 224
     readonly property int pane: 272
@@ -33,11 +32,11 @@ QtObject {
 
     readonly property int radius: 8
     readonly property int line: 1
+    readonly property int ring: 2
     readonly property int dash: 2
 
     readonly property real title: 1.8
     readonly property real heading: 1.25
-    readonly property real small: 0.9
 
     readonly property real sunken: 0.03
     readonly property real chosen: 0.08

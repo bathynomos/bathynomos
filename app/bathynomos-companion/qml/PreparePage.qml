@@ -7,16 +7,16 @@ import BathynomOS.Companion
 Item {
     id: root
 
-    required property var places
+    readonly property bool working: games.stage === Preparation.Working
 
-    Component.onCompleted: games.add(places)
+    Component.onCompleted: games.addNamed()
 
     // Files dropped anywhere on the page are added.
     DropArea {
         id: drop
 
         anchors.fill: parent
-        enabled: games.stage !== Preparation.Working
+        enabled: !root.working
         onEntered: drag => drag.accepted = drag.hasUrls
         onDropped: event => games.add(event.urls)
     }
@@ -49,6 +49,7 @@ Item {
         looking: games.looking
         problems: games.problems
         dropping: drop.containsDrag
+        onStopped: games.stop()
         onFolderAsked: folder.open()
         onFilesAsked: files.open()
     }
@@ -61,7 +62,7 @@ Item {
     }
     WorkView {
         anchors.fill: parent
-        visible: games.stage === Preparation.Working
+        visible: root.working
         preparation: games
     }
     EndView {

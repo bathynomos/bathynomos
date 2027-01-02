@@ -229,6 +229,10 @@
         <translation>この拡張機能を使う</translation>
     </message>
     <message>
+        <source>The app can&apos;t open its folder on this computer. Your settings aren&apos;t kept.</source>
+        <translation>このコンピューターにあるアプリのフォルダーを開けません。設定は保存されません。</translation>
+    </message>
+    <message>
         <source>The app is already open in another window. Change the settings there.</source>
         <translation>アプリは別のウィンドウですでに開いています。設定はそちらで変更してください。</translation>
     </message>
@@ -420,6 +424,10 @@
     <message>
         <source>This format isn&apos;t recognised</source>
         <translation>認識できない形式です</translation>
+    </message>
+    <message>
+        <source>There is no game in this folder</source>
+        <translation>このフォルダーにゲームはありません</translation>
     </message>
     <message>
         <source>The files of this game have changed since it was added</source>

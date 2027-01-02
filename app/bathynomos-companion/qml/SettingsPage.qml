@@ -10,6 +10,11 @@ import BathynomOS.Companion
 ScrollView {
     id: root
 
+    // Nothing changes under the games that are prepared.
+    required property bool locked
+
+    readonly property bool open: Options.access === Options.Open
+
     contentWidth: availableWidth
     // The files that extensions were given may have moved meanwhile.
     onVisibleChanged: {
@@ -32,8 +37,8 @@ ScrollView {
             Layout.fillWidth: true
             Layout.leftMargin: Tokens.space5
             Layout.rightMargin: Tokens.space5
-            visible: !Options.available
-            text: Words.otherWindow
+            visible: !root.open
+            text: Options.access === Options.Elsewhere ? Words.otherWindow : Words.notOpened
             wrapMode: Text.Wrap
         }
         Heading {
@@ -44,7 +49,7 @@ ScrollView {
             Layout.leftMargin: Tokens.space5
             Layout.rightMargin: Tokens.space5
             implicitHeight: developer.implicitHeight
-            enabled: Options.available
+            enabled: root.open && !root.locked
 
             ColumnLayout {
                 id: developer
@@ -93,8 +98,9 @@ ScrollView {
         Repeater {
             id: plugins
 
-            model: Options.developer ? Options.plugins : []
+            model: Options.developer ? Options : null
             delegate: PluginCard {
+                enabled: !root.locked
                 Layout.fillWidth: true
                 Layout.leftMargin: Tokens.space5
                 Layout.rightMargin: Tokens.space5

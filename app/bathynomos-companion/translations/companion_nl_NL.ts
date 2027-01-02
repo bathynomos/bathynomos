@@ -230,6 +230,10 @@
         <translation>Deze extensie gebruiken</translation>
     </message>
     <message>
+        <source>The app can&apos;t open its folder on this computer. Your settings aren&apos;t kept.</source>
+        <translation>De app kan zijn map op deze computer niet openen. Je instellingen worden niet bewaard.</translation>
+    </message>
+    <message>
         <source>The app is already open in another window. Change the settings there.</source>
         <translation>De app is al geopend in een ander venster. Wijzig de instellingen daar.</translation>
     </message>
@@ -429,6 +433,10 @@
     <message>
         <source>This format isn&apos;t recognised</source>
         <translation>Dit formaat wordt niet herkend</translation>
+    </message>
+    <message>
+        <source>There is no game in this folder</source>
+        <translation>Er staat geen spel in deze map</translation>
     </message>
     <message>
         <source>The files of this game have changed since it was added</source>

@@ -27,6 +27,7 @@ RowLayout {
     }
     Label {
         text: Words.system(root.system)
+        textFormat: Text.PlainText
         opacity: Tokens.quiet
     }
     Label {

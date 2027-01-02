@@ -1,15 +1,16 @@
 //! What takes time, in threads of its own: looking for games, and making their packages.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::thread;
+use std::thread::{self, JoinHandle};
 
 use bathynomos_prepare::plugin::{Asked, Chain, ChainError, Made, NoChain, Plugin, RunError};
 use bathynomos_prepare::{
-    FoundGame, Interrupt, Order, PackError, PackageError, Packer, PatchError, search,
+    FileName, Found, FoundGame, Interrupt, Order, PackError, PackageError, Packer, PatchError,
+    search, search_files,
 };
 use tracing::warn;
 
@@ -81,6 +82,8 @@ pub enum Trouble {
     Damaged,
     Encrypted,
     Unknown,
+    /// A folder without any.
+    NoGame,
     Unreadable,
     Changed,
     AlreadyThere,
@@ -108,9 +111,8 @@ pub enum Trouble {
 /// What the window is told.
 #[derive(Debug)]
 pub enum Told {
-    Found(Found),
-    /// Something that is not a game, by its name.
-    Refused(String, Trouble),
+    Found(Candidate),
+    Refused(Refusal),
     /// All that was to be looked at was.
     Looked,
     /// The game at this place is being prepared.
@@ -124,12 +126,31 @@ pub enum Told {
 }
 
 #[derive(Debug)]
-pub struct Found {
+pub struct Candidate {
     pub game: Game,
     /// The cover found with the game.
     pub cover: Option<Vec<u8>>,
     /// Not one within the folder of another game, which the player may still want by itself.
     pub chosen: bool,
+}
+
+/// Something that the player added and that is not a game.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Refusal {
+    /// That which was looked at, where the file is.
+    pub folder: PathBuf,
+    pub file: String,
+    /// What the player knows it by: its name, or that of what it holds.
+    pub name: String,
+    pub trouble: Trouble,
+}
+
+impl Refusal {
+    /// Whether this was told of `path`, or of something in it.
+    pub fn is_of(&self, path: &Path) -> bool {
+        let is_the_file = path.file_name().is_some_and(|name| name == &*self.file);
+        self.folder.starts_with(path) || is_the_file && path.starts_with(&self.folder)
+    }
 }
 
 impl Source {
@@ -198,7 +219,12 @@ impl Raw {
                 files.push(file);
             }
         }
-        Self::new(files, plugins)
+        let mut joined = Self::new(files, plugins)?;
+        // The chain chosen stays, unless it does not take them.
+        let chosen = self.ways.get(self.way).map(|way| &way.ids);
+        let kept = joined.ways.iter().position(|way| Some(&way.ids) == chosen);
+        joined.way = kept.unwrap_or_default();
+        Ok(joined)
     }
 
     /// The chain chosen, if its plugins are still there.
@@ -257,70 +283,154 @@ pub fn look(
     tools: Tools,
     interrupt: Arc<Interrupt>,
     tell: impl Fn(Told) + Send + 'static,
-) -> io::Result<()> {
+) -> io::Result<JoinHandle<()>> {
     thread::Builder::new().name("look".into()).spawn(move || {
+        let looker = Looker {
+            tools: &tools,
+            interrupt: &interrupt,
+            tell: &tell,
+        };
+        // A folder is read once for all the files of it that the player chose.
+        let mut files: BTreeMap<PathBuf, Vec<PathBuf>> = BTreeMap::new();
         for path in &paths {
-            look_in(path, &tools, &interrupt, &tell);
+            match fs::canonicalize(path) {
+                Ok(path) if path.is_dir() => looker.in_folder(&path),
+                Ok(path) => {
+                    let folder = path.parent().unwrap_or(&path).to_owned();
+                    files.entry(folder).or_default().push(path);
+                }
+                Err(error) => looker.unreadable(path, &error),
+            }
+        }
+        for (folder, files) in files {
+            looker.in_files(&folder, &files);
         }
         tell(Told::Looked);
-    })?;
-    Ok(())
+    })
 }
 
-fn look_in(path: &Path, tools: &Tools, interrupt: &Interrupt, tell: &impl Fn(Told)) {
-    let listed: Vec<_> = tools
-        .plugins
-        .iter()
-        .flat_map(|plugin| plugin.manifest.extensions())
-        .map(String::as_str)
-        .collect();
-    let found = match search(path, &listed, &tools.disc_reader, interrupt) {
-        Ok(Some(found)) => found,
-        // The player stopped.
-        Ok(None) => return,
-        Err(error) => {
-            warn!(path = %path.display(), %error, "cannot be read");
-            return tell(Told::Refused(name_of(path), Trouble::Unreadable));
-        }
-    };
-    let nothing = found.games.is_empty() && found.refused.is_empty() && found.listed.is_empty();
-    if nothing && path.is_file() {
-        tell(Told::Refused(name_of(path), Trouble::Unknown));
+struct Looker<'a> {
+    tools: &'a Tools,
+    interrupt: &'a Interrupt,
+    tell: &'a dyn Fn(Told),
+}
+
+impl Looker<'_> {
+    /// The extensions that plugins take.
+    fn listed(&self) -> Vec<&str> {
+        let plugins = self.tools.plugins.iter();
+        let extensions = plugins.flat_map(|plugin| plugin.manifest.extensions());
+        extensions.map(String::as_str).collect()
     }
-    let within = found.within.into_iter().map(|game| (game, false));
-    let games = found.games.into_iter().map(|game| (game, true));
-    for (game, chosen) in games.chain(within) {
-        let cover = game.read_cover();
-        tell(Told::Found(Found {
-            game: Game::new(Source::Found(Box::new(game))),
-            cover,
-            chosen,
+
+    fn in_folder(&self, folder: &Path) {
+        let reader = &self.tools.disc_reader;
+        match search(folder, &self.listed(), reader, self.interrupt) {
+            Ok(Some(found)) => {
+                if !self.tell_all(folder, found) {
+                    self.refuse(folder, name_of(folder), Trouble::NoGame);
+                }
+            }
+            // The player stopped.
+            Ok(None) => {}
+            Err(error) => self.unreadable(folder, &error),
+        }
+    }
+
+    fn in_files(&self, folder: &Path, files: &[PathBuf]) {
+        let reader = &self.tools.disc_reader;
+        match search_files(folder, files, &self.listed(), reader, self.interrupt) {
+            Ok(Some(mut found)) => {
+                let is_refused = |file: &PathBuf| {
+                    let name = name_of(file);
+                    found.refused.iter().any(|it| it.file.file == name)
+                };
+                let (listed, unplugged): (Vec<_>, Vec<_>) = found
+                    .listed
+                    .iter()
+                    .cloned()
+                    .partition(|file| is_refused(file) || self.is_for_plugin(file));
+                found.listed = listed;
+                for file in found.unknown.iter().chain(&unplugged) {
+                    self.refuse(folder, name_of(file), Trouble::Unknown);
+                }
+                self.tell_all(folder, found);
+            }
+            // The player stopped.
+            Ok(None) => {}
+            Err(error) => {
+                for file in files {
+                    self.unreadable(file, &error);
+                }
+            }
+        }
+    }
+
+    /// Whether a plugin has something to say of this file, which has an extension of its own.
+    fn is_for_plugin(&self, file: &Path) -> bool {
+        let made = Raw::new(vec![file.to_owned()], &self.tools.plugins);
+        !matches!(made, Err(NoChain::NoPlugin))
+    }
+
+    fn unreadable(&self, path: &Path, error: &io::Error) {
+        warn!(path = %path.display(), %error, "cannot be read");
+        let folder = path.parent().unwrap_or(path);
+        self.refuse(folder, name_of(path), Trouble::Unreadable);
+    }
+
+    fn refuse(&self, folder: &Path, file: String, trouble: Trouble) {
+        (self.tell)(Told::Refused(Refusal {
+            folder: folder.to_owned(),
+            name: file.clone(),
+            file,
+            trouble,
         }));
     }
-    // What the tool refuses may be for a plugin, which then has the last word.
-    let mut settled = HashSet::new();
-    for file in found.listed {
-        let name = name_of(&file);
-        match Raw::new(vec![file], &tools.plugins) {
-            Ok(raw) => tell(Told::Found(Found {
-                game: Game::new(Source::Raw(raw)),
-                cover: None,
-                chosen: true,
-            })),
-            Err(NoChain::NoPlugin) if path.is_file() && found.refused.is_empty() => {
-                tell(Told::Refused(name.clone(), Trouble::Unknown));
+
+    /// Tells what was found in `folder`, and whether there was anything.
+    fn tell_all(&self, folder: &Path, found: Found) -> bool {
+        let mut anything = false;
+        let within = found.within.into_iter().map(|game| (game, false));
+        let games = found.games.into_iter().map(|game| (game, true));
+        for (game, chosen) in games.chain(within) {
+            let cover = game.read_cover();
+            (self.tell)(Told::Found(Candidate {
+                game: Game::new(Source::Found(Box::new(game))),
+                cover,
+                chosen,
+            }));
+            anything = true;
+        }
+        // What the tool refuses may be for a plugin, which then has the last word.
+        let mut settled = HashSet::new();
+        for file in found.listed {
+            let name = name_of(&file);
+            match Raw::new(vec![file], &self.tools.plugins) {
+                Ok(raw) => (self.tell)(Told::Found(Candidate {
+                    game: Game::new(Source::Raw(raw)),
+                    cover: None,
+                    chosen: true,
+                })),
+                Err(NoChain::NoPlugin) => continue,
+                Err(why) => self.refuse(folder, name.clone(), no_chain(why)),
             }
-            Err(NoChain::NoPlugin) => continue,
-            Err(why) => tell(Told::Refused(name.clone(), no_chain(why))),
+            settled.insert(name);
+            anything = true;
         }
-        settled.insert(name);
-    }
-    for refused in found.refused {
-        if refused.file.entry.is_none() && settled.contains(&refused.file.file) {
-            continue;
+        for refused in found.refused {
+            let FileName { file, entry } = refused.file;
+            if entry.is_none() && settled.contains(&file) {
+                continue;
+            }
+            (self.tell)(Told::Refused(Refusal {
+                folder: folder.to_owned(),
+                name: entry.unwrap_or_else(|| file.clone()),
+                file,
+                trouble: source(refused.reason),
+            }));
+            anything = true;
         }
-        let name = refused.file.entry.unwrap_or(refused.file.file);
-        tell(Told::Refused(name, source(refused.reason)));
+        anything
     }
 }
 
@@ -336,7 +446,7 @@ pub fn prepare(
     tools: Tools,
     interrupt: Arc<Interrupt>,
     tell: impl Fn(Told) + Send + 'static,
-) -> io::Result<()> {
+) -> io::Result<JoinHandle<()>> {
     thread::Builder::new()
         .name("prepare".into())
         .spawn(move || {
@@ -370,8 +480,7 @@ pub fn prepare(
                 }
             }
             tell(Told::Ended);
-        })?;
-    Ok(())
+        })
 }
 
 /// Tells how much of a game is done.
@@ -632,7 +741,7 @@ mod tests {
         let told = looked_in(folder.path(), tools())?;
         assert!(matches!(told.last(), Some(Told::Looked)));
         let refused = told.iter().filter_map(|told| match told {
-            Told::Refused(name, trouble) => Some((name.as_str(), trouble.clone())),
+            Told::Refused(it) => Some((it.name.as_str(), it.trouble.clone())),
             _ => None,
         });
         assert_eq!(
@@ -729,6 +838,66 @@ mod tests {
             raw.with(vec![notes], &tools.plugins),
             Err(NoChain::NoPlugin)
         );
+        Ok(())
+    }
+
+    #[test]
+    fn what_is_no_game_is_told_once_until_it_is_looked_at_again() -> TestResult {
+        let folder = tempfile::tempdir()?;
+        let folder = fs::canonicalize(folder.path())?;
+        let empty = folder.join("empty");
+        fs::create_dir(&empty)?;
+        for (name, data) in [("Quest.gba", "quest"), ("a.txt", "a"), ("b.txt", "b")] {
+            fs::write(folder.join(name), data)?;
+        }
+        let paths = ["Quest.gba", "a.txt", "b.txt", "empty", "gone"];
+        let (tell, told) = mpsc::channel();
+        let paths = paths.map(|name| folder.join(name)).to_vec();
+        look(paths, tools(), Arc::default(), move |it| {
+            // The test ended.
+            let _ = tell.send(it);
+        })?;
+        let told: Vec<_> = told.iter().collect();
+        let refused: Vec<_> = told
+            .iter()
+            .filter_map(|told| match told {
+                Told::Refused(refusal) => Some(refusal),
+                _ => None,
+            })
+            .collect();
+        let names = refused.iter().map(|it| (&*it.name, it.trouble.clone()));
+        assert_eq!(
+            names.collect::<Vec<_>>(),
+            [
+                ("empty", Trouble::NoGame),
+                ("gone", Trouble::Unreadable),
+                ("a.txt", Trouble::Unknown),
+                ("b.txt", Trouble::Unknown),
+            ]
+        );
+        let again = |path: &Path| refused.iter().filter(|it| it.is_of(path)).count();
+        assert_eq!(again(&folder), 4);
+        assert_eq!(again(&empty), 1);
+        assert_eq!(again(&folder.join("a.txt")), 1);
+        assert_eq!(games(told).len(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn the_plugin_chosen_stays_when_files_are_added() -> TestResult {
+        let folder = tempfile::tempdir()?;
+        let here = [tempfile::tempdir()?, tempfile::tempdir()?];
+        let mut plugins = vec![plugin(here[0].path(), true)?, plugin(here[1].path(), true)?];
+        plugins[1].manifest.id = "other".to_owned();
+        let files = ["1.old", "2.old"].map(|name| folder.path().join(name));
+        for file in &files {
+            fs::write(file, b"old")?;
+        }
+        let [first, second] = files;
+        let mut raw = Raw::new(vec![first], &plugins)?;
+        assert_eq!(raw.ways.len(), 2);
+        raw.way = 1;
+        assert_eq!(raw.with(vec![second], &plugins)?.way, 1);
         Ok(())
     }
 }

@@ -8,8 +8,6 @@ ApplicationWindow {
     id: root
 
     required property string style
-    // What to look for games in from the start.
-    required property var places
 
     width: Tokens.windowWidth
     height: Tokens.windowHeight
@@ -68,11 +66,11 @@ ApplicationWindow {
 
             PreparePage {
                 id: preparePage
-
-                places: root.places
             }
             SettingsPage {
                 id: settingsPage
+
+                locked: preparePage.working
             }
         }
     }
@@ -83,6 +81,7 @@ ApplicationWindow {
         required property Item page
 
         Layout.fillWidth: true
+        focusPolicy: Qt.StrongFocus
         icon.source: Look.icon(glyph)
         icon.width: Tokens.glyph
         icon.height: Tokens.glyph

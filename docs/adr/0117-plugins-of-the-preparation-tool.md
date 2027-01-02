@@ -42,7 +42,7 @@ macos-aarch64 = ["{plugin_dir}/bin/macos-aarch64/plugin"]
 - Every key above is required but `several`, which is false when absent. `exec` needs one system at least.
 - `exec` is a program and its first arguments. `{plugin_dir}` is the folder where the plugin is. The program must be inside it. On a system without a line, the plugin is shown as not made for this computer.
 - An unknown key refuses the manifest, so that a mistyped one is seen.
-- A file that the tool reads by itself stays the tool's. The player can choose the plugin for one file.
+- A file that the tool reads by itself stays the tool's. When several plugins take one, the player chooses among them.
 
 Two parts can be left out. **Marks** tell files of one extension apart: the plugin takes a file that holds one of them, 1 to 32 bytes at a place. **Translations** give the texts of the manifest in other languages:
 

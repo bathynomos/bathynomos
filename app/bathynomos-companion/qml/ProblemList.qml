@@ -43,7 +43,7 @@ ColumnLayout {
                 required property var modelData
 
                 width: ListView.view.width
-                height: Tokens.bar
+                height: Math.max(implicitHeight, Tokens.bar)
                 spacing: Tokens.space3
 
                 Glyph {
@@ -53,6 +53,8 @@ ColumnLayout {
                 ColumnLayout {
                     Layout.fillWidth: true
                     Layout.rightMargin: Tokens.space4
+                    Layout.topMargin: Tokens.space2
+                    Layout.bottomMargin: Tokens.space2
                     spacing: 0
 
                     Label {
@@ -66,7 +68,7 @@ ColumnLayout {
                         text: Words.problem(entry.modelData.problem, entry.modelData.detail)
                         textFormat: Text.PlainText
                         opacity: Tokens.quiet
-                        elide: Text.ElideRight
+                        wrapMode: Text.Wrap
                     }
                 }
             }

@@ -184,7 +184,10 @@ impl Plugins {
                 }
             }
         }
-        plugins.sort_by_cached_key(|plugin| plugin.manifest.name.to_lowercase());
+        plugins.sort_by_cached_key(|plugin| {
+            let manifest = &plugin.manifest;
+            (manifest.name.to_lowercase(), manifest.id.clone())
+        });
         Ok(plugins)
     }
 

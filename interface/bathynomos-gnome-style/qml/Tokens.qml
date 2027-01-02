@@ -18,8 +18,8 @@ QtObject {
     readonly property real pressed: 0.3
     readonly property real hovered: 0.15
     readonly property real filled: 0.1
-    readonly property real hinted: 0.07
     readonly property real trough: 0.15
+    readonly property real travelling: 0.25
     readonly property real disabled: 0.5
 
     readonly property int buttonHeight: 34
@@ -40,6 +40,7 @@ QtObject {
     readonly property int line: 1
     readonly property int ring: 2
     readonly property int fast: 150
+    readonly property int slow: 1200
 
     readonly property int strong: Font.Bold
 

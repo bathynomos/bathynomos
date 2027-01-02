@@ -2,10 +2,10 @@
 
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{self, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
-use std::thread;
+use std::thread::{self, JoinHandle};
 use std::time::Instant;
 
 use bathynomos_prepare::Interrupt;
@@ -21,7 +21,7 @@ use crate::bridge::ffi::{Preparation, Problem, Stage, Step};
 use crate::drives::{self, Drive};
 use crate::home::{self, Home};
 use crate::language;
-use crate::work::{self, Found, Game, Missing, Source, Told, Tools, Trouble};
+use crate::work::{self, Candidate, Game, Missing, Refusal, Source, Told, Tools, Trouble};
 
 /// The roles of the model, `Qt::UserRole` and after.
 const TITLE: i32 = 0x100;
@@ -58,6 +58,8 @@ pub struct PreparationRust {
     pub(crate) place: i32,
     /// How much of all the work is done, from 0 to 1.
     pub(crate) share: f64,
+    /// Whether nothing tells how much of the current game is done.
+    pub(crate) unmeasured: bool,
     /// Until the end of it, or -1 when that is not known yet.
     pub(crate) seconds_left: i32,
     pub(crate) prepared: i32,
@@ -69,9 +71,13 @@ pub struct PreparationRust {
 #[derive(Default)]
 struct State {
     games: Vec<Row>,
-    /// What could not be added, and what could not be prepared.
-    troubles: Vec<(String, Trouble)>,
+    /// What could not be added.
+    refused: Vec<Refusal>,
+    /// The titles of the games that could not be prepared.
+    failed: Vec<(String, Trouble)>,
     found_drives: Vec<Drive>,
+    /// That chosen, or the folder below. It may not be there any more.
+    destination: Option<PathBuf>,
     /// A folder that the player named.
     folder: Option<PathBuf>,
     /// The rows of the games that are worked on, in order.
@@ -79,6 +85,8 @@ struct State {
     started: Option<Instant>,
     /// Stops the thread that works, if there is one.
     interrupt: Option<Arc<Interrupt>>,
+    /// The threads that look for games or prepare them.
+    workers: Vec<JoinHandle<()>>,
     /// How many threads look for games.
     lookers: usize,
     /// The files that plugins need, in the order of the property.
@@ -87,6 +95,8 @@ struct State {
     looks_at_drives: bool,
     /// The covers, for the window to read.
     covers: Option<TempDir>,
+    /// How many were written there.
+    written: usize,
 }
 
 /// A game in the list.
@@ -108,6 +118,7 @@ impl Default for PreparationRust {
             current: -1,
             place: 0,
             share: 0.0,
+            unmeasured: false,
             seconds_left: -1,
             prepared: 0,
             missing: QList::default(),
@@ -119,10 +130,21 @@ impl Default for PreparationRust {
 impl Drop for PreparationRust {
     fn drop(&mut self) {
         self.state.stop();
+        // Nothing of an unfinished game stays behind, nor a plugin that runs.
+        for worker in self.state.workers.drain(..) {
+            if worker.join().is_err() {
+                error!("a thread panicked");
+            }
+        }
     }
 }
 
 impl State {
+    fn employ(&mut self, worker: JoinHandle<()>) {
+        self.workers.retain(|worker| !worker.is_finished());
+        self.workers.push(worker);
+    }
+
     fn stop(&mut self) {
         if let Some(interrupt) = self.interrupt.take() {
             interrupt.stop();
@@ -134,12 +156,9 @@ impl State {
         if self.covers.is_none() {
             self.covers = tempfile::tempdir().ok();
         }
-        let path = self
-            .covers
-            .as_ref()?
-            .path()
-            .join(self.games.len().to_string());
+        let path = self.covers.as_ref()?.path().join(self.written.to_string());
         fs::write(&path, cover).ok()?;
+        self.written += 1;
         Some(path)
     }
 
@@ -209,6 +228,7 @@ told_to_window! {
     set_current(current: i32), current_changed;
     set_place(place: i32), place_changed;
     set_share(share: f64), share_changed;
+    set_unmeasured(unmeasured: bool), unmeasured_changed;
     set_seconds_left(seconds_left: i32), seconds_left_changed;
     set_prepared(prepared: i32), prepared_changed;
     set_missing(missing: QList<QVariant>), missing_changed;
@@ -230,8 +250,20 @@ impl Preparation {
         chosen.map(|row| row.game.source.size()).sum::<u64>() as f64
     }
 
-    pub fn add(mut self: Pin<&mut Self>, places: &QList<QUrl>) {
-        let paths: Vec<_> = places.iter().filter_map(path_of).collect();
+    pub fn add(self: Pin<&mut Self>, places: &QList<QUrl>) {
+        self.look(places.iter().filter_map(path_of).collect());
+    }
+
+    pub fn add_named(self: Pin<&mut Self>) {
+        let named = env::args_os().skip(1);
+        self.look(
+            named
+                .filter_map(|place| path::absolute(place).ok())
+                .collect(),
+        );
+    }
+
+    fn look(mut self: Pin<&mut Self>, paths: Vec<PathBuf>) {
         let Some(tools) = tools().filter(|_| !paths.is_empty() && self.stage != Stage::Working)
         else {
             return;
@@ -239,6 +271,13 @@ impl Preparation {
         if self.stage == Stage::Ended {
             self.as_mut().start_over();
         }
+        // They are judged again.
+        for path in &paths {
+            let path = fs::canonicalize(path).unwrap_or_else(|_| path.clone());
+            let state = &mut self.as_mut().rust_mut().state;
+            state.refused.retain(|refusal| !refusal.is_of(&path));
+        }
+        self.as_mut().show_problems();
         let state = &mut self.as_mut().rust_mut().state;
         let interrupt = Arc::clone(state.interrupt.get_or_insert_default());
         let window = self.qt_thread();
@@ -247,8 +286,10 @@ impl Preparation {
             let _ = window.queue(move |preparation| preparation.hear(told));
         };
         match work::look(paths, tools, interrupt, tell) {
-            Ok(()) => {
-                self.as_mut().rust_mut().state.lookers += 1;
+            Ok(worker) => {
+                let state = &mut self.as_mut().rust_mut().state;
+                state.employ(worker);
+                state.lookers += 1;
                 self.set_looking(true);
             }
             Err(error) => error!(%error, "no thread can start"),
@@ -258,7 +299,7 @@ impl Preparation {
     fn hear(mut self: Pin<&mut Self>, told: Told) {
         match told {
             Told::Found(found) => self.take(found),
-            Told::Refused(name, trouble) => self.note(name, trouble),
+            Told::Refused(refusal) => self.refuse(refusal),
             Told::Looked => {
                 let mut rust = self.as_mut().rust_mut();
                 rust.state.lookers = rust.state.lookers.saturating_sub(1);
@@ -270,9 +311,17 @@ impl Preparation {
                 self.as_mut().set_current(row);
                 self.as_mut().set_place(place as i32 + 1);
                 self.as_mut().roles_changed(STEP);
+                let game = usize::try_from(row)
+                    .ok()
+                    .and_then(|it| self.state.games.get(it));
+                let is_raw = game.is_some_and(|row| matches!(row.game.source, Source::Raw(_)));
+                self.as_mut().set_unmeasured(is_raw);
                 self.advance(0.0);
             }
-            Told::Done(share) => self.advance(share),
+            Told::Done(share) => {
+                self.as_mut().set_unmeasured(false);
+                self.advance(share);
+            }
             Told::Packed => {
                 let prepared = self.prepared + 1;
                 self.set_prepared(prepared);
@@ -282,7 +331,9 @@ impl Preparation {
                 let title = row
                     .and_then(|row| self.state.games.get(row))
                     .map(|row| row.title());
-                self.note(title.unwrap_or_default(), trouble);
+                let title = title.unwrap_or_default();
+                self.as_mut().rust_mut().state.failed.push((title, trouble));
+                self.show_problems();
             }
             Told::Ended => {
                 self.as_mut().rust_mut().state.interrupt = None;
@@ -306,7 +357,7 @@ impl Preparation {
         self.set_seconds_left(left);
     }
 
-    fn take(mut self: Pin<&mut Self>, found: Found) {
+    fn take(mut self: Pin<&mut Self>, found: Candidate) {
         let same = |row: &Row| match (&row.game.source, &found.game.source) {
             // Its files may have been joined to others.
             (Source::Raw(here), Source::Raw(new)) => {
@@ -332,10 +383,20 @@ impl Preparation {
         self.set_stage(Stage::Listed);
     }
 
-    fn note(mut self: Pin<&mut Self>, name: String, trouble: Trouble) {
-        let troubles = &mut self.as_mut().rust_mut().state.troubles;
-        troubles.push((name, trouble));
-        let problems = troubles.iter().map(|(name, trouble)| {
+    fn refuse(mut self: Pin<&mut Self>, refusal: Refusal) {
+        let refused = &mut self.as_mut().rust_mut().state.refused;
+        if !refused.contains(&refusal) {
+            refused.push(refusal);
+            self.show_problems();
+        }
+    }
+
+    fn show_problems(self: Pin<&mut Self>) {
+        let refused = self.state.refused.iter();
+        let refused = refused.map(|refusal| (&refusal.name, &refusal.trouble));
+        let failed = self.state.failed.iter();
+        let failed = failed.map(|(title, trouble)| (title, trouble));
+        let problems = refused.chain(failed).map(|(name, trouble)| {
             map(&[
                 ("name", QVariant::from(&QString::from(name))),
                 ("problem", QVariant::from(&problem(trouble).0.repr)),
@@ -385,7 +446,12 @@ impl Preparation {
         let Source::Raw(raw) = &here.game.source else {
             return;
         };
-        let title = here.title();
+        let refusal = |trouble| Refusal {
+            folder: raw.files[0].clone(),
+            file: String::new(),
+            name: here.title(),
+            trouble,
+        };
         // As the search names them, so that one is known for the same.
         let files = files.iter().filter_map(path_of);
         let files = files
@@ -393,8 +459,13 @@ impl Preparation {
             .collect();
         let joined = match raw.with(files, &tools.plugins) {
             Ok(joined) => joined,
-            Err(why) => return self.note(title, work::no_chain(why)),
+            Err(why) => {
+                let refusal = refusal(work::no_chain(why));
+                return self.refuse(refusal);
+            }
         };
+        // Those refused before are no concern any more.
+        let first = raw.files[0].clone();
         // Those that were games of their own are a part of this one now.
         let is_part = |row: &Row| match &row.game.source {
             Source::Raw(raw) => raw.files.iter().all(|file| joined.files.contains(file)),
@@ -403,6 +474,9 @@ impl Preparation {
         let parts: Vec<_> = (0..self.state.games.len())
             .filter(|&other| Some(other) != place && is_part(&self.state.games[other]))
             .collect();
+        let state = &mut self.as_mut().rust_mut().state;
+        state.refused.retain(|refusal| refusal.folder != first);
+        self.as_mut().show_problems();
         self.as_mut()
             .change(row, |row| row.game.source = Source::Raw(joined));
         for part in parts.into_iter().rev() {
@@ -453,14 +527,13 @@ impl Preparation {
         if found == self.state.found_drives || self.stage == Stage::Working {
             return;
         }
-        let chosen = self.state.output(self.drive);
         self.as_mut().rust_mut().state.found_drives = found;
-        self.show_drives(chosen);
+        self.show_drives();
     }
 
-    /// Shows the drives, then the folder that the player named, and keeps `chosen`, if it is
-    /// still there.
-    fn show_drives(mut self: Pin<&mut Self>, chosen: Option<PathBuf>) {
+    /// Shows the drives, then the folder that the player named. None is chosen in the place of
+    /// one that is gone, as long as there are others.
+    fn show_drives(mut self: Pin<&mut Self>) {
         let state = &self.state;
         let mut paths: Vec<_> = state
             .found_drives
@@ -488,24 +561,29 @@ impl Preparation {
             ]));
             paths.push(folder.clone());
         }
-        let kept = chosen.and_then(|chosen| paths.iter().position(|path| *path == chosen));
-        let drive = match kept {
-            Some(kept) => kept as i32,
-            None if paths.is_empty() => -1,
-            None => 0,
-        };
+        let destination = state.destination.as_ref().or(paths.first());
+        let destination = destination.filter(|_| !paths.is_empty()).cloned();
+        let drive = paths
+            .iter()
+            .position(|path| Some(path) == destination.as_ref());
+        let drive = drive.map_or(-1, |drive| drive as i32);
+        self.as_mut().rust_mut().state.destination = destination;
         self.as_mut().set_drives(drives.into());
         self.set_drive(drive);
     }
 
-    pub fn choose_drive(self: Pin<&mut Self>, drive: i32) {
+    pub fn choose_drive(mut self: Pin<&mut Self>, drive: i32) {
+        let destination = self.state.output(drive);
+        self.as_mut().rust_mut().state.destination = destination;
         self.set_drive(drive);
     }
 
     pub fn choose_folder(mut self: Pin<&mut Self>, folder: &QUrl) {
         let folder = path_of(folder);
-        self.as_mut().rust_mut().state.folder.clone_from(&folder);
-        self.show_drives(folder);
+        let state = &mut self.as_mut().rust_mut().state;
+        state.folder.clone_from(&folder);
+        state.destination = folder;
+        self.show_drives();
     }
 
     pub fn prepare(mut self: Pin<&mut Self>) {
@@ -533,14 +611,18 @@ impl Preparation {
             // The window may be gone.
             let _ = window.queue(move |preparation| preparation.hear(told));
         };
-        if let Err(error) = work::prepare(games, output, tools, Arc::clone(&interrupt), tell) {
-            error!(%error, "no thread can start");
-            return;
-        }
+        let worker = match work::prepare(games, output, tools, Arc::clone(&interrupt), tell) {
+            Ok(worker) => worker,
+            Err(error) => return error!(%error, "no thread can start"),
+        };
         let state = &mut self.as_mut().rust_mut().state;
+        state.employ(worker);
+        // The player has seen them.
+        state.refused.clear();
         state.interrupt = Some(interrupt);
         state.working = working;
         state.started = Some(Instant::now());
+        self.as_mut().show_problems();
         self.as_mut().set_current(-1);
         self.as_mut().set_place(0);
         self.as_mut().set_prepared(0);
@@ -619,7 +701,8 @@ impl Preparation {
         let state = &mut self.as_mut().rust_mut().state;
         state.stop();
         state.games.clear();
-        state.troubles.clear();
+        state.refused.clear();
+        state.failed.clear();
         state.covers = None;
         self.as_mut().end_reset_model();
         self.as_mut().games_changed();
@@ -744,6 +827,7 @@ fn problem(trouble: &Trouble) -> (Problem, &str) {
         Trouble::Damaged => Problem::Damaged,
         Trouble::Encrypted => Problem::Encrypted,
         Trouble::Unknown => Problem::Unknown,
+        Trouble::NoGame => Problem::NoGame,
         Trouble::Unreadable => Problem::Unreadable,
         Trouble::Changed => Problem::Changed,
         Trouble::AlreadyThere => Problem::AlreadyThere,

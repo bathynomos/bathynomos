@@ -46,6 +46,8 @@ RowLayout {
         id: end
 
         Layout.rightMargin: Tokens.space4
+        Layout.topMargin: Tokens.space2
+        Layout.bottomMargin: Tokens.space2
         spacing: Tokens.space2
     }
 }

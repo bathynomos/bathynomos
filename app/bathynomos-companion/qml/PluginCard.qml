@@ -10,7 +10,7 @@ import BathynomOS.Companion
 Card {
     id: root
 
-    required property var modelData
+    required property var plugin
 
     implicitHeight: rows.implicitHeight
 
@@ -23,14 +23,17 @@ Card {
         SettingRow {
             Layout.fillWidth: true
             glyph: "plugin"
-            title: root.modelData.name
-            text: root.modelData.runs ? Words.version(root.modelData.version) : Words.problem(Preparation.NotForThisComputer, root.modelData.name)
+            title: root.plugin.name
+            text: root.plugin.runs ? Words.version(root.plugin.version) : Words.problem(Preparation.NotForThisComputer, root.plugin.name)
 
             Switch {
-                checked: root.modelData.used
-                enabled: root.modelData.runs
+                checked: root.plugin.used
+                enabled: root.plugin.runs
                 Accessible.name: Words.useExtension
-                onToggled: Options.usePlugin(root.modelData.id, checked)
+                onToggled: {
+                    Options.usePlugin(root.plugin.id, checked);
+                    checked = Qt.binding(() => root.plugin.used);
+                }
             }
             ActionButton {
                 text: Words.remove
@@ -39,44 +42,54 @@ Card {
             }
         }
         Repeater {
-            model: root.modelData.files
+            // A number, so that the rows stay when what they show changes.
+            model: root.plugin.files.length
             delegate: SettingRow {
                 id: file
 
-                required property var modelData
+                required property int index
+
+                readonly property var asked: root.plugin.files[index]
 
                 Layout.fillWidth: true
-                title: modelData.label
-                text: modelData.file || (modelData.required ? Words.needed : Words.optional)
+                title: asked.label
+                text: asked.file || (asked.required ? Words.needed : Words.optional)
 
                 ActionButton {
                     text: Words.choose
                     glyph: "folder"
                     onClicked: {
-                        given.asked = file.modelData.id;
+                        given.asked = file.asked.id;
                         given.open();
                     }
+                }
+                ActionButton {
+                    visible: file.asked.file
+                    text: Words.remove
+                    glyph: "clear"
+                    onClicked: Options.giveFile(root.plugin.id, file.asked.id, "")
                 }
             }
         }
         Repeater {
-            model: root.modelData.options
+            model: root.plugin.options.length
             delegate: SettingRow {
                 id: option
 
-                required property var modelData
+                required property int index
 
-                readonly property var value: modelData.value
+                readonly property var shown: root.plugin.options[index]
+                readonly property var value: shown.value
 
                 function choose(value: var): void {
-                    Options.chooseOption(root.modelData.id, modelData.id, value);
+                    Options.chooseOption(root.plugin.id, shown.id, value);
                 }
 
                 Layout.fillWidth: true
-                title: modelData.label
+                title: shown.label
 
                 Loader {
-                    sourceComponent: typeof option.value === "boolean" ? onOrOff : option.modelData.choices.length > 0 ? choice : field
+                    sourceComponent: typeof option.value === "boolean" ? onOrOff : option.shown.choices.length > 0 ? choice : field
                 }
                 Component {
                     id: onOrOff
@@ -84,17 +97,27 @@ Card {
                     Switch {
                         checked: option.value
                         Accessible.name: option.title
-                        onToggled: option.choose(checked)
+                        onToggled: {
+                            option.choose(checked);
+                            checked = Qt.binding(() => option.value);
+                        }
                     }
                 }
                 Component {
                     id: choice
 
-                    ComboBox {
-                        model: option.modelData.labels
-                        currentIndex: option.modelData.choices.indexOf(option.value)
+                    Choice {
+                        function follow(): void {
+                            currentIndex = Qt.binding(() => option.shown.choices.indexOf(option.value));
+                        }
+
+                        model: option.shown.labels
                         Accessible.name: option.title
-                        onActivated: index => option.choose(option.modelData.choices[index])
+                        Component.onCompleted: follow()
+                        onActivated: index => {
+                            option.choose(option.shown.choices[index]);
+                            follow();
+                        }
                     }
                 }
                 Component {
@@ -103,10 +126,18 @@ Card {
                     TextField {
                         readonly property bool numeric: typeof option.value === "number"
 
-                        text: numeric ? Number(option.value).toLocaleString(Qt.locale(), "f", -128) : option.value
+                        function follow(): void {
+                            text = Qt.binding(() => numeric ? Number(option.value).toLocaleString(Qt.locale(), "f", -128) : option.value);
+                        }
+
                         validator: numeric ? number : null
                         Accessible.name: option.title
-                        onEditingFinished: option.choose(numeric ? Number.fromLocaleString(Qt.locale(), text) : text)
+                        Component.onCompleted: follow()
+                        onEditingFinished: {
+                            option.choose(numeric ? Number.fromLocaleString(Qt.locale(), text) : text);
+                            // What the extension does not take is as it was.
+                            follow();
+                        }
 
                         DoubleValidator {
                             id: number
@@ -122,20 +153,33 @@ Card {
         property string asked
 
         title: Words.chooseFiles
-        onAccepted: Options.giveFile(root.modelData.id, asked, selectedFile)
+        onAccepted: Options.giveFile(root.plugin.id, asked, selectedFile)
     }
     Dialog {
         id: removal
 
         anchors.centerIn: Overlay.overlay
         modal: true
-        title: Words.removeExtension(root.modelData.name)
-        onAccepted: Options.removePlugin(root.modelData.id)
+        width: Math.min(Tokens.column, Overlay.overlay?.width ?? 0)
+        onAccepted: Options.removePlugin(root.plugin.id)
 
-        Label {
+        // The styles would take the name for formatted text in a title.
+        ColumnLayout {
             width: parent.width
-            text: Words.removeText
-            wrapMode: Text.Wrap
+            spacing: Tokens.space3
+
+            Label {
+                Layout.fillWidth: true
+                text: Words.removeExtension(root.plugin.name)
+                textFormat: Text.PlainText
+                font.weight: Tokens.strong
+                wrapMode: Text.Wrap
+            }
+            Label {
+                Layout.fillWidth: true
+                text: Words.removeText
+                wrapMode: Text.Wrap
+            }
         }
         footer: DialogButtonBox {
             ActionButton {

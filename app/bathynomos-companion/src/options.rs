@@ -1,39 +1,73 @@
 //! The settings of the app, and the plugins that the player added.
 
 use std::pin::Pin;
-use std::thread;
+use std::sync::Arc;
+use std::thread::{self, JoinHandle};
 
 use bathynomos_prepare::Interrupt;
 use bathynomos_prepare::plugin::{Plugin, PluginOption, StoreError, Value};
 use cxx_qt::{CxxQtType, Threading};
-use cxx_qt_lib::{QList, QString, QStringList, QUrl, QVariant};
+use cxx_qt_lib::{
+    QByteArray, QHash, QHashPair_i32_QByteArray, QList, QModelIndex, QString, QStringList, QUrl,
+    QVariant,
+};
 use tracing::{error, warn};
 
-use crate::bridge::ffi::{Options, Refusal};
-use crate::home::{Home, home};
+use crate::bridge::ffi::{Access, Options, Refusal};
+use crate::home::{Closed, Home, closed, home};
 use crate::language;
 use crate::preparation::{map, path_of};
 
+/// The role of the model, `Qt::UserRole`.
+const PLUGIN: i32 = 0x100;
+
+/// How much is told of what is wrong in a manifest, which can hold anything.
+const LONGEST_DETAIL: usize = 300;
+
 pub struct OptionsRust {
-    /// Whether what the player changes is kept: it is not in a second window of the app.
-    pub(crate) available: bool,
+    pub(crate) access: Access,
     pub(crate) developer: bool,
-    pub(crate) plugins: QList<QVariant>,
     pub(crate) adding: bool,
     /// Why the last plugin was not added.
     pub(crate) refusal: Refusal,
     pub(crate) detail: QString,
+    plugins: Vec<Added>,
+    /// The thread that adds a plugin, and what stops it.
+    addition: Option<(JoinHandle<()>, Arc<Interrupt>)>,
+}
+
+/// A plugin that the player added.
+#[derive(Clone, PartialEq)]
+struct Added {
+    plugin: Plugin,
+    used: bool,
 }
 
 impl Default for OptionsRust {
     fn default() -> Self {
         Self {
-            available: home().is_some(),
+            access: match closed() {
+                None => Access::Open,
+                Some(Closed::Elsewhere) => Access::Elsewhere,
+                Some(Closed::Failed) => Access::Failed,
+            },
             developer: home().is_some_and(|home| home.settings().developer),
-            plugins: home().map(shown).unwrap_or_default(),
             adding: false,
             refusal: Refusal::None,
             detail: QString::default(),
+            plugins: home().map(added).unwrap_or_default(),
+            addition: None,
+        }
+    }
+}
+
+impl Drop for OptionsRust {
+    fn drop(&mut self) {
+        if let Some((adding, interrupt)) = self.addition.take() {
+            interrupt.stop();
+            if adding.join().is_err() {
+                error!("a thread panicked");
+            }
         }
     }
 }
@@ -58,14 +92,17 @@ impl Options {
             return;
         }
         let window = self.qt_thread();
+        let interrupt = Arc::new(Interrupt::new());
+        let stopped = Arc::clone(&interrupt);
         // A plugin can be large.
         let adding = thread::Builder::new().name("plugin".into()).spawn(move || {
-            let added = home.plugins().add(&archive, &Interrupt::new());
+            let added = home.plugins().add(&archive, &stopped);
             // The window may be gone.
             let _ = window.queue(move |options| options.added(added));
         });
         match adding {
-            Ok(_) => {
+            Ok(adding) => {
+                self.as_mut().rust_mut().addition = Some((adding, interrupt));
                 self.as_mut().refuse(Refusal::None, "");
                 self.set_adding(true);
             }
@@ -85,7 +122,7 @@ impl Options {
                 StoreError::Io(_) => Refusal::NotKept,
             };
             let detail = match refusal {
-                Refusal::Invalid => error.to_string(),
+                Refusal::Invalid => error.to_string().chars().take(LONGEST_DETAIL).collect(),
                 _ => String::new(),
             };
             self.as_mut().refuse(refusal, &detail);
@@ -94,7 +131,13 @@ impl Options {
     }
 
     pub fn remove_plugin(self: Pin<&mut Self>, plugin: &QString) {
-        self.change(plugin, |home, plugin| home.plugins().remove(plugin));
+        self.change(plugin, |home, plugin| {
+            home.plugins().remove(plugin)?;
+            // One of this name that comes later is a new one.
+            home.change(|settings| {
+                settings.off.remove(&plugin.manifest.id);
+            })
+        });
     }
 
     pub fn use_plugin(mut self: Pin<&mut Self>, plugin: &QString, used: bool) {
@@ -171,11 +214,63 @@ impl Options {
     }
 
     pub fn refresh_plugins(mut self: Pin<&mut Self>) {
-        let plugins = home().map(shown).unwrap_or_default();
-        if self.plugins != plugins {
-            self.as_mut().rust_mut().plugins = plugins;
-            self.plugins_changed();
+        let plugins = home().map(added).unwrap_or_default();
+        // A row stays as long as its manifest: the window may be in the middle of a change there.
+        let is_same = |one: &Added, other: &Added| one.plugin.manifest == other.plugin.manifest;
+        for row in (0..self.plugins.len()).rev() {
+            if !plugins.iter().any(|new| is_same(new, &self.plugins[row])) {
+                self.as_mut().take_out(row);
+            }
         }
+        for (row, new) in plugins.into_iter().enumerate() {
+            if self.plugins.get(row).is_some_and(|old| is_same(old, &new)) {
+                self.as_mut().rust_mut().plugins[row] = new;
+                continue;
+            }
+            let place = row as i32;
+            self.as_mut()
+                .begin_insert_rows(&QModelIndex::default(), place, place);
+            self.as_mut().rust_mut().plugins.insert(row, new);
+            self.as_mut().end_insert_rows();
+        }
+        if self.plugins.is_empty() {
+            return;
+        }
+        // Even what is as before: the files given may be gone.
+        let first = self.index(0, 0, &QModelIndex::default());
+        let last = self.index(self.plugins.len() as i32 - 1, 0, &QModelIndex::default());
+        self.data_changed(&first, &last, &QList::default());
+    }
+
+    fn take_out(mut self: Pin<&mut Self>, row: usize) {
+        let place = row as i32;
+        self.as_mut()
+            .begin_remove_rows(&QModelIndex::default(), place, place);
+        self.as_mut().rust_mut().plugins.remove(row);
+        self.end_remove_rows();
+    }
+
+    pub fn row_count(&self, parent: &QModelIndex) -> i32 {
+        if parent.is_valid() {
+            0
+        } else {
+            self.plugins.len() as i32
+        }
+    }
+
+    pub fn data(&self, index: &QModelIndex, role: i32) -> QVariant {
+        let row = usize::try_from(index.row()).ok();
+        let added = row.and_then(|row| self.plugins.get(row));
+        match added {
+            Some(added) if role == PLUGIN => shown(added),
+            _ => QVariant::default(),
+        }
+    }
+
+    pub fn role_names(&self) -> QHash<QHashPair_i32_QByteArray> {
+        let mut names = QHash::<QHashPair_i32_QByteArray>::default();
+        names.insert(PLUGIN, QByteArray::from("plugin"));
+        names
     }
 
     fn set_adding(mut self: Pin<&mut Self>, adding: bool) {
@@ -191,38 +286,43 @@ impl Options {
     }
 }
 
-/// The plugins as the window shows them.
-fn shown(home: &Home) -> QList<QVariant> {
-    let language = language::spoken();
+fn added(home: &Home) -> Vec<Added> {
     let off = home.settings().off;
     let plugins = home.plugins().list().unwrap_or_else(|error| {
         error!(%error, "the plugins cannot be read");
         Vec::new()
     });
-    let plugins = plugins.iter().map(|plugin| {
-        let manifest = &plugin.manifest;
-        let options = manifest.options.iter();
-        let options = options.map(|option| shown_option(plugin, option, &language));
-        let files = manifest.files.iter().map(|asked| {
-            let path = plugin.file(asked).and_then(|path| path.file_name());
-            map(&[
-                ("id", text(&asked.id)),
-                ("label", text(manifest.translated(&asked.label, &language))),
-                ("required", QVariant::from(&asked.required)),
-                ("file", text(&path.unwrap_or_default().to_string_lossy())),
-            ])
-        });
+    let added = plugins.into_iter().map(|plugin| Added {
+        used: !off.contains(&plugin.manifest.id),
+        plugin,
+    });
+    added.collect()
+}
+
+/// A plugin as the window shows it.
+fn shown(Added { plugin, used }: &Added) -> QVariant {
+    let language = language::spoken();
+    let manifest = &plugin.manifest;
+    let options = manifest.options.iter();
+    let options = options.map(|option| shown_option(plugin, option, &language));
+    let files = manifest.files.iter().map(|asked| {
+        let path = plugin.file(asked).and_then(|path| path.file_name());
         map(&[
-            ("id", text(&manifest.id)),
-            ("name", text(&manifest.name)),
-            ("version", text(&manifest.version)),
-            ("runs", QVariant::from(&manifest.exec.is_some())),
-            ("used", QVariant::from(&!off.contains(&manifest.id))),
-            ("options", list(options)),
-            ("files", list(files)),
+            ("id", text(&asked.id)),
+            ("label", text(manifest.translated(&asked.label, &language))),
+            ("required", QVariant::from(&asked.required)),
+            ("file", text(&path.unwrap_or_default().to_string_lossy())),
         ])
     });
-    plugins.collect::<Vec<_>>().into()
+    map(&[
+        ("id", text(&manifest.id)),
+        ("name", text(&manifest.name)),
+        ("version", text(&manifest.version)),
+        ("runs", QVariant::from(&manifest.exec.is_some())),
+        ("used", QVariant::from(used)),
+        ("options", list(options)),
+        ("files", list(files)),
+    ])
 }
 
 fn shown_option(plugin: &Plugin, option: &PluginOption, language: &str) -> QVariant {

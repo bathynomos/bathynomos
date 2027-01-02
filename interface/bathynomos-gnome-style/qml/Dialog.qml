@@ -13,6 +13,7 @@ T.Dialog {
     header: Label {
         visible: control.title
         text: control.title
+        textFormat: Text.PlainText
         font.weight: Tokens.strong
         topPadding: 2 * Tokens.margin
         horizontalAlignment: Text.AlignHCenter
