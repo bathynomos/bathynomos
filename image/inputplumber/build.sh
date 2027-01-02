@@ -3,8 +3,8 @@
 # BathynomOS's patches applied, and installs it into the image. Called by
 # third-party.sh.
 #
-# Patches. 0006 and 0008 are BathynomOS's own, and 0009 says when it goes; the
-# others are dropped once an upstream release includes them:
+# Patches. 0006, 0008 and 0022 are BathynomOS's own, and 0009 says when it goes;
+# the others are dropped once an upstream release includes them:
 # - 0001: a target device stopped over D-Bus stays in its composite device, so
 #   the next suspend or GamepadOrder write leaves the device without a virtual
 #   gamepad.
@@ -60,6 +60,10 @@
 #   stick into a pointer.
 # - 0021: a button of the virtual mouse held while a profile is loaded stays
 #   pressed, and its next press is dropped.
+# - 0022: the HDMI-CEC channel of a television, which the kernel shows as an input
+#   device, becomes a gamepad. It counts as a controller that is not built in, so
+#   it is player 1 of a docked handheld, whose own controls are then silent in a
+#   game for one player (ADR 0023).
 #
 # The source comes from GitHub at build time, and so does the git dependency
 # its Cargo.lock pins (evdev); both are checked by their commit hashes.

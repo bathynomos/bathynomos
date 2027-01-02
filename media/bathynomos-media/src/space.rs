@@ -154,10 +154,11 @@ impl Space {
             .collect()
     }
 
-    /// Changes what the player has, under every page.
+    /// Changes what the player has, under every page. That of a title which is gone closes.
     pub fn renew(&mut self, collection: Collection, now: Timestamp) {
         self.home = Home::new(&collection.started, &collection.held, now);
-        self.collection = collection;
+        let before = std::mem::replace(&mut self.collection, collection);
+        self.leave_gone(&before.held);
         for place in 0..self.pages.len() {
             let sections = match &self.pages[place].about {
                 About::Home => self.of_home(),
@@ -165,6 +166,26 @@ impl Space {
                 _ => continue,
             };
             self.pages[place].renew(sections);
+        }
+    }
+
+    /// Closes the pages of the titles that were held `before`, and are not any more. One may
+    /// be held under another name: on a server as on a drive, or once its file was opened,
+    /// which may also tell its author.
+    fn leave_gone(&mut self, before: &[Title]) {
+        let was_held: HashSet<_> = before.iter().map(|it| &it.id).collect();
+        let held: HashSet<_> = self.collection.held.iter().map(|it| &it.id).collect();
+        let is_gone = |title: &&Title| !held.contains(&title.id);
+        let gone = before.iter().filter(is_gone);
+        let is_open = |title: &&Title| self.pages.iter().any(|page| page.is_of(&title.id));
+        let gone: Vec<_> = gone.filter(is_open).collect();
+        for title in gone {
+            let held = self.collection.held.iter();
+            let mut same = held.filter(|it| !was_held.contains(&it.id) && may_be_same(it, title));
+            match (same.next().cloned(), same.next()) {
+                (Some(now), None) => self.rename(&title.id, &now),
+                _ => self.pages.retain(|page| !page.is_of(&title.id)),
+            }
         }
     }
 
@@ -406,6 +427,13 @@ impl Space {
     }
 }
 
+/// Whether what two titles tell of themselves agrees.
+fn may_be_same(one: &Title, other: &Title) -> bool {
+    one.medium == other.medium
+        && sort_key(&one.name) == sort_key(&other.name)
+        && (one.by.is_empty() || other.by.is_empty() || sort_key(&one.by) == sort_key(&other.by))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -621,6 +649,63 @@ mod tests {
         );
         let focused = space.page().focused().and_then(|(_, it)| it.title());
         assert_eq!(focused.map(|title| &title.name[..]), Some("Alix"));
+    }
+
+    #[test]
+    fn the_page_of_a_title_closes_when_it_is_gone() {
+        let open = || {
+            let mut space = space();
+            space.go_to(Medium::Podcasts);
+            space.press(Button::Down, 2);
+            assert_eq!(
+                space.press(Button::Confirm, 2),
+                Outcome::Asked(Ask::Tell(id("Waves")))
+            );
+            space
+        };
+        let without = || {
+            let mut collection = collection();
+            collection.held.retain(|it| it.id != id("Waves"));
+            collection
+        };
+
+        let mut space = open();
+        space.renew(collection(), Timestamp::UNIX_EPOCH);
+        assert!(space.page().is_of(&id("Waves")));
+        space.renew(without(), Timestamp::UNIX_EPOCH);
+        assert_eq!(space.page().about, About::Medium(Medium::Podcasts));
+
+        // A server tells it now, or its file was opened, which names its author.
+        let elsewhere = |name, by: &str| Title {
+            id: id(name),
+            by: by.to_owned(),
+            ..title(Medium::Podcasts, "Waves")
+        };
+        for by in ["", "Ada"] {
+            let mut space = open();
+            let mut collection = without();
+            collection.held.push(elsewhere("waves-elsewhere", by));
+            space.renew(collection, Timestamp::UNIX_EPOCH);
+            assert!(space.page().is_of(&id("waves-elsewhere")));
+        }
+
+        // The other one of that name was there all along.
+        let mut space = open();
+        let mut both = collection();
+        both.held.push(elsewhere("other-waves", ""));
+        space.renew(both, Timestamp::UNIX_EPOCH);
+        let mut other = without();
+        other.held.push(elsewhere("other-waves", ""));
+        space.renew(other, Timestamp::UNIX_EPOCH);
+        assert_eq!(space.page().about, About::Medium(Medium::Podcasts));
+
+        // Nothing tells which of two it is.
+        let mut space = open();
+        let mut collection = without();
+        let two = ["Ada", "Zoe"].map(|by| elsewhere(by, by));
+        collection.held.extend(two);
+        space.renew(collection, Timestamp::UNIX_EPOCH);
+        assert_eq!(space.page().about, About::Medium(Medium::Podcasts));
     }
 
     #[test]

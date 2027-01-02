@@ -215,7 +215,33 @@ struct Told {
     left: Option<Box<dyn FnOnce(Left) + Send>>,
 }
 
+/// Tells the server, through `teller`, where the viewer is in a video that starts at
+/// `start`, in seconds.
+pub fn follow(video: OnServer, start: f64, teller: Arc<Worker>) -> impl Memory + Send + use<> {
+    Told::begin(video, start, None, teller, None)
+}
+
 impl Told {
+    fn begin(
+        video: OnServer,
+        start: f64,
+        choices: Option<ChoiceOf>,
+        teller: Arc<Worker>,
+        left: Option<Box<dyn FnOnce(Left) + Send>>,
+    ) -> Self {
+        let told = Self {
+            video,
+            choices,
+            teller,
+            position: start,
+            has_played: false,
+            is_over: false,
+            left,
+        };
+        told.tell(Moment::Start);
+        told
+    }
+
     fn tell(&self, moment: Moment) {
         let (video, position) = (self.video.clone(), self.position);
         let place = match moment {
@@ -403,16 +429,14 @@ impl Source {
         teller: Arc<Worker>,
         left: impl FnOnce(Left) + Send + 'static,
     ) -> Self {
-        let told = Told {
-            video: on_server.clone(),
-            choices: video.choices.clone(),
+        let choices = video.choices.clone();
+        let told = Told::begin(
+            on_server.clone(),
+            video.start,
+            choices,
             teller,
-            position: video.start,
-            has_played: false,
-            is_over: false,
-            left: Some(Box::new(left)),
-        };
-        told.tell(Moment::Start);
+            Some(Box::new(left)),
+        );
         if let Some(local) = local {
             return Self {
                 reading: Some(Reading {

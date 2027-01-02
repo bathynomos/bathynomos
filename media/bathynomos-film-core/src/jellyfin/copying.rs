@@ -4,9 +4,6 @@ use bathynomos_kit::copying::Part;
 
 use super::{Result, Server};
 
-/// Larger than any subtitles, in bytes.
-const LARGEST_SUBTITLES: u64 = 64 * 1024 * 1024;
-
 impl Server {
     /// The file of a video from `start` on, `length` bytes at most. `version` is
     /// that of what was read before `start`.
@@ -18,9 +15,10 @@ impl Server {
     }
 
     /// The file of subtitles that [`Self::subtitles`] told of.
-    pub fn subtitles_file(&self, location: &str) -> Result<Vec<u8>> {
+    /// At most this many bytes of them.
+    pub fn subtitles_file(&self, location: &str, most: u64) -> Result<Vec<u8>> {
         let mut answer = self.common.agent().get(location).call()?;
-        let body = answer.body_mut().with_config().limit(LARGEST_SUBTITLES);
+        let body = answer.body_mut().with_config().limit(most);
         Ok(body.read_to_vec()?)
     }
 }
