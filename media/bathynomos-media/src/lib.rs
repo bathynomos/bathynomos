@@ -20,6 +20,6 @@ mod watching;
 pub use bookmarks::Bookmarks;
 pub use books::Books;
 pub use films::{Films, Video};
-pub use podcasts::Podcasts;
+pub use podcasts::{Answer, Podcasts};
 pub use reader::FilmReader;
 pub use songs::{Heard, Songs};

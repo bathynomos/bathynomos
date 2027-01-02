@@ -4,16 +4,19 @@ use std::cmp::Reverse;
 use std::collections::HashMap;
 use std::convert::Infallible;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use std::{io, thread};
 
 use bathynomos_audio_core::book::{Book, File};
+use bathynomos_audio_core::directory::{self, Directory};
 use bathynomos_audio_core::library::Song;
-use bathynomos_audio_core::server::Server;
-use bathynomos_audio_core::server::feeds::{Feeds, Show};
+use bathynomos_audio_core::podcasts::Podcast;
+use bathynomos_audio_core::server::feeds::{self, Feeds, Show};
+use bathynomos_audio_core::server::{Server, Trouble};
 use bathynomos_audio_core::track::Track;
 use bathynomos_kit::covers::AccountCovers;
+use jiff::Timestamp;
 use tracing::warn;
 
 use crate::bookmarks::Bookmarks;
@@ -36,8 +39,27 @@ pub struct Podcasts {
     server: Arc<dyn Server>,
     bookmarks: Arc<Bookmarks>,
     covers: Option<Arc<AccountCovers>>,
+    /// What was found last, by the addresses of the feeds.
+    found: Mutex<HashMap<String, Found>>,
     /// Closes with this, and ends the thread that reads them again.
     renewer: Mutex<Option<Sender<Infallible>>>,
+}
+
+/// What was looked for.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Answer {
+    /// The podcast at the address that was typed.
+    At(Box<Title>),
+    /// Those that the words name, the likeliest first.
+    Named(Vec<Title>),
+}
+
+/// A podcast that is not followed.
+#[derive(Default)]
+struct Found {
+    cover: Option<String>,
+    /// What its feed tells, once it is read.
+    podcast: Option<Podcast>,
 }
 
 /// A podcast, and its episodes from the last one.
@@ -57,6 +79,7 @@ impl Podcasts {
             feeds,
             bookmarks,
             covers,
+            found: Mutex::default(),
             renewer: Mutex::default(),
         }
     }
@@ -98,6 +121,115 @@ impl Podcasts {
         let mut kept = self.renewer.lock().unwrap_or_else(PoisonError::into_inner);
         *kept = Some(renewer);
         Ok(())
+    }
+
+    /// Waits for the directories, or for the server of the feed.
+    pub fn find(&self, words: &str) -> Result<Answer, Trouble> {
+        if directory::is_address(words) {
+            return Ok(Answer::At(Box::new(self.find_at(words)?)));
+        }
+        let found = Directory::default().find(words);
+        let found = found.map_err(|error| Trouble::from(&error))?;
+        let mut known = self.found();
+        known.clear();
+        let titles = found.into_iter().map(|it| {
+            let cover = it.cover.as_deref().map(feeds::cover_at);
+            let found = Found {
+                cover: cover.clone(),
+                podcast: None,
+            };
+            known.insert(it.address.clone(), found);
+            found_title(it.address, it.title, it.author, cover)
+        });
+        let titles: Vec<_> = titles.collect();
+        drop(known);
+        let titles = titles.into_iter().map(|title| self.known(title));
+        Ok(Answer::Named(titles.collect()))
+    }
+
+    fn find_at(&self, typed: &str) -> Result<Title, Trouble> {
+        let podcast = self.feeds.find(typed);
+        let podcast = podcast.map_err(|error| Trouble::from(&error))?;
+        let address = podcast.address().to_owned();
+        let show = Show::from(&podcast);
+        let found = Found {
+            cover: show.cover.clone(),
+            podcast: Some(podcast),
+        };
+        self.found().insert(address.clone(), found);
+        let title = found_title(address, show.title, show.author, show.cover);
+        Ok(self.known(title))
+    }
+
+    /// This title, or that of the podcast which is followed at its address.
+    fn known(&self, title: Title) -> Title {
+        let Id::FoundPodcast(address) = &title.id else {
+            return title;
+        };
+        let show = self.feeds.show_at(address);
+        let followed = show.and_then(|show| self.of_shelf(&show.shelf));
+        followed.map_or(title, |followed| Title::from(&followed))
+    }
+
+    /// What the feed at this address tells of its podcast. Waits for its server.
+    pub fn look_at(&self, address: &str) -> Result<Told, Trouble> {
+        let show = Show::from(&self.podcast_at(address)?);
+        Ok(Told {
+            facts: show.author.into_iter().collect(),
+            summary: show.about,
+            ..Told::default()
+        })
+    }
+
+    fn podcast_at(&self, address: &str) -> Result<Podcast, Trouble> {
+        let found = self.found();
+        if let Some(podcast) = found.get(address).and_then(|it| it.podcast.clone()) {
+            return Ok(podcast);
+        }
+        drop(found);
+        let podcast = self
+            .feeds
+            .find(address)
+            .map_err(|error| Trouble::from(&error))?;
+        let mut found = self.found();
+        found.entry(address.to_owned()).or_default().podcast = Some(podcast.clone());
+        Ok(podcast)
+    }
+
+    /// Follows the podcast at this address from now on. Waits for its server, if its feed
+    /// was not read yet.
+    pub fn follow(&self, address: &str) -> Result<Title, Trouble> {
+        let mut podcast = self.podcast_at(address)?;
+        podcast.followed = Timestamp::now();
+        let shelf = self.feeds.follow(podcast).map_err(|error| {
+            warn!(%error, "a podcast is not followed");
+            Trouble::Failed
+        })?;
+        let followed = self.of_shelf(&shelf).ok_or(Trouble::Failed)?;
+        Ok(Title::from(&followed))
+    }
+
+    /// Leaves a podcast out, which can be followed again. What was heard of it is not
+    /// forgotten. `None` when it is not followed.
+    pub fn unfollow(&self, shelf: &str) -> io::Result<Option<Title>> {
+        let followed = self.of_shelf(shelf);
+        let id = feeds::podcast_of(shelf);
+        let address = id.and_then(|id| Some((id, self.feeds.address(id)?)));
+        let (Some(Followed { show, .. }), Some((id, address))) = (followed, address) else {
+            return Ok(None);
+        };
+        self.feeds.leave(id)?;
+        let found = Found {
+            cover: show.cover.clone(),
+            podcast: None,
+        };
+        self.found().insert(address.clone(), found);
+        let title = found_title(address, show.title, show.author, show.cover);
+        Ok(Some(title))
+    }
+
+    fn found(&self) -> MutexGuard<'_, HashMap<String, Found>> {
+        self.found.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// By their titles.
@@ -190,6 +322,29 @@ fn book(episode: &Song) -> Book {
     Book::new(vec![File::from(episode)])
 }
 
+fn found_title(
+    address: String,
+    name: String,
+    author: Option<String>,
+    cover: Option<String>,
+) -> Title {
+    Title {
+        id: Id::FoundPodcast(address),
+        part_of: None,
+        medium: Medium::Podcasts,
+        name,
+        number: None,
+        by: author.unwrap_or_default(),
+        length: None,
+        added: None,
+        reached: None,
+        pictures: Pictures {
+            cover: cover.unwrap_or_default(),
+            ..Pictures::default()
+        },
+    }
+}
+
 /// Dated by its last episode, if it came out since the listener follows it.
 impl From<&Followed> for Title {
     fn from(Followed { show, episodes }: &Followed) -> Self {
@@ -262,6 +417,7 @@ impl Source for Podcasts {
                 let mut shows = self.feeds.shows().into_iter();
                 shows.find(|it| it.shelf == *shelf)?.cover?
             }
+            Id::FoundPodcast(address) => self.found().get(address)?.cover.clone()?,
             Id::PodcastEpisode(episode) | Id::Song(episode) => {
                 let mut songs = self.server.songs().ok()?.into_iter();
                 songs.find(|it| it.id == *episode)?.cover?
@@ -289,7 +445,6 @@ mod tests {
     use std::path::Path;
 
     use bathynomos_audio_core::book::{Bookmark, Place};
-    use jiff::Timestamp;
 
     use super::*;
 
@@ -397,6 +552,34 @@ mod tests {
         let told = podcasts.told(&tides.id).ok_or("it is gone")?;
         assert!(told.is_under_way);
         assert_eq!(told.sections[0].entries.len(), 3);
+        Ok(())
+    }
+
+    #[test]
+    fn a_podcast_is_found_by_its_address_then_followed_or_not() -> Result<(), Box<dyn Error>> {
+        let directory = tempfile::tempdir()?;
+        let podcasts = podcasts(directory.path(), &feed("episodic")?)?;
+        let address = feed("episodic")?;
+        let find = || podcasts.find(&address).map_err(|it| format!("{it:?}"));
+        let found = find()?;
+        let id = Id::FoundPodcast(address.clone());
+        let Answer::At(title) = found else {
+            return Err("it was looked for by its name".into());
+        };
+        assert_eq!(title.id, id);
+        let told = podcasts.look_at(&address).map_err(|it| format!("{it:?}"))?;
+        assert_eq!(told.facts, ["Ada Morel"]);
+
+        let followed = podcasts.follow(&address).map_err(|it| format!("{it:?}"))?;
+        assert_eq!(find()?, Answer::At(Box::new(followed.clone())));
+        assert!(podcasts.told(&followed.id).is_some());
+        let Id::Podcast(shelf) = &followed.id else {
+            return Err("it is no podcast".into());
+        };
+        let left = podcasts.unfollow(shelf)?;
+        assert_eq!(left.map(|it| it.id), Some(id));
+        assert!(podcasts.told(&followed.id).is_none());
+        assert_eq!(podcasts.unfollow(shelf)?, None);
         Ok(())
     }
 

@@ -45,6 +45,8 @@ pub enum Id {
     /// By the shelf of its episodes.
     Podcast(String),
     PodcastEpisode(String),
+    /// One that the player does not follow, by the address of its feed.
+    FoundPodcast(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -63,6 +63,7 @@ impl MediaSpace {
             let _ = there.queue(move |space| space.take_report(report));
         };
         let player = Player::new(program, |track: Track| track.open(), report);
+        self.as_mut().open_search(Arc::clone(&sounds.podcasts))?;
         self.as_mut().rust_mut().stage = Some(Sound {
             stage: Stage::default(),
             sounds,
@@ -141,6 +142,15 @@ impl MediaSpace {
         self.with_stage(|stage| {
             if stage.is_playing() {
                 stage.toggle();
+            }
+        });
+    }
+
+    /// Stops what plays if it is of this podcast, which is no longer followed.
+    pub(crate) fn close_podcast(self: Pin<&mut Self>, shelf: &str) {
+        self.with_stage(|stage| {
+            if stage.song().is_some_and(|it| it.song().shelf == *shelf) {
+                stage.play(Queue::default());
             }
         });
     }
@@ -302,12 +312,12 @@ fn told_stage(stage: &Stage) -> Map {
     let button = buttons.iter().position(|it| *it == stage.control());
     let (upcoming, is_on_removal) = stage.queue_focus();
     let (face, focus) = match (stage.choice(), stage.face()) {
-        (Some((Choice::Speed, focus)), _) => (ffi::Face::SpeedFace, Some(focus)),
-        (Some((Choice::Timer, focus)), _) => (ffi::Face::TimerFace, Some(focus)),
-        (None, Face::Cover) => (ffi::Face::CoverFace, button),
-        (None, Face::Words) => (ffi::Face::WordsFace, stage.line()),
-        (None, Face::Queue) => (ffi::Face::QueueFace, Some(upcoming)),
-        (None, Face::Chapters) => (ffi::Face::ChaptersFace, Some(stage.chapter_focus())),
+        (Some((Choice::Speed, focus)), _) => (ffi::SoundFace::SpeedFace, Some(focus)),
+        (Some((Choice::Timer, focus)), _) => (ffi::SoundFace::TimerFace, Some(focus)),
+        (None, Face::Cover) => (ffi::SoundFace::CoverFace, button),
+        (None, Face::Words) => (ffi::SoundFace::WordsFace, stage.line()),
+        (None, Face::Queue) => (ffi::SoundFace::QueueFace, Some(upcoming)),
+        (None, Face::Chapters) => (ffi::SoundFace::ChaptersFace, Some(stage.chapter_focus())),
     };
     let buttons = buttons.into_iter();
     let buttons = buttons.map(|button| QVariant::from(&shown_control(button).repr));

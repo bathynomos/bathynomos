@@ -45,6 +45,21 @@ pub struct Show {
     pub followed: Timestamp,
 }
 
+impl From<&Podcast> for Show {
+    fn from(podcast: &Podcast) -> Self {
+        let feed = &podcast.feed;
+        Self {
+            shelf: outside(OWNER, &podcast.id.to_string()),
+            title: feed.title.clone(),
+            author: feed.author.clone(),
+            about: feed.about.clone(),
+            cover: feed.cover.as_ref().map(|it| outside(OWNER, it.as_str())),
+            is_serial: feed.is_serial,
+            followed: podcast.followed,
+        }
+    }
+}
+
 /// What came of reading the podcasts again.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Renewal {
@@ -95,20 +110,18 @@ impl Feeds {
     /// Those that the listener follows, by their titles, with the names of
     /// [`Self::server`].
     pub fn shows(&self) -> Vec<Show> {
+        self.lock().all().iter().map(Show::from).collect()
+    }
+
+    /// The one that the listener follows at this address.
+    pub fn show_at(&self, address: &str) -> Option<Show> {
+        self.lock().at(address).map(Show::from)
+    }
+
+    /// Where the feed of a podcast is. It can hold a key of the listener.
+    pub fn address(&self, podcast: Uuid) -> Option<String> {
         let podcasts = self.lock();
-        let shows = podcasts.all().iter().map(|podcast| {
-            let feed = &podcast.feed;
-            Show {
-                shelf: outside(OWNER, &podcast.id.to_string()),
-                title: feed.title.clone(),
-                author: feed.author.clone(),
-                about: feed.about.clone(),
-                cover: feed.cover.as_ref().map(|it| outside(OWNER, it.as_str())),
-                is_serial: feed.is_serial,
-                followed: podcast.followed,
-            }
-        });
-        shows.collect()
+        Some(podcasts.get(podcast)?.address().to_owned())
     }
 
     /// The podcast at this address, as someone types it.
@@ -171,6 +184,11 @@ impl Feeds {
     fn lock(&self) -> MutexGuard<'_, Podcasts> {
         self.podcasts.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// What names outside the picture at this address, for a podcast that is not followed.
+pub fn cover_at(address: &str) -> String {
+    outside(OWNER, address)
 }
 
 /// The podcast of a song, or of a [shelf](Song::shelf), as they are named outside.

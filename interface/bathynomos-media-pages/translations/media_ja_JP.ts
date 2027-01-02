@@ -439,6 +439,67 @@
     </message>
 </context>
 <context>
+    <name>KeyWords</name>
+    <message>
+        <source>abc</source>
+        <extracomment>On the key of the on-screen keyboard that shows the letters again.</extracomment>
+        <translation>abc</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <extracomment>On the space bar of the on-screen keyboard.</extracomment>
+        <translation>空白</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <extracomment>On the key of the on-screen keyboard that accepts the text.</extracomment>
+        <translation>完了</translation>
+    </message>
+    <message>
+        <source>Keyboard layout: %1</source>
+        <extracomment>The spoken name of the key that changes where the letters of the on-screen keyboard stand. %1 is where they stand: &quot;AZERTY&quot;.</extracomment>
+        <translation>キーボード配列：%1</translation>
+    </message>
+    <message>
+        <source>Backspace</source>
+        <extracomment>The spoken name of the key that erases the character before.</extracomment>
+        <translation>削除</translation>
+    </message>
+    <message>
+        <source>Shift, locked</source>
+        <extracomment>The spoken name of the Shift key while all letters are capitals.</extracomment>
+        <translation>シフト、固定</translation>
+    </message>
+    <message>
+        <source>Shift, on</source>
+        <extracomment>The spoken name of the Shift key while the next letter is a capital.</extracomment>
+        <translation>シフト、オン</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>シフト</translation>
+    </message>
+    <message>
+        <source>Letters</source>
+        <extracomment>The spoken names of the key that changes the page of the keyboard.</extracomment>
+        <translation>英字</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>記号</translation>
+    </message>
+    <message>
+        <source>Caret left</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>カーソルを左へ</translation>
+    </message>
+    <message>
+        <source>Caret right</source>
+        <extracomment>The spoken name of the key that moves the caret in the text.</extracomment>
+        <translation>カーソルを右へ</translation>
+    </message>
+</context>
+<context>
     <name>MediaView</name>
     <message>
         <source>Films</source>
@@ -493,6 +554,20 @@
         <translation>すべての本とコミック</translation>
     </message>
     <message>
+        <source>Add a podcast</source>
+        <translation>ポッドキャストを追加</translation>
+    </message>
+    <message>
+        <source>Follow</source>
+        <extracomment>A button: to have the new episodes of a podcast.</extracomment>
+        <translation>フォロー</translation>
+    </message>
+    <message>
+        <source>Stop following</source>
+        <extracomment>A button: to have the new episodes of a podcast no more.</extracomment>
+        <translation>フォローを解除</translation>
+    </message>
+    <message>
         <source>Listen</source>
         <translation>聴く</translation>
     </message>
@@ -513,6 +588,11 @@
         <translation>戻る</translation>
     </message>
     <message>
+        <source>Podcasts for “%1”</source>
+        <extracomment>%1 is what the player looked for.</extracomment>
+        <translation>「%1」のポッドキャスト</translation>
+    </message>
+    <message>
         <source>Now playing</source>
         <translation>再生中</translation>
     </message>
@@ -523,6 +603,14 @@
     <message>
         <source>This book did not open</source>
         <translation>この本を開けませんでした</translation>
+    </message>
+    <message>
+        <source>This podcast cannot be followed now</source>
+        <translation>このポッドキャストは現在フォローできません</translation>
+    </message>
+    <message>
+        <source>Its feed did not answer. Try again later.</source>
+        <translation>フィードから応答がありませんでした。後でもう一度お試しください。</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>
@@ -543,6 +631,45 @@
     <message>
         <source>Something went wrong. Try again in a moment.</source>
         <translation>問題が発生しました。しばらくしてからもう一度お試しください。</translation>
+    </message>
+</context>
+<context>
+    <name>SearchPage</name>
+    <message>
+        <source>Hold for accents</source>
+        <translation>長押しでアクセント記号</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>戻る</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>キャンセル</translation>
+    </message>
+    <message>
+        <source>Which podcast do you want to add?</source>
+        <translation>どのポッドキャストを追加しますか？</translation>
+    </message>
+    <message>
+        <source>Searching…</source>
+        <translation>検索中…</translation>
+    </message>
+    <message>
+        <source>Its name, or the address of its feed.</source>
+        <translation>名前、またはフィードのアドレス。</translation>
+    </message>
+    <message>
+        <source>No podcast was found. Check its name, or type the address of its feed.</source>
+        <translation>ポッドキャストが見つかりません。名前を確認するか、フィードのアドレスを入力してください。</translation>
+    </message>
+    <message>
+        <source>Nothing answers. Check the connection to the internet.</source>
+        <translation>応答がありません。インターネット接続を確認してください。</translation>
+    </message>
+    <message>
+        <source>The search did not work. Try again later.</source>
+        <translation>検索できませんでした。後でもう一度お試しください。</translation>
     </message>
 </context>
 <context>

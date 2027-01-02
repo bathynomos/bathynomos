@@ -50,6 +50,10 @@ pub enum Layout {
 pub enum Action {
     /// Play, read or listen, from the place that was left.
     Open,
+    /// Look for a podcast, to follow it.
+    Find,
+    Follow,
+    Unfollow,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -112,6 +116,8 @@ impl Section {
 pub enum About {
     Home,
     Medium(Medium),
+    /// What these words found.
+    Found(String),
     Title(Box<Title>),
 }
 
@@ -127,6 +133,8 @@ pub struct Page {
     section: usize,
     /// The entry of each section that has the focus, or gets it back.
     places: Vec<usize>,
+    /// The player gave the focus to an entry.
+    is_chosen: bool,
 }
 
 impl Page {
@@ -139,6 +147,7 @@ impl Page {
             sections: Arc::default(),
             section: 0,
             places: Vec::new(),
+            is_chosen: false,
         };
         page.renew(sections);
         page
@@ -163,7 +172,18 @@ impl Page {
         matches!(&self.about, About::Title(title) if title.id == *id)
     }
 
-    /// Changes what it shows. The focus stays on its entry, follows it to another section, or
+    /// The section that has the focus at first: what can be done comes before the titles
+    /// only on the page of one.
+    fn start(&self) -> usize {
+        if matches!(self.about, About::Title(_)) {
+            return 0;
+        }
+        let mut sections = self.sections.iter();
+        let titles = sections.position(|section| section.heading != Heading::Actions);
+        titles.unwrap_or(0)
+    }
+
+    /// Changes what it shows. Once the player chose an entry, the focus stays on its entry, follows it to another section, or
     /// goes to what took its place.
     pub fn renew(&mut self, sections: Vec<Section>) {
         let sections: Vec<_> = sections
@@ -192,6 +212,11 @@ impl Page {
             .unwrap_or_else(|| self.section.min(sections.len().saturating_sub(1)));
         let focused = self.focused().map(|(_, entry)| entry.clone());
         (self.sections, self.section, self.places) = (sections.into(), section, places);
+        if !self.is_chosen {
+            self.section = self.start();
+            self.places.fill(0);
+            return;
+        }
         let Some(entry) = focused else {
             return;
         };
@@ -206,6 +231,18 @@ impl Page {
         }
     }
 
+    /// Puts a title in place of another, where it is.
+    pub fn rename(&mut self, id: &Id, title: &Title) {
+        let mut sections = self.sections.to_vec();
+        let entries = sections.iter_mut().flat_map(|section| &mut section.entries);
+        for entry in entries {
+            if entry.title().is_some_and(|it| it.id == *id) {
+                *entry = Entry::Title(Box::new(title.clone()));
+            }
+        }
+        self.sections = sections.into();
+    }
+
     /// Gives the focus to an entry. False when it is not there.
     pub fn point(&mut self, section: usize, place: usize) -> bool {
         let of = self.sections.get(section);
@@ -213,6 +250,7 @@ impl Page {
         if is_there {
             self.section = section;
             self.places[section] = place;
+            self.is_chosen = true;
         }
         is_there
     }
@@ -302,6 +340,27 @@ mod tests {
         assert_eq!(walk(&mut page, &[Right, Right, Right, Down, Down]), "ghhkl");
         assert_eq!(walk(&mut page, &[Down, Up, Left, Up]), "liif");
         assert_eq!(walk(&mut page, &[Up, Up, Up]), "edc");
+    }
+
+    #[test]
+    fn the_focus_is_on_what_comes_first_until_the_player_moves_it() {
+        let mut page = Page::new(About::Home, vec![titles(Heading::All, Layout::Grid, "ab")]);
+        let sections = || {
+            vec![
+                Section {
+                    heading: Heading::Actions,
+                    layout: Layout::Line,
+                    entries: vec![Entry::Action(Action::Find)],
+                },
+                titles(Heading::New, Layout::Line, "n"),
+                titles(Heading::All, Layout::Grid, "ab"),
+            ]
+        };
+        page.renew(sections());
+        assert_eq!(name(&page), "n");
+        page.walk(Button::Down, 2);
+        page.renew(sections()[1..].to_vec());
+        assert_eq!(name(&page), "a");
     }
 
     #[test]

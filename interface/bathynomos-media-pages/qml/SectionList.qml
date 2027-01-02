@@ -9,8 +9,8 @@ ListView {
     id: root
 
     required property Metrics metrics
-    // Each has a `heading`, its `entries`, which are those of TileRow or of EntryRow, and
-    // its `kind`; a grid has the `shape` of its covers too.
+    // Each has a `heading`, its `entries`, which are those of TileRow, of EntryRow or of
+    // ActionRow, and its `kind`; a grid has the `shape` of its covers too.
     required property list<var> sections
     // The section and the entry that have the focus; -1 for none, where the list goes back
     // to its start.
@@ -28,7 +28,9 @@ ListView {
         // One under the other.
         Entries,
         // On as many lines as it takes.
-        Grid
+        Grid,
+        // What can be done on the page, side by side.
+        Actions
     }
 
     readonly property int columns: metrics.gridColumns(width, metrics.uprightTile, metrics.libraryGap)
@@ -42,8 +44,9 @@ ListView {
         const lines = [];
         for (const [place, section] of Array.from(sections).entries()) {
             const count = section.entries.length;
-            const each = section.kind === SectionList.Tiles ? count : section.kind === SectionList.Grid ? columns : 1;
-            if (count > 0 && section.kind !== SectionList.Tiles && section.heading)
+            const inLine = [SectionList.Tiles, SectionList.Actions].includes(section.kind);
+            const each = inLine ? count : section.kind === SectionList.Grid ? columns : 1;
+            if (count > 0 && !inLine && section.heading)
                 lines.push({
                     section: place,
                     first: 0,
@@ -73,7 +76,7 @@ ListView {
         if (focusLine < 0 || currentItem === null)
             return start;
         const end = Math.max(start, originY + contentHeight + bottomMargin - height);
-        const over = sections[focusSection].kind === SectionList.Tiles ? 0 : headingHeight;
+        const over = sections[focusSection].heading && sections[focusSection].kind !== SectionList.Tiles ? headingHeight : 0;
         const highest = currentItem.y - over - headHeight;
         const lowest = currentItem.y + currentItem.height + metrics.hintFade - (height - footHeight);
         return Math.max(start, Math.min(end, highest, Math.max(lowest, contentY)));
@@ -135,7 +138,41 @@ ListView {
             id: content
 
             width: parent.width
-            sourceComponent: line.modelData.count === 0 ? heading : line.section.kind === SectionList.Tiles ? tiles : line.section.kind === SectionList.Grid ? cells : entry
+            sourceComponent: {
+                if (line.modelData.count === 0)
+                    return heading;
+                switch (line.section.kind) {
+                case SectionList.Tiles:
+                    return tiles;
+                case SectionList.Grid:
+                    return cells;
+                case SectionList.Actions:
+                    return actions;
+                default:
+                    return entry;
+                }
+            }
+        }
+
+        Component {
+            id: actions
+
+            Item {
+                implicitHeight: acts.height
+
+                ActionRow {
+                    id: acts
+
+                    x: root.metrics.marginX
+                    metrics: root.metrics
+                    action: line.section.entries[0].text
+                    icon: line.section.entries[0].icon
+                    others: line.section.entries.slice(1)
+                    room: root.width - 2 * x
+                    focusIndex: line.index === root.focusLine ? root.focusIndex : -1
+                    onChosen: index => root.chosen(line.modelData.section, index)
+                }
+            }
         }
 
         Component {

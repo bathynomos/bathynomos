@@ -8,12 +8,14 @@ use std::time::Instant;
 use bathynomos_controller::buttons::{Button, Buttons, Device};
 use bathynomos_controller::labels::Labels;
 use bathynomos_design::bridge::ButtonLabels;
+use bathynomos_design::text_entry::{Input, TextEntryView};
 use bathynomos_kit::worker::Worker;
 use bathynomos_media::page::{About, Action, Entry, Heading, Page, Section};
 use bathynomos_media::source::Source;
-use bathynomos_media::space::{Ask, Collection, Outcome, Space};
+use bathynomos_media::space::{Ask, Outcome, Space};
 use bathynomos_media::title::{Id, Medium, Number, Picture, Pictures, Title};
 use bathynomos_reader_core::lectern::Lectern;
+use cxx::UniquePtr;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QPoint, QQmlEngine, QString, QUrl, QVariant};
 use jiff::Timestamp;
@@ -22,6 +24,7 @@ use crate::book::Flight;
 use crate::bridge::{MediaSpace, ffi};
 use crate::film::Room;
 use crate::pictures::{self, Addresses};
+use crate::search::Search;
 use crate::sound::Sound;
 use crate::told::{List, Map, list, map, number, text};
 
@@ -32,15 +35,18 @@ const SAMPLE: usize = 3;
 type Seen = Option<Arc<[Section]>>;
 
 pub struct MediaSpaceRust {
-    space: Space,
+    pub(crate) space: Space,
     reading: Option<Reading>,
     /// What the program does of what the player asks.
     addresses: Arc<Mutex<Addresses>>,
-    seen: [Seen; 3],
+    seen: [Seen; 4],
     /// What is new was opened once.
     is_read: bool,
-    buttons: Buttons,
-    started: Instant,
+    pub(crate) buttons: Buttons,
+    pub(crate) started: Instant,
+    /// Where podcasts are looked for, once there can be some.
+    pub(crate) search: Option<Search>,
+    pub(crate) text_entry: UniquePtr<TextEntryView>,
     /// Where the books are read, once there are some.
     pub(crate) lectern: Option<Lectern>,
     pub(crate) flight: Option<Flight>,
@@ -53,9 +59,15 @@ pub struct MediaSpaceRust {
     pub(crate) home: List,
     pub(crate) medium: List,
     pub(crate) title: List,
+    pub(crate) found: List,
     pub(crate) home_focus: QPoint,
     pub(crate) medium_focus: QPoint,
     pub(crate) title_focus: QPoint,
+    pub(crate) found_focus: QPoint,
+    pub(crate) search_trouble: ffi::Trouble,
+    pub(crate) searching: bool,
+    pub(crate) sought: QString,
+    pub(crate) following: bool,
     pub(crate) media: List,
     pub(crate) open_medium: ffi::Medium,
     pub(crate) about: Map,
@@ -88,13 +100,15 @@ impl Default for MediaSpaceRust {
     fn default() -> Self {
         let nowhere = || QPoint::new(-1, -1);
         Self {
-            space: Space::new(Collection::default(), Timestamp::now()),
+            space: Space::default(),
             reading: None,
             addresses: Arc::default(),
-            seen: [None, None, None],
+            seen: [None, None, None, None],
             is_read: false,
             buttons: Buttons::default(),
             started: Instant::now(),
+            search: None,
+            text_entry: TextEntryView::create(),
             lectern: None,
             flight: None,
             stage: None,
@@ -104,9 +118,15 @@ impl Default for MediaSpaceRust {
             home: List::default(),
             medium: List::default(),
             title: List::default(),
+            found: List::default(),
             home_focus: nowhere(),
             medium_focus: nowhere(),
             title_focus: nowhere(),
+            found_focus: nowhere(),
+            search_trouble: ffi::Trouble::NoTrouble,
+            searching: false,
+            sought: QString::default(),
+            following: false,
             media: List::default(),
             open_medium: ffi::Medium::Films,
             about: Map::default(),
@@ -194,15 +214,16 @@ impl MediaSpace {
             let told: Vec<_> = told.collect();
             // The window may have closed.
             let _ = there.queue(move |mut this| {
+                // What is not open yet may be all that there is.
+                if !this.is_read && is_empty {
+                    return;
+                }
                 let mut state = this.as_mut().rust_mut();
                 state.space.renew(collection, Timestamp::now());
                 for (id, told) in told {
                     state.space.tell(&id, &told);
                 }
-                // What is not open yet may be all that there is.
-                if this.is_read || !is_empty {
-                    this.as_mut().set_waiting(false);
-                }
+                this.as_mut().set_waiting(false);
                 this.show();
             });
         });
@@ -215,7 +236,9 @@ impl MediaSpace {
         }
         let mut state = self.as_mut().rust_mut();
         let now = state.started.elapsed();
-        if state.buttons.press(device, button, now) {
+        let is_new = state.buttons.press(device, button, now);
+        if is_new && !self.as_mut().press_search(button) {
+            let mut state = self.as_mut().rust_mut();
             let turns = matches!(button, Button::Previous | Button::Next);
             let moves = matches!(
                 button,
@@ -233,7 +256,7 @@ impl MediaSpace {
         let mut state = self.as_mut().rust_mut();
         let now = state.started.elapsed();
         let released = state.buttons.release(device, button, now);
-        if self.as_mut().release_film(device, button) {
+        if self.as_mut().release_film(device, button) || self.as_mut().release_search(button) {
             return;
         }
         self.as_mut().release_book(button);
@@ -269,6 +292,7 @@ impl MediaSpace {
 
     pub(crate) fn tick(mut self: Pin<&mut Self>) {
         self.as_mut().tick_film();
+        self.as_mut().tick_search();
         let now = self.started.elapsed();
         while let Some(repeat) = self.as_mut().rust_mut().buttons.due(now) {
             if !self.as_mut().repeat_book(repeat) && !self.as_mut().repeat_sound(repeat) {
@@ -285,7 +309,7 @@ impl MediaSpace {
     }
 
     pub(crate) fn look_at_repeats(self: Pin<&mut Self>) {
-        let repeats = self.buttons.repeats() || self.film_ticks();
+        let repeats = self.buttons.repeats() || self.film_ticks() || self.search_ticks();
         self.set_ticking(repeats);
     }
 
@@ -322,12 +346,14 @@ impl MediaSpace {
     pub(crate) fn go_back(self: Pin<&mut Self>) {
         if self.is_watching() {
             self.leave_film();
+        } else if self.is_searching() {
+            self.type_in(Input::Cancel);
         } else {
             self.act(Button::Back);
         }
     }
 
-    fn follow(mut self: Pin<&mut Self>, outcome: Outcome) {
+    pub(crate) fn follow(mut self: Pin<&mut Self>, outcome: Outcome) {
         if outcome == Outcome::Still {
             return;
         }
@@ -337,7 +363,11 @@ impl MediaSpace {
                 self.as_mut().keep_sound();
                 self.left();
             }
+            Outcome::Asked(Ask::Tell(Id::FoundPodcast(address))) => self.look_at_podcast(address),
             Outcome::Asked(Ask::Tell(id)) => self.tell(id),
+            Outcome::Asked(Ask::Find) => self.begin_search(),
+            Outcome::Asked(Ask::Follow(id)) => self.follow_podcast(id),
+            Outcome::Asked(Ask::Unfollow(id)) => self.unfollow_podcast(id),
             Outcome::Asked(Ask::Open(title)) => {
                 let is_there = self.as_mut().read(&title)
                     || self.as_mut().listen(&title)
@@ -378,6 +408,7 @@ impl MediaSpace {
         let home = last(|about| matches!(about, About::Home), &self);
         let medium = last(|about| matches!(about, About::Medium(_)), &self);
         let title = last(|about| matches!(about, About::Title(_)), &self);
+        let found = last(|about| matches!(about, About::Found(_)), &self);
 
         if let Some(page) = &home {
             if let Some(sections) = self.as_mut().changed(0, page) {
@@ -406,10 +437,21 @@ impl MediaSpace {
             }
             self.as_mut().set_title_focus(focus(page));
         }
+        if let Some(page) = &found {
+            if let About::Found(words) = &page.about {
+                self.as_mut().set_sought(QString::from(words));
+            }
+            if let Some(sections) = self.as_mut().changed(3, page) {
+                self.as_mut().set_found(sections);
+            }
+            self.as_mut().set_found_focus(focus(page));
+        }
         let shown = match self.rust().space.page().about {
+            _ if self.is_searching() => ffi::Shown::SearchShows,
             About::Home => ffi::Shown::HomeShows,
             About::Medium(_) => ffi::Shown::MediumShows,
             About::Title(_) => ffi::Shown::TitleShows,
+            About::Found(_) => ffi::Shown::FoundShows,
         };
         if !self.is_reading() && !self.is_listening() && !self.is_watching() {
             self.set_shown(shown);
@@ -615,5 +657,8 @@ fn shown_heading(heading: Heading) -> ffi::Heading {
 fn shown_action(action: Action) -> ffi::Action {
     match action {
         Action::Open => ffi::Action::Open,
+        Action::Find => ffi::Action::Find,
+        Action::Follow => ffi::Action::Follow,
+        Action::Unfollow => ffi::Action::Unfollow,
     }
 }

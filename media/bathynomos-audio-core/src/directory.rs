@@ -187,6 +187,19 @@ impl Directory {
     }
 }
 
+/// Whether someone typed the address of a podcast rather than its name.
+pub fn is_address(words: &str) -> bool {
+    let words = words.trim();
+    let is_path = |word: &str| {
+        let rest = word.split_once('.').map(|(_, rest)| rest);
+        rest.is_some_and(|rest| rest.contains('/'))
+    };
+    words.contains("://")
+        || (words.contains('?') && words.contains('='))
+        || words.split_whitespace().any(is_path)
+        || (!words.contains(char::is_whitespace) && words.contains(['.', '/', '?', '@', ':']))
+}
+
 fn without_last(words: &str) -> Option<&str> {
     let words = words.trim_end_matches(|letter: char| !letter.is_alphanumeric());
     let (fewer, _) = words.trim_start().rsplit_once(char::is_whitespace)?;

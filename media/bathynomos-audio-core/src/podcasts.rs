@@ -143,15 +143,18 @@ impl Podcast {
         }
     }
 
-    /// Whether they are the same, however the listener came to them.
-    fn is_same(&self, other: &Self) -> bool {
-        let place = |it: &Self| {
-            let address = it.address.as_str();
-            address
-                .split_once("://")
-                .map(|(_, place)| place.trim_end_matches('/').to_owned())
+    /// Where its feed is. It can hold a key of the listener.
+    pub fn address(&self) -> &str {
+        self.address.as_str()
+    }
+
+    /// Whether its feed is at this address, however the listener came to it.
+    fn is_at(&self, address: &str) -> bool {
+        let place = |address: &str| {
+            let (_, place) = address.split_once("://")?;
+            Some(place.trim_end_matches('/').to_owned())
         };
-        place(self) == place(other)
+        place(self.address()) == place(address)
     }
 }
 
@@ -222,10 +225,15 @@ impl Podcasts {
         self.all.iter().find(|it| it.id == id)
     }
 
+    /// The one whose feed is at this address.
+    pub fn at(&self, address: &str) -> Option<&Podcast> {
+        self.all.iter().find(|it| it.is_at(address))
+    }
+
     /// Follows this podcast, and tells which it is: one that was followed already stays
     /// itself.
     pub fn follow(&mut self, podcast: Podcast) -> io::Result<Uuid> {
-        if let Some(known) = self.all.iter().find(|it| it.is_same(&podcast)) {
+        if let Some(known) = self.at(podcast.address()) {
             return Ok(known.id);
         }
         let id = podcast.id;

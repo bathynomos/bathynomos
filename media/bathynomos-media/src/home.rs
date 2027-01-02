@@ -17,7 +17,8 @@ pub struct Home {
     pub resumed: Vec<Title>,
     /// The last come first, each medium in its turn.
     pub new: Vec<Title>,
-    /// Those that the player has something of.
+    /// Those that the player has something of, and the podcasts, which are looked for from
+    /// their page.
     pub media: Vec<Medium>,
 }
 
@@ -34,11 +35,12 @@ impl Home {
                 && !seen.contains(title.page())
         };
         let new = in_turn(held.iter().filter(is_new));
-        let had: BTreeSet<_> = started.iter().chain(held).map(|it| it.medium).collect();
+        let mut media: BTreeSet<_> = started.iter().chain(held).map(|it| it.medium).collect();
+        media.insert(Medium::Podcasts);
         Self {
             new,
             resumed,
-            media: had.into_iter().collect(),
+            media: media.into_iter().collect(),
         }
     }
 }
@@ -187,9 +189,15 @@ mod tests {
     }
 
     #[test]
-    fn only_the_media_that_one_has_are_told_in_the_order_of_their_pages() {
+    fn the_media_that_one_has_and_the_podcasts_are_told_in_the_order_of_their_pages() {
         let held = [title(Medium::Music, "a", 1), title(Medium::Films, "b", 1)];
         let home = home(&[left("book", "c", 990)], &held);
-        assert_eq!(home.media, [Medium::Films, Medium::Music, Medium::Books]);
+        let expected = [
+            Medium::Films,
+            Medium::Music,
+            Medium::Podcasts,
+            Medium::Books,
+        ];
+        assert_eq!(home.media, expected);
     }
 }

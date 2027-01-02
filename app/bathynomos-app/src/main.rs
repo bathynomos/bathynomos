@@ -38,6 +38,7 @@ const BUTTONS: &[Button] = &[
     Button::Previous,
     Button::Next,
     Button::Action,
+    Button::Context,
     Button::LeftTrigger,
     Button::RightTrigger,
 ];
