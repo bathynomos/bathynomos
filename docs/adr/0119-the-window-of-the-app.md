@@ -1,4 +1,4 @@
-# 0118: The window of the app is Qt Quick Controls, with the style of each system
+# 0119: The window of the app is Qt Quick Controls, with the style of each system
 
 Status: accepted, built for preparing games. Completes [0091](0091-the-preparation-tool.md) and [0106](0106-the-app-of-the-home-service-and-its-books.md), which left what the window is written with to its own record, and adds macOS to the systems of 0091.
 
