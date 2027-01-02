@@ -64,7 +64,7 @@ impl State {
         })
     }
 
-    /// Super and the overview key go to the shell as the controller's actions,
+    /// Super, the overview key and Print go to the shell as the controller's actions,
     /// and system keys go to the shell; other keys go to the focused client.
     /// The first are recognised before the keyboard state takes the key. Every
     /// key is activity but the power key, which must not light a screen it is
