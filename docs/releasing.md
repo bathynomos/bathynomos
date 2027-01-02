@@ -79,13 +79,13 @@ If another name is asked for, change it before the release.
    ```
 
    The signed files are then in a draft release. A run left waiting holds back the next ones, and fails after 30 days.
-4. **Publish.** Write the notes of the draft on GitHub, keep its link to the sources, then publish it as the latest release. Consoles find it within a day.
+4. **Publish.** Write the notes of the draft on GitHub, keep its link to the sources, then publish it with "None" as its release label and as the latest release: consoles are told of no other. They find it within a day.
 
 If a signature fails because of a secret, set it again, then choose "Re-run failed jobs": nothing is built again.
 
 ## An alpha
 
-A version to try on a few machines before the first release, numbered below it, as `0.2.0`. It is made and published in the same way, with "alpha" ticked, which only its title shows: never tick "Set as a pre-release", or no console is told of it ([ADR 0060](adr/0060-releases-signed-outside-ci.md)).
+A version to try on a few machines before the first release, numbered below it, as `0.2.0`. It is made and published in the same way, with "alpha" ticked, which only its title shows: never give it the label "Pre-release", or no console is told of it ([ADR 0060](adr/0060-releases-signed-outside-ci.md)).
 
 An alpha settles no format, but consoles are told of the next version as of any update. So a version that could not read the saves or the library of the alpha before it, or that changes its partitions, brings them over first. Without that, it is not published.
 
