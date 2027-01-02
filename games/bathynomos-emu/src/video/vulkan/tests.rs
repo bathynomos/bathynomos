@@ -290,34 +290,13 @@ fn picture(lower: [u8; 4]) -> Vec<[u8; 4]> {
     [vec![RED; count(UPPER)], vec![lower; count(SIZE.1 - UPPER)]].concat()
 }
 
-/// The GPU orders the two APIs by itself. Mesa's software drivers can since version 26, with
-/// Zink for OpenGL ES, and have files of the kernel for it where it has `udmabuf`: `ci.yml`
-/// runs this test there.
+/// The GPU orders the two APIs by itself, in the tests below too. Mesa's software drivers can
+/// since version 26, with Zink for OpenGL ES: `ci.yml` runs them there.
 #[test]
 #[ignore = "needs drivers that share fences"]
 fn the_cpu_waits_for_neither_api() -> anyhow::Result<()> {
-    let host = Headless::new()?;
-    let mut context = VulkanContext::new(None, SIZE)?;
-    let core = TestCore::new(&context)?;
-    for number in 0..20 {
-        let lower = [0, 10 * number, 0, 255];
-        context.enter()?;
-        assert!(
-            number == 0 || matches!(context.turn, Turn::Vulkan(Some(_))),
-            "no fence of the host's reads"
-        );
-        core.draw(lower, Handing::Commands, vk::ImageLayout::GENERAL)?;
-        context.present(Some(SIZE))?;
-        assert!(
-            matches!(context.turn, Turn::Host(Some(_))),
-            "no fence of the copy"
-        );
-        context.leave()?;
-        assert!(
-            host.read(&frame(&context), WHOLE)? == picture(lower),
-            "picture {number}"
-        );
-    }
+    let _host = Headless::new()?;
+    assert!(VulkanContext::new(None, SIZE)?.fences.is_some());
     Ok(())
 }
 

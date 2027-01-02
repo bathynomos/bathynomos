@@ -28,7 +28,7 @@ The host, the compositor and the shell draw with OpenGL ES or OpenGL, and gain n
 ## Tried
 A small program had Vulkan clear an exported image of 640x480 to a new colour 20 times and OpenGL ES read it back each time, with Mesa 25.2.8 on Ubuntu 24.04. The UUIDs matched, the import succeeded and the pixel read in the middle had the colour of its frame each time, with llvmpipe and with Zink, both beside Mesa's software Vulkan driver. Neither had the semaphores, so the wait was the CPU's.
 
-On 2027-01-02, with Mesa 26.3.2, a test core drew 20 pictures that the host read back, its copies and its reads ordered by fences, without a word from Vulkan's validation layer. CI repeats it on Ubuntu 26.04. Mesa's software drivers finish their work before they give a file away, so what the test shows is that each API takes the files of the other, not that one waits for the other. Any real GPU is unverified.
+On 2027-01-02, with Mesa 26.3.2, a test core drew 20 pictures that the host read back, its copies and its reads ordered by fences, without a word from Vulkan's validation layer. CI repeats it on Ubuntu 26.04. Mesa's software drivers finish their work before they export a fence, and give a file of the kernel only where it has `udmabuf`, which the machines of CI lack. So the tests show that the drivers agree on the fences and that nothing is lost in the exchange, not that one API waits for a file of the other. Any real GPU is unverified.
 
 ## Alternatives rejected
 - **The host draws with Vulkan too.** One API in the process and no copy between two, but the renderer, its shaders and those of the original screen would be written again for no visible gain, and cores for OpenGL ES would need the same sharing in the other direction.

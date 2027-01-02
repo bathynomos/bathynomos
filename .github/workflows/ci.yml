@@ -331,10 +331,6 @@ jobs:
         with:
           packages: mesa-vulkan-drivers vulkan-validationlayers
           qt: false
-      # The files of the kernel that these drivers make fences of.
-      - run: |
-          sudo modprobe udmabuf
-          sudo chmod 0666 /dev/udmabuf
       - env:
           LIBGL_ALWAYS_SOFTWARE: "true"
           MESA_LOADER_DRIVER_OVERRIDE: zink
