@@ -974,7 +974,7 @@ Settings > System. T3. Milestone: Developer mode and polish. The player adds eng
 
 **Turning it off** asks nothing, since nothing is lost. The rows Engines and Speed trials go. The games that only an engine of the player runs leave home and the library, with their files and saves kept, and come back with developer mode; [Storage](#storage) still lists them, since they take room. A game that is open stays open until it ends. The [downloads](#downloads) of engines go, with what they received.
 
-**Speed trials** is one switch for every way of running games that is still on trial, such as [the code of a game on the processor itself](../adr/0111-the-code-of-a-game-on-the-processor.md). It asks nothing and holds from the next start of a game. Where the machine cannot use one, the game runs as it does without. While developer mode is off it has no effect, and it comes back as it was.
+**Speed trials** is one switch for every way of running games that is still on trial, such as [the code of a game on the processor itself](../adr/0113-the-code-of-a-game-on-the-processor.md). It asks nothing and holds from the next start of a game. Where the machine cannot use one, the game runs as it does without. While developer mode is off it has no effect, and it comes back as it was.
 
 ### Engines
 

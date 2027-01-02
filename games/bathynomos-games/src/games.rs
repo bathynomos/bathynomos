@@ -150,7 +150,7 @@ pub struct Launch<'a> {
     /// and whose they are. An engine that watches none does without.
     pub achievements: Option<(&'a str, &'a Session)>,
     /// Whether the engine is to use the ways of running games that are still on trial
-    /// ([ADR 0111](../../../docs/adr/0111-the-code-of-a-game-on-the-processor.md)).
+    /// ([ADR 0113](../../../docs/adr/0113-the-code-of-a-game-on-the-processor.md)).
     pub trials: bool,
     /// Whether a program of a recipe has the console's network. An engine of the player says so
     /// itself.

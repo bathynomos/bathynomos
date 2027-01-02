@@ -124,7 +124,7 @@ any number of times, with `"--trials", "{trials}"` (default `false`). With
 `true`, `bathynomos-emu` adds these options after every `--option`, so they win
 over them; with `false` it leaves them out. A core that cannot do on a machine
 what such an option asks runs the game as it does without it
-([ADR 0111](../docs/adr/0111-the-code-of-a-game-on-the-processor.md)).
+([ADR 0113](../docs/adr/0113-the-code-of-a-game-on-the-processor.md)).
 
 The size at which a core draws a 3D game is the exception: the manifest lists the
 sizes it can draw, and `bathynomos-emu` picks one for the machine
