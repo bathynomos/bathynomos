@@ -1,0 +1,12 @@
+state.Television {
+	control.101 {
+		iface CARD
+		name 'HDMI/DP,pcm=0 Jack'
+		value false
+		comment {
+			access 'read write user'
+			type BOOLEAN
+			count 1
+		}
+	}
+}
