@@ -8,6 +8,9 @@ use cxx_qt_build::{CxxQtBuilder, QmlFile, QmlModule};
 /// A folder for each set of icons: each system has its own.
 const ICONS: &str = "assets/icons";
 
+/// The icon of the app.
+const ICON: &str = "assets/app/bathynomos-companion";
+
 fn main() -> Result<(), Box<dyn Error>> {
     bathynomos_qt_build::forget_types_of_last_build("BathynomOS.Companion")?;
     bathynomos_qt_build::compile_translations()?;
@@ -18,6 +21,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     icons.sort();
+    icons.push(format!("{ICON}.svg").into());
     let module = QmlModule::new("BathynomOS.Companion")
         .depend("QtQuick")
         .depend("QtQuick.Controls")
@@ -50,9 +54,18 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qt_module("Quick")
         .qt_module("QuickControls2")
         .qt_module("Svg")
+        .crate_include_root(Some("cpp".to_owned()))
         .file("src/bridge.rs")
+        .file("src/icon.rs")
+        .cpp_file("cpp/window_icon.cpp")
         .qrc_resources(icons)
         .build();
+    #[cfg(windows)]
+    winresource::WindowsResource::new()
+        .set_icon(&format!("{ICON}.ico"))
+        .set("ProductName", "BathynomOS")
+        .set("FileDescription", "BathynomOS")
+        .compile()?;
     println!("cargo:rerun-if-changed=qml");
     println!("cargo:rerun-if-changed=assets");
     Ok(())

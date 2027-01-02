@@ -1,0 +1,27 @@
+# 0120: The app for a computer is one file for each system, which needs nothing installed
+
+Status: accepted, built for Windows and Linux. Completes [0091](0091-the-preparation-tool.md) and [0119](0119-the-window-of-the-app.md).
+
+## Context
+A player downloads the app on a computer where neither Qt nor anything of BathynomOS is. They may have no right to install programs, and never open a terminal. The Steam Deck, in desktop mode, has a system that its owner cannot add packages to.
+
+The app holds more than its program: the one that reads discs, which runs with no rights ([0091](0091-the-preparation-tool.md)), the titles of games ([0018](0018-game-library.md)), Qt, and the notices that all of them ask for ([0039](0039-licence-notices-from-the-build.md)).
+
+## Decision
+- **Windows: a `.zip` with one folder.** The player extracts it and opens `bathynomos-companion.exe`. Qt's own `windeployqt` chooses the parts of Qt. The runtime of the compiler is beside the program, as Microsoft allows, so nothing is installed.
+- **Linux: one AppImage**, which starts on a double click. It is the folder of the app in a squashfs image, behind the published runtime of AppImage, pinned by its digest. `tools/app/linux.py` chooses the parts of Qt from what the pages import, and adds the libraries of X11 that desktops do not all install. The others come from the system, with a C library of version 2.39 or later: SteamOS, Ubuntu 24.04, Fedora 40, Debian 13. The dialogs of files are those of the desktop, by its portal.
+- **The notices come from the build**: `cargo xtask licenses app` takes those of the crates for the target, and the texts of the licences that Qt's own lists (SPDX) name. Certificates are those of the system: the app brings no list of authorities.
+- **The icon of the app is the ball of the logo**, on a tile.
+- **The workflow `App` makes the files**, then opens them on a machine without Qt: each must show its window and say nothing wrong.
+
+## Consequences
+- A file that is not signed gets a warning: of SmartScreen on Windows, which the player passes with "More info". How it is signed stays open, as in 0091.
+- The app does not update itself: a new version is downloaded in its place. What the player set is in the folder of their account, and stays.
+- A Mac needs its own way to confine the reader of discs, then a `.dmg`.
+- An AppImage is not in the menus of the desktop until the player puts it there.
+
+## Alternatives rejected
+- **An installer on Windows**: it asks for rights or hides where the app is, for a program that needs neither.
+- **Flatpak**: the right place for a Linux app is a store, which the project is not in yet; a single `.flatpak` file asks for its runtime from one. Its sandbox also stands in the way of plugins, which are programs of the player.
+- **linuxdeploy**: a second tool that guesses what the app uses, where Qt's own list of imports says it.
+- **Qt linked in the program**: the LGPL then asks for the objects of every version, and the styles of Qt are made to be loaded.

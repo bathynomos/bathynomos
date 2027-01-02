@@ -12,7 +12,7 @@ use cxx_qt_lib::{
     QUrl, QVariant,
 };
 
-use crate::{home, language};
+use crate::{home, icon, language};
 
 const VIEW: &str = "qrc:/qt/qml/BathynomOS/Companion/qml/Main.qml";
 
@@ -44,6 +44,7 @@ pub fn run() -> anyhow::Result<i32> {
     }
     QQuickStyle::set_style(&QString::from(&style));
     let mut app = QGuiApplication::new();
+    icon::show();
     language::speak();
     home::open();
 
