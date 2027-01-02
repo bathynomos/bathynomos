@@ -121,8 +121,8 @@ impl Session {
             Command::ButtonLabels(labels) => self.status.controller.button_labels = labels,
             Command::ConfirmButton(button) => self.status.controller.confirm_button = button,
             Command::ConsoleBusy(busy) => self.status.console_busy = busy,
-            // Refused before it gets here: there is no disc to change, and no link.
-            Command::Disc(_) | Command::Link(_) => {}
+            // There is no disc to change, and no link.
+            Command::Disc(_) | Command::Link(_) | Command::Unlink => {}
         }
         request.reply(self.status);
     }
