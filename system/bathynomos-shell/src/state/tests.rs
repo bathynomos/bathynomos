@@ -115,6 +115,7 @@ fn panel(game: usize) -> Options {
     let conditions = GameConditions {
         suspended: false,
         runs: true,
+        lacks_system_software: false,
         removable: true,
         markable: false,
         has_buttons: false,
@@ -132,6 +133,7 @@ fn markable(game: usize) -> Options {
     let conditions = GameConditions {
         suspended: false,
         runs: true,
+        lacks_system_software: false,
         removable: true,
         markable: true,
         has_buttons: false,
@@ -6524,6 +6526,8 @@ fn report_of(end: ImportEnd, imported: usize) -> Result<ImportReport, InvalidGam
         updated: Vec::new(),
         already_on_console: 0,
         not_imported: Vec::new(),
+        system_software: 0,
+        system_software_there: 0,
     })
 }
 

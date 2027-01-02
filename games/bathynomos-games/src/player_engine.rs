@@ -584,6 +584,7 @@ extensions = ["exa", "ex2"]
             files: "/games",
             installed: false,
             save_dir: "/saves/a",
+            system_software: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu_power: None,

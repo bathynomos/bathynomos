@@ -2965,6 +2965,8 @@ fn importing(check: &mut Check, scale: UiScale) -> Result<()> {
             updated: Vec::new(),
             already_on_console: not_imported.len(),
             not_imported,
+            system_software: 0,
+            system_software_there: 0,
         }));
         check.home(&mut console, "ImportView", scene);
     }
@@ -3065,6 +3067,8 @@ fn updates_of_games(check: &mut Check, scale: UiScale) -> Result<()> {
                 updated: vec![GameId::from_digest([0; 32])],
                 already_on_console: 0,
                 not_imported: not_imported.clone(),
+                system_software: 0,
+                system_software_there: 0,
             }));
         };
         finish(&mut console);

@@ -409,6 +409,8 @@ Item {
         case Shell.CarriedSavesRow:
             //: What the saves of the games that only the player's other devices have take on this console, in a list of what fills the storage.
             return qsTr("Saves from your other devices");
+        case Shell.SystemSoftwareRow:
+            return Strings.systemSoftware;
         case Shell.SystemDataRow:
             return qsTr("System and other data");
         case Shell.FreeSpaceRow:
@@ -660,6 +662,9 @@ Item {
             return Strings.measured(shell.storageSaves);
         case Shell.CarriedSavesRow:
             return Strings.size(shell.storageCarried);
+        case Shell.SystemSoftwareRow:
+            //: %1 is the name of a console, or several, and %2 what its system software takes, such as "4.2 MB".
+            return qsTr("%1 · %2", "consoles and size").arg(Strings.consoles(shell.systemSoftware)).arg(Strings.size(shell.systemSoftwareBytes));
         case Shell.SystemDataRow:
             return Strings.measured(shell.storageOther);
         case Shell.FreeSpaceRow:

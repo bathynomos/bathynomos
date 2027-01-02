@@ -545,6 +545,7 @@ impl Run {
             content_dir: self.content.parent(),
             installed: false,
             save_dir: &save_dir,
+            system_software: None,
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
