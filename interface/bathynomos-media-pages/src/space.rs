@@ -1,14 +1,17 @@
 //! What the views see of the pages of the player, and what they tell of a finger.
 
 use std::io;
+use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
+use std::thread;
 use std::time::Instant;
 
 use bathynomos_controller::buttons::{Button, Buttons, Device};
 use bathynomos_controller::labels::Labels;
 use bathynomos_design::bridge::ButtonLabels;
 use bathynomos_design::text_entry::{Button as Key, Input, TextEntryView};
+use bathynomos_kit::mounts::Mounts;
 use bathynomos_kit::worker::Worker;
 use bathynomos_media::page::{About, Action, Entry, Heading, Page, Section};
 use bathynomos_media::servers::Line;
@@ -20,6 +23,7 @@ use cxx::UniquePtr;
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::{QList, QPoint, QQmlEngine, QString, QUrl, QVariant};
 use jiff::Timestamp;
+use tracing::error;
 
 use crate::book::Flight;
 use crate::bridge::{MediaSpace, ffi};
@@ -175,10 +179,12 @@ impl Default for MediaSpaceRust {
 }
 
 impl MediaSpace {
-    /// Has the pages show what `source` has, and the views of `engine` get its covers.
+    /// Has the pages show what `source` has in these directories and on the drives, which
+    /// come and go, and the views of `engine` get its covers.
     pub fn open(
         mut self: Pin<&mut Self>,
         source: Arc<dyn Source>,
+        directories: Vec<PathBuf>,
         engine: Pin<&mut QQmlEngine>,
     ) -> io::Result<()> {
         let worker = Worker::new("media")?;
@@ -189,9 +195,42 @@ impl MediaSpace {
             worker,
             opener,
         });
-        pictures::provide_covers(engine, source, Arc::clone(&state.addresses))?;
-        self.as_mut().read_again();
-        self.read_inside();
+        pictures::provide_covers(engine, Arc::clone(&source), Arc::clone(&state.addresses))?;
+        self.follow_drives(Arc::downgrade(&source), directories)
+    }
+
+    /// The thread does not hold the source: it waits for a drive when the window closes,
+    /// and what the source has left to keep is kept as it is dropped.
+    fn follow_drives(&self, source: Weak<dyn Source>, directories: Vec<PathBuf>) -> io::Result<()> {
+        let there = self.qt_thread();
+        let follow = move || -> io::Result<()> {
+            let show = |drives| {
+                let Some(source) = source.upgrade() else {
+                    return false;
+                };
+                source.show(&[directories.clone(), drives].concat());
+                let shown = there.queue(|mut this| {
+                    this.as_mut().read_again();
+                    this.read_inside();
+                });
+                shown.is_ok()
+            };
+            let mut mounts = Mounts::open().inspect_err(|_| {
+                show(Vec::new());
+            })?;
+            // Until the window closes.
+            while show(mounts.drives()) {
+                mounts.wait()?;
+            }
+            Ok(())
+        };
+        thread::Builder::new()
+            .name("media-drives".into())
+            .spawn(move || {
+                if let Err(error) = follow() {
+                    error!(%error, "the drives are not followed any more");
+                }
+            })?;
         Ok(())
     }
 
@@ -218,19 +257,12 @@ impl MediaSpace {
     }
 
     /// What the player has may have changed.
-    pub fn read_again(mut self: Pin<&mut Self>) {
+    pub fn read_again(self: Pin<&mut Self>) {
         let there = self.qt_thread();
         let Some(Reading { source, worker, .. }) = &self.rust().reading else {
             return;
         };
         let source = Arc::clone(source);
-        let pages = self.rust().space.pages().iter();
-        let titles: Vec<Id> = pages
-            .filter_map(|page| match &page.about {
-                About::Title(title) => Some(title.id.clone()),
-                _ => None,
-            })
-            .collect();
         worker.run(move || {
             let collection = source.collection();
             let is_empty = collection.held.is_empty();
@@ -243,9 +275,21 @@ impl MediaSpace {
                 let mut state = this.as_mut().rust_mut();
                 state.space.renew(collection, Timestamp::now());
                 this.as_mut().set_waiting(false);
-                this.show();
+                this.as_mut().show();
+                this.tell_titles();
             });
         });
+    }
+
+    /// Has the pages of titles tell what these hold now.
+    fn tell_titles(mut self: Pin<&mut Self>) {
+        let pages = self.rust().space.pages().iter();
+        let titles: Vec<Id> = pages
+            .filter_map(|page| match &page.about {
+                About::Title(title) => Some(title.id.clone()),
+                _ => None,
+            })
+            .collect();
         for id in titles {
             self.as_mut().tell(id);
         }

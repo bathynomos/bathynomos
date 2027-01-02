@@ -3,6 +3,7 @@
 
 mod bookmarks;
 mod books;
+mod cinemas;
 mod films;
 pub mod home;
 mod listening;

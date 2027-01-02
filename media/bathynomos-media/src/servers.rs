@@ -210,6 +210,10 @@ pub trait Served: Send + Sync {
     fn forget_others(&self) {}
     /// Asks the server for what this account has there. Whether that changed.
     fn ask(&self, account: &Account) -> Result<bool, Trouble>;
+    /// Asks for what may take long, once the rest shows. Whether something changed.
+    fn ask_more(&self, _: &Account) -> bool {
+        false
+    }
 }
 
 /// A server as the pages show it.
@@ -304,6 +308,12 @@ impl Servers {
     /// Adds the server of this account, or signs in again there. It is there until the next
     /// run even when it is not kept.
     pub fn link(&self, account: &Account) -> io::Result<()> {
+        let before = self.account(&account.owner());
+        if let (Some(Account::Jellyfin(before)), Account::Jellyfin(now)) = (before, account)
+            && before.session != now.session
+        {
+            leave(before);
+        }
         let kept = self.change(|kept| kept.link(account.clone(), None));
         let linked = self.media.iter().map(|medium| medium.link(account));
         linked.fold(kept, io::Result::and)
@@ -366,6 +376,9 @@ impl Servers {
                     if answer == Ok(true) {
                         self.tell();
                     }
+                    if answer.is_ok() && medium.ask_more(&account) {
+                        self.tell();
+                    }
                     answer
                 })
             });
@@ -400,6 +413,20 @@ impl Servers {
         if let Some(told) = self.told.get() {
             told();
         }
+    }
+}
+
+/// The server forgets a session that another one replaces. The player does not wait for it.
+fn leave(account: jellyfin::Account) {
+    let leaving = thread::Builder::new().name("signing-out".into());
+    let leaving = leaving.spawn(move || {
+        let server = account.server(jellyfin::Application::BATHYNOMOS);
+        if let Err(error) = server.sign_out(&account.session) {
+            warn!(%error, "a server keeps a session that is not used any more");
+        }
+    });
+    if let Err(error) = leaving {
+        warn!(%error, "a server is not told that a session is over");
     }
 }
 

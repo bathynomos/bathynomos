@@ -27,6 +27,9 @@ use crate::pictures::{Kind, Picture};
 use crate::playback::Course;
 use crate::tracks::SubtitlesFile;
 
+/// Larger than any subtitles, in bytes.
+const LARGEST_SUBTITLES: u64 = 64 * 1024 * 1024;
+
 /// What is remembered of a video.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Film {
@@ -102,7 +105,8 @@ impl Content for Films {
             going.go_on()?;
             let extension = file.location.rsplit('.').next().unwrap_or_default();
             let name = format!("subtitles-{place}.{extension}");
-            if let Some(content) = given(server.subtitles_file(&file.location))? {
+            if let Some(content) = given(server.subtitles_file(&file.location, LARGEST_SUBTITLES))?
+            {
                 files::replace(&going.directory().join(&name), &content)?;
                 film.subtitles.push(SubtitlesFile {
                     location: name,

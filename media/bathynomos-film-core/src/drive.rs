@@ -555,6 +555,7 @@ mod tests {
             position,
             watched,
             date: Timestamp::from_second(second).ok()?,
+            shared_with: None,
         })
     }
 

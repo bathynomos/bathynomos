@@ -2,6 +2,7 @@
 
 #![allow(unsafe_code)]
 
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,12 +25,18 @@ use cxx_qt_lib::{
 
 const VIEW: &str = "qrc:/qt/qml/BathynomOS/App/qml/Main.qml";
 
-/// Shows the pages of what `source` and the `servers` have until the player leaves, and the books of
-/// `library` and the `sounds` in them; the `equipment` plays the films. `listen` has the
-/// controllers drive them.
+/// Where the titles are.
+pub struct Titles {
+    pub source: Arc<dyn Source>,
+    /// What holds some, besides the drives.
+    pub directories: Vec<PathBuf>,
+    pub servers: Arc<Servers>,
+}
+
+/// Shows the pages of the `titles` until the player leaves, and the books of `library` and the
+/// `sounds` in them; the `equipment` plays the films. `listen` has the controllers drive them.
 pub fn run(
-    source: Arc<dyn Source>,
-    servers: Arc<Servers>,
+    titles: Titles,
     library: Arc<Library>,
     sounds: Sounds,
     equipment: Equipment,
@@ -58,7 +65,11 @@ pub fn run(
     let mut views = engine.as_mut().context("the views could not be made")?;
     pages
         .as_mut()
-        .open(source, views.as_mut().upcast_pin())
+        .open(
+            titles.source,
+            titles.directories,
+            views.as_mut().upcast_pin(),
+        )
         .context("cannot start a thread")?;
     let preferences = Preferences {
         pairs: true,
@@ -79,7 +90,7 @@ pub fn run(
         .context("the films cannot play")?;
     pages
         .as_mut()
-        .link(servers)
+        .link(titles.servers)
         .context("the servers cannot be asked")?;
     views.as_mut().set_initial_properties(&properties);
     let has_failed = Arc::new(AtomicBool::new(false));
