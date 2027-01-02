@@ -378,7 +378,7 @@ async fn fetch_wanted(
     });
     let mut digest = theirs.wanted;
     if let Some(games) = wanted.await? {
-        digest = digest_of_wanted(&games)?;
+        digest = digest_of_wanted(&games).map_err(StoreError::from)?;
         let from = session.peer.key;
         hub.store(move |store| store.learn_wanted(&from, games))
             .await?;

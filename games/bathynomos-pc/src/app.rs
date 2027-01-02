@@ -502,6 +502,7 @@ impl App {
         });
         if let Err(error) = stopping {
             tracing::error!("{error:#}");
+            self.is_save_cut_short = true;
             self.is_over = true;
         }
     }

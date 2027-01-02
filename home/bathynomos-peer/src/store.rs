@@ -31,8 +31,8 @@ pub struct Overview {
 
 /// The digest of what a device asks for, which the others compare with what they got of it: it
 /// may ask for something else between its overview and its answer.
-pub fn digest_of_wanted(games: &[GameKey]) -> StoreResult<Digest> {
-    let text = serde_json::to_vec(games).map_err(io::Error::from)?;
+pub fn digest_of_wanted(games: &[GameKey]) -> io::Result<Digest> {
+    let text = serde_json::to_vec(games)?;
     Ok(Digest::of(&text))
 }
 
