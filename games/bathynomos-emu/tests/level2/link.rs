@@ -147,7 +147,16 @@ fn a_game_that_looks_for_another_console_says_so() -> anyhow::Result<()> {
     ensure!(is("linked"));
     client.resume()?;
     drop(other);
-    wait_until(|| is("seeking"), "the game that looks for another again")
+    wait_until(|| is("seeking"), "the game that looks for another again")?;
+
+    client.pause()?;
+    let (other, socket) = Other::new()?;
+    drop(other);
+    ensure!(
+        !client.link(socket.as_fd(), 0)?,
+        "linked to a console that is gone"
+    );
+    Ok(())
 }
 
 #[test]

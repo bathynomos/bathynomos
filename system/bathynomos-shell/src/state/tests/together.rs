@@ -231,6 +231,24 @@ fn a_player_who_gives_up_as_the_games_are_linked_is_told_of() -> TestResult {
 }
 
 #[test]
+fn a_link_that_the_game_did_not_take_is_told_to_both() -> TestResult {
+    let mut console = Console::in_linkable_game()?;
+    console.partners_are(&[partner(false, true)]);
+    console.accept();
+    let (end, _) = UnixStream::pair()?;
+    let end = LinkEnd::new(end.into(), 0);
+    console.input(Input::HomeDevices(Report::PlaysWith(DECK, end)));
+    let effects = console.input(Input::GameNotLinked);
+    let told = Effect::HomeDevices(Command::LinkNotTaken(DECK));
+    assert!(effects.contains(&told), "{effects:?}");
+    let failed = NoticeKind::NotLinked(robin(), NotLinked::Failed);
+    assert_eq!(console.told_together(), [failed]);
+    console.press(Action::Quick);
+    assert!(console.offers_to_play());
+    Ok(())
+}
+
+#[test]
 fn nobody_asks_while_the_games_are_being_linked() -> TestResult {
     let mut console = Console::in_linkable_game()?;
     console.partners_are(&[partner(false, true)]);

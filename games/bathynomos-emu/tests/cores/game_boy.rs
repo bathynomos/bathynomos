@@ -455,7 +455,7 @@ fn the_game_of_the_two_consoles_scenario_sends_once_a_button_is_pressed() -> any
     let pad = controls::controller(SAMEBOY.name)?;
     linked.consoles[1].player.pads.push(pad);
     for pressed in [true, false] {
-        linked.consoles[1].player.pads[0].apply(controls::SOUTH.event(pressed));
+        linked.consoles[1].player.pads[0].apply(controls::START.event(pressed));
         linked.run(60)?;
     }
     ensure!(

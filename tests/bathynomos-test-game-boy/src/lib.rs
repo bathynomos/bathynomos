@@ -48,7 +48,7 @@ pub fn rom(program: &[u8], console: Console, board: Board) -> Vec<u8> {
 }
 
 /// A game that plays with another one over the cable: it answers each byte of the other with one
-/// of its own, and from the first press of A, B, Select or Start gives the clock itself.
+/// of its own, and from the first press of Start gives the clock itself.
 pub fn linked_game() -> Vec<u8> {
     #[rustfmt::skip]
     let program = [
@@ -62,23 +62,22 @@ pub fn linked_game() -> Vec<u8> {
         &[0x79],             // 15c ld a, c
         &[0xE0, 0x02],       // 15d ldh [$ff02], a ; ready, or sends
         &[0xCB, 0x41],       // 15f wait: bit 0, c
-        &[0x20, 0x0C],       // 161 jr nz, busy    ; it gives the clock already
+        &[0x20, 0x0A],       // 161 jr nz, busy    ; it gives the clock already
         &[0xF0, 0x00],       // 163 ldh a, [$ff00]
-        &[0xE6, 0x0F],       // 165 and $0f
-        &[0xFE, 0x0F],       // 167 cp $0f
-        &[0x28, 0x04],       // 169 jr z, busy
-        &[0x0E, 0x81],       // 16b ld c, $81
-        &[0x18, 0xEA],       // 16d jr next
-        &[0xF0, 0x02],       // 16f busy: ldh a, [$ff02]
-        &[0x07],             // 171 rlca
-        &[0x38, 0xEB],       // 172 jr c, wait
-        &[0x04],             // 174 inc b
-        &[0x11, 0x00, 0x04], // 175 ld de, $0400   ; rests, for the other to be ready
-        &[0x1B],             // 178 hold: dec de
-        &[0x7A],             // 179 ld a, d
-        &[0xB3],             // 17a or e
-        &[0x20, 0xFB],       // 17b jr nz, hold
-        &[0x18, 0xDA],       // 17d jr next
+        &[0xCB, 0x5F],       // 165 bit 3, a       ; Start
+        &[0x20, 0x04],       // 167 jr nz, busy
+        &[0x0E, 0x81],       // 169 ld c, $81
+        &[0x18, 0xEC],       // 16b jr next
+        &[0xF0, 0x02],       // 16d busy: ldh a, [$ff02]
+        &[0x07],             // 16f rlca
+        &[0x38, 0xED],       // 170 jr c, wait
+        &[0x04],             // 172 inc b
+        &[0x11, 0x00, 0x04], // 173 ld de, $0400   ; rests, for the other to be ready
+        &[0x1B],             // 176 hold: dec de
+        &[0x7A],             // 177 ld a, d
+        &[0xB3],             // 178 or e
+        &[0x20, 0xFB],       // 179 jr nz, hold
+        &[0x18, 0xDC],       // 17b jr next
     ]
     .concat();
     rom(&program, Console::Original, Board::Rom)

@@ -1627,7 +1627,8 @@ impl Driver {
 
     /// Has the game for two send bytes to the other one from now on.
     pub fn send_to_the_other_game(&mut self) -> Result<()> {
-        self.controller.press(Press::A)
+        // Start, which no dialog takes on the way to the game.
+        self.controller.press(Press::Menu)
     }
 
     /// Waits until something of the other game came, then lets both play on for a while.

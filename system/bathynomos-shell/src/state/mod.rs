@@ -4046,10 +4046,7 @@ impl Shell {
                 self.game_link_changed(link);
                 Vec::new()
             }
-            Input::GameNotLinked => {
-                self.game_not_linked();
-                Vec::new()
-            }
+            Input::GameNotLinked => self.game_not_linked(),
             Input::DiscNotTaken => {
                 self.tell_disc_not_changed();
                 Vec::new()

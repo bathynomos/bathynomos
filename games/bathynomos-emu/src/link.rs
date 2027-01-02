@@ -84,7 +84,6 @@ impl Link {
         }
         let flags = if reliable { RELIABLE } else { 0 };
         let to = u8::try_from(to).unwrap_or(EVERYONE);
-        self.sent += 1;
         self.write(DATA, flags, to, packet);
     }
 
@@ -98,7 +97,7 @@ impl Link {
             &packet,
             SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
         ) {
-            Ok(_) => {}
+            Ok(_) => self.sent += u64::from(kind == DATA),
             Err(Errno::AGAIN) if flags & RELIABLE == 0 => {}
             Err(error) => self.end(&error),
         }

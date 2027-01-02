@@ -262,11 +262,13 @@ impl Shell {
     }
 
     /// The open game did not take the link.
-    pub(super) fn game_not_linked(&mut self) {
+    pub(super) fn game_not_linked(&mut self) -> Vec<Effect> {
         self.together.is_linking = false;
-        if let Some((_, player)) = self.together.with.take() {
-            self.tell_not_linked(player, NotLinked::Failed);
-        }
+        let Some((device, player)) = self.together.with.take() else {
+            return Vec::new();
+        };
+        self.tell_not_linked(player, NotLinked::Failed);
+        vec![Effect::HomeDevices(Command::LinkNotTaken(device))]
     }
 
     fn tell_not_linked(&mut self, player: Named, why: NotLinked) {

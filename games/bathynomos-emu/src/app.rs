@@ -809,7 +809,8 @@ impl App {
             self.unlink();
         }
         self.follow_link();
-        linked.is_ok()
+        // The other console may be gone already.
+        self.host.link.is_some()
     }
 
     fn try_link(&mut self, socket: OwnedFd, number: u16) -> anyhow::Result<()> {

@@ -29,6 +29,29 @@ pub(super) const SERVICE: &str = "send-game";
 pub(super) const MAX_ASKED: usize = 5;
 const ASKED_WHILE: Duration = Duration::from_secs(10 * 60);
 
+/// When each console asked the player since they last said yes to it.
+#[derive(Default)]
+pub(super) struct Questions(BTreeMap<PublicKey, VecDeque<Instant>>);
+
+impl Questions {
+    /// Whether `from` may ask once more, which is counted.
+    pub(super) fn may_ask(&mut self, from: PublicKey) -> bool {
+        let asked = self.0.entry(from).or_default();
+        while asked.front().is_some_and(|at| at.elapsed() >= ASKED_WHILE) {
+            asked.pop_front();
+        }
+        let may_ask = asked.len() < MAX_ASKED;
+        if may_ask {
+            asked.push_back(Instant::now());
+        }
+        may_ask
+    }
+
+    pub(super) fn trust_again(&mut self, console: &PublicKey) {
+        self.0.remove(console);
+    }
+}
+
 /// What a console tells another of a game that is sent.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -64,8 +87,7 @@ pub(super) struct Sent {
     out: BTreeSet<(PublicKey, GameKey)>,
     /// Those that the player of this console was not asked about yet, one for each device.
     proposed: Vec<Proposed>,
-    /// When each console asked since the player last said yes to it.
-    asked: BTreeMap<PublicKey, VecDeque<Instant>>,
+    asked: Questions,
 }
 
 struct Proposed {
@@ -330,20 +352,12 @@ impl<R: Fn(Report)> Keeper<R> {
 
     /// Whether `from` may ask the player something once more, which is counted.
     pub(super) fn may_ask(&mut self, from: PublicKey) -> bool {
-        let asked = self.sent.asked.entry(from).or_default();
-        while asked.front().is_some_and(|at| at.elapsed() >= ASKED_WHILE) {
-            asked.pop_front();
-        }
-        let may_ask = asked.len() < MAX_ASKED;
-        if may_ask {
-            asked.push_back(Instant::now());
-        }
-        may_ask
+        self.sent.asked.may_ask(from)
     }
 
     /// The player said yes to `console`, which may ask as if it never had.
     pub(super) fn trust_again(&mut self, console: PublicKey) {
-        self.sent.asked.remove(&console);
+        self.sent.asked.trust_again(&console);
     }
 
     /// Asks no more about the games that came another way.

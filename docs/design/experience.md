@@ -169,7 +169,7 @@ Two games that could speak over a cable, each on its own console, can be linked 
 The player who agreed first waits: "Play with <player>", "Waiting for an answer from <player>…" and "Cancel" (focused). As soon as both agreed, the dialogs close and the games are linked.
 
 - The game is paused under these dialogs, as under [a lost controller](feedback.md#controller-lost-during-a-game), so that the other one cannot be kept waiting in the middle of an exchange.
-- "Not now", "Cancel", B and HOME say no, and a hold of HOME does before it opens quick access. The other player reads "<player> can't play right now", and the question does not come back until the game tries anew, or a player asks from quick access.
+- "Not now", "Cancel", B and HOME say no, and a hold of HOME does before it opens quick access. The other player reads "<player> can't play right now", and the question does not come back until the game tries anew, or a player asks from quick access. Nor do games that were just linked ask at once, where a player stopped.
 - A dialog opens over Playing alone. While something else shows, or the console sleeps, it waits. So does the question of a third player while this one waits for an answer: it shows once that wait ends.
 - A game that is linked stands still while the other one does: a notice says "<player> paused the game. It will go on once they are back." for as long as it lasts ([ADR 0088](../adr/0088-play-together.md#one-pause-for-both)).
 - When a player stops playing together from quick access, closes their game, or their console leaves, the other game goes on, as when the cable is unplugged. Quick access offers Play together again.

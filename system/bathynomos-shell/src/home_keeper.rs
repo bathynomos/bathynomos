@@ -964,6 +964,7 @@ impl<R: Fn(Report)> Keeper<R> {
             Command::OpenToPlay(game) => return self.open_to_play(game),
             Command::LookForPartners(is_looking) => return self.look_for_partners(is_looking),
             Command::AnswerPartner(with, agrees) => return self.answer_partner(with, agrees),
+            Command::LinkNotTaken(with) => return self.link_not_taken(with),
             Command::PrepareSave(player, game) => return self.report_save(player, game),
             Command::ChooseSave(player, game, save) => {
                 return self.choose_save(player, game, save);

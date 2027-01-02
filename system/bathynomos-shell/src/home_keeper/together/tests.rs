@@ -157,3 +157,120 @@ fn a_console_that_says_much_is_answered_once_at_a_time() -> TestResult {
     assert_eq!(keeper.awaited_answers.len(), 1);
     Ok(())
 }
+
+#[test]
+fn a_game_that_changes_what_it_speaks_asks_a_few_times_only() -> TestResult {
+    let (friend, salon) = friend_and_console()?;
+    let from = salon.befriend(&friend)?;
+    let played = Played::default();
+    let mut keeper = salon.keeper_without_program(|report| played.note(report));
+    keeper.open_to_play(Some(open_game(&salon, "cable", true)));
+    for turn in 0..=sent::MAX_ASKED {
+        for protocol in ["radio", "cable"] {
+            let game = Some(open_game(&friend, protocol, true).into());
+            keeper.hear_stance(
+                from,
+                Stance {
+                    game,
+                    ..stance(&friend, true, None)
+                },
+            );
+        }
+        assert_eq!(played.is_asked(), turn < sent::MAX_ASKED, "turn {turn}");
+        keeper.answer_partner(device_id(&from), false);
+    }
+    // Its player can still ask.
+    keeper.hear_stance(from, stance(&friend, true, Some(yes(false)?)));
+    assert!(played.is_asked());
+    Ok(())
+}
+
+/// A console whose game was just linked to that of a friend.
+fn linked<R: Fn(Report)>(keeper: &mut Keeper<R>, own: OpenGame, friend: &Console) -> TestResult {
+    let from = friend.library.home_key()?;
+    keeper.open_to_play(Some(own));
+    keeper.hear_stance(from, stance(friend, true, None));
+    keeper.answer_partner(device_id(&from), true);
+    let agreed = keeper.together.agreed.as_ref().ok_or("no yes")?;
+    let agreement = Agreement {
+        from: YesNumber::new()?,
+        to: agreed.yes.number,
+    };
+    keeper.link_came(from, agreement);
+    Ok(())
+}
+
+/// What `keeper` would say to `console` of its last yes.
+fn no_to<R: Fn(Report)>(keeper: &Keeper<R>, console: &PublicKey) -> Option<NotLinked> {
+    keeper.together.others.get(console)?.over?.1
+}
+
+#[test]
+fn a_link_that_nobody_took_is_told_of() -> TestResult {
+    let (friend, salon) = friend_and_console()?;
+    let from = salon.befriend(&friend)?;
+    let game = open_game(&salon, "cable", true);
+    let mut keeper = salon.keeper_without_program(drop);
+    linked(&mut keeper, game.clone(), &friend)?;
+    keeper.answer_partner(device_id(&from), false);
+    assert_eq!(no_to(&keeper, &from), Some(NotLinked::Declined));
+
+    let mut keeper = salon.keeper_without_program(drop);
+    linked(&mut keeper, game.clone(), &friend)?;
+    keeper.open_to_play(None);
+    keeper.link_not_taken(device_id(&from));
+    assert_eq!(no_to(&keeper, &from), Some(NotLinked::Failed));
+
+    // Once it was, a no is to what came after.
+    let mut keeper = salon.keeper_without_program(drop);
+    linked(&mut keeper, game.clone(), &friend)?;
+    keeper.open_to_play(None);
+    keeper.open_to_play(Some(game));
+    keeper.answer_partner(device_id(&from), false);
+    assert_eq!(no_to(&keeper, &from), None);
+    Ok(())
+}
+
+#[test]
+fn games_that_were_just_linked_ask_nothing() -> TestResult {
+    let (friend, salon) = friend_and_console()?;
+    let from = salon.befriend(&friend)?;
+    let played = Played::default();
+    let mut keeper = salon.keeper_without_program(|report| played.note(report));
+    let game = open_game(&salon, "cable", true);
+    linked(&mut keeper, game.clone(), &friend)?;
+    let quiet = Stance {
+        game: None,
+        ..stance(&friend, false, None)
+    };
+    keeper.open_to_play(None);
+    keeper.hear_stance(from, quiet.clone());
+    keeper.open_to_play(Some(game.clone()));
+    keeper.hear_stance(from, stance(&friend, true, None));
+    assert!(!played.is_asked());
+
+    let linked = keeper.together.linked.as_mut().ok_or("no link")?;
+    linked.ended = Instant::now().checked_sub(AFTER_LINK);
+    keeper.hear_stance(from, quiet);
+    keeper.hear_stance(from, stance(&friend, true, None));
+    assert!(played.is_asked());
+    Ok(())
+}
+
+#[test]
+fn a_console_that_was_away_unseen_learns_what_was_forgotten() -> TestResult {
+    let (friend, salon) = friend_and_console()?;
+    let from = salon.befriend(&friend)?;
+    let mut keeper = salon.keeper_without_program(drop);
+    keeper.open_to_play(Some(open_game(&salon, "cable", false)));
+    keeper.hear_stance(from, stance(&friend, false, Some(yes(false)?)));
+    keeper.forget_others(|_| true);
+    let before = keeper.awaited_answers.len();
+    keeper.greet_player(from);
+    assert_eq!(
+        keeper.awaited_answers.len(),
+        before + 1,
+        "it is told nothing"
+    );
+    Ok(())
+}

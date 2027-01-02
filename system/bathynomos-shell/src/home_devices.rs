@@ -257,6 +257,8 @@ pub enum Command {
     /// Whether the player plays with the one of this console, or no longer waits for them.
     /// [`Report::PlaysWith`] follows once both agreed, or [`Report::PlaysAlone`] with the reason.
     AnswerPartner(DeviceId, bool),
+    /// The open game did not take the link of [`Report::PlaysWith`] with this console.
+    LinkNotTaken(DeviceId),
 }
 
 impl Command {
@@ -278,6 +280,7 @@ impl Command {
             | Self::OpenToPlay(_)
             | Self::LookForPartners(_)
             | Self::AnswerPartner(_, false)
+            | Self::LinkNotTaken(_)
             | Self::AnswerProposed { takes: false, .. } => None,
             Self::AnswerPartner(device, true) => {
                 Some(Report::PlaysAlone(device, NotLinked::Failed))

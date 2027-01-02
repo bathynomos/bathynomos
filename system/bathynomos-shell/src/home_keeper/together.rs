@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::os::fd::OwnedFd;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use async_io::Timer;
 use bathynomos_library::{ProfileName, is_shown_look, shown_title};
@@ -24,6 +24,7 @@ use rustix::rand::{GetRandomFlags, getrandom};
 use serde::{Deserialize, Serialize};
 use tracing::{error, info, warn};
 
+use super::sent::Questions;
 use super::{Answer, Keeper, device_id, key, name_of_look};
 use crate::home_devices::{DeviceId, LinkEnd, Named, NotLinked, OpenGame, Partner, Report};
 
@@ -35,6 +36,10 @@ pub(super) const SERVICE: &str = "play-together";
 
 /// How long a console that did not hear twice is left alone.
 const LEFT_ALONE: Duration = Duration::from_secs(5);
+
+/// How long after a link two games that still look for each other ask nothing: they do for a while
+/// where a player just stopped.
+const AFTER_LINK: Duration = Duration::from_secs(10);
 
 /// How a console stands with another one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -160,8 +165,10 @@ pub(super) struct Together {
     agreed: Option<Agreed>,
     /// For the console that the player agreed to play with, if that one makes the link.
     pub(super) seat: Seat,
-    /// The console of the last link, and the yes that it was made for.
-    linked: Option<(PublicKey, YesNumber)>,
+    /// The last link.
+    linked: Option<Linked>,
+    /// The questions that both games ask by looking for each other.
+    sought: Questions,
     /// What was last told of those to play with.
     partners: Vec<Partner>,
     /// How many times something was told, to know the answers apart.
@@ -183,6 +190,16 @@ enum Link {
     /// This one does once both players agreed, with the end for the other game.
     ToMake(OwnedFd),
     OnItsWay,
+}
+
+struct Linked {
+    console: PublicKey,
+    /// What it was made for.
+    yes: YesNumber,
+    /// Whether the shell did not tell of the open game since.
+    is_new: bool,
+    /// When the open game could be linked again.
+    ended: Option<Instant>,
 }
 
 /// Another console.
@@ -232,13 +249,20 @@ impl<R: Fn(Report)> Keeper<R> {
         let seeks = |game: &Option<OpenGame>| game.as_ref().is_some_and(|game| game.seeks);
         let is_another = protocol(&self.together.game) != protocol(&game);
         let seeks_anew = seeks(&game) && !seeks(&self.together.game);
+        if let Some(linked) = &mut self.together.linked {
+            linked.is_new = false;
+            if game.is_some() {
+                linked.ended.get_or_insert_with(Instant::now);
+            }
+        }
         if is_another {
             self.withdraw();
         }
+        let just_linked = self.just_linked_with();
         self.together.game = game;
         let mut to_tell = BTreeSet::new();
         for (console, other) in &mut self.together.others {
-            other.is_seek_over &= !seeks_anew;
+            other.is_seek_over &= !seeks_anew || just_linked == Some(*console);
             if is_another && other.yes.is_some() {
                 other.refuse(NotLinked::Failed);
                 to_tell.insert(*console);
@@ -275,12 +299,22 @@ impl<R: Fn(Report)> Keeper<R> {
         }
     }
 
-    /// A console that just came may have someone to play with.
+    /// A console that just came may have someone to play with. It may also remember what this one
+    /// forgot of it, if it never noticed that it was away.
     pub(super) fn greet_player(&mut self, console: PublicKey) {
-        if self.looks_for_game() && self.console_name(&console).is_some() {
-            self.together.others.entry(console).or_default().is_told = true;
+        if self.console_name(&console).is_some() {
+            let looks_for_game = self.looks_for_game();
+            let other = self.together.others.entry(console).or_default();
+            other.is_told |= looks_for_game;
             self.tell_stance(console, true);
         }
+    }
+
+    /// The console whose game was linked to the open one a moment ago.
+    fn just_linked_with(&self) -> Option<PublicKey> {
+        let linked = self.together.linked.as_ref()?;
+        let is_recent = linked.ended.is_none_or(|at| at.elapsed() < AFTER_LINK);
+        is_recent.then_some(linked.console)
     }
 
     fn looks_for_game(&self) -> bool {
@@ -415,17 +449,17 @@ impl<R: Fn(Report)> Keeper<R> {
 
     /// Returns whether this changes what that console is to be told.
     fn hear_game(&mut self, from: PublicKey, game: Option<OpenGame>) -> bool {
+        let did_seek = self.seeks_this_one(&from);
         let other = self.together.others.entry(from).or_default();
         other.speaks = true;
-        let seeks = |game: &Option<OpenGame>| game.as_ref().is_some_and(|game| game.seeks);
-        let seeks_anew = seeks(&game) && !seeks(&other.game);
         other.game = game;
         let before = (other.is_told, other.is_seek_over);
         let is_partner = self.is_partner(&from);
-        let is_to_ask =
-            is_partner && seeks(&self.together.game) && self.agreed_with(&from).is_none();
-        let is_seek_over = if seeks_anew {
-            is_to_ask && !self.may_ask(from)
+        let own = self.together.game.as_ref();
+        let is_to_ask = own.is_some_and(|own| own.seeks) && self.agreed_with(&from).is_none();
+        let is_seek_over = if self.seeks_this_one(&from) && !did_seek {
+            self.just_linked_with() == Some(from)
+                || is_to_ask && !self.together.sought.may_ask(from)
         } else {
             before.1
         };
@@ -434,6 +468,12 @@ impl<R: Fn(Report)> Keeper<R> {
             (other.is_told, other.is_seek_over) = now;
         }
         now != before
+    }
+
+    /// Whether the game of `console` looks for one like that of this console.
+    fn seeks_this_one(&self, console: &PublicKey) -> bool {
+        let mut partners = self.partners();
+        partners.any(|(partner, _, game)| partner == console && game.seeks)
     }
 
     /// Returns whether this changes what that console is to be told.
@@ -472,7 +512,9 @@ impl<R: Fn(Report)> Keeper<R> {
         let agreed = self.agreed_with(&from);
         if agreed.is_some_and(|agreed| agreed.yes.number == no.to) {
             self.not_linked(no.why);
-        } else if self.together.linked == Some((from, no.to)) {
+        } else if let Some(linked) = &self.together.linked
+            && (linked.console, linked.yes) == (from, no.to)
+        {
             // That player gave up while the link was made.
             self.together.linked = None;
             self.tell(Report::PlaysAlone(device_id(&from), no.why));
@@ -497,7 +539,32 @@ impl<R: Fn(Report)> Keeper<R> {
             if self.agreed_with(&console).is_some() {
                 self.leave_seat();
             }
+            let linked = self.together.linked.as_ref();
+            if linked.is_some_and(|linked| linked.console == console && linked.is_new) {
+                // The player did so before the shell heard of the link.
+                self.take_back_link(NotLinked::Declined);
+            }
             self.part(console, NotLinked::Declined);
+        }
+    }
+
+    /// The open game did not take the last link.
+    pub(super) fn link_not_taken(&mut self, console: DeviceId) {
+        let linked = self.together.linked.as_ref();
+        if linked.is_some_and(|linked| linked.console == key(console)) {
+            self.take_back_link(NotLinked::Failed);
+        }
+    }
+
+    /// Tells the other console of the last link that its player is alone.
+    fn take_back_link(&mut self, why: NotLinked) {
+        let Some(linked) = self.together.linked.take() else {
+            return;
+        };
+        let other = self.together.others.get_mut(&linked.console);
+        if let Some((_, reason)) = other.and_then(|other| other.over.as_mut()) {
+            reason.get_or_insert(why);
+            self.tell_stance(linked.console, false);
         }
     }
 
@@ -609,7 +676,13 @@ impl<R: Fn(Report)> Keeper<R> {
         };
         info!(number, "two consoles play together");
         self.trust_again(console);
-        self.together.linked = Some((console, agreed.yes.number));
+        self.together.sought.trust_again(&console);
+        self.together.linked = Some(Linked {
+            console,
+            yes: agreed.yes.number,
+            is_new: true,
+            ended: None,
+        });
         let other = self.together.others.entry(console).or_default();
         other.yes = None;
         other.over = Some((their_yes, None));
