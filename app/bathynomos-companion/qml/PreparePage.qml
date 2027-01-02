@@ -9,64 +9,64 @@ Item {
 
     required property var places
 
-    Component.onCompleted: preparation.add(places)
+    Component.onCompleted: games.add(places)
 
     // Files dropped anywhere on the page are added.
     DropArea {
         id: drop
 
         anchors.fill: parent
-        enabled: preparation.stage !== Preparation.Working
+        enabled: games.stage !== Preparation.Working
         onEntered: drag => drag.accepted = drag.hasUrls
-        onDropped: event => preparation.add(event.urls)
+        onDropped: event => games.add(event.urls)
     }
     Preparation {
-        id: preparation
+        id: games
     }
     Timer {
         interval: Tokens.drivesEvery
-        running: preparation.stage === Preparation.Listed
+        running: games.stage === Preparation.Listed
         repeat: true
         triggeredOnStart: true
-        onTriggered: preparation.refreshDrives()
+        onTriggered: games.refreshDrives()
     }
     FolderDialog {
         id: folder
 
         title: Words.chooseFolder
-        onAccepted: preparation.add([selectedFolder])
+        onAccepted: games.add([selectedFolder])
     }
     FileDialog {
         id: files
 
         title: Words.chooseFiles
         fileMode: FileDialog.OpenFiles
-        onAccepted: preparation.add(selectedFiles)
+        onAccepted: games.add(selectedFiles)
     }
     EmptyView {
         anchors.fill: parent
-        visible: preparation.stage === Preparation.Empty
-        looking: preparation.looking
-        problems: preparation.problems
+        visible: games.stage === Preparation.Empty
+        looking: games.looking
+        problems: games.problems
         dropping: drop.containsDrag
         onFolderAsked: folder.open()
         onFilesAsked: files.open()
     }
     GamesView {
         anchors.fill: parent
-        visible: preparation.stage === Preparation.Listed
-        preparation: preparation
+        visible: games.stage === Preparation.Listed
+        preparation: games
         onFolderAsked: folder.open()
         onFilesAsked: files.open()
     }
     WorkView {
         anchors.fill: parent
-        visible: preparation.stage === Preparation.Working
-        preparation: preparation
+        visible: games.stage === Preparation.Working
+        preparation: games
     }
     EndView {
         anchors.fill: parent
-        visible: preparation.stage === Preparation.Ended
-        preparation: preparation
+        visible: games.stage === Preparation.Ended
+        preparation: games
     }
 }

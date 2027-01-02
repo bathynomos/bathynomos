@@ -118,7 +118,7 @@ ColumnLayout {
                     }
                 }
                 Keys.onSpacePressed: {
-                    const game = currentItem as ItemDelegate;
+                    const game = currentItem;
                     if (game)
                         root.preparation.choose(currentIndex, !game.chosen);
                 }
