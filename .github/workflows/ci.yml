@@ -335,12 +335,13 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "true"
           MESA_LOADER_DRIVER_OVERRIDE: zink
           VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
-        # The validation layer writes what it finds and lets the tests go on.
+        # The validation layer writes what it finds and lets the tests go on. It is older than Zink,
+        # which gives its device a structure that the layer does not know.
         shell: bash
         run: |
           test -e /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json
           cargo test --package bathynomos-emu --bins --locked -- video::vulkan --include-ignored --nocapture | tee vulkan.log
-          ! grep --quiet "Validation Error" vulkan.log
+          ! grep "Validation Error" vulkan.log | grep --invert-match VUID-VkDeviceCreateInfo-pNext-pNext
 
   dependencies:
     name: Dependency policy
