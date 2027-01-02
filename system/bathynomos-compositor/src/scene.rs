@@ -88,7 +88,8 @@ impl CompositorImage {
 /// Outputs are never scaled: one logical pixel is one physical pixel. A
 /// toplevel is scaled only while its last frame is not of the size of its
 /// place, as after a change of output or for a game window that chose its own
-/// size. A game is on black wherever it does not cover its place.
+/// size. A game is on black wherever it does not cover its place, and so are the
+/// two screens that share an output, by a layer of the layout.
 pub fn output_elements<R>(
     renderer: &mut R,
     bathynomos: &Bathynomos,

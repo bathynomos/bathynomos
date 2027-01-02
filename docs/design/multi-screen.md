@@ -55,10 +55,12 @@ A two-screen game alone on one output shares it as `set_game_screens` of [`bathy
 
 | Layout | Description |
 |---|---|
-| Side by side | Both screens at the same scale (default on landscape outputs) |
-| Stacked | Screen 0 above screen 1 (default on portrait outputs) |
+| Side by side | Both screens at the same scale, as large as they fit: a wider screen stays wider (default on landscape outputs) |
+| Stacked | Screen 0 above screen 1, at the same scale (default on portrait outputs) |
 | One larger | Screen 0 on three quarters of the output, screen 1 in the middle of the rest, beside it, or under it on a portrait output |
 | One screen | Screen 0 alone |
+
+The scale of Side by side and Stacked comes from the size of each screen of the console. Where the two parts do not fill the output, as a narrower screen stacked on a portrait one, the rest is black, whatever "Fill the screen" and "Around the picture" say: those act inside each part.
 
 The layout changes at once, with no repeat while left or right is held, and is remembered for each game. The default is kept as no choice, so that it goes on following the output.
 

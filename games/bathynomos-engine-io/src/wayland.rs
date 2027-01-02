@@ -254,10 +254,12 @@ pub struct Toplevels {
 }
 
 impl Toplevels {
-    /// Connects, creates a fullscreen toplevel for each of the `screens` of
-    /// the console, and waits for their first configures, which tell their
-    /// sizes. Of two screens, the second is a touch screen.
-    pub fn connect(app_id: &str, screens: usize) -> anyhow::Result<Toplevels> {
+    /// Connects, creates a fullscreen toplevel for each screen of the
+    /// console, and waits for their first configures, which tell their sizes.
+    /// `dual` is the size of each screen of a console with two, in its own
+    /// pixels; the second is a touch screen.
+    pub fn connect(app_id: &str, dual: Option<[(u32, u32); 2]>) -> anyhow::Result<Toplevels> {
+        let screens = dual.map_or(1, |sizes| sizes.len());
         let connection = Connection::connect_to_env().context("cannot reach the compositor")?;
         let (globals, mut queue) = registry_queue_init::<Events>(&connection)
             .context("cannot list the compositor's globals")?;
@@ -268,8 +270,8 @@ impl Toplevels {
         let wm_base: xdg_wm_base::XdgWmBase = globals
             .bind(&handle, 1..=6, ())
             .context("the compositor lacks xdg_wm_base")?;
-        let dual = (screens > 1)
-            .then(|| DualScreen::bind(&globals, &handle))
+        let dual = dual
+            .map(|sizes| DualScreen::bind(&globals, &handle, sizes))
             .transpose()?;
         let mut events = Events::new(screens);
         bind_outputs(&globals, &handle, &mut events);
@@ -385,10 +387,15 @@ impl Unconfigured {
 /// touch screen.
 struct DualScreen {
     game: bathynomos_game_v1::BathynomosGameV1,
+    sizes: [(u32, u32); 2],
 }
 
 impl DualScreen {
-    fn bind(globals: &GlobalList, handle: &QueueHandle<Events>) -> anyhow::Result<DualScreen> {
+    fn bind(
+        globals: &GlobalList,
+        handle: &QueueHandle<Events>,
+        sizes: [(u32, u32); 2],
+    ) -> anyhow::Result<DualScreen> {
         let game = globals
             .bind(handle, 1..=1, ())
             .context("the compositor lacks bathynomos_game_v1")?;
@@ -396,11 +403,12 @@ impl DualScreen {
         globals
             .bind::<wl_seat::WlSeat, _, _>(handle, 5..=7, ())
             .context("the compositor lacks wl_seat")?;
-        Ok(DualScreen { game })
+        Ok(DualScreen { game, sizes })
     }
 
     fn assign(&self, toplevel: &xdg_toplevel::XdgToplevel, screen: usize) {
-        self.game.set_screen(toplevel, screen as u32);
+        let (width, height) = self.sizes[screen];
+        self.game.set_screen(toplevel, screen as u32, width, height);
     }
 }
 

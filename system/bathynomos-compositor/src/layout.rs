@@ -35,10 +35,12 @@ pub enum Role {
     Keyboard,
     Overlay,
     Notice,
-    /// Screen 0 or 1 of a game, and how the player arranged both.
+    /// Screen 0 or 1 of a game, its size in the console's pixels if the game
+    /// told it, and how the player arranged both.
     Game {
         instance_id: String,
         screen: u32,
+        size: Option<(u32, u32)>,
         arrangement: Arrangement,
     },
     /// Never shown: a shell toplevel without a role, or an untrusted client.
@@ -220,14 +222,22 @@ impl Arrangement {
     }
 }
 
+/// The two screens of a game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DualScreen {
+    pub arrangement: Arrangement,
+    /// Of screen 0, then of screen 1, in the console's pixels.
+    pub sizes: [(u32, u32); 2],
+}
+
 /// Where a toplevel goes. The screens of a game are each on an output, or
-/// both on the primary output when it is alone, as `arrangement` says for a
+/// both on the primary output when it is alone, as `dual` says for a
 /// dual-screen game; it is none for a game of one screen, which has the
 /// primary output.
 pub fn place(
     role: &Role,
     outputs: &[Size<i32, Logical>],
-    arrangement: Option<Arrangement>,
+    dual: Option<DualScreen>,
 ) -> Option<Placement> {
     let primary = *outputs.first()?;
     let full = |output: usize, size: Size<i32, Logical>| Placement {
@@ -239,14 +249,23 @@ pub fn place(
         Role::Home { output } => outputs.get(*output).map(|&size| full(*output, size)),
         Role::StrayHome | Role::Keyboard | Role::Overlay | Role::Notice => Some(full(0, primary)),
         Role::Game { screen, .. } => {
-            let Some(arrangement) = arrangement else {
+            let Some(DualScreen { arrangement, sizes }) = dual else {
                 return Some(full(0, primary));
             };
-            let first = *screen == arrangement.main_screen(outputs.len());
+            let main = arrangement.main_screen(outputs.len());
+            let first = *screen == main;
             Some(match outputs.get(1) {
                 Some(&second) if !first => full(1, second),
                 Some(_) => full(0, primary),
-                None => share(primary, arrangement.layout, first),
+                None => {
+                    let [upper, lower] = sizes;
+                    let sizes = if main == 0 {
+                        [upper, lower]
+                    } else {
+                        [lower, upper]
+                    };
+                    share(primary, arrangement.layout, sizes, first)
+                }
             })
         }
         Role::Hidden => None,
@@ -254,8 +273,13 @@ pub fn place(
 }
 
 /// The part of the only output, of `size`, that `layout` gives to the first
-/// screen of a game, or to the other.
-fn share(size: Size<i32, Logical>, layout: ScreenLayout, first: bool) -> Placement {
+/// screen of a game, or to the other. `screens` are their sizes, in that order.
+fn share(
+    size: Size<i32, Logical>,
+    layout: ScreenLayout,
+    screens: [(u32, u32); 2],
+    first: bool,
+) -> Placement {
     let wide = size.w >= size.h;
     let (w, h) = (size.w, size.h);
     let (x, y, w, h) = match (layout, first) {
@@ -265,12 +289,14 @@ fn share(size: Size<i32, Logical>, layout: ScreenLayout, first: bool) -> Placeme
             } else {
                 ScreenLayout::Stacked
             };
-            return share(size, layout, first);
+            return share(size, layout, screens, first);
         }
-        (ScreenLayout::SideBySide, true) => (0, 0, w / 2, h),
-        (ScreenLayout::SideBySide, false) => (w / 2, 0, w / 2, h),
-        (ScreenLayout::Stacked, true) => (0, 0, w, h / 2),
-        (ScreenLayout::Stacked, false) => (0, h / 2, w, h / 2),
+        (ScreenLayout::SideBySide, _) => at_one_scale((w, h), screens, first),
+        (ScreenLayout::Stacked, _) => {
+            let turned = screens.map(|(width, height)| (height, width));
+            let (y, x, h, w) = at_one_scale((h, w), turned, first);
+            (x, y, w, h)
+        }
         // A 4:3 screen fills three quarters of a 16:9 output.
         (ScreenLayout::LargeAndSmall, true) if wide => (0, 0, w - w / 4, h),
         (ScreenLayout::LargeAndSmall, false) if wide => (w - w / 4, 0, w / 4, h),
@@ -285,8 +311,40 @@ fn share(size: Size<i32, Logical>, layout: ScreenLayout, first: bool) -> Placeme
     }
 }
 
-/// The arrangement of the game `role` is a screen of, if it has two.
-pub fn dual_arrangement(entries: &[Entry], role: &Role) -> Option<Arrangement> {
+/// The part of an output that goes to the first of two screens in a row, or to
+/// the other, for their pictures to be as large as they fit at one scale. All
+/// sizes are along the row, then across it.
+fn at_one_scale(
+    (length, breadth): (i32, i32),
+    [first, second]: [(u32, u32); 2],
+    is_first: bool,
+) -> (i32, i32, i32, i32) {
+    let (along, across) = (
+        f64::from(first.0) + f64::from(second.0),
+        f64::from(first.1.max(second.1)),
+    );
+    // Each part keeps a pixel, whatever sizes the game told.
+    let cut = (f64::from(length) * f64::from(first.0) / along).round() as i32;
+    let cut = cut.clamp(1, (length - 1).max(1));
+    let (start, end, screen) = if is_first {
+        (0, cut, first)
+    } else {
+        (cut, length, second)
+    };
+    // Where the breadth limits the scale, a screen with less across would be
+    // shown larger than the other in the whole of it.
+    let breadth_limits = f64::from(breadth) * along < f64::from(length) * across;
+    let taken = if breadth_limits {
+        ((f64::from(breadth) * f64::from(screen.1) / across).round() as i32).max(1)
+    } else {
+        breadth
+    };
+    (start, (breadth - taken) / 2, end - start, taken)
+}
+
+/// The screens of the game `role` is one of, if it has two. They count as
+/// equal unless the game told the size of both.
+pub fn dual_screen(entries: &[Entry], role: &Role) -> Option<DualScreen> {
     let Role::Game {
         instance_id,
         arrangement,
@@ -295,7 +353,23 @@ pub fn dual_arrangement(entries: &[Entry], role: &Role) -> Option<Arrangement> {
     else {
         return None;
     };
-    is_dual_screen(entries, instance_id).then_some(*arrangement)
+    let size = |wanted: u32| {
+        entries.iter().rev().find_map(|entry| match &entry.role {
+            Role::Game {
+                instance_id: id,
+                screen,
+                size,
+                ..
+            } if id == instance_id && *screen == wanted => *size,
+            _ => None,
+        })
+    };
+    is_dual_screen(entries, instance_id).then(|| DualScreen {
+        arrangement: *arrangement,
+        sizes: size(0)
+            .zip(size(1))
+            .map_or([(1, 1); 2], |(upper, lower)| [upper, lower]),
+    })
 }
 
 /// Whether the game `instance_id` has a screen-1 toplevel.
@@ -451,16 +525,20 @@ fn foreground_layers(
                 |r| matches!(r, Role::Game { instance_id: id, .. } if id == instance_id),
                 outputs,
             );
-            let on_output: Vec<Layer> = game
+            let mut on_output: Vec<Layer> = game
                 .into_iter()
                 .filter(|layer| match layer {
                     Layer::Window { window, .. } => entries
                         .get(*window)
-                        .and_then(|e| place(&e.role, outputs, dual_arrangement(entries, &e.role)))
+                        .and_then(|e| place(&e.role, outputs, dual_screen(entries, &e.role)))
                         .is_some_and(|p| p.output == output),
                     Layer::Retained { .. } | Layer::Dim { .. } | Layer::Cursor(_) => false,
                 })
                 .collect();
+            // Two screens do not always fill the output that they share.
+            if outputs.len() == 1 && !on_output.is_empty() && is_dual_screen(entries, instance_id) {
+                on_output.insert(0, Layer::Dim { alpha: 1.0 });
+            }
             if output == 0 || !on_output.is_empty() {
                 on_output
             } else {
@@ -498,7 +576,7 @@ fn windows_with(
         .enumerate()
         .filter(|(_, e)| e.mapped && matches(&e.role))
         .filter_map(|(window, e)| {
-            place(&e.role, outputs, dual_arrangement(entries, &e.role))
+            place(&e.role, outputs, dual_screen(entries, &e.role))
                 .filter(|p| p.shown)
                 .map(|p| Layer::Window {
                     window,
@@ -596,15 +674,45 @@ mod tests {
         Role::Game {
             instance_id: "g".into(),
             screen,
+            size: None,
             arrangement: Arrangement::default(),
         }
     }
 
-    const DUAL: Option<Arrangement> = Some(Arrangement {
-        layout: ScreenLayout::Automatic,
-        first_together: 0,
-        first_apart: 0,
+    const EQUAL: [(u32, u32); 2] = [(256, 192); 2];
+    const UNEQUAL: [(u32, u32); 2] = [(400, 240), (320, 240)];
+
+    const DUAL: Option<DualScreen> = Some(DualScreen {
+        arrangement: Arrangement {
+            layout: ScreenLayout::Automatic,
+            first_together: 0,
+            first_apart: 0,
+        },
+        sizes: EQUAL,
     });
+
+    /// Where screens of these sizes are on the only output, screen 0 first,
+    /// with screen `first` the first.
+    fn shares(
+        sizes: [(u32, u32); 2],
+        layout: ScreenLayout,
+        first: u32,
+        output: Size<i32, Logical>,
+    ) -> [Option<Rectangle<i32, Logical>>; 2] {
+        let dual = DualScreen {
+            arrangement: Arrangement {
+                layout,
+                first_together: first,
+                first_apart: 0,
+            },
+            sizes,
+        };
+        [0, 1].map(|screen| {
+            place(&game(screen), &[output], Some(dual))
+                .filter(|p| p.shown)
+                .map(|p| p.rect)
+        })
+    }
 
     fn window(window: usize, rect: Rectangle<i32, Logical>) -> Layer {
         Layer::Window {
@@ -722,18 +830,7 @@ mod tests {
     fn each_layout_shares_the_only_output() {
         let wide = size(1920, 1080);
         let high = size(800, 1280);
-        let shares = |layout, output| {
-            [0, 1].map(|screen| {
-                let arrangement = Arrangement {
-                    layout,
-                    first_together: 1,
-                    first_apart: 0,
-                };
-                place(&game(screen), &[output], Some(arrangement))
-                    .filter(|p| p.shown)
-                    .map(|p| p.rect)
-            })
-        };
+        let shares = |layout, output| shares(EQUAL, layout, 1, output);
         let side_by_side = [Some(rect(960, 0, 960, 1080)), Some(rect(0, 0, 960, 1080))];
         assert_eq!(shares(ScreenLayout::SideBySide, wide), side_by_side);
         assert_eq!(shares(ScreenLayout::Automatic, wide), side_by_side);
@@ -755,11 +852,115 @@ mod tests {
     }
 
     #[test]
+    fn screens_of_two_sizes_are_shown_at_one_scale() {
+        use ScreenLayout::{SideBySide, Stacked};
+        let handheld = size(1280, 800);
+        let places = |layout, first, output| shares(UNEQUAL, layout, first, output);
+        assert_eq!(
+            places(SideBySide, 0, handheld),
+            [Some(rect(0, 0, 711, 800)), Some(rect(711, 0, 569, 800))]
+        );
+        assert_eq!(
+            places(SideBySide, 1, handheld),
+            [Some(rect(569, 0, 711, 800)), Some(rect(0, 0, 569, 800))]
+        );
+        assert_eq!(
+            places(Stacked, 0, handheld),
+            [Some(rect(0, 0, 1280, 400)), Some(rect(0, 400, 1280, 400))]
+        );
+        // In the whole width, the narrower one would be the larger.
+        assert_eq!(
+            places(Stacked, 0, size(800, 1280)),
+            [Some(rect(0, 0, 800, 640)), Some(rect(80, 640, 640, 640))]
+        );
+
+        assert_eq!(
+            places(Stacked, 1, size(800, 1280)),
+            [Some(rect(0, 640, 800, 640)), Some(rect(80, 0, 640, 640))]
+        );
+        // One less high than the other is centred beside it.
+        assert_eq!(
+            shares([(400, 240), (400, 120)], SideBySide, 0, size(3000, 600)),
+            [
+                Some(rect(0, 0, 1500, 600)),
+                Some(rect(1500, 150, 1500, 300))
+            ]
+        );
+
+        for output in [
+            handheld,
+            size(1920, 1080),
+            size(3840, 2160),
+            size(3440, 1440),
+            size(640, 480),
+            size(800, 1280),
+            size(1080, 1920),
+        ] {
+            for (layout, first) in [(SideBySide, 0), (SideBySide, 1), (Stacked, 0), (Stacked, 1)] {
+                let sizes = places(layout, first, output)
+                    .map(|place| place.map(|place| (place.size.w, place.size.h)));
+                let [Some(upper), Some(lower)] = sizes else {
+                    panic!("a screen is left out");
+                };
+                let shown = |(w, h): (i32, i32), (width, height): (u32, u32)| {
+                    let scale = f64::min(
+                        f64::from(w) / f64::from(width),
+                        f64::from(h) / f64::from(height),
+                    );
+                    scale * f64::from(height)
+                };
+                let apart = shown(upper, UNEQUAL[0]) - shown(lower, UNEQUAL[1]);
+                assert!(apart.abs() < 1.0, "{output:?} {layout:?} {first}: {apart}");
+            }
+        }
+    }
+
+    #[test]
+    fn no_screen_is_left_without_a_pixel() {
+        let extremes = [(1, 1), (u32::MAX, 1), (1, u32::MAX), (u32::MAX, u32::MAX)];
+        for sizes in extremes.iter().flat_map(|a| extremes.map(|b| [*a, b])) {
+            for layout in [ScreenLayout::SideBySide, ScreenLayout::Stacked] {
+                let output = size(1280, 800);
+                let [Some(one), Some(other)] = shares(sizes, layout, 0, output) else {
+                    panic!("a screen is left out");
+                };
+                for place in [one, other] {
+                    assert!(place.size.w > 0 && place.size.h > 0, "{sizes:?} {place:?}");
+                    assert!(Rectangle::from_size(output).contains_rect(place));
+                }
+                assert!(!one.overlaps(other), "{sizes:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn screens_count_as_equal_until_the_game_told_both_sizes() {
+        let sized = |screen, size| {
+            entry(Role::Game {
+                instance_id: "g".into(),
+                screen,
+                size,
+                arrangement: Arrangement::default(),
+            })
+        };
+        let sizes = |upper, lower| {
+            let entries = [sized(0, upper), sized(1, lower)];
+            dual_screen(&entries, &entries[0].role).map(|dual| dual.sizes)
+        };
+        let [upper, lower] = UNEQUAL;
+        assert_eq!(sizes(Some(upper), Some(lower)), Some(UNEQUAL));
+        assert_eq!(sizes(None, Some(lower)), Some([(1, 1); 2]));
+    }
+
+    #[test]
     fn swapped_screens_trade_outputs() {
         let outputs = [size(1280, 800), size(1920, 1080)];
-        let swapped = Some(Arrangement {
-            first_apart: 1,
-            ..Arrangement::default()
+        let swapped = Some(DualScreen {
+            arrangement: Arrangement {
+                first_apart: 1,
+                ..Arrangement::default()
+            },
+            sizes: UNEQUAL,
         });
         let output = |screen| place(&game(screen), &outputs, swapped).map(|p| p.output);
         assert_eq!((output(0), output(1)), (Some(1), Some(0)));

@@ -1022,10 +1022,21 @@ impl Client {
         self.roundtrip()
     }
 
-    /// Assigns the toplevel to a `bathynomos_game_v1` screen. Sent before the
-    /// first commit.
+    /// Assigns the toplevel to a `bathynomos_game_v1` screen, as large as the
+    /// other. Sent before the first commit.
     pub fn set_screen(&self, window: &Window, screen: u32) -> anyhow::Result<()> {
-        self.game()?.set_screen(&window.toplevel, screen);
+        self.set_screen_of(window, screen, (256, 192))
+    }
+
+    /// The same, for a screen of `width` x `height` pixels.
+    pub fn set_screen_of(
+        &self,
+        window: &Window,
+        screen: u32,
+        (width, height): (u32, u32),
+    ) -> anyhow::Result<()> {
+        self.game()?
+            .set_screen(&window.toplevel, screen, width, height);
         Ok(())
     }
 

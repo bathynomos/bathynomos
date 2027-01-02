@@ -124,6 +124,66 @@ fn a_dual_screen_game_shares_a_single_output() -> anyhow::Result<()> {
 }
 
 #[test]
+fn screens_of_two_sizes_share_an_output_at_one_scale() -> anyhow::Result<()> {
+    let compositor = Compositor::start(&["HDMI-A-1:1920x1080"])?;
+    compositor.wait_first_frame("HDMI-A-1")?;
+    let mut shell = start_shell(&compositor)?;
+    show_home(&mut shell)?;
+    let mut game = connect_game(&mut shell, "3ds")?;
+    game.client.bind_game()?;
+    let upper = game.client.create_window();
+    let lower = game.client.create_window();
+    game.client.set_screen_of(&upper, 0, (400, 240))?;
+    game.client.set_screen_of(&lower, 1, (320, 240))?;
+    game.client.map(&upper, Fill::Opaque(GAME_A))?;
+    game.client.map(&lower, Fill::Opaque(GAME_B))?;
+    foreground_game(&mut shell, "3ds")?;
+
+    for (first, edge, colours) in [(0, 1067, [GAME_A, GAME_B]), (1, 853, [GAME_B, GAME_A])] {
+        shell.set_game_screens("3ds", ScreenLayout::SideBySide, first, 0)?;
+        for (window, colour, width) in [(&upper, GAME_A, 1067), (&lower, GAME_B, 853)] {
+            game.client
+                .wait_toplevel(window, "its part of the output", |t| {
+                    t.size == (width, 1080)
+                })?;
+            game.client.draw(window, Fill::Opaque(colour))?;
+        }
+        let [left, right] = colours.map(opaque);
+        compositor
+            .capture_until("HDMI-A-1", |frame| {
+                frame.pixel(edge - 1, 500) == left && frame.pixel(edge, 500) == right
+            })?
+            .check(|x, _| if x < edge { left } else { right })?;
+    }
+    compositor.check_alive()
+}
+
+#[test]
+fn a_narrower_screen_under_the_other_is_on_black() -> anyhow::Result<()> {
+    let compositor = Compositor::start(&["HDMI-A-1:800x1280"])?;
+    compositor.wait_first_frame("HDMI-A-1")?;
+    let mut shell = start_shell(&compositor)?;
+    show_home(&mut shell)?;
+    let mut game = connect_game(&mut shell, "3ds")?;
+    game.client.bind_game()?;
+    let upper = game.client.create_window();
+    let lower = game.client.create_window();
+    game.client.set_screen_of(&upper, 0, (400, 240))?;
+    game.client.set_screen_of(&lower, 1, (320, 240))?;
+    game.client.map(&upper, Fill::Opaque(GAME_A))?;
+    game.client.map(&lower, Fill::Opaque(GAME_B))?;
+    foreground_game(&mut shell, "3ds")?;
+    for (window, size) in [(&upper, (800, 640)), (&lower, (640, 640))] {
+        ensure!(game.client.toplevel(window).size == size);
+    }
+    capture_centre(&compositor, "HDMI-A-1", opaque(GAME_B), 0)?.check(|x, y| match (x, y) {
+        (_, ..640) => opaque(GAME_A),
+        (80..720, _) => opaque(GAME_B),
+        _ => opaque([0, 0, 0]),
+    })
+}
+
+#[test]
 fn a_single_screen_game_leaves_the_other_output_to_a_dimmed_home() -> anyhow::Result<()> {
     const SECOND_HOME: [u8; 3] = [150, 90, 200];
     let compositor = Compositor::start(&["HDMI-A-1:1920x1080", "DP-1:1280x720"])?;
