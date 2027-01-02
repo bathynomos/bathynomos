@@ -491,7 +491,7 @@ Sounds with the same peak are not equally loud, so the peak is what gives each t
 |---|---|---|---|---|---|
 | move | `navigation_forward-selection-minimal.wav` | 58 ms | −39 LUFS | −26.4 dB | Focus moves, left and right or a level key change a value, or a key of the keyboard is pressed; at most one per 50 ms during repeat |
 | boundary | `ui_tap-variant-01.wav` | 28 ms | −36 LUFS | −24.4 dB | Edge or limit of a level reached |
-| accept | `notification_simple-01.wav` | 131 ms | −33 LUFS | −25.7 dB | A on any element, or Y that resets the [buttons of a game](content.md#buttons-of-a-game) |
+| accept | `notification_simple-01.wav` | 131 ms | −33 LUFS | −25.7 dB | A on any element, or Y that acts without opening a panel |
 | back | `navigation-cancel.wav` | 150 ms | −33 LUFS | −19.8 dB | B, or HOME that leaves a screen |
 | tab | `navigation_hover-tap.wav` | 22 ms | −36 LUFS | to set | L1, R1, L2, R2. Not implemented |
 | toggle | `state-change_confirm-up.wav` | 342 ms | −33 LUFS | −25.4 dB | A toggle switches, or a game to import is chosen or left out |
