@@ -545,14 +545,18 @@ WindowContent {
             HintBar {
                 id: hintBar
 
-                visible: root.takesFocus && !root.shell.pictureOpen || gamePage.active || additions.active || gameButtons.active
-                         || earlierSaves.active || achievementList.active
+                readonly property bool shown: root.takesFocus && !root.shell.pictureOpen || gamePage.active || additions.active || gameButtons.active
+                                              || earlierSaves.active || achievementList.active
+
+                // Not `visible`: a row that is not keeps its width when the screen changes size,
+                // and the name of a tile ends where the hints start.
+                opacity: shown ? 1 : 0
                 anchors.right: parent.right
                 anchors.rightMargin: metrics.marginX
                 metrics: metrics
                 buttonLabels: root.shell.buttonLabels
                 confirmsRight: root.shell.confirmsRight
-                takesTouch: root.libraryOpen
+                takesTouch: shown && root.libraryOpen
                 onBackTapped: finger => root.shell.touchBack(finger)
                 hints: {
                     const open = {

@@ -12,7 +12,7 @@
 //!
 //! // Pictures to encode, for as long as the game is open.
 //! let size = Size { width: 1280, height: 720 };
-//! let mut pictures = Pictures::open(&socket()?, Some(size), Memory::Gpu)?;
+//! let mut pictures = Pictures::open(&socket()?, Some(size), Memory::Gpu, None)?;
 //! while let Some(picture) = pictures.wait(None)? {
 //!     match picture.content() {
 //!         Content::Gpu(dmabuf) => println!("{:?}: {dmabuf:?}", picture.time()),

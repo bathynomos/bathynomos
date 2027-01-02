@@ -2594,7 +2594,7 @@ fn achievements(check: &mut Check, scale: UiScale) -> Result<()> {
         |account, games| Unlocks::Overview(player, Box::new(Overview { account, ..games }));
     let mut console = Console::new(12, scale)?;
     console.input(Input::Profile(turned_on.clone()));
-    console.presses(&[Action::Down, Action::Right]);
+    console.presses(&[Action::Down, Action::Right, Action::Right]);
     check.home(&mut console, "RecentView", "home on the achievements");
     console.press(Action::Accept);
     console.input(Input::Achievements(overview(None, Overview::default())));

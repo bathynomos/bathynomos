@@ -5973,8 +5973,8 @@ impl Expect<'_> {
             "several-discs" => self.discs,
             "two-screens" => self.two_screens,
             "two-screens-one-output" => self.two_screens && self.screens_together,
-            // The walks open no app.
-            "gives-pictures" => !self.installer_open(),
+            // The program that asks for a keyboard is an app.
+            "gives-pictures" => !self.programs && !self.installer_open(),
             "takes-keyboard" => self.programs || self.for_windows || self.installer_open(),
             "asks-for-keyboard" => self.programs,
             "program-keyboard-open" => self.program_keyboard,
