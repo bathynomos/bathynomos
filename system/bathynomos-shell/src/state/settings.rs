@@ -330,7 +330,7 @@ pub enum Page {
 impl SettingsRow {
     /// But for the networks, the controllers, the devices, the headphones, the drives and the
     /// disks.
-    const ALL: [Self; 46] = [
+    const ALL: [Self; 47] = [
         Self::Theme,
         Self::InterfaceSize,
         Self::ReducedMotion,
