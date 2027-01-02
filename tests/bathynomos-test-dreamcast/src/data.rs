@@ -2,7 +2,7 @@
 //! sound, and what it asks of the devices on the bus of the controllers.
 
 use crate::code::GAME;
-use crate::{Game, Region, SIGNATURE};
+use crate::{CARD_SCREEN, Game, Region, SIGNATURE, is_dark_on_card};
 
 /// Where the program finds its data, from its own start, and each part of them there, as its
 /// code has it.
@@ -14,17 +14,19 @@ const PLAIN: usize = 0x260;
 const HEADER: usize = 0x2A0;
 const COURSE: usize = 0x2B0;
 const CONTROLLERS: usize = 0x300;
-const VIBRATE: usize = 0x380;
 const LOAD: usize = 0x400;
 const STORE: usize = 0x500;
 /// The size of each request that writes the save, whose room is a word more than it takes.
 const STORED: usize = 4 * 38;
-const SIZE: usize = 0x800;
+/// What it asks as it starts.
+const START: usize = 0x800;
+const SIZE: usize = 0xA00;
 
 /// Where the devices answer.
 const ANSWERS: u32 = 0x0C03_0000;
 const VIBRATION_ANSWER: u32 = ANSWERS + 0x200;
 const SAVE_ANSWER: u32 = ANSWERS + 0x400;
+const SCREEN_ANSWER: u32 = ANSWERS + 0x600;
 
 /// Where the program has the header of the disc read to.
 const SECTOR: u32 = 0xAC04_0000;
@@ -36,6 +38,8 @@ pub const BLOCK: u32 = 100;
 const CONTROLLER: u32 = 0x0100_0000;
 const STORAGE: u32 = 0x0200_0000;
 const VIBRATION: u32 = 0x0000_0100;
+/// The screen of a memory unit.
+const SCREEN: u32 = 0x0400_0000;
 
 /// Where a device is on its port: the controller, or what is in one of its two slots.
 const MAIN: u32 = 0x20;
@@ -89,11 +93,19 @@ pub fn with_program(game: Game) -> Vec<u8> {
         answer: VIBRATION_ANSWER,
         words: [&[VIBRATION], &words[..]].concat(),
     };
+    let screen = Request {
+        port: 0,
+        unit: FIRST_SLOT,
+        command: WRITE,
+        answer: SCREEN_ANSWER,
+        words: [&[SCREEN, 0], &card_screen()[..]].concat(),
+    };
     put(
-        VIBRATE,
+        START,
         &list(&[
             vibration(WRITE, [0, 0x00FF_0002]), // stops by itself after a minute
             vibration(SET_CONDITION, [0x0010_7011, 0]),
+            screen,
         ]),
     );
     let save = |command, phase: u32, data: &[u32]| Request {
@@ -119,6 +131,19 @@ pub fn with_program(game: Game) -> Vec<u8> {
         at += STORED;
     }
     image
+}
+
+/// What the program shows on the memory unit: a bit for each point, from the last one to the first.
+fn card_screen() -> [u32; 48] {
+    let (width, height) = CARD_SCREEN;
+    let mut bytes = [0; 192];
+    for point in 0..width * height {
+        let (x, y) = (point % width, point / width);
+        let bit = width * height - 1 - point;
+        bytes[(bit / 8) as usize] |= u8::from(is_dark_on_card(x, y)) << (7 - bit % 8);
+    }
+    let (words, _) = bytes.as_chunks();
+    std::array::from_fn(|word| u32::from_le_bytes(words[word]))
 }
 
 /// What the program asks of a device.

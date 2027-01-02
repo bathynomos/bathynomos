@@ -89,8 +89,8 @@ impl Window {
         );
     }
 
-    /// Applies the configure sequence `serial`; the next frame drawn has
-    /// the new size.
+    /// Applies the configure sequence `serial`; the frames drawn after the next
+    /// commit have the new size.
     pub fn configure(&mut self, serial: u32, native: (u32, u32)) -> anyhow::Result<()> {
         self.toplevel.xdg_surface.ack_configure(serial);
         let size = window_size(self.requested, native);
@@ -115,6 +115,12 @@ impl Window {
     /// Has the context draw to this window.
     pub fn make_current(&self) -> anyhow::Result<()> {
         self.surface.make_current()
+    }
+
+    /// Whether the frame drawn has the size of the window. The first one after a
+    /// configure may still have the former size.
+    pub fn is_drawn_at_size(&self) -> anyhow::Result<bool> {
+        Ok(self.surface.drawn_size()? == to_i32(self.size)?)
     }
 
     /// Commits the frame drawn. With a `turn`, asks first for the frame callback

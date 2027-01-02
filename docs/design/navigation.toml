@@ -1638,7 +1638,7 @@ hint = "Adjust"
 button = "left-right"
 on = "row:Layout"
 when = "game-in-front, two-screens-one-output, not request-pending"
-effect = "cycle the layouts of the two-screen game, with no repeat while held; applied at once"
+effect = "cycle the layouts of the two screens, with no repeat while held; applied at once"
 hint = "Adjust"
 [[node.action]]
 button = "left-right"

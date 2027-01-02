@@ -46,7 +46,8 @@ use crate::achievements::Achievements;
 use crate::app::{App, Console, Exit, Host};
 use crate::levels::{CONSOLE_SIZE, Level, Shown, Size, Start};
 use crate::libretro::{
-    Controller, Core, CoreLibrary, Environment, Geometry, Language, Memory, OptionOverride,
+    CARD_SCREEN, Controller, Core, CoreLibrary, Environment, Geometry, Language, Memory,
+    OptionOverride,
 };
 use crate::multitap::Multitaps;
 use crate::players::Joining;
@@ -183,6 +184,10 @@ struct Cli {
     #[arg(long = "screen", value_name = "X,Y,WIDTHxHEIGHT")]
     screens: Vec<Rect>,
 
+    /// The console's memory cards have a screen: the game has a second one, which shows them.
+    #[arg(long, action = ArgAction::Set, default_value_t = false, value_name = "BOOL", requires = "console_size", conflicts_with = "screens")]
+    memory_card_screens: bool,
+
     /// The button that touches the touch screen with the stylus the right
     /// stick moves; it does nothing else.
     #[arg(long, value_name = "POSITION", requires = "screens")]
@@ -287,11 +292,16 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
         fill_screen: cli.fill_screen,
     };
     // Before the core loads: the size at which it draws depends on theirs.
-    let toplevels = Toplevels::connect(&engine, split.as_ref().map(Split::sizes))
-        .status(Exit::WaylandLost.status())?;
+    let card_screens = (cli.console_size.filter(|_| cli.memory_card_screens))
+        .map(|size| [(size.width, size.height), CARD_SCREEN]);
+    let screens = split.as_ref().map(Split::sizes).or(card_screens);
+    let toplevels = Toplevels::connect(&engine, screens).status(Exit::WaylandLost.status())?;
     let gpu = toplevels.gpu().status(Exit::Gpu.status())?;
     let description = gpu.description().status(Exit::Gpu.status())?;
-    tracing::info!(screens = cli.screens.len().max(1), "windows configured");
+    tracing::info!(
+        screens = screens.map_or(1, |sizes| sizes.len()),
+        "windows configured"
+    );
     let mut options = cli.options.clone();
     let start = choose_level(cli, split.as_ref(), &toplevels, description, picture)
         .status(STATUS_FAILURE)?;
@@ -378,6 +388,7 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
         format: frame_format,
         geometry,
         split,
+        memory_cards: cli.memory_card_screens,
         settings: picture,
         game: Game::new(Kind::of_system(&cli.system), timing.fps),
         cache: Rc::new(Cache::new(cache_directory())),

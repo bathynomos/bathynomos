@@ -1,6 +1,6 @@
 # Multiple screens
 
-Every enabled output shows a `home` toplevel of the shell; quick access and notices are always on the primary output ([`bathynomos-shell-v1`](../../protocols/wayland/bathynomos-shell-v1.xml)). Focus and the hint bar are only ever on the primary output. "Two-screen game" means a game made for two screens; the interface never names its platform.
+Every enabled output shows a `home` toplevel of the shell; quick access and notices are always on the primary output ([`bathynomos-shell-v1`](../../protocols/wayland/bathynomos-shell-v1.xml)). Focus and the hint bar are only ever on the primary output. "Two-screen game" means a game made for two screens; the interface never names its platform. A game whose memory cards have a screen has them as its screen 1, under the rules of [Screens of memory cards](#screens-of-memory-cards).
 
 ## Display modes
 
@@ -65,6 +65,16 @@ The scale of Side by side and Stacked comes from the size of each screen of the 
 The layout changes at once, with no repeat while left or right is held, and is remembered for each game. The default is kept as no choice, so that it goes on following the output.
 
 [Swapped](#swap-screens), the two screens trade places in every layout: screen 1 is on the left, above, large or alone.
+
+## Screens of memory cards
+
+The cards of a Dreamcast have a small screen, and every game of that console has them as its screen 1 ([ADR 0125](../adr/0125-the-screen-of-memory-cards.md)).
+
+- **On two outputs** the game is on the primary and the cards on the secondary, or on the phone that stands for it, as large as they fit.
+- **On one output** the game is alone until the player chooses. "Layout" shows, and offers "One screen", the default, and "One larger". The choice is remembered for each game.
+- **Several players**: the card of each controller, in the order of the players, in the rows and columns that show them the largest. A controller without a card takes no place.
+- The points are always sharp, and black surrounds them: the picture settings of the game do not act on them.
+- "Swap screens" does not show, and the library does not count the game among those with two screens.
 
 ## Swap screens
 

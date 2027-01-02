@@ -252,6 +252,15 @@ toplevel of its own, which the compositor places
   triggers, so its button is the left stick's:
   `"--stylus", "l3", "--stylus-shares-stick", "true"`.
 
+`"--memory-card-screens", "true"` (default `false`) is for a console whose memory
+cards have a screen ([ADR 0125](../docs/adr/0125-the-screen-of-memory-cards.md)). The
+game then has a second toplevel too, screen 1, with the screens of the cards of every
+player. It needs `--console-size` and excludes `--screen`. The core gives each screen
+with a command of its own, `RETRO_ENVIRONMENT_PRIVATE | 2`, when it changes: a
+structure of the controller (`unsigned`) and of a pointer to its 192 bytes, or null once
+the card is gone. Each bit is one of the 48 by 32 points, dark when set, from the last one
+to the first.
+
 [Engine input](engine-input.md#touch) says how touch behaves. The core's own
 cursor, layouts and touch shortcuts must be off, with `--option` and
 `--button <position>=none`.

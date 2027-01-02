@@ -742,6 +742,9 @@ impl App {
                     return;
                 }
             }
+            if let Some(cards) = self.console.core.changed_cards() {
+                self.host.screens.set_cards(cards);
+            }
             self.host.frame_passed();
             for achievement in self.console.unlocked() {
                 tracing::info!(achievement, "achievement unlocked");

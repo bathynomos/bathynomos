@@ -3,6 +3,8 @@
 use std::ffi::{c_char, c_uint, c_void};
 use std::ptr;
 
+use super::cards::SCREEN_BYTES;
+
 pub const API_VERSION: c_uint = 1;
 
 pub const DEVICE_JOYPAD: c_uint = 1;
@@ -25,6 +27,13 @@ pub const MEMORY_RTC: c_uint = 1;
 /// Commands with this bit may be ignored by frontends; the host treats them
 /// like any other command.
 pub const ENVIRONMENT_EXPERIMENTAL: c_uint = 0x10000;
+
+/// The first command of those that libretro leaves to frontends.
+const ENVIRONMENT_PRIVATE: c_uint = 0x20000;
+
+/// A command of BathynomOS: what the screen of the memory card in a controller shows, as a
+/// [`CardScreen`].
+pub const ENVIRONMENT_SET_CARD_SCREEN: c_uint = ENVIRONMENT_PRIVATE | 2;
 
 pub const ENVIRONMENT_GET_CAN_DUPE: c_uint = 3;
 pub const ENVIRONMENT_SET_MESSAGE: c_uint = 6;
@@ -86,6 +95,14 @@ pub const RUMBLE_WEAK: c_uint = 1;
 pub const PIXEL_FORMAT_0RGB1555: c_uint = 0;
 pub const PIXEL_FORMAT_XRGB8888: c_uint = 1;
 pub const PIXEL_FORMAT_RGB565: c_uint = 2;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct CardScreen {
+    pub port: c_uint,
+    /// A bit for each point of the screen, or null once the card is gone.
+    pub points: *const [u8; SCREEN_BYTES],
+}
 
 #[repr(C)]
 pub struct SystemInfo {

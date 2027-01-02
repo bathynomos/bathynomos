@@ -9,10 +9,11 @@ use bathynomos_engine_io::window::{Configured, WindowError};
 use wayland_client::protocol::wl_callback::WlCallback;
 use wayland_client::{Dispatch, QueueHandle};
 
+use super::cards::CardWindow;
 use super::layout::Rect;
 use super::split::TOUCH_SCREEN;
 use super::{Cache, Game, Split, Window};
-use crate::libretro::{Frame, FrameFormat, Geometry, HardwareFrame};
+use crate::libretro::{Cards, Frame, FrameFormat, Geometry, HardwareFrame};
 use crate::touch::{Mark, Point};
 
 /// The game's picture, and how it is shown.
@@ -22,6 +23,8 @@ pub struct Presentation {
     pub geometry: Geometry,
     /// Where the screens are in it, when the console has two.
     pub split: Option<Split>,
+    /// Whether the second screen shows those of the memory cards.
+    pub memory_cards: bool,
     pub settings: PictureSettings,
     pub game: Game,
     pub cache: Rc<Cache>,
@@ -38,7 +41,10 @@ pub struct Pace {
 
 /// One window for each screen, screen 0 first.
 pub struct Screens {
+    /// Those of the core's picture.
     windows: Vec<Window>,
+    /// The screen after them.
+    cards: Option<CardWindow>,
     split: Option<Split>,
     settings: PictureSettings,
 }
@@ -48,10 +54,13 @@ impl Screens {
     /// sets up drawing at their sizes.
     pub fn new(
         gpu: &Rc<Gpu>,
-        toplevels: Vec<Configured>,
+        mut toplevels: Vec<Configured>,
         presentation: &Presentation,
     ) -> Result<Screens, WindowError> {
         let split = presentation.split;
+        let cards = (toplevels.pop_if(|_| presentation.memory_cards))
+            .map(|toplevel| CardWindow::new(gpu, toplevel, &presentation.cache))
+            .transpose()?;
         let windows = toplevels
             .into_iter()
             .enumerate()
@@ -63,6 +72,7 @@ impl Screens {
             .collect::<Result<Vec<Window>, WindowError>>()?;
         Ok(Screens {
             windows,
+            cards,
             split,
             settings: presentation.settings,
         })
@@ -71,12 +81,20 @@ impl Screens {
     /// Records the size of a toplevel configure of `screen`, applied by its
     /// next `xdg_surface.configure`.
     pub fn request_size(&mut self, screen: usize, width: i32, height: i32) {
-        self.windows[screen].request_size(width, height);
+        match (self.windows.get_mut(screen), &mut self.cards) {
+            (Some(window), _) => window.request_size(width, height),
+            (None, Some(cards)) => cards.window.request_size(width, height),
+            (None, None) => {}
+        }
     }
 
     /// Applies the configure sequence `serial` of `screen`.
     pub fn configure(&mut self, screen: usize, serial: u32) -> anyhow::Result<()> {
-        self.windows[screen].configure(serial)
+        match (self.windows.get_mut(screen), &mut self.cards) {
+            (Some(window), _) => window.configure(serial),
+            (None, Some(cards)) => cards.configure(serial),
+            (None, None) => Ok(()),
+        }
     }
 
     /// Records the shape of the core's picture. The shape of each of two
@@ -86,6 +104,13 @@ impl Screens {
             for window in &mut self.windows {
                 window.set_geometry(geometry);
             }
+        }
+    }
+
+    /// Takes what the memory cards show.
+    pub fn set_cards(&mut self, cards: Cards) {
+        if let Some(window) = &mut self.cards {
+            window.set_cards(cards);
         }
     }
 
@@ -179,6 +204,9 @@ impl Screens {
     ///
     /// The commits follow each other once every screen is drawn, so that two
     /// screens on one output show the same frame of the game.
+    ///
+    /// A frame that still had the former size of a window is drawn again: a paused game has
+    /// no next one to correct it.
     pub fn present<D>(
         &mut self,
         queue: &QueueHandle<D>,
@@ -188,13 +216,38 @@ impl Screens {
     where
         D: Dispatch<WlCallback, u32> + 'static,
     {
-        for window in &mut self.windows {
-            window.draw(self.settings, mark)?;
-        }
-        for (screen, window) in self.windows.iter().enumerate() {
-            let turn = pace.filter(|pace| pace.screen == screen).map(|p| p.turn);
-            window.window.commit(queue, turn)?;
+        if !self.draw(queue, pace, mark)? {
+            self.draw(queue, None, mark)?;
         }
         Ok(())
+    }
+
+    /// Draws and commits every screen. Returns whether each had the size of its window.
+    fn draw<D>(
+        &mut self,
+        queue: &QueueHandle<D>,
+        pace: Option<Pace>,
+        mark: Option<Mark>,
+    ) -> anyhow::Result<bool>
+    where
+        D: Dispatch<WlCallback, u32> + 'static,
+    {
+        let mut at_size = true;
+        for window in &mut self.windows {
+            window.draw(self.settings, mark)?;
+            at_size &= window.window.is_drawn_at_size()?;
+        }
+        let turn = |screen| pace.filter(|pace| pace.screen == screen).map(|p| p.turn);
+        for (screen, window) in self.windows.iter().enumerate() {
+            window.window.commit(queue, turn(screen))?;
+        }
+        if let Some(cards) = &mut self.cards {
+            let turn = turn(self.windows.len());
+            if cards.draw(turn.is_some())? {
+                at_size &= cards.window.window.is_drawn_at_size()?;
+                cards.window.window.commit(queue, turn)?;
+            }
+        }
+        Ok(at_size)
     }
 }

@@ -2120,6 +2120,56 @@ fn left_and_right_change_how_two_screens_share_a_display() -> TestResult {
     Ok(())
 }
 
+/// Their screen is far smaller than the game's, which starts alone.
+#[test]
+fn the_screen_of_memory_cards_comes_beside_the_game_when_the_player_asks() -> TestResult {
+    let of_dreamcast = |index| {
+        Ok(Game {
+            system: SystemId::Dc,
+            ..game(index)?
+        })
+    };
+    let games = (0..20)
+        .map(of_dreamcast)
+        .collect::<Result<_, InvalidGameId>>()?;
+    let library = Library::new(games, HashMap::new());
+    let start = |kept| {
+        let mut console = Console::with(ready(Shell::new(kept), library.clone(), players(1)));
+        console.configured(0, &[TELEVISION], TELEVISION);
+        console.focus_in_library(3);
+        console.settle();
+        console.press(Action::Accept);
+        let arranged = console.input(Input::GameStarted {
+            instance: UNIT.into(),
+        });
+        (console, arranged)
+    };
+    let (mut console, arranged) = start(attended());
+    assert_eq!(arranged, changed(ScreenLayout::Single, false, false)[..1]);
+
+    console.input(Input::GameMapped(UNIT.into()));
+    console.input(Input::Foreground(Some(UNIT.into())));
+    console.press(Action::Quick);
+    let entries = console.shell.menu_entries();
+    assert!(entries.contains(&MenuEntry::Layout));
+    assert!(!entries.contains(&MenuEntry::SwapScreens));
+    console.focus_entry(MenuEntry::Layout);
+    assert_eq!(console.shell.screen_layout(), Some(ScreenLayout::Single));
+    let beside = changed(ScreenLayout::LargeAndSmall, false, false);
+    assert_eq!(console.press(Action::Right), beside);
+    let (_, arranged) = start(console.shell.settings());
+    assert_eq!(arranged, beside[..1]);
+
+    assert_eq!(
+        console.press(Action::Right),
+        changed(ScreenLayout::Single, false, false)
+    );
+    assert!(console.shell.settings().game_screens.is_empty());
+    console.configured(0, &[TELEVISION, PANEL], TELEVISION);
+    assert!(!console.shell.menu_entries().contains(&MenuEntry::Layout));
+    Ok(())
+}
+
 #[test]
 fn two_screens_trade_places_on_one_display_and_on_two_apart() -> TestResult {
     let mut console = playing_two_screens()?;

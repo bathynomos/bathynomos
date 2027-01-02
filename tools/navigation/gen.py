@@ -539,7 +539,7 @@ HOME = [
                     effect="cycle External, This screen, Both, with no repeat while held; applied once the value has "
                            "rested for 1 s, with no dialog"),
               press("left-right", "Adjust", on="row:Layout", when="game-in-front, two-screens-one-output",
-                    effect="cycle the layouts of the two-screen game, with no repeat while held; applied at once")),
+                    effect="cycle the layouts of the two screens, with no repeat while held; applied at once")),
                    press("left-right", "Adjust", on="row:Volume", effect="change the volume in 5 % steps"),
                    press("left-right", "Adjust", on="row:Brightness", when="backlight",
                          effect="change the brightness in 5 % steps"),

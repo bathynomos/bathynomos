@@ -1786,6 +1786,20 @@ impl<T: Copy> Held<T> {
     }
 }
 
+/// What the compositor is told of the `screens` of a game of `system`. It knows screens, not
+/// consoles: without a choice, it is told that those of memory cards stay out.
+fn arrangement(system: SystemId, screens: GameScreens) -> GameScreens {
+    let alone = system.has_screens_on_memory_cards() && screens.layout == ScreenLayout::Automatic;
+    GameScreens {
+        layout: if alone {
+            ScreenLayout::Single
+        } else {
+            screens.layout
+        },
+        ..screens
+    }
+}
+
 /// The element of `list` after `focused`, or before it; none at the end.
 fn step_in<T: Copy + PartialEq>(list: &[T], focused: Option<T>, direction: Direction) -> Option<T> {
     let index = list.iter().position(|&item| Some(item) == focused)?;
@@ -2642,10 +2656,11 @@ impl Shell {
     /// The entries of quick access; none while it is closed. Close game
     /// shows while a game is open or an installer runs, Keyboard over a
     /// program until it is open, Change disc over a game of several discs,
-    /// Swap screens over one of two screens, with Layout while they share a
-    /// display, Screen while there is a choice of screens, Airplane mode on a
-    /// console to carry, with a radio. Downloads shows while something comes.
-    /// Sleep and Power hide while something is written.
+    /// Swap screens over one of two screens, Layout over such a game, or one
+    /// whose memory cards have a screen, while there is one display, Screen
+    /// while there is a choice of screens, Airplane mode on a console to
+    /// carry, with a radio. Downloads shows while something comes. Sleep and
+    /// Power hide while something is written.
     pub fn menu_entries(&self) -> Vec<MenuEntry> {
         if !matches!(self.screen, Screen::QuickAccess { .. }) {
             return Vec::new();
@@ -2733,22 +2748,34 @@ impl Shell {
             .filter(|game| game.system.has_two_screens())
     }
 
+    /// That game, if it has a second screen: its console's, or that of its
+    /// memory cards.
+    fn game_with_second_screen(&self) -> Option<&Game> {
+        let game = self.library.get(self.game_under_menu()?)?;
+        let system = game.system;
+        (system.has_two_screens() || system.has_screens_on_memory_cards()).then_some(game)
+    }
+
     /// How the two screens of the game in front share the only display; none
     /// unless quick access is open over such a game.
     pub fn screen_layout(&self) -> Option<ScreenLayout> {
         if self.on_two_displays() {
             return None;
         }
-        let game = self.two_screen_game()?;
+        let game = self.game_with_second_screen()?;
         Some(match self.screens_of(game.id).layout {
-            ScreenLayout::Automatic => self.automatic_layout(),
+            ScreenLayout::Automatic => self.automatic_layout(game.system),
             layout => layout,
         })
     }
 
-    /// What the compositor makes of [`ScreenLayout::Automatic`].
-    fn automatic_layout(&self) -> ScreenLayout {
-        if self.portrait {
+    /// What the screens of a game of `system` have until the player chooses:
+    /// what the compositor makes of [`ScreenLayout::Automatic`], or the game
+    /// alone when the other screen is that of its memory cards.
+    fn automatic_layout(&self, system: SystemId) -> ScreenLayout {
+        if system.has_screens_on_memory_cards() {
+            ScreenLayout::Single
+        } else if self.portrait {
             ScreenLayout::Stacked
         } else {
             ScreenLayout::SideBySide
@@ -7669,11 +7696,18 @@ impl Shell {
     /// The next layout of the game in front, or the one before. The one that
     /// fits the display is kept as no choice: it then follows the display.
     fn step_screen_layout(&mut self, forward: bool) -> Vec<Effect> {
-        let Some(mut layout) = self.screen_layout() else {
+        let (Some(mut layout), Some(game)) = (self.screen_layout(), self.game_with_second_screen())
+        else {
             return Vec::new();
         };
-        settings::cycle(&mut layout, &ScreenLayout::CHOICES, forward);
-        if layout == self.automatic_layout() {
+        let system = game.system;
+        let choices: &[ScreenLayout] = if system.has_screens_on_memory_cards() {
+            &ScreenLayout::WITH_MEMORY_CARDS
+        } else {
+            &ScreenLayout::CHOICES
+        };
+        settings::cycle(&mut layout, choices, forward);
+        if layout == self.automatic_layout(system) {
             layout = ScreenLayout::Automatic;
         }
         self.arrange_screens(|screens| screens.layout = layout)
@@ -7693,8 +7727,9 @@ impl Shell {
 
     /// Changes the arrangement of the two-screen game in front, and keeps it.
     fn arrange_screens(&mut self, change: impl FnOnce(&mut GameScreens)) -> Vec<Effect> {
-        let game = self.two_screen_game().map(|game| game.id);
-        let (Some(game), Some(instance)) = (game, self.shown_instance()) else {
+        let game = self.game_with_second_screen();
+        let game = game.map(|game| (game.id, game.system));
+        let (Some((game, system)), Some(instance)) = (game, self.shown_instance()) else {
             return Vec::new();
         };
         let mut screens = self.screens_of(game);
@@ -7705,7 +7740,10 @@ impl Shell {
             self.game_screens.insert(game, screens);
         }
         vec![
-            Effect::ArrangeScreens { instance, screens },
+            Effect::ArrangeScreens {
+                instance,
+                screens: arrangement(system, screens),
+            },
             Effect::StoreSettings,
         ]
     }
@@ -8078,14 +8116,15 @@ impl Shell {
         effects
     }
 
-    /// Tells how the player arranged the screens of the game that starts, before
-    /// it shows its first picture.
+    /// Tells how the screens of the game that starts are arranged, before it
+    /// shows its first picture, unless they are as the compositor has them.
     fn arrange_launched_screens(&self) -> Vec<Effect> {
         let arranged = self.session.as_ref().and_then(|session| {
             let game = self.library.get(session.program.game()?)?;
-            Some(Effect::ArrangeScreens {
+            let screens = arrangement(game.system, self.screens_of(game.id));
+            (screens != GameScreens::default()).then_some(Effect::ArrangeScreens {
                 instance: session.instance.clone()?,
-                screens: *self.game_screens.get(&game.id)?,
+                screens,
             })
         });
         arranged.into_iter().collect()

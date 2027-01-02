@@ -390,7 +390,7 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `leaves-app` | The power key opened the power menu, and an app used by touch is in front ([lifecycle.md](lifecycle.md#power-menu)) |
 | `disc-in-drive` | The disc of the focused row is in the drive of the game's console, or going in, and the last change did not fail |
 | `two-screens` | The open game has two screens |
-| `two-screens-one-output` | It has, and they share one output |
+| `two-screens-one-output` | It has, or its memory cards [have a screen](multi-screen.md#screens-of-memory-cards), and both screens share one output |
 | `backlight` | An enabled built-in panel has a backlight |
 | `battery-low` | The battery is under the action's threshold and not charging |
 | `several-drives` | More than one drive is offered: internal drives in the installer, USB drives in Import (after a removal, the drives left) |

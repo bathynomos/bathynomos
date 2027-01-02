@@ -101,6 +101,8 @@ impl ScreenLayout {
         Self::LargeAndSmall,
         Self::Single,
     ];
+    /// Those when the second screen is that of the memory cards, far smaller than the game's.
+    pub const WITH_MEMORY_CARDS: [Self; 2] = [Self::Single, Self::LargeAndSmall];
 }
 
 /// The order of the library's games.

@@ -11,6 +11,7 @@ use std::str::FromStr;
 
 use bathynomos_rcheevos::{Block, MemoryMap};
 
+use super::cards::{CardScreen, Cards};
 use super::controllers::Ports;
 use super::core::{c_str, current_framebuffer, proc_address, set_rumble_state};
 use super::drive::DiskControl;
@@ -65,6 +66,10 @@ pub struct Environment {
     pub(super) memory_blocks: Vec<Block>,
     /// The core described it again since the host last looked.
     pub(super) memory_blocks_changed: bool,
+    /// The screens of the memory cards, if they have one.
+    pub(super) cards: Cards,
+    /// One of them changed since the host last looked.
+    pub(super) cards_changed: bool,
     save_directory: CString,
     system_directory: CString,
     language: Language,
@@ -98,6 +103,8 @@ impl Environment {
             disk_control: None,
             memory_blocks: Vec::new(),
             memory_blocks_changed: false,
+            cards: Cards::default(),
+            cards_changed: false,
             save_directory,
             system_directory,
             language: Language::default(),
@@ -278,6 +285,16 @@ impl Environment {
                 self.memory_blocks = unsafe { memory_blocks(data.cast::<MemoryMap>()) };
                 self.memory_blocks_changed = true;
                 true
+            }
+            ffi::ENVIRONMENT_SET_CARD_SCREEN => {
+                // SAFETY: the command takes a `const struct retro_card_screen *`.
+                let Some(card) = (unsafe { read(data.cast::<ffi::CardScreen>()) }) else {
+                    return false;
+                };
+                // SAFETY: the points are null or those of a whole screen.
+                let screen = unsafe { read(card.points) }.map(CardScreen::from_raw);
+                self.cards_changed = true;
+                self.cards.set(card.port as usize, screen)
             }
             ffi::ENVIRONMENT_SET_DISK_CONTROL_INTERFACE => {
                 // SAFETY: the command takes a
@@ -735,6 +752,28 @@ mod tests {
             )
         };
         assert_eq!((kind, others), (ffi::HW_CONTEXT_OPENGLES3, false));
+    }
+
+    #[test]
+    fn a_memory_card_shows_what_the_game_writes_until_it_is_gone() {
+        let mut environment = Environment::new(CString::default(), CString::default(), Vec::new());
+        let mut set = |port, points: *const _| {
+            let mut card = ffi::CardScreen { port, points };
+            // SAFETY: the command takes a `const struct retro_card_screen *`.
+            let answered = unsafe {
+                environment.handle(
+                    ffi::ENVIRONMENT_SET_CARD_SCREEN,
+                    (&raw mut card).cast(),
+                    None,
+                )
+            };
+            (answered, environment.cards.screens().copied().collect())
+        };
+        let points = [0x55; _];
+        let shown = vec![CardScreen::from_raw(points)];
+        assert_eq!(set(1, &raw const points), (true, shown.clone()));
+        assert_eq!(set(9, &raw const points), (false, shown));
+        assert_eq!(set(1, std::ptr::null()), (true, Vec::new()));
     }
 
     #[test]

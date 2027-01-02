@@ -9,9 +9,10 @@ use anyhow::{Context as _, bail, ensure};
 use bathynomos_engine::DiscStatus;
 use bathynomos_games::{GameButton, SystemId};
 use bathynomos_test_dreamcast::{
-    AGAIN, COLOURS, Course, DISC_AT, FIRST, Game, LANGUAGE_AT, NO_DISC, PICTURE, PLAYERS, Region,
-    Rgb, SAVE_AT, SIGNATURE, TOP,
+    AGAIN, CARD_SCREEN, COLOURS, Course, DISC_AT, FIRST, Game, LANGUAGE_AT, NO_DISC, PICTURE,
+    PLAYERS, Region, Rgb, SAVE_AT, SIGNATURE, TOP, is_dark_on_card,
 };
+use bathynomos_test_engine::shell::ScreenLayout;
 use rustix::process::Signal;
 
 use crate::controls::{self, Control};
@@ -19,7 +20,8 @@ use crate::discs::{self, Changer, Set};
 use crate::games::BLACK;
 use crate::machine::Machine;
 use crate::support::harness::{
-    self, Frame, Game as Running, GameHost as _, Launch, Session, wait_until,
+    self, EXTERNAL, EXTERNAL_SIZE, Frame, Game as Running, GameHost as _, Launch, Session,
+    wait_until,
 };
 use crate::support::kept::{Run, read_kept_save};
 use crate::video::layout;
@@ -218,20 +220,37 @@ pub fn start(game: Game) -> anyhow::Result<Machine> {
 fn host(session: &Session, game: Game, gpu_power: &str, cache: &Path) -> anyhow::Result<Running> {
     let mut arguments = manifest_arguments(played())?;
     arguments.extend(["--gpu-power", gpu_power].map(str::to_owned));
-    session.start_game(&Launch {
+    let game = session.start_game(&Launch {
         core: &core_library(CORE)?,
         system: SYSTEM.as_str(),
         file_name: FILE_NAME,
         content: &game.disc(),
         options: &arguments.iter().map(String::as_str).collect::<Vec<_>>(),
         cache: Some(cache),
-    })
+    })?;
+    // As the shell does, until the player wants to see the memory card.
+    game.arrange(ScreenLayout::Single, 0, 0)?;
+    Ok(game)
 }
 
 /// Where an output shows the picture.
 fn picture() -> layout::Rect {
     let (width, height) = harness::OUTPUT_SIZE;
     layout::fit(width, height, 4.0 / 3.0)
+}
+
+/// Whether the screen of a memory unit at `rect` shows what the game draws on it.
+fn shows_card(frame: &Frame, rect: layout::Rect) -> bool {
+    const DARK: Rgb = [0x32, 0x36, 0x5D];
+    const LIGHT: Rgb = [0x87, 0xA1, 0x86];
+    (0..CARD_SCREEN.0 * CARD_SCREEN.1).all(|point| {
+        let (x, y) = (point % CARD_SCREEN.0, point / CARD_SCREEN.0);
+        let colour = frame.pixel(
+            rect.x + (2 * x + 1) * rect.width / (2 * CARD_SCREEN.0),
+            rect.y + (2 * y + 1) * rect.height / (2 * CARD_SCREEN.1),
+        );
+        colour == if is_dark_on_card(x, y) { DARK } else { LIGHT }
+    })
 }
 
 /// Whether the save is there and whole.
@@ -380,6 +399,46 @@ fn flycast_runs_a_game_and_finds_its_save_again() -> anyhow::Result<()> {
         let warnings = crate::environment_warnings(&game);
         ensure!(warnings.is_empty(), "{}", warnings.join("\n"));
     }
+    Ok(())
+}
+
+/// Beside the game when the player wants it, and alone on a second display.
+#[test]
+fn the_screen_of_a_dreamcast_memory_card_has_its_place() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let session = Session::start()?;
+    let cache = tempfile::tempdir()?;
+    let game = host(&session, Game::new(), GPU_POWER, cache.path())?;
+    let client = game.connect()?;
+    let whole = picture();
+    session
+        .capture_until(|frame| Screen::shown(frame, whole).top == FIRST)
+        .with_context(|| format!("log:\n{}", game.log()))?;
+
+    game.arrange(ScreenLayout::LargeAndSmall, 0, 0)?;
+    let (width, height) = harness::OUTPUT_SIZE;
+    let beside = width - width / 4;
+    let large = layout::fit(beside, height, 4.0 / 3.0);
+    let mut card = layout::fit(width / 4, height, 1.5);
+    card.x += beside;
+    session.capture_until(|frame| {
+        Screen::shown(frame, large).top == FIRST && shows_card(frame, card)
+    })?;
+
+    // It stays while the game is paused, and comes back to its place.
+    client.pause()?;
+    game.arrange(ScreenLayout::Single, 0, 0)?;
+    session.capture_until(|frame| Screen::shown(frame, whole).top == FIRST)?;
+    game.arrange(ScreenLayout::LargeAndSmall, 0, 0)?;
+    session.capture_until(|frame| shows_card(frame, card))?;
+    client.resume()?;
+
+    session.connect_external()?;
+    game.spread_over(harness::OUTPUT, EXTERNAL)?;
+    let alone = layout::fit(EXTERNAL_SIZE.0, EXTERNAL_SIZE.1, 1.5);
+    session.capture_output_until(EXTERNAL, |frame| shows_card(frame, alone))?;
+    session.capture_until(|frame| Screen::shown(frame, whole).top == FIRST)?;
+    ensure!(client.state()? == "running", "log:\n{}", game.log());
     Ok(())
 }
 
