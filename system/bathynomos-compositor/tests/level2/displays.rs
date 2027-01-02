@@ -5,7 +5,9 @@ use std::time::Duration;
 
 use anyhow::ensure;
 
-use crate::client::{Client, Fill, GlobalEvent, Role, ShellEvent, Window, WindowSpec};
+use crate::client::{
+    Client, Fill, GlobalEvent, Role, ScreenLayout, ShellEvent, Window, WindowSpec,
+};
 use crate::expected::{BG_BASE, opaque};
 use crate::harness::{Compositor, Supervision};
 use crate::scenario::{
@@ -288,6 +290,42 @@ fn both_displays_show_the_two_screens_of_a_game() -> anyhow::Result<()> {
         .wait_toplevel(&bottom, "screen 1 on the panel", |t| t.size == PANEL_SIZE)?;
     capture_centre(&compositor, TV, opaque(GAME_A), 0)?;
     capture_centre(&compositor, PANEL, opaque(GAME_B), 0)?;
+    compositor.check_alive()
+}
+
+#[test]
+fn a_display_that_comes_back_shows_the_screen_it_had() -> anyhow::Result<()> {
+    let compositor = start_handheld()?;
+    let mut shell = start_policy_shell(&compositor)?;
+    show_home(&mut shell)?;
+    let mut game = connect_game(&mut shell, "ds")?;
+    game.client.bind_game()?;
+    let top = game.client.show(WindowSpec::opaque(GAME_A).screen(0))?;
+    let bottom = game.client.show(WindowSpec::opaque(GAME_B).screen(1))?;
+    foreground_game(&mut shell, "ds")?;
+
+    for (serial, first_apart) in [(1, 0), (2, 0), (3, 1), (4, 1)] {
+        shell.set_game_screens("ds", ScreenLayout::Automatic, 0, first_apart)?;
+        compositor.control_ok(CONNECT_TV)?;
+        shell.roundtrip()?;
+        shell.configure_outputs(serial, &[TV, PANEL], TV)?;
+        let mut screens = [(&top, GAME_A), (&bottom, GAME_B)];
+        if first_apart == 1 {
+            screens.reverse();
+        }
+        for ((window, colour), (output, size)) in screens
+            .into_iter()
+            .zip([(TV, TV_SIZE), (PANEL, PANEL_SIZE)])
+        {
+            game.client
+                .wait_toplevel(window, "the size of its display", |t| t.size == size)?;
+            game.client.draw(window, Fill::Opaque(colour))?;
+            capture_centre(&compositor, output, opaque(colour), 0)?;
+        }
+        compositor.control_ok(DISCONNECT_TV)?;
+        game.client
+            .wait_toplevel(&top, "half of the panel", |t| t.size.0 * 2 == PANEL_SIZE.0)?;
+    }
     compositor.check_alive()
 }
 

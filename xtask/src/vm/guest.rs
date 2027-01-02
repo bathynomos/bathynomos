@@ -764,51 +764,85 @@ pub fn length_credential(length: Duration) -> Credential {
     )
 }
 
-/// System unit of the services scenario: a sound card with speakers and a headphone jack, before
-/// the session starts. It is the kernel's loopback card, with the controls that tell the sound
-/// server of both.
+/// System unit of the services scenario: two sound cards before the session starts, one with
+/// speakers and a headphone jack, and one that plays on a television. They are loopback cards of
+/// the kernel, with the controls that tell the sound server of all three.
 const SOUND_CARD_SERVICE: &str = "bathynomos-vm-sound-card.service";
 
 /// The controls, as `alsactl` saves them, and where the guest finds them.
 const SOUND_CARD_CONTROLS: &str = include_str!("../../../tests/sound-card/headphones.state");
 const SOUND_CARD_CONTROLS_PATH: &str = "/run/bathynomos-vm-sound-card.state";
+const TELEVISION_CONTROLS: &str = include_str!("../../../tests/sound-card/television.state");
+const TELEVISION_CONTROLS_PATH: &str = "/run/bathynomos-vm-television.state";
+
+/// What gives these cards an output for a display.
+const SOUND_CARD_OUTPUTS: &str = include_str!("../../../tests/sound-card/asound.conf");
+const SOUND_CARD_OUTPUTS_PATH: &str = "/etc/asound.conf";
+
+/// User unit of the sound that the services scenario follows from an output to another.
+const TONE_SERVICE: &str = "bathynomos-vm-tone.service";
 
 fn sound_card_unit() -> String {
     format!(
         "\
 [Unit]
-Description=Sound card with a headphone jack (VM services scenario)
+Description=Sound cards with a headphone jack and a television (VM services scenario)
 ConditionPathExists=!/etc/initrd-release
 Before=bathynomos-session.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/modprobe snd-aloop
+ExecStart=/usr/bin/modprobe snd-aloop enable=1,1 id=Loopback,Television
 ExecStart=/usr/bin/alsactl --no-ucm --no-init-fallback --file {SOUND_CARD_CONTROLS_PATH} restore Loopback
+ExecStart=/usr/bin/alsactl --no-ucm --no-init-fallback --file {TELEVISION_CONTROLS_PATH} restore Television
 "
     )
 }
 
-/// Commands of a user unit that wait for the sound card to play through its speakers, then for
-/// headphones to take the sound once plugged in, and give it back once unplugged. The image has
-/// no grep.
-fn use_headphones() -> String {
-    let wait_for = |route: &str| {
+/// Commands of a user unit that play a sound, wait for it to come out of the speakers, then
+/// follow it to a television that is plugged in, to headphones, which come first, back to the
+/// television and back to the speakers. Both cards have speakers, and the sound server finds them
+/// in any order, so those of either will do. The image has no grep.
+fn move_the_sound() -> String {
+    const SPEAKERS: &str = ".analog-stereo";
+    const HEADPHONES: &str = "snd_aloop.0.analog-stereo";
+    const TELEVISION: &str = "snd_aloop.1.hdmi-stereo";
+    let wait_for = |command: &str, text: &str| {
         format!(
-            "ExecStart=/usr/bin/timeout 30 sh -c 'until case $$(pw-cli enum-params alsa_card.platform-snd_aloop.0 Route) in *analog-output-{route}*) ;; *) false ;; esac; do sleep 0.2; done'\n"
+            "ExecStart=/usr/bin/timeout 30 sh -c 'until case $$({command}) in *\"{text}\"*) ;; *) false ;; esac; do sleep 0.2; done'\n"
         )
     };
-    let jack = |plugged: &str| {
-        format!(
-            "ExecStart=/usr/bin/amixer --quiet --card Loopback cset \"iface=CARD,name='Headphone Jack'\" {plugged}\n"
+    let route = |route: &str| {
+        wait_for(
+            "pw-cli enum-params alsa_card.platform-snd_aloop.0 Route",
+            &format!("analog-output-{route}"),
         )
     };
+    let heard_from = |sink: &str| wait_for("pw-link --links", &format!("{sink}:playback_FL"));
+    let jack = |card: &str, jack: &str, plugged: &str| {
+        format!(
+            "ExecStart=/usr/bin/amixer --quiet --card {card} cset \"iface=CARD,name='{jack} Jack'\" {plugged}\n"
+        )
+    };
+    let headphones = |plugged| jack("Loopback", "Headphone", plugged);
+    let television = |plugged| jack("Television", "HDMI/DP,pcm=0", plugged);
     [
-        wait_for("speaker"),
-        jack("on"),
-        wait_for("headphones"),
-        jack("off"),
-        wait_for("speaker"),
+        format!(
+            "ExecStart=/usr/bin/systemd-run --user --unit={TONE_SERVICE} pw-cat --playback --raw /dev/zero\n"
+        ),
+        route("speaker"),
+        heard_from(SPEAKERS),
+        television("on"),
+        heard_from(TELEVISION),
+        headphones("on"),
+        route("headphones"),
+        heard_from(HEADPHONES),
+        headphones("off"),
+        heard_from(TELEVISION),
+        television("off"),
+        route("speaker"),
+        heard_from(SPEAKERS),
+        format!("ExecStart=/usr/bin/systemctl --user stop {TONE_SERVICE}\n"),
     ]
     .concat()
 }
@@ -816,8 +850,8 @@ fn use_headphones() -> String {
 /// User unit of the services scenario: does, as the shell will, what the player's session
 /// may do without a prompt, and checks that a USB drive cannot be mounted writable. The
 /// shell mounts the drive as soon as it sees it: the unit checks that mount, then ends it,
-/// once the shell no longer reads the drive, to ask for its own. Last, headphones are plugged
-/// in and out.
+/// once the shell no longer reads the drive, to ask for its own. Last, a television and
+/// headphones are plugged in and out.
 ///
 /// systemd would expand `$`, so the shell's own are written `$$`.
 fn services_unit() -> String {
@@ -827,7 +861,7 @@ fn services_unit() -> String {
         "/usr/bin/findmnt --source LABEL={USB_DRIVE_LABEL} --options ro,+nosuid,+nodev,+noexec"
     );
     let wait_for_the_mount = wait_for_the_mount();
-    let use_headphones = use_headphones();
+    let move_the_sound = move_the_sound();
     format!(
         "\
 [Unit]
@@ -845,7 +879,7 @@ ExecStart=/usr/bin/timeout 30 sh -c 'until udisksctl unmount --no-user-interacti
 ExecStart=/usr/bin/sh -c 'if out=$$(udisksctl mount --no-user-interaction --block-device {drive} --options rw 2>&1); then exit 1; fi; case $$out in *\"not allowed\"*) ;; *) echo \"$$out\" >&2; exit 1;; esac'
 ExecStart=/usr/bin/udisksctl mount --no-user-interaction --block-device {drive}
 ExecStart={read_only}
-{use_headphones}"
+{move_the_sound}"
     )
 }
 
@@ -1361,6 +1395,8 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
             Credential::new(
                 "tmpfiles.extra",
                 file(SOUND_CARD_CONTROLS_PATH, SOUND_CARD_CONTROLS)
+                    + &file(TELEVISION_CONTROLS_PATH, TELEVISION_CONTROLS)
+                    + &file(SOUND_CARD_OUTPUTS_PATH, SOUND_CARD_OUTPUTS)
                     + &session_unit_tmpfiles(SERVICES_UNIT, &services_unit()),
             ),
         ]),
@@ -1763,7 +1799,11 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
             );
         }
         Scenario::Services => {
-            let _ = write!(cmdline, " systemd.wants={SOUND_CARD_SERVICE}");
+            // The USB card of the machine would take the sound of the two others.
+            let _ = write!(
+                cmdline,
+                " module_blacklist=snd_usb_audio systemd.wants={SOUND_CARD_SERVICE}"
+            );
         }
         Scenario::Controller
         | Scenario::ProblemReport
@@ -1941,8 +1981,10 @@ mod tests {
             )
         );
         assert!(
-            kernel_cmdline("ttyS0", Scenario::Services, machine(&outputs[1..], 0))
-                .ends_with(" systemd.wants=bathynomos-vm-sound-card.service")
+            kernel_cmdline("ttyS0", Scenario::Services, machine(&outputs[1..], 0)).ends_with(
+                " module_blacklist=snd_usb_audio \
+                     systemd.wants=bathynomos-vm-sound-card.service"
+            )
         );
     }
 
