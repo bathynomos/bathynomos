@@ -324,7 +324,7 @@ A file has one `[meta]` table, any number of `[[global_event]]` tables and any n
 | `back_reason` | Required when `back` is `none` |
 | `back_hint` | Label of the B hint; `Back` when absent. It also labels the B of `back_inner` |
 | `back_inner` | Where B moves focus inside the screen before it leaves, or what it does before it closes |
-| `back_inner_on` | The `kind` of the elements that `back_inner` is about; absent when it is about all of them |
+| `back_inner_on` | The `kind` of the elements that `back_inner` is about; absent when it is about all of them. Only where `back` is `none`, since B acts everywhere otherwise |
 | `home` | Required on a node that can appear in the `shell` phase, except on an overlay, and absent elsewhere. The effect of a press of HOME in that phase ([HOME](#home)): `clear` (clears the stack to Home, pausing a game in the foreground; over a launch, only the layers over it close, and the launch takes the request), `launch` (a launch: asks for the game to stay behind Home; leaving the launch otherwise than by `game-mapped` drops it) or `none` |
 | `menu` | Required except on an overlay. The effect of a hold of HOME and of `quick`: `open` (opens quick access over this node), `close` (quick access itself: closes it), `close-all` (a dialog over quick access: closes the dialog and the menu together, [Exceptions to quick access](#exceptions-to-quick-access)), `replace` (closes this node, then opens quick access over the node under it: a field being edited) or `none` |
 | `menu_else` | `open`, on a `close-all` node that is also opened without quick access under it: there the dialog closes and quick access acts as on the node under it ([Exceptions to quick access](#exceptions-to-quick-access)) |

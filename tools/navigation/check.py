@@ -500,8 +500,11 @@ def check_nodes(gr, err, opener):
         b, h, m = n["back"], n.get("home"), n["menu"]
         if b == "none" and not n.get("back_reason"):
             err.add(i, "back = none without back_reason")
-        if "back_inner_on" in n and ("back_inner" not in n or n["back_inner_on"] not in ON_KINDS):
-            err.add(i, "back_inner_on without back_inner, or not a kind of element")
+        if "back_inner_on" in n:
+            if "back_inner" not in n or b != "none":
+                err.add(i, "back_inner_on without back_inner, or where B acts on every element")
+            if n["back_inner_on"] not in ON_KINDS:
+                err.add(i, f"back_inner_on = {n['back_inner_on']} is not a kind of element")
         if b in ("flow-opener", "previous-step") and not n.get("flow"):
             err.add(i, f"back = {b} outside a flow")
         if (h is not None) != gr.in_shell(i):
@@ -695,7 +698,7 @@ def check_hint_count(gr, err, i):
     if "menu_hint" in n:
         fixed.add(n["menu_hint"])
     acts = [a for a in gr.actions(i) if a["hint"] and a.get("hint_in") != "header" and not is_event(a)]
-    for element in {a.get("on") for a in acts} | {None}:
+    for element in {a.get("on") for a in acts} | {n.get("back_inner_on"), None}:
         hinted = [a for a in acts if accepts(a.get("on"), element)]
         names = sorted({atom for a in hinted for atom, _ in atoms(a.get("when"))})
         back = {back_hint} if element and n.get("back_inner_on") == element.partition(":")[0] else set()

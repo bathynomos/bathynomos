@@ -253,6 +253,7 @@ This table is the target of the state machine in `bathynomos-shell`, which imple
 | Home Library | B | Home Recent, the Library tile that opened it focused | |
 | Home Library, and layers over it | a removal leaves 12 games or fewer | Home Recent, stable focus | |
 | Home (any) | ≡ on a game | Page of the game | |
+| Home Recent | Y on the suspended game | Confirm (close) | |
 | Page of a game | B | the screen it opened from | |
 | Page of a game | Close | Confirm (close) | |
 | Page of a game | Resume | as A on the suspended game: Playing | |
@@ -270,6 +271,7 @@ This table is the target of the state machine in `bathynomos-shell`, which imple
 | Delete profile | Delete | Profiles, stable focus among the profiles | delete the profile, its saves and its history |
 | Profiles | B | Home Recent, the profile button focused | |
 | Confirm (switch) | Close and play | Launching | stop suspended game; once it has ended, start |
+| Confirm (close), from home | Close game | Home Recent, the closed game's tile focused (stable id) | stop game |
 | Confirm (close), from the page of the game | Close game | the screen under the page, the closed game's tile focused (stable id) | stop game |
 | Confirm (close), from quick access | Close game | Home Recent when the game is in the foreground, otherwise the screen under the menu | `Pause()`, `FreezeUnit` and `show_home` if the game is in the foreground; on `foreground`: unmap menu, stop game |
 | Confirm, from home | Cancel or B | the screen or the dialog it opened from | |
