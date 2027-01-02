@@ -6,19 +6,20 @@ Subject: [PATCH 02/12] IOS: add an option to leave out the keys of a console
 ENABLE_BUILTIN_CONSOLE_KEYS=OFF leaves out the private key, the signature and
 the number of one real console, the keys of the discs, of development consoles,
 of Korean ones, of the saves on an SD card and of the Wii's mode of the Wii U,
-the one that signs mail, and those of the figures of two games and of the codes
-of a cheat device. The core then reads the discs that are already decrypted.
+the one that signs mail, those that check the signatures of software, and those
+of the figures of two games and of the codes of a cheat device. The core then
+reads the discs that are already decrypted.
 ---
  CMakeLists.txt                                     |  5 ++++
  Source/Core/Core/ARDecrypt.cpp                     |  4 +++
  Source/Core/Core/Boot/DolReader.cpp                |  4 +++
  Source/Core/Core/HW/WiiSave.cpp                    |  4 +++
- Source/Core/Core/IOS/IOSC.cpp                      | 31 ++++++++++++++++++++++
+ Source/Core/Core/IOS/IOSC.cpp                      | 33 ++++++++++++++++++++++
  Source/Core/Core/IOS/Network/KD/NetKDRequest.cpp   |  4 +++
  Source/Core/Core/IOS/USB/Emulated/Infinity.cpp     |  4 +++
  .../USB/Emulated/Skylanders/SkylanderCrypto.cpp    |  5 ++++
  .../USB/Emulated/Skylanders/SkylanderFigure.cpp    |  4 +++
- 9 files changed, 65 insertions(+)
+ 9 files changed, 67 insertions(+)
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
 index d98173e..6126aa5 100644
@@ -76,16 +77,18 @@ index c90d49a..eaa429e 100644
 +#endif
      bk_hdr.number_of_files = static_cast<u32>(m_files_list.size());
 diff --git a/Source/Core/Core/IOS/IOSC.cpp b/Source/Core/Core/IOS/IOSC.cpp
-index 09eeeaa..8e0e426 100644
+index 09eeeaa..89feb85 100644
 --- a/Source/Core/Core/IOS/IOSC.cpp
 +++ b/Source/Core/Core/IOS/IOSC.cpp
-@@ -170,2 +170,3 @@
-      0xF3, 0x29}};
+@@ -97,2 +97,3 @@
+ {
 +#ifdef ENABLE_BUILTIN_CONSOLE_KEYS
- 
-@@ -189,2 +190,12 @@
+ constexpr std::array<u8, 512> ROOT_PUBLIC_KEY = {
+@@ -189,2 +190,14 @@
  // clang-format on
 +#else
++constexpr std::array<u8, 512> ROOT_PUBLIC_KEY{};
++constexpr std::array<u8, 512> ROOT_PUBLIC_KEY_DEV{};
 +constexpr u32 DEFAULT_DEVICE_ID = 1;
 +constexpr u32 DEFAULT_KEY_ID = 0;
 +constexpr std::array<u8, 30> DEFAULT_PRIVATE_KEY = [] {
@@ -96,44 +99,44 @@ index 09eeeaa..8e0e426 100644
 +constexpr Common::ec::Signature DEFAULT_SIGNATURE{};
 +#endif
  
-@@ -578,2 +589,3 @@
+@@ -578,2 +591,3 @@
    case ConsoleType::Retail:
 +#ifdef ENABLE_BUILTIN_CONSOLE_KEYS
      m_key_entries[HANDLE_COMMON_KEY] = {TYPE_SECRET_KEY,
-@@ -583,2 +595,6 @@
+@@ -583,2 +597,6 @@
                                          3};
 +#else
 +    m_key_entries[HANDLE_COMMON_KEY] = {TYPE_SECRET_KEY, ObjectSubType::AES128,
 +        std::vector<u8>(AES128_KEY_SIZE), 3};
 +#endif
      m_root_key_entry = {TYPE_PUBLIC_KEY, ObjectSubType::RSA4096,
-@@ -592,2 +608,3 @@
+@@ -592,2 +610,3 @@
    case ConsoleType::RVT:
 +#ifdef ENABLE_BUILTIN_CONSOLE_KEYS
      m_key_entries[HANDLE_COMMON_KEY] = {TYPE_SECRET_KEY,
-@@ -597,2 +614,6 @@
+@@ -597,2 +616,6 @@
                                          3};
 +#else
 +    m_key_entries[HANDLE_COMMON_KEY] = {TYPE_SECRET_KEY, ObjectSubType::AES128,
 +        std::vector<u8>(AES128_KEY_SIZE), 3};
 +#endif
      m_root_key_entry = {TYPE_PUBLIC_KEY, ObjectSubType::RSA4096,
-@@ -608,2 +629,3 @@
+@@ -608,2 +631,3 @@
  
 +#ifdef ENABLE_BUILTIN_CONSOLE_KEYS
    m_key_entries[HANDLE_SD_KEY] = {TYPE_SECRET_KEY,
-@@ -613,2 +635,6 @@
+@@ -613,2 +637,6 @@
                                    3};
 +#else
 +  m_key_entries[HANDLE_SD_KEY] = {TYPE_SECRET_KEY, ObjectSubType::AES128,
 +      std::vector<u8>(AES128_KEY_SIZE), 3};
 +#endif
  
-@@ -619,2 +645,3 @@
+@@ -619,2 +647,3 @@
  
 +#ifdef ENABLE_BUILTIN_CONSOLE_KEYS
    m_key_entries[HANDLE_NEW_COMMON_KEY] = {TYPE_SECRET_KEY,
-@@ -624,2 +651,6 @@
+@@ -624,2 +653,6 @@
                                            3};
 +#else
 +  m_key_entries[HANDLE_NEW_COMMON_KEY] = {TYPE_SECRET_KEY, ObjectSubType::AES128,
