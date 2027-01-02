@@ -41,7 +41,7 @@ use bathynomos_shell::supervisor::{Command, Supervisor};
 use bathynomos_shell::transfers::Transfers;
 use bathynomos_shell::{
     achievements, audio, backlight, clock, drives, first_boot, home_devices, installation, logind,
-    machine, player_engines, storage, updates, upower, wifi_files,
+    machine, player_engines, power, storage, updates, upower, wifi_files,
 };
 use bathynomos_system::{journal, service};
 use bathynomos_wireless::{bluetooth, network};
@@ -371,6 +371,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                 let network_time_report = report.clone();
                 let storage_report = report.clone();
                 let (holds, held) = async_channel::unbounded();
+                let (saves_power, power_wanted) = async_channel::unbounded();
                 let storage = storage::Storage {
                     library: Arc::clone(&store),
                     holds,
@@ -382,11 +383,12 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                         logind::watch_power(report.clone()),
                         logind::watch_lid(report.clone()),
                     ),
-                    future::join4(
+                    future::join5(
                         backlight::serve(brightnesses, report.clone()),
                         upower::watch(report.clone()),
                         upower::limit_charge(charge_limits, report.clone()),
                         machine::watch(engines.clone(), report.clone()),
+                        power::save(power_wanted),
                     ),
                     future::join(
                         language::serve(languages, language_games, move |language, taken| {
@@ -450,8 +452,15 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
                         ),
                     ),
                 );
-                let mut supervisor =
-                    Supervisor::new(games, store, engines, paths, supervised, report);
+                let mut supervisor = Supervisor::new(
+                    games,
+                    store,
+                    engines,
+                    paths,
+                    supervised,
+                    saves_power,
+                    report,
+                );
                 // The system is followed for as long as the supervisor serves.
                 let served = Box::pin(async move {
                     supervisor.recover(&library, player).await;

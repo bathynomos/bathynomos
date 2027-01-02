@@ -154,6 +154,8 @@ enum Event {
     Discs(zbus::Result<DiscDrive>),
     /// Whether the console keeps up with it, if its engine can tell.
     Speed(zbus::Result<Option<Speed>>),
+    /// Whether little power is enough for it.
+    Light(zbus::Result<bool>),
     /// What was unlocked since it started.
     Unlocked(zbus::Result<Vec<Unlocked>>),
     /// How far the player is in the achievements that count something.
@@ -379,6 +381,8 @@ pub struct Supervisor<R> {
     /// logind's delay inhibitor for sleep and shutdown, held while the console
     /// is awake.
     inhibitor: Option<zbus::OwnedFd>,
+    /// Told whether the console may save power.
+    saves_power: async_channel::Sender<bool>,
     report: R,
 }
 
@@ -389,6 +393,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         engines: InUse,
         paths: Paths,
         settings: Settings,
+        saves_power: async_channel::Sender<bool>,
         report: R,
     ) -> Self {
         Self {
@@ -404,6 +409,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             closing_current: false,
             session: None,
             inhibitor: None,
+            saves_power,
             report,
         }
     }
@@ -581,6 +587,10 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             Event::Speed(Err(error)) => {
                 warn!(%error, "cannot read whether the console keeps up with the game");
             }
+            Event::Light(Ok(light)) => self.save_power(light),
+            Event::Light(Err(error)) => {
+                warn!(%error, "cannot read whether the game needs little power");
+            }
             Event::Unlocked(Ok(unlocked)) => {
                 self.record_unlocks(unlocked).await;
             }
@@ -678,6 +688,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let saves = game.save_errors().await.map(Event::Save);
         let discs = game.disc_drive().await.map(Event::Discs);
         let speed = game.speed().await.map(Event::Speed);
+        let light = game.light().await.map(Event::Light);
         let unlocked = game.unlocked().await.map(Event::Unlocked);
         let progress = game.progress().await.map(Event::Progress);
         let achievements = stream::select(unlocked, progress);
@@ -685,7 +696,8 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let ending = async move { Event::Ending(ending.ending().await) }.into_stream();
         let ended = async move { Event::Ended(game.ended().await) }.into_stream();
         let end = stream::select(ending, ended);
-        let state = stream::select(stream::select(saves, discs), speed);
+        let needs = stream::select(speed, light);
+        let state = stream::select(stream::select(saves, discs), needs);
         stream::select(stream::select(state, achievements), end)
             .boxed()
             .fuse()
@@ -931,6 +943,12 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         }
     }
 
+    /// Has the console save power or not. Nobody is told once the shell ends, which gives the
+    /// power back by itself.
+    fn save_power(&self, wanted: bool) {
+        let _ = self.saves_power.try_send(wanted);
+    }
+
     /// Gives the open game the settings; returns whether it ended instead. A
     /// game that is closing is busy with that, and gets them if it stays.
     async fn configure(&mut self) -> bool {
@@ -1080,6 +1098,7 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             self.record_unlocks(unlocked).await;
         }
         self.current = None;
+        self.save_power(false);
         self.record_play().await;
         if let Some(session) = self.session.take() {
             let is_whole = matches!(input, Input::GameExited(exit) if is_save_whole(exit));

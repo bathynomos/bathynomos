@@ -14,6 +14,7 @@ BathynomOS ships no code that runs as root.
 | Power off, reboot, suspend | logind, already granted to the active local session |
 | Apply an update | systemd-sysupdate through [`org.freedesktop.sysupdate1`](https://www.freedesktop.org/software/systemd/man/latest/org.freedesktop.sysupdate1.html) or a template unit |
 | Install to the internal disk | template system unit `bathynomos-install@<disk>.service` running systemd-repart |
+| Save power during a light game | power-profiles-daemon ([0121](0121-little-power-for-light-games.md)) |
 | Export logs and core dumps | template system unit |
 
 Authorization goes through polkit. Validation of packages read from a USB drive stays in the user process.

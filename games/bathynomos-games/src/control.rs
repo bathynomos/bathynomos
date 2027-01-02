@@ -60,6 +60,9 @@ pub(crate) trait Game1 {
     fn speed(&self) -> zbus::Result<String>;
 
     #[zbus(property)]
+    fn light(&self) -> zbus::Result<bool>;
+
+    #[zbus(property)]
     fn set_console_busy(&self, value: bool) -> zbus::Result<()>;
 
     #[zbus(property)]

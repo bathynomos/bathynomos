@@ -245,6 +245,17 @@
     <property name="Speed" type="s" access="read"/>
 
     <!--
+      Whether the game runs and little power is enough for it, by what the
+      engine measures as it is played
+      (docs/adr/0121-little-power-for-light-games.md). The console then saves
+      power, and gives it back as soon as this is false again. False when the
+      engine starts, while the game is paused and while ConsoleBusy is true.
+      An engine that measures nothing leaves it at false. Changes are
+      announced with PropertiesChanged.
+    -->
+    <property name="Light" type="b" access="read"/>
+
+    <!--
       Whether the console does work of its own, such as an import or an
       update: what is late meanwhile tells nothing of the game, and the
       engine leaves it out of what it measures. False when the engine starts.

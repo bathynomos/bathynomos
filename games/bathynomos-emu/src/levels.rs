@@ -254,6 +254,11 @@ impl Adjustment {
         }
     }
 
+    /// Whether little power is enough for the game.
+    pub fn is_light(&self) -> bool {
+        self.meter.is_light()
+    }
+
     pub fn console_busy(&self) -> bool {
         self.meter.console_busy()
     }

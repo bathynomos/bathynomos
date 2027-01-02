@@ -7,6 +7,8 @@ use std::time::{Duration, Instant};
 
 use bathynomos_engine::levels::{Scale, Stretch};
 
+use crate::pacing::LOCK_TOLERANCE;
+
 /// Play left out when a game starts, and when it comes back or is drawn at another level: the
 /// caches are cold, and the clocks of the GPU have not risen.
 const START: Duration = Duration::from_secs(10);
@@ -34,6 +36,15 @@ const HELD_BACK: Duration = Duration::from_secs(2);
 const ROOM: f64 = 0.6;
 /// The part of the frames, the lightest ones, that must have that room.
 const NEARLY_ALL: f64 = 0.95;
+/// The part of a frame that the busiest thread, and the GPU, may take of a game for which
+/// little power is tried.
+const LIGHT: f64 = 0.5;
+/// Frames shown late within a moment after which little power is not enough. A file that is
+/// long to read makes one late, however long it takes.
+const LATE_FRAMES: u32 = 5;
+/// The stretches before little power is tried again. Each failure doubles them, up to a limit.
+const WAIT: u32 = 8;
+const LONGEST_WAIT: u32 = 128;
 
 /// What play showed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,6 +52,42 @@ pub enum Seen {
     Stretch(Stretch),
     /// The game is far behind, because of the GPU.
     BadlyLate,
+}
+
+/// Whether little power is enough for the game. It is tried when play shows room for it, and
+/// given up at the first sign that it is not.
+#[derive(Debug)]
+struct Ease {
+    light: bool,
+    /// The stretches left before it is tried.
+    wait: u32,
+    /// Those to wait for after the next failure.
+    next_wait: u32,
+}
+
+impl Ease {
+    fn new() -> Ease {
+        Ease {
+            light: false,
+            wait: 0,
+            next_wait: WAIT,
+        }
+    }
+
+    /// A stretch was played, with room for less power or not.
+    fn played(&mut self, has_room: bool) {
+        if self.wait > 0 {
+            self.wait -= 1;
+        } else if has_room {
+            self.light = true;
+        }
+    }
+
+    fn failed(&mut self) {
+        self.light = false;
+        self.wait = self.next_wait;
+        self.next_wait = (self.next_wait * 2).min(LONGEST_WAIT);
+    }
 }
 
 /// Follows the frames of a game as they are played.
@@ -62,6 +109,9 @@ pub struct Meter {
     rate: Option<f64>,
     stretch: Span,
     moment: Span,
+    /// Frames shown late in the moment.
+    late: u32,
+    ease: Ease,
 }
 
 impl Meter {
@@ -78,6 +128,8 @@ impl Meter {
             rate: None,
             stretch: Span::default(),
             moment: Span::default(),
+            late: 0,
+            ease: Ease::new(),
         }
     }
 
@@ -91,6 +143,11 @@ impl Meter {
         self.begin_again();
     }
 
+    /// Whether little power is enough for the game, as far as play tells.
+    pub fn is_light(&self) -> bool {
+        self.ease.light
+    }
+
     pub fn console_busy(&self) -> bool {
         self.console_busy
     }
@@ -99,6 +156,8 @@ impl Meter {
     pub fn set_console_busy(&mut self, busy: bool) {
         if self.console_busy != busy {
             self.console_busy = busy;
+            // The work of the console takes power too.
+            self.ease.light = false;
             self.begin_again();
         }
     }
@@ -115,6 +174,7 @@ impl Meter {
         self.latest = None;
         self.stretch = Span::default();
         self.moment = Span::default();
+        self.late = 0;
     }
 
     /// The GPU took `time` for a frame.
@@ -148,9 +208,19 @@ impl Meter {
             self.measure_from(now);
             return None;
         }
+        if self.is_shown_late(played, rate, since_latest) {
+            self.late += 1;
+            if self.ease.light && self.late >= LATE_FRAMES {
+                self.ease.failed();
+                // What was late for want of power tells nothing of the game.
+                self.begin_again();
+                return None;
+            }
+        }
         let elapsed = self.stretch.frames(played, now);
         if self.moment.frames(played, now) >= MOMENT {
             let moment = std::mem::replace(&mut self.moment, Span::without_threads(now));
+            self.late = 0;
             if moment.missed(rate, now) >= BADLY_MISSED && moment.is_beyond_the_gpu(self.period) {
                 return Some(Seen::BadlyLate);
             }
@@ -159,6 +229,8 @@ impl Meter {
             return None;
         }
         let stretch = std::mem::replace(&mut self.stretch, Span::since(now));
+        self.ease
+            .played(stretch.has_room_for_less(self.period, rate, now));
         Some(Seen::Stretch(self.judge(stretch, rate, now)))
     }
 
@@ -166,6 +238,15 @@ impl Meter {
         self.latest = Some(now);
         self.stretch = Span::since(now);
         self.moment = Span::without_threads(now);
+        self.late = 0;
+    }
+
+    /// Whether the last of `played` frames, run `since_latest` after the host last looked, comes
+    /// late: it skips one that the display could have shown, or the host was held back.
+    fn is_shown_late(&self, played: u64, rate: f64, since_latest: Duration) -> bool {
+        let for_each_shown = 1.0 / (self.period.as_secs_f64() * rate);
+        let in_time = (for_each_shown - LOCK_TOLERANCE).ceil() as u64;
+        played > in_time || since_latest > self.period * 2
     }
 
     fn judge(&self, stretch: Span, rate: f64, now: Instant) -> Stretch {
@@ -230,6 +311,20 @@ impl Span {
     /// The part of its frames that were not shown, of a game that shows `rate` a second.
     fn missed(&self, rate: f64, now: Instant) -> f64 {
         1.0 - self.shown as f64 / (self.lasted(now).as_secs_f64() * rate)
+    }
+
+    /// Whether a game that shows each frame for `period`, and `rate` of them a second, would
+    /// have kept up with much less power.
+    fn has_room_for_less(&self, period: Duration, rate: f64, now: Instant) -> bool {
+        let busiest = self
+            .threads
+            .as_ref()
+            .and_then(|threads| threads.busiest_until(&Threads::read(now)?));
+        self.missed(rate, now) <= MISSED
+            && busiest.is_some_and(|busiest| busiest <= LIGHT)
+            && self
+                .frame_slower_than(NEARLY_ALL)
+                .is_none_or(|heavy| heavy <= period.mul_f64(LIGHT))
     }
 
     /// Whether the GPU told of most frames. One whose clock counts nothing for most of them
@@ -386,6 +481,107 @@ mod tests {
         assert_eq!(play(0..20, false), []);
         assert_eq!(play(20..80, true), []);
         assert_eq!(play(80..98, false), [Stretch::Steady]);
+    }
+
+    /// A game at 60 frames a second, and the instant that its play has come to.
+    struct Played {
+        meter: Meter,
+        now: Instant,
+    }
+
+    impl Played {
+        fn new() -> Played {
+            Played {
+                meter: Meter::new(PERIOD, 1, None),
+                now: Instant::now(),
+            }
+        }
+
+        /// Plays `seconds` more, of which one frame in `every` skips the one before it.
+        fn play(&mut self, seconds: u32, every: Option<u32>) -> Vec<Stretch> {
+            (0..seconds * 60)
+                .filter_map(|frame| {
+                    self.now += PERIOD;
+                    let (skipped, skips) = every.map_or((false, false), |every| {
+                        (frame % every == 0, frame % every == 1)
+                    });
+                    if skipped {
+                        return None;
+                    }
+                    stretch(self.meter.frames(1 + u64::from(skips), 60.0, self.now))
+                })
+                .collect()
+        }
+    }
+
+    #[test]
+    fn little_power_is_tried_once_play_shows_room_for_it() {
+        let mut game = Played::new();
+        game.play(24, None);
+        assert!(!game.meter.is_light());
+        game.play(2, None);
+        assert!(game.meter.is_light());
+
+        let mut heavy = Meter::new(PERIOD, 1, None);
+        let start = Instant::now();
+        for frame in 0..60 * 60 {
+            heavy.drew(PERIOD.mul_f64(0.6));
+            heavy.frames(1, 60.0, start + PERIOD * frame);
+        }
+        assert!(!heavy.is_light());
+    }
+
+    #[test]
+    fn little_power_that_makes_a_game_late_is_given_up_at_once_and_tried_again_later() {
+        let mut game = Played::new();
+        game.play(26, None);
+        // What was late is not held against the game.
+        assert_eq!(game.play(1, Some(6)), []);
+        assert!(!game.meter.is_light());
+        assert_eq!(game.play(125, None), [Stretch::Steady; 8]);
+        assert!(!game.meter.is_light());
+        game.play(15, None);
+        assert!(game.meter.is_light());
+        game.play(1, Some(6));
+        game.play(245, None);
+        assert!(!game.meter.is_light());
+        game.play(15, None);
+        assert!(game.meter.is_light());
+    }
+
+    #[test]
+    fn a_long_read_does_not_end_little_power() {
+        let mut game = Played::new();
+        game.play(26, None);
+        game.now += Duration::from_secs(1);
+        game.play(10, None);
+        game.now += Duration::from_secs(5);
+        game.play(10, None);
+        assert!(game.meter.is_light());
+    }
+
+    #[test]
+    fn a_console_that_works_gets_its_power_back() {
+        let mut game = Played::new();
+        game.play(26, None);
+        game.meter.set_console_busy(true);
+        assert!(!game.meter.is_light());
+    }
+
+    /// A game of 60 frames a second on a display of 50 Hz runs two for some refreshes, and one
+    /// of 50 on a display of 60 Hz none.
+    #[test]
+    fn a_display_of_another_rate_makes_no_frame_late() {
+        for (fps, hz) in [(60, 50), (50, 60)] {
+            let mut meter = Meter::new(Duration::from_secs(1) / fps, 1, None);
+            let start = Instant::now();
+            for refresh in 0..hz * 60 {
+                let played = (refresh + 1) * fps / hz - refresh * fps / hz;
+                let now = start + Duration::from_secs(1) / hz * refresh;
+                meter.frames(u64::from(played), f64::from(fps.min(hz)), now);
+            }
+            assert!(meter.is_light(), "{fps} on {hz} Hz");
+        }
     }
 
     #[test]

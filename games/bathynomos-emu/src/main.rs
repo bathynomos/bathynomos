@@ -425,6 +425,7 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
         controller: ControllerHints::default(),
         discs: console.discs(),
         speed: start.speed(),
+        light: false,
         console_busy: false,
     };
     let (control, publisher) =

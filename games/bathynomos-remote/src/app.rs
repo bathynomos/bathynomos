@@ -359,6 +359,7 @@ impl App {
             controller: self.hints,
             discs: DiscStatus::default(),
             speed: None,
+            light: false,
             console_busy: self.console_busy,
         }
     }
