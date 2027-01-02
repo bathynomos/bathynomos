@@ -23,7 +23,7 @@ While text entry shows, the buttons type ([keyboard.md](keyboard.md#controller))
 
 ## Keys of a keyboard
 
-[ADR 0121](../adr/0121-controller-keyboard-or-finger.md). Every action has a key that every keyboard has, those of a Chromebook included:
+[ADR 0121](../adr/0121-controller-keyboard-or-finger.md). Every action of the interface has a key that every keyboard has, those of a Chromebook included:
 
 | Key | Action |
 |---|---|
@@ -47,7 +47,7 @@ These pages call A the button that confirms and B the one that goes back, wherev
 
 ## Button glyphs
 
-**What was used last says what the hints show** ([ADR 0121](../adr/0121-controller-keyboard-or-finger.md)): the buttons of the controller after a press on it, [the keys](#keys-of-a-keyboard) after one on a keyboard, or as soon as a keyboard is there and no controller. The failure screen and the self-test do the same. The pages that show a controller, as its [test](content.md#controller-test), keep its own buttons.
+**What was used last says what the hints show** ([ADR 0121](../adr/0121-controller-keyboard-or-finger.md)): the buttons of the controller after a press on it, [the keys](#keys-of-a-keyboard) after one on a keyboard, or as soon as a keyboard is there and no controller. The failure screen and the self-test do the same. What speaks of the controller keeps its own buttons: its [test](content.md#controller-test), the order of the players, the buttons of a game.
 
 Hint glyphs are [Kenney Input Prompts](assets.md) images (the ButtonGlyph component) for the active controller family. The family comes from `button_labels` ([ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md)). While the right button confirms, `accept` and `back` trade their glyphs:
 
@@ -77,7 +77,7 @@ For a keyboard:
 | L1, R1 | `keyboard_shift_icon` and `keyboard_tab`; `keyboard_tab` |
 | L2 and R2 | `keyboard_shift_icon`, `keyboard_arrow_up` and `keyboard_arrow_down` |
 
-The keys of the on-screen keyboard show no glyph then, since the keys of the real one type.
+The keys of [text entry](keyboard.md#text-entry) show no glyph then, since those of the real one type. The [keyboard over a program](keyboard.md#over-a-program) keeps the buttons: the keys of a real one go to the program.
 
 The page of the [buttons of a game](content.md#buttons-of-a-game) shows those of both tables, `xbox_dpad` for the directions, and these:
 

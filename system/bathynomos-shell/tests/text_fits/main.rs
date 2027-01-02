@@ -2202,6 +2202,19 @@ fn by_keyboard(check: &mut Check, scale: UiScale) -> Result<()> {
     keyboard(&mut console);
     console.presses(&[Action::Down, Action::Right, Action::Accept]);
     check.home(&mut console, "SettingsView", "settings, by keyboard");
+
+    let mut console = Console::prepared(1, scale, |shell| {
+        let request = Request {
+            text: GAME.to_owned(),
+            kind: Kind::Name,
+            min_chars: 1,
+            max: Limit::Chars(200),
+            charset: Charset::Any,
+        };
+        shell.ask_text(TextSubject::Name, request, |_, _| Vec::new());
+    })?;
+    keyboard(&mut console);
+    check.home(&mut console, "Keyboard", "text entry, by keyboard");
     Ok(())
 }
 

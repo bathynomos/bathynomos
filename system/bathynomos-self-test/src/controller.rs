@@ -52,6 +52,7 @@ pub struct SelfTestControllerRust {
     pub(crate) seconds_left: i32,
     pub(crate) not_passed: i32,
     pub(crate) button_labels: ButtonLabels,
+    pub(crate) printed_labels: ButtonLabels,
     pub(crate) confirms_right: bool,
 }
 
@@ -105,6 +106,7 @@ impl SelfTestController {
                 seconds_left: 0,
                 not_passed: 0,
                 button_labels: ButtonLabels::Position,
+                printed_labels: ButtonLabels::Position,
                 confirms_right: false,
             }),
         })
@@ -126,6 +128,10 @@ impl SelfTestController {
     pub(crate) fn hints(mut self: Pin<&mut Self>, labels: ButtonLabels, confirms_right: bool) {
         self.as_mut().set_button_labels(labels);
         self.set_confirms_right(confirms_right);
+    }
+
+    pub(crate) fn printed(self: Pin<&mut Self>, labels: ButtonLabels) {
+        self.set_printed_labels(labels);
     }
 
     pub(crate) fn drawn(self: Pin<&mut Self>) {

@@ -67,7 +67,7 @@ Item {
             metrics: metrics
             entry: root.entry
             active: root.mapped
-            buttonLabels: root.shell.hintLabels
+            buttonLabels: root.shell.buttonLabels
             word: Strings.keyWord
             spokenName: Strings.keyName
             onTouched: (finger, phase, x, y) => root.shell.touchKeyboard(finger, phase, x, y)
@@ -100,8 +100,8 @@ Item {
             anchors.bottomMargin: metrics.space4 + Math.round((close.height - height) / 2)
             visible: !root.entry.touch
             metrics: metrics
-            buttonLabels: root.shell.hintLabels
-            confirmsRight: root.shell.hintsConfirmRight
+            buttonLabels: root.shell.buttonLabels
+            confirmsRight: root.shell.confirmsRight
             hints: {
                 const variantsOpen = root.entry.variants.length > 0;
                 const back = {
@@ -112,10 +112,8 @@ Item {
                     button: HintBar.Accept,
                     label: Strings.holdForAccents
                 };
-                // No key of a real keyboard opens the accents.
-                const byKeys = root.shell.hintLabels === Controller.Keyboard;
                 // Close keeps its place as the other one comes and goes.
-                return root.entry.focusHasForms && !variantsOpen && !byKeys ? [accents, back] : [back];
+                return root.entry.focusHasForms && !variantsOpen ? [accents, back] : [back];
             }
         }
     }

@@ -1587,7 +1587,12 @@ impl ShellController {
         }
     }
 
-    pub(crate) fn action(self: Pin<&mut Self>, action: ShellAction, pressed: bool, time: u32) {
+    /// An action without a controller: a key that the compositor takes for itself.
+    pub(crate) fn action(mut self: Pin<&mut Self>, action: ShellAction, pressed: bool, time: u32) {
+        if pressed {
+            let now_ms = input::event_time(time, input::now_ms());
+            self.as_mut().handle(now_ms, Input::KeyboardUsed);
+        }
         if let Some(action) = input::from_action(action) {
             self.press(action, pressed, time);
         }

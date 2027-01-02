@@ -317,6 +317,7 @@ protected:
         // Those of a later protocol are unknown here.
         m_labels = labels <= button_labels_nintendo ? static_cast<Controller::ButtonLabels>(labels)
                                                     : Controller::ButtonLabels::Position;
+        m_host.m_client.printed(m_labels);
         showHints();
     }
 
@@ -324,10 +325,11 @@ protected:
                                 ::bathynomos_controller_v1 *from) override
     {
         const auto button = buttonOf(action);
-        if (from && state == state_pressed) {
-            used(false);
+        if (state != state_pressed) {
+            return;
         }
-        if (button && state == state_pressed) {
+        used(!from);
+        if (button) {
             const auto controller = std::find_if(m_controllers.begin(), m_controllers.end(), [from](const auto &entry) {
                 return entry.second->object() == from;
             });

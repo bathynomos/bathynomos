@@ -21248,6 +21248,11 @@ fn a_folded_keyboard_is_off_only_with_something_else_to_use() -> TestResult {
     assert!(!is_off(&console));
     console.connect(1, None);
     assert!(is_off(&console));
+    console.input(Input::KeyboardUsed);
+    assert!(
+        !console.shell.keyboard_drives(),
+        "no key shows once it is off"
+    );
     for open in [Some(false), None] {
         console.input(Input::Folded(open));
         assert!(!is_off(&console));

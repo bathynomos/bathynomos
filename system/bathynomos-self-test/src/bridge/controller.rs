@@ -98,7 +98,9 @@ pub mod ffi {
         #[qproperty(i32, seconds_left)]
         // The tests that did not pass, at the end.
         #[qproperty(i32, not_passed)]
+        // What the hints show, and what is printed on the controller.
         #[qproperty(ButtonLabels, button_labels)]
+        #[qproperty(ButtonLabels, printed_labels)]
         #[qproperty(bool, confirms_right)]
         type SelfTestController = super::SelfTestControllerRust;
 
@@ -135,6 +137,8 @@ pub mod ffi {
         fn foreground(self: Pin<&mut SelfTestController>, game: bool);
         #[cxx_override]
         fn hints(self: Pin<&mut SelfTestController>, labels: ButtonLabels, confirms_right: bool);
+        #[cxx_override]
+        fn printed(self: Pin<&mut SelfTestController>, labels: ButtonLabels);
         #[cxx_override]
         fn drawn(self: Pin<&mut SelfTestController>);
         #[cxx_override]
