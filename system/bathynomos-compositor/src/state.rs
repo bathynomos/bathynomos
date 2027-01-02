@@ -408,8 +408,9 @@ impl Bathynomos {
     ///
     /// Its global is withdrawn but never destroyed, at the cost of about a
     /// kilobyte: a game frozen meanwhile learns that the output came only once
-    /// it is thawed, however long after, and binding a destroyed global would
-    /// end its connection.
+    /// it is thawed, however long after. Binding a destroyed global would end its
+    /// connection, and smithay panics when asked for the `xdg_output` of an
+    /// output that is dropped.
     pub fn remove_output(&mut self, output: &Output) {
         let Some(index) = self.outputs.iter().position(|e| &e.output == output) else {
             return;

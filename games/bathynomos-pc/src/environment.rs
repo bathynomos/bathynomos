@@ -19,8 +19,10 @@ use crate::proton::{Proton, Server};
 /// Changes when the engine prepares environments differently.
 const REVISION: u32 = 1;
 
-/// Bytes the storage still takes after a step that it had room for.
-const ROOM: usize = 1 << 20;
+/// Bytes the storage still takes after a step that it had room for: more than
+/// the registry (unverified), which Wine's server writes beside the one before,
+/// and deletes when it does not fit.
+const ROOM: usize = 16 << 20;
 
 /// The system layer of one version of Proton.
 #[derive(Debug)]

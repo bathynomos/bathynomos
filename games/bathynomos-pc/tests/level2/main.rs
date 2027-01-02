@@ -261,8 +261,8 @@ fn a_game_that_proton_cannot_start_is_a_failure() -> TestResult {
 fn a_full_storage_that_keeps_a_game_from_starting_is_told() -> TestResult {
     for (room, environment) in [
         // Proton fails, or does not notice.
-        ("size=4m", "8m"),
-        ("size=4m", "3500k"),
+        ("size=32m", "64m"),
+        ("size=32m", "20m"),
         // Not even a directory can be made.
         ("nr_inodes=1", "0"),
     ] {
