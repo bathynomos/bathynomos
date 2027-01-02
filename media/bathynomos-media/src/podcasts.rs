@@ -54,6 +54,15 @@ pub enum Answer {
     Named(Vec<Title>),
 }
 
+/// Why a podcast is not followed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotFollowed {
+    /// Its feed is not read.
+    Absent,
+    /// This device does not keep it.
+    NotKept,
+}
+
 /// A podcast that is not followed.
 #[derive(Default)]
 struct Found {
@@ -150,14 +159,7 @@ impl Podcasts {
     fn find_at(&self, typed: &str) -> Result<Title, Trouble> {
         let podcast = self.feeds.find(typed);
         let podcast = podcast.map_err(|error| Trouble::from(&error))?;
-        let address = podcast.address().to_owned();
-        let show = Show::from(&podcast);
-        let found = Found {
-            cover: show.cover.clone(),
-            podcast: Some(podcast),
-        };
-        self.found().insert(address.clone(), found);
-        let title = found_title(address, show.title, show.author, show.cover);
+        let title = self.remember(podcast);
         Ok(self.known(title))
     }
 
@@ -198,34 +200,39 @@ impl Podcasts {
 
     /// Follows the podcast at this address from now on. Waits for its server, if its feed
     /// was not read yet.
-    pub fn follow(&self, address: &str) -> Result<Title, Trouble> {
-        let mut podcast = self.podcast_at(address)?;
+    pub fn follow(&self, address: &str) -> Result<Title, NotFollowed> {
+        let podcast = self.podcast_at(address);
+        let mut podcast = podcast.map_err(|_| NotFollowed::Absent)?;
         podcast.followed = Timestamp::now();
         let shelf = self.feeds.follow(podcast).map_err(|error| {
-            warn!(%error, "a podcast is not followed");
-            Trouble::Failed
+            warn!(%error, "a podcast is not kept");
+            NotFollowed::NotKept
         })?;
-        let followed = self.of_shelf(&shelf).ok_or(Trouble::Failed)?;
+        let followed = self.of_shelf(&shelf).ok_or(NotFollowed::NotKept)?;
         Ok(Title::from(&followed))
     }
 
-    /// Leaves a podcast out, which can be followed again. What was heard of it is not
-    /// forgotten. `None` when it is not followed.
+    /// Leaves a podcast out. Who follows it again finds their places in its episodes. `None`
+    /// when it is not followed.
     pub fn unfollow(&self, shelf: &str) -> io::Result<Option<Title>> {
-        let followed = self.of_shelf(shelf);
-        let id = feeds::podcast_of(shelf);
-        let address = id.and_then(|id| Some((id, self.feeds.address(id)?)));
-        let (Some(Followed { show, .. }), Some((id, address))) = (followed, address) else {
+        let podcast = feeds::podcast_of(shelf).and_then(|id| self.feeds.get(id));
+        let Some(podcast) = podcast else {
             return Ok(None);
         };
-        self.feeds.leave(id)?;
+        self.feeds.leave(podcast.id)?;
+        Ok(Some(self.remember(podcast)))
+    }
+
+    /// Keeps what the feed of a podcast that is not followed tells, and gives its title.
+    fn remember(&self, podcast: Podcast) -> Title {
+        let address = podcast.address().to_owned();
+        let show = Show::from(&podcast);
         let found = Found {
             cover: show.cover.clone(),
-            podcast: None,
+            podcast: Some(podcast),
         };
         self.found().insert(address.clone(), found);
-        let title = found_title(address, show.title, show.author, show.cover);
-        Ok(Some(title))
+        found_title(address, show.title, show.author, show.cover)
     }
 
     fn found(&self) -> MutexGuard<'_, HashMap<String, Found>> {
@@ -576,10 +583,21 @@ mod tests {
         let Id::Podcast(shelf) = &followed.id else {
             return Err("it is no podcast".into());
         };
+        let told = podcasts.told(&followed.id).ok_or("it is gone")?;
+        let mut episodes = told.sections[0].entries.iter().filter_map(|it| it.title());
+        let episode = episodes.next().ok_or("it has none")?;
+        podcasts.leave_at(episode, 50, false)?;
         let left = podcasts.unfollow(shelf)?;
         assert_eq!(left.map(|it| it.id), Some(id));
         assert!(podcasts.told(&followed.id).is_none());
         assert_eq!(podcasts.unfollow(shelf)?, None);
+
+        // As another run finds it.
+        podcasts.found().clear();
+        let again = podcasts.follow(&address).map_err(|it| format!("{it:?}"))?;
+        assert_eq!(again.id, followed.id);
+        let expected = ("Last".into(), Duration::from_secs(45));
+        assert_eq!(plays(&podcasts, &again), Some(expected));
         Ok(())
     }
 

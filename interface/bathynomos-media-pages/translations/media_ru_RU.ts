@@ -605,6 +605,10 @@
         <translation>ОК</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>Не удалось сохранить ваши подкасты</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>Не удалось открыть эту книгу</translation>
     </message>
@@ -615,6 +619,10 @@
     <message>
         <source>Its feed did not answer. Try again later.</source>
         <translation>Его лента не ответила. Попробуйте позже.</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>Возможно, на этом устройстве не осталось места.</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>

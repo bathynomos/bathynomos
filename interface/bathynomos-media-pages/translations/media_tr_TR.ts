@@ -601,6 +601,10 @@
         <translation>Tamam</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>Podcast’lerin kaydedilemedi</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>Bu kitap açılmadı</translation>
     </message>
@@ -611,6 +615,10 @@
     <message>
         <source>Its feed did not answer. Try again later.</source>
         <translation>Akışı yanıt vermedi. Daha sonra yeniden dene.</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>Bu cihazda yer kalmamış olabilir.</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>

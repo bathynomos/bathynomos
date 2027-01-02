@@ -601,6 +601,10 @@
         <translation>확인</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>팟캐스트를 저장하지 못했습니다</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>이 책을 열지 못했습니다</translation>
     </message>
@@ -611,6 +615,10 @@
     <message>
         <source>Its feed did not answer. Try again later.</source>
         <translation>피드가 응답하지 않았습니다. 나중에 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>이 기기에 남은 공간이 없을 수 있습니다.</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>

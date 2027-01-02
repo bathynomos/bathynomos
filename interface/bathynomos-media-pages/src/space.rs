@@ -8,7 +8,7 @@ use std::time::Instant;
 use bathynomos_controller::buttons::{Button, Buttons, Device};
 use bathynomos_controller::labels::Labels;
 use bathynomos_design::bridge::ButtonLabels;
-use bathynomos_design::text_entry::{Input, TextEntryView};
+use bathynomos_design::text_entry::{Button as Key, Input, TextEntryView};
 use bathynomos_kit::worker::Worker;
 use bathynomos_media::page::{About, Action, Entry, Heading, Page, Section};
 use bathynomos_media::source::Source;
@@ -181,12 +181,12 @@ impl MediaSpace {
             let has_changed = source.read_inside();
             // The window may have closed.
             let _ = there.queue(move |mut this| {
-                this.as_mut().rust_mut().is_read = true;
-                if has_changed {
+                let was_read = std::mem::replace(&mut this.as_mut().rust_mut().is_read, true);
+                if has_changed || !was_read {
                     this.as_mut().read_again();
+                }
+                if has_changed {
                     this.read_inside();
-                } else {
-                    this.set_waiting(false);
                 }
             });
         });
@@ -236,8 +236,9 @@ impl MediaSpace {
         }
         let mut state = self.as_mut().rust_mut();
         let now = state.started.elapsed();
-        let is_new = state.buttons.press(device, button, now);
-        if is_new && !self.as_mut().press_search(button) {
+        let acts = state.buttons.press(device, button, now);
+        // What is typed follows every finger.
+        if !self.as_mut().press_search(button) && acts {
             let mut state = self.as_mut().rust_mut();
             let turns = matches!(button, Button::Previous | Button::Next);
             let moves = matches!(
@@ -343,11 +344,12 @@ impl MediaSpace {
         }
     }
 
-    pub(crate) fn go_back(self: Pin<&mut Self>) {
+    pub(crate) fn go_back(mut self: Pin<&mut Self>) {
         if self.is_watching() {
             self.leave_film();
         } else if self.is_searching() {
-            self.type_in(Input::Cancel);
+            self.as_mut().type_in(Input::Pressed(Key::Back));
+            self.type_in(Input::Released(Key::Back));
         } else {
             self.act(Button::Back);
         }
@@ -369,7 +371,8 @@ impl MediaSpace {
             Outcome::Asked(Ask::Follow(id)) => self.follow_podcast(id),
             Outcome::Asked(Ask::Unfollow(id)) => self.unfollow_podcast(id),
             Outcome::Asked(Ask::Open(title)) => {
-                let is_there = self.as_mut().read(&title)
+                let is_there = self.as_mut().hear_podcast(&title)
+                    || self.as_mut().read(&title)
                     || self.as_mut().listen(&title)
                     || self.as_mut().watch(&title);
                 if !is_there {

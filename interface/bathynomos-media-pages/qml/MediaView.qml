@@ -417,7 +417,16 @@ Item {
             metrics: root.metrics
             textStyle: UiText.Title
             wrapMode: Text.Wrap
-            text: why.trouble === MediaSpace.NotFollowed ? qsTr("This podcast cannot be followed now") : qsTr("This book did not open")
+            text: {
+                switch (why.trouble) {
+                case MediaSpace.NotFollowed:
+                    return qsTr("This podcast cannot be followed now");
+                case MediaSpace.NotKept:
+                    return qsTr("Your podcasts could not be saved");
+                default:
+                    return qsTr("This book did not open");
+                }
+            }
         }
 
         UiText {
@@ -435,6 +444,8 @@ Item {
                 switch (trouble) {
                 case MediaSpace.NotFollowed:
                     return qsTr("Its feed did not answer. Try again later.");
+                case MediaSpace.NotKept:
+                    return qsTr("There may be no room left on this device.");
                 case MediaSpace.Damaged:
                     return qsTr("Its file is damaged, or is not a book.");
                 case MediaSpace.Unsupported:

@@ -89,17 +89,32 @@ impl MediaSpace {
                 stage.toggle();
             }
         } else {
-            let sounds = &sound.sounds;
-            let heard = sounds.songs.heard(title);
-            match heard.or_else(|| sounds.podcasts.heard(title)) {
-                Some(Heard::Album(tracks, first)) => stage.play(Queue::new(tracks, first)),
-                Some(Heard::Book(listening, tracks)) => stage.listen(*listening, tracks),
-                None => return false,
-            }
+            let Some(heard) = sound.sounds.songs.heard(title) else {
+                return false;
+            };
+            self.hear(heard);
+            return true;
         }
-        sound.is_shown = true;
-        self.tell_sound(true);
+        self.show_sound();
         true
+    }
+
+    /// Plays this, and shows it.
+    pub(crate) fn hear(mut self: Pin<&mut Self>, heard: Heard) {
+        self.as_mut().with_stage(|stage| match heard {
+            Heard::Album(tracks, first) => stage.play(Queue::new(tracks, first)),
+            Heard::Book(listening, tracks) => stage.listen(*listening, tracks),
+        });
+        self.show_sound();
+    }
+
+    /// Whether this title is what is read to the player.
+    pub(crate) fn is_heard(&self, title: &Title) -> bool {
+        let stage = self.stage.as_ref().map(|it| &it.stage);
+        stage.is_some_and(|stage| {
+            let listening = stage.listening();
+            listening.is_some_and(|it| is_read(it, stage, title))
+        })
     }
 
     pub(crate) fn is_listening(&self) -> bool {

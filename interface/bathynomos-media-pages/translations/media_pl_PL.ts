@@ -605,6 +605,10 @@
         <translation>OK</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>Nie udało się zapisać Twoich podcastów</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>Nie udało się otworzyć tej książki</translation>
     </message>
@@ -615,6 +619,10 @@
     <message>
         <source>Its feed did not answer. Try again later.</source>
         <translation>Jego kanał nie odpowiedział. Spróbuj ponownie później.</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>Na tym urządzeniu może nie być już miejsca.</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>

@@ -603,6 +603,10 @@
         <translation>OK</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>Dina poddar kunde inte sparas</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>Boken gick inte att öppna</translation>
     </message>
@@ -613,6 +617,10 @@
     <message>
         <source>Its feed did not answer. Try again later.</source>
         <translation>Dess flöde svarade inte. Försök igen senare.</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>Det kan vara slut på utrymme på den här enheten.</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>

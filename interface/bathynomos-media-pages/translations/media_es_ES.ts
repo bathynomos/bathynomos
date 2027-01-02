@@ -603,6 +603,10 @@
         <translation>Aceptar</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>No se han podido guardar tus pódcasts</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>Este libro no se ha abierto</translation>
     </message>
@@ -613,6 +617,10 @@
     <message>
         <source>Its feed did not answer. Try again later.</source>
         <translation>Su feed no ha respondido. Inténtalo más tarde.</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>Puede que no quede espacio en este dispositivo.</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>

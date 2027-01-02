@@ -3,6 +3,7 @@
 use std::io;
 use std::pin::Pin;
 use std::sync::Arc;
+use std::thread;
 
 use bathynomos_audio_core::server::Trouble;
 use bathynomos_controller::buttons::Button;
@@ -15,7 +16,7 @@ use bathynomos_design::text_entry::{
 use bathynomos_kit::worker::Worker;
 use bathynomos_media::page::About;
 use bathynomos_media::title::{Id, Title};
-use bathynomos_media::{Answer, Podcasts};
+use bathynomos_media::{Answer, NotFollowed, Podcasts};
 use cxx_qt::{CxxQtType, Threading};
 use cxx_qt_lib::QString;
 use tracing::warn;
@@ -29,7 +30,7 @@ const LONGEST: usize = 256;
 
 pub struct Search {
     podcasts: Arc<Podcasts>,
-    /// Waits for the directories and for the feeds.
+    /// Reads and keeps the podcasts of this device, which never waits for a server.
     worker: Worker,
     /// What is typed, which stays under the page of what it found.
     entry: Option<TextEntry>,
@@ -40,7 +41,7 @@ pub struct Search {
 }
 
 impl MediaSpace {
-    /// Has the podcasts of the directories come to the pages.
+    /// Has the podcasts of the directories, and those that are followed, come to the pages.
     pub(crate) fn open_search(mut self: Pin<&mut Self>, podcasts: Arc<Podcasts>) -> io::Result<()> {
         self.as_mut().rust_mut().search = Some(Search {
             podcasts,
@@ -64,6 +65,7 @@ impl MediaSpace {
         let arrangement = lectern.map_or(Arrangement::Qwerty, |it| it.arrangement());
         if let Some(search) = &mut self.as_mut().rust_mut().search {
             search.entry = Some(TextEntry::new(request, arrangement));
+            search.awaited = None;
         }
         self.as_mut().set_search_trouble(ffi::Trouble::NoTrouble);
         self.show_search();
@@ -127,6 +129,14 @@ impl MediaSpace {
     }
 
     pub(crate) fn type_in(mut self: Pin<&mut Self>, input: Input) {
+        // A dialog is over the keyboard.
+        if self.trouble != ffi::Trouble::NoTrouble && input.is_press() {
+            let closes = [Input::Pressed(Key::Accept), Input::Pressed(Key::Back)];
+            if closes.contains(&input) || matches!(input, Input::Done | Input::Cancel) {
+                self.forget_trouble();
+            }
+            return;
+        }
         let now = self.now_ms();
         let Some(search) = &mut self.as_mut().rust_mut().search else {
             return;
@@ -178,7 +188,7 @@ impl MediaSpace {
         let number = search.asked;
         search.awaited = Some(number);
         let podcasts = Arc::clone(&search.podcasts);
-        search.worker.run(move || {
+        wait(move || {
             let found = podcasts.find(&words);
             // The window may have closed, here and below.
             let _ = there.queue(move |space| space.learn_found(number, words, found));
@@ -224,7 +234,7 @@ impl MediaSpace {
             return;
         };
         let podcasts = Arc::clone(&search.podcasts);
-        search.worker.run(move || match podcasts.look_at(&address) {
+        wait(move || match podcasts.look_at(&address) {
             Ok(told) => {
                 let _ = there.queue(move |mut space| {
                     let id = Id::FoundPodcast(address);
@@ -242,49 +252,72 @@ impl MediaSpace {
             return;
         };
         let (podcasts, address) = (Arc::clone(&search.podcasts), address.clone());
-        search.worker.run(move || {
+        wait(move || {
             let followed = podcasts.follow(&address);
             let _ = there.queue(move |mut space| {
                 space.as_mut().set_following(false);
                 match followed {
                     Ok(title) => space.rename(&id, &title),
-                    Err(_) => space.set_trouble(ffi::Trouble::NotFollowed),
+                    Err(NotFollowed::Absent) => space.set_trouble(ffi::Trouble::NotFollowed),
+                    Err(NotFollowed::NotKept) => space.set_trouble(ffi::Trouble::NotKept),
                 }
             });
         });
         self.as_mut().set_following(true);
     }
 
-    pub(crate) fn unfollow_podcast(mut self: Pin<&mut Self>, id: Id) {
+    pub(crate) fn unfollow_podcast(self: Pin<&mut Self>, id: Id) {
         let there = self.qt_thread();
-        let Id::Podcast(shelf) = id.clone() else {
-            return;
-        };
-        self.as_mut().close_podcast(&shelf);
-        let Some(search) = &self.search else {
+        let (Some(search), Id::Podcast(shelf)) = (&self.search, id.clone()) else {
             return;
         };
         let podcasts = Arc::clone(&search.podcasts);
-        search.worker.run(move || match podcasts.unfollow(&shelf) {
-            Ok(Some(title)) => {
-                let _ = there.queue(move |space| space.rename(&id, &title));
-            }
-            Ok(None) => {}
-            Err(error) => warn!(%error, "a podcast is still followed"),
+        search.worker.run(move || {
+            let left = podcasts.unfollow(&shelf);
+            let _ = there.queue(move |mut space| match left {
+                Ok(Some(title)) => {
+                    space.as_mut().close_podcast(&shelf);
+                    space.rename(&id, &title);
+                }
+                Ok(None) => space.read_again(),
+                Err(error) => {
+                    warn!(%error, "a podcast is still followed");
+                    space.set_trouble(ffi::Trouble::NotKept);
+                }
+            });
         });
+    }
+
+    /// Plays a podcast, or one of its episodes. Tells whether it is one; what already plays
+    /// is left to [`listen`](Self::listen).
+    pub(crate) fn hear_podcast(self: Pin<&mut Self>, title: &Title) -> bool {
+        let there = self.qt_thread();
+        let is_one = matches!(title.page(), Id::Podcast(_)) && !self.is_heard(title);
+        let Some(search) = self.search.as_ref().filter(|_| is_one) else {
+            return false;
+        };
+        let (podcasts, title) = (Arc::clone(&search.podcasts), title.clone());
+        search.worker.run(move || {
+            let heard = podcasts.heard(&title);
+            let _ = there.queue(move |space| match heard {
+                Some(heard) => space.hear(heard),
+                None => space.read_again(),
+            });
+        });
+        true
     }
 
     /// Puts a title in place of another on every page.
     fn rename(mut self: Pin<&mut Self>, id: &Id, title: &Title) {
         let mut state = self.as_mut().rust_mut();
         state.space.rename(id, title);
-        if matches!(title.id, Id::Podcast(_))
-            && let Some(search) = &mut state.search
-        {
+        let is_seen = state.space.page().is_of(&title.id);
+        if let Some(search) = state.search.as_mut().filter(|_| is_seen) {
             // What was looked for is there.
             search.entry = None;
+            search.awaited = None;
         }
-        self.as_mut().show();
+        self.as_mut().show_search();
         if let Id::FoundPodcast(address) = &title.id {
             self.as_mut().look_at_podcast(address.clone());
         }
@@ -329,6 +362,15 @@ impl MediaSpaceRust {
 
     fn now_ms(&self) -> u64 {
         u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
+    }
+}
+
+/// Does what waits for a server apart from all the rest: one that does not answer holds
+/// nothing else, even once the player gave up.
+fn wait(job: impl FnOnce() + Send + 'static) {
+    let started = thread::Builder::new().name("search".into()).spawn(job);
+    if let Err(error) = started {
+        warn!(%error, "a server of podcasts is not asked");
     }
 }
 

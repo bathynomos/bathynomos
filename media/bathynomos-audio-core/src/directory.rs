@@ -187,17 +187,35 @@ impl Directory {
     }
 }
 
-/// Whether someone typed the address of a podcast rather than its name.
+/// Whether someone typed the address of a podcast, which may hold a key, rather than its name.
 pub fn is_address(words: &str) -> bool {
     let words = words.trim();
-    let is_path = |word: &str| {
-        let rest = word.split_once('.').map(|(_, rest)| rest);
-        rest.is_some_and(|rest| rest.contains('/'))
-    };
     words.contains("://")
         || (words.contains('?') && words.contains('='))
-        || words.split_whitespace().any(is_path)
-        || (!words.contains(char::is_whitespace) && words.contains(['.', '/', '?', '@', ':']))
+        || words.split_whitespace().any(has_path)
+        || (!words.contains(char::is_whitespace) && has_place(words))
+}
+
+/// Whether this is a place with a path, such as `sea.example/feed`.
+fn has_path(word: &str) -> bool {
+    let after = word.split_once('.').map(|(_, after)| after);
+    after.is_some_and(|after| after.contains('/'))
+}
+
+/// Whether a word has the name of a server, such as `sea.example`, or one and its port.
+fn has_place(word: &str) -> bool {
+    let is_server = |part: &str| {
+        let Some((name, last)) = part.rsplit_once('.') else {
+            return false;
+        };
+        let is_last = last.len() > 1 && last.chars().all(char::is_alphabetic)
+            || !last.is_empty() && last.chars().all(|it| it.is_ascii_digit());
+        is_last && name.split('.').all(|it| !it.is_empty())
+    };
+    let has_port = word.split_once(':').is_some_and(|(name, port)| {
+        name.contains(char::is_alphabetic) && port.starts_with(|it: char| it.is_ascii_digit())
+    });
+    has_port || word.split(['/', '?', '@', ':']).any(is_server)
 }
 
 fn without_last(words: &str) -> Option<&str> {
@@ -381,6 +399,36 @@ mod tests {
             ("कि", "का"),
         ] {
             assert_eq!(nearness(words, title), Nearness::Other, "{words}");
+        }
+    }
+
+    #[test]
+    fn an_address_is_told_from_a_name() {
+        for address in [
+            "sea.example",
+            "sea.example/feed",
+            "192.168.1.5",
+            "nas:8080",
+            "feed:sea.example",
+            "ada@sea.example",
+            "https://sea.example/the feed",
+            "sea.example/the feed",
+            "index?key=1",
+        ] {
+            assert!(is_address(address), "{address}");
+        }
+        for name in [
+            "Harbour",
+            "The Dr. Deep Show",
+            "99 % Sea",
+            "Who?",
+            "AC/DC",
+            "24/7",
+            "12:30",
+            "Sea...",
+            "S.E.A.",
+        ] {
+            assert!(!is_address(name), "{name}");
         }
     }
 

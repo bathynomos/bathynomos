@@ -369,8 +369,9 @@ impl Stage {
 
     pub fn take(&mut self, report: Report, now: Instant) {
         match report {
-            // What was told beside a file stays when there is nothing in it.
-            Report::Marked(_, marks) if marks.is_empty() => {}
+            // What was told beside a file stays when there is nothing in it: a chapter that is
+            // alone is the whole.
+            Report::Marked(_, marks) if marks.len() < 2 => {}
             Report::Marked(ticket, marks) if self.is_at(ticket) => self.learn_chapters(marks),
             Report::Reached(ticket, _) => {
                 self.change(|playback| playback.take(report));

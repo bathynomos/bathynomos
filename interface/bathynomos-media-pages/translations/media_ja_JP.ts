@@ -601,6 +601,10 @@
         <translation>OK</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>ポッドキャストを保存できませんでした</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>この本を開けませんでした</translation>
     </message>
@@ -611,6 +615,10 @@
     <message>
         <source>Its feed did not answer. Try again later.</source>
         <translation>フィードから応答がありませんでした。後でもう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>この機器の空き容量が不足している可能性があります。</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>

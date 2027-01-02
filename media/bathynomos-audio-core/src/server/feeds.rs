@@ -118,10 +118,8 @@ impl Feeds {
         self.lock().at(address).map(Show::from)
     }
 
-    /// Where the feed of a podcast is. It can hold a key of the listener.
-    pub fn address(&self, podcast: Uuid) -> Option<String> {
-        let podcasts = self.lock();
-        Some(podcasts.get(podcast)?.address().to_owned())
+    pub fn get(&self, podcast: Uuid) -> Option<Podcast> {
+        self.lock().get(podcast).cloned()
     }
 
     /// The podcast at this address, as someone types it.

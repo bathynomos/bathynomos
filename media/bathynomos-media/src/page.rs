@@ -183,8 +183,8 @@ impl Page {
         titles.unwrap_or(0)
     }
 
-    /// Changes what it shows. Once the player chose an entry, the focus stays on its entry, follows it to another section, or
-    /// goes to what took its place.
+    /// Changes what it shows. Once the player chose an entry, the focus stays there, follows
+    /// it to another section, or goes to what took its place.
     pub fn renew(&mut self, sections: Vec<Section>) {
         let sections: Vec<_> = sections
             .into_iter()

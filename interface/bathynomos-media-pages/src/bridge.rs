@@ -230,6 +230,8 @@ pub mod ffi {
         NoPodcast,
         /// The feed of the podcast to follow does not answer, or is none.
         NotFollowed,
+        /// The podcasts that are followed are not kept as the player wants them.
+        NotKept,
     }
 
     // SAFETY: the declarations below are generated into C++ by cxx-qt and implemented

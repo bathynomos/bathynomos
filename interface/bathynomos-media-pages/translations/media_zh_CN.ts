@@ -601,6 +601,10 @@
         <translation>好</translation>
     </message>
     <message>
+        <source>Your podcasts could not be saved</source>
+        <translation>无法保存你的播客</translation>
+    </message>
+    <message>
         <source>This book did not open</source>
         <translation>无法打开这本书</translation>
     </message>
@@ -611,6 +615,10 @@
     <message>
         <source>Its feed did not answer. Try again later.</source>
         <translation>它的订阅源没有响应。请稍后再试。</translation>
+    </message>
+    <message>
+        <source>There may be no room left on this device.</source>
+        <translation>此设备可能已没有剩余空间。</translation>
     </message>
     <message>
         <source>Its file is damaged, or is not a book.</source>
