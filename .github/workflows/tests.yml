@@ -19,6 +19,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  KEEP: ${{ github.event_name == 'merge_group' || github.ref == 'refs/heads/main' }}
 
 jobs:
   # The longest tests take two hours of runners, and read a part of the repository only. ARM,
@@ -146,6 +147,7 @@ jobs:
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 90
     permissions:
+      actions: read
       contents: read
       pull-requests: read
     steps:
@@ -156,7 +158,7 @@ jobs:
         uses: ./.github/actions/changes
         with:
           related: |-
-            ^\.github/actions/(changes|keep|packages|workspace)/
+            ^\.github/actions/(changes|kept|packages|workspace)/
             ^\.github/workflows/tests\.yml$
             ^Cargo\.(lock|toml)$
             ^[a-z]+/bathynomos-(compositor|decoder|encoder|engine|engine-io|gamestream|remote|test-engine|test-pipewire|test-sunshine)/
@@ -186,9 +188,17 @@ jobs:
       - run: cargo test --locked --package bathynomos-emu
       # Kept for the whole Ubuntu release: a compiler update within it does not
       # change what these tests check, and the image has its own build.
-      - name: Restore the built cores
+      - name: Take the built cores
         if: ${{ !cancelled() }}
         id: cores
+        uses: ./.github/actions/kept
+        with:
+          name: cores-${{ inputs.runner }}
+          key: ${{ hashFiles('cores/*/recipe.toml', 'cores/*/patches/*', 'xtask/src/cores/build.rs', 'xtask/src/cores/compiled.rs', 'xtask/src/licenses/files.rs', 'xtask/src/licenses/notice.rs') }}
+          closest: true
+      # Until main has kept them once with the step above.
+      - name: Restore those of the cache
+        if: ${{ !cancelled() && steps.cores.outputs.found != 'true' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: target/cores-build/built
@@ -198,51 +208,38 @@ jobs:
         if: ${{ !cancelled() }}
         id: build
         run: cargo xtask cores build --toolchain ${{ inputs.runner }} --destdir target/cores
-      # Saved on main only, where every branch finds it. What the queue built goes there by
-      # the workflow Keep.
-      - name: Save the built cores
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && github.ref == 'refs/heads/main' && steps.cores.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: target/cores-build/built
-          key: ${{ steps.cores.outputs.cache-primary-key }}
-      - uses: ./.github/actions/keep
-        # Main then compiles them itself, later.
+      # Without them, the next run builds them again.
+      - name: Keep the built cores
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && env.KEEP == 'true' && steps.cores.outputs.found != 'true' }}
         continue-on-error: true
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && github.event_name == 'merge_group' && steps.cores.outputs.cache-hit != 'true' }}
+        uses: ./.github/actions/kept/save
         with:
-          name: cores
+          name: ${{ steps.cores.outputs.name }}
+          key: ${{ steps.cores.outputs.key }}
           path: target/cores-build/built
-          key: ${{ steps.cores.outputs.cache-primary-key }}
       - name: Run the cores in the game host
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: BATHYNOMOS_CORES_DIR=$PWD/target/cores/usr/lib/libretro cargo test -p bathynomos-emu --test cores --test cores-ps1 --locked
-      - name: Restore the built libraries
+      - name: Take the built libraries
         if: ${{ !cancelled() && steps.remote-play.outputs.related == 'true' }}
         id: kept-libraries
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/kept
         with:
-          path: target/libraries-build/built
-          key: libraries-${{ runner.arch }}-${{ inputs.runner }}-${{ hashFiles('libraries/*/recipe.toml', 'libraries/*/patches/*', 'xtask/src/cores/build.rs', 'xtask/src/cores/compiled.rs', 'xtask/src/licenses/files.rs', 'xtask/src/licenses/notice.rs') }}
-          restore-keys: libraries-${{ runner.arch }}-${{ inputs.runner }}-
+          name: libraries-${{ inputs.runner }}
+          key: ${{ hashFiles('libraries/*/recipe.toml', 'libraries/*/patches/*', 'xtask/src/cores/build.rs', 'xtask/src/cores/compiled.rs', 'xtask/src/licenses/files.rs', 'xtask/src/licenses/notice.rs') }}
+          closest: true
       - name: Build the libraries that changed
         if: ${{ !cancelled() && steps.remote-play.outputs.related == 'true' }}
         id: libraries
         run: cargo xtask libraries build --toolchain ${{ inputs.runner }} --build-dir target/libraries-build --destdir target/libraries
-      - name: Save the built libraries
-        if: ${{ !cancelled() && steps.libraries.outcome == 'success' && github.ref == 'refs/heads/main' && steps.kept-libraries.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: target/libraries-build/built
-          key: ${{ steps.kept-libraries.outputs.cache-primary-key }}
-      - uses: ./.github/actions/keep
-        # Main then compiles them itself, later.
+      - name: Keep the built libraries
+        if: ${{ !cancelled() && steps.libraries.outcome == 'success' && env.KEEP == 'true' && steps.kept-libraries.outputs.found != 'true' }}
         continue-on-error: true
-        if: ${{ !cancelled() && steps.libraries.outcome == 'success' && github.event_name == 'merge_group' && steps.kept-libraries.outputs.cache-hit != 'true' }}
+        uses: ./.github/actions/kept/save
         with:
-          name: libraries
+          name: ${{ steps.kept-libraries.outputs.name }}
+          key: ${{ steps.kept-libraries.outputs.key }}
           path: target/libraries-build/built
-          key: ${{ steps.kept-libraries.outputs.cache-primary-key }}
       - name: Decode sound, and what the encoder makes
         if: ${{ !cancelled() && steps.libraries.outcome == 'success' }}
         run: BATHYNOMOS_LIBRARIES_DIR=$PWD/target/libraries/usr/lib/bathynomos cargo test -p bathynomos-decoder -p bathynomos-encoder --test sound --test stream --locked

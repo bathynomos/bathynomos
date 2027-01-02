@@ -27,25 +27,19 @@ on:
         description: Build the kernel here, rather than take the one that another run built
         type: boolean
         required: true
-  # Only the runs of main save the caches that the others use.
+  # Only the runs of main save the compiled dependencies and Proton, which the others use.
   schedule:
     - cron: "17 3,15 * * *"
-  # What the keys of the packages, Qt, Proton and the game titles are made from. Until these
-  # are saved again, every other run gets or builds them anew. The workflow Keep saves the
-  # third-party software, which takes far longer.
+  # What the keys of these, and of the Qt that the captures run with, are made from. The rest
+  # of what the image is built from is kept by the queue, before the merge.
   push:
     branches: [main]
     paths:
       - .github/actions/workspace/action.yml
-      - image/fetch-catalogs.sh
       - image/mkosi.conf
-      - image/mkosi.conf.d/x86-64/**
-      - image/mkosi.initrd.conf/**
-      - image/mkosi.profiles/**
       - image/proton/*.sh
       - image/proton/patches/*
       - image/qt/**
-      - image/third-party.sh
       - rust-toolchain.toml
 
 concurrency:
@@ -59,6 +53,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  KEEP: ${{ github.event_name == 'merge_group' || github.ref == 'refs/heads/main' }}
 
 jobs:
   scope:
@@ -81,14 +76,14 @@ jobs:
       - id: shell
         uses: ./.github/actions/changes
         with:
-          unrelated: ^(app|docs|media|tools|LICENSES)/|\.md$|^(REUSE|sources)\.toml$|^\.github/workflows/(arm|arm64-packages|ci|endurance|image-arm64|keep|release|sources|tests)\.yml$|^image/(arm64|mkosi\.conf\.d/arm64)/
+          unrelated: ^(app|docs|media|tools|LICENSES)/|\.md$|^(REUSE|sources)\.toml$|^\.github/workflows/(arm|arm64-packages|ci|endurance|image-arm64|release|sources|tests)\.yml$|^image/(arm64|mkosi\.conf\.d/arm64)/
       # The displays of a real machine are only driven in a VM. Of the crates in tests/, all named
       # bathynomos-test-*, only the games are played there.
       - id: image
         uses: ./.github/actions/changes
         with:
           related: |-
-            ^\.github/actions/(arch-snapshot|changes|keep|rust-cache|vm-setup)/
+            ^\.github/actions/(arch-snapshot|changes|kept|rust-cache|vm-setup)/
             ^\.github/workflows/image\.yml$
             ^Cargo\.toml$
             ^cores/
@@ -280,16 +275,18 @@ jobs:
             qemu-img edk2-ovmf virt-firmware hostapd iw busybox bluez-utils vulkan-swrast
             clang libpipewire pkgconf
 
-      # Saved on main only, where every branch finds them, once their content changes.
-      - name: Restore the packages of the image
+      # A name of an artifact holds no slash.
+      - name: Read the snapshot
+        id: snapshot
+        run: echo "name=$(echo "$snapshot" | tr / -)" >> "$GITHUB_OUTPUT"
+
+      - name: Take the packages of the image
         id: packages
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/kept
         with:
-          path: &packages |
-            out/mkosi/packages
-            out/mkosi/databases
-          key: image-packages-${{ env.snapshot }}-${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/**', 'image/mkosi.initrd.conf/**', 'image/mkosi.profiles/**') }}
-          restore-keys: image-packages-${{ env.snapshot }}-
+          name: image-packages-${{ steps.snapshot.outputs.name }}
+          key: ${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/**', 'image/mkosi.initrd.conf/**', 'image/mkosi.profiles/**') }}
+          closest: true
 
       - name: Get the kernel
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -300,24 +297,34 @@ jobs:
           github-token: ${{ github.token }}
 
       # Most of the time of a build from nothing, in little space.
-      - name: Restore the built third-party software
+      - name: Take the built third-party software
         id: third-party
+        uses: ./.github/actions/kept
+        with:
+          name: image-third-party-${{ steps.snapshot.outputs.name }}
+          key: ${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/**', 'image/third-party.sh', 'image/inputplumber/**', 'rust-toolchain.toml', 'cores/*/recipe.toml', 'cores/*/patches/*', 'xtask/src/cores/*.rs', 'xtask/src/licenses/*.rs', 'system/bathynomos-components/**') }}
+          closest: true
+
+      # Until main has kept them once with the step above.
+      - name: Restore those of the cache
+        if: ${{ steps.third-party.outputs.found != 'true' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: &third-party |
+          path: |
             out/mkosi/build/cores/built
             out/mkosi/build/inputplumber
           key: image-third-party-${{ env.snapshot }}-${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/**', 'image/third-party.sh', 'image/inputplumber/**', 'rust-toolchain.toml', 'cores/*/recipe.toml', 'cores/*/patches/*', 'xtask/src/cores/*.rs', 'xtask/src/licenses/*.rs', 'system/bathynomos-components/**') }}
           restore-keys: image-third-party-${{ env.snapshot }}-
 
-      - name: Restore the built Qt Qml
+      - name: Take the built Qt Qml
         id: qt
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/kept
         with:
-          path: &qt out/mkosi/build/qt
-          key: image-qt-${{ env.snapshot }}-${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/mkosi.conf', 'image/third-party.sh', 'image/qt/**') }}
+          name: image-qt-${{ steps.snapshot.outputs.name }}
+          key: ${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/mkosi.conf', 'image/third-party.sh', 'image/qt/**') }}
 
-      # Its publisher promises neither how long it keeps a version nor its address.
+      # Its publisher promises neither how long it keeps a version nor its address. A
+      # cache, for its package holds what may not be distributed (ADR 0039).
       - name: Restore Proton
         id: proton
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -326,12 +333,12 @@ jobs:
           key: image-proton-${{ hashFiles('image/proton/*.sh', 'image/proton/patches/*') }}
           restore-keys: image-proton-
 
-      - name: Restore the game titles
+      - name: Take the game titles
         id: catalogs
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/kept
         with:
-          path: &catalogs out/mkosi/build/catalogs
-          key: image-catalogs-${{ hashFiles('image/fetch-catalogs.sh') }}
+          name: image-catalogs
+          key: ${{ hashFiles('image/fetch-catalogs.sh') }}
 
       - name: Install the pinned Rust toolchain
         run: rustup toolchain install
@@ -348,15 +355,6 @@ jobs:
         # The container's overlay root cannot host mkosi's overlay mounts.
         run: cargo --locked xtask image --workspace-dir "$RUNNER_TEMP/mkosi"
 
-      - uses: ./.github/actions/keep
-        # Main then compiles them itself, later.
-        continue-on-error: true
-        if: ${{ github.event_name == 'merge_group' && steps.third-party.outputs.cache-hit != 'true' }}
-        with:
-          name: third-party
-          path: *third-party
-          key: ${{ steps.third-party.outputs.cache-primary-key }}
-
       - name: Get the key of the release
         if: ${{ inputs.version }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -371,19 +369,37 @@ jobs:
           KEYRING: ${{ inputs.version && 'out/release-key/update.pgp' }}
         run: cargo --locked xtask update "$VERSION" ${KEYRING:+--update-keyring "$KEYRING"} --workspace-dir "$RUNNER_TEMP/mkosi"
 
-      - name: Save the packages of the image
-        if: ${{ github.ref == 'refs/heads/main' && steps.packages.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Without them, the next run makes them again.
+      - name: Keep the packages of the image
+        if: ${{ env.KEEP == 'true' && steps.packages.outputs.found != 'true' }}
+        continue-on-error: true
+        uses: ./.github/actions/kept/save
         with:
-          path: *packages
-          key: ${{ steps.packages.outputs.cache-primary-key }}
+          name: ${{ steps.packages.outputs.name }}
+          key: ${{ steps.packages.outputs.key }}
+          path: |
+            out/mkosi/packages
+            out/mkosi/databases
 
-      - name: Save the built third-party software
-        if: ${{ github.ref == 'refs/heads/main' && steps.third-party.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Keep the built third-party software
+        if: ${{ env.KEEP == 'true' && steps.third-party.outputs.found != 'true' }}
+        continue-on-error: true
+        uses: ./.github/actions/kept/save
         with:
-          path: *third-party
-          key: ${{ steps.third-party.outputs.cache-primary-key }}
+          name: ${{ steps.third-party.outputs.name }}
+          key: ${{ steps.third-party.outputs.key }}
+          path: |
+            out/mkosi/build/cores/built
+            out/mkosi/build/inputplumber
+
+      - name: Keep the built Qt Qml
+        if: ${{ env.KEEP == 'true' && steps.qt.outputs.found != 'true' }}
+        continue-on-error: true
+        uses: ./.github/actions/kept/save
+        with:
+          name: ${{ steps.qt.outputs.name }}
+          key: ${{ steps.qt.outputs.key }}
+          path: out/mkosi/build/qt
 
       - name: Save Proton
         if: ${{ github.ref == 'refs/heads/main' && steps.proton.outputs.cache-hit != 'true' }}
@@ -392,19 +408,14 @@ jobs:
           path: *proton
           key: ${{ steps.proton.outputs.cache-primary-key }}
 
-      - name: Save the built Qt Qml
-        if: ${{ github.ref == 'refs/heads/main' && steps.qt.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Keep the game titles
+        if: ${{ env.KEEP == 'true' && steps.catalogs.outputs.found != 'true' }}
+        continue-on-error: true
+        uses: ./.github/actions/kept/save
         with:
-          path: *qt
-          key: ${{ steps.qt.outputs.cache-primary-key }}
-
-      - name: Save the game titles
-        if: ${{ github.ref == 'refs/heads/main' && steps.catalogs.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: *catalogs
-          key: ${{ steps.catalogs.outputs.cache-primary-key }}
+          name: ${{ steps.catalogs.outputs.name }}
+          key: ${{ steps.catalogs.outputs.key }}
+          path: out/mkosi/build/catalogs
 
       - name: Build the game unit checks
         # Built against the image's Arch snapshot, so it runs on the image's libraries.

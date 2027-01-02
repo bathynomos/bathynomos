@@ -1,9 +1,8 @@
 # The tests of CI and its check of the home service, on a 64-bit ARM machine, once a
 # night. No merge waits for them: they hardly ever fail where those on x86-64 pass, and
 # pull requests share the runners with the checks that a merge does wait for. For the
-# same reason they save only the built cores and libraries: all the caches of the
-# repository share 10 GB, and the tests take a quarter of an hour without compiled
-# dependencies.
+# same reason they save no cache: all those of the repository share 10 GB, and the tests
+# take a quarter of an hour without compiled dependencies.
 name: ARM
 
 on:

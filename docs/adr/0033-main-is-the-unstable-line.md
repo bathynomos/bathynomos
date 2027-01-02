@@ -105,7 +105,18 @@ From 31 December to the morning of 2 January, `CI` took 191 hours of runners on 
 
 A check that passes now leaves a record, an artifact named after the digest of all that it reads, and a pull request or an entry of the queue that finds this record does not run it again. What reaches `main` has still passed every check as it is. There are two records:
 
-- **All of `CI`,** for the whole repository and the list of the files that change, which decides what runs. A change of a core or a library has none: the queue builds these again, for `Keep`.
+- **All of `CI`,** for the whole repository and the list of the files that change, which decides what runs. A change of a core or a library has none: the queue builds these again and keeps them for the runs to come.
 - **The long tests of the shell,** for the crates that the shell is built from, read from the manifests, and a list of other files in `tests.yml`. On 27 December such tests were left out because a list can miss something. So they now run without the files that the record leaves out: one that they need and the list lacks fails them, unless they take its absence for an answer.
 
 A record is kept for seven days, for the runners change too. The runs of `main`, every night, and those by hand check everything again. A record left by a fork counts for nothing.
+
+## Amended (2027-01-02): what the image is made from is no cache
+Between 11:08 and 11:46 UTC on 2 January, `main` lost every cache of the image, and its next build started from nothing: 112 minutes until they were saved again, and the limit of two hours stopped the job. The caches in use take more than 11 GB of the 10 they have. A merge that changed the Rust dependencies had `main` save over 5 GB of them again from 11:00 on, beside those they replaced, and 2.2 GB of packages that had been dropped. The caches of the image, last read at 08:44, were the least recently used.
+
+GitHub chooses by age, not by what it costs to make a file again. So these files leave the caches, as the kernel already has ([0045](0045-one-kernel-with-a-tracked-series.md)): the packages of the image, the cores, InputPlumber, Qt Qml and the game titles, 1.6 GB, and the cores and libraries of `CI`. Each is an artifact, which has no such limit and lasts 90 days.
+
+- **The queue leaves them, and so does `main`.** A run takes the newest one built at a commit that its own contains. Once an entry is merged, `main` contains it, so nothing has to be saved again: the workflow `Keep` goes.
+- **Nothing comes from a pull request, nor from an entry that left the queue.**
+- **Each holds the digest of what it was made from.** When it differs, the files are still taken where a part of them is of use, such as the cores whose recipe did not change.
+
+Anyone can download an artifact, so Proton stays in a cache: its package holds files that BathynomOS may not distribute ([0039](0039-licence-notices-from-the-build.md)). The other caches that remain hold compiled dependencies and the packages of the runners. A job that misses one takes some minutes more. The packages of the image that are in no artifact yet are asked for again when the archive of Arch stalls: at 11:59 UTC that day, one that did took an entry out of the queue.

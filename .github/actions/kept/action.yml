@@ -1,0 +1,96 @@
+name: Take what an earlier run built
+description: >-
+  Unpacks files that take long to build or to download, which a run of main or of the merge
+  queue left with kept/save. They are artifacts and not caches: those share 10 GB, beyond
+  which GitHub drops the least recently used, whatever they cost to make again. Anyone can
+  download an artifact: what may not be distributed stays in a cache.
+
+inputs:
+  name:
+    description: Name of the files, the same whatever they are made from
+    required: true
+  key:
+    description: What they are made from
+    required: true
+  closest:
+    description: Whether files made from something else are of use
+    default: "false"
+
+outputs:
+  name:
+    description: The name, for kept/save
+    value: ${{ inputs.name }}
+  key:
+    description: The key, for kept/save
+    value: ${{ inputs.key }}
+  found:
+    description: Whether the files are there, made from this key
+    value: ${{ steps.unpack.outputs.found }}
+
+runs:
+  using: composite
+  steps:
+    # Only what was built at a commit that this one contains, as main does once the queue has
+    # merged it: nothing comes from an entry that left the queue, nor from a pull request.
+    # Without it, the files are made again.
+    - id: find
+      continue-on-error: true
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        NAME: kept-${{ inputs.name }}
+      with:
+        script: |
+          const { data } = await github.rest.actions.listArtifactsForRepo({
+            ...context.repo,
+            name: process.env.NAME,
+            per_page: 100,
+          });
+          // GitHub lists them in no order.
+          const newest = data.artifacts.sort((a, b) => b.created_at.localeCompare(a.created_at));
+          for (const { expired, workflow_run: run } of newest) {
+            if (expired || run.head_repository_id !== run.repository_id) continue;
+            if (run.head_branch !== "main" && !run.head_branch.startsWith("gh-readonly-queue/main/")) continue;
+            const status = await github.rest.repos.compareCommitsWithBasehead({
+              ...context.repo,
+              basehead: `${run.head_sha}...${context.sha}`,
+              per_page: 1,
+            }).then(
+              ({ data }) => data.status,
+              // GitHub may have dropped the commit of an entry that left the queue.
+              (error) => { if (error.status !== 404) throw error; },
+            );
+            if (status === "ahead" || status === "identical") {
+              core.setOutput("run", run.id);
+              break;
+            }
+          }
+
+    - id: download
+      if: ${{ steps.find.outputs.run }}
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: kept-${{ inputs.name }}
+        path: target/kept/${{ inputs.name }}
+        run-id: ${{ steps.find.outputs.run }}
+        github-token: ${{ github.token }}
+
+    - id: unpack
+      if: ${{ steps.find.outputs.run && steps.download.outcome == 'success' }}
+      shell: bash
+      env:
+        KEPT: target/kept/${{ inputs.name }}
+        KEY: ${{ inputs.key }}
+        CLOSEST: ${{ inputs.closest }}
+      run: |
+        found=false
+        if ! zstd --test --quiet "$KEPT/files.tar.zst"; then
+          CLOSEST=false
+        elif [ "$(< "$KEPT/key")" = "$KEY" ]; then
+          found=true
+        fi
+        if [ "$found" = true ] || [ "$CLOSEST" = true ]; then
+          tar --extract --file="$KEPT/files.tar.zst"
+        fi
+        rm -r "$KEPT"
+        echo "found=$found" | tee --append "$GITHUB_OUTPUT"
