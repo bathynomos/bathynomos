@@ -47,9 +47,9 @@ use bathynomos_shell::recipes::{self, Find};
 use bathynomos_shell::settings::{ScreenLayout, UiScale};
 use bathynomos_shell::sheet;
 use bathynomos_shell::state::{
-    Action, Battery, Charge, ChargeLimit, Connection, ControllerEvent, Discs, Input, Level,
-    LevelKey, PowerRequest, ScanId, SoundOutput, TestAxis, TestEvent, TextSubject, TransferEvent,
-    TransferRun, TransferStep, TransferStopped, Warning,
+    Action, Battery, Charge, ChargeLimit, Connection, ControllerEvent, Discs, Input, KeyboardEvent,
+    Level, LevelKey, PowerRequest, ScanId, SoundOutput, TestAxis, TestEvent, TextSubject,
+    TransferEvent, TransferRun, TransferStep, TransferStopped, Warning,
 };
 use bathynomos_shell::storage::{self, DriveReport};
 use bathynomos_shell::updates;
@@ -275,6 +275,7 @@ fn fits_at(scale: UiScale) -> Result<()> {
     first_boots(&mut check, scale)?;
     text(&mut check, scale)?;
     program_keyboard(&mut check, scale)?;
+    by_keyboard(&mut check, scale)?;
     notices(&mut check, scale)?;
     no_controller(&mut check, scale)?;
     if check.faults > 0 {
@@ -2172,6 +2173,35 @@ fn joins(check: &mut Check, scale: UiScale, wifi: &Wifi) -> Result<()> {
         network: None,
     }));
     check.home(&mut console, "JoinFailedDialog", "a name not found");
+    Ok(())
+}
+
+/// The hints show keys, two or three for some, where there are the most of them.
+fn by_keyboard(check: &mut Check, scale: UiScale) -> Result<()> {
+    let keyboard = |console: &mut Console| {
+        console.input(Input::Keyboard(KeyboardEvent::Connected {
+            id: 1,
+            connection: Connection::BuiltIn,
+            address: None,
+        }));
+        console.input(Input::KeyboardUsed);
+    };
+    let mut console = Console::with_platforms(ROW_SLOTS + 3, scale)?;
+    keyboard(&mut console);
+    check.home(&mut console, "RecentView", "home, by keyboard");
+    console.press(Action::Option);
+    check.home(&mut console, "GamePage", "page of a game, by keyboard");
+    console.press(Action::Back);
+    console.presses(&[Action::Right; ROW_SLOTS]);
+    console.press(Action::Accept);
+    check.home(&mut console, "LibraryView", "library, by keyboard");
+    console.press(Action::Action);
+    check.home(&mut console, "SortingPanel", "sort and filter, by keyboard");
+
+    let mut console = Console::new(1, scale)?;
+    keyboard(&mut console);
+    console.presses(&[Action::Down, Action::Right, Action::Accept]);
+    check.home(&mut console, "SettingsView", "settings, by keyboard");
     Ok(())
 }
 

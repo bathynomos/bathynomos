@@ -164,8 +164,8 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
         metrics: root.metrics
-        buttonLabels: root.shell.buttonLabels
-        confirmsRight: root.shell.confirmsRight
+        buttonLabels: root.shell.hintLabels
+        confirmsRight: root.shell.hintsConfirmRight
         hints: root.hints
     }
 }

@@ -112,7 +112,7 @@ The focus starts on "g", the middle of the keyboard. The keys that have a button
 
 ## Keyboard with keys
 
-A connected keyboard types into the field: characters, Backspace, Delete, left and right for the caret, Home, End, Enter for Done and Escape or a Back key for Cancel, also over a row of variants. A dead key accents the next character. Letters keep the case that keyboard gives them. Up and down do nothing.
+A connected keyboard types into the field: characters, Backspace, Delete, left and right for the caret, Home, End, Enter for Done and Escape or a Back key for Cancel, also over a row of variants. A dead key accents the next character. Letters keep the case that keyboard gives them. Up and down do nothing. Once a key was pressed, the hints are those of [a keyboard](interaction.md#button-glyphs): Escape, and Enter with "Done" while the text can be accepted. The keys on the screen then show no button.
 
 ## Sizes
 

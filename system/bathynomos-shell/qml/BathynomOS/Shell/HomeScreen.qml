@@ -511,8 +511,8 @@ WindowContent {
                 anchors.right: parent.right
                 anchors.rightMargin: metrics.marginX
                 metrics: metrics
-                buttonLabels: root.shell.buttonLabels
-                confirmsRight: root.shell.confirmsRight
+                buttonLabels: root.shell.hintLabels
+                confirmsRight: root.shell.hintsConfirmRight
                 takesTouch: root.libraryOpen
                 onBackTapped: finger => root.shell.touchBack(finger)
                 hints: {
@@ -663,8 +663,8 @@ WindowContent {
         anchors.rightMargin: metrics.marginX
         metrics: metrics
         color: Tokens.textOverScrim
-        buttonLabels: root.shell.buttonLabels
-        confirmsRight: root.shell.confirmsRight
+        buttonLabels: root.shell.hintLabels
+        confirmsRight: root.shell.hintsConfirmRight
         takesTouch: true
         onBackTapped: finger => root.shell.touchBack(finger)
         hints: [

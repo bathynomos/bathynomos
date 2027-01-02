@@ -1528,6 +1528,8 @@ pub mod ffi {
         #[qproperty(ControllerPrompt, controller_prompt, READ = controller_prompt, NOTIFY = controller_prompt_changed)]
         #[qproperty(QString, prompted_controller, READ = prompted_controller, NOTIFY = prompted_controller_changed)]
         #[qproperty(ButtonLabels, button_labels, READ = button_labels, NOTIFY = button_labels_changed)]
+        #[qproperty(ButtonLabels, hint_labels, READ = hint_labels, NOTIFY = hint_labels_changed)]
+        #[qproperty(bool, hints_confirm_right, READ = hints_confirm_right, NOTIFY = hints_confirm_right_changed)]
         #[qproperty(bool, confirms_right, READ = confirms_right, NOTIFY = confirms_right_changed)]
         #[qproperty(QMap_QString_QVariant, controller_drawing, READ = controller_drawing, NOTIFY = controller_drawing_changed)]
         #[qproperty(SystemButton, system_focus, READ = system_focus, NOTIFY = system_focus_changed)]
@@ -2061,6 +2063,11 @@ pub mod ffi {
         /// Whether the right button of that controller confirms, and not the
         /// bottom one.
         fn confirms_right(self: &ShellController) -> bool;
+        /// What the hints show: the labels of that controller, or the keys of a
+        /// keyboard while it drives the interface.
+        fn hint_labels(self: &ShellController) -> ButtonLabels;
+        /// Whether the button of the hints that confirms is the right one.
+        fn hints_confirm_right(self: &ShellController) -> bool;
         /// The drawing of that controller, in units of its own: `{ left, top,
         /// width, height: int, shapes: [{ button: ControllerButton, path:
         /// string, fill: DrawingTone, stroke: DrawingTone }], lines: [{ button:
@@ -2866,6 +2873,10 @@ pub mod ffi {
         #[qsignal]
         fn confirms_right_changed(self: Pin<&mut ShellController>);
         #[qsignal]
+        fn hint_labels_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
+        fn hints_confirm_right_changed(self: Pin<&mut ShellController>);
+        #[qsignal]
         fn text_subject_changed(self: Pin<&mut ShellController>);
         #[qsignal]
         fn confirm_choice_changed(self: Pin<&mut ShellController>);
@@ -3286,8 +3297,16 @@ pub mod ffi {
             pressed: bool,
             time: u32,
         );
-        /// A key of a keyboard, without auto-repeat, and the text it types.
-        fn key(self: Pin<&mut ShellController>, key: Key, text: &QString, pressed: bool, time: u32);
+        /// A key of a keyboard, without auto-repeat, the text it types, and whether
+        /// Shift is held.
+        fn key(
+            self: Pin<&mut ShellController>,
+            key: Key,
+            text: &QString,
+            shift: bool,
+            pressed: bool,
+            time: u32,
+        );
         /// `bathynomos_shell_v1.system_key`.
         fn system_key(self: Pin<&mut ShellController>, key: SystemKey, pressed: bool, time: u32);
         /// `bathynomos_shell_v1.foreground`.

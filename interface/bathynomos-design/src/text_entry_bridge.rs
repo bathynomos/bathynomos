@@ -79,6 +79,11 @@ pub mod ffi {
     enum Key {
         #[cxx_name = "Key_Escape"]
         Escape = 0x0100_0000,
+        #[cxx_name = "Key_Tab"]
+        Tab = 0x0100_0001,
+        /// Tab with Shift held.
+        #[cxx_name = "Key_Backtab"]
+        Backtab = 0x0100_0002,
         #[cxx_name = "Key_Return"]
         Return = 0x0100_0004,
         #[cxx_name = "Key_Enter"]
@@ -99,6 +104,14 @@ pub mod ffi {
         Right = 0x0100_0014,
         #[cxx_name = "Key_Down"]
         Down = 0x0100_0015,
+        #[cxx_name = "Key_PageUp"]
+        PageUp = 0x0100_0016,
+        #[cxx_name = "Key_PageDown"]
+        PageDown = 0x0100_0017,
+        #[cxx_name = "Key_Space"]
+        Space = 0x20,
+        #[cxx_name = "Key_F"]
+        F = 0x46,
         /// The key with a back arrow, as on a Chromebook.
         #[cxx_name = "Key_Back"]
         Back = 0x0100_0061,

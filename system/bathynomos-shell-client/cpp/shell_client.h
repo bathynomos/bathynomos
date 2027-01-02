@@ -37,7 +37,7 @@ public:
     virtual void press(Button button, std::int64_t controller) = 0;
     // What is in front, a game or home, on bind and after each change.
     virtual void foreground(bool game) = 0;
-    // What the hints show: the labels of the buttons, and whether the one that
+    // What the hints show: the labels of the buttons, or the keys, and whether the one that
     // confirms is the right one.
     virtual void hints(Controller::ButtonLabels labels, bool confirmsRight) = 0;
     // The primary output shows the first frame of its window.

@@ -56,6 +56,17 @@ Row {
     }
 
     function glyphs(button): list<string> {
+        if (buttonLabels === Controller.Keyboard) {
+            const key = place => ControllerGlyphs.key(place);
+            switch (button) {
+            case HintBar.LeftRight:
+                return [key(Controller.DpadLeftButton), key(Controller.DpadRightButton)];
+            case HintBar.UpDown:
+                return [key(Controller.DpadUpButton), key(Controller.DpadDownButton)];
+            case HintBar.Jump:
+                return ["keyboard_shift_icon", key(Controller.DpadUpButton), key(Controller.DpadDownButton)];
+            }
+        }
         if (button === HintBar.Jump)
             return [Controller.L2Button, Controller.R2Button].map(trigger => ControllerGlyphs.glyph(trigger, buttonLabels));
         return [glyph(button)];

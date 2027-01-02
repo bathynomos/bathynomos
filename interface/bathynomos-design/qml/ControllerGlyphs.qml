@@ -5,13 +5,49 @@ import BathynomOS.Design
 
 // The glyphs of the buttons of the player's controller, as printed on it. On
 // an unknown controller the face buttons are drawn by their positions, and L1,
-// R1, L2, R2, L3 and R3 name the others.
+// R1, L2, R2, L3 and R3 name the others. On a keyboard it is the key that
+// stands for the button, for those that take one.
 QtObject {
+    // The glyph of the key that stands for a Controller.ControllerButton.
+    function key(place) {
+        switch (place) {
+        case Controller.BottomButton:
+            return "keyboard_return";
+        case Controller.RightButton:
+            return "keyboard_escape";
+        case Controller.TopButton:
+            return "keyboard_f";
+        case Controller.StartButton:
+            return "keyboard_space_icon";
+        case Controller.R1Button:
+            return "keyboard_tab";
+        case Controller.DpadUpButton:
+            return "keyboard_arrow_up";
+        case Controller.DpadDownButton:
+            return "keyboard_arrow_down";
+        case Controller.DpadLeftButton:
+            return "keyboard_arrow_left";
+        case Controller.DpadRightButton:
+            return "keyboard_arrow_right";
+        default:
+            return "";
+        }
+    }
+
+    // The glyphs of a button, two where a keyboard takes two keys at once.
+    function glyphs(place, buttonLabels): list<string> {
+        if (buttonLabels === Controller.Keyboard && place === Controller.L1Button)
+            return ["keyboard_shift_icon", "keyboard_tab"];
+        return [glyph(place, buttonLabels)];
+    }
+
     // The glyph of a Controller.ControllerButton on a controller with these
     // Controller.ButtonLabels; empty for another value, and on a remote.
     function glyph(place, buttonLabels) {
         if (buttonLabels === Controller.Remote)
             return "";
+        if (buttonLabels === Controller.Keyboard)
+            return key(place);
         const pick = (ofXbox, ofNintendo, ofPlayStation, other) => {
             switch (buttonLabels) {
             case Controller.Xbox:

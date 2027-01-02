@@ -90,7 +90,7 @@ Item {
         metrics: root.metrics
         entry: root.entry
         active: root.active
-        buttonLabels: root.shell.buttonLabels
+        buttonLabels: root.shell.hintLabels
         word: Strings.keyWord
         spokenName: Strings.keyName
         onTouched: (finger, phase, x, y) => root.shell.touchKeyboard(finger, phase, x, y)
@@ -101,8 +101,8 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
         metrics: root.metrics
-        buttonLabels: root.shell.buttonLabels
-        confirmsRight: root.shell.confirmsRight
+        buttonLabels: root.shell.hintLabels
+        confirmsRight: root.shell.hintsConfirmRight
         hints: {
             const variantsOpen = root.entry.variants.length > 0;
             const back = {
@@ -113,6 +113,13 @@ Item {
                 button: HintBar.Accept,
                 label: Strings.holdForAccents
             };
+            if (root.shell.hintLabels === Controller.Keyboard) {
+                const done = {
+                    button: HintBar.Accept,
+                    label: Strings.keyWord(TextEntryView.DoneKey)
+                };
+                return root.entry.ready ? [back, done] : [back];
+            }
             // What the text misses takes the room of the accents on this line.
             const crowded = root.metrics.narrow && missing.visible;
             // Cancel keeps its place as the other one comes and goes.

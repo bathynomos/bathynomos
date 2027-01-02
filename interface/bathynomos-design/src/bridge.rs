@@ -48,8 +48,9 @@ pub mod ffi {
     }
 
     /// The labels printed on the face buttons of a controller; `Position` when
-    /// they are unknown, and `Remote` for the remote of a television, which
-    /// the hints draw no button of. The shell asserts that the others match
+    /// they are unknown, `Remote` for the remote of a television, which the
+    /// hints draw no button of, and `Keyboard` for the keys of a keyboard that
+    /// stand for the buttons. The shell asserts that the others match
     /// `bathynomos_shell_v1.button_labels`.
     #[qenum]
     #[namespace = "bathynomos::Controller"]
@@ -59,6 +60,7 @@ pub mod ffi {
         PlayStation,
         Nintendo,
         Remote,
+        Keyboard,
     }
 
     /// The direction of a move that reached an edge; `InPlace` for a press

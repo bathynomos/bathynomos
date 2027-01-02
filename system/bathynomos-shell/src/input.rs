@@ -36,10 +36,21 @@ pub fn from_action(action: ShellAction) -> Option<Action> {
     }
 }
 
-/// The shell's action for a keyboard key; `None` for other keys. Super
-/// never reaches the shell as a key: the compositor sends it as `guide`.
-pub fn from_key(key: HardwareKey) -> Option<Action> {
+/// The shell's action for a keyboard key, with Shift held or not; `None` for
+/// other keys. Super never reaches the shell as a key: the compositor sends it
+/// as `guide`. Every keyboard has the keys that the hints show, those of
+/// Chromebooks included, which have neither Page Up nor Menu.
+fn from_key(key: HardwareKey, shift: bool) -> Option<Action> {
     match key {
+        HardwareKey::Up if shift => Some(Action::L2),
+        HardwareKey::Down if shift => Some(Action::R2),
+        HardwareKey::PageUp => Some(Action::L2),
+        HardwareKey::PageDown => Some(Action::R2),
+        HardwareKey::Backtab => Some(Action::L1),
+        HardwareKey::Tab if shift => Some(Action::L1),
+        HardwareKey::Tab => Some(Action::R1),
+        HardwareKey::Space => Some(Action::Option),
+        HardwareKey::F => Some(Action::Action),
         HardwareKey::Return | HardwareKey::Enter => Some(Action::Accept),
         HardwareKey::Escape | HardwareKey::Back => Some(Action::Back),
         HardwareKey::Up => Some(Action::Up),
@@ -47,6 +58,30 @@ pub fn from_key(key: HardwareKey) -> Option<Action> {
         HardwareKey::Left => Some(Action::Left),
         HardwareKey::Right => Some(Action::Right),
         _ => None,
+    }
+}
+
+/// The keys held that act, each with what it did when it was pressed: letting
+/// go of Shift first must not release something else.
+#[derive(Debug, Default)]
+pub struct HeldKeys(Vec<(i32, Action)>);
+
+impl HeldKeys {
+    /// What a key pressed, or released, does.
+    pub fn follow(&mut self, key: HardwareKey, shift: bool, pressed: bool) -> Option<Action> {
+        // Qt names Tab by whether Shift is held, which can change meanwhile.
+        let id = match key {
+            HardwareKey::Backtab => HardwareKey::Tab.repr,
+            key => key.repr,
+        };
+        let held = self.0.iter().position(|&(held, _)| held == id);
+        let before = held.map(|index| self.0.swap_remove(index).1);
+        if !pressed {
+            return before;
+        }
+        let action = from_key(key, shift)?;
+        self.0.push((id, action));
+        Some(action)
     }
 }
 
@@ -242,17 +277,53 @@ mod tests {
     }
 
     #[test]
-    fn keyboard_keys_navigate_like_a_controller() {
-        assert_eq!(from_key(HardwareKey::Return), Some(Action::Accept));
-        assert_eq!(from_key(HardwareKey::Enter), Some(Action::Accept));
-        assert_eq!(from_key(HardwareKey::Escape), Some(Action::Back));
-        assert_eq!(from_key(HardwareKey::Back), Some(Action::Back));
-        assert_eq!(from_key(HardwareKey::Up), Some(Action::Up));
-        assert_eq!(from_key(HardwareKey::Down), Some(Action::Down));
-        assert_eq!(from_key(HardwareKey::Left), Some(Action::Left));
-        assert_eq!(from_key(HardwareKey::Right), Some(Action::Right));
+    fn keyboard_keys_act_like_the_buttons_of_a_controller() {
+        let cases = [
+            (HardwareKey::Return, Action::Accept),
+            (HardwareKey::Enter, Action::Accept),
+            (HardwareKey::Escape, Action::Back),
+            (HardwareKey::Back, Action::Back),
+            (HardwareKey::Up, Action::Up),
+            (HardwareKey::Down, Action::Down),
+            (HardwareKey::Left, Action::Left),
+            (HardwareKey::Right, Action::Right),
+            (HardwareKey::Space, Action::Option),
+            (HardwareKey::F, Action::Action),
+            (HardwareKey::Tab, Action::R1),
+            (HardwareKey::PageUp, Action::L2),
+            (HardwareKey::PageDown, Action::R2),
+        ];
+        for (key, action) in cases {
+            assert_eq!(from_key(key, false), Some(action), "{}", key.repr);
+        }
         // Qt::Key_A
-        assert_eq!(from_key(HardwareKey { repr: 0x41 }), None);
+        assert_eq!(from_key(HardwareKey { repr: 0x41 }, false), None);
+    }
+
+    #[test]
+    fn shift_turns_back_the_tabs_and_makes_the_arrows_jump() {
+        assert_eq!(from_key(HardwareKey::Backtab, true), Some(Action::L1));
+        assert_eq!(from_key(HardwareKey::Tab, true), Some(Action::L1));
+        assert_eq!(from_key(HardwareKey::Up, true), Some(Action::L2));
+        assert_eq!(from_key(HardwareKey::Down, true), Some(Action::R2));
+        assert_eq!(from_key(HardwareKey::Left, true), Some(Action::Left));
+    }
+
+    #[test]
+    fn a_key_releases_what_it_pressed() {
+        let mut held = HeldKeys::default();
+        let down = HardwareKey::Down;
+        assert_eq!(held.follow(down, true, true), Some(Action::R2));
+        assert_eq!(held.follow(down, false, false), Some(Action::R2));
+        assert_eq!(held.follow(down, false, false), None, "already released");
+        assert_eq!(
+            held.follow(HardwareKey::Backtab, true, true),
+            Some(Action::L1)
+        );
+        assert_eq!(
+            held.follow(HardwareKey::Tab, false, false),
+            Some(Action::L1)
+        );
     }
 
     #[test]

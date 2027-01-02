@@ -20,6 +20,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <vector>
 
 #include "qwayland-bathynomos-shell-v1.h"
@@ -275,6 +276,15 @@ public:
 
     void stopInput() { m_input.reset(); }
 
+    // A key, or a button of a controller, was pressed.
+    void used(bool keyboard)
+    {
+        if (m_keyboardUsed != keyboard) {
+            m_keyboardUsed = keyboard;
+            showHints();
+        }
+    }
+
     void vibrate(std::uint32_t id)
     {
         const auto controller = m_controllers.find(id);
@@ -299,7 +309,7 @@ protected:
     void bathynomos_shell_v1_confirm_button(std::uint32_t place) override
     {
         m_confirmsRight = place == confirm_place_right;
-        m_host.m_client.hints(m_labels, m_confirmsRight);
+        showHints();
     }
 
     void bathynomos_shell_v1_button_labels(std::uint32_t labels) override
@@ -307,13 +317,16 @@ protected:
         // Those of a later protocol are unknown here.
         m_labels = labels <= button_labels_nintendo ? static_cast<Controller::ButtonLabels>(labels)
                                                     : Controller::ButtonLabels::Position;
-        m_host.m_client.hints(m_labels, m_confirmsRight);
+        showHints();
     }
 
     void bathynomos_shell_v1_action(std::uint32_t action, std::uint32_t state, std::uint32_t,
                                 ::bathynomos_controller_v1 *from) override
     {
         const auto button = buttonOf(action);
+        if (from && state == state_pressed) {
+            used(false);
+        }
         if (button && state == state_pressed) {
             const auto controller = std::find_if(m_controllers.begin(), m_controllers.end(), [from](const auto &entry) {
                 return entry.second->object() == from;
@@ -340,6 +353,19 @@ protected:
             }
         }
         m_host.m_client.controllers(ids, names, vibrating);
+        showHints();
+    }
+
+    void bathynomos_shell_v1_keyboard(std::uint32_t id, const QString &, std::uint32_t) override
+    {
+        m_keyboards.insert(id);
+        showHints();
+    }
+
+    void bathynomos_shell_v1_keyboard_removed(std::uint32_t id) override
+    {
+        m_keyboards.erase(id);
+        showHints();
     }
 
     void bathynomos_shell_v1_primary_touch(std::uint32_t present) override
@@ -355,7 +381,20 @@ protected:
 private:
     friend class ControllerProxy;
 
+    // The keys of a keyboard that was used last, or when no controller is there;
+    // else the buttons of the controller.
+    void showHints()
+    {
+        if (!m_keyboards.empty() && (m_keyboardUsed || m_controllers.empty())) {
+            m_host.m_client.hints(Controller::ButtonLabels::Keyboard, false);
+        } else {
+            m_host.m_client.hints(m_labels, m_confirmsRight);
+        }
+    }
+
     WindowHost &m_host;
+    std::set<std::uint32_t> m_keyboards;
+    bool m_keyboardUsed = false;
     Controller::ButtonLabels m_labels = Controller::ButtonLabels::Position;
     bool m_confirmsRight = false;
     // Destroyed before the shell object, which the base class destroys.
@@ -506,6 +545,7 @@ bool WindowHost::eventFilter(QObject *watched, QEvent *event)
         return QObject::eventFilter(watched, event);
     }
     const auto *key = static_cast<QKeyEvent *>(event);
+    m_protocol->used(true);
     const auto button = buttonOfKey(key->key());
     if (button && !key->isAutoRepeat()) {
         m_client.press(*button, -1);

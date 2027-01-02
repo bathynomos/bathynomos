@@ -17,9 +17,27 @@ The shell receives semantic actions from the compositor ([`bathynomos-shell-v1`]
 | `guide` | ⌂ | HOME. Pressed: goes home ([HOME](navigation.md#home)). Held: opens [quick access](experience.md#quick-access); closes it when open |
 | `quick` | ··· | Opens and closes quick access, as a hold of HOME does (the Steam Deck's ··· button); no other meaning |
 
-A press acts on press, except `guide` ([Holding HOME](#holding-home)). Keyboard keys from keyboards InputPlumber does not manage map to the same actions: arrows, Enter (accept), Escape or a Back key (back), Super (guide), the overview key of a Chromebook (quick access). While a game has keyboard focus, these keys go to the game, except Super and the overview key, which the compositor always sends to the shell ([ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md)). The other keys of a Chromebook's top row, Refresh and Full screen among them, mean nothing to BathynomOS. The keys of a keyboard type what [Physical keyboard](content.md#language-and-region) says is printed on them, in BathynomOS and in every program.
+A press acts on press, except `guide` ([Holding HOME](#holding-home)). Keys of the keyboards that InputPlumber does not manage do [the same](#keys-of-a-keyboard). While a game has keyboard focus, these keys go to the game, except Super and the overview key, which the compositor always sends to the shell ([ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md)). The other keys of a Chromebook's top row, Refresh and Full screen among them, mean nothing to BathynomOS. The keys of a keyboard type what [Physical keyboard](content.md#language-and-region) says is printed on them, in BathynomOS and in every program.
 
 While text entry shows, the buttons type ([keyboard.md](keyboard.md#controller)), and so do the keys of a connected keyboard.
+
+## Keys of a keyboard
+
+[ADR 0121](../adr/0121-controller-keyboard-or-finger.md). Every action has a key that every keyboard has, those of a Chromebook included:
+
+| Key | Action |
+|---|---|
+| Arrows | `up`, `down`, `left`, `right` |
+| Enter | `accept` |
+| Escape, or a Back key | `back` |
+| Space | `option` |
+| F | `action` |
+| Tab; Shift and Tab | `r1`; `l1` |
+| Shift and Down, or Page Down; Shift and Up, or Page Up | `r2`; `l2` |
+| Super | `guide` |
+| The overview key of a Chromebook | `quick` |
+
+A key releases the action that it pressed, whatever Shift does meanwhile. The confirm button changes nothing here: Enter always accepts.
 
 ## Confirm button
 
@@ -28,6 +46,8 @@ A Nintendo controller confirms with A, on the right, and goes back with B, at th
 These pages call A the button that confirms and B the one that goes back, wherever they are.
 
 ## Button glyphs
+
+**What was used last says what the hints show** ([ADR 0121](../adr/0121-controller-keyboard-or-finger.md)): the buttons of the controller after a press on it, [the keys](#keys-of-a-keyboard) after one on a keyboard, or as soon as a keyboard is there and no controller. The failure screen and the self-test do the same. The pages that show a controller, as its [test](content.md#controller-test), keep its own buttons.
 
 Hint glyphs are [Kenney Input Prompts](assets.md) images (the ButtonGlyph component) for the active controller family. The family comes from `button_labels` ([ADR 0012](../adr/0012-shell-protocol-input-and-outputs.md)). While the right button confirms, `accept` and `back` trade their glyphs:
 
@@ -46,6 +66,18 @@ The keys of the [on-screen keyboard](keyboard.md#controller) and the ends of the
 | `nintendo` | `xbox_button_y` | `xbox_button_x` | `switch_button_l`, `switch_button_r` | `switch_button_zl`, `switch_button_zr` | `switch_button_plus` |
 | `playstation` | `playstation_button_square` | `playstation_button_triangle` | `playstation_trigger_l1`, `playstation_trigger_r1` | `playstation_trigger_l2`, `playstation_trigger_r2` | `playstation5_button_options` |
 | `position` | `switch_buttons_left_outline` | `switch_buttons_up_outline` | as `playstation` | as `playstation` | `xbox_button_menu` |
+
+For a keyboard:
+
+| Hint | Glyphs |
+|---|---|
+| `accept`, `back` | `keyboard_return`, `keyboard_escape` |
+| `option`, `action` | `keyboard_space_icon`, `keyboard_f` |
+| Left and right; up and down | `keyboard_arrow_left` and `keyboard_arrow_right`; `keyboard_arrow_up` and `keyboard_arrow_down` |
+| L1, R1 | `keyboard_shift_icon` and `keyboard_tab`; `keyboard_tab` |
+| L2 and R2 | `keyboard_shift_icon`, `keyboard_arrow_up` and `keyboard_arrow_down` |
+
+The keys of the on-screen keyboard show no glyph then, since the keys of the real one type.
 
 The page of the [buttons of a game](content.md#buttons-of-a-game) shows those of both tables, `xbox_dpad` for the directions, and these:
 

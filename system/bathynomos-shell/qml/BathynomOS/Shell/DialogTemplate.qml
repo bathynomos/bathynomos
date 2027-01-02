@@ -8,8 +8,8 @@ DialogLayer {
 
     required property ShellController shell
 
-    buttonLabels: shell.buttonLabels
-    confirmsRight: shell.confirmsRight
+    buttonLabels: shell.hintLabels
+    confirmsRight: shell.hintsConfirmRight
     onBackTapped: finger => shell.touchBack(finger)
 
     property Connections boundary: Connections {

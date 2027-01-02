@@ -72,7 +72,7 @@ Item {
         y: root.metrics.tabBarTop
         width: parent.width - 2 * x
         visible: root.tabs.length > 0
-        buttonLabels: root.shell.buttonLabels
+        buttonLabels: root.shell.hintLabels
         metrics: root.metrics
         labels: root.tabs
         current: root.tab
@@ -82,8 +82,8 @@ Item {
         anchors.right: parent.right
         anchors.rightMargin: root.metrics.marginX
         metrics: root.metrics
-        buttonLabels: root.shell.buttonLabels
-        confirmsRight: root.shell.confirmsRight
+        buttonLabels: root.shell.hintLabels
+        confirmsRight: root.shell.hintsConfirmRight
         hints: root.hints
     }
 }

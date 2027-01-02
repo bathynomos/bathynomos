@@ -7180,6 +7180,7 @@ impl State {
             marks: _,
             machine: _,
             confirms_right: _,
+            keyboard_used: _,
             // The world tells what of it the screens show.
             update: _,
             // They tell when the idle timers fire, and where the buttons of the

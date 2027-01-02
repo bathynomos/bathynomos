@@ -23254,3 +23254,21 @@ fn the_recipe_of_an_engine_that_its_catalogue_lost_asks_nothing() -> ImportResul
     assert_eq!(console.shell.settings_dialog(), None);
     Ok(())
 }
+
+#[test]
+fn the_hints_follow_what_was_used_last() -> TestResult {
+    let mut console = Console::new(1)?;
+    assert!(console.shell.keyboard_drives(), "there is only a keyboard");
+
+    console.connect(1, None);
+    assert!(!console.shell.keyboard_drives(), "no key was pressed yet");
+    console.input(Input::KeyboardUsed);
+    assert!(console.shell.keyboard_drives());
+    console.accept_on(1);
+    assert!(!console.shell.keyboard_drives());
+
+    console.input(Input::KeyboardUsed);
+    console.unplug_keyboard();
+    assert!(!console.shell.keyboard_drives(), "the keyboard is gone");
+    Ok(())
+}

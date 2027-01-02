@@ -15,7 +15,7 @@ Row {
     ControllerGlyph {
         anchors.verticalCenter: parent.verticalCenter
         place: Controller.TopButton
-        buttonLabels: root.shell.buttonLabels
+        buttonLabels: root.shell.hintLabels
         size: root.metrics.glyphSize
         color: Tokens.textPrimary
     }
