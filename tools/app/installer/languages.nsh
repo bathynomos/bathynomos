@@ -1,4 +1,5 @@
 ; The languages of the app. Windows says which one the player speaks, and the first is for the others.
+; Of two for one language, the first is for the other countries: Hong Kong and Macau.
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\English.nlf"
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\Czech.nlf"
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\German.nlf"
@@ -14,8 +15,8 @@ LoadLanguageFile "${NSISDIR}\Contrib\Language files\Russian.nlf"
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\Swedish.nlf"
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\Turkish.nlf"
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\Ukrainian.nlf"
-LoadLanguageFile "${NSISDIR}\Contrib\Language files\SimpChinese.nlf"
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\TradChinese.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\SimpChinese.nlf"
 
 LangString IS_OPEN ${LANG_ENGLISH} "BathynomOS is open. It will be closed, and what it is preparing will stop."
 LangString IS_OPEN ${LANG_CZECH} "Aplikace BathynomOS je spuštěná. Zavře se a to, co připravuje, se zastaví."

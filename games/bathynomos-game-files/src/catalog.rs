@@ -22,7 +22,8 @@ pub type Sha1 = [u8; 20];
 #[derive(Default)]
 struct Names {
     by_sha1: HashMap<Sha1, String>,
-    by_code: HashMap<[u8; CODE], String>,
+    /// Cleaned for display. `None` for a code that games of other titles have too.
+    by_code: HashMap<[u8; CODE], Option<String>>,
 }
 
 /// The length of the code of a game, a word of a serial such as `RVL-RSPE-USA`.
@@ -48,10 +49,9 @@ impl Catalog {
         names.by_sha1.get(sha1).map(|name| title::clean(name))
     }
 
-    /// The title of the game of `system` whose discs have this code.
+    /// The title of the game of `system` whose discs have this code, if it is the only one.
     pub fn title_of_code(&mut self, system: SystemId, code: [u8; CODE]) -> Option<String> {
-        let names = self.of(system);
-        names.by_code.get(&code).map(|name| title::clean(name))
+        self.of(system).by_code.get(&code).cloned().flatten()
     }
 
     /// Whether there is a catalog for `system`.
@@ -102,7 +102,11 @@ fn parse(text: &str) -> Names {
                 }
                 // Discs of one game, or versions of it, share a code.
                 if let Some(code) = game.code {
-                    names.by_code.entry(code).or_insert(game.name);
+                    let title = Some(title::clean(&game.name));
+                    let known = names.by_code.entry(code).or_insert_with(|| title.clone());
+                    if *known != title {
+                        *known = None;
+                    }
                 }
             }
             Token::Open if !skip_block(&mut tokens) => break,
@@ -331,12 +335,15 @@ game (
 game ( name "Star Quest (Europe) (Disc 1)" serial "DL-DOL-GSQP-0-EUR" )
 game ( name "Star Quest (Europe) (Disc 2)" serial "DL-DOL-GSQP-1-EUR" )
 game ( name "No Code" serial "DL-DOL" )
+game ( name "Night Race (USA)" serial "DL-DOL-GNRE-USA" )
+game ( name "Night Race Plus (USA)" serial "DL-DOL-GNRE-USA" )
 "#;
         fs::write(dir.path().join("gc.dat"), discs)?;
         let mut catalog = Catalog::new(dir.path());
         let title = catalog.title_of_code(SystemId::Gc, *b"GSQP");
         assert_eq!(title.as_deref(), Some("Star Quest"));
         assert_eq!(catalog.title_of_code(SystemId::Gc, *b"GSQE"), None);
+        assert_eq!(catalog.title_of_code(SystemId::Gc, *b"GNRE"), None);
         Ok(())
     }
 }

@@ -22,6 +22,7 @@ Icon "${ICON}"
 UninstallIcon "${ICON}"
 BrandingText " "
 AutoCloseWindow true
+AllowSkipFiles off
 ShowInstDetails nevershow
 ShowUninstDetails nevershow
 VIProductVersion "${VERSION}.0"
@@ -79,17 +80,26 @@ UninstPage instfiles
   Exch $0
 !macroend
 
-; Takes the folder of the app away whole, or not at all.
-!macro REMOVE_APP
+; Takes the folder of the app away whole, or not at all. Puts the new version in its place when
+; `NEW` is its folder: the old one stays if it cannot be.
+!macro REPLACE_APP NEW
   ; A folder that a program is in cannot be renamed.
   SetOutPath "$TEMP"
-  RMDir /r "$INSTDIR.old"
   ${Do}
-    ${IfNot} ${FileExists} "$INSTDIR\*.*"
-      ${ExitDo}
-    ${EndIf}
+    RMDir /r "$INSTDIR.old"
     ClearErrors
-    Rename "$INSTDIR" "$INSTDIR.old"
+    ${If} ${FileExists} "$INSTDIR\*.*"
+      Rename "$INSTDIR" "$INSTDIR.old"
+    ${EndIf}
+    !if "${NEW}" != ""
+      ${IfNot} ${Errors}
+        Rename "${NEW}" "$INSTDIR"
+        ${If} ${Errors}
+          Rename "$INSTDIR.old" "$INSTDIR"
+          SetErrors
+        ${EndIf}
+      ${EndIf}
+    !endif
     ${IfNot} ${Errors}
       ${ExitDo}
     ${EndIf}
@@ -139,15 +149,16 @@ Section
 
   ; The version that is there stays until this one is whole.
   RMDir /r "$INSTDIR.new"
+  ClearErrors
   SetOutPath "$INSTDIR.new"
   File /r "${FOLDER}/*"
   WriteUninstaller "$INSTDIR.new\uninstall.exe"
-  !insertmacro REMOVE_APP
-  ClearErrors
-  Rename "$INSTDIR.new" "$INSTDIR"
   ${If} ${Errors}
+    SetOutPath "$TEMP"
+    RMDir /r "$INSTDIR.new"
     Abort
   ${EndIf}
+  !insertmacro REPLACE_APP "$INSTDIR.new"
 
   ; The folder that a shortcut opens the app in.
   SetOutPath "$INSTDIR"
@@ -175,7 +186,7 @@ Section "un."
   !define UN "un."
   !insertmacro CLOSE_APP
   !undef UN
-  !insertmacro REMOVE_APP
+  !insertmacro REPLACE_APP ""
   Delete "${SHORTCUT}"
   DeleteRegKey HKCU "${ENTRY}"
 SectionEnd

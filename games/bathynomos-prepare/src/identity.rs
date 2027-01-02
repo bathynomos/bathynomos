@@ -69,6 +69,15 @@ impl Identifier {
             known.title = self.of_digest(game, interrupt);
             known.english.clone_from(&known.title);
         }
+        // That of an archive is known by what the search read at its start.
+        if let Some(title) = game.holds.title() {
+            known.game = Some(title.game);
+            known.beside = Some(Beside {
+                kind: title.kind,
+                version: title.version,
+                shown_version: title.shown_version.clone(),
+            });
+        }
         known.game = known.game.or(game.holds.game());
         known.system = Some(system);
         known

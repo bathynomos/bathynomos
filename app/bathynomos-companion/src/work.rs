@@ -258,6 +258,15 @@ impl Game {
         });
     }
 
+    /// Makes the game of these files, some of which may have gone with it.
+    pub fn join(&mut self, files: Raw) {
+        self.beside.retain(|beside| match &beside.source {
+            Source::Raw(raw) => !raw.files.iter().all(|file| files.files.contains(file)),
+            Source::Found(_) => true,
+        });
+        self.source = Source::Raw(files);
+    }
+
     /// Chooses another of the chains that make the game, and what goes with it.
     pub fn choose_way(&mut self, way: usize) {
         if let Source::Raw(raw) = &mut self.source {

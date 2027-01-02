@@ -61,17 +61,17 @@ Item {
         preparation: games
         onFolderAsked: folder.open()
         onFilesAsked: files.open()
-        onCoversAsked: (row, title, titleAbroad) => coverPage.show(row, title, titleAbroad)
+        onCoversAsked: (game, title, titleAbroad) => coverPage.show(game, title, titleAbroad)
     }
     CoverPage {
         id: coverPage
 
         anchors.fill: parent
-        onChosen: (row, picture) => games.cover(row, picture)
+        onChosen: (game, picture) => games.cover(game, picture)
         onClosed: list.takeFocus()
         onPictureAsked: {
             close();
-            list.chooseCover(row);
+            list.chooseCover(game);
         }
     }
     WorkView {

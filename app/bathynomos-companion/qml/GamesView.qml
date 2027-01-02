@@ -12,22 +12,31 @@ ColumnLayout {
 
     required property Preparation preparation
 
+    // The number of the game that a dialog is about.
+    property int asked: -1
+
     readonly property var drive: preparation.drives[preparation.drive] ?? null
     readonly property bool tooBig: drive !== null && drive.free >= 0 && preparation.size > drive.free
 
     signal folderAsked
     signal filesAsked
     // SteamGridDB may have covers of this game.
-    signal coversAsked(row: int, title: string, titleAbroad: string)
+    signal coversAsked(game: int, title: string, titleAbroad: string)
 
     function takeFocus(): void {
         list.forceActiveFocus();
     }
 
     // Takes the cover from a file.
-    function chooseCover(row: int): void {
-        coverDialog.row = row;
+    function chooseCover(game: int): void {
+        asked = game;
         coverDialog.open();
+    }
+
+    // Opens a dialog about the current game.
+    function ask(dialog: var): void {
+        asked = list.currentItem.number;
+        dialog.open();
     }
 
     spacing: 0
@@ -99,6 +108,7 @@ ColumnLayout {
                     id: game
 
                     required property int index
+                    required property int number
                     required property string title
                     required property string system
                     required property real size
@@ -150,7 +160,7 @@ ColumnLayout {
                             Accessible.name: game.title
                             Component.onCompleted: follow()
                             onToggled: {
-                                root.preparation.choose(game.index, checked);
+                                root.preparation.choose(game.number, checked);
                                 follow();
                             }
                         }
@@ -169,7 +179,7 @@ ColumnLayout {
                 Keys.onSpacePressed: {
                     const game = currentItem;
                     if (game)
-                        root.preparation.choose(currentIndex, !game.chosen);
+                        root.preparation.choose(game.number, !game.chosen);
                 }
             }
             ProblemList {
@@ -185,18 +195,21 @@ ColumnLayout {
             Layout.preferredWidth: Tokens.pane
             visible: list.currentItem !== null
             game: list.currentItem
-            onTitleAsked: titleDialog.show(game.title)
+            onTitleAsked: {
+                root.asked = game.number;
+                titleDialog.show(game.title);
+            }
             onCoverAsked: {
                 if (Options.covers && Options.coverKey)
-                    root.coversAsked(list.currentIndex, game.title, game.titleAbroad);
+                    root.coversAsked(game.number, game.title, game.titleAbroad);
                 else
-                    root.chooseCover(list.currentIndex);
+                    root.chooseCover(game.number);
             }
-            onPatchAsked: patchDialog.open()
-            onPatchRemoved: root.preparation.patch(list.currentIndex, "")
-            onFilesAsked: filesDialog.open()
-            onTakenAway: beside => root.preparation.takeAway(list.currentIndex, beside)
-            onWayChosen: way => root.preparation.chooseWay(list.currentIndex, way)
+            onPatchAsked: root.ask(patchDialog)
+            onPatchRemoved: root.preparation.patch(game.number, "")
+            onFilesAsked: root.ask(filesDialog)
+            onTakenAway: beside => root.preparation.takeAway(game.number, beside)
+            onWayChosen: way => root.preparation.chooseWay(game.number, way)
         }
     }
     Rectangle {
@@ -265,25 +278,23 @@ ColumnLayout {
     FileDialog {
         id: coverDialog
 
-        property int row
-
         title: Words.chooseCover
         nameFilters: [Words.pictureFiles + " (*.png *.jpg *.jpeg)"]
-        onAccepted: root.preparation.cover(row, selectedFile)
+        onAccepted: root.preparation.cover(root.asked, selectedFile)
     }
     FileDialog {
         id: patchDialog
 
         title: Words.addTranslation
         nameFilters: [Words.patches + " (*.ips *.bps *.ups *.xdelta *.vcdiff)"]
-        onAccepted: root.preparation.patch(list.currentIndex, selectedFile)
+        onAccepted: root.preparation.patch(root.asked, selectedFile)
     }
     FileDialog {
         id: filesDialog
 
         title: Words.addFiles
         fileMode: FileDialog.OpenFiles
-        onAccepted: root.preparation.join(list.currentIndex, selectedFiles)
+        onAccepted: root.preparation.join(root.asked, selectedFiles)
     }
     MissingDialog {
         preparation: root.preparation
@@ -291,6 +302,6 @@ ColumnLayout {
     TitleDialog {
         id: titleDialog
 
-        onRenamed: title => root.preparation.rename(list.currentIndex, title)
+        onRenamed: title => root.preparation.rename(root.asked, title)
     }
 }

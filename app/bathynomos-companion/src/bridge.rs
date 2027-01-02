@@ -157,24 +157,26 @@ pub mod ffi {
         /// Looks for games in what the command line names.
         #[qinvokable]
         fn add_named(self: Pin<&mut Preparation>);
+        /// This and the next ones take the `number` of a game, since its row can change while the
+        /// player answers.
         #[qinvokable]
-        fn choose(self: Pin<&mut Preparation>, row: i32, chosen: bool);
+        fn choose(self: Pin<&mut Preparation>, game: i32, chosen: bool);
         /// An empty title, picture or patch is none of the player's.
         #[qinvokable]
-        fn rename(self: Pin<&mut Preparation>, row: i32, title: &QString);
+        fn rename(self: Pin<&mut Preparation>, game: i32, title: &QString);
         #[qinvokable]
-        fn cover(self: Pin<&mut Preparation>, row: i32, picture: &QUrl);
+        fn cover(self: Pin<&mut Preparation>, game: i32, picture: &QUrl);
         #[qinvokable]
-        fn patch(self: Pin<&mut Preparation>, row: i32, patch: &QUrl);
+        fn patch(self: Pin<&mut Preparation>, game: i32, patch: &QUrl);
         /// Chooses another of the `ways` that plugins have to make a game.
         #[qinvokable]
-        fn choose_way(self: Pin<&mut Preparation>, row: i32, way: i32);
+        fn choose_way(self: Pin<&mut Preparation>, game: i32, way: i32);
         /// Adds files to those that plugins turn into one game.
         #[qinvokable]
-        fn join(self: Pin<&mut Preparation>, row: i32, files: &QList_QUrl);
+        fn join(self: Pin<&mut Preparation>, game: i32, files: &QList_QUrl);
         /// Takes the update or the add-on at the place `beside` away from a game.
         #[qinvokable]
-        fn take_away(self: Pin<&mut Preparation>, row: i32, beside: i32);
+        fn take_away(self: Pin<&mut Preparation>, game: i32, beside: i32);
         /// Looks at which drives are there.
         #[qinvokable]
         fn refresh_drives(self: Pin<&mut Preparation>);

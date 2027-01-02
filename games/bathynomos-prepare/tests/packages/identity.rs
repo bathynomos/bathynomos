@@ -1,6 +1,7 @@
 //! What files are, whatever their names.
 
 use std::fs;
+use std::io::Write as _;
 use std::path::Path;
 
 use bathynomos_prepare::{
@@ -56,6 +57,31 @@ fn an_encrypted_title_says_its_game_its_name_and_its_version() -> TestResult {
         ..game
     };
     assert_eq!(of(ADD_ON)?, add_on);
+    Ok(())
+}
+
+#[test]
+fn an_update_in_an_archive_says_its_game_too() -> TestResult {
+    let folder = tempfile::tempdir()?;
+    let title = Title {
+        kind: UPDATE,
+        game: QUEST,
+        version: 1,
+        contents: &[(0, &program(QUEST))],
+        absent: &[],
+        name: None,
+        encrypted: false,
+    };
+    let mut archive = zip::ZipWriter::new(fs::File::create(folder.path().join("a.zip"))?);
+    archive.start_file("Quest.cia", zip::write::SimpleFileOptions::default())?;
+    archive.write_all(&title.build())?;
+    archive.finish()?;
+
+    let interrupt = Interrupt::new();
+    let found = search(folder.path(), &[], Path::new("none"), &interrupt)?.ok_or("stopped")?;
+    let known = Identifier::new(folder.path(), "fr").game(&found.games[0], &interrupt);
+    assert_eq!(known.game, Some(GameNumber(QUEST.into())));
+    assert_eq!(known.beside.map(|it| it.kind), Some(Kind::Update));
     Ok(())
 }
 

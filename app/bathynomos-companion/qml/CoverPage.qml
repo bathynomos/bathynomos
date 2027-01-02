@@ -10,14 +10,14 @@ Page {
     id: root
 
     // The game that the cover is for.
-    property int row: -1
+    property int game: -1
 
-    signal chosen(row: int, picture: url)
+    signal chosen(game: int, picture: url)
     signal pictureAsked
     signal closed
 
-    function show(row: int, title: string, titleAbroad: string): void {
-        root.row = row;
+    function show(game: int, title: string, titleAbroad: string): void {
+        root.game = game;
         heading.text = title;
         field.text = titleAbroad;
         visible = true;
@@ -44,7 +44,7 @@ Page {
         // What was chosen was for the covers before.
         onModelReset: grid.currentIndex = -1
         onTaken: picture => {
-            root.chosen(root.row, picture);
+            root.chosen(root.game, picture);
             root.close();
         }
     }

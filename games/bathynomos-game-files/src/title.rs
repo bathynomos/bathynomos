@@ -59,32 +59,20 @@ pub fn clean(name: &str) -> String {
     if title.is_empty() { name } else { title }
 }
 
-/// What the tools that read cartridges and consoles add to the name of a file, after its title.
-const DUMP_ENDS: &[&str] = &[
-    ".standard",
-    ".legit",
-    ".piratelegit",
-    ".trim",
-    ".trimmed",
-    ".dec",
-    ".decrypted",
-];
-
 /// The title shown for a game known only by `name`, that of its file without its extension:
-/// without the number of the title before it, as in `0004000000123400 Quest (EUR).legit`, and
-/// without what says how the file was made.
+/// without the number of the title before it, as in `0004000000123400 Quest (EUR).trim`, and
+/// without what a tool added after its tags.
 pub fn of_file(name: &str) -> String {
-    let mut own = name;
-    while let Some(rest) = DUMP_ENDS.iter().find_map(|end| own.strip_suffix(end)) {
-        own = rest;
-    }
+    let own = match name.rfind([')', ']']) {
+        Some(tags) if name[tags + 1..].starts_with('.') => &name[..=tags],
+        _ => name,
+    };
     let is_number = |word: &str| word.len() == 16 && word.bytes().all(|it| it.is_ascii_hexdigit());
-    if let Some((number, rest)) = own.split_once([' ', '_'])
-        && is_number(number)
-    {
-        own = rest;
-    }
-    clean(if own.trim().is_empty() { name } else { own })
+    let own = match own.split_once([' ', '_']) {
+        Some((number, rest)) if is_number(number) => rest,
+        _ => own,
+    };
+    clean(own)
 }
 
 /// Words in the name of an installer that say what it does or for which computers it is.
@@ -202,14 +190,12 @@ mod tests {
     fn what_a_dump_adds_to_a_name_is_left_out() {
         for name in [
             "0004000000123400 Quest (CTR-P-AAAA) (E).standard",
-            "0004000E00123400 Quest (v1.2.0).piratelegit",
+            "0004000E00123400 Quest (v1.2.0).a.b",
             "Quest (Europe).trim",
-            "Quest.trim.dec",
         ] {
             assert_eq!(of_file(name), "Quest");
         }
-        assert_eq!(of_file("Trim 2"), "Trim 2");
-        assert_eq!(of_file(".trim"), ".trim");
+        assert_eq!(of_file("Quest (E) 2.5"), "Quest 2.5");
         assert_eq!(of_file("0004000000123400"), "0004000000123400");
     }
 

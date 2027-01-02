@@ -40,6 +40,7 @@ const BESIDE: i32 = 0x10b;
 const KIND: i32 = 0x10c;
 const VERSION: i32 = 0x10d;
 const TITLE_ABROAD: i32 = 0x10e;
+const NUMBER: i32 = 0x10f;
 
 /// The program that reads CHD files, beside this one.
 const DISC_READER: &str = "bathynomos-prepare-disc";
@@ -80,6 +81,8 @@ pub struct PreparationRust {
 #[derive(Default)]
 struct State {
     games: Vec<Row>,
+    /// How many were ever in the list.
+    numbered: i32,
     /// What could not be added.
     refused: Vec<Refusal>,
     /// The titles of the games that could not be prepared.
@@ -110,6 +113,8 @@ struct State {
 
 /// A game in the list.
 struct Row {
+    /// Its own as long as it is in the list, whatever its place becomes.
+    number: i32,
     game: Game,
     chosen: bool,
     /// The cover found with the game.
@@ -395,7 +400,9 @@ impl Preparation {
             .begin_insert_rows(&QModelIndex::default(), last, last);
         let state = &mut self.as_mut().rust_mut().state;
         let own_cover = found.cover.and_then(|cover| state.keep_cover(&cover));
+        state.numbered += 1;
         state.games.push(Row {
+            number: state.numbered,
             // The console may not have the game of an update.
             chosen: found.chosen && game.identity.beside.is_none(),
             game,
@@ -430,40 +437,39 @@ impl Preparation {
         self.set_problems(problems);
     }
 
-    pub fn choose(mut self: Pin<&mut Self>, row: i32, chosen: bool) {
-        self.as_mut().change(row, |row| row.chosen = chosen);
+    pub fn choose(mut self: Pin<&mut Self>, game: i32, chosen: bool) {
+        self.as_mut().change(game, |row| row.chosen = chosen);
         self.games_changed();
     }
 
-    pub fn rename(self: Pin<&mut Self>, row: i32, title: &QString) {
+    pub fn rename(self: Pin<&mut Self>, game: i32, title: &QString) {
         let title = title.to_string().trim().to_owned();
-        self.change(row, |row| {
+        self.change(game, |row| {
             row.game.title = (!title.is_empty()).then_some(title);
         });
     }
 
-    pub fn cover(self: Pin<&mut Self>, row: i32, picture: &QUrl) {
+    pub fn cover(self: Pin<&mut Self>, game: i32, picture: &QUrl) {
         let picture = path_of(picture);
-        self.change(row, |row| row.game.cover = picture);
+        self.change(game, |row| row.game.cover = picture);
     }
 
-    pub fn patch(self: Pin<&mut Self>, row: i32, patch: &QUrl) {
+    pub fn patch(self: Pin<&mut Self>, game: i32, patch: &QUrl) {
         let patch = path_of(patch);
-        self.change(row, |row| row.game.patch = patch);
+        self.change(game, |row| row.game.patch = patch);
     }
 
-    pub fn choose_way(self: Pin<&mut Self>, row: i32, way: i32) {
-        self.change(row, |row| {
+    pub fn choose_way(self: Pin<&mut Self>, game: i32, way: i32) {
+        self.change(game, |row| {
             if let Ok(way) = usize::try_from(way) {
                 row.game.choose_way(way);
             }
         });
     }
 
-    pub fn join(mut self: Pin<&mut Self>, row: i32, files: &QList<QUrl>) {
-        let place = usize::try_from(row).ok();
-        let (Some(tools), Some(here)) = (tools(), place.and_then(|it| self.state.games.get(it)))
-        else {
+    pub fn join(mut self: Pin<&mut Self>, game: i32, files: &QList<QUrl>) {
+        let place = self.place_of(game);
+        let (Some(tools), Some(here)) = (tools(), place.map(|it| &self.state.games[it])) else {
             return;
         };
         let Source::Raw(raw) = &here.game.source else {
@@ -500,16 +506,21 @@ impl Preparation {
         let state = &mut self.as_mut().rust_mut().state;
         state.refused.retain(|refusal| refusal.folder != first);
         self.as_mut().show_problems();
-        self.as_mut()
-            .change(row, |row| row.game.source = Source::Raw(joined));
+        self.as_mut().change(game, |row| row.game.join(joined));
         for part in parts.into_iter().rev() {
-            self.as_mut().remove(part);
+            // What went with them goes with the game that they are in.
+            let part = self.as_mut().remove(part);
+            self.as_mut().change(game, |row| {
+                for beside in part.game.beside {
+                    row.game.take(beside);
+                }
+            });
         }
         self.games_changed();
     }
 
-    pub fn take_away(mut self: Pin<&mut Self>, row: i32, beside: i32) {
-        self.as_mut().change(row, |row| {
+    pub fn take_away(mut self: Pin<&mut Self>, game: i32, beside: i32) {
+        self.as_mut().change(game, |row| {
             let place = usize::try_from(beside).ok();
             if let Some(place) = place.filter(|place| *place < row.game.beside.len()) {
                 row.game.beside.remove(place);
@@ -527,14 +538,15 @@ impl Preparation {
         removed
     }
 
-    fn change(mut self: Pin<&mut Self>, row: i32, change: impl FnOnce(&mut Row)) {
-        let state = &mut self.as_mut().rust_mut().state;
-        let game = usize::try_from(row)
-            .ok()
-            .and_then(|row| state.games.get_mut(row));
-        if let Some(game) = game {
-            change(game);
-            let index = self.index(row, 0, &QModelIndex::default());
+    /// Where the game of this number is in the list.
+    fn place_of(&self, game: i32) -> Option<usize> {
+        self.state.games.iter().position(|row| row.number == game)
+    }
+
+    fn change(mut self: Pin<&mut Self>, game: i32, change: impl FnOnce(&mut Row)) {
+        if let Some(place) = self.place_of(game) {
+            change(&mut self.as_mut().rust_mut().state.games[place]);
+            let index = self.index(place as i32, 0, &QModelIndex::default());
             self.data_changed(&index, &index, &QList::default());
         }
     }
@@ -765,6 +777,7 @@ impl Preparation {
             Source::Found(_) => None,
         };
         match role {
+            NUMBER => QVariant::from(&row.number),
             TITLE => text(&row.game.title()),
             TITLE_ABROAD => text(&row.game.title_abroad()),
             SYSTEM => text(row.game.system()),
@@ -833,6 +846,7 @@ impl Preparation {
     pub fn role_names(&self) -> QHash<QHashPair_i32_QByteArray> {
         let mut names = QHash::<QHashPair_i32_QByteArray>::default();
         for (role, name) in [
+            (NUMBER, "number"),
             (TITLE, "title"),
             (SYSTEM, "system"),
             (SIZE, "size"),

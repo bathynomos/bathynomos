@@ -17,7 +17,7 @@ A file often says what it is:
 
 ## Decision
 - **The title is**, in order: what the player wrote, what the game says in the language of the player, the title that the lists have, the one a plugin proposes, then the name of the file, without what a tool added to it. English stands for a language that the game does not have.
-- **It is known as soon as the game is in the list**, and is the one in the package. A cartridge is read whole for that, since only its digest tells it from a game that players changed. A disc is not: its code is enough.
+- **It is known as soon as the game is in the list**, and is the one in the package. A cartridge is read whole for that, since only its digest tells it from a game that players changed. A disc is not: its code is enough, but for the few that two games share, whose title waits for the preparation.
 - **Covers are looked for by the English name**, which is the one that the sites know.
 - **An update or an add-on goes in the row of its game**, whichever was added first. The row says so under the title, its size counts all, and what goes with the game is listed beside it, where the player can take each away. They are prepared together, by the same plugins when those can.
 - **One whose game is not there has a row of its own that says so.** It is not chosen at first, since it is of no use without the game; the player whose console has the game chooses it.

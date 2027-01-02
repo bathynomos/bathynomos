@@ -20,6 +20,8 @@ Rectangle {
 
     // Whether plugins make this game.
     readonly property bool raw: (game?.ways.length ?? 0) > 0
+    // An update or an add-on stays as its maker named it.
+    readonly property bool isGame: game?.kind === Preparation.Game
 
     color: Look.palette.base
 
@@ -67,19 +69,21 @@ Rectangle {
             }
             ActionButton {
                 Layout.fillWidth: true
+                visible: root.isGame
                 text: Words.changeTitle
                 glyph: "title"
                 onClicked: root.titleAsked()
             }
             ActionButton {
                 Layout.fillWidth: true
+                visible: root.isGame
                 text: Words.chooseCover
                 glyph: "picture"
                 onClicked: root.coverAsked()
             }
             ActionButton {
                 Layout.fillWidth: true
-                visible: !root.raw && !root.game?.patch && root.game?.kind === Preparation.Game
+                visible: root.isGame && !root.raw && !root.game?.patch
                 text: Words.addTranslation
                 glyph: "patch"
                 onClicked: root.patchAsked()
