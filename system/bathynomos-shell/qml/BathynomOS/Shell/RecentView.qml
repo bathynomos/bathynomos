@@ -285,7 +285,7 @@ Item {
     Rectangle {
         id: system
 
-        readonly property real padding: root.metrics.narrow ? 0 : root.metrics.space3
+        readonly property real padding: root.metrics.homeButtonPadding
 
         x: root.metrics.narrow ? root.metrics.marginX : (parent.width - width) / 2
         y: root.systemRowTop - padding

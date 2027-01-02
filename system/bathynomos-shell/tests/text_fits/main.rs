@@ -77,9 +77,10 @@ const WRITTEN: [&str; 2] = ["en_GB", "fr_FR"];
 const OTHERS: &str = "translations";
 /// Which of `UiScale::ALL` a process checks.
 const SCALE: &str = "TEXT_FITS_SCALE";
-/// A larger handheld, 4:3, 16:9, 21:9 and a television.
-const SIZES: [&str; 5] = [
+/// A larger handheld, one whose panel is less high, 4:3, 16:9, 21:9 and a television.
+const SIZES: [&str; 6] = [
     "1280x800",
+    "1920x1080@155x87",
     "1024x768",
     "1920x1080",
     "2560x1080",
