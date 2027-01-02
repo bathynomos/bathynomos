@@ -317,6 +317,7 @@ fn what_the_player_gave_stays_with_a_plugin_until_it_is_removed() -> TestResult 
 
     let newer = quests(asks).replace(r#""1.0""#, r#""2.0""#);
     add(&player, &newer)?;
+    add(&player, &newer)?;
     let [kept] = store.list()?.try_into().map_err(|_| "not one plugin")?;
     assert_eq!(kept.manifest.version, "2.0");
     assert_eq!(kept.file(&asked), Some(extra.as_path()));

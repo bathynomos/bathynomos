@@ -4,6 +4,8 @@ use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_game_files::package::{self, Archive, ENTRY_LIMIT, MANIFEST_LIMIT, PackageError};
@@ -29,6 +31,10 @@ const PASSING: &str = ".passing-";
 
 /// In such a folder, the plugin that another one takes the place of.
 const REPLACED: &str = "replaced";
+
+/// How long a folder that another program holds is waited for, and how often it is tried.
+const PATIENCE: Duration = Duration::from_secs(10);
+const PAUSE: Duration = Duration::from_millis(100);
 
 /// Why a plugin was not added, or what the player gave it not kept.
 #[derive(Debug, thiserror::Error)]
@@ -205,10 +211,10 @@ impl Plugins {
         let folder = self.folder.join(&manifest.id);
         let replaced = passing.path().join(REPLACED);
         if folder.exists() {
-            fs::rename(&folder, &replaced)?;
+            move_folder(&folder, &replaced)?;
         }
-        if let Err(error) = fs::rename(new, &folder) {
-            if replaced.exists() && fs::rename(&replaced, &folder).is_err() {
+        if let Err(error) = move_folder(&new, &folder) {
+            if replaced.exists() && move_folder(&replaced, &folder).is_err() {
                 // The next start gives it its place back.
                 let _ = passing.keep();
             }
@@ -224,7 +230,7 @@ impl Plugins {
     /// Removes a plugin, and forgets what the player gave it.
     pub fn remove(&self, plugin: &Plugin) -> io::Result<()> {
         let passing = TempDir::with_prefix_in(PASSING, &self.folder)?;
-        fs::rename(&plugin.folder, passing.path().join("removed"))?;
+        move_folder(&plugin.folder, &passing.path().join("removed"))?;
         match fs::remove_file(self.given_path(&plugin.manifest.id)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => passing.close(),
@@ -258,6 +264,24 @@ impl Plugins {
 
     fn given_path(&self, id: &str) -> PathBuf {
         self.folder.join(format!("{id}.json"))
+    }
+}
+
+/// Moves the folder of a plugin. Windows refuses it while another program has one of its files
+/// open, as an antivirus does for a moment with each program that was just written.
+fn move_folder(from: &Path, to: &Path) -> io::Result<()> {
+    let end = Instant::now() + PATIENCE;
+    loop {
+        match fs::rename(from, to) {
+            Err(error)
+                if cfg!(windows)
+                    && error.kind() == io::ErrorKind::PermissionDenied
+                    && Instant::now() < end =>
+            {
+                thread::sleep(PAUSE);
+            }
+            moved => return moved,
+        }
     }
 }
 
