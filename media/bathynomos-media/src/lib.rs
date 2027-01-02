@@ -3,14 +3,17 @@
 
 mod bookmarks;
 mod books;
+mod cinemas;
 mod films;
 pub mod home;
 mod listening;
 pub mod page;
+mod places;
 mod podcasts;
 mod reader;
 mod reading;
 pub mod screening;
+pub mod servers;
 mod songs;
 pub mod source;
 pub mod space;
@@ -22,4 +25,5 @@ pub use books::Books;
 pub use films::{Films, Video};
 pub use podcasts::{Answer, NotFollowed, Podcasts};
 pub use reader::FilmReader;
+pub use servers::Servers;
 pub use songs::{Heard, Songs};

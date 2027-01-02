@@ -2,19 +2,21 @@
 
 use std::collections::HashSet;
 
+use bathynomos_audio_core::server::Trouble;
 use bathynomos_controller::buttons::Button;
 use bathynomos_film_core::library::sort_key;
 use jiff::Timestamp;
 
 use crate::home::Home;
 use crate::page::{About, Action, Entry, Heading, Layout, Page, Section};
+use crate::servers::Line;
 use crate::title::{Id, Medium, Title};
 
 /// Episodes on the page of podcasts: the others are on that of each.
 const MOST_NEW: usize = 30;
 
 /// All that the player has.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Collection {
     /// What the player goes on with.
     pub started: Vec<Title>,
@@ -44,6 +46,16 @@ pub enum Ask {
     /// To have this podcast among the others.
     Follow(Id),
     Unfollow(Id),
+    /// What the servers have now: their page has just opened.
+    Servers,
+    /// For a server to link.
+    AddServer,
+    /// To sign in to the server of this place among those that were found.
+    Enter(usize),
+    /// To sign in again to this one.
+    SignIn(Box<Line>),
+    /// To forget the one of this owner.
+    RemoveServer(String),
     /// To leave multimedia.
     Leave,
 }
@@ -74,10 +86,21 @@ fn of_title(id: &Id) -> Section {
     })
 }
 
+/// What can be done with this server.
+fn of_server(line: &Line) -> Section {
+    let is_closed = line.trouble.is_some_and(Trouble::is_of_account);
+    actions(if is_closed {
+        &[Action::SignIn, Action::RemoveServer]
+    } else {
+        &[Action::RemoveServer]
+    })
+}
+
 #[derive(Debug, Clone)]
 pub struct Space {
     collection: Collection,
     home: Home,
+    servers: Vec<Line>,
     /// From the home to the page that shows.
     pages: Vec<Page>,
 }
@@ -88,6 +111,7 @@ impl Default for Space {
         Self {
             collection: Collection::default(),
             home: Home::default(),
+            servers: Vec::new(),
             pages: vec![Page::new(About::Home, Vec::new())],
         }
     }
@@ -130,17 +154,79 @@ impl Space {
             .collect()
     }
 
-    /// Changes what the player has, under every page.
+    /// Changes what the player has, under every page. That of a title which is gone closes.
     pub fn renew(&mut self, collection: Collection, now: Timestamp) {
         self.home = Home::new(&collection.started, &collection.held, now);
-        self.collection = collection;
+        let before = std::mem::replace(&mut self.collection, collection);
+        self.leave_gone(&before.held);
         for place in 0..self.pages.len() {
             let sections = match &self.pages[place].about {
                 About::Home => self.of_home(),
                 About::Medium(medium) => self.of_medium(*medium),
-                About::Found(_) | About::Title(_) => continue,
+                _ => continue,
             };
             self.pages[place].renew(sections);
+        }
+    }
+
+    /// Closes the pages of the titles that were held `before`, and are not any more. One may
+    /// be held under another name: on a server as on a drive, or once its file was opened,
+    /// which may also tell its author.
+    fn leave_gone(&mut self, before: &[Title]) {
+        let was_held: HashSet<_> = before.iter().map(|it| &it.id).collect();
+        let held: HashSet<_> = self.collection.held.iter().map(|it| &it.id).collect();
+        let is_gone = |title: &&Title| !held.contains(&title.id);
+        let gone = before.iter().filter(is_gone);
+        let is_open = |title: &&Title| self.pages.iter().any(|page| page.is_of(&title.id));
+        let gone: Vec<_> = gone.filter(is_open).collect();
+        for title in gone {
+            let held = self.collection.held.iter();
+            let mut same = held.filter(|it| !was_held.contains(&it.id) && may_be_same(it, title));
+            match (same.next().cloned(), same.next()) {
+                (Some(now), None) => self.rename(&title.id, &now),
+                _ => self.pages.retain(|page| !page.is_of(&title.id)),
+            }
+        }
+    }
+
+    /// Changes what the pages tell of the servers. That of one which is gone closes.
+    pub fn renew_servers(&mut self, servers: Vec<Line>) {
+        self.servers = servers;
+        let sections = self.of_servers();
+        let servers = &self.servers;
+        self.pages.retain_mut(|page| {
+            match &page.about {
+                About::Servers => page.renew(sections.clone()),
+                About::Server(line) => {
+                    let mut servers = servers.iter();
+                    let Some(now) = servers.find(|it| it.owner == line.owner) else {
+                        return false;
+                    };
+                    page.renew(vec![of_server(now)]);
+                    page.about = About::Server(Box::new(now.clone()));
+                }
+                _ => {}
+            }
+            true
+        });
+    }
+
+    /// Opens the page of the servers that are at this address, by their names.
+    pub fn show_address(&mut self, address: String, names: impl IntoIterator<Item = String>) {
+        let found = Section {
+            heading: Heading::All,
+            layout: Layout::List,
+            entries: names.into_iter().map(Entry::Found).collect(),
+        };
+        self.pages
+            .push(Page::new(About::Address(address), vec![found]));
+    }
+
+    /// Goes back to the page of the servers, where there is another one now.
+    pub fn show_servers(&mut self) {
+        let is_shown = |page: &Page| page.about == About::Servers;
+        if let Some(place) = self.pages.iter().position(is_shown) {
+            self.pages.truncate(place + 1);
         }
     }
 
@@ -215,8 +301,27 @@ impl Space {
                 self.go_to(medium);
                 Outcome::Moved
             }
+            Entry::Servers => {
+                let page = Page::new(About::Servers, self.of_servers());
+                self.pages.push(page);
+                Outcome::Asked(Ask::Servers)
+            }
+            Entry::Server(line) => {
+                let sections = vec![of_server(&line)];
+                self.pages.push(Page::new(About::Server(line), sections));
+                Outcome::Moved
+            }
+            Entry::Found(_) => match self.page().focus() {
+                Some((_, place)) => Outcome::Asked(Ask::Enter(place)),
+                None => Outcome::Still,
+            },
             Entry::Action(action) => match (action, &self.page().about) {
                 (Action::Find, _) => Outcome::Asked(Ask::Find),
+                (Action::AddServer, _) => Outcome::Asked(Ask::AddServer),
+                (Action::SignIn, About::Server(line)) => Outcome::Asked(Ask::SignIn(line.clone())),
+                (Action::RemoveServer, About::Server(line)) => {
+                    Outcome::Asked(Ask::RemoveServer(line.owner.clone()))
+                }
                 (Action::Open, About::Title(title)) => Outcome::Asked(Ask::Open(title.clone())),
                 (Action::Follow, About::Title(title)) => {
                     Outcome::Asked(Ask::Follow(title.id.clone()))
@@ -273,7 +378,24 @@ impl Space {
             Section {
                 heading: Heading::Media,
                 layout: Layout::Grid,
-                entries: media.iter().copied().map(Entry::Medium).collect(),
+                entries: media
+                    .iter()
+                    .copied()
+                    .map(Entry::Medium)
+                    .chain([Entry::Servers])
+                    .collect(),
+            },
+        ]
+    }
+
+    fn of_servers(&self) -> Vec<Section> {
+        let lines = self.servers.iter().cloned();
+        vec![
+            actions(&[Action::AddServer]),
+            Section {
+                heading: Heading::All,
+                layout: Layout::List,
+                entries: lines.map(Box::new).map(Entry::Server).collect(),
             },
         ]
     }
@@ -303,6 +425,13 @@ impl Space {
             Section::of_titles(Heading::All, Layout::Grid, all),
         ]
     }
+}
+
+/// Whether what two titles tell of themselves agrees.
+fn may_be_same(one: &Title, other: &Title) -> bool {
+    one.medium == other.medium
+        && sort_key(&one.name) == sort_key(&other.name)
+        && (one.by.is_empty() || other.by.is_empty() || sort_key(&one.by) == sort_key(&other.by))
 }
 
 #[cfg(test)]
@@ -465,6 +594,46 @@ mod tests {
     }
 
     #[test]
+    fn a_server_is_added_then_removed() {
+        let mut space = space();
+        // After the last medium.
+        for button in [Button::Down, Button::Right, Button::Right] {
+            space.press(button, 3);
+        }
+        let servers = space.press(Button::Confirm, 3);
+        assert_eq!(servers, Outcome::Asked(Ask::Servers));
+        assert_eq!(space.page().about, About::Servers);
+        let add = space.press(Button::Confirm, 3);
+        assert_eq!(add, Outcome::Asked(Ask::AddServer));
+        let names = ["Jellyfin", "Komga"].map(str::to_owned);
+        space.show_address("nas".to_owned(), names);
+        space.press(Button::Down, 3);
+        let enter = space.press(Button::Confirm, 3);
+        assert_eq!(enter, Outcome::Asked(Ask::Enter(1)));
+
+        let mut komga = Line {
+            owner: "ada".to_owned(),
+            kind: "Komga".to_owned(),
+            name: "Komga".to_owned(),
+            address: "http://nas:25600".to_owned(),
+            person: "Ada".to_owned(),
+            trouble: None,
+        };
+        space.show_servers();
+        space.renew_servers(vec![komga.clone()]);
+        space.touch(1, 0);
+        let remove = Outcome::Asked(Ask::RemoveServer("ada".to_owned()));
+        assert_eq!(space.press(Button::Confirm, 3), remove);
+        komga.trouble = Some(Trouble::Refused);
+        space.renew_servers(vec![komga.clone()]);
+        let sign_in = space.touch(0, 0);
+        assert_eq!(sign_in, Outcome::Asked(Ask::SignIn(Box::new(komga))));
+        space.renew_servers(Vec::new());
+        assert_eq!(space.page().about, About::Servers);
+        assert_eq!(space.press(Button::Confirm, 3), add);
+    }
+
+    #[test]
     fn what_changes_under_the_pages_leaves_the_player_there() {
         let mut space = space();
         space.go_to(Medium::Books);
@@ -480,6 +649,63 @@ mod tests {
         );
         let focused = space.page().focused().and_then(|(_, it)| it.title());
         assert_eq!(focused.map(|title| &title.name[..]), Some("Alix"));
+    }
+
+    #[test]
+    fn the_page_of_a_title_closes_when_it_is_gone() {
+        let open = || {
+            let mut space = space();
+            space.go_to(Medium::Podcasts);
+            space.press(Button::Down, 2);
+            assert_eq!(
+                space.press(Button::Confirm, 2),
+                Outcome::Asked(Ask::Tell(id("Waves")))
+            );
+            space
+        };
+        let without = || {
+            let mut collection = collection();
+            collection.held.retain(|it| it.id != id("Waves"));
+            collection
+        };
+
+        let mut space = open();
+        space.renew(collection(), Timestamp::UNIX_EPOCH);
+        assert!(space.page().is_of(&id("Waves")));
+        space.renew(without(), Timestamp::UNIX_EPOCH);
+        assert_eq!(space.page().about, About::Medium(Medium::Podcasts));
+
+        // A server tells it now, or its file was opened, which names its author.
+        let elsewhere = |name, by: &str| Title {
+            id: id(name),
+            by: by.to_owned(),
+            ..title(Medium::Podcasts, "Waves")
+        };
+        for by in ["", "Ada"] {
+            let mut space = open();
+            let mut collection = without();
+            collection.held.push(elsewhere("waves-elsewhere", by));
+            space.renew(collection, Timestamp::UNIX_EPOCH);
+            assert!(space.page().is_of(&id("waves-elsewhere")));
+        }
+
+        // The other one of that name was there all along.
+        let mut space = open();
+        let mut both = collection();
+        both.held.push(elsewhere("other-waves", ""));
+        space.renew(both, Timestamp::UNIX_EPOCH);
+        let mut other = without();
+        other.held.push(elsewhere("other-waves", ""));
+        space.renew(other, Timestamp::UNIX_EPOCH);
+        assert_eq!(space.page().about, About::Medium(Medium::Podcasts));
+
+        // Nothing tells which of two it is.
+        let mut space = open();
+        let mut collection = without();
+        let two = ["Ada", "Zoe"].map(|by| elsewhere(by, by));
+        collection.held.extend(two);
+        space.renew(collection, Timestamp::UNIX_EPOCH);
+        assert_eq!(space.page().about, About::Medium(Medium::Podcasts));
     }
 
     #[test]

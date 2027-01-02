@@ -2,12 +2,14 @@
 
 #![allow(unsafe_code)]
 
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, anyhow};
 use bathynomos_design::text_entry::Arrangement;
+use bathynomos_media::Servers;
 use bathynomos_media::source::Source;
 use bathynomos_media_pages::{Equipment, MediaSpace, Sounds, language, new_media_space};
 use bathynomos_reader_core::library::Library;
@@ -23,11 +25,18 @@ use cxx_qt_lib::{
 
 const VIEW: &str = "qrc:/qt/qml/BathynomOS/App/qml/Main.qml";
 
-/// Shows the pages of what `source` has until the player leaves, and the books of
-/// `library` and the `sounds` in them; the `equipment` plays the films. `listen` has the
-/// controllers drive them.
+/// Where the titles are.
+pub struct Titles {
+    pub source: Arc<dyn Source>,
+    /// What holds some, besides the drives.
+    pub directories: Vec<PathBuf>,
+    pub servers: Arc<Servers>,
+}
+
+/// Shows the pages of the `titles` until the player leaves, and the books of `library` and the
+/// `sounds` in them; the `equipment` plays the films. `listen` has the controllers drive them.
 pub fn run(
-    source: Arc<dyn Source>,
+    titles: Titles,
     library: Arc<Library>,
     sounds: Sounds,
     equipment: Equipment,
@@ -56,7 +65,11 @@ pub fn run(
     let mut views = engine.as_mut().context("the views could not be made")?;
     pages
         .as_mut()
-        .open(source, views.as_mut().upcast_pin())
+        .open(
+            titles.source,
+            titles.directories,
+            views.as_mut().upcast_pin(),
+        )
         .context("cannot start a thread")?;
     let preferences = Preferences {
         pairs: true,
@@ -75,6 +88,10 @@ pub fn run(
         .as_mut()
         .open_films(equipment, locale, views.as_mut().upcast_pin())
         .context("the films cannot play")?;
+    pages
+        .as_mut()
+        .link(titles.servers)
+        .context("the servers cannot be asked")?;
     views.as_mut().set_initial_properties(&properties);
     let has_failed = Arc::new(AtomicBool::new(false));
     let failed = Arc::clone(&has_failed);

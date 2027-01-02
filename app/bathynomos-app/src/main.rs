@@ -11,7 +11,7 @@ use bathynomos_controller::buttons::Button;
 use bathynomos_controller::{Change, Heard};
 use bathynomos_film_reader::PROGRAM;
 use bathynomos_media::source::Together;
-use bathynomos_media::{Bookmarks, Books, FilmReader, Films, Podcasts, Songs};
+use bathynomos_media::{Bookmarks, Books, FilmReader, Films, Podcasts, Servers, Songs};
 use bathynomos_media_pages::{Equipment, MediaSpace, Sounds};
 use bathynomos_player::process;
 use bathynomos_reader_core::copies::Store;
@@ -26,6 +26,8 @@ use tracing::error;
 use tracing_subscriber::EnvFilter;
 
 mod window;
+
+use window::Titles;
 
 const BUTTONS: &[Button] = &[
     Button::Up,
@@ -46,8 +48,8 @@ const BUTTONS: &[Button] = &[
 #[derive(Debug, Parser)]
 #[command(version, about)]
 struct Cli {
-    /// What holds the films, the series, the music, the books and the comics.
-    #[arg(value_name = "DIRECTORY", required = true)]
+    /// What holds films, series, music, books and comics, besides the drives.
+    #[arg(value_name = "DIRECTORY")]
     directories: Vec<PathBuf>,
 }
 
@@ -58,7 +60,7 @@ fn main() -> ExitCode {
         )
         .with_writer(std::io::stderr)
         .init();
-    match run(&Cli::parse()) {
+    match run(Cli::parse()) {
         Ok(0) => ExitCode::SUCCESS,
         Ok(code) => {
             error!(code, "the event loop failed");
@@ -76,8 +78,8 @@ fn kept() -> anyhow::Result<Kept> {
     Ok(Kept::new(directory))
 }
 
-/// What is in these directories.
-fn drives(directories: &[PathBuf]) -> anyhow::Result<Arc<Drives>> {
+/// The books that are on the drives.
+fn drives() -> anyhow::Result<Arc<Drives>> {
     let kept = kept()?;
     let places = kept
         .places()
@@ -85,31 +87,35 @@ fn drives(directories: &[PathBuf]) -> anyhow::Result<Arc<Drives>> {
     let insides = kept.insides().context("cannot read what the books tell")?;
     let covers =
         files::cache().and_then(|cache| files::covers_of_drives(cache.join("covers-of-drives")));
-    let drives = Drives::new(DRIVES, places)
-        .keeping(covers)
-        .reading_inside(insides);
-    drives.show(directories);
-    Ok(Arc::new(drives))
+    Ok(Arc::new(
+        Drives::new(DRIVES, places)
+            .keeping(covers)
+            .reading_inside(insides),
+    ))
 }
 
-/// The books of the drives and of the servers.
+/// The books of the drives, and of the servers that are linked to it.
 fn library(drives: Arc<Drives>) -> anyhow::Result<Arc<Library>> {
     let kept = kept()?;
     let data = files::data().context("there is no home directory")?;
     let covers = files::cache().and_then(|cache| files::covers(cache.join("covers")));
     let store = Store::new(data.join("books"));
-    Library::open(&kept, store, covers, None, None, drives).context("cannot read what was kept")
+    Library::new(&kept, store, covers, None, None, drives).context("cannot read what was kept")
 }
 
-fn run(cli: &Cli) -> anyhow::Result<i32> {
-    let drives = drives(&cli.directories)?;
+fn run(cli: Cli) -> anyhow::Result<i32> {
+    let drives = drives()?;
     let library = library(Arc::clone(&drives))?;
-    let books = Books::new(Arc::clone(library.shelves()), drives);
+    let books = Arc::new(Books::new(Arc::clone(&library), drives));
     let places = files::state().context("there is no home directory")?;
     let bookmarks = Bookmarks::open(&places.join("heard.json"))
         .context("cannot read where the books that are heard were left")?;
     let bookmarks = Arc::new(bookmarks);
-    let songs = Arc::new(Songs::new(cli.directories.clone(), Arc::clone(&bookmarks)));
+    let songs = Arc::new(Songs::new(
+        Arc::clone(&bookmarks),
+        places.join("keys"),
+        files::cache().and_then(|cache| files::covers(cache.join("covers-of-music"))),
+    ));
     let data = files::data().context("there is no home directory")?;
     let covers = files::cache().and_then(|cache| files::covers(cache.join("covers-of-podcasts")));
     let podcasts = Podcasts::new(
@@ -121,31 +127,35 @@ fn run(cli: &Cli) -> anyhow::Result<i32> {
     let program = std::env::current_exe().context("the application is nowhere")?;
     let reader = Arc::new(FilmReader::new(program.with_file_name(PROGRAM)));
     let films = Films::new(
-        cli.directories.clone(),
         Arc::clone(&reader) as _,
         &places,
         files::cache().map(|cache| cache.join("pictures-of-films")),
+        files::cache().and_then(|cache| files::covers(cache.join("covers-of-films"))),
     )
     .context("cannot read where the films were left")?;
     let films = Arc::new(films);
     let source = Together(vec![
-        Arc::new(books),
         Arc::clone(&songs) as _,
         Arc::clone(&films) as _,
         Arc::clone(&podcasts) as _,
+        Arc::clone(&books) as _,
     ]);
-    let sounds = Sounds {
-        songs,
-        podcasts,
-        bookmarks,
-    };
+    let servers = Servers::open(
+        places.join("linked.json"),
+        vec![books, Arc::clone(&songs) as _, Arc::clone(&films) as _],
+    );
+    let sounds = Sounds { songs, podcasts };
     let equipment = Equipment {
         films,
         reader,
         program: program.with_file_name(process::PROGRAM),
     };
     window::run(
-        Arc::new(source),
+        Titles {
+            source: Arc::new(source),
+            directories: cli.directories,
+            servers: Arc::new(servers),
+        },
         library,
         sounds,
         equipment,

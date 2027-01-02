@@ -1,6 +1,7 @@
 //! What a server has not been told yet of where its viewers are: they left a
 //! video while it was away.
 
+use std::collections::HashMap;
 use std::io;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -98,6 +99,24 @@ impl Owed {
                 keep(owed.choose(&name, None, is_watched.then_some(Mark::Watched)));
             }
         }
+    }
+
+    /// What the server is owed of the places of this viewer, by video.
+    pub fn places(&self, session: &Session) -> HashMap<String, Debt> {
+        let owed = self.owed();
+        let theirs = name(session, "");
+        let names = owed.names().filter_map(|name| {
+            let video = name.strip_prefix(&theirs)?;
+            Some((video.to_owned(), owed.of(name)?))
+        });
+        names.collect()
+    }
+
+    /// Forgets all of this viewer.
+    pub fn forget(&self, session: &Session) {
+        let theirs = name(session, "");
+        keep(self.owed().forget_all(&theirs));
+        keep(self.said().forget_all(&theirs));
     }
 
     /// For the place where the viewer is now.

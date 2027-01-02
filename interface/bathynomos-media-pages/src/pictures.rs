@@ -13,6 +13,8 @@ use bathynomos_kit::readers::{Count, Read, Readers};
 use bathynomos_media::source::Source;
 use bathynomos_media::title::{Id, Picture};
 use bathynomos_reader_core::gallery::{self, Gallery};
+use bathynomos_reader_core::picture;
+use bathynomos_reader_core::room::Room;
 use cxx::UniquePtr;
 use cxx_qt_lib::{QQmlEngine, QString};
 use tracing::warn;
@@ -22,6 +24,13 @@ const PROVIDER: &str = "media";
 pub const MOMENTS: &str = "moments";
 /// Of the covers that were shown, so that scrolling back reads none again.
 const MEMORY: usize = 64 << 20;
+/// Of the small pictures of a film, in bytes: a server gives a hundred of them on one sheet,
+/// which is then read once.
+const SHEETS: usize = 32 << 20;
+/// For those that are read here, in bytes.
+const ROOM: u64 = 64 << 20;
+/// As wide as one is ever drawn, in pixels.
+const WIDEST: u32 = 1920;
 const READERS: Count = Count {
     threads: 3,
     others: 3,
@@ -51,6 +60,9 @@ mod ffi {
         fn wanted(self: &Reply) -> bool;
         #[rust_name = "finish_file"]
         fn finishFile(self: Pin<&mut Reply>, file: &[u8]);
+        /// With a part of this file only, which others are parts of too.
+        #[rust_name = "finish_part"]
+        fn finishPart(self: Pin<&mut Reply>, sheet: &[u8], x: u32, y: u32, width: u32, height: u32);
         #[rust_name = "finish_pixels"]
         fn finishPixels(self: Pin<&mut Reply>, width: u32, height: u32, pixels: &[u8]);
     }
@@ -94,7 +106,15 @@ struct Asked {
     reply: UniquePtr<ffi::Reply>,
 }
 
-struct OfSource(Arc<dyn Source>);
+struct OfSource {
+    source: Arc<dyn Source>,
+    room: Room,
+}
+
+/// What Qt does not read by itself.
+fn is_webp(file: &[u8]) -> bool {
+    file.starts_with(b"RIFF") && file.get(8..12) == Some(b"WEBP")
+}
 
 impl Read for OfSource {
     type Asked = Asked;
@@ -110,9 +130,21 @@ impl Read for OfSource {
 
     fn answer(&self, mut asked: Asked) {
         // A reply that is dropped is one without a picture.
-        let file = self.0.picture(&asked.id, asked.picture);
-        if let (Some(file), Some(reply)) = (file, asked.reply.as_mut()) {
-            reply.finish_file(&file);
+        let file = self.source.picture(&asked.id, asked.picture);
+        let (Some(file), Some(reply)) = (file, asked.reply.as_mut()) else {
+            return;
+        };
+        if !is_webp(&file) {
+            return reply.finish_file(&file);
+        }
+        let read = picture::decode(&file, &self.room);
+        let read = read.and_then(|(read, _)| picture::fit(&read, WIDEST));
+        match read {
+            Ok(read) => {
+                let pixels = read.rows(0, read.height);
+                reply.finish_pixels(read.width, read.height, &pixels);
+            }
+            Err(error) => warn!(%error, "a cover is not read"),
         }
     }
 
@@ -135,7 +167,11 @@ pub fn provide_covers(
     source: Arc<dyn Source>,
     addresses: Arc<Mutex<Addresses>>,
 ) -> io::Result<()> {
-    let readers = Readers::open(OfSource(source), READERS)?;
+    let of_source = OfSource {
+        source,
+        room: Room::new(ROOM, READERS.threads, ROOM),
+    };
+    let readers = Readers::open(of_source, READERS)?;
     let find = move |address: &str, reply| {
         let addresses = addresses.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((id, picture)) = addresses.picture(address).cloned() {
@@ -177,17 +213,27 @@ pub fn provide_pages(engine: Pin<&mut QQmlEngine>, gallery: Arc<Gallery>) {
 /// `<number>-<place>`.
 pub fn provide_moments(engine: Pin<&mut QQmlEngine>, moments: Arc<Mutex<(u64, Arc<Thumbnails>)>>) {
     let find = move |address: &str, mut reply: UniquePtr<ffi::Reply>| {
-        let (film, moments) = &*moments.lock().unwrap_or_else(PoisonError::into_inner);
+        // The pages do not wait for the picture to be read.
+        let (film, moments) = moments
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
         let (of, place) = address.split_once('-').unwrap_or_default();
-        let is_of_film = of.parse().is_ok_and(|of: u64| of == *film);
+        let is_of_film = of.parse().is_ok_and(|of: u64| of == film);
         let moment = place.parse().ok().filter(|_| is_of_film);
         let moment = moment.and_then(|place| moments.get(place));
         if let (Some(moment), Some(reply)) = (moment, reply.as_mut()) {
-            reply.finish_file(&moment.jpeg);
+            match moment.area {
+                Some(area) => {
+                    let (width, height) = (area.width, area.height);
+                    reply.finish_part(&moment.jpeg, area.x, area.y, width, height);
+                }
+                None => reply.finish_file(&moment.jpeg),
+            }
         }
     };
     let moments = Box::new(Pictures(Box::new(find)));
-    ffi::provide_pictures(engine, &QString::from(MOMENTS), 0, moments);
+    ffi::provide_pictures(engine, &QString::from(MOMENTS), SHEETS, moments);
 }
 
 #[cfg(test)]
