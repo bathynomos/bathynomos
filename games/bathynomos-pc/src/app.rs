@@ -11,7 +11,7 @@ use bathynomos_engine::unit::{
     cache_directory, extend_timeout, notify_stopping, runtime_directory,
 };
 use bathynomos_engine::{ControllerHints, PictureSettings, SaveError};
-use bathynomos_program::child::spawn;
+use bathynomos_program::child::{self, spawn};
 use bathynomos_program::layers::{Directory, Saves, Scratch};
 use bathynomos_program::{Exit, Failure, Session, StatusContext as _, namespace, network};
 use calloop::generic::Generic;
@@ -307,11 +307,12 @@ impl App {
 
     /// Mounts what the game sees, and starts it once its companion is ready.
     fn open(&mut self) -> Result<(), Failure> {
+        self.session.listen().status(Exit::FAILURE)?;
         self.layers = Some(self.game.mount()?);
         let Some(command) = self.game.title.companion() else {
             return self.play();
         };
-        extend_timeout(Companion::START_TIMEOUT);
+        extend_timeout(Companion::START_TIMEOUT + Companion::STOP_TIMEOUT);
         let (companion, ready) = Companion::start(&command)?;
         self.companion = Some(companion);
         self.stage = Stage::Accompanying;
@@ -321,6 +322,19 @@ impl App {
                     app.accompanied();
                 }
             })
+            .map_err(|e| e.error)
+            .status(Exit::FAILURE)?;
+        self.handle
+            .insert_source(
+                Timer::from_duration(Companion::START_TIMEOUT),
+                |_, (), app| {
+                    if matches!(app.stage, Stage::Accompanying) {
+                        let late = anyhow::anyhow!("the companion is not ready in time");
+                        app.end(Err(late).status(Exit::FAILURE));
+                    }
+                    TimeoutAction::Drop
+                },
+            )
             .map_err(|e| e.error)
             .status(Exit::FAILURE)?;
         Ok(())
@@ -344,17 +358,16 @@ impl App {
             .status(Exit::CONTENT)?;
         self.child = Some(spawn(&mut program).status(Exit::FAILURE)?);
         self.stage = Stage::Playing(watch);
-        self.started().status(Exit::FAILURE)
+        self.started();
+        Ok(())
     }
 
     /// The game's program was started.
-    fn started(&mut self) -> anyhow::Result<()> {
-        self.session.listen()?;
+    fn started(&mut self) {
         if let Some(display) = &mut self.display {
             display.started();
         }
         self.session.started();
-        Ok(())
     }
 
     /// Collects every process that has ended: as PID 1 of the unit, the engine
@@ -475,6 +488,10 @@ impl App {
                     Timer::from_duration(Companion::STOP_TIMEOUT),
                     |_, (), app| {
                         tracing::warn!("the companion did not end in time");
+                        // What it was writing is cut short.
+                        if let Some(Ok(exit)) = &mut app.exit {
+                            *exit = Exit::SaveFailed;
+                        }
                         app.is_over = true;
                         TimeoutAction::Drop
                     },
@@ -566,6 +583,12 @@ impl App {
 
     /// Leaves the player's files on the storage and nothing in the cache.
     fn finish(mut self) -> Result<Exit, Failure> {
+        // What a companion left would write over layers that are taken apart.
+        if self.game.title.has_companion()
+            && let Err(error) = child::end_all()
+        {
+            tracing::error!("{error:#}");
+        }
         self.session.sync(&self.game.saves);
         if let Some(layers) = self.layers.take()
             && let Err(error) = layers

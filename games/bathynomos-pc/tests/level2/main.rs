@@ -707,3 +707,45 @@ fn a_game_does_not_go_on_without_its_companion() -> TestResult {
     assert!(console.log().contains("wineserver -k"));
     Ok(())
 }
+
+#[test]
+fn what_a_companion_leaves_ends_before_the_save_is_kept() -> TestResult {
+    let mut console = Console::new()?;
+    let leaves = r#"
+        (trap '' TERM; while :; do echo >> "$HOME/written"; sleep 0.01; done) &
+        trap exit TERM
+        echo ready
+        while :; do sleep 0.02; done
+    "#;
+    assert_eq!(console.play_recipe("ann", "", leaves)?.status()?, 0);
+    assert!(!console.path("saves/ann/home.work").exists());
+
+    let stubborn = "trap '' TERM; echo ready; while :; do sleep 0.02; done";
+    assert_eq!(console.play_recipe("ann", "", stubborn)?.status()?, 7);
+    Ok(())
+}
+
+#[test]
+fn the_engine_s_files_and_its_control_are_out_of_a_companion_s_reach() -> TestResult {
+    let mut console = Console::new()?;
+    let directories =
+        ["saves/ann", "cache", "recipe", "unit-1/unit"].map(|name| console.path(name));
+    let [saves, cache, recipe, unit] = directories.each_ref().map(|path| path.display());
+    let look = format!(
+        r#"
+        ls -A "{saves}" "{cache}" "{recipe}" > "$HOME/seen"
+        [ -S "{unit}/game.sock" ] && echo control >> "$HOME/seen"
+        rm "{unit}/game.sock" 2> /dev/null && echo removed >> "$HOME/seen"
+        {SERVER}"#
+    );
+    let mut game = console.play_recipe("ann", "while :; do sleep 0.02; done", &look)?;
+    game.ready()?;
+    assert_eq!(zbus::block_on(game.control()?.state())?, "running");
+    game.signal_first("TERM")?;
+    game.status()?;
+    assert_eq!(
+        fs::read_to_string(console.path("saves/ann/home/seen"))?,
+        format!("{cache}:\n\n{recipe}:\n\n{saves}:\n")
+    );
+    Ok(())
+}

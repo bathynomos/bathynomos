@@ -92,9 +92,7 @@ A key that is not below is an error, so a key added later raises `format`.
 
 BathynomOS sets, and a recipe cannot: `HOME`, `LANG`, `WAYLAND_DISPLAY`, those that
 start with `XDG_` or `BATHYNOMOS_`, `SDL_JOYSTICK_DISABLE_UDEV`, `APPDIR` when a
-download is an AppImage, the variables of systemd, and those
-by which BathynomOS sets Proton: `PROTON_ENABLE_WAYLAND`, `PROTON_USE_WINED3D`, `UMU_ID`,
-`WINEDEBUG`, `WINEPREFIX` and those that start with `STEAM_COMPAT_`. It also sets
+download is an AppImage, and the variables of systemd. It also sets
 `GILRS_DISABLE_UDEV`, for programs that read controllers with gilrs. BathynomOS 0.2.0
 does not, so a recipe for it may set `GILRS_DISABLE_UDEV = "1"` itself.
 
@@ -118,7 +116,9 @@ console on its drive `Z:`, so a path such as `{home}/quest.cfg` works as it is f
 a program that takes `/` between names. What it writes in its Windows
 environment, its registry included, is kept for each player too. The program
 ends with its last Windows process, and its status says nothing: a crash is what
-Windows calls one.
+Windows calls one. The recipe cannot set the variables by which BathynomOS sets
+Proton: `PROTON_ENABLE_WAYLAND`, `PROTON_USE_WINED3D`, `UMU_ID`, `WINEDEBUG`,
+`WINEPREFIX` and those that start with `STEAM_COMPAT_`.
 
 `[companion]`, optional, for such a game, has the `exec` of a Linux program that
 runs beside it, such as the server it plays on:
@@ -137,6 +137,8 @@ exec = ["{program}/server/start", "--data", "{home}/server"]
   end, and to end what it started. What is left then is killed.
 - If it ends before the game, the game ends too, as after a crash.
 - It is frozen and resumed with the game.
+- One that is not ready in time keeps the game from starting, and one that does
+  not end in time has its save told as failed.
 
 What a server keeps for one console alone, such as the files of a running
 database, goes in the `local` paths of [`[saves]`](#how-it-fits-the-console). What it

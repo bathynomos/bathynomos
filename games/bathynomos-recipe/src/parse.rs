@@ -324,7 +324,9 @@ impl Raw {
         let mut environment = BTreeMap::new();
         for (name, value) in self.environment {
             need(
-                is_variable(&name) && !is_reserved(&name, has_app_image),
+                is_variable(&name)
+                    && !is_reserved(&name, has_app_image)
+                    && !(is_windows && is_for_proton(&name)),
                 || format!("a recipe cannot set {name:?}"),
             )?;
             let value = scope.template(&format!("environment.{name}"), &value, true)?;
@@ -904,6 +906,18 @@ fn is_variable(name: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
+/// Whether BathynomOS sets the variable for Proton.
+fn is_for_proton(name: &str) -> bool {
+    const NAMES: &[&str] = &[
+        "PROTON_ENABLE_WAYLAND",
+        "PROTON_USE_WINED3D",
+        "UMU_ID",
+        "WINEDEBUG",
+        "WINEPREFIX",
+    ];
+    NAMES.contains(&name) || name.starts_with("STEAM_COMPAT_")
+}
+
 /// Whether BathynomOS, or the service manager, sets the variable.
 fn is_reserved(name: &str, has_app_image: bool) -> bool {
     const NAMES: &[&str] = &[
@@ -921,24 +935,12 @@ fn is_reserved(name: &str, has_app_image: bool) -> bool {
         "MEMORY_PRESSURE_WRITE",
         "NOTIFY_SOCKET",
         "PIDFILE",
-        "PROTON_ENABLE_WAYLAND",
-        "PROTON_USE_WINED3D",
         "RUNTIME_DIRECTORY",
         "SDL_JOYSTICK_DISABLE_UDEV",
         "STATE_DIRECTORY",
-        "UMU_ID",
         "WAYLAND_DISPLAY",
-        "WINEDEBUG",
-        "WINEPREFIX",
     ];
-    const PREFIXES: &[&str] = &[
-        "BATHYNOMOS_",
-        "LISTEN_",
-        "STEAM_COMPAT_",
-        "SYSTEMD_",
-        "WATCHDOG_",
-        "XDG_",
-    ];
+    const PREFIXES: &[&str] = &["BATHYNOMOS_", "LISTEN_", "SYSTEMD_", "WATCHDOG_", "XDG_"];
     NAMES.contains(&name)
         || PREFIXES.iter().any(|prefix| name.starts_with(prefix))
         || (has_app_image && name == "APPDIR")

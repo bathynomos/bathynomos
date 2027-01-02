@@ -108,6 +108,10 @@ impl Title {
         }
     }
 
+    pub fn has_companion(&self) -> bool {
+        self.companion().is_some()
+    }
+
     /// What runs beside it, if something does.
     pub fn companion(&self) -> Option<bathynomos_recipe::Command> {
         match &self.origin {

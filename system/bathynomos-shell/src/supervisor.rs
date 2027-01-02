@@ -488,7 +488,9 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let title = games.get(index).cloned();
         let recipe = blocking::unblock(move || library.recipe(&title?)).await;
         self.tell_needs(recipe.as_ref());
-        let system = games.get(index).map(|title| title.system);
+        let system = games
+            .get(index)
+            .map(|title| system_of(title.system, recipe.as_ref()));
         let buttons = self.buttons_of(game.engine(), system).await;
         (self.report)(Input::OpenButtons(buttons));
         self.session = Some(Session::new(game.profile(), game.id(), !paused));
@@ -1282,12 +1284,11 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
         let game = title.clone();
         let recipe = blocking::unblock(move || library.recipe(&game)).await;
         let engines = self.engines.get();
-        let (system, engine) = match &recipe {
-            // No engine of the player's runs what a recipe installs.
-            Some(recipe) if recipe.platform == Platform::Windows => {
-                (SystemId::Pc, engines.shipped_for(SystemId::Pc))
-            }
-            _ => (title.system, engines.for_system(title.system)),
+        let system = system_of(title.system, recipe.as_ref());
+        // No engine of the player's runs what a recipe installs.
+        let engine = match &recipe {
+            Some(_) => engines.shipped_for(system),
+            None => engines.for_system(system),
         };
         let engine = engine.ok_or(StartError::NoEngine(system))?;
         let files = title.reachable_files()?;
@@ -1389,6 +1390,15 @@ impl<R: Fn(Input) + Clone + Send + 'static> Supervisor<R> {
             recipe.keyboard_on_request
         })));
         (self.report)(Input::UsesNetwork(needs(|recipe| recipe.network)));
+    }
+}
+
+/// The system whose engine runs a game that the library has as one of `system`, installed from
+/// `recipe` if it has one.
+fn system_of(system: SystemId, recipe: Option<&Recipe>) -> SystemId {
+    match recipe.map(|recipe| recipe.platform) {
+        Some(Platform::Windows) => SystemId::Pc,
+        Some(Platform::Linux) | None => system,
     }
 }
 
@@ -1615,6 +1625,39 @@ mod tests {
     use bathynomos_games::InvalidGameId;
 
     use super::*;
+
+    #[test]
+    fn a_recipe_for_windows_runs_on_the_engine_for_windows_games()
+    -> Result<(), bathynomos_recipe::RecipeError> {
+        let recipe = r#"
+format = 1
+id = "example-quest"
+revision = 1
+type = "game"
+title = "Example Quest"
+version = "1.0"
+licence = "GPL-2.0-only"
+sources = "https://example.org/quest"
+build = "official"
+processors = ["x86_64"]
+platform = "windows"
+exec = ["{program}/quest.exe"]
+
+[[download]]
+url = "https://example.org/quest.exe"
+size = 1
+sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+kind = "file"
+name = "quest.exe"
+"#;
+        let windows = Recipe::parse(recipe)?;
+        let linux = Recipe::parse(&recipe.replace("platform = \"windows\"", ""))?;
+        let system = |recipe| system_of(SystemId::Native, recipe);
+        assert_eq!(system(Some(&windows)), SystemId::Pc);
+        assert_eq!(system(Some(&linux)), SystemId::Native);
+        assert_eq!(system_of(SystemId::Gba, None), SystemId::Gba);
+        Ok(())
+    }
 
     #[test]
     fn a_start_is_cancelled_by_a_stop_and_leaves_the_other_commands_in_order() {

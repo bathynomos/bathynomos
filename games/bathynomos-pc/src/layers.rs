@@ -20,6 +20,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
+use bathynomos_engine::unit::control_socket_path;
 use bathynomos_program::layers::{Layer, Mounts, Saves, Scratch};
 use bathynomos_program::network;
 use bathynomos_recipe_run::{Installed, own_cache};
@@ -79,7 +80,8 @@ const SETUP: &str = "setup";
 pub struct Layers(Mounts);
 
 impl Layers {
-    /// Mounts the layers, then hides the directories they are made of.
+    /// Mounts the layers, then hides the directories they are made of and the
+    /// control socket, which listens by then.
     pub fn mount(
         environment: &Environment,
         content: Content<'_>,
@@ -121,6 +123,10 @@ impl Layers {
         }
         layers.0.hide(saves.path())?;
         layers.0.hide(cache)?;
+        // Beside it is the socket that takes the reports of crashes.
+        layers
+            .0
+            .bind(Path::new("/dev/null"), &control_socket_path()?)?;
         Ok(layers)
     }
 

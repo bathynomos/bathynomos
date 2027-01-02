@@ -350,12 +350,27 @@ fn what_goes_with_windows_alone_is_refused_elsewhere() {
             changed(&windows, "{program}/server", "server"),
             "companion.exec does not start with a program below {program}",
         ),
+        (
+            changed(
+                &windows,
+                "[environment]",
+                "[environment]\nWINEPREFIX = \"/\"",
+            ),
+            "a recipe cannot set \"WINEPREFIX\"",
+        ),
     ] {
         assert_eq!(
             Recipe::parse(&recipe),
             Err(RecipeError::Invalid(why.to_owned()))
         );
     }
+    // A program for Linux may bring a Wine of its own.
+    let linux = changed(
+        GAME,
+        "[environment]",
+        "[environment]\nWINEPREFIX = \"{home}\"",
+    );
+    assert!(Recipe::parse(&linux).is_ok());
 }
 
 #[test]

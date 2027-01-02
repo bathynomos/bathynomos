@@ -13,15 +13,13 @@ use std::time::{Duration, Instant};
 
 use anyhow::Context as _;
 use bathynomos_engine::unit::{notify_progress, runtime_directory};
-use bathynomos_program::child::signal_all;
+use bathynomos_program::child::end_all;
 use bathynomos_program::layers::{Mounts, Saves, remove_tree};
 use bathynomos_program::{Exit, Failure, StatusContext as _, namespace};
 use bathynomos_recipe::Command;
 use bathynomos_recipe_run::{
     Installed, PLAYER_LAYERS, SETUP, each_line, process, read_recipe, spawn,
 };
-use rustix::io::Errno;
-use rustix::process::{Signal, WaitOptions, waitpid};
 
 use crate::Prepare;
 
@@ -90,8 +88,7 @@ fn follow(command: &Command) -> Result<(ExitStatus, Vec<String>), Failure> {
         last_lines(reader, |thousandths| progress.tell(thousandths))
     });
     let status = first.wait().status(Exit::FAILURE)?;
-    signal_all(Signal::KILL).status(Exit::FAILURE)?;
-    while !matches!(waitpid(None, WaitOptions::empty()), Err(Errno::CHILD)) {}
+    end_all().status(Exit::FAILURE)?;
     let lines = output
         .join()
         .map_err(|_| anyhow::anyhow!("the output of the preparation was not read"))
