@@ -106,9 +106,15 @@ pub fn run(run: &Run) -> Result<Exit, Failure> {
             .status(Exit::WaylandLost.status())?;
     }
     let (requests, receiver) = calloop::channel::channel();
+    let mut session = Session::new(
+        requests,
+        PictureSettings::default(),
+        run.vibration,
+        ControllerHints::default(),
+    );
     let handle = event_loop.handle();
     let (stage, child, layers) = if game.environment.is_prepared() {
-        let (stage, child, layers) = game.start()?;
+        let (stage, child, layers) = game.start(&mut session)?;
         (stage, child, Some(layers))
     } else {
         let (stage, child) = game.prepare().status(Exit::FAILURE)?;
@@ -122,18 +128,13 @@ pub fn run(run: &Run) -> Result<Exit, Failure> {
         stage,
         child,
         exit: None,
-        session: Session::new(
-            requests,
-            PictureSettings::default(),
-            run.vibration,
-            ControllerHints::default(),
-        ),
+        session,
         reports,
         signal: event_loop.get_signal(),
         handle: handle.clone(),
     };
     if app.layers.is_some() {
-        app.started().status(Exit::FAILURE)?;
+        app.started();
     }
 
     handle
@@ -258,8 +259,9 @@ impl Game {
         Ok((Stage::Preparing(preparation), child))
     }
 
-    /// Mounts the layers and starts the game's program, in its own directory.
-    fn start(&self) -> Result<(Stage, Child, Layers), Failure> {
+    /// Listens to the shell, mounts the layers and starts the game's program, in
+    /// its own directory.
+    fn start(&self, session: &mut Session) -> Result<(Stage, Child, Layers), Failure> {
         let content = if self.installed {
             Content::Setup(&self.content_dir)
         } else {
@@ -272,6 +274,7 @@ impl Game {
                 error,
             })?;
         }
+        session.listen().status(Exit::FAILURE)?;
         let mount = || {
             Layers::mount(
                 &self.environment,
@@ -307,13 +310,11 @@ impl Game {
 
 impl App {
     /// The game's program was started.
-    fn started(&mut self) -> anyhow::Result<()> {
-        self.session.listen()?;
+    fn started(&mut self) {
         if let Some(display) = &mut self.display {
             display.started();
         }
         self.session.started();
-        Ok(())
     }
 
     /// Collects every process that has ended: as PID 1 of the unit, the engine
@@ -352,11 +353,11 @@ impl App {
                     .install(preparation)
                     .status(Exit::FAILURE)?;
                 tracing::info!("environment prepared");
-                let (stage, child, layers) = self.game.start()?;
+                let (stage, child, layers) = self.game.start(&mut self.session)?;
                 self.layers = Some(layers);
                 self.child = child;
                 self.stage = stage;
-                self.started().status(Exit::FAILURE)?;
+                self.started();
             }
             Stage::Playing(mut watch) => {
                 if !status.success() && !watch.saw_server().status(Exit::FAILURE)? {

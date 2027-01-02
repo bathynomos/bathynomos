@@ -138,6 +138,27 @@ fn the_layers_and_the_engine_s_files_are_out_of_the_game_s_reach() -> TestResult
 }
 
 #[test]
+fn a_game_cannot_take_the_place_of_the_control_socket() -> TestResult {
+    let mut console = Console::new()?;
+    let script = format!(
+        r#"
+        socket="$RUNTIME_DIRECTORY/game.sock"
+        {{ [ ! -S "$socket" ] || echo seen; }} > socket
+        {{ rm -f "$socket" || mv "$socket" "$socket.old"; }} 2> /dev/null && echo taken >> socket
+        {FOREVER}"#
+    );
+    let mut game = console.play("ann", &script)?;
+    game.ready()?;
+    let bin = console.path("saves/ann/game/bin");
+    wait_for(&bin.join("started"))?;
+    assert_eq!(fs::read_to_string(bin.join("socket"))?, "");
+    zbus::block_on(game.control()?.state())?;
+    game.signal("TERM")?;
+    assert_eq!(game.status()?, 0);
+    Ok(())
+}
+
+#[test]
 fn the_environment_is_prepared_once_for_each_version_of_proton() -> TestResult {
     let mut console = Console::new()?;
     console.play("ann", "")?.wait()?;
