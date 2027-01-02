@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use bathynomos_reader_core::shelf::Key;
 use jiff::Timestamp;
-use uuid::Uuid;
 
 /// In the order of their pages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -43,8 +42,11 @@ pub enum Id {
     Song(String),
     /// By the first of its files.
     Audiobook(String),
-    Podcast(Uuid),
+    /// By the shelf of its episodes.
+    Podcast(String),
     PodcastEpisode(String),
+    /// One that the player does not follow, by the address of its feed.
+    FoundPodcast(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]

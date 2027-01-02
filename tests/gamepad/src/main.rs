@@ -71,9 +71,9 @@ struct Machine {
 }
 
 impl Machine {
-    /// How long to wait here for what must not take more than `limit` on a real processor.
-    fn wait_time(self, limit: Duration) -> Duration {
-        if self.emulated { limit * 10 } else { limit }
+    /// How long to wait here for what may take `time` on a real processor.
+    fn wait_time(self, time: Duration) -> Duration {
+        if self.emulated { time * 10 } else { time }
     }
 }
 

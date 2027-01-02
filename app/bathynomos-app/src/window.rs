@@ -8,9 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, anyhow};
 use bathynomos_design::text_entry::Arrangement;
-use bathynomos_media::Songs;
 use bathynomos_media::source::Source;
-use bathynomos_media_pages::{Equipment, MediaSpace, language, new_media_space};
+use bathynomos_media_pages::{Equipment, MediaSpace, Sounds, language, new_media_space};
 use bathynomos_reader_core::library::Library;
 use bathynomos_reader_core::novel::text::Text;
 use bathynomos_reader_core::state::Preferences;
@@ -25,12 +24,12 @@ use cxx_qt_lib::{
 const VIEW: &str = "qrc:/qt/qml/BathynomOS/App/qml/Main.qml";
 
 /// Shows the pages of what `source` has until the player leaves, and the books of
-/// `library` and the `songs` in them; the `equipment` plays the films. `listen` has the
+/// `library` and the `sounds` in them; the `equipment` plays the films. `listen` has the
 /// controllers drive them.
 pub fn run(
     source: Arc<dyn Source>,
     library: Arc<Library>,
-    songs: Arc<Songs>,
+    sounds: Sounds,
     equipment: Equipment,
     kept: Kept,
     listen: impl FnOnce(&MediaSpace) -> anyhow::Result<()>,
@@ -70,7 +69,7 @@ pub fn run(
         .context("the books cannot be read")?;
     pages
         .as_mut()
-        .open_sound(songs, &equipment.program)
+        .open_sound(sounds, &equipment.program)
         .context("the music cannot play")?;
     pages
         .as_mut()

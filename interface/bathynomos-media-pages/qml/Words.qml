@@ -93,6 +93,11 @@ QtObject {
         return film?.scene === undefined ? time : qsTr("%1 · Scene %2").arg(time).arg(number(film.scene));
     }
 
+    // From a number of milliseconds since 1970.
+    function date(published: real): string {
+        return new Date(published).toLocaleDateString(Qt.locale(), Locale.ShortFormat);
+    }
+
     // How long something takes, from a number of minutes.
     function minutes(count: int): string {
         const [hours, minutes] = [Math.floor(count / 60), count % 60];

@@ -19,6 +19,29 @@ pub mod ffi {
         type QUrl = cxx_qt_lib::QUrl;
         include!("cxx-qt-lib/qvariant.h");
         type QVariant = cxx_qt_lib::QVariant;
+        include!("cxx-qt-lib/qstring.h");
+        type QString = cxx_qt_lib::QString;
+    }
+
+    // SAFETY: a type of the text entry bridge, declared with its header.
+    #[namespace = "Qt"]
+    unsafe extern "C++" {
+        include!("bathynomos-design/src/text_entry_bridge.cxxqt.h");
+        type Key = bathynomos_design::text_entry::HardwareKey;
+    }
+
+    // SAFETY: the QObject of the text entry bridge, declared with its header.
+    #[namespace = "bathynomos"]
+    unsafe extern "C++" {
+        include!("bathynomos-design/src/text_entry_bridge.cxxqt.h");
+        type TextEntryView = bathynomos_design::text_entry::TextEntryView;
+    }
+
+    // SAFETY: an enum of the same header. cxx-qt puts those of a QObject in no
+    // namespace.
+    unsafe extern "C++" {
+        include!("bathynomos-design/src/text_entry_bridge.cxxqt.h");
+        type TouchPhase = bathynomos_design::text_entry::TouchPhase;
     }
 
     // SAFETY: cxx-qt-lib's helper constructs the object with its default constructor.
@@ -41,6 +64,8 @@ pub mod ffi {
         BookShows,
         SoundShows,
         FilmShows,
+        SearchShows,
+        FoundShows,
     }
 
     #[qenum(MediaSpace)]
@@ -69,6 +94,9 @@ pub mod ffi {
     #[qenum(MediaSpace)]
     enum Action {
         Open,
+        Find,
+        Follow,
+        Unfollow,
     }
 
     /// The buttons that a key stands for, in the order of a controller's.
@@ -127,7 +155,7 @@ pub mod ffi {
 
     /// What is seen of what is heard, and what is chosen over it.
     #[qenum(MediaSpace)]
-    enum Face {
+    enum SoundFace {
         /// What plays, and what comes after it.
         CoverFace,
         WordsFace,
@@ -189,7 +217,7 @@ pub mod ffi {
         AllLanguages,
     }
 
-    /// Why a book did not open.
+    /// Why a book did not open, or a podcast was not found.
     #[qenum(MediaSpace)]
     enum Trouble {
         NoTrouble,
@@ -198,6 +226,12 @@ pub mod ffi {
         Refused,
         Unreachable,
         Failed,
+        /// None has this name, or none is at this address.
+        NoPodcast,
+        /// The feed of the podcast to follow does not answer, or is none.
+        NotFollowed,
+        /// The podcasts that are followed are not kept as the player wants them.
+        NotKept,
     }
 
     // SAFETY: the declarations below are generated into C++ by cxx-qt and implemented
@@ -210,15 +244,26 @@ pub mod ffi {
         #[qproperty(Shown, shown)]
         // Nothing was told yet of what the player has.
         #[qproperty(bool, waiting)]
+        // What is typed to look for a podcast, why it found none, and whether an answer is
+        // waited for.
+        #[qproperty(*mut TextEntryView, text_entry, READ = text_entry, CONSTANT)]
+        #[qproperty(Trouble, search_trouble)]
+        #[qproperty(bool, searching)]
+        // The words that found the podcasts of the page.
+        #[qproperty(QString, sought)]
+        // A podcast is on its way among the others.
+        #[qproperty(bool, following)]
         // The sections of each page: their `heading`, and their `entries`. What a page
         // showed last stays while another is over it.
         #[qproperty(QList_QVariant, home)]
         #[qproperty(QList_QVariant, medium)]
         #[qproperty(QList_QVariant, title)]
+        #[qproperty(QList_QVariant, found)]
         // The section and the entry that have the focus on each.
         #[qproperty(QPoint, home_focus)]
         #[qproperty(QPoint, medium_focus)]
         #[qproperty(QPoint, title_focus)]
+        #[qproperty(QPoint, found_focus)]
         // The media that have a page, and the one whose page is open.
         #[qproperty(QList_QVariant, media)]
         #[qproperty(Medium, open_medium)]
@@ -384,7 +429,24 @@ pub mod ffi {
         #[qinvokable]
         fn suspend_film(self: Pin<&mut MediaSpace>);
 
-        /// The player has read why a book did not open.
+        fn text_entry(self: &MediaSpace) -> *mut TextEntryView;
+        /// A key of the keyboard goes down or up while the player types.
+        #[qinvokable]
+        fn type_key(self: Pin<&mut MediaSpace>, key: Key, text: &QString, pressed: bool);
+        /// A finger on the keyboard of the screen, whose sides are 0 and 1.
+        #[qinvokable]
+        fn touch_keyboard(
+            self: Pin<&mut MediaSpace>,
+            finger: i32,
+            phase: TouchPhase,
+            x: f64,
+            y: f64,
+        );
+        /// A finger puts the caret at a position of the text.
+        #[qinvokable]
+        fn place_caret(self: Pin<&mut MediaSpace>, position: i32);
+
+        /// The player has read why a book did not open, or a podcast was not followed.
         #[qinvokable]
         fn forget_trouble(self: Pin<&mut MediaSpace>);
     }

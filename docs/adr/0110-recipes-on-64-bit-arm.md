@@ -16,7 +16,7 @@ The ARM image left out the programs of recipes, because a recipe said nothing of
 
 **What a console cannot run is not offered.** A catalogue, and the list of BathynomOS's own apps, leave it out, so an update that drops a processor is not offered there either, and the installed version stays. The player put the file on a drive: that one is among the files that are not added, with "Can't run on this console".
 
-**The ARM image gets what the other has for recipes**: the engine `native`, the files of [recipe-offers.txt](../../protocols/recipe-offers.txt), and what unpacks the downloads. Until then it does not offer recipes. Windows games stay out (0050).
+**The ARM image has what the other has for recipes**: the engine `native`, the files of [recipe-offers.txt](../../protocols/recipe-offers.txt), with the Vulkan drivers of its machines, and what unpacks the downloads. Every night, in a VM, a native game is added from a drive to that image, and plays. Windows games stay out (0050).
 
 ## Alternatives rejected
 - **A recipe for each processor**: two games in the library, each with its saves, and a player who must know which to take.
