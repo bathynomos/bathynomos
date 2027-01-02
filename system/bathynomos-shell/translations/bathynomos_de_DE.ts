@@ -3035,7 +3035,7 @@
     <message>
         <source>Stop playing together</source>
         <extracomment>Ends the link of a game with that of a player on another console.</extracomment>
-        <translation>Nicht mehr zusammen spielen</translation>
+        <translation>Zusammenspiel beenden</translation>
     </message>
     <message>
         <source>Close app</source>
