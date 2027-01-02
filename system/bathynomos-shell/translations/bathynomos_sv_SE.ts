@@ -1844,10 +1844,6 @@
         <source>Plug the drive into the console.</source>
         <translation>Anslut enheten till konsolen.</translation>
     </message>
-    <message>
-        <source>For PlayStation 2 games, also copy the system software of your own console.</source>
-        <translation>För PlayStation 2-spel, kopiera även systemprogramvaran från din egen konsol.</translation>
-    </message>
 </context>
 <context>
     <name>ImportView</name>

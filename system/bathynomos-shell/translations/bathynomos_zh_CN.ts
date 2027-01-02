@@ -1836,10 +1836,6 @@
         <source>Plug the drive into the console.</source>
         <translation>将U盘插入主机。</translation>
     </message>
-    <message>
-        <source>For PlayStation 2 games, also copy the system software of your own console.</source>
-        <translation>如需玩PlayStation 2游戏，请同时复制自己主机的系统软件。</translation>
-    </message>
 </context>
 <context>
     <name>ImportView</name>

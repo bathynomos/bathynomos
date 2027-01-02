@@ -556,12 +556,11 @@ Hints: B Back, A Install or Update on the button, Choose on a row.
 
 ### Import help
 
-T4 Stage, title "Prepare a USB drive", opened by "How to prepare the drive" here, from Settings > Games and from first boot. The only screen that names file types. Body "BathynomOS takes .bathynomos packages, whole folders or installers of Windows games, and game files: <extension list>. To show a cover, put a PNG or JPEG image with the same name next to a game." The extension list is generated from the systems the console supports ([technical-needs.md](technical-needs.md#supported-file-types)), so it grows with each milestone that adds a system; it is in the body, the shorter column, to leave it room at every screen and interface size. Control group: four numbered rows of body text.
+T4 Stage, title "Prepare a USB drive", opened by "How to prepare the drive" here, from Settings > Games and from first boot. The only screen that names file types. Body "BathynomOS takes .bathynomos packages, whole folders or installers of Windows games, and game files: <extension list>. To show a cover, put a PNG or JPEG image with the same name next to a game." The extension list is generated from the systems the console supports ([technical-needs.md](technical-needs.md#supported-file-types)), so it grows with each milestone that adds a system; it is in the body, the shorter column, to leave it room at every screen and interface size. Control group: three numbered rows of body text.
 
 1. "On a computer, format the drive as exFAT or FAT32." (unverified: the list depends on the filesystems the image's udisks2 and kernel mount; NTFS and ext4 likely.)
 2. "Copy your games anywhere on the drive."
-3. "For PlayStation 2 games, also copy the system software of your own console."
-4. "Plug the drive into the console."
+3. "Plug the drive into the console."
 
 Hints: B Back.
 

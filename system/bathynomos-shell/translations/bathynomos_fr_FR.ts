@@ -1844,10 +1844,6 @@
         <source>Plug the drive into the console.</source>
         <translation>Branchez la clé sur la console.</translation>
     </message>
-    <message>
-        <source>For PlayStation 2 games, also copy the system software of your own console.</source>
-        <translation>Pour les jeux PlayStation 2, copiez aussi le logiciel système de votre propre console.</translation>
-    </message>
 </context>
 <context>
     <name>ImportView</name>

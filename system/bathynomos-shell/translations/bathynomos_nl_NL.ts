@@ -1844,10 +1844,6 @@
         <source>Plug the drive into the console.</source>
         <translation>Sluit de stick aan op de console.</translation>
     </message>
-    <message>
-        <source>For PlayStation 2 games, also copy the system software of your own console.</source>
-        <translation>Zet voor PlayStation 2-games ook de systeemsoftware van je eigen console erop.</translation>
-    </message>
 </context>
 <context>
     <name>ImportView</name>

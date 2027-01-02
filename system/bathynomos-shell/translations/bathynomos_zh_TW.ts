@@ -1836,10 +1836,6 @@
         <source>Plug the drive into the console.</source>
         <translation>將隨身碟插入主機。</translation>
     </message>
-    <message>
-        <source>For PlayStation 2 games, also copy the system software of your own console.</source>
-        <translation>若要玩 PlayStation 2 遊戲，也請複製自己主機的系統軟體。</translation>
-    </message>
 </context>
 <context>
     <name>ImportView</name>

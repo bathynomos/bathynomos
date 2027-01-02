@@ -10,7 +10,7 @@ BathynomOS ships no such file. 0022 lets a player bring their own, has BathynomO
 [0020](0020-offline-first-and-player-engines.md) rejects recognising files brought for a player engine, because they may be keys that open a protection, for an engine BathynomOS knows nothing about. This record is about something else: the software of a console whose core BathynomOS ships. Keys stay as 0020 and 0022 have them: BathynomOS never recognises one, nor asks for one.
 
 ## Decision
-- **The words.** BathynomOS says "the system software of a PlayStation 2", never BIOS or firmware. The console is named where the player has to know which one: in the game's details, which name it already, in the import, in its help, in the entry of its copy in Downloads and in Storage. The last four are a new exception to the first principle of [experience.md](../design/experience.md#principles).
+- **The words.** BathynomOS says "the system software of a PlayStation 2", never BIOS or firmware. The console is named where the player has to know which one: in the game's details, which name it already, in the import, in the entry of its copy in Downloads and in Storage. The last three are a new exception to the first principle of [experience.md](../design/experience.md#principles).
 - **The player copies it to the drive like a game**, anywhere on it, under any name, by itself or in a ZIP archive, as 0018 has it for games.
 - **It is recognised by its structure**, as a disc is. For the PlayStation 2: a file of 4 to 8 MiB, both included, whose first 512 KiB hold the table of files that starts with `RESET` and `ROMDIR`, and a `ROMVER`, which gives its region and version. The scan opens only files of that size whose extension is not one of another kind of game, picture, sound or film. A file that does not match is ignored, as any file that is no game. BathynomOS keeps no list of known copies, and does not judge the one it finds. Another console that needs its software gets its own rule in the record of its core.
 - **In the import** it has a row above the games, selected, and is copied before them. A drive that holds nothing else to import is a drive with something to import: the list then has that row alone, and its texts say "system software" where they count games ([content.md](../design/content.md#import)).
@@ -36,7 +36,7 @@ That says nothing of the games that were sold, which call functions of the conso
 - **Shipping an old free replacement.** The one the core's authors once wrote (FPS2BIOS) is no longer developed, and starts few games (both unverified).
 
 ## Consequences
-- These changed with it: the import, its notices and its help, the page of a game, Storage and their texts in [content.md](../design/content.md), the principle in [experience.md](../design/experience.md#principles), the [review checklist](../design/review-checklist.md), the navigation graph and the engine manifest's document.
+- These changed with it: the import, its notices, the page of a game, Storage and their texts in [content.md](../design/content.md), the principle in [experience.md](../design/experience.md#principles), the [review checklist](../design/review-checklist.md), the navigation graph and the engine manifest's document.
 - A damaged copy whose table can be read is accepted. LRPS2 does not check it, so its games may stop, or show a black picture without stopping. Nothing tells the player why: a new copy replaces it.
 
 ## What would change this

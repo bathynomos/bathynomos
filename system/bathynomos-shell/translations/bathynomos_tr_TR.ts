@@ -1836,10 +1836,6 @@
         <source>Plug the drive into the console.</source>
         <translation>Sürücüyü konsola takın.</translation>
     </message>
-    <message>
-        <source>For PlayStation 2 games, also copy the system software of your own console.</source>
-        <translation>PlayStation 2 oyunları için kendi konsolunuzun sistem yazılımını da kopyalayın.</translation>
-    </message>
 </context>
 <context>
     <name>ImportView</name>

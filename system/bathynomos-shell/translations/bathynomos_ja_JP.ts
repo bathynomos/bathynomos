@@ -1836,10 +1836,6 @@
         <source>Plug the drive into the console.</source>
         <translation>USBメモリーを本体に接続。</translation>
     </message>
-    <message>
-        <source>For PlayStation 2 games, also copy the system software of your own console.</source>
-        <translation>PlayStation 2のゲームには、お持ちの本体のシステムソフトウェアもコピーしてください。</translation>
-    </message>
 </context>
 <context>
     <name>ImportView</name>

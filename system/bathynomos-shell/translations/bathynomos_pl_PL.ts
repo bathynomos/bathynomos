@@ -1852,10 +1852,6 @@
         <source>Plug the drive into the console.</source>
         <translation>Podłącz pamięć do konsoli.</translation>
     </message>
-    <message>
-        <source>For PlayStation 2 games, also copy the system software of your own console.</source>
-        <translation>Do gier na PlayStation 2 skopiuj też oprogramowanie systemowe własnej konsoli.</translation>
-    </message>
 </context>
 <context>
     <name>ImportView</name>

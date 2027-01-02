@@ -1836,10 +1836,6 @@
         <source>Plug the drive into the console.</source>
         <translation>드라이브를 본체에 꽂으세요.</translation>
     </message>
-    <message>
-        <source>For PlayStation 2 games, also copy the system software of your own console.</source>
-        <translation>PlayStation 2 게임은 직접 소유한 본체의 시스템 소프트웨어도 복사하세요.</translation>
-    </message>
 </context>
 <context>
     <name>ImportView</name>

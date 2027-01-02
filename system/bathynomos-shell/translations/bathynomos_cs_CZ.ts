@@ -1852,10 +1852,6 @@
         <source>Plug the drive into the console.</source>
         <translation>Připojte disk ke konzoli.</translation>
     </message>
-    <message>
-        <source>For PlayStation 2 games, also copy the system software of your own console.</source>
-        <translation>Pro hry na PlayStation 2 zkopírujte i systémový software své vlastní konzole.</translation>
-    </message>
 </context>
 <context>
     <name>ImportView</name>
