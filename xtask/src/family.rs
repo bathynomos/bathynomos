@@ -52,7 +52,7 @@ pub fn card(args: &CardArgs) -> Result<()> {
     let kind = if args.self_test { "self-test-" } else { "" };
     let card = dir.join(format!("bathynomos-{kind}{}.raw", args.machine));
     if args.self_test {
-        self_test::make(&image, &card)?;
+        self_test::make_card(&image, &card)?;
     } else {
         fs::copy(&image, &card)
             .with_context(|| format!("failed to copy {} to {}", image.display(), card.display()))?;

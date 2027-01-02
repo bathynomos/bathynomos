@@ -18,8 +18,9 @@ Level 4 of the tests is "a self-test USB drive", for the day a real machine exis
 |---|---|
 | `report.toml` | The machine (firmware or device tree), the displays with their EDID, the input devices with what they can send, every device with its driver, those without one first; when each program of the session was up, what `bathynomos-machine` learnt from the drivers ([0048](0048-what-a-machine-can-run.md)), and the verdicts of the tests; the memory and the processor time that each part of BathynomOS took, over the whole start and during a game ([0098](0098-memory-for-the-game-first.md)) |
 | `journal.export` | The whole journal, kernel included, in the [Journal Export Format](https://systemd.io/JOURNAL_EXPORT_FORMATS/) |
-| `crashes/` | The core dumps of the session, but one that would not leave room for the journal |
+| `crashes/` | The core dumps of the session in that start, but one that would not leave room for the journal |
 
+- A new folder takes the place of the oldest ones once less than 64 MB are left.
 - Folders are numbered, because a machine without a battery for its clock does not know the date.
 - It is what a [twin](../../tests/twins/README.md) and an entry of the [hardware log](../hardware-log.md) are made from.
 - Nothing is sent anywhere. The report holds identifiers of the player's devices, such as the serial number in the EDID of a display and hardware addresses in the journal: whoever publishes one removes them first.

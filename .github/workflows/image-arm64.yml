@@ -11,6 +11,8 @@ on:
       - image/arm64/**
       - image/mkosi.conf.d/arm64/**
       - image/mkosi.profiles/h700/**
+      - image/mkosi.profiles/switch/**
+      - image/card/**
       - tests/u-boot/**
       - xtask/src/machines/**
       - docs/arm-machines.md
@@ -18,7 +20,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: The version to build, whose files the artifacts release-arm64 and release-h700 hold
+        description: The version to build, whose files the artifact release-arm64 and that of each family hold
         type: string
         required: true
   # For the changes of what both images share.
@@ -145,7 +147,7 @@ jobs:
       matrix:
         # The families of ADR 0069. Those of a release are also in FAMILIES, in the crate
         # bathynomos-release, and in the action sign-boot-files.
-        family: [h700]
+        family: [h700, switch]
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 240
     permissions:

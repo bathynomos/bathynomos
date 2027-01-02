@@ -18,7 +18,7 @@ pub const IMAGE_ID: &str = "bathynomos";
 pub const CHECKSUMS: &str = "SHA256SUMS";
 
 /// The families of machines whose updates a release holds (ADR 0069), all for 64-bit ARM.
-pub const FAMILIES: [&str; 1] = ["h700"];
+pub const FAMILIES: [&str; 2] = ["h700", "switch"];
 
 /// The identifier of the image, that of `family` if there is one. The files of an update start
 /// with it, so a console takes its own only.

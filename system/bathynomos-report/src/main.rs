@@ -1,5 +1,7 @@
 //! bathynomos-report: writes what is known of the machine and of its start to the self-test
-//! drive ([ADR 0061](../../../docs/adr/0061-a-drive-that-tests-a-machine.md)).
+//! drive ([ADR 0061](../../../docs/adr/0061-a-drive-that-tests-a-machine.md)), or to the card of
+//! a console until its first screen
+//! ([ADR 0069](../../../docs/adr/0069-a-family-with-a-kernel-of-its-own.md)).
 //!
 //! It runs beside the session and needs nothing of it, so that a machine whose screen stays
 //! dark leaves a report too. The power may be cut at any time: everything is on the drive a
@@ -32,7 +34,8 @@ const INTERVAL: Duration = Duration::from_secs(5);
 /// Where systemd-coredump keeps the memory of the programs that crashed.
 const CORE_DUMPS: &str = "/var/lib/systemd/coredump";
 
-/// What core dumps leave free on the drive: a long journal is smaller.
+/// What the core dumps and the older reports leave free on the drive: a long journal is
+/// smaller.
 const RESERVE: u64 = 64 << 20;
 
 /// The file that sums up the machine and its start.
@@ -71,7 +74,8 @@ fn run() -> anyhow::Result<()> {
     let root = Path::new("/");
     let mut session = Session::default();
     let mut cost = Cost::default();
-    let mut folder = Folder::create(&drive, &Facts::read(root).machine.label())?;
+    let boot = folder::this_boot()?;
+    let mut folder = Folder::create(&drive, &Facts::read(root).machine.label(), RESERVE)?;
     tracing::info!(folder = %folder.path().display(), "writing the report");
     let mut ending = false;
     let mut failure = String::new();
@@ -86,7 +90,7 @@ fn run() -> anyhow::Result<()> {
         let failures: Vec<String> = [
             folder.write_report(&report),
             folder.append_journal(),
-            folder.copy_core_dumps(Path::new(CORE_DUMPS), RESERVE),
+            folder.copy_core_dumps(Path::new(CORE_DUMPS), &boot, RESERVE),
         ]
         .into_iter()
         .filter_map(|written| Some(format!("{:#}", written.err()?)))
