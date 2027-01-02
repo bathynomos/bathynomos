@@ -6,6 +6,8 @@ import QtQuick
 QtObject {
     readonly property int windowWidth: 1120
     readonly property int windowHeight: 740
+    // More than any system takes for the title of a window.
+    readonly property int titleBar: 48
     readonly property int smallestWidth: 860
     readonly property int smallestHeight: 560
 

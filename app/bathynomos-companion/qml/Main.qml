@@ -9,8 +9,9 @@ ApplicationWindow {
 
     required property string style
 
-    width: Tokens.windowWidth
-    height: Tokens.windowHeight
+    // A small screen shows the whole window, with the bar that the system puts on it.
+    width: Math.min(Tokens.windowWidth, Screen.desktopAvailableWidth)
+    height: Math.min(Tokens.windowHeight, Screen.desktopAvailableHeight - Tokens.titleBar)
     minimumWidth: Tokens.smallestWidth
     minimumHeight: Tokens.smallestHeight
     visible: true
