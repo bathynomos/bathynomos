@@ -211,10 +211,10 @@ impl Plugins {
         let folder = self.folder.join(&manifest.id);
         let replaced = passing.path().join(REPLACED);
         if folder.exists() {
-            move_folder(&folder, &replaced)?;
+            move_folder(&folder, &replaced, interrupt)?;
         }
-        if let Err(error) = move_folder(&new, &folder) {
-            if replaced.exists() && move_folder(&replaced, &folder).is_err() {
+        if let Err(error) = move_folder(&new, &folder, interrupt) {
+            if replaced.exists() && fs::rename(&replaced, &folder).is_err() {
                 // The next start gives it its place back.
                 let _ = passing.keep();
             }
@@ -230,10 +230,11 @@ impl Plugins {
     /// Removes a plugin, and forgets what the player gave it.
     pub fn remove(&self, plugin: &Plugin) -> io::Result<()> {
         let passing = TempDir::with_prefix_in(PASSING, &self.folder)?;
-        move_folder(&plugin.folder, &passing.path().join("removed"))?;
+        fs::rename(&plugin.folder, passing.path().join("removed"))?;
         match fs::remove_file(self.given_path(&plugin.manifest.id)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-            _ => passing.close(),
+            // What cannot be deleted yet goes at the next start.
+            _ => Ok(()),
         }
     }
 
@@ -269,19 +270,23 @@ impl Plugins {
 
 /// Moves the folder of a plugin. Windows refuses it while another program has one of its files
 /// open, as an antivirus does for a moment with each program that was just written.
-fn move_folder(from: &Path, to: &Path) -> io::Result<()> {
+fn move_folder(from: &Path, to: &Path, interrupt: &Interrupt) -> io::Result<()> {
+    const ACCESS_DENIED: i32 = 5;
+    const SHARING_VIOLATION: i32 = 32;
     let end = Instant::now() + PATIENCE;
     loop {
-        match fs::rename(from, to) {
-            Err(error)
-                if cfg!(windows)
-                    && error.kind() == io::ErrorKind::PermissionDenied
-                    && Instant::now() < end =>
-            {
-                thread::sleep(PAUSE);
-            }
-            moved => return moved,
+        let moved = fs::rename(from, to);
+        let is_held = cfg!(windows)
+            && moved.as_ref().is_err_and(|error| {
+                matches!(
+                    error.raw_os_error(),
+                    Some(ACCESS_DENIED | SHARING_VIOLATION)
+                )
+            });
+        if !is_held || interrupt.get().is_some() || Instant::now() >= end {
+            return moved;
         }
+        thread::sleep(PAUSE);
     }
 }
 

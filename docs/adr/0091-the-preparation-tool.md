@@ -11,7 +11,7 @@ No version of BathynomOS has been released, so a package of format 1 exists nowh
 
 ## Decision
 ### One program, never required
-- **`bathynomos-prepare` runs on Windows and Linux.** It only reads the player's files, and writes in the folder they name. It needs no installation, no account and no network, and downloads nothing.
+- **`bathynomos-prepare` runs on Windows, Linux and macOS.** It only reads the player's files, and writes in the folder they name. It needs no installation, no account and no network, and downloads nothing.
 - **The console never needs it.** Whatever imports as it is today still does, and no text of the console's interface asks for the tool.
 - **It holds no game, no key and no cover**, and offers none.
 
@@ -27,12 +27,12 @@ What finds and reads games on a drive leaves `bathynomos-library`, and the tool 
 | `bathynomos-library` | The database, the import, the profiles, the installers | the shell |
 | `bathynomos-prepare` | Writing packages, covers and patches | the player's computer |
 
-The first four build on Windows and know neither SQLite, D-Bus nor systemd. A `.chd` is read in a process of its own there too ([0018](0018-game-library.md)): `bathynomos-prepare-disc`, held by the limits of a job object on Windows, and on Linux by those of the process and a filter of its system calls.
+The first four build on Windows and macOS, and know neither SQLite, D-Bus nor systemd. A `.chd` is read in a process of its own there too ([0018](0018-game-library.md)): `bathynomos-prepare-disc`, held by the limits of a job object on Windows, on Linux by those of the process and a filter of its system calls, and on macOS by those of the process and its sandbox.
 
 ### A package
 - **Read back before it appears.** The tool writes a package under a temporary name, finds the game in it with the console's code, and compares the title, the system and the SHA-256 of every file with what it read from the player's. Only then does the package take its name. One that is already there is never replaced without being asked, nor ever by another game of those being prepared.
 - **The same game as the files.** The id is made of the data files ([0031](0031-games-of-several-files.md)), so a game imported from its package finds the saves of the one imported as it was. A test compares both in the real library.
-- **The same bytes from the same files**: no date, no name of a computer, no path, on Windows as on Linux.
+- **The same bytes from the same files**: no date, no name of a computer, no path, on every system.
 - **Stored or deflated, file by file**, by what its first MiB gains: music, films and `.chd` are not compressed twice.
 - **Named by its title**, without what a file system of a drive refuses. Of several games with one title, such as one game on two consoles, the next ones have their system in their name; the same game found twice is prepared once.
 - **Everything the console imports from a drive as files**: cartridges, discs, sets of discs, folders of Windows games. Not:
@@ -97,7 +97,7 @@ A command comes first: it is what the tests drive, and what the window calls. Th
 
 ## Consequences
 - A new kind of file is added in `bathynomos-game-files`, for the console and the tool at once.
-- CI builds and tests the first three crates and the tool on Windows, when one of them changes.
+- CI builds and tests the first three crates and the tool on Windows and macOS, when one of them changes.
 - The tool is released with BathynomOS, with the notices of what it links and the lists of the catalog ([0039](0039-licence-notices-from-the-build.md)). The way it is signed for Windows is open: an unsigned program gets a warning there.
 - A game that a patch changed is not in the catalog: its title is that of the original, unless the player writes one.
 - The size of the patched file is needed beside the package while it is made.

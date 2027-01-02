@@ -40,7 +40,7 @@ source = "the MIT licence and the author that the crates' manifests declare: the
 [[text]]
 file = "objc2.txt"
 crates = ["block2", "dispatch2", "objc2", "objc2-core-foundation", "objc2-encode", "objc2-io-kit"]
-source = "the MIT licence and the author that the crates' manifests declare: their repository has no text"
+source = "https://github.com/madsmtm/objc2/blob/7ae07cf7fd238026137ace8e62f94a43cab4870a/LICENSE-MIT.txt, with the other author that the manifest of dispatch2 names"
 
 [[text]]
 file = "pixman.txt"

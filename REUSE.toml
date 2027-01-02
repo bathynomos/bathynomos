@@ -541,7 +541,7 @@ SPDX-License-Identifier = "MIT"
 [[annotations]]
 path = "image/licenses/objc2.txt"
 precedence = "override"
-SPDX-FileCopyrightText = "Mads Marquart"
+SPDX-FileCopyrightText = ["2026 Mads Marquart", "Mary"]
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]

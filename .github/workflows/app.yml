@@ -164,6 +164,8 @@ jobs:
     needs: macos-texts
     runs-on: macos-26
     timeout-minutes: 15
+    env:
+      APP: /Volumes/BathynomOS/BathynomOS.app/Contents/MacOS/bathynomos-companion
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -172,12 +174,14 @@ jobs:
       - run: tar -xf app.tar
       - run: tools/app/dmg.sh BathynomOS.app BathynomOS-macos.dmg
       - run: hdiutil attach BathynomOS-macos.dmg
-      - run: tests/app/window-macos.sh /Volumes/BathynomOS/BathynomOS.app "$RUNNER_TEMP/window.png"
+      - run: tests/app/window-macos.sh "$APP" "$RUNNER_TEMP/window.png"
+      - name: Open the program for Intel processors
+        run: tests/app/window-macos.sh "$APP" "$RUNNER_TEMP/window-intel.png" arch -x86_64
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: app-release-window-macos
-          path: ${{ runner.temp }}/window.png
+          path: ${{ runner.temp }}/window*.png
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -197,7 +201,7 @@ jobs:
         with:
           packages: >-
             squashfs-tools libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1
-            libxcb-render-util0 libxcb-util1 libxcb-xkb1 libxkbcommon-x11-0
+            libxcb-render-util0 libxcb-shape0 libxcb-util1 libxcb-xkb1 libxkbcommon-x11-0
       - run: cargo build --release --locked --package bathynomos-prepare
       - name: Build the app, which finds Qt beside it
         run: >-

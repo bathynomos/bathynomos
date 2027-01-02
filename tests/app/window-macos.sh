@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 # What window.ps1 does, for the app for macOS:
 #
-#     tests/app/window-macos.sh <BathynomOS.app> <picture.png>
+#     tests/app/window-macos.sh <bathynomos-companion> <picture.png> [<command that starts it>]
 set -euo pipefail
 
 app=$1
 picture=$2
+shift 2
 
 work=$(mktemp -d)
 mkfile -n 4m "$work/Tidewater.gba"
-QT_FORCE_STDERR_LOGGING=1 "$app/Contents/MacOS/bathynomos-companion" "$work" 2> "$work/messages" &
+QT_FORCE_STDERR_LOGGING=1 env "$@" "$app" "$work" 2> "$work/messages" &
 process=$!
 trap 'kill "$process" 2> /dev/null || true; rm -r "$work"' EXIT
 
