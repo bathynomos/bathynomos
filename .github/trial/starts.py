@@ -2,8 +2,10 @@
 import json, os, re, shutil, signal, socket, subprocess, sys, time
 
 MINUTES = float(sys.argv[1])
+# Seconds for which the USB drive answers nothing once the initrd runs, one after the other.
+STALLS = [float(stall) for stall in sys.argv[2:]]
 RESULTS = "out/vm/starts"
-HANG = 120
+HANG = 300 if STALLS else 90
 STARTED = b"\x1b]3008;start="
 
 
@@ -56,7 +58,9 @@ def look(name):
 
 end = time.time() + MINUTES * 60
 count = hangs = 0
-while time.time() < end and hangs < 3:
+while time.time() < end and hangs < 3 and (not STALLS or count < len(STALLS)):
+    stall = STALLS[count] if STALLS else 0
+    stalled = released = None
     shutil.rmtree(RESULTS, ignore_errors=True)
     run = subprocess.Popen(
         ["target/debug/xtask", "vm", "--twin", "tv-1080p", "--scenario", "install", "--label", "starts",
@@ -74,16 +78,22 @@ while time.time() < end and hangs < 3:
         starts = serial.count(STARTED)
         if starts and not first:
             first = time.time() - began
+            if stall:
+                print(qmp(["block_set_io_throttle usb-drive 1 0 0 0 0 0"]), flush=True)
+                stalled = time.time()
+        if stalled and not released and time.time() - stalled > stall:
+            print(qmp(["info blockstats", "block_set_io_throttle usb-drive 0 0 0 0 0 0"]), flush=True)
+            released = time.time()
         if starts >= 2:
             state = "started"
             break
-        if time.time() - began > HANG:
+        if time.time() - (released or began) > HANG:
             state = "HANG"
             break
         time.sleep(0.2)
     count += 1
     took = time.time() - began if began else 0
-    print(f"{count}: {state} first {first or 0:.1f} s, system {took:.1f} s", flush=True)
+    print(f"{count}: {state} stall {stall:.0f} s, first {first or 0:.1f} s, system {took:.1f} s", flush=True)
     if state == "HANG":
         hangs += 1
         look(f"{count}")
