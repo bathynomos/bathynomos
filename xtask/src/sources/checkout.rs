@@ -299,7 +299,7 @@ fn is_commit(reference: &str) -> bool {
     reference.len() == 40 && is_hexadecimal(reference)
 }
 
-fn is_hexadecimal(reference: &str) -> bool {
+pub fn is_hexadecimal(reference: &str) -> bool {
     !reference.is_empty() && reference.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 

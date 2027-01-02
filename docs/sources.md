@@ -21,7 +21,7 @@ oras blob fetch --output bash.tar.zst ghcr.io/bathynomos/bathynomos/sources@sha2
 
 ## Publish them
 
-The workflow `Sources` does it: each day on `main`, for each release before its draft, and by hand. It lists the packages of the two images, takes from `main` what is already published, and fetches the rest from where each recipe says, checked against the hash that the recipe gives. A rehearsal of a release, and a pull request that changes this, fetch what is new and publish nothing.
+The workflow `Sources` does it: each day on `main`, for each release before it is signed, and by hand. It lists the packages of the two images, takes from `main` what is already published, and fetches the rest from where each recipe says, checked against the hash that the recipe gives. A rehearsal of a release, and a pull request that changes this, fetch what is new and publish nothing.
 
 An archive is made again when what it is made from changes: its recipe, for Proton `[proton]` of `sources.toml`, or `METHOD` in `xtask/src/sources/mod.rs`, which every change to what the archives hold must raise.
 

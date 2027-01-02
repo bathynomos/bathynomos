@@ -19,7 +19,7 @@ An image has about 290 source packages for PC and 330 for ARM, counting the cont
 - The packages that a family of machines replaces ([0069](0069-a-family-with-a-kernel-of-its-own.md)) have their recipes in this repository, at the commit of the version. What their boot loaders are built from is in `parts.toml`.
 - `sources.toml` has what no recipe says: where a source has moved, which repositories a recipe names and no longer uses, which submodules of Proton the image does without, which of its directories may not be given out, and where the sources of the files that it takes already built are. The authors of these last ones give no hash for them.
 
-**Each day, and for each release.** The daily run on `main` takes the sources while they still exist, the day after a change of snapshot, and asks again the next day a server that did not answer. A release publishes its list under its number before its draft appears, and stops if a source is missing or if the public cannot read the list.
+**Each day, and for each release.** The daily run on `main` takes the sources while they still exist, the day after a change of snapshot, and asks again the next day a server that did not answer. A release publishes its list under its number before it is signed, and stops if a source is missing or if the public cannot read the list.
 
 ## Alternatives rejected
 - **GitHub releases**, beside the images: nothing is shared between versions, so each would send several GB again, in hundreds of files next to the few that players look for.

@@ -1,6 +1,6 @@
 # Making a release
 
-CI builds, tests and signs a release. The keys belong to the project owner, who decides when there is one, approves its signatures and publishes it. [ADR 0060](adr/0060-releases-signed-outside-ci.md) says how it is built, [ADR 0107](adr/0107-releases-signed-in-protected-jobs.md) how the keys are protected and what risk is left.
+CI builds, tests, signs and publishes a release. The keys belong to the project owner. [ADR 0060](adr/0060-releases-signed-outside-ci.md) says how it is built, [ADR 0107](adr/0107-releases-signed-in-protected-jobs.md) how the keys are protected and what risk is left.
 
 ## Once: make the keys
 
@@ -24,7 +24,7 @@ gpg --homedir ~/bathynomos-keys/update --export --output image/release-key/updat
 
 In the [settings of the repository](https://github.com/bathynomos/bathynomos/settings/environments), under "Environments", create the environment `release`. Set its rules before its secrets:
 
-1. Tick "Required reviewers", and add the project owner alone. Leave "Prevent self-review" unticked: they start the release too.
+1. Leave "Required reviewers" unticked: a release waits for nobody.
 2. Untick "Allow administrators to bypass configured protection rules", then save the rules.
 3. Under "Deployment branches and tags", choose "Selected branches and tags", and add one rule: the branch `main`.
 
@@ -70,22 +70,23 @@ If another name is asked for, change it before the release.
 
 ## Each time
 
-1. **Rehearse.** Start the workflow `release` on `main` with the version, as `1.2.0`, and leave "rehearsal" ticked. It publishes nothing.
-2. **Build.** Start it again without "rehearsal". It builds the version for both processors, plays the scenarios and publishes the sources.
-3. **Approve, twice.** The job "Sign the boot files" then waits, and GitHub notifies the project owner: "Review deployments", tick `release`, "Approve and deploy". A few minutes later, "Sign the list" waits in the same way: from this approval on, every console accepts the files. Approve only a run that you started yourself, and reject any other: it gets the keys. Before the first approval, have somebody read what changed in these jobs since the last release:
+1. **Announce.** In a pull request, write `docs/releases/<version>.md`: what is new for players since the last version, in a few lines. Until it is on `main`, the version cannot be released.
+2. **Rehearse,** if what makes a release changed since the last one. Start the workflow `release` on `main` with the version, as `1.2.0`, and leave "rehearsal" ticked. It publishes nothing.
+3. **Read what gets the keys.** Nobody is asked before the jobs that sign, so read what changed in them since the last release:
 
    ```sh
-   git log --patch v1.1.0..main -- .github/workflows/release.yml .github/actions system/bathynomos-release Cargo.lock
+   git log --patch v1.1.0..main -- .github/workflows .github/actions system/bathynomos-release Cargo.lock
    ```
 
-   The signed files are then in a draft release. A run left waiting holds back the next ones, and fails after 30 days.
-4. **Publish.** Write the notes of the draft on GitHub, keep its link to the sources, then publish it as the latest release. Consoles find it within a day.
+4. **Release.** Start the workflow again without "rehearsal". It stops unless the checks of that commit passed. It builds the version for both processors, plays the scenarios, publishes the sources, signs the files and publishes them as the latest release. Consoles find it within a day.
 
-If a signature fails because of a secret, set it again, then choose "Re-run failed jobs": nothing is built again.
+A release that fails leaves the tag of its version, which the next run of the same version moves.
+
+If a signature fails because of a secret, set it again, then choose "Re-run failed jobs": nothing is built again. The same repairs a publication that GitHub cut short, once its draft, if it left one, is deleted.
 
 ## An alpha
 
-A version to try on a few machines before the first release, numbered below it, as `0.2.0`. It is made and published in the same way, with "alpha" ticked, which only its title shows: never tick "Set as a pre-release", or no console is told of it ([ADR 0060](adr/0060-releases-signed-outside-ci.md)).
+A version to try on a few machines before the first release, numbered below it, as `0.2.0`. It is made and published in the same way, with "alpha" ticked, which only its title shows: never give it the label "Pre-release" on GitHub, or no console is told of it ([ADR 0060](adr/0060-releases-signed-outside-ci.md)).
 
 An alpha settles no format, but consoles are told of the next version as of any update. So a version that could not read the saves or the library of the alpha before it, or that changes its partitions, brings them over first. Without that, it is not published.
 
