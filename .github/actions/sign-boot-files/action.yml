@@ -60,7 +60,7 @@ runs:
           --boot-key "$keys/key.pem" --boot-certificate "$keys/certificate.pem" \
           --update-keyring "$KEYRING"
 
-    # Both wait for the approval of the job that signs the list, up to 30 days.
+    # Kept for a signature of the list that is started again later.
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: signed-files
