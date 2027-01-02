@@ -341,7 +341,7 @@ pub fn files_of(
         return Ok(None);
     };
     for file in &files {
-        if is_cartridge(file, dir)? {
+        if interrupt.get().is_some() || is_cartridge(file, dir)? {
             return Ok(None);
         }
     }
