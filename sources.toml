@@ -23,6 +23,12 @@ sha256 = "e2779db4be65a77e9c0c42d5fed0f09bdffa2c1263a1e761559c7d6996f2d9f9"
 address = "https://ftp.gnu.org/gnu/gdbm/gdbm-1.26.tar.gz"
 sha256 = "6a24504a14de4a744103dcb936be976df6fbe88ccff26065e54c1c47946f4a5e"
 
+# Its authors gave the tag to another commit after the recipe was written. Their release has the
+# same program.
+[moved."git+https://github.com/pallets/markupsafe.git#tag=3.0.4"]
+address = "https://files.pythonhosted.org/packages/38/9b/e422a865e1d5d57d0e509b4e0bf1c1a70a7f6382c29a5aa428df994c8bc8/markupsafe-3.0.4.tar.gz"
+sha256 = "2e9ad7dd851bf45fab9f75cbff4cb493fee9979e8d8c7c9c3ee119022518edd6"
+
 # gmplib.org often does not answer the machines of GitHub.
 [moved."https://gmplib.org/download/gmp/gmp-6.3.0.tar.lz"]
 address = "https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.lz"

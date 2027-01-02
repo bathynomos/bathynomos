@@ -37,10 +37,11 @@ impl Checkout {
             git_dir,
             revision: "FETCH_HEAD".to_owned(),
         };
-        // A recipe may call a commit a tag.
+        // `makepkg` lets a recipe call a commit a tag, and a tag a commit.
         let named = match kind {
-            "tag" if !is_commit(reference) => format!("refs/tags/{reference}"),
-            "tag" | "commit" if is_hexadecimal(reference) => reference.to_owned(),
+            "tag" if is_commit(reference) => reference.to_owned(),
+            "commit" if is_hexadecimal(reference) => reference.to_owned(),
+            "tag" | "commit" => format!("refs/tags/{reference}"),
             _ => bail!("{kind} {reference} does not name one version"),
         };
         let fetch = |arguments: &[&str]| {
@@ -356,7 +357,12 @@ mod tests {
         let commit = repository(&source)?;
         let address = source.display().to_string();
 
-        for (kind, reference) in [("tag", "v1"), ("commit", &commit), ("tag", &commit)] {
+        for (kind, reference) in [
+            ("tag", "v1"),
+            ("commit", &commit),
+            ("tag", &commit),
+            ("commit", "v1"),
+        ] {
             let work = tempfile::tempdir()?;
             let checkout = Checkout::fetch(&address, kind, reference, work.path().join("git"))?;
             let files = work.path().join("files");
