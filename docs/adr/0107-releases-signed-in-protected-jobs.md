@@ -30,13 +30,13 @@ The workflow reads these settings before it builds a release, and stops if they 
 
 They restore no cache, which every job of `main` can write and which can replace any file of the machine. They take from other jobs files to sign, those of the families of machines ([0069](0069-a-family-with-a-kernel-of-its-own.md)) among them since 2027-01-01, and no program; the public key they check these against is that of the repository. Their token only reads the repository. The keys are written to memory alone, and the runner is destroyed afterwards.
 
-**A last job publishes,** without the keys: the files become the latest release, where consoles look, with the notes that the repository has for the version. It then checks that they are served there.
+**The last jobs publish,** without the keys: the files become the latest release, where consoles look, with the notes that the repository has for the version. Then they check that the files are served there. The tag of the version is made before the build: GitHub refuses to let a workflow [name a commit](https://docs.github.com/en/rest/releases/releases#create-a-release) once a later one of `main` changed the workflows, which happens during a build of two hours.
 
-**Nobody approves a release** (amended 2027-01-02). Until then the project owner approved each of the two jobs and published the draft by hand. They chose to have releases made without them, as those of BathynomOS Paper are, so that a repair reaches consoles without waiting. What stands in the place of their approval is checked before anything is built:
+**Nobody approves a release** (amended 2027-01-02). Until then the project owner approved each of the two jobs and published the draft by hand. They chose to have releases made without them, as those of BathynomOS Paper are, so that a repair reaches consoles without waiting. What stands in the place of their approval:
 
 - The version has its notes in `docs/releases/`, which a pull request brought to `main`, so a release is announced by a change that was reviewed and tested as any other.
-- The commit passed the checks that `main` asks of every pull request.
-- Every scenario then runs on the files of the release itself, as before.
+- The commit passed the checks that `main` asks of every pull request. The workflow builds nothing without these two.
+- Every scenario runs on the files of the release itself, as before.
 
 **A signature cannot be taken back**: anyone with a GitHub account can download the artifacts of a public repository, and once the list is signed, every console accepts the update it is given.
 
@@ -63,7 +63,7 @@ The passphrase beside the keys protects nothing on GitHub. It is there so that t
 - If the environment asks for an approval again, the workflow waits for it: GitHub refuses by itself a job that waits more than 30 days, and the files to sign are kept 31.
 - A wrong secret stops a job before it hands anything over. Once it is corrected, "Re-run failed jobs" signs the same files.
 - The project owner keeps a copy of the keys offline: GitHub never shows a secret again.
-- The check of the environment's settings and the job that publishes are not rehearsed: they run with a release alone. The second is unverified until the first release made this way.
+- The check of the environment's settings, the tag and the jobs that publish are not rehearsed: they run with a release alone. The last two are unverified until the first release made this way.
 
 ## What would change it
 A signing service within the project's means, a second maintainer who can approve what the first starts, players other than the project owner, or a sign that a key has leaked.

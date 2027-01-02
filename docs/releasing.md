@@ -80,7 +80,7 @@ If another name is asked for, change it before the release.
 
 4. **Release.** Start the workflow again without "rehearsal". It stops unless the checks of that commit passed. It builds the version for both processors, plays the scenarios, publishes the sources, signs the files and publishes them as the latest release. Consoles find it within a day.
 
-If a signature fails because of a secret, set it again, then choose "Re-run failed jobs": nothing is built again.
+If a signature fails because of a secret, set it again, then choose "Re-run failed jobs": nothing is built again. The same repairs a publication that GitHub cut short, once its draft, if it left one, is deleted.
 
 ## An alpha
 
