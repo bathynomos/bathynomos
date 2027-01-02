@@ -72,7 +72,7 @@ pub struct Exchange {
 impl Exchange {
     /// Starts the frame of `index`, whose last work has ended.
     pub fn set_index(&self, index: usize) {
-        self.index.store(index as u32, Ordering::Relaxed);
+        self.index.store(index as u32, Ordering::Release);
     }
 
     pub fn take(&self) -> Handed {
@@ -151,7 +151,7 @@ pub unsafe extern "C" fn set_signal_semaphore(handle: *mut c_void, semaphore: vk
 
 pub unsafe extern "C" fn sync_index(handle: *mut c_void) -> u32 {
     // SAFETY: libretro defines the handle.
-    unsafe { exchange(handle) }.index.load(Ordering::Relaxed)
+    unsafe { exchange(handle) }.index.load(Ordering::Acquire)
 }
 
 pub unsafe extern "C" fn sync_index_mask(_handle: *mut c_void) -> u32 {

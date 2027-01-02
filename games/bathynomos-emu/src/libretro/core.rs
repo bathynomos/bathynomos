@@ -237,18 +237,20 @@ impl CoreLibrary {
     }
 
     /// Takes the core's rendering context back, once the core has released
-    /// what it made in it. Without a context to enter, the core has nothing
-    /// left to release and is not told.
+    /// what it made in it. Without its context of OpenGL ES, which went if it
+    /// cannot be entered, the core has nothing left to release and is not
+    /// told. A device of Vulkan stays until it is destroyed, even lost.
     fn stop_hardware(&mut self) -> anyhow::Result<()> {
         let Some(hardware) = &mut self.hardware else {
             return Ok(());
         };
         let entered = hardware.context().enter();
         let request = self.environment.hardware;
-        if entered.is_ok()
-            && let Some(destroy) = request.and_then(|request| request.destroy)
+        if let Some(request) = request
+            && (entered.is_ok() || request.api == GraphicsApi::Vulkan)
+            && let Some(destroy) = request.destroy
         {
-            // SAFETY: the context is current and goes after this call.
+            // SAFETY: the context, current if it is one of OpenGL ES, goes after this call.
             self.call(None, || unsafe { destroy() });
         }
         FRAMEBUFFER.store(0, Ordering::Relaxed);
@@ -523,10 +525,13 @@ unsafe extern "C" fn video_refresh(
     pitch: usize,
 ) {
     with_session(|session| {
-        if data == ffi::HW_FRAME_BUFFER_VALID {
-            if let Some(hardware) = session.hardware.as_deref_mut() {
-                hardware.present((width, height));
-            }
+        let is_drawn = data == ffi::HW_FRAME_BUFFER_VALID;
+        if let Some(hardware) = session.hardware.as_deref_mut()
+            && (is_drawn || data.is_null())
+        {
+            hardware.present(is_drawn.then_some((width, height)));
+        }
+        if is_drawn {
             return;
         }
         let format = session.environment.pixel_format;

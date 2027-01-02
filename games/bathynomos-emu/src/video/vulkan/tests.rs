@@ -270,7 +270,7 @@ fn run(
 ) -> anyhow::Result<Option<Vec<[u8; 4]>>> {
     context.enter()?;
     f()?;
-    let is_new = context.present(SIZE)?;
+    let is_new = context.present(Some(SIZE))?;
     context.leave()?;
     is_new
         .then(|| host.read(&frame(context), WHOLE))
@@ -307,7 +307,7 @@ fn the_cpu_waits_for_neither_api() -> anyhow::Result<()> {
             "no fence of the host's reads"
         );
         core.draw(lower, Handing::Commands, vk::ImageLayout::GENERAL)?;
-        context.present(SIZE)?;
+        context.present(Some(SIZE))?;
         assert!(
             matches!(context.turn, Turn::Host(Some(_))),
             "no fence of the copy"
@@ -373,7 +373,7 @@ fn of_two_pictures_in_a_frame_the_host_reads_the_last() -> anyhow::Result<()> {
         context.enter()?;
         for lower in [RED, [0, 0, 255, 255]] {
             core.draw(lower, Handing::Commands, vk::ImageLayout::GENERAL)?;
-            assert!(context.present(SIZE)?);
+            assert!(context.present(Some(SIZE))?);
             // The core draws both pictures in the image of this frame.
             // SAFETY: the device is alive, and no other thread uses it.
             unsafe { core.device.device_wait_idle() }?;
@@ -386,7 +386,7 @@ fn of_two_pictures_in_a_frame_the_host_reads_the_last() -> anyhow::Result<()> {
 }
 
 #[test]
-fn a_semaphore_tells_the_core_that_its_picture_was_read() -> anyhow::Result<()> {
+fn a_repeated_frame_signals_the_semaphore_of_the_core() -> anyhow::Result<()> {
     let _host = Headless::new()?;
     let mut context = VulkanContext::new(None, SIZE)?;
     let core = TestCore::new(&context)?;
@@ -397,7 +397,7 @@ fn a_semaphore_tells_the_core_that_its_picture_was_read() -> anyhow::Result<()> 
             (core.device).create_semaphore(&vk::SemaphoreCreateInfo::default(), None)?;
         let interface = &*core.interface;
         (interface.set_signal_semaphore)(interface.handle, semaphore);
-        context.present(SIZE)?;
+        assert!(!context.present(None)?);
         context.leave()?;
         let fence = core
             .device

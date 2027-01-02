@@ -339,7 +339,10 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: "true"
           MESA_LOADER_DRIVER_OVERRIDE: zink
           VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
-        run: cargo test --package bathynomos-emu --bins --locked -- video::vulkan --include-ignored
+        # The validation layer writes what it finds and lets the tests go on.
+        run: |
+          cargo test --package bathynomos-emu --bins --locked -- video::vulkan --include-ignored --nocapture | tee vulkan.log
+          ! grep --quiet "Validation Error" vulkan.log
 
   dependencies:
     name: Dependency policy

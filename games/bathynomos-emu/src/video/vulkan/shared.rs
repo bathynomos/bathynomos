@@ -17,13 +17,15 @@ pub const LAYOUT: vk::ImageLayout = vk::ImageLayout::TRANSFER_SRC_OPTIMAL;
 
 const FORMAT: vk::Format = vk::Format::R8G8B8A8_UNORM;
 const TILING: vk::ImageTiling = vk::ImageTiling::OPTIMAL;
-/// The host's driver does not know how its texture will be used, and expects an image that
-/// can be used as any texture.
+/// The host's driver does not know how its texture will be used: the extension has it expect
+/// every use that the format allows.
 const USAGE: vk::ImageUsageFlags = vk::ImageUsageFlags::from_raw(
     vk::ImageUsageFlags::TRANSFER_SRC.as_raw()
         | vk::ImageUsageFlags::TRANSFER_DST.as_raw()
         | vk::ImageUsageFlags::SAMPLED.as_raw()
-        | vk::ImageUsageFlags::COLOR_ATTACHMENT.as_raw(),
+        | vk::ImageUsageFlags::COLOR_ATTACHMENT.as_raw()
+        | vk::ImageUsageFlags::INPUT_ATTACHMENT.as_raw()
+        | vk::ImageUsageFlags::STORAGE.as_raw(),
 );
 
 const DEVICE_UUID: u32 = 0x9597;

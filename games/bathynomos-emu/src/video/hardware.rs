@@ -202,8 +202,8 @@ impl HardwareContext for CoreContext {
         std::ptr::null()
     }
 
-    fn present(&mut self, _size: (u32, u32)) -> anyhow::Result<bool> {
-        Ok(true)
+    fn present(&mut self, size: Option<(u32, u32)>) -> anyhow::Result<bool> {
+        Ok(size.is_some())
     }
 
     fn texture(&self) -> NonZeroU32 {

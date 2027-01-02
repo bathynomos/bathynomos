@@ -8,7 +8,8 @@
  * white for 1.
  *
  * It submits the commands of its even frames and has the frontend wait for a semaphore, and
- * leaves those of its odd frames to the frontend.
+ * leaves those of its odd frames to the frontend. One frame in REPEATED repeats the picture
+ * before it, and the commands of the next wait for the semaphore that the frontend signals.
  *
  * When the game's content ends with LARGE_SUFFIX, frame LARGE_FRAME is larger than the core
  * said it can be.
@@ -36,6 +37,7 @@
 #define HEIGHT 160
 #define LARGE_SUFFIX "LARGE"
 #define LARGE_FRAME 30
+#define REPEATED 16
 #define COUNTER_BITS 24
 #define CELL_WIDTH 10
 #define CELL_HEIGHT 8
@@ -163,6 +165,8 @@ static uint32_t frames_run;
 static const struct retro_hw_render_interface_vulkan *vulkan;
 static VkCommandPool pool;
 static struct frame frames[MOST_FRAMES_IN_FLIGHT];
+static VkSemaphore repeated;
+static bool awaits_repeated;
 
 #define DEVICE_FUNCTIONS(f)                                                                     \
     f(AllocateCommandBuffers) f(AllocateMemory) f(BeginCommandBuffer) f(BindBufferMemory)       \
@@ -327,6 +331,8 @@ static void context_reset(void)
         .queueFamilyIndex = vulkan->queue_index,
     };
     CHECK(vkCreateCommandPool(vulkan->device, &info, NULL, &pool));
+    VkSemaphoreCreateInfo semaphore = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO};
+    CHECK(vkCreateSemaphore(vulkan->device, &semaphore, NULL, &repeated));
     uint32_t mask = vulkan->get_sync_index_mask(vulkan->handle);
     for (unsigned i = 0; i < MOST_FRAMES_IN_FLIGHT; i++)
         if (mask >> i & 1)
@@ -339,6 +345,7 @@ static void context_destroy(void)
     CHECK(vkDeviceWaitIdle(vulkan->device));
     for (unsigned i = 0; i < MOST_FRAMES_IN_FLIGHT; i++)
         destroy_frame(&frames[i]);
+    vkDestroySemaphore(vulkan->device, repeated, NULL);
     vkDestroyCommandPool(vulkan->device, pool, NULL);
     fprintf(stderr, "context lost: Vulkan\n");
 }
@@ -390,6 +397,9 @@ static void submit(const struct frame *frame)
 {
     VkSubmitInfo work = {
         .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
+        .waitSemaphoreCount = awaits_repeated,
+        .pWaitSemaphores = &repeated,
+        .pWaitDstStageMask = (const VkPipelineStageFlags[]){VK_PIPELINE_STAGE_ALL_COMMANDS_BIT},
         .commandBufferCount = 1,
         .pCommandBuffers = &frame->commands,
         .signalSemaphoreCount = 1,
@@ -398,12 +408,20 @@ static void submit(const struct frame *frame)
     vulkan->lock_queue(vulkan->handle);
     CHECK(vkQueueSubmit(vulkan->queue, 1, &work, VK_NULL_HANDLE));
     vulkan->unlock_queue(vulkan->handle);
+    awaits_repeated = false;
 }
 
 void retro_run(void)
 {
     input_poll();
     vulkan->wait_sync_index(vulkan->handle);
+    if (frames_run % REPEATED == REPEATED - 1) {
+        vulkan->set_signal_semaphore(vulkan->handle, repeated);
+        awaits_repeated = true;
+        video_refresh(NULL, WIDTH, HEIGHT, 0);
+        frames_run++;
+        return;
+    }
     struct frame *frame = &frames[vulkan->get_sync_index(vulkan->handle)];
     for (unsigned y = 0; y < HEIGHT; y++)
         for (unsigned x = 0; x < WIDTH; x++)

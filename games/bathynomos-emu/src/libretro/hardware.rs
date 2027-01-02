@@ -85,9 +85,9 @@ pub trait HardwareContext {
     fn framebuffer(&self) -> Option<NonZeroU32>;
     /// What the core draws through, null when that is its current context.
     fn render_interface(&self) -> *const c_void;
-    /// The core presents a picture of `size` pixels, which is within that of the texture.
-    /// Returns whether it is a new one.
-    fn present(&mut self, size: (u32, u32)) -> anyhow::Result<bool>;
+    /// The core presents a picture of `size` pixels, which is within that of the texture, or
+    /// repeats the last one with `None`. Returns whether there is a new one.
+    fn present(&mut self, size: Option<(u32, u32)>) -> anyhow::Result<bool>;
     /// The texture of the host's context that the frame comes in.
     fn texture(&self) -> NonZeroU32;
     /// Width and height of the texture in pixels.
@@ -128,22 +128,24 @@ impl Hardware {
         &mut *self.context
     }
 
-    /// The core presents a picture of `size` pixels.
-    pub fn present(&mut self, size: (c_uint, c_uint)) {
+    /// The core presents a picture of `size` pixels, or repeats the last one with `None`.
+    pub fn present(&mut self, size: Option<(c_uint, c_uint)>) {
         if self.drawn.is_err() {
             return;
         }
         let most = self.context.size();
-        let fits = (1..=most.0).contains(&size.0) && (1..=most.1).contains(&size.1);
+        let fits = size.is_none_or(|(width, height)| {
+            (1..=most.0).contains(&width) && (1..=most.1).contains(&height)
+        });
         let presented = if fits {
             self.context.present(size)
         } else {
             Err(anyhow::anyhow!(
-                "the core drew {size:?} pixels where {most:?} fit"
+                "the core drew a picture of {size:?} pixels where {most:?} fit"
             ))
         };
         match presented {
-            Ok(true) => self.drawn = Ok(Some(size)),
+            Ok(true) => self.drawn = Ok(size),
             Ok(false) => {}
             Err(error) => self.drawn = Err(error),
         }
@@ -236,9 +238,6 @@ mod tests {
 
     struct Target;
 
-    /// The size of a picture that is not a new one.
-    const REPEATED: (u32, u32) = (1, 1);
-
     impl HardwareContext for Target {
         fn enter(&mut self) -> anyhow::Result<()> {
             Ok(())
@@ -252,8 +251,8 @@ mod tests {
         fn render_interface(&self) -> *const c_void {
             std::ptr::null()
         }
-        fn present(&mut self, size: (u32, u32)) -> anyhow::Result<bool> {
-            Ok(size != REPEATED)
+        fn present(&mut self, size: Option<(u32, u32)>) -> anyhow::Result<bool> {
+            Ok(size.is_some())
         }
         fn texture(&self) -> NonZeroU32 {
             NonZeroU32::MIN
@@ -272,15 +271,15 @@ mod tests {
     #[test]
     fn a_frame_is_taken_once_and_fits_the_texture() -> anyhow::Result<()> {
         let mut hardware = Hardware::new(Box::new(Target));
-        hardware.present((400, 480));
+        hardware.present(Some((400, 480)));
         let frame = hardware.frame(true)?;
         assert_eq!(frame.map(|frame| frame.size), Some((400, 480)));
         assert_eq!(hardware.frame(true)?, None);
-        hardware.present(REPEATED);
+        hardware.present(None);
         assert_eq!(hardware.frame(true)?, None);
         for size in [(401, 480), (400, 481), (0, 480), (400, 0)] {
-            hardware.present(size);
-            hardware.present((400, 480));
+            hardware.present(Some(size));
+            hardware.present(Some((400, 480)));
             assert!(hardware.frame(true).is_err(), "{size:?}");
         }
         Ok(())

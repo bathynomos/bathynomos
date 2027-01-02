@@ -167,7 +167,8 @@ impl VulkanContext {
         Ok(())
     }
 
-    /// Records the copy of the first `size` pixels of `from`.
+    /// Records the copy of the first `size` pixels of `from`. Cores hand over a view of the
+    /// image, in the format of the image: what the view would change is not applied.
     fn record(&self, from: &Picture, size: (u32, u32)) -> anyhow::Result<()> {
         ensure!(
             !matches!(
@@ -181,33 +182,31 @@ impl VulkanContext {
         );
         let commands = self.copies[self.index].commands;
         let into = self.picture.image();
-        let family = self.device.family;
+        ensure!(
+            [vk::QUEUE_FAMILY_IGNORED, self.device.family].contains(&from.family),
+            "the core drew on another queue than the one it was given"
+        );
         // In the general layout the core may read its image meanwhile, and it stays there.
         let read_in = if from.layout == vk::ImageLayout::GENERAL {
             vk::ImageLayout::GENERAL
         } else {
             vk::ImageLayout::TRANSFER_SRC_OPTIMAL
         };
-        let (owner, borrower) = if [vk::QUEUE_FAMILY_IGNORED, family].contains(&from.family) {
-            (vk::QUEUE_FAMILY_IGNORED, vk::QUEUE_FAMILY_IGNORED)
-        } else {
-            (from.family, family)
-        };
         let taken = vk::ImageMemoryBarrier::default()
             .src_access_mask(vk::AccessFlags::MEMORY_WRITE)
             .dst_access_mask(vk::AccessFlags::TRANSFER_READ)
             .old_layout(from.layout)
             .new_layout(read_in)
-            .src_queue_family_index(owner)
-            .dst_queue_family_index(borrower)
+            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
             .image(from.image)
             .subresource_range(from.range);
         let given_back = vk::ImageMemoryBarrier::default()
             .dst_access_mask(vk::AccessFlags::MEMORY_READ | vk::AccessFlags::MEMORY_WRITE)
             .old_layout(read_in)
             .new_layout(from.layout)
-            .src_queue_family_index(borrower)
-            .dst_queue_family_index(owner)
+            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
             .image(from.image)
             .subresource_range(from.range);
         // What the texture held is not kept.
@@ -219,11 +218,12 @@ impl VulkanContext {
             .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
             .image(into)
             .subresource_range(COLOUR);
+        // OpenGL ES is not told of the layout, which fences do not carry (ADR 0043).
         let released = vk::ImageMemoryBarrier::default()
             .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
             .old_layout(vk::ImageLayout::TRANSFER_DST_OPTIMAL)
             .new_layout(shared::LAYOUT)
-            .src_queue_family_index(family)
+            .src_queue_family_index(self.device.family)
             .dst_queue_family_index(vk::QUEUE_FAMILY_EXTERNAL)
             .image(into)
             .subresource_range(COLOUR);
@@ -287,7 +287,8 @@ impl VulkanContext {
     }
 
     /// Gives the GPU what the core handed over, and the copy of its picture if it `copies`
-    /// one.
+    /// one. The fence is given even without either: it tells when all that the core gave the GPU
+    /// by itself has ended.
     fn submit(&mut self, handed: &Handed, copies: bool) -> anyhow::Result<()> {
         let copy = &mut self.copies[self.index];
         let mut commands = handed.commands.clone();
@@ -311,9 +312,6 @@ impl VulkanContext {
         }
         if handed.signal != vk::Semaphore::null() {
             signalled.push(handed.signal);
-        }
-        if commands.is_empty() && awaited.is_empty() && signalled.is_empty() {
-            return Ok(());
         }
         let stages = vec![vk::PipelineStageFlags::ALL_COMMANDS; awaited.len()];
         let work = vk::SubmitInfo::default()
@@ -356,8 +354,9 @@ impl HardwareContext for VulkanContext {
         }
         // The core may use again what it used at the last frame of this index.
         self.index = (self.index + 1) % FRAMES;
+        self.wait()?;
         self.exchange.set_index(self.index);
-        self.wait()
+        Ok(())
     }
 
     fn leave(&mut self) -> anyhow::Result<()> {
@@ -382,14 +381,15 @@ impl HardwareContext for VulkanContext {
         (&raw const *self.interface).cast()
     }
 
-    fn present(&mut self, size: (u32, u32)) -> anyhow::Result<bool> {
+    fn present(&mut self, size: Option<(u32, u32)>) -> anyhow::Result<bool> {
         // For a core that presents two pictures in one frame.
         self.wait()?;
         let handed = self.exchange.take();
-        if let Some(picture) = &handed.picture {
-            self.record(picture, size)?;
+        let drawn = handed.picture.zip(size);
+        if let Some((picture, size)) = &drawn {
+            self.record(picture, *size)?;
         }
-        let copies = handed.picture.is_some();
+        let copies = drawn.is_some();
         self.submit(&handed, copies)?;
         Ok(copies)
     }

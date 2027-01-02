@@ -46,7 +46,8 @@ pub type CreateDeviceFn = unsafe extern "C" fn(
 ) -> bool;
 
 /// The fields of version 1 of `struct retro_hw_render_context_negotiation_interface_vulkan`,
-/// which start those of the versions after it.
+/// which start those of the versions after it. Its functions are called outside of any call
+/// of libretro: what they ask of the environment is refused.
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct Negotiation {

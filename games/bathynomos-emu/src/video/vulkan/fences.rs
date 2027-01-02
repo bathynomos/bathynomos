@@ -2,7 +2,7 @@
 //! files of the kernel: `VK_KHR_external_semaphore_fd` on one side,
 //! `EGL_ANDROID_native_fence_sync` on the other.
 
-use std::os::fd::{FromRawFd as _, IntoRawFd as _, OwnedFd};
+use std::os::fd::{AsRawFd as _, FromRawFd as _, IntoRawFd as _, OwnedFd};
 
 use anyhow::Context as _;
 use ash::{khr, vk};
@@ -80,18 +80,20 @@ impl Fences {
             .semaphore(semaphore)
             .flags(vk::SemaphoreImportFlags::TEMPORARY)
             .handle_type(HANDLE)
-            .fd(fence.into_raw_fd());
-        // SAFETY: Vulkan takes the file, which is a fence, and closes it.
+            .fd(fence.as_raw_fd());
+        // SAFETY: the file is a fence, which Vulkan owns once it has accepted it.
         unsafe { self.semaphores.import_semaphore_fd(&info) }
-            .context("Vulkan refused the fence of OpenGL ES")
+            .context("Vulkan refused the fence of OpenGL ES")?;
+        let _ = fence.into_raw_fd();
+        Ok(())
     }
 
     /// Has the next commands of the host's context wait for `fence`.
     pub fn hold_back_the_host(&self, fence: OwnedFd) -> anyhow::Result<()> {
-        let file = fence.into_raw_fd() as egl::Attrib;
-        // SAFETY: the display is that of the current context. EGL takes the file, which is a
-        // fence, and closes it. A sync object deleted while a wait for it is pending lives
-        // until the wait ends.
+        let file = fence.as_raw_fd() as egl::Attrib;
+        // SAFETY: the display is that of the current context. The file is a fence, which EGL
+        // owns once it has accepted it. A sync object deleted while a wait for it is pending
+        // lives until the wait ends.
         unsafe {
             let sync = self
                 .egl
@@ -101,6 +103,7 @@ impl Fences {
                     &[SYNC_NATIVE_FENCE_FD, file, egl::ATTRIB_NONE],
                 )
                 .context("OpenGL ES refused the fence of Vulkan")?;
+            let _ = fence.into_raw_fd();
             let waited = self.egl.wait_sync(self.display, sync, 0);
             self.egl.destroy_sync(self.display, sync)?;
             waited.context("OpenGL ES cannot wait for Vulkan")
