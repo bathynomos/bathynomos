@@ -60,7 +60,7 @@ pub fn capture_all(
     page("page")?;
     presses(&["ui_back", "ui_down"])?;
     page("home-system")?;
-    presses(&["ui_right", "ui_accept"])?;
+    presses(&["ui_right", "ui_right", "ui_accept"])?;
     page("settings")?;
     for section in 1..SETTINGS_SECTIONS {
         press(plumber, "ui_r1")?;
