@@ -19,7 +19,7 @@ use super::*;
 use crate::home_devices::{
     ElsewhereGame, HomeTransfer, HomeTransferFailure, HomeTransferState, NotTaken, Runs, VersionId,
 };
-use crate::settings::LayoutChoice;
+use crate::settings::{GameLayout, LayoutChoice};
 
 type TestResult<T = ()> = Result<T, Box<dyn std::error::Error>>;
 
@@ -530,10 +530,12 @@ fn the_buttons_of_a_game_reach_the_other_consoles() -> TestResult {
     };
     assert!(layout.store(&salon.library, &game)?);
     salon.changes.try_send(Local::Changed)?;
-    bedroom.wait_for("the buttons of the game", |report| match report {
-        Report::LayoutsChanged(layouts) => (layouts.get(&game) == Some(&layout)).then_some(()),
-        _ => None,
-    })
+    bedroom.wait_for("the buttons of the game", |report| {
+        matches!(report, Report::LayoutsChanged).then_some(())
+    })?;
+    let kept = GameLayout::all(&bedroom.library)?;
+    assert_eq!(kept.get(&game), Some(&layout));
+    Ok(())
 }
 
 #[test]

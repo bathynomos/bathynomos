@@ -418,8 +418,10 @@ pub enum Input {
         game: usize,
         exit: Exit,
     },
-    /// The library keeps the buttons that the player gave to a game.
-    LayoutStored,
+    /// The answer to an [`Effect::ReadLayouts`].
+    LayoutsRead(BTreeMap<GameId, GameLayout>),
+    /// The answer to an [`Effect::StoreLayout`]: what the library then keeps, if it can be read.
+    LayoutStored(Option<BTreeMap<GameId, GameLayout>>),
     /// The history that `profile` has of a game it marked as a favourite, or no
     /// longer does.
     Marked {
@@ -767,7 +769,9 @@ pub enum Effect {
     /// [`Shell::settings`] changed: they are stored, and the open game takes
     /// those of games.
     StoreSettings,
-    /// The player changed [`Shell::stored_layout`] of a game, which the library keeps.
+    /// The library has other buttons for the games: answered by [`Input::LayoutsRead`].
+    ReadLayouts,
+    /// Answered by [`Input::LayoutStored`]. The player changed [`Shell::stored_layout`] of a game, which the library keeps.
     StoreLayout(GameId),
     /// Answered by [`Input::LanguageAnswered`].
     SetLanguage(Language),
@@ -1878,6 +1882,8 @@ pub struct Shell {
     preferences: Preferences,
     /// The buttons of the games that the player set apart from the console's.
     game_layouts: BTreeMap<GameId, GameLayout>,
+    /// The [`Effect::StoreLayout`] without an answer yet.
+    layouts_stored: usize,
     engine_choices: HashMap<SystemId, String>,
     /// The screens of the two-screen games that the player arranged.
     game_screens: BTreeMap<GameId, GameScreens>,
@@ -2042,6 +2048,7 @@ impl Shell {
             update: SystemUpdate::default(),
             preferences: settings.preferences,
             game_layouts: BTreeMap::new(),
+            layouts_stored: 0,
             engine_choices: settings.engine_choices,
             game_screens: settings.game_screens,
             marks: ButtonMarks::Unknown,
@@ -2411,6 +2418,14 @@ impl Shell {
     /// console's setting.
     pub fn stored_layout(&self, game: &GameId) -> GameLayout {
         self.game_layouts.get(game).cloned().unwrap_or_default()
+    }
+
+    /// What the library keeps, unless the player changed something since: the answer to that
+    /// change comes after it.
+    fn layouts_told(&mut self, layouts: Option<BTreeMap<GameId, GameLayout>>) {
+        if let Some(layouts) = layouts.filter(|_| self.layouts_stored == 0) {
+            self.game_layouts = layouts;
+        }
     }
 
     fn game_layout(&self, game: usize) -> Option<&GameLayout> {
@@ -3968,7 +3983,15 @@ impl Shell {
                 }
                 Vec::new()
             }
-            Input::LayoutStored => Vec::new(),
+            Input::LayoutsRead(layouts) => {
+                self.layouts_told(Some(layouts));
+                Vec::new()
+            }
+            Input::LayoutStored(layouts) => {
+                self.layouts_stored = self.layouts_stored.saturating_sub(1);
+                self.layouts_told(layouts);
+                Vec::new()
+            }
             Input::Marked {
                 profile,
                 game,
@@ -6327,13 +6350,13 @@ impl Shell {
         self.set_game_layout(game, layout)
     }
 
-    /// What is kept for the game, without places that are not those of its
-    /// buttons.
+    /// What is kept for the game, with the choice that holds here. Places that
+    /// are not those of its buttons stay: they may be of the engine of another
+    /// console.
     fn kept_layout(&self, game: usize) -> GameLayout {
         GameLayout {
             choice: self.layout_choice(game),
-            custom: self.custom_places(game).cloned(),
-            back: self.back_buttons(game),
+            ..self.game_layout(game).cloned().unwrap_or_default()
         }
     }
 
@@ -6346,6 +6369,7 @@ impl Shell {
         } else {
             self.game_layouts.insert(id, layout);
         }
+        self.layouts_stored += 1;
         vec![Effect::StoreLayout(id)]
     }
 

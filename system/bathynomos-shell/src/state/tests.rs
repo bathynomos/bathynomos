@@ -15129,10 +15129,22 @@ fn the_buttons_chosen_on_another_console_take_the_place_of_those_here()
         ..GameLayout::default()
     };
     let layouts = BTreeMap::from([(game, layout)]);
-    console.input(Input::HomeDevices(
-        crate::home_devices::Report::LayoutsChanged(layouts),
-    ));
+    let changed = crate::home_devices::Report::LayoutsChanged;
+    assert_eq!(
+        console.input(Input::HomeDevices(changed)),
+        [Effect::ReadLayouts]
+    );
+    console.input(Input::LayoutsRead(layouts.clone()));
+    let choice = console.shell.layout_choice(0);
+    assert_eq!(
+        choice,
+        LayoutChoice::Matching,
+        "the change made here is not stored yet"
+    );
+    console.input(Input::LayoutStored(Some(layouts)));
     assert_eq!(console.shell.layout_choice(0), LayoutChoice::Original);
+    console.input(Input::LayoutsRead(BTreeMap::new()));
+    assert_eq!(console.shell.layout_choice(0), LayoutChoice::Console);
     Ok(())
 }
 
