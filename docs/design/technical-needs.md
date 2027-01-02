@@ -210,7 +210,7 @@ journald keeps the shell's and the game host's logs under a size limit, so that 
 
 ### Clocks and temperatures
 
-While a game runs, the shell logs every ten seconds the clocks of the processor and of the graphics, with their limits, and the temperatures, from the generic files of the kernel ([ADR 0112](../adr/0112-the-logs-by-a-phone.md)). No screen shows them. State: in the image; unverified on real machines.
+While a game runs, the shell logs every ten seconds the clocks of the processor and of the graphics and the power drawn, with their limits, and the temperatures, from the generic files of the kernel ([ADR 0112](../adr/0112-the-logs-by-a-phone.md)). No screen shows them. State: in the image; unverified on real machines.
 
 ## Library and packages
 
