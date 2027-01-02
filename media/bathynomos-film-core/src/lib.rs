@@ -12,6 +12,7 @@ pub mod descriptions;
 pub mod directories;
 pub mod downloads;
 pub mod drive;
+pub mod freebox;
 pub mod jellyfin;
 pub mod language;
 pub mod library;
