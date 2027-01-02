@@ -1,7 +1,7 @@
 //! A folder that a plugin gives, or is: only files and folders, with names that every
 //! computer can keep.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -54,9 +54,9 @@ pub(super) fn files(folder: &Path) -> Result<Vec<String>, TreeError> {
     Ok(files)
 }
 
-/// The names of a folder, and of those in it.
+/// The paths below a folder, by what they are in lower case.
 #[derive(Default)]
-pub(super) struct Names(HashSet<String>);
+pub(super) struct Names(HashMap<String, String>);
 
 impl Names {
     /// Adds the path of a file or a folder, unless not every computer can keep it beside the
@@ -68,8 +68,14 @@ impl Names {
         if !is_kept {
             return Err(TreeError::Name(path.to_owned()));
         }
-        if !self.0.insert(path.to_lowercase()) {
-            return Err(TreeError::Case(path.to_owned()));
+        // The folders on the way too, which an archive does not always name.
+        let ends = path.match_indices('/').map(|(end, _)| end);
+        for end in ends.chain([path.len()]) {
+            let part = &path[..end];
+            let first = self.0.entry(part.to_lowercase());
+            if first.or_insert_with(|| part.to_owned()) != part {
+                return Err(TreeError::Case(path.to_owned()));
+            }
         }
         Ok(())
     }
@@ -120,5 +126,6 @@ mod tests {
         assert!(names.add("a/File").is_ok());
         assert!(matches!(names.add("a/file"), Err(TreeError::Case(_))));
         assert!(names.add("b/file").is_ok());
+        assert!(matches!(names.add("B/other"), Err(TreeError::Case(_))));
     }
 }

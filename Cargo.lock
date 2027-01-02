@@ -1053,6 +1053,7 @@ dependencies = [
  "image",
  "lzma-rust2",
  "process-wrap",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "sha1",

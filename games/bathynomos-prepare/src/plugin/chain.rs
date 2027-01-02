@@ -12,7 +12,7 @@ use bathynomos_game_files::scan::FoundGame;
 use tempfile::TempDir;
 
 use super::manifest::{Input, Kind, Misfit};
-use super::run::{Call, Proposal, RunError};
+use super::run::{Call, RunError};
 use super::store::Plugin;
 use super::tree::{self, TreeError};
 use crate::cover;
@@ -60,6 +60,14 @@ pub enum ChainError {
     Refused { plugin: String, error: PackageError },
     #[error("{0} did not give one game")]
     NotOneGame(String),
+}
+
+/// What the plugins propose to call a game.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Proposal {
+    pub title: Option<String>,
+    /// An image.
+    pub cover: Option<PathBuf>,
 }
 
 /// What a chain made of files of the player.
@@ -190,14 +198,15 @@ impl<'a> Chain<'a> {
                 if states(&files).ok().as_ref() != Some(&before) {
                     return Err(ChainError::Changed(name()));
                 }
-                self.check(step, &output)?;
+                let given = self.check(step, &output)?;
                 proposal.title = said.title.or(proposal.title);
-                if let Some(cover) = said.cover.filter(|cover| cover.is_file()) {
-                    // What it is in goes before the game is packed.
+                let cover = said.cover.filter(|cover| given.contains(cover));
+                // An image that cannot be one never costs the player the game.
+                if let Some(Ok((_, image))) = cover.map(|cover| cover::read(&output.join(cover))) {
+                    // What holds it goes before the game is packed.
                     let kept = work.path().join("cover");
-                    fs::copy(cover, &kept)?;
-                    // An image that cannot be one never costs the player the game.
-                    proposal.cover = cover::read(&kept).is_ok().then_some(kept);
+                    fs::write(&kept, image)?;
+                    proposal.cover = Some(kept);
                 }
                 progress(share(1.0));
                 outputs.push(output);
@@ -230,22 +239,22 @@ impl<'a> Chain<'a> {
         inputs.chunks(at_once).map(named).collect()
     }
 
-    /// Checks what the plugin of a step gave, before anything uses it.
-    fn check(&self, step: usize, output: &Path) -> Result<(), ChainError> {
+    /// Checks what the plugin of a step gave, before anything uses it: the paths of its files.
+    fn check(&self, step: usize, output: &Path) -> Result<Vec<String>, ChainError> {
         let plugin = || self.0[step].manifest.name.clone();
         let files = tree::files(output).map_err(|error| ChainError::Tree {
             plugin: plugin(),
             error,
         })?;
         let Some(next) = self.0.get(step + 1) else {
-            return Ok(());
+            return Ok(files);
         };
         let Input::Folder(shape) = &next.manifest.takes.input else {
-            return Ok(());
+            return Ok(files);
         };
-        let files: Vec<_> = files.iter().map(String::as_str).collect();
-        match shape.misfit(&files) {
-            None => Ok(()),
+        let paths: Vec<_> = files.iter().map(String::as_str).collect();
+        match shape.misfit(&paths) {
+            None => Ok(files),
             Some(Misfit::Lacks(missing)) => Err(ChainError::Lacks {
                 plugin: plugin(),
                 missing: missing.to_owned(),

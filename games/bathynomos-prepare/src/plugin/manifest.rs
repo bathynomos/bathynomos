@@ -11,6 +11,8 @@ use bathynomos_id::{is_bidi_format, is_storable};
 use bathynomos_toml::read_toml;
 use serde::Deserialize;
 
+use crate::names::is_device;
+
 /// The name of the manifest, at the root of a plugin.
 pub const MANIFEST: &str = "plugin.toml";
 
@@ -225,8 +227,8 @@ impl Manifest {
         }
         let written: Written = table.try_into()?;
         require(
-            is_id(&written.id, '-'),
-            "`id` is not made of a-z, 0-9 and -",
+            is_id(&written.id, '-') && !is_device(&written.id),
+            "`id` is not made of a-z, 0-9 and -, or is a name of Windows",
         )?;
         for text in [&written.name, &written.version] {
             require(is_text(text), "`name` or `version` cannot be shown")?;

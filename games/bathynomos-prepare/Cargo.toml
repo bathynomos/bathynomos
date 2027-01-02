@@ -33,6 +33,7 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 
 [target.'cfg(unix)'.dependencies]
 process-wrap = { version = "11.1", default-features = false, features = ["process-group"] }
+rustix = { version = "1", default-features = false, features = ["process", "std"] }
 
 [target.'cfg(windows)'.dependencies]
 process-wrap = { version = "11.1", default-features = false, features = ["creation-flags", "job-object"] }

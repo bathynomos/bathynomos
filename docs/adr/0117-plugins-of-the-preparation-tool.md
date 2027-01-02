@@ -22,7 +22,7 @@ ZIP archives made on Windows do not say which files are programs, so the tool le
 ### The manifest
 ```toml
 format = 1                  # a larger value needs a newer tool
-id = "zip-game"             # [a-z0-9-], 1 to 32 characters
+id = "zip-game"             # [a-z0-9-], 1 to 32 characters, no name that Windows keeps, such as nul
 name = "Zip archives"       # shown to the player, 60 characters at most
 version = "1.0.0"           # shown to the player, never compared
 gives = "game"              # the kind of folder it makes
@@ -85,7 +85,7 @@ required = false
 ### Kinds of folders
 A plugin says what it gives and what it takes by the name of a kind. **Two plugins follow one another when one gives the kind that the other takes. Neither knows the other.**
 
-- **`game`** ends the chain: the tool must find exactly one game in the folder, with the readers it uses for the player's own files. Without a game, the folder holds only updates or add-ons that BathynomOS joins to a game it has ([0055](0055-updates-and-add-ons-of-imported-games.md)), which the tool copies to the drive as they are.
+- **`game`** ends the chain: the tool must find exactly one game in the folder, with the readers it uses for the player's own files. A folder that is a Windows game is that game, whatever else it holds. Without a game, the folder holds only updates or add-ons that BathynomOS joins to a game it has ([0055](0055-updates-and-add-ons-of-imported-games.md)), which the tool copies to the drive as they are.
 - **Any other kind starts with `x-`** and belongs to the plugins that use it. The one that takes it describes it:
 
 ```toml
@@ -95,7 +95,7 @@ required = ["program/main", "data.bin"]
 optional = ["program/extra*", "languages/*/text.bin", "extras/"]
 ```
 
-`*` stands for any part of one name. A path that ends with `/` allows all that is below it. Either list can be empty. Whatever is in neither list refuses the folder, so that a misplaced file is seen at once rather than when the game is played.
+`*` stands for any part of one name. A path that ends with `/` allows all that is below it. Either list can be empty. A file that is in neither list refuses the folder, so that a misplaced file is seen at once rather than when the game is played.
 
 **A game in several files goes through a chain that takes one at a time.** When the next plugin says `several = true` beside `folder`, the player may choose several files for one game. The tool calls the first plugin once for each file, then gives all the folders to the next in one call. Each folder bears the name of the player's file, without its extension, since that name can say what the file is. The order means nothing.
 
@@ -141,7 +141,7 @@ The plugin writes on its standard output one JSON object on each line:
 **Exit code 0 means that the folder is complete.** Any other is a failure. The tool shows the last error, or that the plugin stopped without saying why.
 
 ### Stopping
-The player can stop at any time, and there is no time limit. **The tool ends the plugin and the programs it started, at once, and deletes the output and the current folder.** A plugin has nothing to do for it, and must write nowhere else. The tool uses a job object on Windows and a process group elsewhere. What a computer that lost power left is deleted at the next start.
+The player can stop at any time, and there is no time limit. **The tool ends the plugin and the programs it started, at once, and deletes the output and the current folder.** A plugin has nothing to do for it, and must write nowhere else. The tool uses a job object on Windows and a process group elsewhere. What a computer that lost power left in the folder where the window works is deleted at its next start.
 
 ### The player's files are never changed
 The plugin must only read its inputs. The tool notes their sizes and dates before, compares them after, and refuses the result if one changed. This sees a mistake; it does not prevent one, nor see a plugin that hides it.

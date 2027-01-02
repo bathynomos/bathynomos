@@ -271,6 +271,9 @@ fn convert(
     catalog: &Path,
     interrupt: &Interrupt,
 ) -> Result<()> {
+    for (id, path) in &convert.given {
+        ensure!(path.is_file(), "{id}: {} is not a file", path.display());
+    }
     let mut plugins = Vec::new();
     for folder in &convert.plugins {
         let mut plugin = Plugin::in_folder(folder).with_context(|| folder.display().to_string())?;
@@ -281,6 +284,13 @@ fn convert(
             }
         }
         plugins.push(plugin);
+    }
+    for (id, _) in &convert.given {
+        let mut asked = plugins.iter().flat_map(|plugin| &plugin.manifest.files);
+        ensure!(
+            asked.any(|asked| asked.id == *id),
+            "no plugin asks for {id}"
+        );
     }
     let chains = Chain::all(&plugins, &convert.files)?;
     let [chain] = &chains[..] else {
@@ -315,6 +325,7 @@ fn convert(
         convert.replace,
         made.game.as_slice(),
     );
+    packer.spare(&convert.files);
     if let Some(game) = &made.game {
         let order = Order {
             game,

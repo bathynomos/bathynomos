@@ -7,8 +7,8 @@ mod run;
 mod store;
 mod tree;
 
-pub use chain::{Chain, ChainError, Made, NoChain};
+pub use chain::{Chain, ChainError, Made, NoChain, Proposal};
 pub use manifest::{Asked, Kind, Manifest, ManifestError, PluginOption, Value};
-pub use run::{Proposal, RunError};
+pub use run::RunError;
 pub use store::{PLUGIN_EXTENSION, Plugin, Plugins, StoreError};
 pub use tree::TreeError;

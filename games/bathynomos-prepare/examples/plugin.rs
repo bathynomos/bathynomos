@@ -75,6 +75,7 @@ fn misbehave(
         Some("says nothing") => Err("a reason for the log".into()),
         Some("changes a file") => Ok(fs::write(&inputs[0], "changed by the plugin")?),
         Some("gives too much") => Ok(fs::write(output.join("more.txt"), "")?),
+        Some("proposes nothing") => Ok(tell(&json!({ "title": " ", "cover": "../a.quest" }))?),
         Some("never ends") => {
             // So does a program that it starts, which holds its output.
             if env::var_os("STARTED_BY_A_PLUGIN").is_none() {

@@ -5,18 +5,19 @@
 use std::fs;
 use std::io::{Cursor, Write as _};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use bathynomos_prepare::plugin::{
-    Chain, ChainError, Made, NoChain, PLUGIN_EXTENSION, Plugin, Plugins, RunError, StoreError,
-    Value,
+    Chain, ChainError, Made, NoChain, PLUGIN_EXTENSION, Plugin, Plugins, Proposal, RunError,
+    StoreError, Value,
 };
 use bathynomos_prepare::{Interrupt, Order};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
-use crate::player::{DISC_READER, PNG, Player, TestResult, n3ds, plain};
+use crate::player::{DISC_READER, Player, TestResult, n3ds, plain};
 
 /// The name of the program in a plugin.
 const PROGRAM: &str = "program.exe";
@@ -43,7 +44,7 @@ id = "fault"
 type = "choice"
 label = "What it does wrong"
 default = "nothing"
-choices = ["nothing", "says why", "says nothing", "changes a file", "gives too much", "never ends"]
+choices = ["nothing", "says why", "says nothing", "changes a file", "gives too much", "proposes nothing", "never ends"]
 {more}
 "#,
         system = system(),
@@ -138,6 +139,17 @@ fn a_plugin_makes_a_game_that_is_packed_with_the_title_it_proposes() -> TestResu
 
     drop(made);
     assert!(is_empty(&player.at("work"))?);
+    Ok(())
+}
+
+#[test]
+fn a_title_and_a_cover_that_cannot_be_used_cost_nothing() -> TestResult {
+    let player = Player::with(&[("a.quest", b"quest.sfc=cartridge")])?;
+    let mut plugin = add(&player, &quests(""))?;
+    spoil(&mut plugin, "proposes nothing");
+    let made = make(&player, &[plugin], &[player.at("games/a.quest")])?;
+    assert_eq!(made.proposal, Proposal::default());
+    assert!(made.game.is_some());
     Ok(())
 }
 
@@ -330,7 +342,7 @@ fn an_archive_that_is_no_plugin_adds_nothing() -> TestResult {
     let store = plugins(&player)?;
     let refusal = |path: &Path| store.add(path, &Interrupt::new()).err();
     assert!(refusal(&player.at("games/a.zip")).is_some());
-    let outside = archive(&player, &quests(""), &[("../outside", b"")])?;
+    let outside = archive(&player, &quests(""), &[("../../outside", b"")])?;
     assert!(matches!(refusal(&outside), Some(StoreError::Tree(_))));
     let newer = archive(
         &player,
@@ -339,20 +351,84 @@ fn an_archive_that_is_no_plugin_adds_nothing() -> TestResult {
     )?;
     assert!(matches!(refusal(&newer), Some(StoreError::Manifest(_))));
     assert!(is_empty(&player.at("plugins"))?);
-    assert!(!player.at("outside").exists());
+    assert!(!player.at("plugins/outside").exists());
     Ok(())
 }
 
 #[test]
-fn an_update_is_copied_as_it_is() -> TestResult {
-    let bytes = n3ds(bathynomos_test_n3ds::UPDATE);
-    let player = Player::with(&[("Quest.cia", &bytes), ("a.png", PNG)])?;
-    let game = player.game("games/Quest.cia")?;
-    let copied = player.packer(false, std::slice::from_ref(&game)).copy(
-        &game,
-        &Interrupt::new(),
-        &mut |_, _| {},
-    )?;
-    assert_eq!(fs::read(&copied)?, bytes);
+fn a_plugin_whose_place_was_not_taken_gets_it_back() -> TestResult {
+    let player = Player::with(&[])?;
+    let plugin = add(&player, &quests(""))?;
+    // What a loss of power leaves between the two halves of a replacement.
+    let passing = player.at("plugins/.passing-1");
+    fs::create_dir(&passing)?;
+    fs::rename(&plugin.folder, passing.join("replaced"))?;
+    assert_eq!(plugins(&player)?.list()?, [plugin]);
+    assert!(!passing.exists());
+    Ok(())
+}
+
+#[test]
+fn additions_keep_their_names_and_replace_neither_each_other_nor_the_files_of_the_player()
+-> TestResult {
+    let update = n3ds(bathynomos_test_n3ds::UPDATE);
+    let add_on = n3ds(bathynomos_test_n3ds::ADD_ON);
+    let player = Player::with(&[("one/Quest.cia", &update), ("two/Quest.cia", &add_on)])?;
+    player.put("packages/Quest.cia", b"a file of the player")?;
+    let games = ["one", "two"].map(|folder| player.game(&format!("games/{folder}")));
+    let [one, two] = games;
+    let games = [one?, two?];
+    let mut packer = player.packer(true, &games);
+    packer.spare(&[player.at("packages/Quest.cia")]);
+    for game in &games {
+        packer.copy(game, &Interrupt::new(), &mut |_, _| {})?;
+    }
+    let names = ["Quest (2).cia", "Quest (3).cia", "Quest.cia"];
+    assert_eq!(player.packages()?, names);
+    for (name, bytes) in names
+        .iter()
+        .zip([&update, &add_on, &b"a file of the player".to_vec()])
+    {
+        assert!(
+            fs::read(player.at("packages").join(name))? == *bytes,
+            "{name}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn the_command_converts_with_a_plugin_in_its_folder() -> TestResult {
+    let player = Player::with(&[("a.quest", b"quest.sfc=cartridge")])?;
+    let asks = "[[files]]\nid = \"extra\"\nlabel = \"A file\"\nrequired = true\n";
+    let plugin = add(&player, &quests(asks))?;
+    let extra = player.put("extra", b"text")?;
+    let convert = |given: &[String]| {
+        Command::new(env!("CARGO_BIN_EXE_bathynomos-prepare"))
+            .args(["convert", "--language", "fr", "--output"])
+            .arg(player.at("packages"))
+            .arg("--plugin")
+            .arg(&plugin.folder)
+            .args(given.iter().map(|given| format!("--give={given}")))
+            .arg(player.at("games/a.quest"))
+            .output()
+    };
+    let given = format!("extra={}", extra.display());
+    for (given, complaint) in [
+        (vec![], "give it with --give extra=PATH"),
+        (
+            vec![given.clone(), format!("other={}", extra.display())],
+            "no plugin asks for other",
+        ),
+        (vec!["extra=gone".into()], "gone is not a file"),
+    ] {
+        let output = convert(&given)?;
+        assert!(!output.status.success());
+        let said = String::from_utf8_lossy(&output.stderr);
+        assert!(said.contains(complaint), "{said}");
+    }
+    let output = convert(&[given])?;
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(player.packages()?, ["Made in fr.bathynomos"]);
     Ok(())
 }

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use bathynomos_game_files::interrupt::Interrupt;
 use bathynomos_game_files::package::{self, Archive, ENTRY_LIMIT, MANIFEST_LIMIT, PackageError};
 use serde::{Deserialize, Serialize};
-use tempfile::TempDir;
+use tempfile::{NamedTempFile, TempDir};
 use tracing::warn;
 
 use super::manifest::{Asked, MANIFEST, Manifest, ManifestError, PluginOption, Value};
@@ -23,8 +23,12 @@ const SIZE_LIMIT: u64 = 4 << 30;
 /// How much is unpacked at once.
 const BLOCK: usize = 256 * 1024;
 
-/// What the folders of a plugin that comes or goes start with. An id cannot.
+/// What the folders of a plugin that comes or goes start with, and the files that are being
+/// written. An id cannot.
 const PASSING: &str = ".passing-";
+
+/// In such a folder, the plugin that another one takes the place of.
+const REPLACED: &str = "replaced";
 
 /// Why a plugin was not added, or what the player gave it not kept.
 #[derive(Debug, thiserror::Error)]
@@ -131,15 +135,32 @@ pub struct Plugins {
 }
 
 impl Plugins {
-    /// Those in `folder`, which may not exist yet. What an addition or a removal left there
-    /// when the computer lost power is deleted.
+    /// Those in `folder`, which may not exist yet and which no other program uses. What an
+    /// addition or a removal left there when the computer lost power is deleted, and a plugin
+    /// whose place was not taken gets it back.
     pub fn open(folder: &Path) -> io::Result<Self> {
         let folder = std::path::absolute(folder)?;
         fs::create_dir_all(&folder)?;
         for entry in fs::read_dir(&folder)? {
-            let entry = entry?;
-            if entry.file_name().to_string_lossy().starts_with(PASSING) {
-                fs::remove_dir_all(entry.path())?;
+            let path = entry?.path();
+            let name = path.file_name().unwrap_or_default();
+            if !name.to_string_lossy().starts_with(PASSING) {
+                continue;
+            }
+            let replaced = path.join(REPLACED);
+            if let Ok(plugin) = Plugin::in_folder(&replaced) {
+                let place = folder.join(plugin.manifest.id);
+                if !place.exists() {
+                    fs::rename(replaced, place)?;
+                }
+            }
+            let deleted = if path.is_dir() {
+                fs::remove_dir_all(&path)
+            } else {
+                fs::remove_file(&path)
+            };
+            if let Err(error) = deleted {
+                warn!(path = %path.display(), %error, "what is left of a plugin stays");
             }
         }
         Ok(Self { folder })
@@ -179,10 +200,17 @@ impl Plugins {
         let new = passing.path().join("new");
         unpack(&mut archive, &new, interrupt)?;
         let folder = self.folder.join(&manifest.id);
+        let replaced = passing.path().join(REPLACED);
         if folder.exists() {
-            fs::rename(&folder, passing.path().join("old"))?;
+            fs::rename(&folder, &replaced)?;
         }
-        fs::rename(new, &folder)?;
+        if let Err(error) = fs::rename(new, &folder) {
+            if replaced.exists() && fs::rename(&replaced, &folder).is_err() {
+                // The next start gives it its place back.
+                let _ = passing.keep();
+            }
+            return Err(error.into());
+        }
         Ok(Plugin {
             given: self.given(&manifest.id),
             manifest,
@@ -193,7 +221,7 @@ impl Plugins {
     /// Removes a plugin, and forgets what the player gave it.
     pub fn remove(&self, plugin: &Plugin) -> io::Result<()> {
         let passing = TempDir::with_prefix_in(PASSING, &self.folder)?;
-        fs::rename(&plugin.folder, passing.path().join("old"))?;
+        fs::rename(&plugin.folder, passing.path().join("removed"))?;
         match fs::remove_file(self.given_path(&plugin.manifest.id)) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => passing.close(),
@@ -202,7 +230,7 @@ impl Plugins {
 
     /// Keeps what the player gave to a plugin.
     pub fn keep(&self, plugin: &Plugin) -> io::Result<()> {
-        let mut file = tempfile::NamedTempFile::new_in(&self.folder)?;
+        let mut file = NamedTempFile::with_prefix_in(PASSING, &self.folder)?;
         serde_json::to_writer(&mut file, &plugin.given)?;
         file.flush()?;
         file.persist(self.given_path(&plugin.manifest.id))?;

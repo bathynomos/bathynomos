@@ -125,7 +125,7 @@ pub struct Packer {
     replaces: bool,
     /// Where the games to pack are, which only their own package may replace.
     sources: HashSet<PathBuf>,
-    /// The names it gave, lowercase, since many drives do not tell case apart.
+    /// The files it made, lowercase, since many drives do not tell case apart.
     names: HashSet<String>,
     /// The packages it made, by the game and its title.
     made: HashMap<(GameId, String), PathBuf>,
@@ -175,6 +175,12 @@ impl Packer {
             names: HashSet::new(),
             made: HashMap::new(),
         }
+    }
+
+    /// Never replaces these files of the player either.
+    pub fn spare(&mut self, files: &[PathBuf]) {
+        let files = files.iter().filter_map(|file| fs::canonicalize(file).ok());
+        self.sources.extend(files);
     }
 
     /// Makes one package, which appears in the folder once it was read back. `progress` gets
@@ -276,17 +282,19 @@ impl Packer {
         })
     }
 
-    /// Copies an update or an add-on to the folder under its own name, which is all that it
-    /// needs. `progress` gets how many bytes of how many are done.
+    /// Copies an update or an add-on to the folder, which is all that it needs: under its own
+    /// name, with a number if another has it. `progress` gets how many bytes of how many are done.
     pub fn copy(
-        &self,
+        &mut self,
         addition: &FoundGame,
         interrupt: &Interrupt,
         progress: &mut dyn FnMut(u64, u64),
     ) -> Result<PathBuf, PackError> {
-        let path = addition.path();
-        let name = path.file_name().ok_or(PackError::Changed)?;
-        let mut source = File::open(path).map_err(PackError::Game)?;
+        let source = addition.path();
+        let name = source.file_name().ok_or(PackError::Changed)?;
+        let own = Path::new(name);
+        let (stem, extension) = (own.file_stem(), own.extension());
+        let mut source = File::open(source).map_err(PackError::Game)?;
         let size = source.metadata().map_err(PackError::Game)?.len();
         fs::create_dir_all(&self.output).map_err(PackError::Output)?;
         let mut written = NamedTempFile::with_prefix_in(".bathynomos-prepare-", &self.output)
@@ -297,8 +305,22 @@ impl Packer {
             progress(done, size);
         })?;
         written.as_file().sync_all().map_err(PackError::Output)?;
-        let path = self.output.join(name);
+        let mut path = self.output.join(name);
+        let mut number = 2;
+        while self.names.contains(&lowercase(&path))
+            || self.replaces && self.is_another(&path, addition)
+        {
+            let mut name = stem.unwrap_or_default().to_owned();
+            name.push(format!(" ({number})"));
+            if let Some(extension) = extension {
+                name.push(".");
+                name.push(extension);
+            }
+            path.set_file_name(name);
+            number += 1;
+        }
         self.place(written.into_temp_path(), &path)?;
+        self.names.insert(lowercase(&path));
         Ok(path)
     }
 
@@ -409,7 +431,7 @@ impl Packer {
         let title = file_name(title);
         let mut name = title.clone();
         let mut number = 1;
-        while self.names.contains(&name.to_lowercase())
+        while self.names.contains(&lowercase(&self.path_of(&name)))
             || self.replaces && self.is_another(&self.path_of(&name), game)
         {
             name = match number {
@@ -421,7 +443,7 @@ impl Packer {
         let path = self.path_of(&name);
         let written = TempPath::try_from_path(written).map_err(PackError::Output)?;
         self.place(written, &path)?;
-        self.names.insert(name.to_lowercase());
+        self.names.insert(lowercase(&path));
         Ok(path)
     }
 
@@ -433,6 +455,10 @@ impl Packer {
     fn is_another(&self, path: &Path, game: &FoundGame) -> bool {
         fs::canonicalize(path).is_ok_and(|path| path != game.path() && self.sources.contains(&path))
     }
+}
+
+fn lowercase(path: &Path) -> String {
+    path.to_string_lossy().to_lowercase()
 }
 
 /// Whether the path `inner`, which may not exist yet, is in the folder `outer`.
