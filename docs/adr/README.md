@@ -99,3 +99,4 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0110](0110-recipes-on-64-bit-arm.md) | Recipes on 64-bit ARM | accepted |
 | [0111](0111-what-plays-films-and-music.md) | What plays films and music is a program apart from the pages | accepted, built for an application |
 | [0117](0117-plugins-of-the-preparation-tool.md) | Plugins of the preparation tool | accepted, its engine built |
+| [0118](0118-the-window-of-the-app.md) | The window of the app is Qt Quick Controls, with the style of each system | accepted, built for preparing games |

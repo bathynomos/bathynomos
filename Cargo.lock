@@ -436,6 +436,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-companion"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-gnome-style",
+ "bathynomos-language",
+ "bathynomos-prepare",
+ "bathynomos-qt-build",
+ "cxx",
+ "cxx-qt",
+ "cxx-qt-build",
+ "cxx-qt-lib",
+ "sysinfo",
+ "tempfile",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "bathynomos-components"
 version = "0.0.0"
 dependencies = [
@@ -760,6 +779,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-gnome-style"
+version = "0.0.0"
+dependencies = [
+ "bathynomos-qt-build",
+ "cxx-qt",
+ "cxx-qt-build",
+]
+
+[[package]]
 name = "bathynomos-home"
 version = "0.0.0"
 dependencies = [
@@ -817,6 +845,14 @@ dependencies = [
  "ureq",
  "uuid",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "bathynomos-language"
+version = "0.0.0"
+dependencies = [
+ "cxx",
+ "cxx-qt-build",
 ]
 
 [[package]]
@@ -915,6 +951,7 @@ dependencies = [
  "bathynomos-design",
  "bathynomos-film-core",
  "bathynomos-kit",
+ "bathynomos-language",
  "bathynomos-media",
  "bathynomos-player",
  "bathynomos-qt-build",
@@ -2230,7 +2267,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9e3856ec917bc75acd6f710368fe26b352b5d274c20642d2c0a3ee620e27f818"
 dependencies = [
  "dispatch2",
- "nix 0.31.4",
+ "nix 0.32.0",
  "windows-sys 0.61.2",
 ]
 
@@ -5665,6 +5702,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sysinfo"
+version = "0.40.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ebe31c61260d7bc4bfc204a2d096c428a4c9ef59ca48bfa693d17fec4f129ad"
+dependencies = [
+ "libc",
+ "objc2-core-foundation",
+ "objc2-io-kit",
+ "windows 0.62.2",
+]
+
+[[package]]
 name = "system-deps"
 version = "7.0.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7234,7 +7283,7 @@ dependencies = [
  "indexmap",
  "libc",
  "memchr",
- "nix 0.31.4",
+ "nix 0.32.0",
  "typed-path",
  "windows-sys 0.101.0",
  "zeroize",
