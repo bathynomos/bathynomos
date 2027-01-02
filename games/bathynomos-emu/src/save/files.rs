@@ -10,20 +10,23 @@ use anyhow::Context as _;
 /// How much of the files is read, in bytes: two saves of the largest, those of a Wii.
 const MOST_READ: u64 = 32 << 20;
 
-/// Fails when a file under `dir` cannot be read. Every file is opened, then the
-/// smallest are read whole, up to [`MOST_READ`] in all: a large one is what a
-/// game installed, which it can install again.
+/// How many files are opened, more than the saves of a game are made of.
+const MOST_OPENED: usize = 1000;
+
+/// Fails when a file under `dir` cannot be read. The smallest are opened first,
+/// [`MOST_OPENED`] at most, and read whole up to [`MOST_READ`] in all: many or
+/// large ones are what a game installed, which it can install again.
 pub fn check(dir: &Path) -> anyhow::Result<()> {
     let mut files = Vec::new();
     list(dir, &mut files)?;
     files.sort_unstable();
     let mut left = MOST_READ;
-    for (size, path) in files {
-        let Some(rest) = left.checked_sub(size) else {
-            break;
+    for (size, path) in files.into_iter().take(MOST_OPENED) {
+        let Some(file) = open(&path)? else {
+            continue;
         };
-        left = rest;
-        if let Some(file) = open(&path)? {
+        if let Some(rest) = left.checked_sub(size) {
+            left = rest;
             io::copy(&mut file.take(MOST_READ), &mut io::sink())
                 .with_context(|| format!("cannot read {}", path.display()))?;
         }
@@ -39,8 +42,14 @@ fn list(dir: &Path, files: &mut Vec<(u64, PathBuf)>) -> anyhow::Result<()> {
         let path = entry.path();
         if entry.file_type().with_context(context)?.is_dir() {
             list(&path, files)?;
-        } else if let Some(file) = open(&path)? {
-            files.push((file.metadata()?.len(), path));
+        } else {
+            match std::fs::metadata(&path) {
+                Ok(metadata) => files.push((metadata.len(), path)),
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(error) => {
+                    return Err(error).with_context(|| format!("cannot open {}", path.display()));
+                }
+            }
         }
     }
     Ok(())
