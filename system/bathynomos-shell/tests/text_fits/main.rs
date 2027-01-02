@@ -2796,8 +2796,8 @@ fn quick_access(check: &mut Check, scale: UiScale) -> Result<()> {
         failed: false,
     }));
     console.press(Action::Quick);
-    // Change disc, after Volume.
-    console.press(Action::Down);
+    // Change disc, after Volume and Take a picture.
+    console.presses(&[Action::Down; 2]);
     check.quick_access(&mut console, "Quick access on Change disc");
     console.press(Action::Accept);
     check.menu(&mut console, "DiscMenu", "discs of a game");
