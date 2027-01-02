@@ -4,6 +4,7 @@ use std::io;
 use std::sync::Arc;
 
 use bathynomos_design::navigation::Direction;
+use bathynomos_design::text_entry::Arrangement;
 use bathynomos_kit::activity::{ItemDetails, Journal};
 use jiff::tz::TimeZone;
 use tracing::warn;
@@ -437,6 +438,16 @@ impl Lectern {
         }
     }
 
+    /// Where the letters of the on-screen keyboard stand, for the whole application.
+    pub fn arrangement(&self) -> Arrangement {
+        self.preferences.arrangement
+    }
+
+    pub fn arrange(&mut self, arrangement: Arrangement) {
+        self.preferences.arrangement = arrangement;
+        self.workers.send(Order::Keep(self.preferences));
+    }
+
     fn lay(&self, sheets: Sheets, parts: Vec<usize>) {
         if let Some(novel) = self.novel() {
             self.workers.send(Order::Lay {
@@ -532,7 +543,6 @@ mod tests {
     use std::sync::mpsc::{self, Receiver};
     use std::time::Duration;
 
-    use bathynomos_design::text_entry::Arrangement;
     use zip::ZipWriter;
     use zip::write::SimpleFileOptions;
 

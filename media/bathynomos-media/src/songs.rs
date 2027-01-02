@@ -1,19 +1,18 @@
 //! Music, and the books that are listened to, on the drives of the player.
 
-use std::collections::{BTreeMap, HashMap};
-use std::io;
-use std::path::{Path, PathBuf};
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use bathynomos_audio_core::book::{Book, Bookmark};
+use bathynomos_audio_core::book::Book;
 use bathynomos_audio_core::drive::{self, Found};
 use bathynomos_audio_core::library::{Album, Kind, Library, Song};
 use bathynomos_audio_core::listening::Listening;
 use bathynomos_audio_core::track::Track;
-use bathynomos_kit::files;
 use jiff::Timestamp;
 use tracing::warn;
 
+use crate::bookmarks::Bookmarks;
 use crate::page::Section;
 use crate::source::Source;
 use crate::space::{Collection, Told};
@@ -22,9 +21,7 @@ use crate::title::{Id, Picture, Title};
 pub struct Songs {
     directories: Vec<PathBuf>,
     read: Mutex<Arc<Read>>,
-    bookmarks: Mutex<BTreeMap<String, Bookmark>>,
-    /// Where they are kept.
-    kept: PathBuf,
+    bookmarks: Arc<Bookmarks>,
 }
 
 /// What a title has to play.
@@ -71,14 +68,12 @@ impl Read {
 }
 
 impl Songs {
-    /// The places in the books are kept in `kept`.
-    pub fn new(directories: Vec<PathBuf>, kept: &Path) -> io::Result<Self> {
-        Ok(Self {
+    pub fn new(directories: Vec<PathBuf>, bookmarks: Arc<Bookmarks>) -> Self {
+        Self {
             directories,
             read: Mutex::default(),
-            bookmarks: Mutex::new(files::read_undamaged(kept)?.unwrap_or_default()),
-            kept: kept.to_owned(),
-        })
+            bookmarks,
+        }
     }
 
     fn read(&self) -> Arc<Read> {
@@ -99,24 +94,14 @@ impl Songs {
             return Some(Heard::Album(tracks, first));
         }
         let book = Book::from(album);
-        let bookmark = lock(&self.bookmarks).get(first).cloned();
-        let speed = bookmark.as_ref().map_or(1.0, |it| it.speed);
-        let start = bookmark.map(|it| book.resume(&it.place));
-        let listening = Listening::new(first.clone(), book, speed, start.unwrap_or_default());
+        let listening = self.bookmarks.listening(first, book);
         Some(Heard::Book(Box::new(listening), tracks))
-    }
-
-    /// Remembers where the listener is in a book, which [`Listening::id`] tells.
-    pub fn keep(&self, book: String, bookmark: Bookmark) -> io::Result<()> {
-        let mut bookmarks = lock(&self.bookmarks);
-        bookmarks.insert(book, bookmark);
-        files::keep(&self.kept, &*bookmarks)
     }
 
     /// The same title, with where the listener left it.
     fn left(&self, album: &Album) -> Title {
         let title = Title::from(album);
-        match lock(&self.bookmarks).get(&album.id) {
+        match self.bookmarks.of(&album.id) {
             Some(bookmark) => title.left_at(&Book::from(album), &bookmark.place),
             None => title,
         }
@@ -212,7 +197,7 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use bathynomos_audio_core::book::Place;
+    use bathynomos_audio_core::book::{Bookmark, Place};
 
     use super::*;
     use crate::title::Medium;
@@ -247,7 +232,8 @@ mod tests {
         sound(&book.join("01.wav"))?;
         fs::write(album.join("cover.png"), "blue")?;
         let kept = directory.path().join("state/places.json");
-        let songs = Songs::new(vec![directory.path().to_owned()], &kept)?;
+        let bookmarks = Arc::new(Bookmarks::open(&kept)?);
+        let songs = Songs::new(vec![directory.path().to_owned()], Arc::clone(&bookmarks));
         assert!(songs.collection().held.is_empty());
         assert!(songs.read_inside() && !songs.read_inside());
 
@@ -287,8 +273,9 @@ mod tests {
             is_finished: false,
             heard: Timestamp::UNIX_EPOCH,
         };
-        songs.keep(listening.id().to_owned(), Bookmark { place, speed: 1.5 })?;
-        let songs = Songs::new(vec![directory.path().to_owned()], &kept)?;
+        bookmarks.keep(listening.id().to_owned(), Bookmark { place, speed: 1.5 })?;
+        let bookmarks = Arc::new(Bookmarks::open(&kept)?);
+        let songs = Songs::new(vec![directory.path().to_owned()], Arc::clone(&bookmarks));
         songs.read_inside();
         let started = songs.collection().started;
         assert_eq!(

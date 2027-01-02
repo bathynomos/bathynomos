@@ -2,7 +2,6 @@
 
 use bathynomos_audio_core::book::{Book, Place};
 use bathynomos_audio_core::library::{Album, Kind, Song};
-use bathynomos_audio_core::podcasts::Podcast;
 
 use crate::page::{Heading, Layout, Section};
 use crate::title::{Id, Medium, Pictures, Reached, Title};
@@ -33,22 +32,29 @@ impl From<&Album> for Title {
     }
 }
 
+/// An episode is told with its podcast.
 impl From<&Song> for Title {
     fn from(song: &Song) -> Self {
-        let (id, medium) = match song.kind {
-            Kind::Music => (Id::Song(song.id.clone()), Medium::Music),
-            Kind::Book => (Id::Song(song.id.clone()), Medium::Books),
-            Kind::Episode => (Id::PodcastEpisode(song.id.clone()), Medium::Podcasts),
+        let id = Id::Song(song.id.clone());
+        let (id, medium, part_of, by) = match song.kind {
+            Kind::Music => (id, Medium::Music, None, &song.artist),
+            Kind::Book => (id, Medium::Books, None, &song.artist),
+            Kind::Episode => (
+                Id::PodcastEpisode(song.id.clone()),
+                Medium::Podcasts,
+                Some(Id::Podcast(song.shelf.clone())),
+                &song.album,
+            ),
         };
         Self {
             id,
-            part_of: None,
+            part_of,
             medium,
             name: song.title.clone(),
             number: None,
-            by: song.artist.clone().unwrap_or_default(),
+            by: by.clone().unwrap_or_default(),
             length: Some(song.length),
-            added: song.added,
+            added: song.added.or(song.published),
             reached: None,
             pictures: Pictures::default(),
         }
@@ -68,26 +74,6 @@ impl From<&Album> for Section {
             ..song
         });
         Self::of_titles(Heading::Parts, Layout::List, songs)
-    }
-}
-
-/// Dated by its last episode, if it came out since the listener follows it.
-impl From<&Podcast> for Title {
-    fn from(podcast: &Podcast) -> Self {
-        let episodes = podcast.feed.episodes.iter();
-        let last = episodes.filter_map(|episode| episode.published).max();
-        Self {
-            id: Id::Podcast(podcast.id),
-            part_of: None,
-            medium: Medium::Podcasts,
-            name: podcast.feed.title.clone(),
-            number: None,
-            by: podcast.feed.author.clone().unwrap_or_default(),
-            length: None,
-            added: last.filter(|last| *last > podcast.followed),
-            reached: None,
-            pictures: Pictures::default(),
-        }
     }
 }
 

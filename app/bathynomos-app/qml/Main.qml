@@ -46,9 +46,15 @@ Window {
     }
 
     function hear(event: var, pressed: bool): void {
+        const typed = space.shown === MediaSpace.SearchShows;
         const button = root.button(event.key);
-        event.accepted = button >= 0;
-        if (event.accepted && !event.isAutoRepeat)
+        event.accepted = typed || button >= 0;
+        if (!event.accepted || event.isAutoRepeat)
+            return;
+        if (typed)
+            space.typeKey(event.key, event.text, pressed);
+        // What went down before the player typed comes up then.
+        if (button >= 0 && !(typed && pressed))
             space.key(button, pressed);
     }
 

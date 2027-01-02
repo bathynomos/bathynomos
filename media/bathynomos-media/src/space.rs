@@ -10,6 +10,9 @@ use crate::home::Home;
 use crate::page::{About, Action, Entry, Heading, Layout, Page, Section};
 use crate::title::{Id, Medium, Title};
 
+/// Episodes on the page of podcasts: the others are on that of each.
+const MOST_NEW: usize = 30;
+
 /// All that the player has.
 #[derive(Debug, Clone, Default)]
 pub struct Collection {
@@ -36,6 +39,11 @@ pub enum Ask {
     Tell(Id),
     /// To play it from the place that was left.
     Open(Box<Title>),
+    /// For what the player looks for.
+    Find,
+    /// To have this podcast among the others.
+    Follow(Id),
+    Unfollow(Id),
     /// To leave multimedia.
     Leave,
 }
@@ -49,12 +57,21 @@ pub enum Outcome {
     Asked(Ask),
 }
 
-fn actions() -> Section {
+fn actions(actions: &[Action]) -> Section {
     Section {
         heading: Heading::Actions,
         layout: Layout::Line,
-        entries: vec![Entry::Action(Action::Open)],
+        entries: actions.iter().copied().map(Entry::Action).collect(),
     }
+}
+
+/// What can be done with this title.
+fn of_title(id: &Id) -> Section {
+    actions(match id {
+        Id::Podcast(_) => &[Action::Open, Action::Unfollow],
+        Id::FoundPodcast(_) => &[Action::Follow],
+        _ => &[Action::Open],
+    })
 }
 
 #[derive(Debug, Clone)]
@@ -65,13 +82,20 @@ pub struct Space {
     pages: Vec<Page>,
 }
 
-impl Space {
-    pub fn new(collection: Collection, now: Timestamp) -> Self {
-        let mut space = Self {
+/// Nothing is known yet of what the player has.
+impl Default for Space {
+    fn default() -> Self {
+        Self {
             collection: Collection::default(),
             home: Home::default(),
             pages: vec![Page::new(About::Home, Vec::new())],
-        };
+        }
+    }
+}
+
+impl Space {
+    pub fn new(collection: Collection, now: Timestamp) -> Self {
+        let mut space = Self::default();
         space.renew(collection, now);
         space
     }
@@ -114,7 +138,7 @@ impl Space {
             let sections = match &self.pages[place].about {
                 About::Home => self.of_home(),
                 About::Medium(medium) => self.of_medium(*medium),
-                About::Title(_) => continue,
+                About::Found(_) | About::Title(_) => continue,
             };
             self.pages[place].renew(sections);
         }
@@ -126,7 +150,26 @@ impl Space {
             page.facts.clone_from(&told.facts);
             page.summary.clone_from(&told.summary);
             page.is_under_way = told.is_under_way;
-            page.renew([&[actions()], &told.sections[..]].concat());
+            page.renew([&[of_title(id)], &told.sections[..]].concat());
+        }
+    }
+
+    /// Opens the page of what these words found.
+    pub fn show_found(&mut self, words: String, found: Vec<Title>) {
+        let found = Section::of_titles(Heading::All, Layout::Grid, found);
+        self.pages.push(Page::new(About::Found(words), vec![found]));
+    }
+
+    /// Puts a title in place of another, which it is now: a podcast has another name once it
+    /// is followed.
+    pub fn rename(&mut self, id: &Id, title: &Title) {
+        for page in &mut self.pages {
+            if page.is_of(id) {
+                page.about = About::Title(Box::new(title.clone()));
+                page.renew(vec![of_title(&title.id)]);
+            } else if matches!(page.about, About::Found(_)) {
+                page.rename(id, title);
+            }
         }
     }
 
@@ -172,18 +215,30 @@ impl Space {
                 self.go_to(medium);
                 Outcome::Moved
             }
-            Entry::Action(Action::Open) => match &self.page().about {
-                About::Title(title) => Outcome::Asked(Ask::Open(title.clone())),
+            Entry::Action(action) => match (action, &self.page().about) {
+                (Action::Find, _) => Outcome::Asked(Ask::Find),
+                (Action::Open, About::Title(title)) => Outcome::Asked(Ask::Open(title.clone())),
+                (Action::Follow, About::Title(title)) => {
+                    Outcome::Asked(Ask::Follow(title.id.clone()))
+                }
+                (Action::Unfollow, About::Title(title)) => {
+                    Outcome::Asked(Ask::Unfollow(title.id.clone()))
+                }
                 _ => Outcome::Still,
             },
-            Entry::Title(title) if heading.plays() => Outcome::Asked(Ask::Open(title)),
-            Entry::Title(title) => {
-                let id = title.id.clone();
-                self.pages
-                    .push(Page::new(About::Title(title), vec![actions()]));
-                Outcome::Asked(Ask::Tell(id))
+            Entry::Title(title) if heading.plays() || title.part_of.is_some() => {
+                Outcome::Asked(Ask::Open(title))
             }
+            Entry::Title(title) => self.show_title(title),
         }
+    }
+
+    /// Opens the page of a title.
+    pub fn show_title(&mut self, title: Box<Title>) -> Outcome {
+        let id = title.id.clone();
+        self.pages
+            .push(Page::new(About::Title(title), vec![of_title(&id)]));
+        Outcome::Asked(Ask::Tell(id))
     }
 
     /// Goes from the page of a medium to the one beside it.
@@ -234,8 +289,14 @@ impl Space {
             .cloned()
             .partition(|title| matches!(title.id, Id::PodcastEpisode(_)));
         new.sort_by_key(|title| std::cmp::Reverse(title.added));
+        new.truncate(MOST_NEW);
         all.sort_by_cached_key(|title| sort_key(&title.name));
+        let finds: &[Action] = match medium {
+            Medium::Podcasts => &[Action::Find],
+            _ => &[],
+        };
         vec![
+            actions(finds),
             Section::of_titles(Heading::Resumed, Layout::Line, resumed),
             Section::of_titles(Heading::Next, Layout::Line, next),
             Section::of_titles(Heading::New, Layout::List, new),
@@ -274,6 +335,7 @@ mod tests {
     fn collection() -> Collection {
         let episode = Title {
             id: Id::PodcastEpisode("episode".to_owned()),
+            part_of: Some(Id::Podcast("waves".to_owned())),
             ..title(Medium::Podcasts, "Episode")
         };
         Collection {
@@ -320,10 +382,13 @@ mod tests {
         assert_eq!(shown(&space), expected);
         assert_eq!(space.press(Button::Previous, 4), Outcome::Moved);
         let expected = [
+            (Heading::Actions, vec![]),
             (Heading::New, vec!["Episode"]),
             (Heading::All, vec!["Waves"]),
         ];
         assert_eq!(shown(&space), expected);
+        let focused = space.page().focused().map(|(heading, _)| heading);
+        assert_eq!(focused, Some(Heading::New));
         assert_eq!(space.press(Button::Previous, 4), Outcome::Still);
         space.press(Button::Back, 4);
         assert_eq!(space.page().about, About::Home);
@@ -368,6 +433,35 @@ mod tests {
         space.tell(&id("Alix"), &told);
         assert_eq!(space.touch(1, 0), Outcome::Asked(Ask::Open(Box::new(part))));
         assert_eq!(space.touch(1, 1), Outcome::Still);
+    }
+
+    #[test]
+    fn a_podcast_that_is_found_is_the_same_page_once_it_is_followed() {
+        let mut space = Space::new(Collection::default(), Timestamp::UNIX_EPOCH);
+        space.go_to(Medium::Podcasts);
+        assert_eq!(space.press(Button::Confirm, 2), Outcome::Asked(Ask::Find));
+        let podcast = |id| Title {
+            id,
+            ..title(Medium::Podcasts, "Waves")
+        };
+        let found = Id::FoundPodcast("https://sea.example/waves".to_owned());
+        let followed = Id::Podcast("waves".to_owned());
+        space.show_found("waves".to_owned(), vec![podcast(found.clone())]);
+        assert_eq!(
+            space.press(Button::Confirm, 2),
+            Outcome::Asked(Ask::Tell(found.clone()))
+        );
+        let follow = space.press(Button::Confirm, 2);
+        assert_eq!(follow, Outcome::Asked(Ask::Follow(found.clone())));
+        space.rename(&found, &podcast(followed.clone()));
+        space.press(Button::Right, 2);
+        let unfollow = space.press(Button::Confirm, 2);
+        assert_eq!(unfollow, Outcome::Asked(Ask::Unfollow(followed.clone())));
+        space.press(Button::Back, 2);
+        assert_eq!(
+            space.press(Button::Confirm, 2),
+            Outcome::Asked(Ask::Tell(followed))
+        );
     }
 
     #[test]

@@ -75,6 +75,14 @@ impl Buttons {
         self.devices.get_mut(&device)?.release(button, now)
     }
 
+    /// Something else took the last press of this device, which is not to act as another
+    /// button goes up.
+    pub fn give_away(&mut self, device: Device) {
+        if let Some(buttons) = self.devices.get_mut(&device) {
+            buttons.waiting = None;
+        }
+    }
+
     /// Repeats the press of this device that acts, as long as its button is
     /// down and no other is pressed.
     pub fn repeat(&mut self, device: Device) {
@@ -202,6 +210,16 @@ mod tests {
         );
         assert!(!buttons.press(Button::Back, at(400)));
         assert_eq!(buttons.release(Button::Confirm, at(600)), None);
+    }
+
+    #[test]
+    fn a_press_that_was_given_away_does_not_act_again() {
+        let mut buttons = Buttons::default();
+        let device = Device::Keyboard;
+        buttons.press(device, Button::Right, at(0));
+        buttons.press(device, Button::Back, at(200));
+        buttons.give_away(device);
+        assert_eq!(buttons.release(device, Button::Right, at(300)), None);
     }
 
     #[test]
