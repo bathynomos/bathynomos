@@ -39,9 +39,9 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      code: ${{ steps.changes.outputs.related == 'true' && steps.tested.outputs.passed == 'false' }}
-      computer: ${{ steps.computer.outputs.related == 'true' && steps.tested.outputs.passed == 'false' }}
-      media: ${{ steps.media.outputs.related == 'true' && steps.tested.outputs.passed == 'false' }}
+      code: ${{ steps.changes.outputs.related == 'true' && steps.tested.outputs.passed != 'true' }}
+      computer: ${{ steps.computer.outputs.related == 'true' && steps.tested.outputs.passed != 'true' }}
+      media: ${{ steps.media.outputs.related == 'true' && steps.tested.outputs.passed != 'true' }}
       record: ${{ steps.tested.outputs.record }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,13 +49,24 @@ jobs:
       - id: changes
         uses: ./.github/actions/changes
         with:
-          unrelated: &no-code ^(docs/images|tools/(design|navigation)|LICENSES)/|\.md$|^REUSE\.toml$
-      # What the queue tests is often, to the byte, what the pull request tested.
+          unrelated: ^(docs/images|tools/(design|navigation)|LICENSES)/|\.md$|^REUSE\.toml$
+      # The queue hands the cores and libraries that it builds to main: it builds those that
+      # change, whatever the pull request has tested.
+      - id: built
+        uses: ./.github/actions/changes
+        with:
+          related: |
+            ^(cores|libraries)/[^/]+/(patches/|recipe\.toml$)
+            ^rust-toolchain\.toml$
+            ^xtask/src/(cores|licenses)/
+      # What the queue tests is often, to the byte, what the pull request tested. The same files
+      # have to change, too: they decide which jobs and steps run.
       - id: tested
+        if: ${{ steps.built.outputs.related == 'false' }}
         uses: ./.github/actions/tested
         with:
           check: ci
-          unrelated: *no-code
+          also: ${{ steps.changes.outputs.digest }}
       # The programs for the player's computer, and what they are made of.
       - id: computer
         uses: ./.github/actions/changes
@@ -373,7 +384,7 @@ jobs:
                   ({"computer": $changes.computer, "media-servers": $changes.media}[.key] // $changes.code) == "false")
               )
           ' <<< "$NEEDS"
-      - if: ${{ needs.scope.outputs.code == 'true' }}
+      - if: ${{ needs.scope.outputs.code == 'true' && needs.scope.outputs.record }}
         uses: ./.github/actions/tested/record
         with:
           record: ${{ needs.scope.outputs.record }}

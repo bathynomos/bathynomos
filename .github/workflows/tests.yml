@@ -21,7 +21,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  # The longest tests take two hours of runners, and read a part of the repository only.
+  # The longest tests take two hours of runners, and read a part of the repository only. ARM,
+  # which runs at night and by hand, always runs them.
   tested:
     name: Are the long tests of the shell to run again?
     runs-on: ubuntu-24.04
@@ -37,6 +38,7 @@ jobs:
           check: shell-${{ inputs.runner }}
           crates: bathynomos-shell
           files: &read-by-the-shell |-
+            ^\.cargo/
             ^\.github/actions/(packages|rust-cache|tested|toolchain|workspace)/
             ^\.github/workflows/tests\.yml$
             ^Cargo\.lock$
@@ -81,7 +83,7 @@ jobs:
         run: |
           install -D --mode=0644 --target-directory="$HOME/.local/share/fonts" image/typeface/Manrope.ttf
           fc-cache --force
-      # So a file that they read and that the record leaves out fails them.
+      # If the tests need a file that the record does not hold, they fail here.
       - name: Remove what the record does not hold
         uses: ./.github/actions/tested/remove-others
         with:

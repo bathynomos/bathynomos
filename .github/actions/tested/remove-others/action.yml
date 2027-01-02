@@ -1,7 +1,8 @@
 name: Remove the files that a check does not read
 description: >-
-  Removes what the record of the action `tested` leaves out. A check that reads one of these
-  files after all then fails, instead of passing on a record that does not hold it.
+  Removes what the record of the action `tested` leaves out, and empties the Rust files, which
+  cargo looks for. A check that needs one of these files after all then fails, instead of
+  passing on a record that does not hold it.
 
 inputs:
   crates:

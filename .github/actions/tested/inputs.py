@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""What a check reads from the repository: prints its digest, or removes the rest.
+"""What a check reads from the repository: prints its digest, or takes the rest away.
 
 The files of a check are those of its crates and of all that these depend on here, every
-manifest of Cargo, and those that match a pattern. With no crate, they are all the files but
-those that match the pattern of the unrelated ones.
+manifest of Cargo, and those that match a pattern. With no crate, they are all the files.
 """
 
 import argparse
@@ -32,7 +31,7 @@ def tables_of_dependencies(manifest: dict, tested: bool) -> Iterator[dict]:
 
 
 def crates_with_dependencies(names: list[str], files: dict[str, str]) -> set[str]:
-    """The directories of these crates of the workspace, and of those their tests are built with."""
+    """The directories of these crates, and of all that they and their tests depend on here."""
     manifests = {
         str(PurePosixPath(path).parent): tomllib.loads(Path(path).read_text())
         for path in files
@@ -65,8 +64,7 @@ def crates_with_dependencies(names: list[str], files: dict[str, str]) -> set[str
 
 def read_by_check(args: argparse.Namespace, files: dict[str, str]) -> set[str]:
     if not args.crates:
-        unrelated = re.compile(args.unrelated)
-        return {path for path in files if not unrelated.search(path)}
+        return set(files)
     directories = crates_with_dependencies(args.crates, files)
     patterns = [re.compile(pattern) for pattern in args.files.split()]
     return {
@@ -83,7 +81,6 @@ def main() -> None:
     parser.add_argument("action", choices=["digest", "remove-others"])
     parser.add_argument("--crates", type=str.split, default=[])
     parser.add_argument("--files", default="", help="regular expressions, one per line")
-    parser.add_argument("--unrelated", default="^$", help="a regular expression")
     args = parser.parse_args()
 
     files = tracked()
@@ -94,7 +91,9 @@ def main() -> None:
         return
     for path in files.keys() - read:
         # Cargo looks for the targets of every crate of the workspace, built or not.
-        if not path.endswith(".rs"):
+        if path.endswith(".rs"):
+            Path(path).write_text("")
+        else:
             Path(path).unlink()
 
 

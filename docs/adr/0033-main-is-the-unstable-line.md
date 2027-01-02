@@ -101,11 +101,11 @@ That was not enough. The caches in use take about 10.4 GB by themselves, and the
 The others still pass 10 GB for some minutes when all the compiled dependencies change on one day, and GitHub then drops some of them. A job that misses the built cores compiles them, as before.
 
 ## Amended (2027-01-02): a check that passed is not run again on the same files
-From 31 December to the morning of 2 January, `CI` took 191 hours of runners on pull requests and 81 in the queue. The navigation and the texts of the shell took 61 % of this, and set its length: 24 to 31 minutes. 13 of the 30 entries of the queue that had their code checked held, to the byte, the files that the pull request had just been checked with, and in 19 nothing that these tests of the shell read had changed since they last passed.
+From 31 December to the morning of 2 January, `CI` took 191 hours of runners on pull requests and 81 in the queue. The navigation and the texts of the shell took 61 % of this, and set its length: 24 to 31 minutes. 12 of the 30 entries of the queue that had their code checked held, to the byte, the files that the pull request had just been checked with, and in 19 nothing that these tests of the shell read had changed since they last passed.
 
 A check that passes now leaves a record, an artifact named after the digest of all that it reads, and a pull request or an entry of the queue that finds this record does not run it again. What reaches `main` has still passed every check as it is. There are two records:
 
-- **All of `CI`,** for the whole repository but its documentation.
-- **The long tests of the shell,** for the crates that the shell is built from, read from the manifests, and a list of other files in `tests.yml`. On 27 December such tests were left out because a list can miss something. So they now run without the files that the record leaves out: one that is missing from the list fails them.
+- **All of `CI`,** for the whole repository and the list of the files that change, which decides what runs. A change of a core or a library has none: the queue builds these again, for `Keep`.
+- **The long tests of the shell,** for the crates that the shell is built from, read from the manifests, and a list of other files in `tests.yml`. On 27 December such tests were left out because a list can miss something. So they now run without the files that the record leaves out: one that they need and the list lacks fails them, unless they take its absence for an answer.
 
 A record is kept for seven days, for the runners change too. The runs of `main`, every night, and those by hand check everything again. A record left by a fork counts for nothing.

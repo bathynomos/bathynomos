@@ -10,14 +10,14 @@ inputs:
     description: The name of the check, and of the system it runs on
     required: true
   crates:
-    description: The crates that it builds, if it reads only them, what they depend on and `files`
+    description: The crates that it builds, if it reads only them, what they depend on and `files`; by default it reads everything
     default: ""
   files:
     description: Regular expressions, one per line, that match the paths of the other files it reads
     default: ""
-  unrelated:
-    description: Without `crates`, a regular expression that matches the paths of the files it does not read
-    default: ^$
+  also:
+    description: What else decides what it checks, in a word
+    default: ""
 
 outputs:
   record:
@@ -33,15 +33,15 @@ runs:
     - id: find
       shell: bash
       env:
+        ALSO: ${{ inputs.also }}
         CHECK: ${{ inputs.check }}
         CRATES: ${{ inputs.crates }}
         FILES: ${{ inputs.files }}
         GH_TOKEN: ${{ github.token }}
         INPUTS: ${{ github.action_path }}/inputs.py
-        UNRELATED: ${{ inputs.unrelated }}
       run: |
-        digest=$(python3 -B "$INPUTS" digest --crates="$CRATES" --files="$FILES" --unrelated="$UNRELATED")
-        record=passed-$CHECK-$digest
+        digest=$(python3 -B "$INPUTS" digest --crates="$CRATES" --files="$FILES")
+        record=passed-$CHECK-$digest${ALSO:+-$ALSO}
         passed=false
         case $GITHUB_EVENT_NAME in
           pull_request | merge_group)
