@@ -381,12 +381,18 @@ jobs:
           GH_REPO: ${{ github.repository }}
           LABEL: ${{ inputs.alpha && ' (alpha)' || '' }}
         run: |
+          # A later run of this version may have moved it.
+          tagged=$(gh api "repos/$GH_REPO/git/ref/tags/v$VERSION" --jq .object.sha)
+          if [ "$tagged" != "$GITHUB_SHA" ]; then
+            echo "::error::The tag v$VERSION is on $tagged, and these files are from $GITHUB_SHA"
+            exit 1
+          fi
           {
             cat "docs/releases/$VERSION.md"
             echo
             echo "The sources of this version: [docs/sources.md](https://github.com/$GH_REPO/blob/v$VERSION/docs/sources.md)"
           } > notes.md
-          gh release create "v$VERSION" --verify-tag --latest \
+          gh release create "v$VERSION" --latest \
             --title "BathynomOS $VERSION$LABEL" --notes-file notes.md release/*
 
   find:

@@ -63,7 +63,7 @@ The passphrase beside the keys protects nothing on GitHub. It is there so that t
 - If the environment asks for an approval again, the workflow waits for it: GitHub refuses by itself a job that waits more than 30 days, and the files to sign are kept 31.
 - A wrong secret stops a job before it hands anything over. Once it is corrected, "Re-run failed jobs" signs the same files.
 - The project owner keeps a copy of the keys offline: GitHub never shows a secret again.
-- The check of the environment's settings, the tag and the jobs that publish are not rehearsed: they run with a release alone. The last two are unverified until the first release made this way.
+- The check of the environment's settings, the tag and the jobs that publish are not rehearsed: they run with a release alone. The tag and the jobs that publish are unverified until the first release made this way.
 
 ## What would change it
 A signing service within the project's means, a second maintainer who can approve what the first starts, players other than the project owner, or a sign that a key has leaked.
