@@ -73,7 +73,7 @@ jobs:
             ^Cargo\.(toml|lock)$
             ^rust-toolchain\.toml$
             ^\.github/workflows/ci\.yml$
-            ^\.github/actions/(toolchain|rust-cache)/
+            ^\.github/actions/(toolchain|rust-cache|qt-macos)/
       # What reads from the media servers of others.
       - id: media
         uses: ./.github/actions/changes
@@ -217,10 +217,16 @@ jobs:
       save-cache: true
 
   computer:
-    name: Programs for a computer, on Windows
+    name: Programs for a computer, on ${{ matrix.system }}
     needs: scope
     if: ${{ needs.scope.outputs.computer == 'true' }}
-    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: Windows, runner: windows-2025, cache: windows }
+          - { system: macOS, runner: macos-26, cache: macos }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     env:
       PACKAGES: >-
@@ -237,7 +243,7 @@ jobs:
       - uses: ./.github/actions/toolchain
       - uses: ./.github/actions/rust-cache
         with:
-          name: windows
+          name: ${{ matrix.cache }}
           save: true
       - run: cargo clippy $PACKAGES --all-targets --locked -- -D warnings
       - run: cargo test $PACKAGES --locked
@@ -297,6 +303,26 @@ jobs:
           path: ${{ runner.temp }}/window.png
           if-no-files-found: ignore
           retention-days: 7
+
+  app-macos:
+    name: The app for a computer, on macOS
+    needs: scope
+    if: ${{ needs.scope.outputs.app == 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      PACKAGES: >-
+        --package bathynomos-companion --package bathynomos-gnome-style --package bathynomos-language
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/toolchain
+      - uses: ./.github/actions/qt-macos
+      - uses: ./.github/actions/rust-cache
+        with:
+          name: macos-app
+          save: true
+      - run: cargo clippy $PACKAGES --all-targets --locked -- -D warnings
+      - run: cargo test $PACKAGES --locked
 
   media-servers:
     name: Books from a Komga, a Kavita and a Jellyfin
@@ -414,7 +440,7 @@ jobs:
     name: Checks
     # A cancelled run fails the check too, without waiting for a runner to say so.
     if: ${{ !cancelled() }}
-    needs: [scope, reuse, navigation, lint, tests, home-service, computer, app, media-servers, games-systemd, dependencies]
+    needs: [scope, reuse, navigation, lint, tests, home-service, computer, app, app-macos, media-servers, games-systemd, dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -429,6 +455,6 @@ jobs:
             | all(
                 .value.result == "success"
                 or (.value.result == "skipped" and
-                  ({"computer": $changes.computer, "app": $changes.app, "media-servers": $changes.media}[.key] // $changes.code) == "false")
+                  ({"computer": $changes.computer, "app": $changes.app, "app-macos": $changes.app, "media-servers": $changes.media}[.key] // $changes.code) == "false")
               )
           ' <<< "$NEEDS"

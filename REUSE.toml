@@ -539,6 +539,12 @@ SPDX-FileCopyrightText = "Poly"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
+path = "image/licenses/objc2.txt"
+precedence = "override"
+SPDX-FileCopyrightText = "Mads Marquart"
+SPDX-License-Identifier = "MIT"
+
+[[annotations]]
 path = "image/licenses/pixman.txt"
 precedence = "override"
 SPDX-FileCopyrightText = "Christian Meissl"

@@ -38,6 +38,11 @@ crates = ["libseat", "libseat-sys"]
 source = "the MIT licence and the author that the crates' manifests declare: their repository has no text"
 
 [[text]]
+file = "objc2.txt"
+crates = ["block2", "dispatch2", "objc2", "objc2-core-foundation", "objc2-encode", "objc2-io-kit"]
+source = "the MIT licence and the author that the crates' manifests declare: their repository has no text"
+
+[[text]]
 file = "pixman.txt"
 crates = ["pixman", "pixman-sys"]
 source = "the MIT licence and the author that the crates' manifests declare: their repository has no text"

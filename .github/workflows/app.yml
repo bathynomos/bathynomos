@@ -8,6 +8,7 @@ on:
   # CI builds and opens the app itself on each change. This is for what packs it.
   pull_request:
     paths:
+      - .github/actions/qt-macos/**
       - .github/workflows/app.yml
       - app/bathynomos-companion/assets/**
       - app/bathynomos-companion/build.rs
@@ -108,6 +109,81 @@ jobs:
           name: app-release-window-windows
           path: ${{ runner.temp }}/window.png
           if-no-files-found: ignore
+          retention-days: 7
+
+  macos:
+    name: macOS
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/toolchain
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - uses: ./.github/actions/qt-macos
+      - run: >-
+          cargo build --release --locked --package bathynomos-companion --package bathynomos-prepare
+          --target aarch64-apple-darwin --target x86_64-apple-darwin
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "14.4"
+          # Room for where the parts of Qt are, which macdeployqt writes in the programs.
+          RUSTFLAGS: -C link-arg=-Wl,-headerpad_max_install_names
+      - run: tools/app/macos.sh target BathynomOS.app
+      # An artifact forgets links, of which the parts of Qt are full.
+      - run: tar -cf app.tar BathynomOS.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-macos-folder
+          path: app.tar
+          retention-days: 1
+
+  macos-texts:
+    name: macOS, with its titles and licences
+    needs: macos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/toolchain
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-macos-folder
+      - run: tar -xf app.tar
+      # The programs for the two kinds of processors are built from the same crates.
+      - run: >-
+          tools/app/texts.sh aarch64-apple-darwin
+          BathynomOS.app/Contents/Resources BathynomOS.app/Contents/Resources
+      - run: tar -cf app.tar BathynomOS.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-macos-with-texts
+          path: app.tar
+          retention-days: 1
+
+  macos-window:
+    name: macOS, on a computer without Qt
+    needs: macos-texts
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-macos-with-texts
+      - run: tar -xf app.tar
+      - run: tools/app/dmg.sh BathynomOS.app BathynomOS-macos.dmg
+      - run: hdiutil attach BathynomOS-macos.dmg
+      - run: tests/app/window-macos.sh /Volumes/BathynomOS/BathynomOS.app "$RUNNER_TEMP/window.png"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: app-release-window-macos
+          path: ${{ runner.temp }}/window.png
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: BathynomOS-macos.dmg
+          archive: false
           retention-days: 7
 
   linux:

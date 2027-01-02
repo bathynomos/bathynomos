@@ -161,6 +161,149 @@ mod system {
     }
 }
 
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+mod system {
+    use std::ffi::{CStr, c_char, c_int};
+    use std::fs::File;
+    use std::io;
+    use std::os::fd::AsFd as _;
+    use std::{process, ptr};
+
+    use libc::{PROC_PIDTASKINFO, proc_pidinfo, proc_taskinfo};
+    use rustix::process::{Resource, Rlimit, setrlimit};
+
+    /// From `sandbox.h`: the profile is one of those that the system names.
+    const SANDBOX_NAMED: u64 = 1;
+
+    unsafe extern "C" {
+        /// The profile of a program that only computes: no service of the system is left to it.
+        static kSBXProfilePureComputation: [c_char; 0];
+
+        fn sandbox_init(profile: *const c_char, flags: u64, error: *mut *mut c_char) -> c_int;
+        fn sandbox_free_error(error: *mut c_char);
+    }
+
+    /// Bounds what a file can make the process take, in bytes of memory and seconds of
+    /// processor time, and what it can do: from then on it only has the files that are open.
+    pub fn confine(memory: u64, work: u64) -> io::Result<()> {
+        // The system counts all that the process has mapped, its own libraries included.
+        let most = mapped()?.saturating_add(memory);
+        for (resource, limit) in [(Resource::As, most), (Resource::Cpu, work)] {
+            let limit = Rlimit {
+                current: Some(limit),
+                maximum: Some(limit),
+            };
+            setrlimit(resource, limit)?;
+        }
+        keep_to_open_files()
+    }
+
+    /// The size of all that this process has mapped, in bytes.
+    fn mapped() -> io::Result<u64> {
+        let id = process::id().cast_signed();
+        let size = size_of::<proc_taskinfo>() as c_int;
+        // SAFETY: the structure only has numbers, for which zero is a value.
+        let mut task: proc_taskinfo = unsafe { std::mem::zeroed() };
+        // SAFETY: the pointer and the size are those of the structure that this kind of
+        // information fills.
+        let written =
+            unsafe { proc_pidinfo(id, PROC_PIDTASKINFO, 0, (&raw mut task).cast(), size) };
+        if written != size {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(task.pti_virtual_size)
+    }
+
+    /// Refuses this process another file, the network and a new process.
+    fn keep_to_open_files() -> io::Result<()> {
+        let mut error = ptr::null_mut();
+        // SAFETY: the profile is a constant text of the system, and the error is written where
+        // the last argument points.
+        let confined = unsafe {
+            sandbox_init(
+                (&raw const kSBXProfilePureComputation).cast(),
+                SANDBOX_NAMED,
+                &raw mut error,
+            )
+        };
+        if confined == 0 {
+            return Ok(());
+        }
+        if error.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: a call that fails leaves a text there, which is given back once read.
+        let reason = unsafe { CStr::from_ptr(error) }
+            .to_string_lossy()
+            .into_owned();
+        // SAFETY: as above, and nothing reads it any more.
+        unsafe { sandbox_free_error(error) };
+        Err(io::Error::other(reason))
+    }
+
+    pub fn standard_input() -> io::Result<File> {
+        Ok(io::stdin().as_fd().try_clone_to_owned()?.into())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use std::env;
+        use std::fs;
+        use std::io::{ErrorKind, Read as _};
+        use std::net::{TcpStream, UdpSocket};
+        use std::process::{Command, Stdio};
+
+        use super::*;
+
+        type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+        /// All of a process is confined, so the test has one of its own.
+        #[test]
+        fn only_open_files_are_left() -> TestResult {
+            let directory = tempfile::tempdir()?;
+            let path = directory.path().join("disc");
+            fs::write(&path, vec![7; 1 << 20])?;
+            let ended = Command::new(env::current_exe()?)
+                .args(["--ignored", "--exact", "--nocapture"])
+                .arg("confinement::system::tests::in_a_confined_process")
+                .stdin(File::open(&path)?)
+                .stdout(Stdio::piped())
+                .output()?;
+            let said = String::from_utf8_lossy(&ended.stderr);
+            assert!(ended.status.success(), "{} {said}", ended.status);
+            assert!(String::from_utf8(ended.stdout)?.contains("1 passed"));
+            Ok(())
+        }
+
+        #[test]
+        #[ignore = "confines its process: the test above runs it"]
+        fn in_a_confined_process() -> TestResult {
+            let program = env::current_exe()?;
+            confine(256 << 20, 10)?;
+            let mut content = Vec::new();
+            standard_input()?.read_to_end(&mut content)?;
+            assert_eq!(content.len(), 1 << 20);
+
+            assert!(Vec::<u8>::new().try_reserve_exact(64 << 20).is_ok());
+            assert!(Vec::<u8>::new().try_reserve_exact(512 << 20).is_err());
+
+            let refused = [
+                ("open", File::open(&program).err()),
+                ("create", File::create("/tmp/confined").err()),
+                ("connect", TcpStream::connect("127.0.0.1:9").err()),
+                ("bind", UdpSocket::bind("127.0.0.1:0").err()),
+                ("run", Command::new("/usr/bin/true").spawn().err()),
+            ];
+            for (what, error) in refused {
+                let kind = error.map(|error| error.kind());
+                assert_eq!(kind, Some(ErrorKind::PermissionDenied), "{what}");
+            }
+            Ok(())
+        }
+    }
+}
+
 #[cfg(windows)]
 #[allow(unsafe_code)]
 mod system {

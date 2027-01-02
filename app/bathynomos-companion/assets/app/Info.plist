@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key>
+    <string>bathynomos-companion</string>
+    <key>CFBundleIconFile</key>
+    <string>bathynomos-companion</string>
+    <key>CFBundleIdentifier</key>
+    <string>io.github.bathynomos.companion</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>BathynomOS</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <!-- What Qt asks for. -->
+    <key>LSMinimumSystemVersion</key>
+    <string>14.4</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+</dict>
+</plist>

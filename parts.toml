@@ -548,6 +548,14 @@ follow = { nothing = "it is the version of the image's Qt" }
 test = "The job \"The app for a computer, on Windows\""
 
 [[part]]
+name = "Qt for macOS"
+source = "https://download.qt.io/online/qtsdkrepository/mac_x64/desktop"
+version = { files = ["tools/qt/macos.sh"], text = "version={}-0-" }
+digests = { "tools/qt/macos.sh" = ["qtbase {}", "qtdeclarative {}", "qtsvg {}", "qttools {}"] }
+follow = { nothing = "it is the version of the image's Qt" }
+test = "The job \"The app for a computer, on macOS\""
+
+[[part]]
 name = "Runtime of AppImage"
 source = "https://github.com/AppImage/type2-runtime"
 version = { files = ["tools/app/appimage.sh"], text = "type2-runtime/releases/download/{}/" }

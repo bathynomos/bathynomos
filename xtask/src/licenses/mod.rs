@@ -69,7 +69,12 @@ const APP: [&str; 2] = ["bathynomos-companion", "bathynomos-prepare"];
 const APP_ICONS: &str = "app/bathynomos-companion/assets/icons";
 
 /// The targets that it is published for.
-const APP_TARGETS: [&str; 2] = ["x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"];
+const APP_TARGETS: [&str; 4] = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+];
 
 /// Where the image installs licence texts and notices.
 const LICENSES_DIR: &str = "usr/share/licenses";

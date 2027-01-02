@@ -41,7 +41,11 @@ const FILES: i32 = 0x10a;
 const DISC_READER: &str = "bathynomos-prepare-disc";
 
 /// The folder of the lists of titles, beside this program.
-const CATALOG: &str = "catalog";
+const CATALOG: &str = if cfg!(target_os = "macos") {
+    "../Resources/catalog"
+} else {
+    "catalog"
+};
 
 /// How much of the work is done before the time left is worth telling.
 const MEANINGFUL: f64 = 0.02;
