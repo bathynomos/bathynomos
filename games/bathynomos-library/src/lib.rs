@@ -5,7 +5,8 @@
 //! (`protocols/engine-manifest.md`). Games come from a mounted drive as raw game files,
 //! game files inside ZIP archives, or `.bathynomos` packages; titles come from a package, from
 //! the catalog files of the image, or from the file name. Decisions are recorded in
-//! `docs/adr/0018-game-library.md`, covers in `docs/adr/0021-game-visuals.md`,
+//! `docs/adr/0018-game-library.md`, covers in `docs/adr/0021-game-visuals.md` and
+//! `docs/adr/0101-the-cover-a-player-chooses.md`,
 //! games of several files in `docs/adr/0031-games-of-several-files.md`,
 //! recipes in `docs/adr/0041-recipes.md`,
 //! engines of the player in `docs/adr/0020-offline-first-and-player-engines.md`,
@@ -21,6 +22,7 @@ mod additions;
 mod bathynomos_apps;
 mod caches;
 mod catalogues;
+mod chosen_covers;
 mod database;
 mod downloads;
 mod fetch;
@@ -62,6 +64,7 @@ pub use bathynomos_game_files::{DISC_READER, read_disc};
 pub use catalogues::{
     Answer, Catalogue, CatalogueAddress, CatalogueError, Catalogues, SOURCE_EXTENSION,
 };
+pub use chosen_covers::read_picture;
 pub use fetch::{FetchFailed, Fetcher};
 pub use format::{
     ENGINE_EXTENSION, GameTypes, PACKAGE_EXTENSION, RECIPE_EXTENSION, known_extensions,

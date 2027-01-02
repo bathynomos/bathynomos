@@ -21,13 +21,14 @@ Shared rules:
 
 | Game state | Main action | Round buttons |
 |---|---|---|
-| Suspended (paused) | Resume `play` | Close `x` · Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Updates `plus` · Send `paper-plane-tilt` |
-| Not running | Play `play` | Favourite `star` · Buttons `game-controller` · Earlier saves `clock-counter-clockwise` · Updates `plus` · Send `paper-plane-tilt` · Move `hard-drive` · Remove `trash` |
+| Suspended (paused) | Resume `play` | Close `x` · Favourite `star` · Buttons `game-controller` · Cover `image` · Earlier saves `clock-counter-clockwise` · Updates `plus` · Send `paper-plane-tilt` |
+| Not running | Play `play` | Favourite `star` · Buttons `game-controller` · Cover `image` · Earlier saves `clock-counter-clockwise` · Updates `plus` · Send `paper-plane-tilt` · Move `hard-drive` · Remove `trash` |
 
 - **Resume** and **Play** do what A does on the tile ([experience.md](experience.md#journeys)). While another game is suspended, Play opens the switch dialog.
 - **Close** opens the close dialog of [experience.md](experience.md#close-a-game) over the page; Cancel returns to the page.
 - **Favourite** is a toggle: A switches it (hint "Add to favourites" or "Remove from favourites"), its icon becomes `check` while the game is one, and the page stays. It is [hidden](navigation.md#within-a-screen) while the console holds 12 games and apps or fewer, since the Favourites tab cannot show then, and for an app. Stored in the library database, for the current profile.
 - **Buttons** opens [Buttons of a game](#buttons-of-a-game); B there returns to the page with the button focused. It is hidden for a game whose engine places no buttons.
+- **Cover** opens [Cover of a game](#cover-of-a-game); B there returns to the page with the button focused.
 - **Earlier saves** opens [the page of that name](#earlier-saves); B there returns to the page with the button focused. It is hidden until the current profile has some of the game.
 - **Updates** opens [Updates and add-ons of a game](#updates-and-add-ons-of-a-game); B there returns to the page with the button focused. It is hidden when nothing was added to the game and it has no previous version.
 - **Send** [sends the game to another console](#send-a-game). It shows once the console was added to a home with another console, or has that of a friend, on or off. It is hidden for what a recipe installed, which the recipe gives again there, and while the drive of the game is not connected. Milestone: Local sync.
@@ -203,6 +204,18 @@ Up and down move along a side, left and right cross to the callout of the same r
 The layout applies at once, to the paused game too, and is kept by game id in the settings file of the console. Custom is kept while another layout is chosen, and holds one place for each button, the same on every controller, while the others follow the marks of each. When the buttons an engine gives a console change, a Custom layout made before no longer fits and the game goes back to Same as Settings.
 
 Hints: Y Reset, unless the layout is Same as Settings and no back button has a choice, which it goes back to; B Back; Adjust on the layout, A Choose on a button. Back: B returns to the page of the game with Buttons focused.
+
+## Cover of a game
+
+T2 Grid without tabs, status bar title "Cover" with the title of the game beside it. Opened from the [page of the game](#game-page), of an app too. Milestone: Library and import. The player chooses the picture that shows the game wherever it does on this console ([ADR 0101](../adr/0101-the-cover-a-player-chooses.md)).
+
+Tiles, each drawn as the library would draw it: the cover that the game came with, or its plain tile; the one chosen before, if there is one; then the PNG and JPEG pictures of the connected USB drives, those named after the game first. They show once the folders of the drives are read, as each is checked; those of a drive connected later come after. The one in use has the `check` mark, and the focus when the page opens. The line of the hints names the focused one: "Original cover", "Current cover", or the file.
+
+A gives the game that cover and goes back to its page. Nothing is asked: the original always stays first. The picture is copied, so that the drive can go. When it cannot be, the notice is "The cover of <title> couldn't be changed".
+
+While no drive has a picture, the page is a [T4 Stage](templates.md#t4-stage) with `usb`: "Connect a USB drive", or "No pictures on this USB drive", then "Its PNG and JPEG pictures show here. The one you choose is copied to the console." Its one button, "Use the original", shows only when another cover is in use. The pictures take its place as soon as a drive has some.
+
+Hints: B Back, A Use; on the stage, "Use the original" when it has its button. Back: B returns to the page of the game with Cover focused.
 
 ## Earlier saves
 

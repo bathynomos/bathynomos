@@ -466,6 +466,7 @@ mod tests {
             installed: false,
             program: None,
             cover: None,
+            chosen_cover: None,
             size: request.size,
             added: SystemTime::UNIX_EPOCH,
             slow: false,

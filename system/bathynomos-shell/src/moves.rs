@@ -87,7 +87,7 @@ fn request(
         game: id,
         from: game.place,
     };
-    let cover = game.cover.as_ref().and_then(|cover| {
+    let cover = game.picture().and_then(|cover| {
         fs::read(cover)
             .inspect_err(|error| warn!(game = %id, %error, "cannot read the cover of a game"))
             .ok()

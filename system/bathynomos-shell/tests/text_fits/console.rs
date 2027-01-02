@@ -249,6 +249,7 @@ pub fn game(index: usize) -> Result<Game, Box<dyn Error>> {
         // One that is no longer there, for the first recent game and for one past that row.
         cover: matches!(index, 0 | 12)
             .then(|| PathBuf::from(format!("/library/games/{index}/cover.png"))),
+        chosen_cover: None,
         size: 734_003_200 - index as u64,
         added: SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000),
         slow: index == 0,
@@ -740,6 +741,7 @@ impl Console {
         let (home_devices, asked_of_home) = async_channel::unbounded();
         let (logs, offers) = async_channel::unbounded();
         let services = Services {
+            covers: async_channel::unbounded().0,
             supervisor: async_channel::unbounded().0,
             power: async_channel::unbounded().0,
             volume: audio::channel().0,

@@ -12,7 +12,7 @@ mod console;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::error::Error;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -33,6 +33,7 @@ use bathynomos_library::{
 };
 use bathynomos_shell::achievements::{LATEST, NotSignedIn, Overview, Report as Unlocks, Signed};
 use bathynomos_shell::catalogues::{self, NoCatalogue};
+use bathynomos_shell::cover_choice::{LookId, Report as CoverReport};
 use bathynomos_shell::drives::{DriveId, GamesDrives, GamesPartition};
 use bathynomos_shell::first_boot::Step;
 use bathynomos_shell::home_devices::{self, NotAdded, PlaysOn, Seen};
@@ -261,6 +262,7 @@ fn fits_at(scale: UiScale) -> Result<()> {
     engine_files(&mut check, scale)?;
     library(&mut check, scale)?;
     options(&mut check, scale)?;
+    covers(&mut check, scale)?;
     buttons(&mut check, scale)?;
     machines(&mut check, scale)?;
     additions(&mut check, scale)?;
@@ -793,6 +795,7 @@ fn game_page_with_drives(check: &mut Check, scale: UiScale) -> Result<()> {
         "play",
         "favourite",
         "buttons",
+        "cover",
         "earlier saves",
         "updates",
         "send",
@@ -2373,12 +2376,12 @@ fn options(check: &mut Check, scale: UiScale) -> Result<()> {
     console.presses(&[Action::Right; 2]);
     console.open_options(0);
     check.home(&mut console, "GamePage", "page of a game never played");
-    console.presses(&[Action::Right; 2]);
+    console.presses(&[Action::Right; 3]);
     console.press(Action::Accept);
     check.home(&mut console, "RemoveGameDialog", "removing a game");
 
     let mut console = Console::with_profiles(3, 2, scale)?;
-    console.open_options(2);
+    console.open_options(3);
     console.press(Action::Accept);
     check.home(
         &mut console,
@@ -2387,6 +2390,57 @@ fn options(check: &mut Check, scale: UiScale) -> Result<()> {
     );
     console.presses(&[Action::Right, Action::Accept]);
     check.home(&mut console, "RecentView", "home without the game removed");
+    Ok(())
+}
+
+/// The choice of a cover: the pictures of a drive, and what shows without any.
+fn covers(check: &mut Check, scale: UiScale) -> Result<()> {
+    let game = console::game(0)?;
+    let chosen = |picture: Option<&str>| {
+        let game = Game {
+            chosen_cover: picture.map(PathBuf::from),
+            ..game.clone()
+        };
+        Input::Cover(CoverReport::Chosen(game.id, Some(Box::new(game))))
+    };
+    let mut console = Console::new(3, scale)?;
+    console.open_options(2);
+    console.press(Action::Accept);
+    check.home(&mut console, "StageTemplate", "a cover without a drive");
+    console.input(chosen(Some("/library/chosen.png")));
+    check.home(
+        &mut console,
+        "StageTemplate",
+        "a cover without a drive, another in use",
+    );
+    console.plug(1);
+    let look = LookId(2);
+    console.input(Input::Cover(CoverReport::Looked(look)));
+    check.home(
+        &mut console,
+        "StageTemplate",
+        "a cover with a drive without pictures",
+    );
+    let found = |pictures: std::ops::Range<usize>| {
+        let pictures = pictures.map(|index| format!("/run/media/drive/{index} {FILE}.png").into());
+        Input::Cover(CoverReport::Found(look, pictures.collect()))
+    };
+    console.input(found(0..30));
+    for tile in ["original", "current", "picture"] {
+        check.home(&mut console, "TileGrid", &format!("the {tile} cover"));
+        console.press(Action::Right);
+    }
+    console.presses(&[Action::Down; 10]);
+    check.home(&mut console, "TileGrid", "covers, scrolled");
+    console.input(found(30..60));
+    check.home(&mut console, "TileGrid", "covers, scrolled, as more come");
+    console.input(Input::Cover(CoverReport::Chosen(game.id, None)));
+    check.view(
+        &mut console,
+        "NoticeLayer",
+        "NoticeLayer",
+        "notice of a cover that did not change",
+    );
     Ok(())
 }
 
@@ -2430,7 +2484,7 @@ fn additions(check: &mut Check, scale: UiScale) -> Result<()> {
             "GamePage",
             "the page of a game with additions",
         );
-        console.press(Action::Right);
+        console.presses(&[Action::Right; 2]);
         console.press(Action::Accept);
         check.home(&mut console, "GameAdditions", "what was added to a game");
         console.press(Action::Accept);
@@ -2452,14 +2506,14 @@ fn additions(check: &mut Check, scale: UiScale) -> Result<()> {
         check.home(&mut console, "GameAdditions", "additions, scrolled");
     }
     let mut console = open(1, 1, None)?;
-    console.presses(&[Action::Right, Action::Accept]);
+    console.presses(&[Action::Right, Action::Right, Action::Accept]);
     check.home(
         &mut console,
         "GameAdditions",
         "additions without a previous version",
     );
     let mut console = open(1, 0, previous(None))?;
-    console.presses(&[Action::Right, Action::Accept, Action::Accept]);
+    console.presses(&[Action::Right, Action::Right, Action::Accept, Action::Accept]);
     check.home(
         &mut console,
         "GoBackDialog",
@@ -2485,7 +2539,7 @@ fn apps(check: &mut Check, scale: UiScale) -> Result<()> {
     check.home(&mut console, "RecentView", "home on an app");
     console.open_options(0);
     check.home(&mut console, "GamePage", "page of an app");
-    console.press(Action::Right);
+    console.presses(&[Action::Right; 2]);
     console.press(Action::Accept);
     check.home(
         &mut console,
@@ -2497,7 +2551,7 @@ fn apps(check: &mut Check, scale: UiScale) -> Result<()> {
     console.presses(&[Action::Right; 2]);
     console.open_options(0);
     check.home(&mut console, "GamePage", "page of an app never opened");
-    console.press(Action::Right);
+    console.presses(&[Action::Right; 2]);
     console.press(Action::Accept);
     check.home(&mut console, "RemoveGameDialog", "removing an app");
 

@@ -66,6 +66,7 @@ use super::transfers::{Entry as TransferEntry, Order, Phase};
 use super::*;
 use crate::catalogues::{self, NoCatalogue, NoRecipe};
 use crate::clock::{City, Region, time_zones};
+use crate::cover_choice;
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
 use crate::engine_downloads;
 use crate::importer::tests::{Finding, found, found_folders};
@@ -93,7 +94,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 128] = [
+const IMPLEMENTED: [&str; 129] = [
     DEVELOPER_MODE,
     ENGINES,
     ADD_ENGINES,
@@ -156,6 +157,7 @@ const IMPLEMENTED: [&str; 128] = [
     FIRST_BOOT_PROFILE,
     FIRST_BOOT_GAMES,
     GAME_BUTTONS,
+    GAME_COVER,
     GAME_ADDITIONS,
     GO_BACK,
     DELETE_PREVIOUS,
@@ -335,6 +337,8 @@ struct Plan {
     /// Whether they are Windows games, the first with an update, and what the USB drives
     /// hold may go into them.
     additions: bool,
+    /// Whether the USB drives hold pictures.
+    pictures: bool,
 }
 
 const INSTALLER: Plan = Plan {
@@ -373,6 +377,7 @@ const INSTALLER: Plan = Plan {
     engines: false,
     installers: false,
     additions: false,
+    pictures: false,
     updates: false,
     timers: ATTENDED,
     controllers: false,
@@ -381,7 +386,7 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 61] = [
+const PLANS: [Plan; 62] = [
     // Over the engine of a catalogue.
     Plan {
         games: 1,
@@ -452,6 +457,7 @@ const PLANS: [Plan; 61] = [
         engines: true,
         installers: false,
         additions: false,
+        pictures: false,
         games_drive: false,
         bathynomos_apps: false,
         catalogues: false,
@@ -485,6 +491,31 @@ const PLANS: [Plan; 61] = [
         drives: true,
         installers: true,
         additions: false,
+        ..INSTALLER
+    },
+    // The cover of a game: the pictures of the drives, and none.
+    Plan {
+        games: 2,
+        installer: None,
+        starts: &[
+            Start {
+                path: &COVER,
+                node: GAME_COVER,
+                game_open: false,
+            },
+            Start {
+                path: &COVER_SUSPENDED,
+                node: GAME_COVER,
+                game_open: true,
+            },
+        ],
+        depth: 4,
+        displays: false,
+        power_key_held: false,
+        system_row: true,
+        drives: true,
+        options: true,
+        pictures: true,
         ..INSTALLER
     },
     // The updates of a game: their page, and the game that a find goes into.
@@ -676,6 +707,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -730,6 +762,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -774,6 +807,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -819,6 +853,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -864,6 +899,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -912,6 +948,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -953,6 +990,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1005,6 +1043,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -1053,6 +1092,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -1096,6 +1136,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1159,6 +1200,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1215,6 +1257,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
     },
@@ -1264,6 +1307,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
     },
@@ -1319,6 +1363,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         timers: ATTENDED,
         controllers: false,
         players: false,
@@ -1380,6 +1425,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1418,6 +1464,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1455,6 +1502,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1493,6 +1541,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1541,6 +1590,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1582,6 +1632,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1624,6 +1675,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1666,6 +1718,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1705,6 +1758,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1742,6 +1796,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1788,6 +1843,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1832,6 +1888,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1873,6 +1930,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1914,6 +1972,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1955,6 +2014,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -1995,6 +2055,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         updates: true,
         timers: ATTENDED,
         controllers: false,
@@ -2041,6 +2102,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2083,6 +2145,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2125,6 +2188,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2167,6 +2231,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         network_time: false,
         saves: false,
         beyond: false,
@@ -2220,6 +2285,7 @@ const PLANS: [Plan; 61] = [
         catalogues: false,
         games_drive: false,
         additions: false,
+        pictures: false,
     },
     // On a console that lacks what its games need.
     Plan {
@@ -2261,6 +2327,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2305,6 +2372,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -2355,6 +2423,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         bluetooth: true,
         programs: false,
         sorting: false,
@@ -2404,6 +2473,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         bluetooth: false,
         programs: false,
         sorting: false,
@@ -2445,6 +2515,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2487,6 +2558,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2528,6 +2600,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2570,6 +2643,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2619,6 +2693,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2669,6 +2744,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2713,6 +2789,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
         bathynomos_apps: false,
@@ -2771,6 +2848,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         timers: DEFAULT_TIMERS,
         controllers: false,
         players: false,
@@ -2820,6 +2898,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         timers: DEFAULT_TIMERS,
         controllers: false,
         players: false,
@@ -3226,12 +3305,36 @@ const PICTURES: usize = 2;
 
 /// The options of the first game of the row, then of the second.
 const OPTIONS: [Symbol; 1] = [Symbol::Options];
-const ADDITIONS: [Symbol; 3] = [Symbol::Options, Symbol::Move(Direction::Right), Symbol::A];
-/// Close is before Updates.
-const ADDITIONS_SUSPENDED: [Symbol; SUSPENDED.len() + 4] = then(
+/// Buttons is before Cover.
+const COVER: [Symbol; 4] = [
+    Symbol::Options,
+    Symbol::Move(Direction::Right),
+    Symbol::Move(Direction::Right),
+    Symbol::A,
+];
+/// Close is before them.
+const COVER_SUSPENDED: [Symbol; SUSPENDED.len() + 5] = then(
     SUSPENDED,
     [
         Symbol::Options,
+        Symbol::Move(Direction::Right),
+        Symbol::Move(Direction::Right),
+        Symbol::Move(Direction::Right),
+        Symbol::A,
+    ],
+);
+const ADDITIONS: [Symbol; 4] = [
+    Symbol::Options,
+    Symbol::Move(Direction::Right),
+    Symbol::Move(Direction::Right),
+    Symbol::A,
+];
+/// Close is before Updates.
+const ADDITIONS_SUSPENDED: [Symbol; SUSPENDED.len() + 5] = then(
+    SUSPENDED,
+    [
+        Symbol::Options,
+        Symbol::Move(Direction::Right),
         Symbol::Move(Direction::Right),
         Symbol::Move(Direction::Right),
         Symbol::A,
@@ -3343,6 +3446,7 @@ const STORAGE_GAMES: &str = "Storage games";
 const STORAGE_SAVES: &str = "Storage saves";
 const DELETE_SAVE: &str = "Delete save";
 const EARLIER_SAVES: &str = "Earlier saves";
+const GAME_COVER: &str = "Cover of a game";
 const RETURN_TO_SAVE: &str = "Return to a save";
 const ACHIEVEMENTS: &str = "Achievements";
 const ALL_ACHIEVEMENTS: &str = "All achievements";
@@ -4347,6 +4451,26 @@ fn options_view(shell: &Shell, options: &Options) -> View {
         Some(GamePage::Achievements(focus)) => {
             return achievement_list_view(shell.game_achievements(options.game), focus);
         }
+        Some(GamePage::Cover(_)) if shell.no_pictures().is_some() => {
+            let original = Element::named("button", "Use the original");
+            let changed = shell.cover_in_use(options.game) > 0;
+            return View {
+                node: GAME_COVER,
+                elements: changed.then(|| original.clone()).into_iter().collect(),
+                focus: changed.then_some(original),
+            };
+        }
+        Some(GamePage::Cover(focus)) => {
+            let in_use = shell.cover_in_use(options.game);
+            let covers = shell.covers_to_choose(options.game);
+            let element =
+                |place: usize| Element::listed("cover", covers.get(place), place == in_use);
+            return View {
+                node: GAME_COVER,
+                elements: (0..covers.len()).map(element).collect(),
+                focus: Some(element(focus)),
+            };
+        }
         Some(GamePage::EarlierSaves(number)) => {
             let element = |number: u64| Element::listed("save", number, false);
             let saves = shell.earlier_saves(options.game).iter();
@@ -4371,6 +4495,7 @@ fn options_view(shell: &Shell, options: &Options) -> View {
                 };
             }
             GameOption::Buttons => "Buttons",
+            GameOption::Cover => "Cover",
             GameOption::EarlierSaves => "Earlier saves",
             GameOption::Additions => "Updates",
             GameOption::Send => "Send",
@@ -5529,6 +5654,9 @@ struct Expect<'a> {
     selection: (usize, bool),
     /// Whether something was added to `game`.
     has_additions: bool,
+    /// Whether the page of its cover has pictures to choose, and it has another than its own.
+    pictures_found: bool,
+    cover_chosen: bool,
     /// Whether it can go back to its previous version.
     can_go_back: bool,
     /// Whether the focused game of the drive may go into one of the console.
@@ -5855,6 +5983,8 @@ impl Expect<'_> {
             }
             "game-closing" => self.closing,
             "additions-listed" => self.has_additions,
+            "pictures-found" => self.pictures_found,
+            "cover-chosen" => self.cover_chosen,
             "previous-version" => self.can_go_back,
             "destinations-offered" => self.may_go_into_a_game,
             "buttons-placed" => self.buttons_placed,
@@ -6644,6 +6774,8 @@ struct World {
     /// The Windows games that something was added to, with whether each still has its
     /// previous version; none on a console without such games.
     added: Option<BTreeMap<GameId, bool>>,
+    /// Whether the USB drives hold a picture.
+    pictures: bool,
     /// On a console with a drive for games.
     places: Option<Places>,
     /// The engines of the player, where the drives hold one.
@@ -7384,6 +7516,7 @@ impl State {
             // Those of the open dialog: no walk awaits the save of another device.
             home_saves: _,
             earlier_saves: _,
+            cover_choice,
             // The library of the walks leaves them off.
             achievements: _,
             sending: _,
@@ -7413,6 +7546,11 @@ impl State {
         played.sort_unstable();
         for (_, index) in played {
             index.hash(&mut hasher);
+        }
+        cover_choice.hash_pictures(&mut hasher);
+        for &index in library.rows() {
+            let chosen = library.get(index).map(|game| game.chosen_cover.is_some());
+            chosen.hash(&mut hasher);
         }
         preferences.library_sort.hash(&mut hasher);
         library
@@ -7661,6 +7799,8 @@ impl State {
         Expect {
             graph,
             has_additions: previous.is_some(),
+            pictures_found: self.shell.no_pictures().is_none(),
+            cover_chosen: game.is_some_and(|game| self.shell.cover_in_use(game) > 0),
             can_go_back: previous == Some(true) && !is_open,
             may_go_into_a_game: self.world.added.is_some()
                 && import
@@ -8099,6 +8239,10 @@ impl State {
             } else if let Effect::Version(command) = effect {
                 if let Some(report) = self.version_answer(*command) {
                     self.handle(Input::Import(report));
+                }
+            } else if let Effect::Cover(command) = effect {
+                for report in self.cover_answers(command) {
+                    self.handle(Input::Cover(report));
                 }
             } else if let Effect::Storage(command) = effect {
                 self.storage_command(command.clone());
@@ -8583,6 +8727,29 @@ impl State {
         Player {
             profile,
             history: self.histories.get(&profile).cloned().unwrap_or_default(),
+        }
+    }
+
+    /// What becomes of the cover of a game.
+    fn cover_answers(&self, command: &cover_choice::Command) -> Vec<cover_choice::Report> {
+        use cover_choice::{Command, Report};
+        match command {
+            Command::Look { look, mounts, .. } => {
+                let pictures = mounts.iter().filter(|_| self.world.pictures);
+                let pictures = pictures.map(|mount| mount.join("picture.png"));
+                let found = Report::Found(*look, pictures.collect());
+                vec![found, Report::Looked(*look)]
+            }
+            Command::Stop => Vec::new(),
+            Command::Choose { game: id, picture } => {
+                let game = self.shell.library.position(id);
+                let game = game.and_then(|game| self.shell.library.get(game)).cloned();
+                let changed = game.map(|game| Game {
+                    chosen_cover: picture.clone(),
+                    ..game
+                });
+                vec![Report::Chosen(*id, changed.map(Box::new))]
+            }
         }
     }
 
@@ -10493,6 +10660,7 @@ fn walk(
             ..Entry::new(first.node)
         }],
         world: World {
+            pictures: plan.pictures,
             added: plan
                 .additions
                 .then(|| shell.library.get(0).map(|game| (game.id, true)))

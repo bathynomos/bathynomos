@@ -249,6 +249,7 @@ impl Library {
         }
         for game in self.games_of_drive(id)? {
             self.delete_cover(&game);
+            self.forget_chosen_cover(&game)?;
         }
         {
             let mut db = self.db();

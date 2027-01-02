@@ -20,6 +20,8 @@ QtObject {
             return "star";
         case Shell.ButtonsOption:
             return "game-controller";
+        case Shell.CoverOption:
+            return "image";
         case Shell.EarlierSavesOption:
             return "clock-counter-clockwise";
         case Shell.SendOption:
@@ -48,6 +50,8 @@ QtObject {
         case Shell.ButtonsOption:
             //: Where the buttons of a game are on the controller.
             return qsTr("Buttons");
+        case Shell.CoverOption:
+            return Strings.cover;
         case Shell.EarlierSavesOption:
             //: The button that opens the page "Earlier saves" of a game.
             return qsTr("Earlier saves");

@@ -32,6 +32,7 @@ mod clock;
 mod conformance;
 mod controller_test;
 mod controllers;
+mod cover;
 mod destination;
 mod devices;
 mod displays;
@@ -120,6 +121,8 @@ use airplane::Radios;
 use app_updates::AppUpdates;
 use battery::{BatteryStatus, Change};
 use catalogues::Catalogues;
+pub use cover::{ChoosableCover, NoPictures};
+use cover::{Cover, CoverChoice};
 use devices::Pairing;
 use displays::{DisplayEffect, Displays};
 use earlier_saves::EarlierSaves;
@@ -613,6 +616,8 @@ pub enum Input {
     /// What becomes of the devices of the home.
     HomeDevices(crate::home_devices::Report),
     Achievements(crate::achievements::Report),
+    /// What becomes of the cover that the player chooses.
+    Cover(crate::cover_choice::Report),
     /// The open game had its player unlock these, now recorded.
     AchievementsUnlocked(Vec<bathynomos_library::Achievement>),
     /// What a run of a transfer tells of it.
@@ -829,6 +834,8 @@ pub enum Effect {
     HomeDevices(crate::home_devices::Command),
     /// Answered by [`Input::Achievements`].
     Achievements(crate::achievements::Command),
+    /// Answered by [`Input::Cover`].
+    Cover(crate::cover_choice::Command),
     /// Deletes a game from the console, but for its saves and its history.
     /// `Report::Removed` answers it.
     RemoveGame(GameId),
@@ -1659,7 +1666,7 @@ enum BatteryCheck {
 }
 
 /// What A does on the focused element.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum Accepts {
     Nothing,
     /// Plays or resumes the game, or asks to close the one `open` first.
@@ -1691,6 +1698,8 @@ enum Accepts {
     RemoveGame(usize),
     /// Asks whether to go on from the save of this number.
     EarlierSave(u64),
+    /// Gives the game this cover.
+    Cover(Cover),
     Previous(PreviousRow),
     StorageGame {
         game: usize,
@@ -1869,6 +1878,7 @@ pub struct Shell {
     catalogues: Catalogues,
     home_saves: HomeSaves,
     sending: Sending,
+    cover_choice: CoverChoice,
     earlier_saves: EarlierSaves,
     achievements: Achievements,
     elsewhere: Elsewhere,
@@ -2037,6 +2047,7 @@ impl Shell {
             catalogues: Catalogues::default(),
             home_saves: HomeSaves::default(),
             sending: Sending::default(),
+            cover_choice: CoverChoice::default(),
             earlier_saves: EarlierSaves::default(),
             achievements: Achievements::default(),
             elsewhere: Elsewhere::default(),
@@ -3355,6 +3366,7 @@ impl Shell {
                     | Input::Catalogue(_)
                     | Input::HomeDevices(_)
                     | Input::Achievements(_)
+                    | Input::Cover(_)
                     | Input::AchievementsUnlocked(_)
                     | Input::TransferOriginBack(_)
                     | Input::Bluetooth(_)
@@ -3462,6 +3474,7 @@ impl Shell {
         if self.discs().is_none() {
             self.disc_menu = None;
         }
+        effects.extend(self.follow_cover_choice());
         effects.extend(self.follow_earlier_saves());
         self.settle_earlier_saves();
         self.settle_achievements();
@@ -4272,6 +4285,7 @@ impl Shell {
             Input::Recipe(report) => self.recipe_reported(report),
             Input::Catalogue(report) => self.catalogue_reported(report),
             Input::HomeDevices(report) => self.devices_reported(report),
+            Input::Cover(report) => self.cover_reported(report),
             Input::Logs(report) => {
                 self.logs_reported(report);
                 Vec::new()
@@ -4874,6 +4888,9 @@ impl Shell {
                         Accepts::Choose(button, choice.focus)
                     }),
                     Some(GamePage::EarlierSaves(number)) => Accepts::EarlierSave(number),
+                    Some(GamePage::Cover(focus)) => self
+                        .cover_to_use(options.game, focus)
+                        .map_or(Accepts::Nothing, Accepts::Cover),
                     Some(GamePage::Additions(page))
                         if self.previous_rows(options.game).contains(&page.focus) =>
                     {
@@ -4887,6 +4904,7 @@ impl Shell {
                 },
                 GameOption::Favourite => Accepts::Favourite(options.game),
                 GameOption::Buttons
+                | GameOption::Cover
                 | GameOption::EarlierSaves
                 | GameOption::Additions
                 | GameOption::Achievements => Accepts::GamePage(options.focus),
@@ -6193,6 +6211,11 @@ impl Shell {
                     self.screen = Screen::home(Some(options));
                     Vec::new()
                 }
+                GameOption::Cover => {
+                    options.page = Some(GamePage::Cover(self.cover_in_use(options.game)));
+                    self.screen = Screen::home(Some(options));
+                    Vec::new()
+                }
                 GameOption::EarlierSaves => {
                     let first = self.earlier_saves(options.game).first();
                     options.page = first.map(|save| GamePage::EarlierSaves(save.number));
@@ -6241,6 +6264,9 @@ impl Shell {
             ) => return self.act_button_choice(button, choice, action, repeat),
             (_, GamePage::EarlierSaves(number)) => {
                 return self.act_earlier_saves(options, number, action, repeat);
+            }
+            (_, GamePage::Cover(focus)) => {
+                return self.act_cover(options, focus, action, repeat);
             }
             (_, GamePage::Additions(page)) => {
                 return self.act_additions(options, page, action, repeat);

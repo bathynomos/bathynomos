@@ -703,6 +703,44 @@
     </message>
 </context>
 <context>
+    <name>CoverChoice</name>
+    <message>
+        <source>Use the original</source>
+        <extracomment>The button that gives a game the cover that it came with.</extracomment>
+        <translation>Użyj oryginalnej</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Wstecz</translation>
+    </message>
+    <message>
+        <source>Use</source>
+        <extracomment>Gives the game the focused picture as its cover.</extracomment>
+        <translation>Użyj</translation>
+    </message>
+    <message>
+        <source>Original cover</source>
+        <extracomment>The cover that a game came with.</extracomment>
+        <translation>Oryginalna okładka</translation>
+    </message>
+    <message>
+        <source>Current cover</source>
+        <translation>Obecna okładka</translation>
+    </message>
+    <message>
+        <source>No pictures on this USB drive</source>
+        <translation>Brak obrazów w tej pamięci USB</translation>
+    </message>
+    <message>
+        <source>Connect a USB drive</source>
+        <translation>Podłącz pamięć USB</translation>
+    </message>
+    <message>
+        <source>Its PNG and JPEG pictures show here. The one you choose is copied to the console.</source>
+        <translation>Tu pojawią się jej obrazy PNG i JPEG. Wybrany obraz zostanie skopiowany na konsolę.</translation>
+    </message>
+</context>
+<context>
     <name>CriticalBattery</name>
     <message>
         <source>OK</source>
@@ -5484,6 +5522,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <translation>Aktualizacja</translation>
     </message>
     <message>
+        <source>Cover</source>
+        <extracomment>The picture that shows a game, and the button and the page that change it.</extracomment>
+        <translation>Okładka</translation>
+    </message>
+    <message>
         <source>RetroAchievements username</source>
         <extracomment>The title of the screen where the player types the name of their account of RetroAchievements.</extracomment>
         <translation>Nazwa RetroAchievements</translation>
@@ -5753,6 +5796,11 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
         <source>The previous version of %1 couldn&apos;t be deleted</source>
         <extracomment>%1 is the title of a game.</extracomment>
         <translation>Nie udało się usunąć poprzedniej wersji gry „%1”</translation>
+    </message>
+    <message>
+        <source>The cover of %1 couldn&apos;t be changed</source>
+        <extracomment>%1 is the title of a game. Its cover is the picture that shows it.</extracomment>
+        <translation>Nie udało się zmienić okładki gry %1</translation>
     </message>
     <message>
         <source>The save couldn&apos;t be deleted</source>

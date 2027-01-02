@@ -601,6 +601,7 @@ pub(crate) mod tests {
             installed: false,
             program: None,
             cover: None,
+            chosen_cover: None,
             size: 0,
             added: SystemTime::UNIX_EPOCH,
             slow: false,

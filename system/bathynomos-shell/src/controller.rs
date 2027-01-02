@@ -53,6 +53,8 @@ use crate::catalogues::{self, NoRecipe};
 use crate::catalogues_view::{CatalogueView, CataloguesView};
 use crate::clock::{self, time_zones};
 use crate::controllers_view::{ControllersView, controller_page_row};
+use crate::cover_choice;
+use crate::cover_choice_view::CoverChoiceView;
 use crate::covers;
 use crate::devices_view::DevicesView;
 use crate::drawing::{Drawing, Line, Printed, Tone};
@@ -133,6 +135,7 @@ pub struct Services {
     pub catalogues: Sender<catalogues::Command>,
     pub home_devices: Sender<home_devices::Command>,
     pub achievements: Sender<achievements::Command>,
+    pub covers: Sender<cover_choice::Command>,
     pub updates: Sender<updates::Command>,
     /// The name of the disk to install the system on.
     pub installer: Sender<String>,
@@ -806,6 +809,10 @@ impl ShellController {
             ),
             (before.sending != after.sending, Self::sending_changed),
             (
+                before.cover_choice != after.cover_choice,
+                Self::cover_choice_changed,
+            ),
+            (
                 before.earlier_saves != after.earlier_saves,
                 Self::earlier_saves_changed,
             ),
@@ -1171,6 +1178,12 @@ impl ShellController {
             Effect::Achievements(command) => {
                 if self.services.achievements.try_send(command).is_err() {
                     error!("nothing keeps the achievements any more");
+                }
+                return;
+            }
+            Effect::Cover(command) => {
+                if self.services.covers.try_send(command).is_err() {
+                    error!("nothing changes the covers any more");
                 }
                 return;
             }
@@ -3405,6 +3418,10 @@ impl ShellController {
         &self.view.engines
     }
 
+    pub(crate) fn cover_choice_view(&self) -> &CoverChoiceView {
+        &self.view.cover_choice
+    }
+
     pub(crate) fn earlier_saves_view(&self) -> &EarlierSavesView {
         &self.view.earlier_saves
     }
@@ -3593,6 +3610,7 @@ struct View {
     catalogues: CataloguesView,
     saves_to_choose: Vec<SaveView>,
     sending: SendingView,
+    cover_choice: CoverChoiceView,
     earlier_saves: EarlierSavesView,
     achievements: AchievementsView,
     elsewhere: ElsewhereView,
@@ -5510,6 +5528,7 @@ impl View {
                 _ => Vec::new(),
             },
             sending: SendingView::of(shell),
+            cover_choice: CoverChoiceView::of(shell),
             earlier_saves: EarlierSavesView::of(shell),
             achievements: AchievementsView::of(shell),
             starts_without_save: shell.starts_without_save(),
@@ -5701,9 +5720,9 @@ pub fn string_list<'a>(strings: impl Iterator<Item = &'a str>) -> QStringList {
     list
 }
 
-/// The game's cover as a local file URL; empty without one.
+/// The picture of the game as a local file URL; empty without one.
 fn cover_url(game: &Game) -> QUrl {
-    game.cover.as_deref().map(local_url).unwrap_or_default()
+    game.picture().map(local_url).unwrap_or_default()
 }
 
 /// Labels of a later protocol version are unknown: hints fall back to
@@ -5796,6 +5815,7 @@ fn game_option(entry: GameOption) -> ffi::GameOption {
         GameOption::Play => ffi::GameOption::PlayOption,
         GameOption::Favourite => ffi::GameOption::FavouriteOption,
         GameOption::Buttons => ffi::GameOption::ButtonsOption,
+        GameOption::Cover => ffi::GameOption::CoverOption,
         GameOption::EarlierSaves => ffi::GameOption::EarlierSavesOption,
         GameOption::Additions => ffi::GameOption::AdditionsOption,
         GameOption::Send => ffi::GameOption::SendOption,
@@ -5964,7 +5984,7 @@ fn theme_at(theme: i32) -> Option<&'static Theme> {
 }
 
 /// The address of a file; empty for a path that Qt cannot name.
-fn local_url(path: &Path) -> QUrl {
+pub(crate) fn local_url(path: &Path) -> QUrl {
     path.to_str()
         .map(|path| QUrl::from_local_file(&QString::from(path)))
         .unwrap_or_default()
@@ -6327,6 +6347,7 @@ fn notice_kind(kind: &NoticeKind) -> ffi::NoticeKind {
         NoticeKind::NotRemoved => ffi::NoticeKind::NotRemoved,
         NoticeKind::NotWentBack => ffi::NoticeKind::NotWentBack,
         NoticeKind::PreviousNotDeleted => ffi::NoticeKind::PreviousNotDeleted,
+        NoticeKind::CoverNotChanged => ffi::NoticeKind::CoverNotChanged,
         NoticeKind::SaveNotDeleted => ffi::NoticeKind::SaveNotDeleted,
         NoticeKind::DriveRemovedInGame => ffi::NoticeKind::DriveRemovedInGame,
         NoticeKind::ConnectDrive(_) => ffi::NoticeKind::ConnectDrive,

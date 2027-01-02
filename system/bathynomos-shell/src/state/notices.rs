@@ -83,6 +83,8 @@ pub enum NoticeKind {
     NotWentBack,
     /// The previous version of the game could not be deleted.
     PreviousNotDeleted,
+    /// The picture could not become the cover of the game.
+    CoverNotChanged,
     /// A save could not be deleted.
     SaveNotDeleted,
     /// The game was closed because its drive was removed.
@@ -402,6 +404,7 @@ impl NoticeKind {
             | Self::NotRemoved
             | Self::NotWentBack
             | Self::PreviousNotDeleted
+            | Self::CoverNotChanged
             | Self::SaveNotDeleted
             | Self::DriveRemovedInGame
             | Self::DriveNotPrepared

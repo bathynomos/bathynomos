@@ -4,6 +4,7 @@
 //! BathynomOS's own apps ("BathynomOS apps").
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use bathynomos_games::GameId;
@@ -689,6 +690,12 @@ impl Import {
             let id = source.drive.id;
             source.engines.iter().map(move |engine| (id, engine))
         })
+    }
+
+    /// Where the file systems of the connected drives are mounted.
+    pub(super) fn mounts(&self) -> Vec<PathBuf> {
+        let mounts = self.drives.iter().flat_map(|source| &source.drive.mounts);
+        mounts.cloned().collect()
     }
 
     /// Whether a drive is being read.

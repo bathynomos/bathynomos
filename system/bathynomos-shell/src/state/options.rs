@@ -18,6 +18,8 @@ pub enum GameOption {
     Favourite,
     /// Shows for a game whose engine places the buttons of its console.
     Buttons,
+    /// Shows for every game and app.
+    Cover,
     /// Shows while the current player has some of the game.
     EarlierSaves,
     /// Shows for a game that something was added to.
@@ -55,6 +57,9 @@ pub enum GamePage {
     /// What was added to the game.
     Additions(AdditionsPage),
     Buttons(ButtonsPage),
+    /// The pictures to choose the cover of the game from, with the focus on the one at this
+    /// place.
+    Cover(usize),
     /// The earlier saves of the game, with the focus on that of this number.
     EarlierSaves(u64),
     /// The achievements of the game, with the focus on the one at this place.
@@ -177,6 +182,7 @@ impl Options {
             (GameOption::Close, conditions.suspended),
             (GameOption::Favourite, conditions.markable),
             (GameOption::Buttons, conditions.has_buttons),
+            (GameOption::Cover, true),
             (GameOption::EarlierSaves, conditions.has_earlier_saves),
             (GameOption::Additions, conditions.has_additions),
             (GameOption::Send, conditions.sendable),

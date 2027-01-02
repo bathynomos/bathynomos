@@ -13,6 +13,8 @@ mod catalogues_view;
 pub mod clock;
 pub mod controller;
 mod controllers_view;
+pub mod cover_choice;
+mod cover_choice_view;
 pub mod covers;
 mod devices_view;
 mod drawing;

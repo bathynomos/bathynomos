@@ -64,6 +64,7 @@ use crate::updates::{self, Failure, Update};
 
 mod achievements;
 mod at_start;
+mod cover;
 mod earlier_saves;
 mod elsewhere;
 mod home_saves;
@@ -1797,7 +1798,7 @@ fn a_game_that_the_console_lacks_something_for_has_no_play() -> TestResult {
     console.input(beyond());
     assert_eq!(
         console.shell.option_entries(),
-        [GameOption::Favourite, GameOption::Remove]
+        [GameOption::Favourite, GameOption::Cover, GameOption::Remove]
     );
     let focus = |console: &Console| console.shell.options().map(|options| options.focus);
     assert_eq!(focus(&console), Some(GameOption::Favourite));
@@ -6134,7 +6135,12 @@ fn the_option_button_opens_the_options_of_a_focused_game_alone() -> TestResult {
     assert_eq!(console.shell.options(), Some(markable(0)));
     assert_eq!(
         console.shell.option_entries(),
-        [GameOption::Play, GameOption::Favourite, GameOption::Remove]
+        [
+            GameOption::Play,
+            GameOption::Favourite,
+            GameOption::Cover,
+            GameOption::Remove
+        ]
     );
     console.press(Action::Option);
     assert_eq!(console.screen(), &home(), "the button closes the page too");
@@ -6163,14 +6169,19 @@ fn what_can_be_done_with_a_game_is_on_one_line_of_its_page() -> TestResult {
     console.press(Action::Option);
     assert_eq!(
         console.shell.option_entries(),
-        [GameOption::Play, GameOption::Favourite, GameOption::Remove]
+        [
+            GameOption::Play,
+            GameOption::Favourite,
+            GameOption::Cover,
+            GameOption::Remove
+        ]
     );
     console.press(Action::Down);
     assert_eq!(console.focused_option(), Some(GameOption::Play));
     console.presses(Action::Right, 4);
     assert_eq!(console.focused_option(), Some(GameOption::Remove));
     console.press(Action::Left);
-    assert_eq!(console.focused_option(), Some(GameOption::Favourite));
+    assert_eq!(console.focused_option(), Some(GameOption::Cover));
     console.press(Action::Back);
     assert_eq!(console.screen(), &home());
     Ok(())
@@ -6308,7 +6319,12 @@ fn the_options_close_the_suspended_game_once_confirmed() -> TestResult {
     console.press(Action::Option);
     assert_eq!(
         console.shell.option_entries(),
-        [GameOption::Play, GameOption::Close, GameOption::Favourite]
+        [
+            GameOption::Play,
+            GameOption::Close,
+            GameOption::Favourite,
+            GameOption::Cover
+        ]
     );
     console.focus_option(GameOption::Close);
     console.press(Action::Accept);
@@ -6354,7 +6370,12 @@ fn the_options_stay_when_their_game_ends_by_itself() -> TestResult {
     console.end(Exit::Normal);
     assert_eq!(
         console.shell.option_entries(),
-        [GameOption::Play, GameOption::Favourite, GameOption::Remove]
+        [
+            GameOption::Play,
+            GameOption::Favourite,
+            GameOption::Cover,
+            GameOption::Remove
+        ]
     );
     assert_eq!(
         console.shell.options().map(|options| options.focus),
@@ -10262,7 +10283,7 @@ fn what_was_added_to_the_game_shown_before_does_not_show() -> ImportResult {
 #[test]
 fn a_game_without_additions_has_no_button_for_them() -> TestResult {
     let mut console = Console::for_windows(3)?;
-    let entries = [GameOption::Play, GameOption::Remove];
+    let entries = [GameOption::Play, GameOption::Cover, GameOption::Remove];
     console.open_page(game(0)?.id, Additions::default());
     assert_eq!(console.shell.option_entries(), entries);
     console.press(Action::Back);
@@ -10300,7 +10321,7 @@ fn a_game_goes_back_to_its_previous_version() -> TestResult {
     assert_eq!(console.page(), None);
     assert_eq!(
         console.shell.option_entries(),
-        [GameOption::Play, GameOption::Remove]
+        [GameOption::Play, GameOption::Cover, GameOption::Remove]
     );
 
     let effects = console.import(Report::WentBack {
