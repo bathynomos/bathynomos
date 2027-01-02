@@ -5,6 +5,7 @@ mod endurance;
 mod film;
 mod games_drive;
 mod guest;
+mod host;
 mod journal;
 mod online;
 mod output;
@@ -457,6 +458,8 @@ struct Summary<'a> {
     endurance: Option<&'a Endurance>,
     /// Tells a slow runner from a slow BathynomOS: those of CI are not all the same.
     host_processor: Option<&'a str>,
+    /// A long one explains a program that missed its watchdog.
+    host_stops: &'a [host::Stop],
     passed: bool,
     failure: Option<String>,
 }
@@ -925,6 +928,7 @@ fn run_once(
         .spawn()
         .map_err(|err| spawn_error(qemu, err))?;
     let mut vm = Vm(child);
+    let host = host::Watch::start();
     let description = match &twin {
         Some(twin) => twin.description.clone(),
         None => outputs
@@ -1156,6 +1160,7 @@ fn run_once(
         (Verdict::Failed(reason), _) => Some(reason),
         (Verdict::Pending, _) => Some("scenario did not complete".to_owned()),
     };
+    let host_stops = host.stops();
     let summary = Summary {
         scenario: args.scenario,
         twin: args.twin.as_deref(),
@@ -1178,6 +1183,7 @@ fn run_once(
         usage: &observations.usage,
         endurance: endurance.as_ref().and_then(|read| read.as_ref().ok()),
         host_processor: processor.as_deref(),
+        host_stops: &host_stops,
         passed: failure.is_none(),
         failure,
     };
@@ -1490,6 +1496,9 @@ fn report(summary: &Summary<'_>, excerpt: &Excerpt, results: &Path) -> Result<()
         println!("compositor {}: dumped core", core_dump.pid);
     }
     println!("{}", summary.usage);
+    for stop in summary.host_stops {
+        println!("{stop}");
+    }
     if let Some(endurance) = summary.endurance {
         println!("{endurance}");
     }
