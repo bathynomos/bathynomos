@@ -1503,7 +1503,9 @@ impl Session<'_> {
         if games == IMPORT_LIBRARY {
             press(plumber, "ui_back")?;
             press(plumber, "ui_down")?;
-            press(plumber, "ui_left")?;
+            for _ in 0..SETTINGS_BUTTON {
+                press(plumber, "ui_left")?;
+            }
             press(plumber, "ui_accept")?;
             let of_import = |frame: &Frame| !layout.shows_system_row(frame);
             capture("add", STILL, &of_import, "the origins of games")?;

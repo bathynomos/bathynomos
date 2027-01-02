@@ -846,7 +846,7 @@
     </message>
     <message>
         <source>It may be locked, or of a kind that the console can&apos;t write to.</source>
-        <translation>Misschien is hij vergrendeld of heeft hij een indeling waarnaar de console niet kan schrijven.</translation>
+        <translation>Misschien is hij vergrendeld of heeft hij een ongeschikte indeling.</translation>
     </message>
     <message>
         <source>The pictures are still in the album. Connect the drive again to copy the rest.</source>

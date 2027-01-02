@@ -269,7 +269,7 @@
     <name>AlbumOptions</name>
     <message>
         <source>Copy to a USB drive</source>
-        <translation>Копировать на USB-накопитель</translation>
+        <translation>Копировать на USB</translation>
     </message>
     <message>
         <source>Copying…</source>
