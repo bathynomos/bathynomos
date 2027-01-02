@@ -10,8 +10,10 @@
 
 mod copy;
 mod cover;
+mod names;
 mod pack;
 mod patch;
+pub mod plugin;
 mod search;
 
 pub use bathynomos_game_files::interrupt::Interrupt;
