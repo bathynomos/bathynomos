@@ -20,23 +20,26 @@ const VERSION: u32 = 1;
 /// Highest valid screen index.
 pub const LAST_SCREEN: u32 = 1;
 
+/// The screen of the console that a game assigned to its toplevel.
+#[derive(Debug, Clone, Copy)]
+pub struct AssignedScreen {
+    pub screen: u32,
+    /// In the console's pixels.
+    pub size: (u32, u32),
+}
+
 /// Per-surface storage of the screen a game assigned to its toplevel.
 #[derive(Debug, Default)]
-struct ScreenCell(Cell<Option<u32>>);
+struct ScreenCell(Cell<Option<AssignedScreen>>);
 
-/// The screen assigned to `surface`, if any.
-fn assigned_screen(surface: &WlSurface) -> Option<u32> {
+/// The screen assigned to `surface`, if any: without one it is screen 0.
+pub fn assigned_screen(surface: &WlSurface) -> Option<AssignedScreen> {
     with_states(surface, |states| {
         states
             .data_map
             .get::<ScreenCell>()
             .and_then(|cell| cell.0.get())
     })
-}
-
-/// The screen of a game toplevel: 0 unless the game assigned another.
-pub fn screen(surface: &WlSurface) -> u32 {
-    assigned_screen(surface).unwrap_or(0)
 }
 
 /// A bound `bathynomos_game_v1`, and the main screen it was last told.
@@ -94,8 +97,14 @@ impl Dispatch<BathynomosGameV1, ()> for State {
     ) {
         match request {
             bathynomos_game_v1::Request::Destroy => {}
-            bathynomos_game_v1::Request::SetScreen { toplevel, screen } => {
-                set_screen(state, game, &toplevel, screen);
+            bathynomos_game_v1::Request::SetScreen {
+                toplevel,
+                screen,
+                width,
+                height,
+            } => {
+                let size = (width, height);
+                set_screen(state, game, &toplevel, AssignedScreen { screen, size });
             }
             bathynomos_game_v1::Request::SetDisplayHeight { height: 0 } => {
                 game.post_error(
@@ -152,11 +161,24 @@ fn instance_id(client: &Client) -> Option<String> {
     }
 }
 
-fn set_screen(state: &mut State, game: &BathynomosGameV1, toplevel: &XdgToplevel, screen: u32) {
+fn set_screen(
+    state: &mut State,
+    game: &BathynomosGameV1,
+    toplevel: &XdgToplevel,
+    assigned: AssignedScreen,
+) {
+    let AssignedScreen { screen, size } = assigned;
     if screen > LAST_SCREEN {
         game.post_error(
             bathynomos_game_v1::Error::InvalidScreen,
             format!("screen {screen} does not exist"),
+        );
+        return;
+    }
+    if size.0 == 0 || size.1 == 0 {
+        game.post_error(
+            bathynomos_game_v1::Error::InvalidSize,
+            "a screen has pixels",
         );
         return;
     }
@@ -177,7 +199,7 @@ fn set_screen(state: &mut State, game: &BathynomosGameV1, toplevel: &XdgToplevel
         other != target
             && other.xdg_toplevel().id().same_client_as(&toplevel.id())
             && match assigned_screen(other.wl_surface()) {
-                Some(assigned) => assigned == screen,
+                Some(assigned) => assigned.screen == screen,
                 None => screen == 0 && other.is_initial_configure_sent(),
             }
     });
@@ -193,6 +215,6 @@ fn set_screen(state: &mut State, game: &BathynomosGameV1, toplevel: &XdgToplevel
             .data_map
             .get_or_insert(ScreenCell::default)
             .0
-            .set(Some(screen));
+            .set(Some(assigned));
     });
 }

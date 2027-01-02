@@ -61,6 +61,11 @@ impl Split {
         }))
     }
 
+    /// The size of each screen.
+    pub fn sizes(&self) -> [(u32, u32); SCREENS] {
+        self.screens.map(|screen| (screen.width, screen.height))
+    }
+
     /// The picture of one screen. The pixels of these consoles are square.
     pub fn geometry(&self, screen: usize) -> Geometry {
         let Rect { width, height, .. } = self.screens[screen];

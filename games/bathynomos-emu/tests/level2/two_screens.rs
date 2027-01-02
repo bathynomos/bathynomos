@@ -218,6 +218,61 @@ fn a_game_whose_screens_are_swapped_keeps_running() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Both screens are as high as each other, the narrower one too, which a
+/// finger touches where it is.
+#[test]
+fn screens_of_two_widths_are_shown_at_one_scale() -> anyhow::Result<()> {
+    const NARROW: &[&str] = &[
+        "--picture",
+        "sharp",
+        "--screen",
+        "0,0,240x140",
+        "--screen",
+        "20,140,200x140",
+    ];
+    const TOP: u32 = 196;
+    const BOTTOM: u32 = 603;
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let session = Session::start()?;
+    session.control(&format!("touchscreen {}", harness::OUTPUT))?;
+    let game = session.launch_as("nds", TALL_CONTENT, NARROW)?;
+    let client = game.connect()?;
+    // From the edge at `x`, screen 0 is 698 pixels wide and screen 1 582.
+    let spans = |frame: &Frame, x: u32, color: [u8; 3]| {
+        frame.pixel(x, TOP + 1) == color
+            // Where screen 1 has the frame count, in blue and white.
+            && frame.pixel(x, BOTTOM - 2) != BLACK
+            && frame.pixel(x, TOP - 2) == BLACK
+            && frame.pixel(x, BOTTOM + 1) == BLACK
+    };
+    session.capture_until(|frame| {
+        spans(frame, 2, RED)
+            && spans(frame, 695, GREEN)
+            && spans(frame, 700, BLUE)
+            && frame.pixel(1277, TOP + 1) == WHITE
+    })?;
+
+    game.arrange(ScreenLayout::Automatic, 1, 1)?;
+    session.capture_until(|frame| {
+        spans(frame, 2, BLUE)
+            && frame.pixel(579, TOP + 1) == WHITE
+            && spans(frame, 584, RED)
+            && spans(frame, 1277, GREEN)
+    })?;
+    session.control(&format!(
+        "touch {} down 0 {} 0.5",
+        harness::OUTPUT,
+        145.0 / 1280.0
+    ))?;
+    session.capture_until(|frame| {
+        frame.pixel(145, 400) == MAGENTA
+            && frame.pixel(145 - 30, 400) == BLUE
+            && frame.pixel(145 + 30, 400) == BLUE
+    })?;
+    ensure!(client.state()? == "running", "log:\n{}", game.log());
+    Ok(())
+}
+
 #[test]
 fn a_core_whose_picture_is_not_the_screens_is_refused() -> anyhow::Result<()> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());

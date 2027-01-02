@@ -37,8 +37,11 @@ const UPPER: (u32, u32) = (400, 240);
 /// Width and height of the lower screen in pixels.
 const LOWER: (u32, u32) = (320, 240);
 
+/// Where the lower screen starts on the one output, at the scale of the upper.
+const EDGE: u32 = (2 * harness::OUTPUT_SIZE.0 * UPPER.0 / (UPPER.0 + LOWER.0)).div_ceil(2);
+
 /// The power of a GPU, as the shell gives it to the game host, that draws two
-/// times the console's screens, which covers half the output each.
+/// times the console's screens, which covers the part of the output of each.
 const GPU_POWER: &str = "1638";
 
 /// Width in pixels of the stripe of one button on the upper screen.
@@ -986,9 +989,8 @@ fn wait_for(session: &Session, game: &Game, saved: bool, two_outputs: bool) -> a
                 session.capture_output_until(harness::EXTERNAL, |frame| lower(frame, external))
             })
     } else {
-        let half = width / 2;
         session.capture_until(|frame| {
-            upper(frame, (0, half, height)) && lower(frame, (half, half, height))
+            upper(frame, (0, EDGE, height)) && lower(frame, (EDGE, width - EDGE, height))
         })
     };
     shown
@@ -1042,14 +1044,14 @@ fn an_updated_3ds_game_finds_its_save() -> anyhow::Result<()> {
     let titles = [(UPDATE_FILE, &update[..])];
     let mut updated = start_game_with(&session, &cxi(), &titles, "unknown", "en")?;
     updated.connect()?;
-    let (half, height) = (harness::OUTPUT_SIZE.0 / 2, harness::OUTPUT_SIZE.1);
+    let (width, height) = harness::OUTPUT_SIZE;
     let top = |colour, other, height: u32| move |_, y| if y < height / 2 { colour } else { other };
     session
         .capture_until(|frame| {
-            shows_screen(frame, (0, half, height), UPPER, top(GREEN, BLUE, UPPER.1))
+            shows_screen(frame, (0, EDGE, height), UPPER, top(GREEN, BLUE, UPPER.1))
                 && shows_screen(
                     frame,
-                    (half, half, height),
+                    (EDGE, width - EDGE, height),
                     LOWER,
                     top(CYAN, MAGENTA, LOWER.1),
                 )

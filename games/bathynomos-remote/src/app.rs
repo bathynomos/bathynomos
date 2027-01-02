@@ -137,7 +137,7 @@ pub fn run(cli: &Cli) -> Result<Exit, Failure> {
     // Kept until the engine ends. Without it, the computer does not answer.
     let _network = network::join();
 
-    let toplevels = Toplevels::connect(&engine, 1).or_exit(Exit::WaylandLost)?;
+    let toplevels = Toplevels::connect(&engine, None).or_exit(Exit::WaylandLost)?;
     let egl = toplevels.gpu().or_exit(Exit::Gpu)?;
     let handle = event_loop.handle();
     let (wayland, configured) = toplevels.into_wayland(handle.clone());

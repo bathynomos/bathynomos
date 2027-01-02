@@ -168,7 +168,10 @@
     </request>
 
     <enum name="screen_layout">
-      <description summary="how the two screens of a game share one output"/>
+      <description summary="how the two screens of a game share one output">
+        Side by side or stacked, both are shown at the same scale, whatever
+        their sizes.
+      </description>
       <entry name="automatic" value="0"
              summary="stacked on an output higher than wide, side by side on another"/>
       <entry name="side_by_side" value="1" summary="the first at the left"/>

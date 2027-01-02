@@ -801,11 +801,15 @@ impl Bathynomos {
                 Some(ShellRole::Keyboard) => Role::Keyboard,
                 None => Role::Hidden,
             },
-            ClientKind::Game { instance_id, .. } => Role::Game {
-                instance_id: instance_id.clone(),
-                screen: game_protocol::screen(surface),
-                arrangement: self.arrangement(instance_id),
-            },
+            ClientKind::Game { instance_id, .. } => {
+                let assigned = game_protocol::assigned_screen(surface);
+                Role::Game {
+                    instance_id: instance_id.clone(),
+                    screen: assigned.map_or(0, |assigned| assigned.screen),
+                    size: assigned.map(|assigned| assigned.size),
+                    arrangement: self.arrangement(instance_id),
+                }
+            }
             ClientKind::Untrusted => Role::Hidden,
         }
     }
@@ -973,8 +977,8 @@ impl Bathynomos {
         let active_program = (self.keyboard_focus.as_ref()).and_then(KeyboardFocus::program);
 
         for (toplevel, entry) in self.toplevels.iter_mut().zip(&entries) {
-            let arrangement = layout::dual_arrangement(&entries, &entry.role);
-            toplevel.placement = layout::place(&entry.role, &sizes, arrangement);
+            let dual = layout::dual_screen(&entries, &entry.role);
+            toplevel.placement = layout::place(&entry.role, &sizes, dual);
         }
 
         for (index, toplevel) in self.toplevels.iter().enumerate() {

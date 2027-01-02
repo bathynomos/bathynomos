@@ -287,7 +287,7 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
         fill_screen: cli.fill_screen,
     };
     // Before the core loads: the size at which it draws depends on theirs.
-    let toplevels = Toplevels::connect(&engine, if split.is_some() { SCREENS } else { 1 })
+    let toplevels = Toplevels::connect(&engine, split.as_ref().map(Split::sizes))
         .status(Exit::WaylandLost.status())?;
     let gpu = toplevels.gpu().status(Exit::Gpu.status())?;
     let description = gpu.description().status(Exit::Gpu.status())?;

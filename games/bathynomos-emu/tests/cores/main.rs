@@ -342,12 +342,15 @@ impl Picture {
             .iter()
             .map(|screen| f64::from(screen.width) / f64::from(screen.height))
             .collect();
-        let half = (width / 2, height);
         let screens = match (&aspects[..], outputs) {
-            (&[upper, lower], Outputs::One) => vec![
-                place(harness::OUTPUT, 0, half, upper),
-                place(harness::OUTPUT, width / 2, half, lower),
-            ],
+            (&[upper, lower], Outputs::One) => {
+                // The screens of these consoles are of one height.
+                let edge = (f64::from(width) * upper / (upper + lower)).round() as u32;
+                vec![
+                    place(harness::OUTPUT, 0, (edge, height), upper),
+                    place(harness::OUTPUT, edge, (width - edge, height), lower),
+                ]
+            }
             (&[upper, lower], Outputs::Two) => vec![
                 place(harness::OUTPUT, 0, (width, height), upper),
                 place(harness::EXTERNAL, 0, harness::EXTERNAL_SIZE, lower),

@@ -185,6 +185,23 @@ fn a_screen_above_one_is_refused() -> anyhow::Result<()> {
 }
 
 #[test]
+fn a_screen_without_pixels_is_refused() -> anyhow::Result<()> {
+    let compositor = start()?;
+    let mut shell = start_shell(&compositor)?;
+    let mut game = connect_game(&mut shell, "ds")?;
+    game.client.bind_game()?;
+    let window = game.client.create_window();
+    game.client.set_screen_of(&window, 0, (400, 0))?;
+    let error = game.client.expect_protocol_error()?;
+    ensure_error(
+        &error,
+        "bathynomos_game_v1",
+        bathynomos_game_v1::Error::InvalidSize as u32,
+    )?;
+    compositor.check_alive()
+}
+
+#[test]
 fn a_screen_is_taken_by_one_toplevel_only() -> anyhow::Result<()> {
     let compositor = start()?;
     let mut shell = start_shell(&compositor)?;

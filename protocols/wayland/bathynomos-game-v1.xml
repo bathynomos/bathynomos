@@ -42,6 +42,7 @@
       <entry name="screen_taken" value="1" summary="another toplevel of this client has this screen"/>
       <entry name="already_configured" value="2" summary="the toplevel has already been committed"/>
       <entry name="invalid_height" value="3" summary="a display of no lines"/>
+      <entry name="invalid_size" value="4" summary="a screen of no pixels"/>
     </enum>
 
     <request name="destroy" type="destructor"/>
@@ -51,9 +52,16 @@
         Must be sent before the toplevel's initial commit. Valid screens are
         0 and 1. A toplevel committed without a screen is screen 0. If two
         toplevels end up on one screen, the one mapped last is shown.
+
+        width and height are those of the screen of the console, in its own
+        pixels, however many the game draws. Two screens that share an output
+        side by side or stacked get places that their pictures, fitted with
+        their shape kept, fill at the same scale, as on the console.
       </description>
       <arg name="toplevel" type="object" interface="xdg_toplevel"/>
       <arg name="screen" type="uint"/>
+      <arg name="width" type="uint" summary="not 0"/>
+      <arg name="height" type="uint" summary="not 0"/>
     </request>
 
     <event name="display_size">
