@@ -386,7 +386,7 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 61] = [
+const PLANS: [Plan; 62] = [
     // Over the engine of a catalogue.
     Plan {
         games: 1,
@@ -1307,6 +1307,7 @@ const PLANS: [Plan; 61] = [
         engines: false,
         installers: false,
         additions: false,
+        pictures: false,
         programs: false,
         sorting: false,
     },
