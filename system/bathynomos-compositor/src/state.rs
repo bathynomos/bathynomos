@@ -2,10 +2,12 @@
 //! frame scheduling.
 
 use std::collections::HashMap;
+use std::iter;
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use smithay::backend::renderer::Color32F;
 use smithay::desktop::utils::send_frames_surface_tree;
 use smithay::input::{Seat, SeatState};
 use smithay::output::Output;
@@ -45,12 +47,13 @@ use crate::output_level::{OutputLevel, RESTORE_FADE};
 use crate::protocols::bathynomos_shell::bathynomos_controller_v1::BathynomosControllerV1;
 use crate::protocols::bathynomos_shell::bathynomos_display_v1::BathynomosDisplayV1;
 use crate::protocols::bathynomos_shell::bathynomos_shell_v1::BathynomosShellV1;
+use crate::remote::RemoteDisplay;
 use crate::retained::{RetainedFrame, ToplevelId};
-use crate::scene::CompositorImage;
+use crate::scene::{BG_BASE, CompositorImage};
 use crate::service::Service;
 use crate::stage::Stage;
 use crate::windows::{ClientKind, Game, Toplevel};
-use crate::{display_source, game_protocol, shell_protocol, text};
+use crate::{display_source, game_protocol, remote_protocol, shell_protocol, text};
 
 /// Name of the Wayland socket in `$XDG_RUNTIME_DIR`. It is part of the
 /// session's contract: client units set `WAYLAND_DISPLAY` to it.
@@ -79,6 +82,7 @@ const MAX_RETRY_INTERVALS: u32 = 30;
 pub struct State {
     pub bathynomos: Bathynomos,
     pub backend: Backend,
+    pub remote: Option<RemoteDisplay>,
 }
 
 pub struct Bathynomos {
@@ -146,15 +150,27 @@ pub struct Bathynomos {
     /// The shell's objects of the connected displays, while it is bound.
     pub display_objects: HashMap<DisplayId, BathynomosDisplayV1>,
     outputs: Vec<OutputEntry>,
+    /// The Wayland display of the program that shows the remote one.
+    remote_clients: Option<DisplayHandle>,
     redraw_scheduled: bool,
     listening: bool,
     service: Service,
 }
 
-/// The state of the output of an enabled display. The entries are in the
-/// connection order of their displays.
+/// What an output belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum OutputOwner {
+    Display(DisplayId),
+    /// The remote display, which is none of `Displays`: the shell neither
+    /// enables it nor makes it primary.
+    Remote,
+}
+
+/// The state of an output: that of an enabled display, or of the remote one.
+/// The entries are in the connection order of the displays, then the remote
+/// one.
 struct OutputEntry {
-    display: DisplayId,
+    owner: OutputOwner,
     output: Output,
     global: GlobalId,
     image: CompositorImage,
@@ -178,6 +194,12 @@ struct OutputEntry {
 }
 
 impl OutputEntry {
+    /// Whether the compositor answers for what it shows: a player of the
+    /// console never loses the picture over a device elsewhere.
+    fn is_vital(&self) -> bool {
+        self.owner != OutputOwner::Remote
+    }
+
     fn next_frame(&mut self) -> FrameId {
         self.last_frame += 1;
         FrameId(self.last_frame)
@@ -323,6 +345,7 @@ impl Bathynomos {
             displays: Displays::default(),
             display_objects: HashMap::new(),
             outputs: Vec::new(),
+            remote_clients: None,
             redraw_scheduled: false,
             listening: false,
             service,
@@ -339,6 +362,7 @@ impl Bathynomos {
             })
             .map_err(|e| e.error)?;
         display_source::insert(&self.loop_handle, display)?;
+        self.remote_clients = Some(remote_protocol::listen(self)?);
         tracing::info!(socket = SOCKET_NAME, "listening");
         self.listening = true;
         self.check_ready();
@@ -369,12 +393,16 @@ impl Bathynomos {
         }
     }
 
-    /// Announces the output of the enabled `display`, whose mode and panel
+    /// Announces the output of `owner`, whose mode and panel
     /// transform are already set. A `dark` one starts at level 0, off.
     /// `outputs_changed` follows.
-    pub fn add_output(&mut self, display: DisplayId, output: Output, dark: bool) {
+    pub fn add_output(&mut self, owner: OutputOwner, output: Output, dark: bool) {
         let global = output.create_global::<State>(&self.display_handle);
-        let image = CompositorImage::new(logical_size(&output));
+        let background = match owner {
+            OutputOwner::Display(_) => BG_BASE,
+            OutputOwner::Remote => Color32F::BLACK,
+        };
+        let image = CompositorImage::new(logical_size(&output), background);
         tracing::info!(
             output = output.name(),
             size = %format_size(logical_size(&output)),
@@ -388,9 +416,9 @@ impl Bathynomos {
         } else {
             OutputLevel::new(now)
         };
-        let index = self.outputs.partition_point(|e| e.display < display);
+        let index = self.outputs.partition_point(|e| e.owner < owner);
         let entry = OutputEntry {
-            display,
+            owner,
             output,
             global,
             image,
@@ -460,16 +488,26 @@ impl Bathynomos {
         self.check_ready();
     }
 
-    /// The enabled outputs, in connection order.
+    /// The enabled outputs, in connection order, then that of the remote
+    /// display.
     pub fn outputs(&self) -> impl Iterator<Item = &Output> {
         self.outputs.iter().map(|e| &e.output)
     }
 
     /// The output of `display`, while it is enabled.
     pub fn output_of(&self, display: DisplayId) -> Option<&Output> {
+        self.output_owned_by(OutputOwner::Display(display))
+    }
+
+    /// The output of the remote display, while there is one.
+    pub fn remote_output(&self) -> Option<&Output> {
+        self.output_owned_by(OutputOwner::Remote)
+    }
+
+    fn output_owned_by(&self, owner: OutputOwner) -> Option<&Output> {
         self.outputs
             .iter()
-            .find(|e| e.display == display)
+            .find(|e| e.owner == owner)
             .map(|e| &e.output)
     }
 
@@ -478,13 +516,17 @@ impl Bathynomos {
         self.output_of(self.displays.configuration().primary?)
     }
 
-    /// The enabled outputs in the order the layout indexes them: the
-    /// primary output first, then the others in connection order.
+    /// The outputs in the order the layout indexes them: the primary output
+    /// first, then that of the remote display, which thus has the second
+    /// screen of a game, then the others in connection order. None without a
+    /// primary one, which the remote display never is.
     pub fn layout_outputs(&self) -> impl Iterator<Item = &Output> {
         let primary = self.primary_output();
-        primary
-            .into_iter()
-            .chain(self.outputs().filter(move |&o| Some(o) != primary))
+        let remote = primary.and_then(|_| self.remote_output());
+        primary.into_iter().chain(remote).chain(
+            self.outputs()
+                .filter(move |&o| ![primary, self.remote_output()].contains(&Some(o))),
+        )
     }
 
     /// The compositor's own image for `output`.
@@ -633,7 +675,7 @@ impl Bathynomos {
     /// Signals readiness once the socket listens and every output that is on
     /// shows its first frame.
     fn check_ready(&mut self) {
-        let shown = |e: &OutputEntry| e.first_frame_shown || !e.level.is_on();
+        let shown = |e: &OutputEntry| e.first_frame_shown || !e.level.is_on() || !e.is_vital();
         if !self.listening || !self.outputs.iter().all(shown) {
             return;
         }
@@ -660,6 +702,7 @@ impl Bathynomos {
     fn stalled_output(&self) -> Option<&Output> {
         self.outputs
             .iter()
+            .filter(|e| e.is_vital())
             .find(|e| {
                 e.stalled_since
                     .is_some_and(|t| t.elapsed() > PRESENTATION_DEADLINE)
@@ -906,9 +949,15 @@ impl State {
             };
             let black = self.bathynomos.output_awaits_off(&output);
             let layers = self.bathynomos.output_layers(&output, now);
-            let outcome = self
-                .backend
-                .render(&mut self.bathynomos, &output, frame, &layers, now);
+            let bathynomos = &mut self.bathynomos;
+            let outcome = match &mut self.remote {
+                Some(remote) if *remote.output() == output => self
+                    .backend
+                    .render_remote(remote, bathynomos, frame, &layers, now),
+                _ => self
+                    .backend
+                    .render(bathynomos, &output, frame, &layers, now),
+            };
             if black
                 && matches!(outcome, Ok(RenderOutcome::NoDamage))
                 && self.turn_off_output(&output)
@@ -999,8 +1048,13 @@ impl State {
 
     /// Sends the events queued for clients.
     pub fn flush_clients(&mut self) {
-        if let Err(error) = self.bathynomos.display_handle.flush_clients() {
-            tracing::warn!(%error, "cannot flush clients");
+        let bathynomos = &mut self.bathynomos;
+        for clients in
+            iter::once(&mut bathynomos.display_handle).chain(&mut bathynomos.remote_clients)
+        {
+            if let Err(error) = clients.flush_clients() {
+                tracing::warn!(%error, "cannot flush clients");
+            }
         }
     }
 }

@@ -9,7 +9,8 @@
     A game shows one xdg_toplevel per screen. Single-screen systems need
     nothing from this protocol: their only toplevel is screen 0. Dual-screen
     systems (DS, 3DS) assign each toplevel a screen. The compositor shows
-    screen 0 on the primary output and screen 1 on the next enabled output,
+    screen 0 on the primary output and screen 1 on the display that another
+    device shows (bathynomos_remote_display_v1), else on the next enabled output,
     or the other way round, or both on the primary output when it is the
     only one, as the player arranged them (set_game_screens in
     bathynomos_shell_v1). It configures each toplevel with the size it is shown

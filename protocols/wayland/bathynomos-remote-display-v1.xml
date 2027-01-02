@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="bathynomos_remote_display_v1">
+  <description summary="a display shown by another device">
+    The program that shows a screen of a game on a phone, a tablet or a
+    laptop (ADR 0047) asks for a display here, gets its pictures and passes
+    on the touches. It connects to a socket of its own,
+    $XDG_RUNTIME_DIR/wayland-bathynomos-remote, on which the compositor
+    advertises this protocol and wl_shm, and nothing else.
+
+    Games see the display as any other. It shows one screen of a game of two
+    screens while that game is in front, and black the rest of the time. It
+    is never the primary output and never shows the interface.
+  </description>
+
+  <interface name="bathynomos_remote_display_manager_v1" version="1">
+    <enum name="error">
+      <entry name="display_exists" value="0" summary="there is a remote display already"/>
+      <entry name="size" value="1" summary="a side of the display is out of range"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="release the object; the display stays"/>
+    </request>
+
+    <request name="create_display">
+      <description summary="connect the display">
+        There is one at most. It is connected until the object is destroyed
+        or its client leaves.
+      </description>
+      <arg name="display" type="new_id" interface="bathynomos_remote_display_v1"/>
+      <arg name="width" type="uint" summary="in pixels, from 1 to 4096"/>
+      <arg name="height" type="uint" summary="in pixels, from 1 to 4096"/>
+    </request>
+  </interface>
+
+  <interface name="bathynomos_remote_display_v1" version="1">
+    <enum name="error">
+      <entry name="buffer" value="0" summary="the buffer cannot hold a picture"/>
+      <entry name="capture_pending" value="1" summary="a capture waits for its picture already"/>
+      <entry name="finger" value="2" summary="a finger of 32 or more, one that lands twice, or one that moves or lifts without being down"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="disconnect the display">
+        The screen of the game returns to the other displays. The touches of
+        the fingers that are down are cancelled.
+      </description>
+    </request>
+
+    <request name="capture">
+      <description summary="ask for the next picture">
+        The compositor draws what the display shows in the buffer, once
+        something on it has changed since the last capture, and sends ready.
+        The first capture waits for no change. None is answered while another
+        session has the displays of the machine.
+
+        The buffer is a wl_shm one in xrgb8888, of any size: the picture is
+        scaled to fill it, and the display keeps its own size. The client
+        leaves it alone until ready or failed.
+      </description>
+      <arg name="buffer" type="object" interface="wl_buffer"/>
+    </request>
+
+    <event name="ready">
+      <description summary="the buffer of the capture holds the picture"/>
+    </event>
+
+    <event name="failed">
+      <description summary="the picture could not be drawn">
+        As when the memory for one of this size is short. The buffer holds
+        nothing of use, and the next capture is a new try.
+      </description>
+    </event>
+
+    <request name="touch_down">
+      <description summary="a finger landed">
+        Positions are in pixels of the display, from its top left corner.
+        What happens to several fingers at once ends with one touch_frame.
+      </description>
+      <arg name="finger" type="uint" summary="below 32, not one that is down"/>
+      <arg name="x" type="fixed"/>
+      <arg name="y" type="fixed"/>
+    </request>
+
+    <request name="touch_motion">
+      <arg name="finger" type="uint"/>
+      <arg name="x" type="fixed"/>
+      <arg name="y" type="fixed"/>
+    </request>
+
+    <request name="touch_up">
+      <arg name="finger" type="uint"/>
+    </request>
+
+    <request name="touch_frame">
+      <description summary="end of a group of touch events"/>
+    </request>
+  </interface>
+</protocol>

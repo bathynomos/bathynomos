@@ -94,7 +94,12 @@ impl Bathynomos {
     /// disabled.
     fn touched_output(&self, device: &str) -> Option<&Output> {
         let screen = self.touch.screens.iter().find(|s| s.device == device)?;
-        self.output_of(self.displays.touched_by(screen.connector.as_deref())?)
+        let connector = screen.connector.as_deref();
+        let remote = self.remote_output();
+        match remote.filter(|output| connector == Some(&output.name())) {
+            Some(remote) => Some(remote),
+            None => self.output_of(self.displays.touched_by(connector)?),
+        }
     }
 
     /// Tells the shell whether a touch screen covers the primary output, once

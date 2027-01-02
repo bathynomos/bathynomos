@@ -20,6 +20,9 @@ mod orientation;
 mod output_level;
 mod popups;
 mod protocols;
+mod refresh;
+mod remote;
+mod remote_protocol;
 mod retained;
 mod scene;
 mod service;
@@ -132,6 +135,7 @@ fn run(cli: Cli) -> anyhow::Result<()> {
     let mut state = State {
         bathynomos,
         backend,
+        remote: None,
     };
     state.after_dispatch();
     event_loop.run(None, &mut state, State::after_dispatch)?;

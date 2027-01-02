@@ -372,6 +372,19 @@ impl Frame {
         })
     }
 
+    /// A picture of rows of 32-bit pixels in the order of `xrgb8888`.
+    pub fn from_xrgb(width: u32, height: u32, mut pixels: Vec<u8>) -> Frame {
+        for pixel in pixels.as_chunks_mut::<4>().0 {
+            pixel.swap(0, 2);
+            pixel[3] = 0xff;
+        }
+        Frame {
+            width,
+            height,
+            pixels,
+        }
+    }
+
     /// The pixel at the centre, if the frame has any.
     pub fn centre_pixel(&self) -> Option<[u8; 4]> {
         (self.width > 0 && self.height > 0).then(|| self.pixel(self.width / 2, self.height / 2))

@@ -441,6 +441,58 @@ struct Globals {
     wm_base: xdg_wm_base::XdgWmBase,
 }
 
+/// Sends what is pending and dispatches events until `done`, which it returns,
+/// or until `timeout` has passed.
+pub fn dispatch_until<S>(
+    connection: &Connection,
+    queue: &mut EventQueue<S>,
+    state: &mut S,
+    timeout: Duration,
+    done: impl Fn(&S) -> bool,
+) -> anyhow::Result<bool> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        queue.dispatch_pending(state)?;
+        if done(state) {
+            return Ok(true);
+        }
+        connection.flush()?;
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            return Ok(false);
+        }
+        if let Some(guard) = queue.prepare_read() {
+            let fd = guard.connection_fd();
+            let mut fds = [PollFd::new(&fd, PollFlags::IN | PollFlags::ERR)];
+            if poll(&mut fds, Some(&timespec(remaining)?))? > 0 {
+                read_events(guard)?;
+            }
+        }
+    }
+}
+
+/// Sends what is pending and returns the protocol error that the compositor
+/// posts.
+pub fn expect_protocol_error<S>(
+    connection: &Connection,
+    queue: &mut EventQueue<S>,
+    state: &mut S,
+) -> anyhow::Result<ProtocolError> {
+    let error = match dispatch_until(connection, queue, state, TIMEOUT, |_| false) {
+        Ok(_) => bail!("the compositor posted no protocol error within {TIMEOUT:?}"),
+        Err(error) => error,
+    };
+    match error.downcast::<WaylandError>() {
+        Ok(WaylandError::Protocol(error)) => Ok(error),
+        Ok(other) => Err(other.into()),
+        Err(error) => match error.downcast::<DispatchError>() {
+            Ok(DispatchError::Backend(WaylandError::Protocol(error))) => Ok(error),
+            Ok(other) => Err(other.into()),
+            Err(error) => Err(error),
+        },
+    }
+}
+
 /// A connection to the compositor, with its globals.
 pub struct Client {
     connection: Connection,
@@ -554,19 +606,7 @@ impl Client {
     /// connection fails and stops the connection from reading the error
     /// that is already in the socket.
     pub fn expect_protocol_error(&mut self) -> anyhow::Result<ProtocolError> {
-        let error = match self.dispatch_until(TIMEOUT, |_| false) {
-            Ok(_) => bail!("the compositor posted no protocol error within {TIMEOUT:?}"),
-            Err(error) => error,
-        };
-        match error.downcast::<WaylandError>() {
-            Ok(WaylandError::Protocol(error)) => Ok(error),
-            Ok(other) => Err(other.into()),
-            Err(error) => match error.downcast::<DispatchError>() {
-                Ok(DispatchError::Backend(WaylandError::Protocol(error))) => Ok(error),
-                Ok(other) => Err(other.into()),
-                Err(error) => Err(error),
-            },
-        }
+        expect_protocol_error(&self.connection, &mut self.queue, &mut self.state)
     }
 
     /// Binds the seat and returns the capabilities it announces.
@@ -1528,25 +1568,13 @@ impl Client {
         timeout: Duration,
         done: impl Fn(&ClientState) -> bool,
     ) -> anyhow::Result<bool> {
-        let deadline = Instant::now() + timeout;
-        loop {
-            self.queue.dispatch_pending(&mut self.state)?;
-            if done(&self.state) {
-                return Ok(true);
-            }
-            self.connection.flush()?;
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                return Ok(false);
-            }
-            if let Some(guard) = self.queue.prepare_read() {
-                let fd = guard.connection_fd();
-                let mut fds = [PollFd::new(&fd, PollFlags::IN | PollFlags::ERR)];
-                if poll(&mut fds, Some(&timespec(remaining)?))? > 0 {
-                    read_events(guard)?;
-                }
-            }
-        }
+        dispatch_until(
+            &self.connection,
+            &mut self.queue,
+            &mut self.state,
+            timeout,
+            done,
+        )
     }
 
     /// Dispatches the events that have already reached the client's socket,

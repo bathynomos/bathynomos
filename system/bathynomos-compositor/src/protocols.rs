@@ -31,3 +31,20 @@ pub mod bathynomos_game {
 
     wayland_scanner::generate_server_code!("../../protocols/wayland/bathynomos-game-v1.xml");
 }
+
+pub mod bathynomos_remote_display {
+    use wayland_server;
+    use wayland_server::protocol::*;
+
+    pub mod __interfaces {
+        use wayland_server::protocol::__interfaces::*;
+        wayland_scanner::generate_interfaces!(
+            "../../protocols/wayland/bathynomos-remote-display-v1.xml"
+        );
+    }
+    use self::__interfaces::*;
+
+    wayland_scanner::generate_server_code!(
+        "../../protocols/wayland/bathynomos-remote-display-v1.xml"
+    );
+}

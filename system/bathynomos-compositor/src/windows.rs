@@ -793,6 +793,9 @@ impl Bathynomos {
         };
         match &toplevel.kind {
             ClientKind::Shell => match shell_protocol::role(surface) {
+                Some(ShellRole::Home) if self.is_remote(toplevel.requested_output.as_ref()) => {
+                    Role::Hidden
+                }
                 Some(ShellRole::Home) => self
                     .output_index(toplevel.requested_output.as_ref())
                     .map_or(Role::StrayHome, |output| Role::Home { output }),
@@ -808,6 +811,10 @@ impl Bathynomos {
             },
             ClientKind::Untrusted => Role::Hidden,
         }
+    }
+
+    fn is_remote(&self, output: Option<&Output>) -> bool {
+        output.is_some() && output == self.remote_output()
     }
 
     /// Index of `output` in layout order, the primary output for none; None
@@ -842,16 +849,15 @@ impl Bathynomos {
         let shown = toplevel.placement.filter(|_| {
             toplevel.mapped && (toplevel.kind != ClientKind::Shell || self.shell_bound())
         });
-        for (position, output) in self.layout_outputs().enumerate() {
-            if shown.is_none_or(|p| p.output != position) {
+        let shown = shown.and_then(|p| Some((p, self.layout_outputs().nth(p.output)?)));
+        for output in self.outputs() {
+            if shown.is_none_or(|(_, on)| on != output) {
                 for (root, _) in &trees {
                     output_update(output, None, root);
                 }
             }
         }
-        if let Some(placement) = shown
-            && let Some(output) = self.layout_outputs().nth(placement.output)
-        {
+        if let Some((placement, output)) = shown {
             // The output, in the coordinates of the toplevel's surface.
             let fit = self.fit(index, placement.rect);
             let to_surface = 1.0 / fit.scale;
@@ -877,7 +883,7 @@ impl Bathynomos {
     /// their output.
     fn leave_all_outputs(&self, surfaces: &[WlSurface]) {
         for surface in surfaces.iter().filter(|s| !self.is_in_a_toplevel(s)) {
-            self.layout_outputs().for_each(|o| o.leave(surface));
+            self.outputs().for_each(|o| o.leave(surface));
         }
     }
 
@@ -892,7 +898,7 @@ impl Bathynomos {
     /// Drops the surfaces that are gone from the outputs' record of the
     /// surfaces on them, which only a leave or this removes.
     pub fn forget_dead_surfaces(&self) {
-        for output in self.layout_outputs() {
+        for output in self.outputs() {
             output.cleanup();
         }
     }
