@@ -336,8 +336,10 @@ Window {
             if (text.item.truncated && !cutsName(text.item.text))
                 report(text, "is cut short");
             // Qt cuts a text between two letters as if they were still kerned: it may run
-            // over by what brought them together, as the "V" of "Vo".
-            if (text.item.contentWidth > text.item.width + (text.item.truncated ? text.item.font.pixelSize / 6 : 0.5))
+            // over by what brought them together, as the "V" of "Vo". It gives a line that it
+            // wraps a whole number of pixels.
+            const over = text.item.truncated ? text.item.font.pixelSize / 6 : text.item.lineCount > 1 ? 1 : 0.5;
+            if (text.item.contentWidth > text.item.width + over)
                 report(text, "is wider than its place");
             const clipped = text.clip.sideways ? {
                 left: text.at.left,
