@@ -394,6 +394,10 @@ fn additions_keep_their_names_and_replace_neither_each_other_nor_the_files_of_th
             "{name}"
         );
     }
+    // Those who may read the files of the player may read the copies: the console does, from a
+    // drive that keeps rights.
+    let rights = |name| fs::metadata(player.at("packages").join(name)).map(|it| it.permissions());
+    assert_eq!(rights("Quest (2).cia")?, rights("Quest.cia")?);
     Ok(())
 }
 

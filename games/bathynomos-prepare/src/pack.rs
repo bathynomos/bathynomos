@@ -20,7 +20,7 @@ use bathynomos_id::{GameId, SystemId};
 use flate2::Compression;
 use flate2::write::DeflateEncoder;
 use serde::Serialize;
-use tempfile::{NamedTempFile, TempDir, TempPath};
+use tempfile::{TempDir, TempPath};
 use zip::result::ZipError;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, DateTime, System, ZipWriter};
@@ -297,14 +297,17 @@ impl Packer {
         let mut source = File::open(source).map_err(PackError::Game)?;
         let size = source.metadata().map_err(PackError::Game)?.len();
         fs::create_dir_all(&self.output).map_err(PackError::Output)?;
-        let mut written = NamedTempFile::with_prefix_in(".bathynomos-prepare-", &self.output)
+        let work = TempDir::with_prefix_in(".bathynomos-prepare-", &self.output)
             .map_err(PackError::Output)?;
+        let copied = work.path().join("copy");
+        let mut written = File::create_new(&copied).map_err(PackError::Output)?;
         let mut done = 0;
         copy(&mut source, &mut written, size, interrupt, &mut |bytes| {
             done += bytes;
             progress(done, size);
         })?;
-        written.as_file().sync_all().map_err(PackError::Output)?;
+        written.sync_all().map_err(PackError::Output)?;
+        drop(written);
         let mut path = self.output.join(name);
         let mut number = 2;
         while self.names.contains(&lowercase(&path))
@@ -319,7 +322,8 @@ impl Packer {
             path.set_file_name(name);
             number += 1;
         }
-        self.place(written.into_temp_path(), &path)?;
+        let written = TempPath::try_from_path(copied).map_err(PackError::Output)?;
+        self.place(written, &path)?;
         self.names.insert(lowercase(&path));
         Ok(path)
     }

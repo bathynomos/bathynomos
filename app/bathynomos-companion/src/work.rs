@@ -14,6 +14,8 @@ use bathynomos_prepare::{
 };
 use tracing::warn;
 
+use crate::language;
+
 /// What the work uses beside the files of the player.
 #[derive(Clone, Debug)]
 pub struct Tools {
@@ -194,8 +196,12 @@ impl Game {
 impl Raw {
     pub fn new(files: Vec<PathBuf>, plugins: &[Plugin]) -> Result<Self, NoChain> {
         let chains = Chain::all(plugins, &files)?;
+        let language = language::spoken();
         let ways = chains.iter().map(|chain| {
-            let names = chain.plugins().iter().map(|it| it.manifest.name.as_str());
+            let names = chain.plugins().iter().map(|it| {
+                let manifest = &it.manifest;
+                manifest.translated(&manifest.name, &language)
+            });
             Way {
                 ids: ids(chain),
                 name: names.collect::<Vec<_>>().join(" + "),

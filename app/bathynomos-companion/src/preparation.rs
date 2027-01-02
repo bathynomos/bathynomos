@@ -624,10 +624,11 @@ impl Preparation {
         let missing = needed.iter().map(|it| {
             let manifest = &it.plugin.manifest;
             let label = manifest.translated(&it.asked.label, &language);
+            let name = manifest.translated(&manifest.name, &language);
             let given = it.plugin.file(&it.asked);
             let given = given.and_then(|path| path.file_name()).unwrap_or_default();
             map(&[
-                ("plugin", QVariant::from(&QString::from(&manifest.name))),
+                ("plugin", QVariant::from(&QString::from(name))),
                 ("label", QVariant::from(&QString::from(label))),
                 (
                     "file",

@@ -341,7 +341,7 @@ fn shown(Added { plugin, used }: &Added) -> QVariant {
     });
     map(&[
         ("id", text(&manifest.id)),
-        ("name", text(&manifest.name)),
+        ("name", text(manifest.translated(&manifest.name, &language))),
         ("version", text(&manifest.version)),
         ("runs", QVariant::from(&manifest.exec.is_some())),
         ("used", QVariant::from(used)),
