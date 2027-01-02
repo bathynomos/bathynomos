@@ -278,6 +278,8 @@ Item {
                 text: modelData.text
                 textElide: Text.ElideRight
                 value: modelData.value
+                // The explanation names every system of an engine.
+                valueLines: 2
                 opensPage: modelData.opensPage
                 focused: list.focusIndex === index + 1 && root.showsFocus
 

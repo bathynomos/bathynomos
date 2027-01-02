@@ -31,6 +31,8 @@ Window {
     // WCAG 2, level AA.
     readonly property real leastOfText: 4.5
     readonly property real leastOfMarks: 3
+    // By hour cycle.
+    readonly property var widestTimes: new Map()
 
     function sizeAt(place) {
         const [pixels, millimetres] = sizes[place].split("@");
@@ -65,7 +67,28 @@ Window {
         item.ensurePolished();
     }
 
+    // The widest time of a day, in the hour cycle in use.
+    function widestTime() {
+        if (!widestTimes.has(WallClock.hourCycle)) {
+            const times = Array.from({
+                length: 24 * 60
+            }, (_, minute) => WallClock.timeOf(minute * 60000));
+            const widths = times.map(time => clockMetrics.advanceWidth(time));
+            widestTimes.set(WallClock.hourCycle, times[widths.indexOf(Math.max(...widths))]);
+        }
+        return widestTimes.get(WallClock.hourCycle);
+    }
+
+    // What is found does not depend on when the check runs.
+    function stopClocks(view) {
+        for (const clock of shown(view, "Clock"))
+            clock.text = widestTime();
+        for (const row of shown(view, "TimeRow"))
+            row.value = widestTime();
+    }
+
     function settle(view) {
+        stopClocks(view);
         for (let pass = 0; pass < 3; ++pass)
             lay(view);
     }
@@ -312,8 +335,11 @@ Window {
             text.around = text.frames.filter(frame => frame !== view && meet(box(frame, 0, 0, frame.width, frame.height), text.at));
             if (text.item.truncated && !cutsName(text.item.text))
                 report(text, "is cut short");
-            // Qt may let a text that it cuts run over by less than a pixel.
-            if (text.item.contentWidth > text.item.width + (text.item.truncated ? 1 : 0.5))
+            // Qt cuts a text between two letters as if they were still kerned: it may run
+            // over by what brought them together, as the "V" of "Vo". It gives a line that it
+            // wraps a whole number of pixels.
+            const over = text.item.truncated ? text.item.font.pixelSize / 6 : text.item.lineCount > 1 ? 1 : 0.5;
+            if (text.item.contentWidth > text.item.width + over)
                 report(text, "is wider than its place");
             const clipped = text.clip.sideways ? {
                 left: text.at.left,
@@ -377,6 +403,16 @@ Window {
         }
         settle(checked);
         entered.start();
+    }
+
+    FontMetrics {
+        id: clockMetrics
+
+        font.family: Tokens.fontFamily
+        font.weight: Tokens.fontWeight
+        font.features: {
+            "pnum": 1
+        }
     }
 
     // Lists follow their focus at the next turn, and notices fade in.

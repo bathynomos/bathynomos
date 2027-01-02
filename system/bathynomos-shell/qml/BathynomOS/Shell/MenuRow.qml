@@ -4,8 +4,8 @@ import BathynomOS.Design
 // A row of a list: a label, then what it holds, if anything: a value, which
 // left and right cycle unless told otherwise, a toggle, or the caret of the
 // page it opens. An icon that marks the row and the caret may follow a value.
-// A value too long to stand beside its label goes under it, smaller, on as
-// many lines as it takes.
+// A value too long to stand beside its label goes under it, on as many lines
+// as it takes.
 RowFrame {
     id: root
 
@@ -40,14 +40,19 @@ RowFrame {
 
     // Whether this row would put `value` under the label `text`.
     function stacks(text: string, value: string): bool {
+        return value !== "" && advance(text) + metrics.rowPadding + Math.min(advance(value), valueMaxWidth) > room;
+    }
+
+    // How wide a label or a value is on one line.
+    function advance(text: string): real {
         // A call does not make a binding follow the font.
         void body.font;
-        return value !== "" && body.advanceWidth(text) + metrics.rowPadding + Math.min(body.advanceWidth(value), valueMaxWidth) > room;
+        return body.advanceWidth(text);
     }
 
     readonly property real labelHeight: label.lineCount * metrics.bodyLine
 
-    textHeight: labelHeight + (stacked ? valueText.lineCount * metrics.captionLine : 0)
+    textHeight: labelHeight + (stacked ? valueText.lineCount * metrics.bodyLine : 0)
 
     FontMetrics {
         id: body
@@ -103,7 +108,6 @@ RowFrame {
             anchors.verticalCenterOffset: choice.valueOffset
             width: Math.min(implicitWidth, root.valueMaxWidth, root.room)
             metrics: root.metrics
-            textStyle: root.stacked ? UiText.Caption : UiText.Body
             horizontalAlignment: Text.AlignRight
             wrapMode: root.stacked ? Text.Wrap : Text.NoWrap
             elide: Text.ElideRight

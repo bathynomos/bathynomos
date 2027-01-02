@@ -4,7 +4,7 @@ import QtQuick
 import BathynomOS.Design
 
 // A focused row whose value is being edited, one part at a time. Parts too long
-// to stand beside the label go under it, smaller.
+// to stand beside the label go under it.
 RowFrame {
     id: root
 
@@ -15,7 +15,7 @@ RowFrame {
     readonly property bool stacked: contentX + label.implicitWidth + metrics.space3 + partsSize.advanceWidth + 2 * metrics.space2 * parts.length + metrics.rowPadding > width
 
     focused: true
-    textHeight: metrics.bodyLine + (stacked ? metrics.captionLine : 0)
+    textHeight: metrics.bodyLine + (stacked ? metrics.bodyLine : 0)
 
     TextMetrics {
         id: partsSize
@@ -59,7 +59,6 @@ RowFrame {
 
                     anchors.centerIn: parent
                     metrics: root.metrics
-                    textStyle: root.stacked ? UiText.Caption : UiText.Body
                     color: part.modelData.edited ? Tokens.textOnFocus : root.tint
                     text: part.modelData.text
                 }

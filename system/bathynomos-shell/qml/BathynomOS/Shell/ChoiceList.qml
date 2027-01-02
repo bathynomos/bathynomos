@@ -13,14 +13,27 @@ EvenList {
     required property var rows
     property color checkColor: Tokens.textPrimary
 
+    // The rows that need more than two lines, one for each height that they may have:
+    // there may be thousands.
+    readonly property var tallRows: {
+        const kinds = new Map();
+        for (const row of rows) {
+            if (!ruler.isTall(row))
+                continue;
+            const checked = row.checked ?? false;
+            kinds.set([!!row.detail, checked, ruler.wraps(row.value, checked) ? row.value : ""].join(), row);
+        }
+        return [...kinds.values()];
+    }
+
     count: rows.length
-    rowHeight: ruler.implicitHeight
+    rowHeight: Math.max(ruler.implicitHeight, tall.implicitHeight)
 
     ChoiceRow {
         id: ruler
 
-        // A row that takes two lines, or the first one.
-        readonly property var entry: root.rows.find(row => (row.detail ?? "") !== "" || stacks(row.text, row.value ?? "", row.checked ?? false)) ?? root.rows[0]
+        // The row with the highest second line: a value, then a detail; or the first one.
+        readonly property var entry: root.rows.find(row => stacks(row.text, row.value ?? "", row.checked ?? false)) ?? root.rows.find(row => (row.detail ?? "") !== "") ?? root.rows[0]
 
         visible: false
         width: root.width
@@ -32,6 +45,34 @@ EvenList {
         detail: entry?.detail ?? ""
         value: entry?.value ?? ""
         checked: entry?.checked ?? false
+    }
+
+    // One over the other: as high as the highest.
+    Item {
+        id: tall
+
+        visible: false
+        width: root.width
+        implicitHeight: childrenRect.height
+
+        Repeater {
+            model: root.tallRows
+
+            delegate: ChoiceRow {
+                required property var modelData
+
+                width: tall.width
+                metrics: root.metrics
+                player: ruler.player
+                icon: ruler.icon
+                picture: ruler.picture
+                text: modelData.text
+                avatar: modelData.avatar ?? null
+                detail: modelData.detail ?? ""
+                value: modelData.value
+                checked: modelData.checked ?? false
+            }
+        }
     }
 
     Repeater {
