@@ -105,7 +105,7 @@ Card {
     RemovalDialog {
         id: removal
 
-        heading: Words.removeExtension(root.repository.name)
+        heading: Words.removal(root.repository.name)
         text: Words.forgetText
         glyph: "forget"
         onAccepted: Repositories.forget(root.repository.address)

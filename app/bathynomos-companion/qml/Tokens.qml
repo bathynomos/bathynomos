@@ -20,7 +20,7 @@ QtObject {
     readonly property int sidebar: 224
     readonly property int pane: 272
     readonly property int bar: 60
-    readonly property int row: 46
+    readonly property int row: 54
     readonly property int destination: 300
     readonly property int column: 560
     readonly property int sizeColumn: 72
@@ -39,6 +39,7 @@ QtObject {
 
     readonly property real title: 1.8
     readonly property real heading: 1.25
+    readonly property real detail: 0.9
 
     readonly property real sunken: 0.03
     readonly property real chosen: 0.08

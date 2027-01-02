@@ -61,8 +61,9 @@ pub struct Label {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Beside {
     pub kind: Kind,
-    /// As its console shows it.
-    pub version: String,
+    pub version: u16,
+    /// The same as its console shows it.
+    pub shown_version: String,
 }
 
 /// What a file of a drive is.

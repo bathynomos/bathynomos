@@ -66,6 +66,20 @@
         <translation>Ta bort översättningen</translation>
     </message>
     <message>
+        <source>Add files</source>
+        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
+        <translation>Lägg till filer</translation>
+    </message>
+    <message>
+        <source>With this game</source>
+        <extracomment>Above the updates and the add-ons of a game.</extracomment>
+        <translation>Med det här spelet</translation>
+    </message>
+    <message>
+        <source>Add-on</source>
+        <translation>Extrainnehåll</translation>
+    </message>
+    <message>
         <source>Pictures</source>
         <extracomment>The kind of files to choose from.</extracomment>
         <translation>Bilder</translation>
@@ -153,11 +167,6 @@
     <message>
         <source>Settings</source>
         <translation>Inställningar</translation>
-    </message>
-    <message>
-        <source>Add files to this game</source>
-        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
-        <translation>Lägg till filer i spelet</translation>
     </message>
     <message>
         <source>Made with</source>
@@ -459,7 +468,7 @@
     </message>
     <message>
         <source>Remove %1?</source>
-        <extracomment>%1 is the name of an extension, or of a repository.</extracomment>
+        <extracomment>%1 is the name of an extension, of a repository or of an add-on.</extracomment>
         <translation>Ta bort %1?</translation>
     </message>
     <message numerus="yes">
@@ -490,6 +499,40 @@
     <message>
         <source>The extension couldn&apos;t be added. Check the space on this computer.</source>
         <translation>Tillägget kunde inte läggas till. Kontrollera utrymmet på den här datorn.</translation>
+    </message>
+    <message>
+        <source>With update %1</source>
+        <extracomment>%1 is the version of an update that goes with a game.</extracomment>
+        <translation>Med uppdatering %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>With %Ln add-ons</source>
+        <translation>
+            <numerusform>Med %Ln extrainnehåll</numerusform>
+            <numerusform>Med %Ln extrainnehåll</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>With update %1 and %Ln add-ons</source>
+        <extracomment>%1 is the version of an update that goes with a game.</extracomment>
+        <translation>
+            <numerusform>Med uppdatering %1 och %Ln extrainnehåll</numerusform>
+            <numerusform>Med uppdatering %1 och %Ln extrainnehåll</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Update %1</source>
+        <extracomment>%1 is the version of an update of a game.</extracomment>
+        <translation>Uppdatering %1</translation>
+    </message>
+    <message>
+        <source>Add-on, its game is missing</source>
+        <translation>Extrainnehåll, spelet saknas</translation>
+    </message>
+    <message>
+        <source>Update %1, its game is missing</source>
+        <extracomment>%1 is the version of an update of a game.</extracomment>
+        <translation>Uppdatering %1, spelet saknas</translation>
     </message>
     <message numerus="yes">
         <source>%Ln files not added</source>

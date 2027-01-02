@@ -208,7 +208,8 @@ fn label_of_cia(read: &mut ReadAt<'_>, size: u64) -> Result<Option<Label>, Packa
         game: game_number(cia.title),
         beside: kind.map(|kind| Beside {
             kind,
-            version: shown_version(cia.version),
+            version: cia.version,
+            shown_version: shown_version(cia.version),
         }),
         names,
     }))

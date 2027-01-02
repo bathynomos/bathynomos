@@ -18,7 +18,7 @@ ColumnLayout {
     signal folderAsked
     signal filesAsked
     // SteamGridDB may have covers of this game.
-    signal coversAsked(row: int, title: string)
+    signal coversAsked(row: int, title: string, titleAbroad: string)
 
     function takeFocus(): void {
         list.forceActiveFocus();
@@ -57,7 +57,8 @@ ColumnLayout {
                         elide: Text.ElideRight
                     }
                     Label {
-                        text: root.preparation.looking ? Words.looking : Words.found(root.preparation.count)
+                        visible: root.preparation.looking || root.preparation.games > 0
+                        text: root.preparation.looking ? Words.looking : Words.found(root.preparation.games)
                         opacity: Tokens.quiet
                     }
                 }
@@ -108,6 +109,10 @@ ColumnLayout {
                     required property int way
                     required property bool several
                     required property int files
+                    required property var beside
+                    required property int kind
+                    required property string version
+                    required property string titleAbroad
 
                     width: ListView.view.width
                     height: Tokens.row
@@ -155,6 +160,9 @@ ColumnLayout {
                             system: game.system
                             size: game.size
                             cover: game.cover
+                            beside: game.beside
+                            kind: game.kind
+                            version: game.version
                         }
                     }
                 }
@@ -180,13 +188,14 @@ ColumnLayout {
             onTitleAsked: titleDialog.show(game.title)
             onCoverAsked: {
                 if (Options.covers && Options.coverKey)
-                    root.coversAsked(list.currentIndex, game.title);
+                    root.coversAsked(list.currentIndex, game.title, game.titleAbroad);
                 else
                     root.chooseCover(list.currentIndex);
             }
             onPatchAsked: patchDialog.open()
             onPatchRemoved: root.preparation.patch(list.currentIndex, "")
             onFilesAsked: filesDialog.open()
+            onTakenAway: beside => root.preparation.takeAway(list.currentIndex, beside)
             onWayChosen: way => root.preparation.chooseWay(list.currentIndex, way)
         }
     }
@@ -272,7 +281,7 @@ ColumnLayout {
     FileDialog {
         id: filesDialog
 
-        title: Words.joinFiles
+        title: Words.addFiles
         fileMode: FileDialog.OpenFiles
         onAccepted: root.preparation.join(list.currentIndex, selectedFiles)
     }

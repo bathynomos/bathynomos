@@ -66,6 +66,20 @@
         <translation>Прибрати переклад</translation>
     </message>
     <message>
+        <source>Add files</source>
+        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
+        <translation>Додати файли</translation>
+    </message>
+    <message>
+        <source>With this game</source>
+        <extracomment>Above the updates and the add-ons of a game.</extracomment>
+        <translation>З цією грою</translation>
+    </message>
+    <message>
+        <source>Add-on</source>
+        <translation>Доповнення</translation>
+    </message>
+    <message>
         <source>Pictures</source>
         <extracomment>The kind of files to choose from.</extracomment>
         <translation>Зображення</translation>
@@ -154,11 +168,6 @@
     <message>
         <source>Settings</source>
         <translation>Налаштування</translation>
-    </message>
-    <message>
-        <source>Add files to this game</source>
-        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
-        <translation>Додати файли до цієї гри</translation>
     </message>
     <message>
         <source>Made with</source>
@@ -462,7 +471,7 @@
     </message>
     <message>
         <source>Remove %1?</source>
-        <extracomment>%1 is the name of an extension, or of a repository.</extracomment>
+        <extracomment>%1 is the name of an extension, of a repository or of an add-on.</extracomment>
         <translation>Видалити %1?</translation>
     </message>
     <message numerus="yes">
@@ -494,6 +503,42 @@
     <message>
         <source>The extension couldn&apos;t be added. Check the space on this computer.</source>
         <translation>Не вдалося додати розширення. Перевірте місце на цьому комп’ютері.</translation>
+    </message>
+    <message>
+        <source>With update %1</source>
+        <extracomment>%1 is the version of an update that goes with a game.</extracomment>
+        <translation>З оновленням %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>With %Ln add-ons</source>
+        <translation>
+            <numerusform>З %Ln доповненням</numerusform>
+            <numerusform>З %Ln доповненнями</numerusform>
+            <numerusform>З %Ln доповненнями</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>With update %1 and %Ln add-ons</source>
+        <extracomment>%1 is the version of an update that goes with a game.</extracomment>
+        <translation>
+            <numerusform>З оновленням %1 і %Ln доповненням</numerusform>
+            <numerusform>З оновленням %1 і %Ln доповненнями</numerusform>
+            <numerusform>З оновленням %1 і %Ln доповненнями</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Update %1</source>
+        <extracomment>%1 is the version of an update of a game.</extracomment>
+        <translation>Оновлення %1</translation>
+    </message>
+    <message>
+        <source>Add-on, its game is missing</source>
+        <translation>Доповнення, немає його гри</translation>
+    </message>
+    <message>
+        <source>Update %1, its game is missing</source>
+        <extracomment>%1 is the version of an update of a game.</extracomment>
+        <translation>Оновлення %1, немає його гри</translation>
     </message>
     <message numerus="yes">
         <source>%Ln files not added</source>

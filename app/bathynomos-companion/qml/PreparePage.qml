@@ -61,7 +61,7 @@ Item {
         preparation: games
         onFolderAsked: folder.open()
         onFilesAsked: files.open()
-        onCoversAsked: (row, title) => coverPage.show(row, title)
+        onCoversAsked: (row, title, titleAbroad) => coverPage.show(row, title, titleAbroad)
     }
     CoverPage {
         id: coverPage

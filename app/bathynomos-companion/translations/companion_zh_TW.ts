@@ -66,6 +66,20 @@
         <translation>移除翻譯</translation>
     </message>
     <message>
+        <source>Add files</source>
+        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
+        <translation>加入檔案</translation>
+    </message>
+    <message>
+        <source>With this game</source>
+        <extracomment>Above the updates and the add-ons of a game.</extracomment>
+        <translation>此遊戲附帶</translation>
+    </message>
+    <message>
+        <source>Add-on</source>
+        <translation>追加內容</translation>
+    </message>
+    <message>
         <source>Pictures</source>
         <extracomment>The kind of files to choose from.</extracomment>
         <translation>圖片</translation>
@@ -152,11 +166,6 @@
     <message>
         <source>Settings</source>
         <translation>設定</translation>
-    </message>
-    <message>
-        <source>Add files to this game</source>
-        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
-        <translation>將檔案加入此遊戲</translation>
     </message>
     <message>
         <source>Made with</source>
@@ -456,7 +465,7 @@
     </message>
     <message>
         <source>Remove %1?</source>
-        <extracomment>%1 is the name of an extension, or of a repository.</extracomment>
+        <extracomment>%1 is the name of an extension, of a repository or of an add-on.</extracomment>
         <translation>要移除%1嗎？</translation>
     </message>
     <message numerus="yes">
@@ -486,6 +495,38 @@
     <message>
         <source>The extension couldn&apos;t be added. Check the space on this computer.</source>
         <translation>無法加入擴充功能。請檢查這台電腦的空間。</translation>
+    </message>
+    <message>
+        <source>With update %1</source>
+        <extracomment>%1 is the version of an update that goes with a game.</extracomment>
+        <translation>含更新 %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>With %Ln add-ons</source>
+        <translation>
+            <numerusform>含 %Ln 個追加內容</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>With update %1 and %Ln add-ons</source>
+        <extracomment>%1 is the version of an update that goes with a game.</extracomment>
+        <translation>
+            <numerusform>含更新 %1 和 %Ln 個追加內容</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Update %1</source>
+        <extracomment>%1 is the version of an update of a game.</extracomment>
+        <translation>更新 %1</translation>
+    </message>
+    <message>
+        <source>Add-on, its game is missing</source>
+        <translation>追加內容，缺少對應的遊戲</translation>
+    </message>
+    <message>
+        <source>Update %1, its game is missing</source>
+        <extracomment>%1 is the version of an update of a game.</extracomment>
+        <translation>更新 %1，缺少對應的遊戲</translation>
     </message>
     <message numerus="yes">
         <source>%Ln files not added</source>

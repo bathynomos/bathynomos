@@ -516,6 +516,7 @@ dependencies = [
  "bathynomos-prepare",
  "bathynomos-qt-build",
  "bathynomos-steamgriddb",
+ "bathynomos-test-n3ds",
  "cxx",
  "cxx-qt",
  "cxx-qt-build",

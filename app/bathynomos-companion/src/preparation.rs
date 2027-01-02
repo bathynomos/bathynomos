@@ -17,7 +17,7 @@ use cxx_qt_lib::{
 use tempfile::TempDir;
 use tracing::{error, warn};
 
-use crate::bridge::ffi::{Preparation, Problem, Stage, Step};
+use crate::bridge::ffi::{Kind, Preparation, Problem, Stage, Step};
 use crate::drives::{self, Drive};
 use crate::home::{self, Home};
 use crate::language;
@@ -36,6 +36,10 @@ const WAYS: i32 = 0x107;
 const WAY: i32 = 0x108;
 const SEVERAL: i32 = 0x109;
 const FILES: i32 = 0x10a;
+const BESIDE: i32 = 0x10b;
+const KIND: i32 = 0x10c;
+const VERSION: i32 = 0x10d;
+const TITLE_ABROAD: i32 = 0x10e;
 
 /// The program that reads CHD files, beside this one.
 const DISC_READER: &str = "bathynomos-prepare-disc";
@@ -177,10 +181,7 @@ impl State {
 
     /// The bytes of the games that are worked on, those before `place` and those of all.
     fn bytes(&self, place: usize) -> (u64, u64) {
-        let sizes = self
-            .working
-            .iter()
-            .map(|&row| self.games[row].game.source.size());
+        let sizes = self.working.iter().map(|&row| self.games[row].game.size());
         (sizes.clone().take(place).sum(), sizes.sum())
     }
 }
@@ -226,8 +227,15 @@ told_to_window! { Preparation:
 }
 
 impl Preparation {
-    pub fn count(&self) -> i32 {
+    fn count(&self) -> i32 {
         self.state.games.len() as i32
+    }
+
+    pub fn games(&self) -> i32 {
+        let games = self.state.games.iter();
+        games
+            .filter(|row| row.game.identity.beside.is_none())
+            .count() as i32
     }
 
     pub fn chosen(&self) -> i32 {
@@ -238,7 +246,7 @@ impl Preparation {
     /// The bytes of the games chosen.
     pub fn size(&self) -> f64 {
         let chosen = self.state.games.iter().filter(|row| row.chosen);
-        chosen.map(|row| row.game.source.size()).sum::<u64>() as f64
+        chosen.map(|row| row.game.size()).sum::<u64>() as f64
     }
 
     pub fn add(self: Pin<&mut Self>, places: &QList<QUrl>) {
@@ -289,7 +297,7 @@ impl Preparation {
 
     fn hear(mut self: Pin<&mut Self>, told: Told) {
         match told {
-            Told::Found(found) => self.take(found),
+            Told::Found(found) => self.take(*found),
             Told::Refused(refusal) => self.refuse(refusal),
             Told::Looked => {
                 let mut rust = self.as_mut().rust_mut();
@@ -321,9 +329,13 @@ impl Preparation {
                 let row = usize::try_from(self.current).ok();
                 let title = row
                     .and_then(|row| self.state.games.get(row))
-                    .map(|row| row.title());
+                    .map(|row| row.game.title());
                 let title = title.unwrap_or_default();
                 self.as_mut().rust_mut().state.failed.push((title, trouble));
+                self.show_problems();
+            }
+            Told::LeftOut(file, trouble) => {
+                self.as_mut().rust_mut().state.failed.push((file, trouble));
                 self.show_problems();
             }
             Told::Ended => {
@@ -337,7 +349,7 @@ impl Preparation {
     fn advance(mut self: Pin<&mut Self>, share: f64) {
         let place = usize::try_from(self.place - 1).unwrap_or_default();
         let row = self.state.working.get(place);
-        let size = row.map_or(0, |&row| self.state.games[row].game.source.size());
+        let size = row.map_or(0, |&row| self.state.games[row].game.size());
         let (before, all) = self.state.bytes(place);
         let done = (before as f64 + share * size as f64) / all.max(1) as f64;
         let left = self.state.started.filter(|_| done >= MEANINGFUL);
@@ -349,15 +361,34 @@ impl Preparation {
     }
 
     fn take(mut self: Pin<&mut Self>, found: Candidate) {
-        let same = |row: &Row| match (&row.game.source, &found.game.source) {
+        let same = |here: &Game| match (&here.source, &found.game.source) {
             // Its files may have been joined to others.
             (Source::Raw(here), Source::Raw(new)) => {
                 new.files.iter().all(|file| here.files.contains(file))
             }
             (here, new) => here == new,
         };
-        if self.state.games.iter().any(same) {
+        if self
+            .state
+            .games
+            .iter()
+            .any(|row| row.game.parts().any(same))
+        {
             return;
+        }
+        let mut games = self.state.games.iter();
+        if let Some(row) = games.position(|row| found.game.is_for(&row.game)) {
+            self.as_mut()
+                .change(row as i32, |row| row.game.take(found.game));
+            return self.games_changed();
+        }
+        // What goes with it may have come first.
+        let mut game = found.game;
+        for place in (0..self.state.games.len()).rev() {
+            if self.state.games[place].game.is_for(&game) {
+                let beside = self.as_mut().remove(place);
+                game.take(beside.game);
+            }
         }
         let last = self.count();
         self.as_mut()
@@ -365,8 +396,9 @@ impl Preparation {
         let state = &mut self.as_mut().rust_mut().state;
         let own_cover = found.cover.and_then(|cover| state.keep_cover(&cover));
         state.games.push(Row {
-            game: found.game,
-            chosen: found.chosen,
+            // The console may not have the game of an update.
+            chosen: found.chosen && game.identity.beside.is_none(),
+            game,
             own_cover,
         });
         self.as_mut().end_insert_rows();
@@ -422,8 +454,8 @@ impl Preparation {
 
     pub fn choose_way(self: Pin<&mut Self>, row: i32, way: i32) {
         self.change(row, |row| {
-            if let (Source::Raw(raw), Ok(way)) = (&mut row.game.source, usize::try_from(way)) {
-                raw.way = way.min(raw.ways.len().saturating_sub(1));
+            if let Ok(way) = usize::try_from(way) {
+                row.game.choose_way(way);
             }
         });
     }
@@ -440,7 +472,7 @@ impl Preparation {
         let refusal = |trouble| Refusal {
             folder: raw.files[0].clone(),
             file: String::new(),
-            name: here.title(),
+            name: here.game.title(),
             trouble,
         };
         // As the search names them, so that one is known for the same.
@@ -471,13 +503,28 @@ impl Preparation {
         self.as_mut()
             .change(row, |row| row.game.source = Source::Raw(joined));
         for part in parts.into_iter().rev() {
-            let part_row = part as i32;
-            self.as_mut()
-                .begin_remove_rows(&QModelIndex::default(), part_row, part_row);
-            self.as_mut().rust_mut().state.games.remove(part);
-            self.as_mut().end_remove_rows();
+            self.as_mut().remove(part);
         }
         self.games_changed();
+    }
+
+    pub fn take_away(mut self: Pin<&mut Self>, row: i32, beside: i32) {
+        self.as_mut().change(row, |row| {
+            let place = usize::try_from(beside).ok();
+            if let Some(place) = place.filter(|place| *place < row.game.beside.len()) {
+                row.game.beside.remove(place);
+            }
+        });
+        self.games_changed();
+    }
+
+    fn remove(mut self: Pin<&mut Self>, place: usize) -> Row {
+        let row = place as i32;
+        self.as_mut()
+            .begin_remove_rows(&QModelIndex::default(), row, row);
+        let removed = self.as_mut().rust_mut().state.games.remove(place);
+        self.end_remove_rows();
+        removed
     }
 
     fn change(mut self: Pin<&mut Self>, row: i32, change: impl FnOnce(&mut Row)) {
@@ -718,9 +765,19 @@ impl Preparation {
             Source::Found(_) => None,
         };
         match role {
-            TITLE => text(&row.title()),
-            SYSTEM => text(&row.game.source.system()),
-            SIZE => QVariant::from(&(row.game.source.size() as f64)),
+            TITLE => text(&row.game.title()),
+            TITLE_ABROAD => text(&row.game.title_abroad()),
+            SYSTEM => text(row.game.system()),
+            SIZE => QVariant::from(&(row.game.size() as f64)),
+            BESIDE => list(row.game.beside.iter().map(|it| {
+                map(&[
+                    ("kind", QVariant::from(&kind(it).repr)),
+                    ("version", text(version(it))),
+                    ("size", QVariant::from(&(it.size() as f64))),
+                ])
+            })),
+            KIND => QVariant::from(&kind(&row.game).repr),
+            VERSION => text(version(&row.game)),
             COVER => {
                 let cover = row.game.cover.as_ref().or(row.own_cover.as_ref());
                 QVariant::from(&cover.map(|cover| url_of(cover)).unwrap_or_default())
@@ -787,6 +844,10 @@ impl Preparation {
             (WAY, "way"),
             (SEVERAL, "several"),
             (FILES, "files"),
+            (BESIDE, "beside"),
+            (KIND, "kind"),
+            (VERSION, "version"),
+            (TITLE_ABROAD, "titleAbroad"),
         ] {
             names.insert(role, QByteArray::from(name));
         }
@@ -794,11 +855,21 @@ impl Preparation {
     }
 }
 
-impl Row {
-    fn title(&self) -> String {
-        let title = self.game.title.clone();
-        title.unwrap_or_else(|| self.game.source.title())
+/// What a row is, or something that goes with its game.
+fn kind(game: &Game) -> Kind {
+    match &game.identity.beside {
+        None => Kind::Game,
+        Some(beside) => match beside.kind {
+            bathynomos_prepare::Kind::Update => Kind::Update,
+            bathynomos_prepare::Kind::AddOn => Kind::AddOn,
+        },
     }
+}
+
+/// That of an update or an add-on.
+fn version(game: &Game) -> &str {
+    let beside = game.identity.beside.as_ref();
+    beside.map_or("", |beside| &beside.shown_version)
 }
 
 pub fn map(entries: &[(&str, QVariant)]) -> QVariant {

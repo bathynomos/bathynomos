@@ -11,6 +11,12 @@ RowLayout {
     required property string system
     required property real size
     required property url cover
+    // The updates and add-ons that go with it.
+    required property var beside
+    required property int kind
+    required property string version
+
+    readonly property string detail: kind === Preparation.Game ? Words.beside(beside) : Words.withoutGame(kind, version)
 
     spacing: Tokens.space3
 
@@ -19,11 +25,24 @@ RowLayout {
         Layout.preferredHeight: Tokens.thumbnail
         cover: root.cover
     }
-    Label {
+    ColumnLayout {
         Layout.fillWidth: true
-        text: root.title
-        textFormat: Text.PlainText
-        elide: Text.ElideRight
+        spacing: 0
+
+        Label {
+            Layout.fillWidth: true
+            text: root.title
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
+        }
+        Label {
+            Layout.fillWidth: true
+            visible: root.detail !== ""
+            text: root.detail
+            opacity: Tokens.quiet
+            font.pointSize: Application.font.pointSize * Tokens.detail
+            elide: Text.ElideRight
+        }
     }
     Label {
         text: Words.system(root.system)

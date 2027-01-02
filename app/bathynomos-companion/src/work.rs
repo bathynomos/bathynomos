@@ -1,16 +1,19 @@
 //! What takes time, in threads of its own: looking for games, and making their packages.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io;
+use std::iter;
 use std::path::{Path, PathBuf};
+use std::ptr;
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 
 use bathynomos_prepare::plugin::{Asked, Chain, ChainError, Made, NoChain, Plugin, RunError};
 use bathynomos_prepare::{
-    FileName, Found, FoundGame, Interrupt, Order, PackError, PackageError, Packer, PatchError,
-    search, search_files,
+    FileName, Found, FoundGame, Identifier, Identity, Interrupt, Order, PackError, PackageError,
+    Packer, PatchError, SystemId, search, search_files, title_of_file,
 };
 use tracing::warn;
 
@@ -32,10 +35,13 @@ pub struct Tools {
     pub language: String,
 }
 
-/// A game to prepare, and what the player changed of it.
+/// A game to prepare, and what the player changed of it; or what goes with one.
 #[derive(Clone, Debug)]
 pub struct Game {
     pub source: Source,
+    pub identity: Identity,
+    /// Its updates, then its add-ons, the newest first.
+    pub beside: Vec<Self>,
     pub title: Option<String>,
     pub cover: Option<PathBuf>,
     pub patch: Option<PathBuf>,
@@ -114,7 +120,7 @@ pub enum Trouble {
 /// What the window is told.
 #[derive(Debug)]
 pub enum Told {
-    Found(Candidate),
+    Found(Box<Candidate>),
     Refused(Refusal),
     /// All that was to be looked at was.
     Looked,
@@ -124,6 +130,8 @@ pub enum Told {
     Done(f64),
     Packed,
     NotPacked(Trouble),
+    /// A file that goes with the game was not prepared.
+    LeftOut(String, Trouble),
     /// All of them were dealt with, or the player stopped.
     Ended,
 }
@@ -157,21 +165,21 @@ impl Refusal {
 }
 
 impl Source {
-    pub fn title(&self) -> String {
+    /// What the name of its file says.
+    fn title(&self) -> String {
         match self {
             Self::Found(game) => game.title().to_owned(),
             Self::Raw(raw) => {
                 let name = raw.files.first().and_then(|file| file.file_stem());
-                name.unwrap_or_default().to_string_lossy().into_owned()
+                title_of_file(&name.unwrap_or_default().to_string_lossy())
             }
         }
     }
 
-    /// The id of its system, or nothing when only the plugins will tell.
-    pub fn system(&self) -> String {
+    fn file_name(&self) -> String {
         match self {
-            Self::Found(game) => game.system().as_str().to_owned(),
-            Self::Raw(_) => String::new(),
+            Self::Found(game) => game.file_name().file,
+            Self::Raw(raw) => raw.files.first().map_or_else(String::new, |it| name_of(it)),
         }
     }
 
@@ -181,15 +189,82 @@ impl Source {
             Self::Raw(raw) => raw.size,
         }
     }
+
+    /// Has the plugins that make `other` make this too, if they can.
+    fn follow(&mut self, other: &Self) {
+        if let (Self::Raw(raw), Self::Raw(other)) = (self, other)
+            && let Some(way) = raw.place_of(&other.ways[other.way])
+        {
+            raw.way = way;
+        }
+    }
 }
 
 impl Game {
-    fn new(source: Source) -> Self {
+    fn new(source: Source, identity: Identity) -> Self {
         Self {
             source,
+            identity,
+            beside: Vec::new(),
             title: None,
             cover: None,
             patch: None,
+        }
+    }
+
+    /// That of the player, of the game itself, or of its file.
+    pub fn title(&self) -> String {
+        let known = self.title.as_ref().or(self.identity.title.as_ref());
+        known.cloned().unwrap_or_else(|| self.source.title())
+    }
+
+    /// The title that it has on the sites of the world.
+    pub fn title_abroad(&self) -> String {
+        let known = self.title.as_ref().or(self.identity.english.as_ref());
+        known.cloned().unwrap_or_else(|| self.title())
+    }
+
+    /// The id of its system, or nothing when only the plugins will tell.
+    pub fn system(&self) -> &str {
+        self.identity.system.as_ref().map_or("", SystemId::as_str)
+    }
+
+    /// With all that goes with it.
+    pub fn size(&self) -> u64 {
+        self.parts().map(|part| part.source.size()).sum()
+    }
+
+    /// The game, then what goes with it.
+    pub fn parts(&self) -> impl Iterator<Item = &Self> {
+        iter::once(self).chain(&self.beside)
+    }
+
+    /// Whether this is an update or an add-on of `game`.
+    pub fn is_for(&self, game: &Self) -> bool {
+        self.identity.beside.is_some()
+            && game.identity.beside.is_none()
+            && self.identity.game.is_some()
+            && (self.identity.system, self.identity.game)
+                == (game.identity.system, game.identity.game)
+    }
+
+    /// Adds what goes with the game, which the same plugins make when they can.
+    pub fn take(&mut self, mut beside: Self) {
+        beside.source.follow(&self.source);
+        self.beside.push(beside);
+        self.beside.sort_by_key(|it| {
+            let beside = it.identity.beside.as_ref();
+            beside.map(|beside| (beside.kind, Reverse(beside.version)))
+        });
+    }
+
+    /// Chooses another of the chains that make the game, and what goes with it.
+    pub fn choose_way(&mut self, way: usize) {
+        if let Source::Raw(raw) = &mut self.source {
+            raw.way = way.min(raw.ways.len().saturating_sub(1));
+        }
+        for beside in &mut self.beside {
+            beside.source.follow(&self.source);
         }
     }
 }
@@ -228,10 +303,13 @@ impl Raw {
         }
         let mut joined = Self::new(files, plugins)?;
         // The chain chosen stays, unless it does not take them.
-        let chosen = self.ways.get(self.way).map(|way| &way.ids);
-        let kept = joined.ways.iter().position(|way| Some(&way.ids) == chosen);
-        joined.way = kept.unwrap_or_default();
+        joined.way = joined.place_of(&self.ways[self.way]).unwrap_or_default();
         Ok(joined)
+    }
+
+    /// The place here of the chain of these plugins.
+    fn place_of(&self, way: &Way) -> Option<usize> {
+        self.ways.iter().position(|own| own.ids == way.ids)
     }
 
     /// The chain chosen, if its plugins are still there.
@@ -270,18 +348,23 @@ pub fn missing<'a>(games: impl Iterator<Item = &'a Game>, plugins: &[Plugin]) ->
 
 /// The files that plugins need for this game and do not have.
 pub fn lacks<'a>(game: &Game, plugins: &'a [Plugin]) -> Vec<(&'a Plugin, &'a Asked)> {
-    let Source::Raw(raw) = &game.source else {
-        return Vec::new();
-    };
-    let chain = raw.chain(plugins);
-    let plugins = chain.iter().flat_map(|chain| chain.plugins());
-    plugins
-        .flat_map(|plugin| {
+    let mut lacking: Vec<(&Plugin, &Asked)> = Vec::new();
+    for part in game.parts() {
+        let Source::Raw(raw) = &part.source else {
+            continue;
+        };
+        let chain = raw.chain(plugins);
+        for plugin in chain.iter().flat_map(|chain| chain.plugins()) {
             let asked = plugin.manifest.files.iter();
-            let lacking = asked.filter(|asked| asked.required && plugin.file(asked).is_none());
-            lacking.map(|asked| (*plugin, asked))
-        })
-        .collect()
+            for asked in asked.filter(|asked| asked.required && plugin.file(asked).is_none()) {
+                // What goes with the game needs the same.
+                if !lacking.iter().any(|(_, known)| ptr::eq(*known, asked)) {
+                    lacking.push((plugin, asked));
+                }
+            }
+        }
+    }
+    lacking
 }
 
 /// Looks for the games in `paths`.
@@ -292,8 +375,9 @@ pub fn look(
     tell: impl Fn(Told) + Send + 'static,
 ) -> io::Result<JoinHandle<()>> {
     thread::Builder::new().name("look".into()).spawn(move || {
-        let looker = Looker {
+        let mut looker = Looker {
             tools: &tools,
+            identifier: Identifier::new(&tools.catalog, &tools.language),
             interrupt: &interrupt,
             tell: &tell,
         };
@@ -318,6 +402,7 @@ pub fn look(
 
 struct Looker<'a> {
     tools: &'a Tools,
+    identifier: Identifier,
     interrupt: &'a Interrupt,
     tell: &'a dyn Fn(Told),
 }
@@ -330,7 +415,7 @@ impl Looker<'_> {
         extensions.map(String::as_str).collect()
     }
 
-    fn in_folder(&self, folder: &Path) {
+    fn in_folder(&mut self, folder: &Path) {
         let reader = &self.tools.disc_reader;
         match search(folder, &self.listed(), reader, self.interrupt) {
             Ok(Some(found)) => {
@@ -344,7 +429,7 @@ impl Looker<'_> {
         }
     }
 
-    fn in_files(&self, folder: &Path, files: &[PathBuf]) {
+    fn in_files(&mut self, folder: &Path, files: &[PathBuf]) {
         let reader = &self.tools.disc_reader;
         match search_files(folder, files, &self.listed(), reader, self.interrupt) {
             Ok(Some(mut found)) => {
@@ -395,17 +480,18 @@ impl Looker<'_> {
     }
 
     /// Tells what was found in `folder`, and whether there was anything.
-    fn tell_all(&self, folder: &Path, found: Found) -> bool {
+    fn tell_all(&mut self, folder: &Path, found: Found) -> bool {
         let mut anything = false;
         let within = found.within.into_iter().map(|game| (game, false));
         let games = found.games.into_iter().map(|game| (game, true));
         for (game, chosen) in games.chain(within) {
             let cover = game.read_cover();
-            (self.tell)(Told::Found(Candidate {
-                game: Game::new(Source::Found(Box::new(game))),
+            let identity = self.identifier.game(&game, self.interrupt);
+            (self.tell)(Told::Found(Box::new(Candidate {
+                game: Game::new(Source::Found(Box::new(game)), identity),
                 cover,
                 chosen,
-            }));
+            })));
             anything = true;
         }
         // What the tool refuses may be for a plugin, which then has the last word.
@@ -413,11 +499,14 @@ impl Looker<'_> {
         for file in found.listed {
             let name = name_of(&file);
             match Raw::new(vec![file], &self.tools.plugins) {
-                Ok(raw) => (self.tell)(Told::Found(Candidate {
-                    game: Game::new(Source::Raw(raw)),
-                    cover: None,
-                    chosen: true,
-                })),
+                Ok(raw) => {
+                    let identity = self.identifier.file(&raw.files[0]);
+                    (self.tell)(Told::Found(Box::new(Candidate {
+                        game: Game::new(Source::Raw(raw), identity),
+                        cover: None,
+                        chosen: true,
+                    })));
+                }
                 Err(NoChain::NoPlugin) => continue,
                 Err(why) => self.refuse(folder, name.clone(), no_chain(why)),
             }
@@ -463,8 +552,8 @@ pub fn prepare(
                 tools.plugins = home.used_plugins();
                 Some(held)
             });
-            let sources: Vec<_> = games
-                .iter()
+            let parts = || games.iter().flat_map(Game::parts);
+            let sources: Vec<_> = parts()
                 .filter_map(|game| match &game.source {
                     Source::Found(found) => Some(FoundGame::clone(found)),
                     Source::Raw(_) => None,
@@ -472,7 +561,7 @@ pub fn prepare(
                 .collect();
             let mut packer =
                 Packer::new(&output, &tools.disc_reader, &tools.catalog, false, &sources);
-            for game in &games {
+            for game in parts() {
                 if let Source::Raw(raw) = &game.source {
                     packer.spare(&raw.files);
                 }
@@ -484,12 +573,26 @@ pub fn prepare(
                 tell(Told::Started(place));
                 let mut progress = Progress {
                     told: 0,
+                    before: 0,
+                    size: game.source.size(),
+                    all: game.size(),
                     tell: &tell,
                 };
                 match make(&mut packer, game, &tools, &interrupt, &mut progress) {
                     Ok(()) => tell(Told::Packed),
                     Err(Failure::Stopped) => break,
                     Err(Failure::Trouble(trouble)) => tell(Told::NotPacked(trouble)),
+                }
+                // The game may have been prepared before, without them.
+                for beside in &game.beside {
+                    progress.go_on_to(beside.source.size());
+                    match make(&mut packer, beside, &tools, &interrupt, &mut progress) {
+                        Ok(()) => {}
+                        Err(Failure::Stopped) => break,
+                        Err(Failure::Trouble(trouble)) => {
+                            tell(Told::LeftOut(beside.source.file_name(), trouble));
+                        }
+                    }
                 }
             }
             tell(Told::Ended);
@@ -499,11 +602,23 @@ pub fn prepare(
 /// Tells how much of a game is done.
 struct Progress<'a> {
     told: u64,
+    /// The bytes of its files that are done, those of the one that is worked on, and all.
+    before: u64,
+    size: u64,
+    all: u64,
     tell: &'a dyn Fn(Told),
 }
 
 impl Progress<'_> {
+    /// The next file, of `size` bytes, is worked on.
+    fn go_on_to(&mut self, size: u64) {
+        self.before += self.size;
+        self.size = size;
+    }
+
+    /// `share` of this file is done.
     fn show(&mut self, share: f64) {
+        let share = (self.before as f64 + share * self.size as f64) / self.all.max(1) as f64;
         // The window has no use for more than a change that can be seen.
         let thousandths = (share * 1000.0) as u64;
         if thousandths != self.told {
@@ -592,8 +707,15 @@ fn make(
         progress.show(0.5 + (part as f64 + share) / parts as f64 / 2.0);
     };
     if let Some(found) = found {
+        // What the list showed, or else what the game says now that it can be read.
+        let known = game.title.as_ref().or(game.identity.title.as_ref());
+        let title = known.cloned().or_else(|| {
+            let mut identifier = Identifier::new(&tools.catalog, &tools.language);
+            identifier.game(found, interrupt).title
+        });
+        let title = title.or_else(|| proposal.title.clone());
         let named = Game {
-            title: game.title.clone().or_else(|| proposal.title.clone()),
+            title: Some(title.unwrap_or_else(|| game.source.title())),
             cover: game.cover.clone().or_else(|| proposal.cover.clone()),
             ..game.clone()
         };
@@ -620,7 +742,11 @@ fn pack(
     let mut progress = |done: u64, total: u64| show(done as f64 / total.max(1) as f64);
     let order = Order {
         game: found,
-        title: game.title.as_deref(),
+        title: game
+            .title
+            .as_ref()
+            .or(game.identity.title.as_ref())
+            .map(String::as_str),
         cover: game.cover.as_deref(),
         patch: game.patch.as_deref(),
     };
@@ -690,6 +816,8 @@ mod tests {
     use std::error::Error;
     use std::fs;
     use std::sync::mpsc;
+
+    use bathynomos_prepare::{Beside, GameNumber, Kind};
 
     use super::*;
 
@@ -830,8 +958,8 @@ mod tests {
             ..tools()
         };
         let games = games(looked_in(folder.path(), tools.clone())?);
-        let titles: Vec<_> = games.iter().map(|game| game.source.title()).collect();
-        assert_eq!(titles, ["Quest (1)", "Quest (2)"]);
+        let titles: Vec<_> = games.iter().map(|game| game.title()).collect();
+        assert_eq!(titles, ["Quest", "Quest"]);
 
         let needed = missing(games.iter(), &tools.plugins);
         assert_eq!(needed.len(), 1);
@@ -894,6 +1022,124 @@ mod tests {
         assert_eq!(again(&folder.join("a.txt")), 1);
         assert_eq!(games(told).len(), 1);
         Ok(())
+    }
+
+    #[test]
+    fn what_goes_with_a_game_is_kept_with_it() -> TestResult {
+        let number = |game| Some(GameNumber(game));
+        let of = |name: &str, game, beside: Option<(Kind, u16)>| {
+            let raw = Raw {
+                files: vec![PathBuf::from(name)],
+                size: 10,
+                ways: ["a", "b"].map(way).to_vec(),
+                way: 0,
+            };
+            let identity = Identity {
+                system: Some(SystemId::N3ds),
+                game: number(game),
+                beside: beside.map(|(kind, version)| Beside {
+                    kind,
+                    version,
+                    shown_version: version.to_string(),
+                }),
+                ..Identity::default()
+            };
+            Game::new(Source::Raw(raw), identity)
+        };
+        let mut game = of("0004000000000001 Quest (E).legit.cia", 1, None);
+        assert_eq!(game.title(), "Quest");
+        assert!(!of("other", 1, None).is_for(&game));
+        assert!(!of("update", 2, Some((Kind::Update, 1))).is_for(&game));
+        game.choose_way(1);
+        for (name, kind, version) in [
+            ("add-on", Kind::AddOn, 1),
+            ("old", Kind::Update, 1),
+            ("new", Kind::Update, 2),
+        ] {
+            let beside = of(name, 1, Some((kind, version)));
+            assert!(beside.is_for(&game));
+            assert!(!game.is_for(&beside));
+            game.take(beside);
+        }
+        let names: Vec<_> = game.parts().skip(1).map(Game::title).collect();
+        assert_eq!(names, ["new", "old", "add-on"]);
+        assert_eq!(game.size(), 40);
+        // The same plugins make all of it.
+        let ways = |game: &Game| -> Vec<_> {
+            let parts = game.parts().map(|part| match &part.source {
+                Source::Raw(raw) => raw.way,
+                Source::Found(_) => usize::MAX,
+            });
+            parts.collect()
+        };
+        assert_eq!(ways(&game), [1; 4]);
+        game.choose_way(0);
+        assert_eq!(ways(&game), [0; 4]);
+        Ok(())
+    }
+
+    #[test]
+    fn a_game_is_prepared_with_its_update() -> TestResult {
+        let folder = tempfile::tempdir()?;
+        let output = tempfile::tempdir()?;
+        let content = bathynomos_test_n3ds::program(1);
+        for (name, kind) in [
+            ("1.cia", bathynomos_test_n3ds::GAME),
+            ("2.cia", bathynomos_test_n3ds::UPDATE),
+        ] {
+            let title = bathynomos_test_n3ds::Title {
+                kind,
+                game: 1,
+                version: 1,
+                contents: &[(0, &content)],
+                absent: &[],
+                name: Some("Star Quest"),
+                encrypted: false,
+            };
+            fs::write(folder.path().join(name), title.build())?;
+        }
+        let found = games(looked_in(folder.path(), tools())?);
+        let (mut parts, mut games): (Vec<_>, Vec<_>) = found
+            .into_iter()
+            .partition(|game| game.identity.beside.is_some());
+        games[0].take(parts.remove(0));
+
+        let told = prepared(games.clone(), output.path(), Interrupt::new())?;
+        assert!(
+            !told
+                .iter()
+                .any(|told| matches!(told, Told::NotPacked(_) | Told::LeftOut(..)))
+        );
+        let mut shares = told.iter().filter_map(|told| match told {
+            Told::Done(share) => Some(*share),
+            _ => None,
+        });
+        assert!(shares.clone().is_sorted());
+        assert_eq!(shares.next_back(), Some(1.0));
+        assert!(output.path().join("Star Quest.bathynomos").is_file());
+        assert!(output.path().join("2.cia").is_file());
+
+        // The update that is new goes there, even if the game was there before.
+        fs::remove_file(output.path().join("2.cia"))?;
+        let told = prepared(games.clone(), output.path(), Interrupt::new())?;
+        let there = |told: &Told| matches!(told, Told::NotPacked(Trouble::AlreadyThere));
+        assert!(told.iter().any(there));
+        assert!(output.path().join("2.cia").is_file());
+        let told = prepared(games, output.path(), Interrupt::new())?;
+        let left_out = told.iter().find_map(|told| match told {
+            Told::LeftOut(file, Trouble::AlreadyThere) => Some(file.as_str()),
+            _ => None,
+        });
+        assert_eq!(left_out, Some("2.cia"));
+        Ok(())
+    }
+
+    fn way(id: &str) -> Way {
+        Way {
+            ids: vec![id.to_owned()],
+            name: id.to_owned(),
+            several: false,
+        }
     }
 
     #[test]

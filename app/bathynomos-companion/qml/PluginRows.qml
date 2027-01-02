@@ -151,7 +151,7 @@ ColumnLayout {
     RemovalDialog {
         id: removal
 
-        heading: Words.removeExtension(root.plugin.name)
+        heading: Words.removal(root.plugin.name)
         text: Words.removeText
         glyph: "remove"
         onAccepted: Options.removePlugin(root.plugin.id)

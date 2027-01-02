@@ -22,7 +22,10 @@ QtObject {
     readonly property string addTranslation: qsTr("Add a translation")
     readonly property string removeTranslation: qsTr("Remove the translation")
     //: Adds files to those that an extension turns into one game.
-    readonly property string joinFiles: qsTr("Add files to this game")
+    readonly property string addFiles: qsTr("Add files")
+    //: Above the updates and the add-ons of a game.
+    readonly property string withGame: qsTr("With this game")
+    readonly property string addOn: qsTr("Add-on")
     //: Above the names of the extensions that turn files into a game.
     readonly property string madeWith: qsTr("Made with")
     //: The kind of files to choose from.
@@ -178,8 +181,8 @@ QtObject {
         return qsTr("Version %1").arg(version);
     }
 
-    function removeExtension(name: string): string {
-        //: %1 is the name of an extension, or of a repository.
+    function removal(name: string): string {
+        //: %1 is the name of an extension, of a repository or of an add-on.
         return qsTr("Remove %1?").arg(name);
     }
 
@@ -209,6 +212,32 @@ QtObject {
 
     function found(count: int): string {
         return qsTr("%Ln games found", "", count);
+    }
+
+    // What goes with a game, the newest update first.
+    function beside(parts: var): string {
+        const updates = parts.filter(part => part.kind === Preparation.Update);
+        const addOns = parts.length - updates.length;
+        if (!addOns)
+            //: %1 is the version of an update that goes with a game.
+            return updates.length ? qsTr("With update %1").arg(updates[0].version) : "";
+        if (!updates.length)
+            return qsTr("With %Ln add-ons", "", addOns);
+        //: %1 is the version of an update that goes with a game.
+        return qsTr("With update %1 and %Ln add-ons", "", addOns).arg(updates[0].version);
+    }
+
+    function updateTo(version: string): string {
+        //: %1 is the version of an update of a game.
+        return qsTr("Update %1").arg(version);
+    }
+
+    // What the player added without its game.
+    function withoutGame(kind: int, version: string): string {
+        if (kind === Preparation.AddOn)
+            return qsTr("Add-on, its game is missing");
+        //: %1 is the version of an update of a game.
+        return qsTr("Update %1, its game is missing").arg(version);
     }
 
     function notAdded(count: int): string {

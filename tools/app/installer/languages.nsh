@@ -37,8 +37,8 @@ LangString IS_OPEN ${LANG_TRADCHINESE} "BathynomOS 正在執行。它將會關�
 
 LangString IN_USE ${LANG_ENGLISH} "Some files of BathynomOS are in use. Close what uses them, then try again."
 LangString IN_USE ${LANG_CZECH} "Některé soubory aplikace BathynomOS se používají. Zavřete programy, které je používají, a zkuste to znovu."
-LangString IN_USE ${LANG_GERMAN} "Einige Dateien von BathynomOS werden verwendet. Schließen Sie die Programme, die sie verwenden, und versuchen Sie es erneut."
-LangString IN_USE ${LANG_SPANISH} "Algunos archivos de BathynomOS están en uso. Cierre los programas que los usan y vuelva a intentarlo."
+LangString IN_USE ${LANG_GERMAN} "Einige Dateien von BathynomOS werden verwendet. Schließe die Programme, die sie verwenden, und versuche es erneut."
+LangString IN_USE ${LANG_SPANISH} "Algunos archivos de BathynomOS están en uso. Cierra los programas que los usan y vuelve a intentarlo."
 LangString IN_USE ${LANG_FRENCH} "Des fichiers de BathynomOS sont utilisés. Fermez ce qui les utilise, puis réessayez."
 LangString IN_USE ${LANG_ITALIAN} "Alcuni file di BathynomOS sono in uso. Chiudi i programmi che li usano e riprova."
 LangString IN_USE ${LANG_JAPANESE} "BathynomOS のファイルが使用中です。使用しているプログラムを閉じてから、もう一度お試しください。"

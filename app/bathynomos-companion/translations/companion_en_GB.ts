@@ -34,6 +34,21 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>With %Ln add-ons</source>
+        <translation>
+            <numerusform>With %Ln add-on</numerusform>
+            <numerusform>With %Ln add-ons</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>With update %1 and %Ln add-ons</source>
+        <extracomment>%1 is the version of an update that goes with a game.</extracomment>
+        <translation>
+            <numerusform>With update %1 and %Ln add-on</numerusform>
+            <numerusform>With update %1 and %Ln add-ons</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%Ln files not added</source>
         <translation>
             <numerusform>%Ln file not added</numerusform>

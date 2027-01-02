@@ -59,6 +59,15 @@ pub mod ffi {
         Waiting,
     }
 
+    /// What a file is.
+    #[qenum(Preparation)]
+    enum Kind {
+        Game,
+        /// What goes with a game.
+        Update,
+        AddOn,
+    }
+
     /// Why something was not prepared.
     #[qenum(Preparation)]
     enum Problem {
@@ -118,7 +127,7 @@ pub mod ffi {
         #[base = QAbstractListModel]
         #[qproperty(Stage, stage, READ, NOTIFY)]
         #[qproperty(bool, looking, READ, NOTIFY)]
-        #[qproperty(i32, count, READ = count, NOTIFY = games_changed)]
+        #[qproperty(i32, games, READ = games, NOTIFY = games_changed)]
         #[qproperty(i32, chosen, READ = chosen, NOTIFY = games_changed)]
         #[qproperty(f64, size, READ = size, NOTIFY = games_changed)]
         #[qproperty(QList_QVariant, problems, READ, NOTIFY)]
@@ -136,7 +145,8 @@ pub mod ffi {
         #[qsignal]
         fn games_changed(self: Pin<&mut Preparation>);
 
-        fn count(self: &Preparation) -> i32;
+        /// How many of the rows are games, rather than what goes with a game that is not there.
+        fn games(self: &Preparation) -> i32;
         fn chosen(self: &Preparation) -> i32;
         /// The bytes of the games chosen.
         fn size(self: &Preparation) -> f64;
@@ -162,6 +172,9 @@ pub mod ffi {
         /// Adds files to those that plugins turn into one game.
         #[qinvokable]
         fn join(self: Pin<&mut Preparation>, row: i32, files: &QList_QUrl);
+        /// Takes the update or the add-on at the place `beside` away from a game.
+        #[qinvokable]
+        fn take_away(self: Pin<&mut Preparation>, row: i32, beside: i32);
         /// Looks at which drives are there.
         #[qinvokable]
         fn refresh_drives(self: Pin<&mut Preparation>);

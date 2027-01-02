@@ -16,11 +16,10 @@ Page {
     signal pictureAsked
     signal closed
 
-    function show(row: int, title: string): void {
+    function show(row: int, title: string, titleAbroad: string): void {
         root.row = row;
         heading.text = title;
-        // File names tell regions and versions after the title, which the site does not know.
-        field.text = title.replace(/\s*[(\[].*$/, "") || title;
+        field.text = titleAbroad;
         visible = true;
         field.forceActiveFocus();
         covers.lookFor(field.text);

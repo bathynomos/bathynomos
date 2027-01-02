@@ -66,6 +66,20 @@
         <translation>Odebrat překlad</translation>
     </message>
     <message>
+        <source>Add files</source>
+        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
+        <translation>Přidat soubory</translation>
+    </message>
+    <message>
+        <source>With this game</source>
+        <extracomment>Above the updates and the add-ons of a game.</extracomment>
+        <translation>S touto hrou</translation>
+    </message>
+    <message>
+        <source>Add-on</source>
+        <translation>Přídavný obsah</translation>
+    </message>
+    <message>
         <source>Pictures</source>
         <extracomment>The kind of files to choose from.</extracomment>
         <translation>Obrázky</translation>
@@ -154,11 +168,6 @@
     <message>
         <source>Settings</source>
         <translation>Nastavení</translation>
-    </message>
-    <message>
-        <source>Add files to this game</source>
-        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
-        <translation>Přidat soubory k této hře</translation>
     </message>
     <message>
         <source>Made with</source>
@@ -462,7 +471,7 @@
     </message>
     <message>
         <source>Remove %1?</source>
-        <extracomment>%1 is the name of an extension, or of a repository.</extracomment>
+        <extracomment>%1 is the name of an extension, of a repository or of an add-on.</extracomment>
         <translation>Odebrat %1?</translation>
     </message>
     <message numerus="yes">
@@ -494,6 +503,42 @@
     <message>
         <source>The extension couldn&apos;t be added. Check the space on this computer.</source>
         <translation>Rozšíření se nepodařilo přidat. Zkontrolujte místo v tomto počítači.</translation>
+    </message>
+    <message>
+        <source>With update %1</source>
+        <extracomment>%1 is the version of an update that goes with a game.</extracomment>
+        <translation>S aktualizací %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>With %Ln add-ons</source>
+        <translation>
+            <numerusform>S %Ln přídavným obsahem</numerusform>
+            <numerusform>S %Ln přídavnými obsahy</numerusform>
+            <numerusform>S %Ln přídavnými obsahy</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>With update %1 and %Ln add-ons</source>
+        <extracomment>%1 is the version of an update that goes with a game.</extracomment>
+        <translation>
+            <numerusform>S aktualizací %1 a %Ln přídavným obsahem</numerusform>
+            <numerusform>S aktualizací %1 a %Ln přídavnými obsahy</numerusform>
+            <numerusform>S aktualizací %1 a %Ln přídavnými obsahy</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Update %1</source>
+        <extracomment>%1 is the version of an update of a game.</extracomment>
+        <translation>Aktualizace %1</translation>
+    </message>
+    <message>
+        <source>Add-on, its game is missing</source>
+        <translation>Přídavný obsah, chybí jeho hra</translation>
+    </message>
+    <message>
+        <source>Update %1, its game is missing</source>
+        <extracomment>%1 is the version of an update of a game.</extracomment>
+        <translation>Aktualizace %1, chybí její hra</translation>
     </message>
     <message numerus="yes">
         <source>%Ln files not added</source>

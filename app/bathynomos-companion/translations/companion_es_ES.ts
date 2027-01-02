@@ -66,6 +66,20 @@
         <translation>Quitar la traducción</translation>
     </message>
     <message>
+        <source>Add files</source>
+        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
+        <translation>Añadir archivos</translation>
+    </message>
+    <message>
+        <source>With this game</source>
+        <extracomment>Above the updates and the add-ons of a game.</extracomment>
+        <translation>Con este juego</translation>
+    </message>
+    <message>
+        <source>Add-on</source>
+        <translation>Contenido adicional</translation>
+    </message>
+    <message>
         <source>Pictures</source>
         <extracomment>The kind of files to choose from.</extracomment>
         <translation>Imágenes</translation>
@@ -153,11 +167,6 @@
     <message>
         <source>Settings</source>
         <translation>Ajustes</translation>
-    </message>
-    <message>
-        <source>Add files to this game</source>
-        <extracomment>Adds files to those that an extension turns into one game.</extracomment>
-        <translation>Añadir archivos a este juego</translation>
     </message>
     <message>
         <source>Made with</source>
@@ -459,7 +468,7 @@
     </message>
     <message>
         <source>Remove %1?</source>
-        <extracomment>%1 is the name of an extension, or of a repository.</extracomment>
+        <extracomment>%1 is the name of an extension, of a repository or of an add-on.</extracomment>
         <translation>¿Quitar %1?</translation>
     </message>
     <message numerus="yes">
@@ -490,6 +499,40 @@
     <message>
         <source>The extension couldn&apos;t be added. Check the space on this computer.</source>
         <translation>No se ha podido añadir la extensión. Comprueba el espacio en este ordenador.</translation>
+    </message>
+    <message>
+        <source>With update %1</source>
+        <extracomment>%1 is the version of an update that goes with a game.</extracomment>
+        <translation>Con la actualización %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>With %Ln add-ons</source>
+        <translation>
+            <numerusform>Con %Ln contenido adicional</numerusform>
+            <numerusform>Con %Ln contenidos adicionales</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>With update %1 and %Ln add-ons</source>
+        <extracomment>%1 is the version of an update that goes with a game.</extracomment>
+        <translation>
+            <numerusform>Con la actualización %1 y %Ln contenido adicional</numerusform>
+            <numerusform>Con la actualización %1 y %Ln contenidos adicionales</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Update %1</source>
+        <extracomment>%1 is the version of an update of a game.</extracomment>
+        <translation>Actualización %1</translation>
+    </message>
+    <message>
+        <source>Add-on, its game is missing</source>
+        <translation>Contenido adicional, falta su juego</translation>
+    </message>
+    <message>
+        <source>Update %1, its game is missing</source>
+        <extracomment>%1 is the version of an update of a game.</extracomment>
+        <translation>Actualización %1, falta su juego</translation>
     </message>
     <message numerus="yes">
         <source>%Ln files not added</source>

@@ -41,7 +41,8 @@ fn an_encrypted_title_says_its_game_its_name_and_its_version() -> TestResult {
     let beside = |kind| {
         Some(Beside {
             kind,
-            version: "1.2.0".into(),
+            version: 1 << 10 | 2 << 4,
+            shown_version: "1.2.0".into(),
         })
     };
     assert_eq!(of(GAME)?, game);

@@ -62,7 +62,7 @@ A `.chd` in a package was already allowed alone, its manifest naming the system.
 A folder that the player points at may be the game itself, unlike the root of a drive. A folder of downloads with a program in it looks the same, so when such a folder holds other games too, the tool names them and asks which is meant, rather than pack what the player never chose.
 
 ### Titles and covers
-- **Title**: the player's, then the package's when a package is prepared again, then that of the catalog, then the file's name, as on the console. The lists of the catalog are beside the program; without them, only the names of files remain.
+- **Title**: the player's, then the package's when a package is prepared again, then that of the catalog, then the file's name, as on the console. The app also reads the game itself ([0122](0122-what-a-file-is-and-its-title.md)). The lists of the catalog are beside the program; without them, only the names of files remain.
 - **Cover**: the player's image, or the one found with the game. One that the console accepts goes in as it is. Another (WebP, GIF, BMP, too large) is made again, whole, as a PNG, or as a JPEG when it would be too heavy. Nothing is cropped or drawn over.
 - **None is fetched by itself.** No source of box art lets BathynomOS redistribute it ([0018](0018-game-library.md)). A player who has a key for SteamGridDB can look there for the cover of one game at a time ([0101](0101-the-cover-a-player-chooses.md)).
 
