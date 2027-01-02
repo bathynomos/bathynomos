@@ -108,14 +108,13 @@ impl Run {
         self.clean_up();
 
         let menus = async {
-            // Held to the end: without its handle, the compositor lets no program of a game in.
-            let (_game, files) = self
+            let (game, files) = self
                 .start_windows(engine, &programs.menus, "menus.exe")
                 .await?;
             let result = files.beside("menus");
             wait_for(&result).await?;
             match fs::read_to_string(&result).map_err(fail)?.as_str() {
-                "right" => Ok(()),
+                "right" => self.stop_saved(&game).await,
                 wrong => Err(wrong.to_owned()),
             }
         }
