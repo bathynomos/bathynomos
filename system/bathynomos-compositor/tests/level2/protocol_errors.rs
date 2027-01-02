@@ -154,6 +154,22 @@ fn game_buttons_are_one_button_or_none_for_every_button() -> anyhow::Result<()> 
 }
 
 #[test]
+fn a_model_has_labels_that_exist() -> anyhow::Result<()> {
+    let compositor = start()?;
+    let mut shell = start_shell(&compositor)?;
+    shell.set_model_labels("2dc8:3106", ButtonLabels::Nintendo as u32)?;
+    shell.roundtrip()?;
+    shell.set_model_labels("2dc8:3106", 4)?;
+    let error = shell.expect_protocol_error()?;
+    ensure_error(
+        &error,
+        "bathynomos_shell_v1",
+        bathynomos_shell_v1::Error::ModelLabels as u32,
+    )?;
+    compositor.check_alive()
+}
+
+#[test]
 fn a_game_is_arranged_by_the_screens_it_can_have() -> anyhow::Result<()> {
     let compositor = start()?;
     let mut shell = start_shell(&compositor)?;

@@ -18868,6 +18868,76 @@ fn a_controller_is_listed_once_and_keeps_the_focus_when_it_is_paired() -> TestRe
 }
 
 #[test]
+fn the_player_says_what_is_printed_on_the_controllers_of_a_model() -> TestResult {
+    let mut console = Console::with_players(1)?;
+    let model = || "2dc8:3106".to_owned();
+    console.controller(ControllerEvent::Model {
+        id: 1,
+        model: model(),
+    });
+    console.controller(ControllerEvent::Done);
+    console
+        .shell
+        .preferences
+        .change(SettingsRow::ButtonsInGames, true);
+    assert!(console.shell.lacks_marks());
+    console.press(Action::Accept);
+    assert_eq!(
+        console.shell.controller_rows(),
+        [ControllerRow::Test, ControllerRow::Marks]
+    );
+    console.press(Action::Down);
+    for (action, marks) in [
+        (Action::Right, ButtonMarks::Xbox),
+        (Action::Right, ButtonMarks::Nintendo),
+        (Action::Right, ButtonMarks::PlayStation),
+        (Action::Right, ButtonMarks::Unknown),
+        (Action::Left, ButtonMarks::PlayStation),
+        (Action::Left, ButtonMarks::Nintendo),
+    ] {
+        let model = model();
+        assert_eq!(
+            console.press(action),
+            [
+                Effect::StoreSettings,
+                Effect::SetModelMarks { model, marks }
+            ]
+        );
+    }
+    assert_eq!(
+        console.shell.settings().model_marks,
+        BTreeMap::from([(model(), ButtonMarks::Nintendo)])
+    );
+    let marks = ButtonMarks::Nintendo;
+    console.controller(ControllerEvent::Marks { id: 1, marks });
+    console.controller(ControllerEvent::Done);
+    assert!(!console.shell.lacks_marks());
+    Ok(())
+}
+
+#[test]
+fn the_console_knows_what_is_printed_on_its_own_controls() -> TestResult {
+    let mut console = Console::with_players(1)?;
+    console.press(Action::Accept);
+    assert_eq!(
+        console.shell.controller_rows(),
+        [ControllerRow::Test],
+        "nothing names its model"
+    );
+    console.controller(ControllerEvent::Model {
+        id: 1,
+        model: "2dc8:3106".to_owned(),
+    });
+    console.controller(ControllerEvent::Connection {
+        id: 1,
+        connection: Connection::BuiltIn,
+    });
+    console.controller(ControllerEvent::Done);
+    assert_eq!(console.shell.controller_rows(), [ControllerRow::Test]);
+    Ok(())
+}
+
+#[test]
 fn a_paired_controller_that_disconnects_leaves_its_page_open_to_forget_it() -> TestResult {
     let mut console = Console::with_bluetooth(Section::Controllers)?;
     console.bluetooth(bluetooth::Event::Paired(vec![trusted("a")]));

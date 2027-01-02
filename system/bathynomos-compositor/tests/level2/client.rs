@@ -121,6 +121,7 @@ pub enum ControllerEvent {
     Name(String),
     Connection(ConnectionType),
     Device(String),
+    Model(String),
     ButtonLabels(ButtonLabels),
     Vibration(bool),
     Player(u32),
@@ -773,6 +774,18 @@ impl Client {
     ) -> anyhow::Result<()> {
         let bytes = buttons.iter().flat_map(|id| id.to_ne_bytes()).collect();
         self.shell()?.set_game_buttons(labels, bytes);
+        self.connection.flush()?;
+        Ok(())
+    }
+
+    /// Says what is printed on the controllers of `model`, as a
+    /// `button_labels` value.
+    pub fn set_model_labels(&mut self, model: &str, labels: u32) -> anyhow::Result<()> {
+        self.shell()?
+            .send_request(bathynomos_shell_v1::Request::SetModelLabels {
+                model: model.into(),
+                labels: WEnum::from(labels),
+            })?;
         self.connection.flush()?;
         Ok(())
     }
@@ -2227,6 +2240,7 @@ impl Dispatch<bathynomos_controller_v1::BathynomosControllerV1, ()> for ClientSt
                 connection: WEnum::Value(connection),
             } => ControllerEvent::Connection(connection),
             bathynomos_controller_v1::Event::Device { syspath } => ControllerEvent::Device(syspath),
+            bathynomos_controller_v1::Event::Model { model } => ControllerEvent::Model(model),
             bathynomos_controller_v1::Event::ButtonLabels {
                 labels: WEnum::Value(labels),
             } => ControllerEvent::ButtonLabels(labels),

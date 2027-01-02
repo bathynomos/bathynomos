@@ -56,10 +56,10 @@ use crate::input::actions::{Decoder, GUIDE_EVENT};
 use crate::input::buttons::{self, GameButtons, Layout, Profile};
 use crate::input::controllers::ControllerInfo;
 use crate::input::raw::{RawDecoder, RawEvent};
-use crate::input::sources::{self, Facts};
+use crate::input::sources::{self, Facts, ModelLabels};
 use crate::input::{
-    ButtonLabels, ConfirmChoice, ControllerEvent, ControllerFocus, InputSource, ShellInput,
-    monotonic_ms,
+    Appearance, ButtonLabels, ConfirmChoice, ControllerEvent, ControllerFocus, InputSource,
+    ShellInput, monotonic_ms,
 };
 use crate::protocols::bathynomos_shell::bathynomos_shell_v1::BathynomosShellV1;
 
@@ -149,6 +149,8 @@ enum Command {
     Focus(ControllerFocus),
     /// Have games see these buttons on the controllers with these labels.
     SetGameButtons(ButtonLabels, GameButtons),
+    /// The player says that the controllers of this model have these labels.
+    SetModelLabels(String, ButtonLabels),
     /// Let games make controllers vibrate, or not.
     SetVibration(bool),
     /// Turn the motors of every controller off.
@@ -185,6 +187,12 @@ pub enum Event {
     /// The motors of a composite device, which may not be a controller, came
     /// or went.
     Vibration { device: String, available: bool },
+    /// The player gave other labels to the model of a composite device, which
+    /// may not be a controller.
+    Labels {
+        device: String,
+        labels: ButtonLabels,
+    },
     /// An input of a controller or of a system key.
     Input(ControllerEvent),
     /// A change in the raw input of the controller under test.
@@ -249,6 +257,14 @@ impl InputPlumber {
     /// Chooses the buttons games see on the controllers with `labels`.
     pub fn set_game_buttons(&mut self, labels: ButtonLabels, buttons: GameButtons) {
         self.send(Command::SetGameButtons(labels, buttons));
+    }
+
+    /// Gives the controllers of `model` the labels the player says they have;
+    /// [`ButtonLabels::Position`] gives back those the console knows.
+    pub fn set_model_labels(&mut self, model: String, labels: ButtonLabels) {
+        if !model.is_empty() {
+            self.send(Command::SetModelLabels(model, labels));
+        }
     }
 
     /// Chooses whether games may make controllers vibrate.
@@ -328,6 +344,7 @@ async fn run(
         executor,
         focus,
         game_buttons: HashMap::new(),
+        model_labels: ModelLabels::default(),
         vibration: true,
         vibrating: HashSet::new(),
         confirm: ConfirmChoice::default(),
@@ -1028,6 +1045,8 @@ struct Bridge {
     /// The buttons games see on the controllers of each family of labels;
     /// the others are seen as themselves.
     game_buttons: HashMap<ButtonLabels, GameButtons>,
+    /// The labels the player says the controllers of a model have.
+    model_labels: ModelLabels,
     /// Whether games may make controllers vibrate.
     vibration: bool,
     /// The objects that can vibrate. InputPlumber adds the interface to a
@@ -1273,6 +1292,9 @@ impl Bridge {
                 Some(Some(Command::SetGameButtons(labels, buttons))) => {
                     self.game_buttons.insert(labels, buttons);
                 }
+                Some(Some(Command::SetModelLabels(model, labels))) => {
+                    self.model_labels.set(model, labels);
+                }
                 Some(Some(Command::SetVibration(enabled))) => self.vibration = enabled,
                 Some(Some(Command::SetConfirm(choice))) => self.confirm = choice,
                 Some(Some(Command::StartInput { stream, .. })) => {
@@ -1303,6 +1325,9 @@ impl Bridge {
                 if self.focus == ControllerFocus::Game {
                     self.apply_setups(calls);
                 }
+            }
+            Command::SetModelLabels(model, labels) => {
+                self.set_model_labels(calls, model, labels);
             }
             Command::SetVibration(enabled) => {
                 self.vibration = enabled;
@@ -1349,6 +1374,27 @@ impl Bridge {
         }
     }
 
+    /// Gives the devices of `model` these labels, and tells the main loop of
+    /// them.
+    fn set_model_labels(&mut self, calls: &Calls, model: String, labels: ButtonLabels) {
+        let paths: Vec<OwnedObjectPath> = self
+            .devices
+            .iter()
+            .filter(|(_, device)| device.facts.model == model)
+            .map(|(path, _)| path.clone())
+            .collect();
+        self.model_labels.set(model, labels);
+        for path in &paths {
+            self.apply_setup(calls, path);
+            if let Some(device) = self.devices.get(path) {
+                self.send(Event::Labels {
+                    device: path.to_string(),
+                    labels: self.model_labels.appearance(&device.facts).labels,
+                });
+            }
+        }
+    }
+
     /// What the device at `path` is to do: only a game sees other buttons
     /// than those pressed, and only a program with a pointer has it moved.
     fn setup_for(&self, path: &OwnedObjectPath, device: &Device) -> Setup {
@@ -1356,7 +1402,7 @@ impl Bridge {
             .stream
             .as_ref()
             .is_some_and(|stream| stream.device == *path);
-        let labels = device.facts.appearance.labels;
+        let labels = self.model_labels.appearance(&device.facts).labels;
         let layout = match self.focus {
             ControllerFocus::Game => (self.game_buttons.get(&labels).copied()).map(Layout::Gamepad),
             ControllerFocus::Pointer => Some(Layout::Pointer(self.confirm.place(labels))),
@@ -2161,7 +2207,7 @@ impl Bridge {
             .find(|(_, device)| device.targets.contains(&target));
         let source = owner.map(|(path, device)| InputSource {
             device: path.to_string(),
-            appearance: device.facts.appearance.clone(),
+            appearance: self.model_labels.appearance(&device.facts),
         });
         let labels = source
             .as_ref()
@@ -2332,7 +2378,11 @@ impl Bridge {
             .into_iter()
             .map(|(path, device)| {
                 let vibrates = self.vibrating.contains(path);
-                (path.clone(), controller_info(path, device, vibrates))
+                let appearance = self.model_labels.appearance(&device.facts);
+                (
+                    path.clone(),
+                    controller_info(path, device, appearance, vibrates),
+                )
             })
             .collect();
         if removed.is_empty() && added.is_empty() {
@@ -2406,7 +2456,12 @@ fn creation_order(a: &OwnedObjectPath, b: &OwnedObjectPath) -> std::cmp::Orderin
 }
 
 /// What the main loop is told of a new controller.
-fn controller_info(path: &OwnedObjectPath, device: &Device, vibrates: bool) -> ControllerInfo {
+fn controller_info(
+    path: &OwnedObjectPath,
+    device: &Device,
+    appearance: Appearance,
+    vibrates: bool,
+) -> ControllerInfo {
     ControllerInfo {
         path: path.to_string(),
         name: device
@@ -2416,7 +2471,8 @@ fn controller_info(path: &OwnedObjectPath, device: &Device, vibrates: bool) -> C
             .or_else(|| device.name.clone())
             .unwrap_or_default(),
         connection: device.facts.connection,
-        appearance: device.facts.appearance.clone(),
+        appearance,
+        model: device.facts.model.clone(),
         syspath: device.facts.syspath.clone(),
         vibrates,
     }

@@ -77,6 +77,20 @@ impl Bathynomos {
                 let deltas = self.controllers.set_vibrates(&device, available);
                 self.apply(deltas);
             }
+            Event::Labels { device, labels } => {
+                let deltas = self.controllers.set_labels(&device, labels);
+                if deltas.is_empty() {
+                    return;
+                }
+                self.apply(deltas);
+                let hinted = self.controllers.active_appearance();
+                if let Some(appearance) = hinted
+                    .or_else(|| self.controllers.expected_appearance())
+                    .cloned()
+                {
+                    self.hint_for(&appearance);
+                }
+            }
             Event::Input(event) => {
                 self.shell_input(event.input, event.source);
                 self.player_active();
@@ -180,6 +194,13 @@ impl Bathynomos {
                         controller.vibration(info.vibrates.into());
                     }
                 }
+                Delta::Labels(id) => {
+                    if let Some(info) = self.controllers.info(id)
+                        && let Some(controller) = self.controller_objects.get(&id)
+                    {
+                        controller.button_labels(protocol_labels(info.appearance.labels));
+                    }
+                }
                 Delta::Active(id) => {
                     if let Some(controller) = self.controller_objects.get(&id) {
                         controller.active();
@@ -196,7 +217,7 @@ impl Bathynomos {
     }
 
     /// Creates the object of controller `id` for `shell` and sends its
-    /// name, connection, device, labels and motors.
+    /// name, connection, device, model, labels and motors.
     fn create_controller(
         &mut self,
         shell: &BathynomosShellV1,
@@ -216,6 +237,7 @@ impl Bathynomos {
         controller.name(info.name.clone());
         controller.connection(protocol_connection(info.connection));
         controller.device(info.syspath.clone());
+        controller.model(info.model.clone());
         controller.button_labels(protocol_labels(info.appearance.labels));
         if info.vibrates {
             controller.vibration(1);

@@ -364,6 +364,7 @@ pub mod ffi {
     #[namespace = "bathynomos::Shell"]
     enum ControllerPageRow {
         TestButtonsRow,
+        ButtonLettersRow,
         ForgetDeviceRow,
     }
 
@@ -1789,6 +1790,7 @@ pub mod ffi {
         #[qproperty(QList_QVariant, unpaired_controllers, READ = unpaired_controllers, NOTIFY = connected_changed)]
         #[qproperty(QList_i32, controller_page_rows, READ = controller_page_rows, NOTIFY = connected_changed)]
         #[qproperty(QMap_QString_QVariant, focused_controller, READ = focused_controller, NOTIFY = connected_changed)]
+        #[qproperty(bool, lacks_button_letters, READ = lacks_button_letters, NOTIFY = connected_changed)]
         #[qproperty(i32, blocker, READ = blocker, NOTIFY = connected_changed)]
         #[qproperty(bool, blocker_closes, READ = blocker_closes, NOTIFY = connected_changed)]
         #[qproperty(i32, player_order_length, READ = player_order_length, NOTIFY = connected_changed)]
@@ -2643,6 +2645,10 @@ pub mod ffi {
         /// `ControllerPageRow` values, those of the page of the focused
         /// controller or device.
         fn controller_page_rows(self: &ShellController) -> QList_i32;
+        /// Whether the buttons of games are to follow the letters of a
+        /// controller that the console does not know, and that the player can
+        /// tell.
+        fn lacks_button_letters(self: &ShellController) -> bool;
         /// The controller of the focused row, or that its device is, as one of
         /// them; empty for none.
         fn focused_controller(self: &ShellController) -> QMap_QString_QVariant;
@@ -3074,6 +3080,17 @@ pub mod ffi {
             light: DisplayLight,
             undimmed: bool,
         );
+        /// The player chose what is printed on the controllers of `model`;
+        /// `Position` leaves it to the console again.
+        #[qsignal]
+        fn model_labels_requested(
+            self: Pin<&mut ShellController>,
+            model: &QString,
+            labels: ButtonLabels,
+        );
+        /// Emits `model_labels_requested` for each model whose labels the player
+        /// chose.
+        fn request_model_labels(self: Pin<&mut ShellController>);
         /// What games see for each button of the controllers with `labels`
         /// changed: `GameButton` values, one per button.
         #[qsignal]
@@ -3322,6 +3339,8 @@ pub mod ffi {
         );
         /// `bathynomos_controller_v1.device`.
         fn controller_device(self: Pin<&mut ShellController>, id: u32, syspath: &QString);
+        /// `bathynomos_controller_v1.model`.
+        fn controller_model(self: Pin<&mut ShellController>, id: u32, model: &QString);
         /// `bathynomos_controller_v1.button_labels`.
         fn controller_labels(self: Pin<&mut ShellController>, id: u32, labels: ButtonLabels);
         /// The events of a `bathynomos_controller_input_v1`.

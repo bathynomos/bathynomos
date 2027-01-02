@@ -5,11 +5,12 @@
 //! of controllers whose labels are known, and `BATHYNOMOS_CONTROLLER_SHEET` on
 //! those that a sheet describes (ADR 0071). A composite device takes the value
 //! of the first of its source devices, or of their parents, that carries each
-//! property. Its name, connection and driver device are those of its first
+//! property. Its name, model, connection and driver device are those of its first
 //! source. The connection follows the bus the kernel reports for that source:
 //! the `id/bustype` attribute of its input device, or the bus of the
 //! `HID_ID` of its HID device.
 
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::Path;
 
@@ -30,6 +31,10 @@ const HID_NAME_PROPERTY: &str = "HID_NAME";
 const HID_ID_PROPERTY: &str = "HID_ID";
 /// The attribute of an input device that holds its bus, in hexadecimal.
 const INPUT_BUS_ATTRIBUTE: &str = "id/bustype";
+/// The attributes of an input device that hold its vendor and its product, in
+/// hexadecimal.
+const INPUT_VENDOR_ATTRIBUTE: &str = "id/vendor";
+const INPUT_PRODUCT_ATTRIBUTE: &str = "id/product";
 /// The attribute of a USB device that tells whether the player can unplug it.
 const REMOVABLE: &str = "removable";
 
@@ -120,9 +125,36 @@ pub struct Facts {
     /// The name the first source device reports, if it reports one.
     pub name: Option<String>,
     pub connection: ConnectionType,
+    /// The vendor and the product of the first source, as
+    /// `bathynomos_controller_v1.model` writes them; empty when it reports none.
+    pub model: String,
     /// The sysfs path of the device the first source's driver is bound to;
     /// empty when there is no source.
     pub syspath: String,
+}
+
+/// The labels that the player says the controllers of some models have.
+#[derive(Debug, Default)]
+pub struct ModelLabels(HashMap<String, ButtonLabels>);
+
+impl ModelLabels {
+    /// [`ButtonLabels::Position`] gives back those that udev tells.
+    pub fn set(&mut self, model: String, labels: ButtonLabels) {
+        if labels == ButtonLabels::Position {
+            self.0.remove(&model);
+        } else {
+            self.0.insert(model, labels);
+        }
+    }
+
+    /// What a controller looks like: the player is believed before udev.
+    pub fn appearance(&self, facts: &Facts) -> Appearance {
+        let found = facts.appearance.clone();
+        match self.0.get(&facts.model) {
+            Some(&labels) => Appearance { labels, ..found },
+            None => found,
+        }
+    }
 }
 
 /// The facts about a composite device whose source device nodes are
@@ -177,6 +209,7 @@ fn describe<N: Node>(chains: &[Vec<N>]) -> Facts {
             appearance,
             name: None,
             connection: ConnectionType::Unknown,
+            model: String::new(),
             syspath: String::new(),
         };
     };
@@ -184,7 +217,28 @@ fn describe<N: Node>(chains: &[Vec<N>]) -> Facts {
         appearance,
         name: name(source),
         connection: connection(source),
+        model: model(source),
         syspath: driver_device(source),
+    }
+}
+
+/// The vendor and the product of a source device: those of its input device, or
+/// those a HID device's `HID_ID` ends with.
+fn model<N: Node>(chain: &[N]) -> String {
+    let ids = chain.iter().find_map(|node| {
+        let input = node
+            .attribute(INPUT_VENDOR_ATTRIBUTE)
+            .zip(node.attribute(INPUT_PRODUCT_ATTRIBUTE));
+        if let Some((vendor, product)) = input {
+            return hexadecimal(vendor).zip(hexadecimal(product));
+        }
+        let mut hid = node.property(HID_ID_PROPERTY)?.to_str()?.split(':').skip(1);
+        let mut id = || u32::from_str_radix(hid.next()?, 16).ok()?.try_into().ok();
+        id().zip(id())
+    });
+    match ids {
+        None | Some((0, 0)) => String::new(),
+        Some((vendor, product)) => format!("{vendor:04x}:{product:04x}"),
     }
 }
 
@@ -420,6 +474,54 @@ mod tests {
         assert_eq!(labels_of(&[Some("playstation")]), ButtonLabels::PlayStation);
         assert_eq!(labels_of(&[Some("nintendo")]), ButtonLabels::Nintendo);
         assert_eq!(labels_of(&[Some("position")]), ButtonLabels::Position);
+    }
+
+    #[test]
+    fn the_model_is_what_the_first_source_reports() {
+        let input = |vendor, product| {
+            vec![
+                TestNode::new("input", "/sys/test/input5/event7"),
+                TestNode::new("input", "/sys/test/input5")
+                    .attribute("id/vendor", vendor)
+                    .attribute("id/product", product),
+            ]
+        };
+        let pad = input("2dc8\n", "3106\n");
+        assert_eq!(
+            describe(&[pad, usb_input_chain("fixed")]).model,
+            "2dc8:3106"
+        );
+        assert_eq!(describe(&[usb_input_chain("fixed")]).model, "045e:028e");
+        assert_eq!(
+            describe(&[hidraw_chain("0003:0000054C:00000CE6")]).model,
+            "054c:0ce6"
+        );
+        assert_eq!(describe(&[input("0000\n", "0000\n")]).model, "");
+        assert_eq!(describe::<TestNode>(&[]).model, "");
+    }
+
+    #[test]
+    fn the_player_is_believed_before_udev() {
+        let mut pad = usb_input_chain("removable");
+        pad.push(
+            TestNode::new("usb", USB_DEVICE)
+                .property(LABELS_PROPERTY, "xbox")
+                .property(SHEET_PROPERTY, "handheld"),
+        );
+        let facts = describe(&[pad]);
+        let mut said = ModelLabels::default();
+        said.set("2dc8:3106".to_owned(), ButtonLabels::PlayStation);
+        assert_eq!(said.appearance(&facts), facts.appearance);
+        said.set(facts.model.clone(), ButtonLabels::Nintendo);
+        assert_eq!(
+            said.appearance(&facts),
+            Appearance {
+                labels: ButtonLabels::Nintendo,
+                sheet: "handheld".to_owned(),
+            }
+        );
+        said.set(facts.model.clone(), ButtonLabels::Position);
+        assert_eq!(said.appearance(&facts), facts.appearance);
     }
 
     #[test]

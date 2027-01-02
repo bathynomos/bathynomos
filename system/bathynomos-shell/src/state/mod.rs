@@ -681,6 +681,11 @@ pub enum Effect {
     StartTest(u32),
     /// Destroys the `bathynomos_controller_input_v1`.
     StopTest,
+    /// `bathynomos_shell_v1.set_model_labels`.
+    SetModelMarks {
+        model: String,
+        marks: ButtonMarks,
+    },
     /// `bathynomos_shell_v1.set_player_order`.
     SetPlayerOrder(Vec<u32>),
     /// Thaw, then `Resume()`.
@@ -1872,6 +1877,7 @@ pub struct Shell {
     preferences: Preferences,
     /// The buttons of the games that the player set apart from the console's.
     game_layouts: BTreeMap<GameId, GameLayout>,
+    model_marks: BTreeMap<String, ButtonMarks>,
     engine_choices: HashMap<SystemId, String>,
     /// The screens of the two-screen games that the player arranged.
     game_screens: BTreeMap<GameId, GameScreens>,
@@ -2036,6 +2042,7 @@ impl Shell {
             update: SystemUpdate::default(),
             preferences: settings.preferences,
             game_layouts: settings.game_layouts,
+            model_marks: settings.model_marks,
             engine_choices: settings.engine_choices,
             game_screens: settings.game_screens,
             marks: ButtonMarks::Unknown,
@@ -2603,6 +2610,7 @@ impl Shell {
             preferences: self.preferences,
             displays: self.displays.memory().clone(),
             game_layouts: self.game_layouts.clone(),
+            model_marks: self.model_marks.clone(),
             engine_choices: self.engine_choices.clone(),
             game_screens: self.game_screens.clone(),
         }
@@ -6529,6 +6537,10 @@ impl Shell {
                     None => self.boundary(Some(direction), repeat),
                 }
             }
+            (
+                Place::Controller(ControllerRow::Marks),
+                Act::Move(direction @ (Direction::Left | Direction::Right)),
+            ) => self.change_marks(direction == Direction::Right),
             (Place::Controller(ControllerRow::Test), Act::Accept) => self.act_test_buttons(),
             (Place::Controller(ControllerRow::Forget), Act::Accept) => {
                 self.show_settings_dialog(Some(Confirm::ForgetDevice));

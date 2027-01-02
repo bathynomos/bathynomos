@@ -25,6 +25,11 @@ What each part knows:
 
 "The button follows its label" of [0009](0009-inputplumber-and-standard-hardware-knowledge.md) keeps its meaning for the shell: InputPlumber's capability maps give positions, and hints show the label at that position.
 
+**The player has the last word on the labels of a model** (2027-01-02). Some makers sell one product with the letters of an Xbox and with those of a Switch, or give a controller the identity of another maker's. No device tells them apart, so the udev property is missing or wrong, and the matching layout does nothing, or exchanges the wrong buttons. "Button letters", on the page of a controller, lets the player say it.
+- The model is the vendor and the product that the controller reports, which the compositor reads and sends as `bathynomos_controller_v1.model`. Two controllers of one model with different labels share the choice: nothing else stays the same from one connection to the next on every controller.
+- The shell keeps the choices beside its other settings and sends each with `bathynomos_shell_v1.set_model_labels`. The compositor puts them before what udev tells, for layouts, hints and the button that confirms, so that nothing else has to know where labels come from.
+- The controls of a console itself have no such row: the image knows them.
+
 **Positions have one meaning, set where the names enter.** InputPlumber's `North` is the X of an Xbox controller, the left button, and its `West` the Y, the top one, as in the kernel's xpad driver; the kernel's gamepad specification, and its drivers for Sony's and Nintendo's controllers, mean the positions these words say. So:
 - the compositor translates InputPlumber's names, in the profiles it writes and in the reports of the controller test;
 - the game host reads `BTN_NORTH` as the left button and `BTN_WEST` as the top one, except on a virtual gamepad of Sony's, which the kernel's own driver reads: SDL has the same rule;
@@ -39,6 +44,7 @@ InputPlumber reserves a target button for the source button that pressed it unti
 - **In the options of each core**: per core, with their own names and limits, and nothing for PC games.
 - **In Wine or SDL mappings**: they name a controller by its product id, and controllers with different labels get virtual gamepads with the same one: an Xbox and a Switch Pro controller, for example.
 - **Keep the profile loaded in the shell too, and undo it there**: every action would depend on the last game, and a crash between the two would leave the menus with exchanged buttons.
+- **Guess the labels of an ambiguous product** from its name or its most sold version: wrong for the others, without a way out.
 - **Exchange A and B in the menus as well**: another question, the meaning of confirm, which [0044](0044-confirm-follows-the-controller.md) answers. The setting is about games.
 
 ## Consequences
@@ -47,7 +53,7 @@ InputPlumber reserves a target button for the source button that pressed it unti
 - InputPlumber releases every button of its virtual gamepad when a profile is loaded, so nothing stays held in the game.
 - The layout of one game is the same request with other data: the compositor does not know which setting it comes from.
 - A new engine manifest places the buttons of its systems; `cargo xtask cores check` asks for it.
-- Level 1 covers the layouts and the profiles written, level 2 when they are loaded, against a fake InputPlumber. Unverified until level 3: real events through a loaded profile, and the buttons of each controller, which are known from the sources of the kernel and of InputPlumber.
+- Level 1 covers the layouts and the profiles written, level 2 when they are loaded, against a fake InputPlumber. Unverified until level 3: real events through a loaded profile, the buttons of each controller, which are known from the sources of the kernel and of InputPlumber, and labels the player chose reaching a connected controller, since the devices of the fake InputPlumber have no model.
 
 ## What would change it
 - InputPlumber gaining a remapping per target or per client, which would make the profile's return needless.
