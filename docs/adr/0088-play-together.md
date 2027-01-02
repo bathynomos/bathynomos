@@ -10,7 +10,7 @@ A player of such a console took a cable out of a bag and walked into the trade r
 ## Decision
 
 ### Three pieces, each ignorant of the next
-- **The core and its host** speak through libretro's packet interface (`RETRO_ENVIRONMENT_SET_NETPACKET_INTERFACE`). melonDS DS has it already; the other cores get it by a patch, never an interface of BathynomOS's own. A core that opens sockets, as PPSSPP does, has its traffic put through it.
+- **The core and its host** speak through libretro's packet interface (`RETRO_ENVIRONMENT_SET_NETPACKET_INTERFACE`). melonDS DS has most of it: it does not say its protocol, and waits for an answer without giving the time back, which a patch changes. The other cores get it by a patch, never an interface of BathynomOS's own. A core that opens sockets, as PPSSPP does, has its traffic put through it.
 - **The host and the other side** share one local socket, which the shell gives with `Link()` of [`org.bathynomos.Game1`](../../protocols/dbus/org.bathynomos.Game1.xml). Whole packets cross it ([`game-link.md`](../../protocols/game-link.md)). The sandbox of a game does not change.
 - **What is at the other end** is the host of another game on the same console, or the program that holds the connection to the other device ([0070](0070-one-home-of-paired-devices.md)). The host cannot tell.
 - **Two games are linked when their engines say the same `LinkProtocol`.** The core names it, and changes it with what its packets mean, so two versions of BathynomOS can play together until then. Which games have something to say to each other is for the games: Red with Blue, or a game of one console with that of the next, as it was.

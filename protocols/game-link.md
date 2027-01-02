@@ -45,8 +45,10 @@ of pairing.
   control interface, where `LinkState` is `held`, and keeps reading until
   Resumed or the end of the link. Its own `State` does not change.
 - **Time**: packets are read between two frames too, as soon as they come.
-- **What is refused**: a message without a whole header, or of an unknown kind,
-  ends the link. So does a packet that must arrive when the socket is full:
+- **What is refused**: a message without a whole header, too large, of an
+  unknown kind, or with other numbers than those of its two consoles ends the
+  link. So does one that cannot follow the one before: data or Paused from a
+  console that is paused, and Resumed from one that is not. So does a packet that must arrive when the socket is full:
   the other end has stopped reading without having said Paused. A packet that
   need not arrive is then dropped.
 - **Trust**: the data comes from another console. The engine gives it to the

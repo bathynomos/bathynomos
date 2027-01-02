@@ -25,7 +25,7 @@ const EVERYONE: u8 = 0xFF;
 #[derive(Debug)]
 pub struct Link {
     socket: OwnedFd,
-    /// The number of this console.
+    /// The number of this console: 0 or 1.
     number: u8,
     buffer: Box<[u8]>,
     held: bool,
@@ -93,11 +93,14 @@ impl Link {
         }
     }
 
-    /// The next packet for the core, if one has come.
+    /// The next packet for the core, if one has come. There is none beyond the pause of the other
+    /// console until this is called again.
     pub fn next(&mut self) -> Option<Packet> {
         while !self.over {
-            let len = match recv(&self.socket, &mut self.buffer[..], RecvFlags::DONTWAIT) {
-                Ok((len, _)) => len,
+            let flags = RecvFlags::DONTWAIT | RecvFlags::TRUNC;
+            let len = match recv(&self.socket, &mut self.buffer[..], flags) {
+                // The size of the whole message, also of one that does not fit.
+                Ok((_, len)) => len,
                 Err(Errno::INTR) => continue,
                 Err(Errno::AGAIN) => return None,
                 Err(error) => {
@@ -110,25 +113,32 @@ impl Link {
                 self.over = true;
                 return None;
             }
-            let Some((&[kind, _, from, to], data)) =
-                self.buffer[..len].split_first_chunk::<HEADER>()
+            let Some((&[kind, _, from, to], data)) = self
+                .buffer
+                .get(..len)
+                .and_then(|packet| packet.split_first_chunk::<HEADER>())
             else {
-                self.end(&"a packet without a header");
+                self.end(&"a packet without a header, or too large");
                 return None;
             };
-            if to != self.number && to != EVERYONE {
-                continue;
+            if from != 1 - self.number || ![self.number, EVERYONE].contains(&to) {
+                self.end(&"a packet between other consoles");
+                return None;
             }
-            match kind {
-                DATA => {
+            match (kind, self.held) {
+                (DATA, false) => {
                     return Some(Packet {
                         from: from.into(),
                         data: data.to_vec(),
                     });
                 }
-                PAUSED => self.held = true,
-                RESUMED => self.held = false,
-                _ => self.end(&"a packet of an unknown kind"),
+                // The game stops first, and what follows is read then.
+                (PAUSED, false) => {
+                    self.held = true;
+                    return None;
+                }
+                (RESUMED, true) => self.held = false,
+                _ => self.end(&"a packet that has no place here"),
             }
         }
         None
@@ -178,15 +188,6 @@ mod tests {
     }
 
     #[test]
-    fn a_packet_for_another_console_is_passed_over() -> io::Result<()> {
-        let (mut one, mut other) = pair()?;
-        one.send(2, b"not for you", true);
-        one.send(1, b"for you", true);
-        assert_eq!(other.next(), from(0, b"for you"));
-        Ok(())
-    }
-
-    #[test]
     fn a_console_waits_while_the_other_is_paused() -> io::Result<()> {
         let (mut one, mut other) = pair()?;
         one.send(1, b"before", true);
@@ -206,6 +207,8 @@ mod tests {
         one.tell_paused(true);
         drop(one);
         assert_eq!(other.next(), None);
+        assert!(other.is_held());
+        assert_eq!(other.next(), None);
         assert!(other.is_over() && !other.is_held());
         Ok(())
     }
@@ -224,12 +227,32 @@ mod tests {
 
     #[test]
     fn what_is_not_a_packet_ends_the_link() -> io::Result<()> {
-        for bytes in [&[DATA][..], &[9, 0, 0, EVERYONE]] {
+        let too_large = vec![0; HEADER + MAX_DATA + 1];
+        for bytes in [
+            &[DATA][..],
+            &[9, 0, 0, EVERYONE],
+            &[DATA, 0, 1, 1],
+            &[DATA, 0, 0, 2],
+            &[RESUMED, RELIABLE, 0, EVERYONE],
+            &too_large,
+        ] {
             let (one, mut other) = pair()?;
             send(&one.socket, bytes, SendFlags::empty())?;
             assert_eq!(other.next(), None);
-            assert!(other.is_over());
+            assert!(other.is_over(), "{:?}", &bytes[..bytes.len().min(HEADER)]);
         }
+        Ok(())
+    }
+
+    #[test]
+    fn a_console_that_is_paused_sends_nothing() -> io::Result<()> {
+        let (mut one, mut other) = pair()?;
+        one.tell_paused(true);
+        one.send(1, b"more", true);
+        assert_eq!(other.next(), None);
+        assert!(!other.is_over());
+        assert_eq!(other.next(), None);
+        assert!(other.is_over());
         Ok(())
     }
 }

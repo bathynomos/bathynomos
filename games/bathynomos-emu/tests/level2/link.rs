@@ -11,9 +11,9 @@ use rustix::net::{
     AddressFamily, RecvFlags, SendFlags, SocketFlags, SocketType, recv, send, socketpair,
 };
 
-use crate::support::harness::{Session, wait_until};
+use crate::support::harness::{GameHost as _, Session, wait_until};
 use crate::test_core::{self, TestGames as _};
-use crate::{SERIAL, frame_count};
+use crate::{SAVE_FRAME, SERIAL, frame_count, saved_frame};
 
 const DATA: u8 = 0;
 const PAUSED: u8 = 1;
@@ -121,6 +121,9 @@ fn linked_games_pause_together() -> anyhow::Result<()> {
     ensure!(client.link(socket.as_fd(), 0)?);
     drop(socket);
 
+    let saves = session.save_dir()?;
+    while other.hear_frame()? <= SAVE_FRAME + 10 {}
+    ensure!(saved_frame(&saves).is_none(), "the save came too soon");
     let first = other.hear_frame()?;
     let mut last = other.hear_frame()?;
     ensure!(last == first + 1);
@@ -134,7 +137,17 @@ fn linked_games_pause_together() -> anyhow::Result<()> {
     while !other.is_silent()? {
         last = other.hear_frame()?;
     }
-    thread::sleep(Duration::from_millis(300));
+    ensure!(
+        saved_frame(&saves).is_some(),
+        "no save when the game stopped"
+    );
+    let recording = session.audio().record(&session.dir().join("held.wav"))?;
+    thread::sleep(Duration::from_millis(500));
+    let (silence_start, silence_end) = recording
+        .stop()?
+        .longest_silence(Duration::from_millis(10), 0.001)
+        .context("sound without the other console")?;
+    ensure!(silence_end - silence_start > Duration::from_millis(200));
     ensure!(other.is_silent()?, "the game went on without the other one");
 
     // This console pauses and resumes meanwhile, which starts nothing.
@@ -159,8 +172,17 @@ fn linked_games_pause_together() -> anyhow::Result<()> {
     ensure!(other.hear()? == [RESUMED, RELIABLE, 0, EVERYONE]);
     while other.hear()? != [DATA, RELIABLE, 0, 1, 2, 1] {}
 
-    // A console that leaves while it is paused holds nobody.
+    // The other console pauses during a pause of this one.
+    client.pause()?;
+    while other.hear()? != [PAUSED, RELIABLE, 0, EVERYONE] {}
     other.tell(&[PAUSED, RELIABLE, 1, EVERYONE])?;
+    client.resume()?;
+    ensure!(client.link_state()? == "held");
+    ensure!(other.hear()? == [RESUMED, RELIABLE, 0, EVERYONE]);
+    thread::sleep(Duration::from_millis(300));
+    ensure!(other.is_silent()?, "the game went on without the other one");
+
+    // A console that leaves while it is paused holds nobody.
     drop(other);
     let paused = frame_count(&session.capture()?);
     session.capture_until(|frame| frame_count(frame) > paused + 30)?;

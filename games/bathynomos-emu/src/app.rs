@@ -357,8 +357,6 @@ pub struct App {
     pacing: Pacing,
     adjustment: Adjustment,
     state: State,
-    /// The game waits for the one it is linked to, which is paused.
-    held: bool,
     /// Time the game ran before the current run.
     played: Duration,
     running_since: Option<Instant>,
@@ -471,7 +469,6 @@ impl App {
             pacing: Pacing::new(timing.fps),
             adjustment,
             state: State::Running,
-            held: false,
             played: Duration::ZERO,
             running_since: None,
             callback: None,
@@ -520,14 +517,14 @@ impl App {
     fn link_state(&self) -> LinkState {
         match &self.host.link {
             None => LinkState::None,
-            Some(_) if self.held => LinkState::Held,
+            Some(link) if link.is_held() => LinkState::Held,
             Some(_) => LinkState::Linked,
         }
     }
 
     /// Whether the game goes on: not while this console is paused, nor the one it is linked to.
     fn is_playing(&self) -> bool {
-        self.state == State::Running && !self.held
+        self.state == State::Running && self.link_state() != LinkState::Held
     }
 
     /// The save writer found out that the saves are, or are no longer, on
@@ -707,16 +704,23 @@ impl App {
             self.write_save_at_pause();
             return;
         }
-        if self.is_playing() {
-            self.halt();
-        }
         self.state = State::Paused;
+        self.stop_or_go_on();
         self.tell_link_paused(true);
         self.publisher.publish_paused(self.played);
         self.write_save_at_pause();
         self.publisher.publish_progress(self.console.progress());
         self.adjustment.paused();
         tracing::info!("paused");
+    }
+
+    /// Stops the game when it must not play, and has it go on once it must.
+    fn stop_or_go_on(&mut self) {
+        match (self.running_since.is_some(), self.is_playing()) {
+            (true, false) => self.halt(),
+            (false, true) => self.go_on(),
+            _ => {}
+        }
     }
 
     /// Stops the clock, the vibration and the sound of the game.
@@ -734,6 +738,7 @@ impl App {
     fn go_on(&mut self) {
         self.running_since = Some(Instant::now());
         self.pacing.restart();
+        self.adjustment.resumed();
         self.host.gamepads.set_rumble_held(false);
         if let Err(error) = self.host.audio.resume() {
             tracing::error!("cannot resume the audio: {error:#}");
@@ -756,14 +761,13 @@ impl App {
             return;
         }
         self.state = State::Running;
-        if let Some(option) = self.adjustment.resumed() {
+        if let Some(option) = self.adjustment.lighten_in_pause() {
             self.console.core.change_option(option);
         }
         self.tell_link_paused(false);
         tracing::info!("resumed");
-        if self.is_playing() {
-            self.go_on();
-        }
+        // The game goes on after this, unless the other console paused meanwhile.
+        self.receive_packets();
     }
 
     /// Links the game to that of another console, through `socket`, in the place of any link before.
@@ -827,6 +831,7 @@ impl App {
         if let Err(error) = watched {
             tracing::error!(%error, "cannot tell the loop of the link");
         }
+        self.drop_ended_link();
     }
 
     /// Takes what the linked console sent between two frames.
@@ -839,27 +844,46 @@ impl App {
             self.stop(Exit::Gpu);
             return;
         }
+        self.core_ran();
+    }
+
+    /// Obeys what the core did while it ran, in a frame or for a packet.
+    fn core_ran(&mut self) {
+        for achievement in self.console.unlocked() {
+            tracing::info!(achievement, "achievement unlocked");
+            self.publisher
+                .publish_unlocked(achievement, SystemTime::now());
+        }
+        if self.host.powered_off {
+            tracing::info!("the game turned the console off");
+            self.stop(Exit::Stopped);
+            return;
+        }
+        if let Some(timing) = self.host.timing.take() {
+            self.pacing.set_fps(timing.fps);
+            self.saves.set_frame_rate(timing.fps);
+            self.adjustment.set_period(self.pacing.frame_period());
+            self.host.audio.set_source_rate(timing.sample_rate);
+        }
         self.follow_link();
+    }
+
+    fn drop_ended_link(&mut self) {
+        if self.host.link.as_ref().is_some_and(Link::is_over) {
+            self.unlink();
+        }
     }
 
     /// Stops the game while the linked console is paused, and ends a link that is over.
     fn follow_link(&mut self) {
-        if self.host.link.as_ref().is_some_and(Link::is_over) {
-            self.unlink();
-        }
-        let held = self.host.link.as_ref().is_some_and(Link::is_held);
-        if held != self.held {
-            let was_playing = self.is_playing();
-            self.held = held;
-            if was_playing {
-                self.halt();
-                self.write_save_at_pause();
-                tracing::info!("waiting for the other console");
-            } else if self.is_playing() {
-                self.go_on();
-            }
-        }
+        self.drop_ended_link();
         self.publisher.publish_link(self.link_state());
+        let was_playing = self.running_since.is_some();
+        self.stop_or_go_on();
+        if was_playing && self.running_since.is_none() {
+            self.write_save_at_pause();
+            tracing::info!("waiting for the other console");
+        }
     }
 
     /// Emulates the frames due and shows the latest.
@@ -913,23 +937,10 @@ impl App {
                 }
             }
             self.host.frame_passed();
-            self.follow_link();
-            for achievement in self.console.unlocked() {
-                tracing::info!(achievement, "achievement unlocked");
-                self.publisher
-                    .publish_unlocked(achievement, SystemTime::now());
-            }
             self.saves.frame(self.console.media());
-            if self.host.powered_off {
-                tracing::info!("the game turned the console off");
-                self.stop(Exit::Stopped);
+            self.core_ran();
+            if self.exit.is_some() {
                 return;
-            }
-            if let Some(timing) = self.host.timing.take() {
-                self.pacing.set_fps(timing.fps);
-                self.saves.set_frame_rate(timing.fps);
-                self.adjustment.set_period(self.pacing.frame_period());
-                self.host.audio.set_source_rate(timing.sample_rate);
             }
         }
         self.host.audio.set_speed(self.pacing.speed());
