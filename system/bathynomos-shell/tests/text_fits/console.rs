@@ -712,6 +712,10 @@ impl Console {
                     id,
                     syspath: device(id),
                 },
+                ControllerEvent::Model {
+                    id,
+                    model: "2dc8:3106".to_owned(),
+                },
                 ControllerEvent::Player { id, number: id },
                 ControllerEvent::Active { id },
                 ControllerEvent::Done,

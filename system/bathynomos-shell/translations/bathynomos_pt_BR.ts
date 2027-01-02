@@ -673,8 +673,17 @@
 <context>
     <name>ControllerPage</name>
     <message>
+        <source>Choose the picture that looks like your controller. It&apos;s kept for every controller of this model.</source>
+        <translation>Escolha o desenho parecido com o seu controle. Ele vale para todos os controles deste modelo.</translation>
+    </message>
+    <message>
         <source>Forget this device</source>
         <translation>Esquecer dispositivo</translation>
+    </message>
+    <message>
+        <source>Button letters</source>
+        <extracomment>What is printed on the buttons of a controller: A, B, X and Y, or other signs.</extracomment>
+        <translation>Letras dos botões</translation>
     </message>
 </context>
 <context>
@@ -3792,6 +3801,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Um controle Nintendo confirma com A, à direita. “Botão de baixo” confirma no mesmo lugar em todos os controles.</translation>
     </message>
     <message>
+        <source>The console doesn&apos;t know the letters of a connected controller. Choose “Button letters” on its page.</source>
+        <extracomment>&quot;Button letters&quot; is the name of a setting, on the page of a controller.</extracomment>
+        <translation>O console não conhece as letras de um controle conectado. Escolha “Letras dos botões” na página dele.</translation>
+    </message>
+    <message>
         <source>Original layout keeps each button where the game&apos;s own controller had it. Matching labels puts A on the button marked A, when your controller has one.</source>
         <translation>“Disposição original” deixa cada botão onde estava no controle do jogo. “Letras do controle” põe A no botão marcado com A, se houver.</translation>
     </message>
@@ -5026,6 +5040,7 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     </message>
     <message>
         <source>Symbols</source>
+        <extracomment>The signs on a page of the keyboard, or those of a controller that has a cross, a circle, a square and a triangle in place of letters.</extracomment>
         <translation>Símbolos</translation>
     </message>
     <message>
@@ -5456,6 +5471,16 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>RetroAchievements password</source>
         <translation>Senha do RetroAchievements</translation>
+    </message>
+    <message>
+        <source>A at the bottom</source>
+        <extracomment>Where the button marked A is on a controller.</extracomment>
+        <translation>A embaixo</translation>
+    </message>
+    <message>
+        <source>A on the right</source>
+        <extracomment>Where the button marked A is on a controller.</extracomment>
+        <translation>A à direita</translation>
     </message>
     <message>
         <source>A file is missing: %1</source>

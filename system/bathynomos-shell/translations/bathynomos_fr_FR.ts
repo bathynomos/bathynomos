@@ -673,8 +673,17 @@
 <context>
     <name>ControllerPage</name>
     <message>
+        <source>Choose the picture that looks like your controller. It&apos;s kept for every controller of this model.</source>
+        <translation>Choisissez le dessin qui ressemble à votre manette. Il est retenu pour toutes les manettes de ce modèle.</translation>
+    </message>
+    <message>
         <source>Forget this device</source>
         <translation>Oublier cet appareil</translation>
+    </message>
+    <message>
+        <source>Button letters</source>
+        <extracomment>What is printed on the buttons of a controller: A, B, X and Y, or other signs.</extracomment>
+        <translation>Lettres des boutons</translation>
     </message>
 </context>
 <context>
@@ -3710,6 +3719,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Les couleurs de l’interface et ce qui se trouve derrière l’accueil. Chaque profil a le sien.</translation>
     </message>
     <message>
+        <source>The console doesn&apos;t know the letters of a connected controller. Choose “Button letters” on its page.</source>
+        <extracomment>&quot;Button letters&quot; is the name of a setting, on the page of a controller.</extracomment>
+        <translation>La console ne connaît pas les lettres d’une manette connectée. Choisissez «&#xa0;Lettres des boutons&#xa0;» sur sa page.</translation>
+    </message>
+    <message>
         <source>Gives your phone a file that helps to find what goes wrong.</source>
         <translation>Donne à votre téléphone un fichier qui aide à trouver ce qui ne va pas.</translation>
     </message>
@@ -4545,6 +4559,16 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Adresse de l’autre console</translation>
     </message>
     <message>
+        <source>A at the bottom</source>
+        <extracomment>Where the button marked A is on a controller.</extracomment>
+        <translation>A en bas</translation>
+    </message>
+    <message>
+        <source>A on the right</source>
+        <extracomment>Where the button marked A is on a controller.</extracomment>
+        <translation>A à droite</translation>
+    </message>
+    <message>
         <source>The console couldn&apos;t download the catalogue of %1.</source>
         <extracomment>%1 is the address of a catalogue of games and apps, such as &quot;example.org/games&quot;.</extracomment>
         <translation>La console n’a pas pu télécharger le catalogue de %1.</translation>
@@ -4885,6 +4909,7 @@ Leaves out a file that a program can do without.</extracomment>
     </message>
     <message>
         <source>Symbols</source>
+        <extracomment>The signs on a page of the keyboard, or those of a controller that has a cross, a circle, a square and a triangle in place of letters.</extracomment>
         <translation>Symboles</translation>
     </message>
     <message>

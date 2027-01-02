@@ -620,7 +620,7 @@ The first two are the colours of the interface, Dark and Light; the others are p
 
 **Confirm button** is about menus only ([interaction.md](interaction.md#confirm-button)). It shows whatever is connected, and applies from the next press.
 
-**Buttons in games** is about games only: menus keep their buttons whatever it says, and so do their glyphs. It applies at once, to the paused game too, on every controller according to its own marks. A controller that has none of the marks of the game's console, or whose family is unknown, keeps the original layout with either value. A console's button whose mark no controller has takes the place its [engine manifest](../../protocols/engine-manifest.md#buttons) gives it: C and Z of a six-button controller go to R and L. The D-pad, the sticks and HOME never move.
+**Buttons in games** is about games only: menus keep their buttons whatever it says, and so do their glyphs. It applies at once, to the paused game too, on every controller according to its own marks. A controller that has none of the marks of the game's console, or whose family is unknown, keeps the original layout with either value. While Matching labels finds a connected controller of an unknown family, the description says so: "The console doesn't know the letters of a connected controller. Choose “Button letters” on its page." A console's button whose mark no controller has takes the place its [engine manifest](../../protocols/engine-manifest.md#buttons) gives it: C and Z of a six-button controller go to R and L. The D-pad, the sticks and HOME never move.
 
 See [Controller pages](#controller-pages) for the controller page, the controller test and button layout.
 
@@ -688,6 +688,7 @@ Pages of Settings > Controllers. T3.
 Opened from the row of a controller or of a paired keyboard. Heading, in heading type: the device's name for a paired one, or else "Controller <n>". Rows, focus on the first:
 
 - "Test buttons" `caret-right` (shown while the controller is connected): opens the [controller test](#controller-test).
+- "Button letters" (shown while the controller is connected, unless it is part of the console or reports no model): what is printed on its face buttons, on left and right: Automatic (default), A at the bottom, A on the right, Symbols. Beside the rows, the four face buttons as the console now draws them, empty while it does not know. Description: "Choose the picture that looks like your controller. It's kept for every controller of this model." It applies at once, to hints, to [Confirm button](#controllers) and to Buttons in games ([ADR 0034](../adr/0034-button-layouts-of-games.md)).
 - "Forget this device" (shown for a paired device): opens [Forget a device](#forget-a-device).
 
 B returns to the row. The page closes with its row: that of a paired device when the device is forgotten or Bluetooth turns off, any other when the controller goes. The row follows a controller that is paired while its page is open. While a game is open, "Test buttons" is [unavailable](navigation.md#within-a-screen): greyed, with the reason line "Close <title> to test buttons", which A shows as a notice; while the game is [closing](navigation.md#end-of-a-game), the line is "<title> is closing". "Forget this device" comes with "Network and wireless".

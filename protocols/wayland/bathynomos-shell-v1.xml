@@ -112,6 +112,8 @@
              summary="set_confirm_button with a value confirm_choice does not have"/>
       <entry name="game_screens" value="7"
              summary="set_game_screens with an unknown layout, or a screen above 1"/>
+      <entry name="model_labels" value="8"
+             summary="set_model_labels with labels that are not a button_labels value"/>
     </enum>
 
     <request name="destroy" type="destructor"/>
@@ -328,7 +330,8 @@
     <enum name="button_labels">
       <description summary="the labels printed on a controller's face buttons">
         Taken from the udev property BATHYNOMOS_BUTTON_LABELS of the controller's
-        devices, which the image sets through udev hwdb (ADR 0012).
+        devices, which the image sets through udev hwdb (ADR 0012), unless
+        set_model_labels tells those of its model.
       </description>
       <entry name="position" value="0" summary="unknown: show position glyphs"/>
       <entry name="xbox" value="1" summary="A, B, X, Y"/>
@@ -443,6 +446,22 @@
       <arg name="labels" type="uint" enum="button_labels"/>
       <arg name="buttons" type="array"
            summary="16 game_button values, 32-bit unsigned integers in native byte order"/>
+    </request>
+
+    <request name="set_model_labels">
+      <description summary="what is printed on the controllers of a model">
+        The player says which labels the controllers of this model have: some
+        makers sell the same one with different labels, or with the identity
+        of another maker's (ADR 0034). model is a value of
+        bathynomos_controller_v1.model. The labels take the place of those the
+        console knows, for the controllers connected now and later; position
+        gives these back. Every controller whose labels change gets a
+        button_labels event. An empty model changes nothing, and unknown
+        labels are the model_labels error. It is the compositor's state: it
+        outlives this object and is not stored across compositor restarts.
+      </description>
+      <arg name="model" type="string"/>
+      <arg name="labels" type="uint" enum="button_labels"/>
     </request>
 
     <request name="set_vibration">
@@ -813,10 +832,20 @@
       <arg name="syspath" type="string"/>
     </event>
 
+    <event name="model">
+      <description summary="the model of the controller">
+        Sent once, before the first controllers_done: the vendor and the
+        product that its first source device reports, each in four lower case
+        hexadecimal digits, as "2dc8:3106". Empty when it reports none.
+      </description>
+      <arg name="model" type="string"/>
+    </event>
+
     <event name="button_labels">
       <description summary="the labels printed on this controller's face buttons">
-        Sent once, before the first controllers_done, whichever controller
-        bathynomos_shell_v1.button_labels follows.
+        Sent before the first controllers_done and whenever set_model_labels
+        changes them, each time followed by controllers_done, whichever
+        controller bathynomos_shell_v1.button_labels follows.
       </description>
       <arg name="labels" type="uint" enum="bathynomos_shell_v1.button_labels"/>
     </event>

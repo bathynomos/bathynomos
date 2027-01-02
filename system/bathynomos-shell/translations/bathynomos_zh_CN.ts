@@ -668,8 +668,17 @@
 <context>
     <name>ControllerPage</name>
     <message>
+        <source>Choose the picture that looks like your controller. It&apos;s kept for every controller of this model.</source>
+        <translation>选择与您的手柄相似的图片。它适用于此型号的所有手柄。</translation>
+    </message>
+    <message>
         <source>Forget this device</source>
         <translation>忘记此设备</translation>
+    </message>
+    <message>
+        <source>Button letters</source>
+        <extracomment>What is printed on the buttons of a controller: A, B, X and Y, or other signs.</extracomment>
+        <translation>按键字母</translation>
     </message>
 </context>
 <context>
@@ -3774,6 +3783,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>任天堂手柄用右侧的A键确认。“下方按键”让所有手柄在同一位置确认。</translation>
     </message>
     <message>
+        <source>The console doesn&apos;t know the letters of a connected controller. Choose “Button letters” on its page.</source>
+        <extracomment>&quot;Button letters&quot; is the name of a setting, on the page of a controller.</extracomment>
+        <translation>主机不知道某个已连接手柄的字母。请在该手柄的页面上选择“按键字母”。</translation>
+    </message>
+    <message>
         <source>Original layout keeps each button where the game&apos;s own controller had it. Matching labels puts A on the button marked A, when your controller has one.</source>
         <translation>“原版布局”让每个按键保持在游戏原版手柄上的位置。“匹配按键字母”会将A放在标着A的按键上（如手柄上有）。</translation>
     </message>
@@ -4999,6 +5013,7 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     </message>
     <message>
         <source>Symbols</source>
+        <extracomment>The signs on a page of the keyboard, or those of a controller that has a cross, a circle, a square and a triangle in place of letters.</extracomment>
         <translation>符号</translation>
     </message>
     <message>
@@ -5421,6 +5436,16 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>RetroAchievements password</source>
         <translation>RetroAchievements密码</translation>
+    </message>
+    <message>
+        <source>A at the bottom</source>
+        <extracomment>Where the button marked A is on a controller.</extracomment>
+        <translation>A在下方</translation>
+    </message>
+    <message>
+        <source>A on the right</source>
+        <extracomment>Where the button marked A is on a controller.</extracomment>
+        <translation>A在右侧</translation>
     </message>
     <message>
         <source>A file is missing: %1</source>

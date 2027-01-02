@@ -263,6 +263,19 @@ impl Dispatch<BathynomosShellV1, ()> for State {
                     .inputplumber
                     .set_game_buttons(labels, buttons);
             }
+            bathynomos_shell_v1::Request::SetModelLabels { model, labels } => {
+                let Some(labels) = labels_of(labels) else {
+                    shell.post_error(
+                        bathynomos_shell_v1::Error::ModelLabels,
+                        "not a button_labels value",
+                    );
+                    return;
+                };
+                state
+                    .bathynomos
+                    .inputplumber
+                    .set_model_labels(model, labels);
+            }
             bathynomos_shell_v1::Request::SetVibration { enabled } => {
                 state.bathynomos.inputplumber.set_vibration(enabled != 0);
             }

@@ -3,17 +3,36 @@
 //! headphones; and the page that pairs one (`docs/design/content.md`,
 //! "Controllers" and "Sound"; `docs/design/feedback.md`, "Bluetooth pairing").
 
+use std::collections::BTreeMap;
+
 use bathynomos_design::sounds::Sound;
+use bathynomos_games::{ButtonLayout, ButtonMarks};
 use bathynomos_wireless::bluetooth::{Code, Command, Device, DeviceId, Event, Failure, Kind};
 
+use super::settings::cycle;
 use super::{
-    Confirm, Controller, ControllerRow, Direction, Effect, NoticeKind, Place, Screen, Section,
-    SettingsRow, Shell, Sleep, Subject, bluetooth_effects,
+    Confirm, Connection, Controller, ControllerRow, Direction, Effect, NoticeKind, Place, Screen,
+    Section, SettingsRow, Shell, Sleep, Subject, bluetooth_effects,
 };
 
 /// Without a device found after this long, the page tells how to be found; the
 /// search goes on.
 pub const NOTHING_FOUND_MS: u64 = 30_000;
+
+/// What the player can say is printed on the buttons of a controller; none
+/// leaves it to the console.
+const MARKS_CHOICES: [Option<ButtonMarks>; 4] = [
+    None,
+    Some(ButtonMarks::Xbox),
+    Some(ButtonMarks::Nintendo),
+    Some(ButtonMarks::PlayStation),
+];
+
+/// Whether the player can say what is printed on `controller`: the console
+/// knows its own, and keeps the choice for a model.
+fn has_marks_row(controller: &Controller) -> bool {
+    controller.connection != Connection::BuiltIn && !controller.model.is_empty()
+}
 
 /// What the page that pairs shows, while it is open.
 #[derive(Debug, Clone, Default)]
@@ -175,9 +194,55 @@ impl Shell {
 
     /// The rows of the page open from the focused row.
     pub fn controller_rows(&self) -> Vec<ControllerRow> {
-        let test = self.focused_controller().map(|_| ControllerRow::Test);
+        let controller = self.focused_controller();
+        let test = controller.map(|_| ControllerRow::Test);
+        let marks = controller
+            .filter(|controller| has_marks_row(controller))
+            .map(|_| ControllerRow::Marks);
         let forget = self.focused_device().map(|_| ControllerRow::Forget);
-        test.into_iter().chain(forget).collect()
+        test.into_iter().chain(marks).chain(forget).collect()
+    }
+
+    /// The marks that the player says `controller` has; none when they left it
+    /// to the console.
+    pub fn chosen_marks(&self, controller: &Controller) -> Option<ButtonMarks> {
+        self.model_marks.get(&controller.model).copied()
+    }
+
+    /// The marks the player chose for models of controllers.
+    pub fn model_marks(&self) -> &BTreeMap<String, ButtonMarks> {
+        &self.model_marks
+    }
+
+    /// Whether the buttons of games are to follow marks that the player can
+    /// choose, on a controller whose marks are not known.
+    pub fn lacks_marks(&self) -> bool {
+        self.preferences.buttons_in_games == ButtonLayout::Matching
+            && self.controllers.as_slice().iter().any(|controller| {
+                controller.marks == ButtonMarks::Unknown && has_marks_row(controller)
+            })
+    }
+
+    /// Goes through the marks of the focused controller, for every one of its
+    /// model.
+    pub(super) fn change_marks(&mut self, forward: bool) -> Vec<Effect> {
+        let Some(controller) = self.focused_controller() else {
+            return Vec::new();
+        };
+        let model = controller.model.clone();
+        let mut chosen = self.chosen_marks(controller);
+        cycle(&mut chosen, &MARKS_CHOICES, forward);
+        match chosen {
+            Some(marks) => self.model_marks.insert(model.clone(), marks),
+            None => self.model_marks.remove(&model),
+        };
+        vec![
+            Effect::StoreSettings,
+            Effect::SetModelMarks {
+                model,
+                marks: chosen.unwrap_or_default(),
+            },
+        ]
     }
 
     /// The device focused last in `section`, even while its row is hidden.

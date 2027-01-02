@@ -709,6 +709,9 @@ impl NetworkRow {
 pub enum ControllerRow {
     /// Shows while it is a connected controller.
     Test,
+    /// What is printed on its face buttons; shows while it reports its model
+    /// and is not part of the console.
+    Marks,
     /// Asks to confirm; shows for a paired device.
     Forget,
 }

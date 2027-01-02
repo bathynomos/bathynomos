@@ -34,6 +34,7 @@ pub struct ControllersView {
     /// The one of the focused row, or that its device is.
     focused: Option<ConnectedView>,
     page_rows: Vec<ControllerRow>,
+    lacks_marks: bool,
     /// The game to close before a test, and whether it is closing.
     blocker: Option<(usize, bool)>,
     /// How many players take a number, while they do.
@@ -48,6 +49,8 @@ struct ConnectedView {
     name: String,
     battery: Option<u8>,
     marks: ButtonMarks,
+    /// Those the player chose; unknown when they left it to the console.
+    chosen_marks: ButtonMarks,
 }
 
 impl ControllersView {
@@ -57,11 +60,13 @@ impl ControllersView {
             name: controller.name.clone(),
             battery: shell.battery_of(controller),
             marks: controller.marks,
+            chosen_marks: shell.chosen_marks(controller).unwrap_or_default(),
         };
         Self {
             unpaired: shell.unpaired_controllers().map(connected).collect(),
             focused: shell.focused_controller().map(connected),
             page_rows: shell.controller_rows(),
+            lacks_marks: shell.lacks_marks(),
             blocker: shell.blocked_by(),
             order_len: shell.order_len(),
             order: shell
@@ -73,7 +78,7 @@ impl ControllersView {
 }
 
 impl ConnectedView {
-    fn entries(&self) -> [(&'static str, QVariant); 4] {
+    fn entries(&self) -> [(&'static str, QVariant); 5] {
         [
             ("player", QVariant::from(&self.player)),
             ("name", QVariant::from(&QString::from(self.name.as_str()))),
@@ -82,6 +87,10 @@ impl ConnectedView {
                 QVariant::from(&self.battery.map_or(-1, i32::from)),
             ),
             ("labels", QVariant::from(&button_labels(self.marks).repr)),
+            (
+                "chosenLabels",
+                QVariant::from(&button_labels(self.chosen_marks).repr),
+            ),
         ]
     }
 }
@@ -89,6 +98,7 @@ impl ConnectedView {
 pub fn controller_page_row(row: ControllerRow) -> ffi::ControllerPageRow {
     match row {
         ControllerRow::Test => ffi::ControllerPageRow::TestButtonsRow,
+        ControllerRow::Marks => ffi::ControllerPageRow::ButtonLettersRow,
         ControllerRow::Forget => ffi::ControllerPageRow::ForgetDeviceRow,
     }
 }
@@ -108,6 +118,10 @@ impl ShellController {
         rows.map(|&row| controller_page_row(row).repr)
             .collect::<Vec<_>>()
             .into()
+    }
+
+    pub(crate) fn lacks_button_letters(&self) -> bool {
+        self.controllers_view().lacks_marks
     }
 
     pub(crate) fn focused_controller(&self) -> QMap<QMapPair_QString_QVariant> {

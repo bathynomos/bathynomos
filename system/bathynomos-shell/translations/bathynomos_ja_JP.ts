@@ -668,8 +668,17 @@
 <context>
     <name>ControllerPage</name>
     <message>
+        <source>Choose the picture that looks like your controller. It&apos;s kept for every controller of this model.</source>
+        <translation>お使いのコントローラーに似た絵を選んでください。同じ機種のすべてのコントローラーに使われます。</translation>
+    </message>
+    <message>
         <source>Forget this device</source>
         <translation>この機器の登録解除</translation>
+    </message>
+    <message>
+        <source>Button letters</source>
+        <extracomment>What is printed on the buttons of a controller: A, B, X and Y, or other signs.</extracomment>
+        <translation>ボタンの文字</translation>
     </message>
 </context>
 <context>
@@ -3774,6 +3783,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Nintendoのコントローラーは右のAで決定します。「下のボタン」は、どのコントローラーでも同じ位置で決定します。</translation>
     </message>
     <message>
+        <source>The console doesn&apos;t know the letters of a connected controller. Choose “Button letters” on its page.</source>
+        <extracomment>&quot;Button letters&quot; is the name of a setting, on the page of a controller.</extracomment>
+        <translation>接続中のコントローラーの文字がわかりません。コントローラーのページで「ボタンの文字」を選んでください。</translation>
+    </message>
+    <message>
         <source>Original layout keeps each button where the game&apos;s own controller had it. Matching labels puts A on the button marked A, when your controller has one.</source>
         <translation>「オリジナル配置」は、各ボタンをゲームの純正コントローラーと同じ位置にします。「ボタン表記に合わせる」は、お使いのコントローラーにAがあれば、AをAと書かれたボタンにします。</translation>
     </message>
@@ -4999,6 +5013,7 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     </message>
     <message>
         <source>Symbols</source>
+        <extracomment>The signs on a page of the keyboard, or those of a controller that has a cross, a circle, a square and a triangle in place of letters.</extracomment>
         <translation>記号</translation>
     </message>
     <message>
@@ -5421,6 +5436,16 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>RetroAchievements password</source>
         <translation>RetroAchievementsのパスワード</translation>
+    </message>
+    <message>
+        <source>A at the bottom</source>
+        <extracomment>Where the button marked A is on a controller.</extracomment>
+        <translation>Aが下</translation>
+    </message>
+    <message>
+        <source>A on the right</source>
+        <extracomment>Where the button marked A is on a controller.</extracomment>
+        <translation>Aが右</translation>
     </message>
     <message>
         <source>A file is missing: %1</source>

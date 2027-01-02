@@ -113,10 +113,12 @@ pub enum GameButton {
 }
 
 /// The marks on the face buttons of the player's controller.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum ButtonMarks {
     /// Not known.
     #[default]
+    #[serde(rename = "position")]
     Unknown,
     Xbox,
     PlayStation,
@@ -377,6 +379,14 @@ mod tests {
             .zip(seen.front)
             .filter(|&(position, seen)| seen != Some(position))
             .collect()
+    }
+
+    #[test]
+    fn marks_are_stored_under_the_names_engines_get() -> TestResult {
+        for marks in ButtonMarks::ALL {
+            assert_eq!(serde_json::to_value(marks)?, marks.as_str());
+        }
+        Ok(())
     }
 
     #[test]

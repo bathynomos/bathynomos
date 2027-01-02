@@ -775,6 +775,8 @@ SETTINGS = [
                         effect=CLOSING),
                  accept("row:Test buttons", "Choose", when="controller-connected, game-open",
                         effect="greyed: notice Close <title> to test buttons"),
+                 press("left-right", "Adjust", on="row:Button letters", when="controller-connected",
+                       effect="change what is printed on the controllers of this model"),
                  forget("device-paired"), OPENER_GONE),
     page("Controller test", "content.md#controller-test", OPENER_GONE,
          fresh="none", menu_hint="Hold for menu",

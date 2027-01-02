@@ -1025,6 +1025,9 @@ impl ShellController {
             }
             Effect::PauseGame => Command::Pause,
             Effect::StopVibration => return self.vibration_stop_requested(),
+            Effect::SetModelMarks { model, marks } => {
+                return self.model_labels_requested(&QString::from(model), button_labels(marks));
+            }
             Effect::StartTest(controller) => return self.test_requested(controller),
             Effect::StopTest => return self.test_over(),
             Effect::SetPlayerOrder(controllers) => {
@@ -1816,6 +1819,18 @@ impl ShellController {
         } = link
         {
             self.handle_now(Input::Controller(ControllerEvent::Address { id, address }));
+        }
+    }
+
+    pub(crate) fn controller_model(self: Pin<&mut Self>, id: u32, model: &QString) {
+        let model = model.to_string();
+        self.handle_now(Input::Controller(ControllerEvent::Model { id, model }));
+    }
+
+    pub(crate) fn request_model_labels(mut self: Pin<&mut Self>) {
+        for (model, marks) in self.shell.model_marks().clone() {
+            self.as_mut()
+                .model_labels_requested(&QString::from(model), button_labels(marks));
         }
     }
 

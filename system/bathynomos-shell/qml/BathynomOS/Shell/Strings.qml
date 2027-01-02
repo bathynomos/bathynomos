@@ -1121,6 +1121,25 @@ QtObject {
         return layout === Shell.MatchingLabels ? qsTr("Matching labels") : qsTr("Original layout");
     }
 
+    // What the player says is printed on the buttons of a controller; the
+    // console tells by itself for Controller.Position.
+    function buttonLetters(labels) {
+        switch (labels) {
+        case Controller.Xbox:
+            //: Where the button marked A is on a controller.
+            return qsTr("A at the bottom");
+        case Controller.Nintendo:
+            //: Where the button marked A is on a controller.
+            return qsTr("A on the right");
+        case Controller.PlayStation:
+            //: The signs on a page of the keyboard, or those of a controller that has a cross, a circle, a square and a triangle in place of letters.
+            return qsTr("Symbols");
+        default:
+            //: A setting that follows another one by itself.
+            return qsTr("Automatic");
+        }
+    }
+
     // A button of a game's own console, as printed on it.
     function gameButton(mark) {
         switch (mark) {

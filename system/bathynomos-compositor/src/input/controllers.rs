@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 
-use crate::input::Appearance;
+use crate::input::{Appearance, ButtonLabels};
 
 /// Identifies a controller from its connection until it goes. Counts the
 /// connections since the compositor started and is never reused.
@@ -32,6 +32,9 @@ pub struct ControllerInfo {
     pub name: String,
     pub connection: ConnectionType,
     pub appearance: Appearance,
+    /// Its vendor and its product, as `bathynomos_controller_v1.model` writes
+    /// them; empty when unknown.
+    pub model: String,
     /// The sysfs path of the device its kernel driver is bound to; empty
     /// when unknown.
     pub syspath: String,
@@ -51,6 +54,8 @@ pub enum Delta {
     },
     /// Whether this controller can vibrate changed.
     Vibration(ControllerId),
+    /// The labels of this controller changed.
+    Labels(ControllerId),
     /// The controller whose input reached the shell last.
     Active(ControllerId),
     Done,
@@ -285,6 +290,25 @@ impl Registry {
         self.active
     }
 
+    /// The labels of the controller at `path` changed.
+    pub fn set_labels(&mut self, path: &str, labels: ButtonLabels) -> Vec<Delta> {
+        let Some(id) = self.id_of(path) else {
+            return Vec::new();
+        };
+        match self.controllers.get_mut(&id) {
+            Some(info) if info.appearance.labels != labels => {
+                info.appearance.labels = labels;
+                vec![Delta::Labels(id), Delta::Done]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The appearance of the controller whose input reached the shell last.
+    pub fn active_appearance(&self) -> Option<&Appearance> {
+        Some(&self.info(self.active?)?.appearance)
+    }
+
     /// The appearance to expect of the next input while no connected controller
     /// has reached the shell: that of player 1.
     pub fn expected_appearance(&self) -> Option<&Appearance> {
@@ -438,6 +462,7 @@ mod tests {
             name: format!("Pad {path}"),
             connection: ConnectionType::Usb,
             appearance: Appearance::default(),
+            model: String::new(),
             syspath: String::new(),
             vibrates: false,
         }
@@ -998,6 +1023,22 @@ mod tests {
         assert_eq!(registry.activate("b"), Some(Delta::Active(1)));
         assert_eq!(registry.activate("unknown"), None);
         assert_eq!(registry.active(), Some(1));
+    }
+
+    #[test]
+    fn labels_are_told_when_they_change() {
+        let mut registry = Registry::default();
+        connect(&mut registry, &["a", "b"]);
+        registry.activate("b");
+        let labels = ButtonLabels::Nintendo;
+        assert_eq!(
+            registry.set_labels("b", labels),
+            [Delta::Labels(1), Delta::Done]
+        );
+        assert_eq!(registry.set_labels("b", labels), []);
+        assert_eq!(registry.set_labels("unknown", labels), []);
+        let active = registry.active_appearance();
+        assert_eq!(active.map(|appearance| appearance.labels), Some(labels));
     }
 
     #[test]

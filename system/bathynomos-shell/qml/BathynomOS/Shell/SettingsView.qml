@@ -122,6 +122,8 @@ Item {
             return shell.networkSetsClock ? Strings.networkSetsClock : "";
         if (inNetwork)
             return networkPage.focusText;
+        if (inController)
+            return controllerPage.focusText;
         if (inAbout && shell.settingsPageFocus === 1)
             return qsTr("The licence text of each open-source component of the console.");
         if (inLicences)
@@ -148,6 +150,8 @@ Item {
             return themePicture;
         if (inStorageGames || storedGameFocus >= 0)
             return coverPicture;
+        if (inController && controllerPage.onLetters)
+            return lettersPicture;
         if (inController)
             return focusIcon === "game-controller" ? controllerPicture : iconPicture;
         if (inNetwork || inDrive || focusedRow === Shell.MyDevicesRow || inMyDevices && myDevices.focusIcon !== "")
@@ -235,7 +239,7 @@ Item {
             //: What left and right do on a setting: they go through its choices.
             label: qsTr("Adjust")
         };
-        if (inEngines && enginePages.onChoice)
+        if (inEngines && enginePages.onChoice || inController && controllerPage.onLetters)
             return [back, adjust];
         if (inZones || inAbout || inLicences || inLanguages || inThemes || inPhysicalKeyboards || inNetwork || inController || inStorageGames || inKeptSaves || inDrive || inEngines || opensPage(focusedRow, driveAt(shell.settingsFocus)) || focusedRow === Shell.DiskRow || focusedRow === Shell.NetworkRow || focusedRow === Shell.OtherNetworkRow)
             return [back,
@@ -543,6 +547,9 @@ Item {
         case Shell.ConfirmButtonRow:
             return qsTr("A Nintendo controller confirms with A, on the right. Bottom button confirms at the same place on every controller.");
         case Shell.ButtonsInGamesRow:
+            if (shell.lacksButtonLetters)
+                //: "Button letters" is the name of a setting, on the page of a controller.
+                return qsTr("The console doesn't know the letters of a connected controller. Choose “Button letters” on its page.");
             return qsTr("Original layout keeps each button where the game's own controller had it. Matching labels puts A on the button marked A, when your controller has one.");
         case Shell.InterfaceSoundsRow:
             return qsTr("Sounds when you move and choose in menus. Games are not affected.");
@@ -854,6 +861,15 @@ Item {
     }
 
     Component {
+        id: lettersPicture
+
+        FaceButtons {
+            metrics: root.metrics
+            buttonLabels: root.shell.focusedController.labels ?? Controller.Position
+        }
+    }
+
+    Component {
         id: keyboardPicture
 
         KeyboardPreview {
@@ -1138,6 +1154,7 @@ Item {
                 metrics: root.metrics
                 title: root.device?.name ?? Strings.controllerNumber(root.shell.focusedController.player ?? 0)
                 rows: root.shell.controllerPageRows
+                controller: root.shell.focusedController
                 focusedRow: root.inController ? root.shell.settingsPageFocus : -1
                 showsFocus: root.showsFocus
                 testBlocker: {

@@ -139,6 +139,7 @@ protected:
     void bathynomos_controller_v1_name(const QString &name) override;
     void bathynomos_controller_v1_connection(std::uint32_t connection) override;
     void bathynomos_controller_v1_device(const QString &syspath) override;
+    void bathynomos_controller_v1_model(const QString &model) override;
     void bathynomos_controller_v1_button_labels(std::uint32_t labels) override;
     void bathynomos_controller_v1_active() override;
     void bathynomos_controller_v1_player(std::uint32_t number) override;
@@ -569,6 +570,11 @@ void ControllerProxy::bathynomos_controller_v1_device(const QString &syspath)
     m_controller.controllerDevice(m_id, syspath);
 }
 
+void ControllerProxy::bathynomos_controller_v1_model(const QString &model)
+{
+    m_controller.controllerModel(m_id, model);
+}
+
 void ControllerProxy::bathynomos_controller_v1_button_labels(std::uint32_t labels)
 {
     m_controller.controllerLabels(m_id, static_cast<Controller::ButtonLabels>(labels));
@@ -695,6 +701,12 @@ bool ShellHost::bind()
                 m_protocol->setGameButtons(labels, buttons);
             },
             Qt::QueuedConnection);
+    connect(&m_controller, &ShellController::modelLabelsRequested, this,
+            [this](const QString &model, Controller::ButtonLabels labels) {
+                m_protocol->set_model_labels(model, static_cast<std::uint32_t>(labels));
+            },
+            Qt::QueuedConnection);
+    m_controller.requestModelLabels();
     m_protocol->set_vibration(m_controller.vibration());
     connect(&m_controller, &ShellController::vibrationChanged, this,
             [this] { m_protocol->set_vibration(m_controller.vibration()); }, Qt::QueuedConnection);

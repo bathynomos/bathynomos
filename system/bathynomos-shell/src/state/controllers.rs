@@ -23,6 +23,8 @@ pub enum ControllerEvent {
     Connection { id: u32, connection: Connection },
     /// `bathynomos_controller_v1.device`.
     Device { id: u32, syspath: PathBuf },
+    /// `bathynomos_controller_v1.model`.
+    Model { id: u32, model: String },
     /// Its Bluetooth address, read from the device it names, once known.
     Address { id: u32, address: String },
     /// `bathynomos_controller_v1.button_labels`.
@@ -58,6 +60,8 @@ pub struct Controller {
     pub connection: Connection,
     /// Its device in sysfs; empty when unknown.
     pub syspath: PathBuf,
+    /// Its vendor and its product; empty when unknown.
+    pub model: String,
     /// Of its Bluetooth device, in lower case.
     pub address: Option<String>,
     /// Those on its face buttons.
@@ -121,6 +125,11 @@ impl Controllers {
             ControllerEvent::Device { id, syspath } => {
                 if let Some(controller) = self.pending.get_mut(&id) {
                     controller.syspath = syspath;
+                }
+            }
+            ControllerEvent::Model { id, model } => {
+                if let Some(controller) = self.pending.get_mut(&id) {
+                    controller.model = model;
                 }
             }
             ControllerEvent::Marks { id, marks } => {

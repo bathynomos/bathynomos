@@ -4557,6 +4557,7 @@ fn settings_view(shell: &Shell) -> View {
             let row = |row| {
                 let name = match row {
                     ControllerRow::Test => "Test buttons",
+                    ControllerRow::Marks => "Button letters",
                     ControllerRow::Forget => "Forget this device",
                 };
                 Element::named("row", name)
@@ -7283,6 +7284,7 @@ impl State {
             profiles,
             // They tell where buttons are, not where anything leads.
             game_layouts: _,
+            model_marks: _,
             engine_choices,
             // They tell where the screens of a game are.
             game_screens: _,
@@ -10049,6 +10051,7 @@ fn connected(id: u32, address: Option<String>) -> impl Iterator<Item = Controlle
     [
         ControllerEvent::Connected { id },
         ControllerEvent::Connection { id, connection },
+        model(id),
         ControllerEvent::Player { id, number: 1 },
     ]
     .into_iter()
@@ -10056,11 +10059,18 @@ fn connected(id: u32, address: Option<String>) -> impl Iterator<Item = Controlle
     .chain([ControllerEvent::Done])
 }
 
+/// The model of the controllers.
+fn model(id: u32) -> ControllerEvent {
+    let model = "2dc8:3106".to_owned();
+    ControllerEvent::Model { id, model }
+}
+
 /// The controller of the second player connects.
-fn second_player() -> [ControllerEvent; 3] {
+fn second_player() -> [ControllerEvent; 4] {
     let id = CONTROLLERS[1];
     [
         ControllerEvent::Connected { id },
+        model(id),
         ControllerEvent::Player { id, number: 2 },
         ControllerEvent::Done,
     ]

@@ -2497,6 +2497,12 @@ when = "controller-connected, game-open"
 effect = "greyed: notice Close <title> to test buttons"
 hint = "Choose"
 [[node.action]]
+button = "left-right"
+on = "row:Button letters"
+when = "controller-connected"
+effect = "change what is printed on the controllers of this model"
+hint = "Adjust"
+[[node.action]]
 button = "A"
 on = "row:Forget this device"
 when = "device-paired"

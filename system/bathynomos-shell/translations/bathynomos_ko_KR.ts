@@ -668,8 +668,17 @@
 <context>
     <name>ControllerPage</name>
     <message>
+        <source>Choose the picture that looks like your controller. It&apos;s kept for every controller of this model.</source>
+        <translation>사용 중인 컨트롤러와 비슷한 그림을 선택하세요. 같은 모델의 모든 컨트롤러에 적용돼요.</translation>
+    </message>
+    <message>
         <source>Forget this device</source>
         <translation>이 기기 등록 해제</translation>
+    </message>
+    <message>
+        <source>Button letters</source>
+        <extracomment>What is printed on the buttons of a controller: A, B, X and Y, or other signs.</extracomment>
+        <translation>버튼 글자</translation>
     </message>
 </context>
 <context>
@@ -3774,6 +3783,11 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Nintendo 컨트롤러는 오른쪽의 A로 확인해요. “아래쪽 버튼”은 모든 컨트롤러에서 같은 위치로 확인해요.</translation>
     </message>
     <message>
+        <source>The console doesn&apos;t know the letters of a connected controller. Choose “Button letters” on its page.</source>
+        <extracomment>&quot;Button letters&quot; is the name of a setting, on the page of a controller.</extracomment>
+        <translation>연결된 컨트롤러의 글자를 알 수 없어요. 컨트롤러 페이지에서 “버튼 글자”를 선택하세요.</translation>
+    </message>
+    <message>
         <source>Original layout keeps each button where the game&apos;s own controller had it. Matching labels puts A on the button marked A, when your controller has one.</source>
         <translation>“원래 배치”는 원래 게임 컨트롤러의 버튼 위치를 유지해요. “버튼 글자 맞춤”은 컨트롤러에 A 표시 버튼이 있으면 A를 그 버튼에 둬요.</translation>
     </message>
@@ -4999,6 +5013,7 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     </message>
     <message>
         <source>Symbols</source>
+        <extracomment>The signs on a page of the keyboard, or those of a controller that has a cross, a circle, a square and a triangle in place of letters.</extracomment>
         <translation>기호</translation>
     </message>
     <message>
@@ -5421,6 +5436,16 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>RetroAchievements password</source>
         <translation>RetroAchievements 비밀번호</translation>
+    </message>
+    <message>
+        <source>A at the bottom</source>
+        <extracomment>Where the button marked A is on a controller.</extracomment>
+        <translation>A가 아래쪽</translation>
+    </message>
+    <message>
+        <source>A on the right</source>
+        <extracomment>Where the button marked A is on a controller.</extracomment>
+        <translation>A가 오른쪽</translation>
     </message>
     <message>
         <source>A file is missing: %1</source>

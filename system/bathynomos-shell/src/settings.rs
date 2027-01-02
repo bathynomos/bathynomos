@@ -10,7 +10,8 @@ use std::str::FromStr;
 
 use bathynomos_design::text_entry::Arrangement;
 use bathynomos_games::{
-    BackButtons, ButtonLayout, ButtonPlaces, GameId, Picture, PictureSettings, Surround, SystemId,
+    BackButtons, ButtonLayout, ButtonMarks, ButtonPlaces, GameId, Picture, PictureSettings,
+    Surround, SystemId,
 };
 use bathynomos_library::GamesDriveId;
 use serde::de::DeserializeOwned;
@@ -28,6 +29,9 @@ pub struct Settings {
     pub displays: Memory,
     /// The buttons of the games that do not follow the console's setting.
     pub game_layouts: BTreeMap<GameId, GameLayout>,
+    /// The marks that the player says the controllers of a model have, by
+    /// `bathynomos_controller_v1.model`.
+    pub model_marks: BTreeMap<String, ButtonMarks>,
     /// The ids of the engines of the player's that run a system in place of the one that
     /// would without a choice.
     pub engine_choices: HashMap<SystemId, String>,
@@ -320,6 +324,8 @@ struct Stored {
     displays: Vec<StoredDisplay>,
     /// By game id.
     game_buttons: BTreeMap<String, GameLayout>,
+    /// By model of controller.
+    button_labels: BTreeMap<String, ButtonMarks>,
     /// By system id.
     engines: BTreeMap<String, String>,
     /// By game id.
@@ -443,12 +449,15 @@ impl Settings {
             .map(|display| (display.key, display.mode))
             .collect();
         let game_layouts = reader.take_by_id("game-buttons");
+        let mut model_marks: BTreeMap<_, _> = reader.take_by_id("button-labels");
+        model_marks.retain(|_, marks| *marks != ButtonMarks::Unknown);
         let game_screens = reader.take_by_id("game-screens");
         let engine_choices = reader.take_by_id("engines");
         Self {
             preferences,
             displays,
             game_layouts,
+            model_marks,
             engine_choices,
             game_screens,
         }
@@ -508,6 +517,7 @@ impl Settings {
                 })
                 .collect(),
             game_buttons: by_id(&self.game_layouts),
+            button_labels: self.model_marks.clone(),
             game_screens: by_id(&self.game_screens),
             engines: by_id(&self.engine_choices),
         };
@@ -744,6 +754,10 @@ mod tests {
                 },
             ),
         ]);
+        settings.model_marks = BTreeMap::from([
+            ("045e:028e".into(), ButtonMarks::Nintendo),
+            ("2dc8:3106".into(), ButtonMarks::Xbox),
+        ]);
         settings.game_screens = BTreeMap::from([(
             GameId::from_digest([1; 32]),
             GameScreens {
@@ -815,6 +829,11 @@ layout = "a layout of a newer version"
 [game-buttons.not-a-game]
 layout = "original"
 
+[button-labels]
+"2dc8:3106" = "nintendo"
+"2dc8:3107" = "position"
+"2dc8:3108" = "the labels of a newer version"
+
 [engines]
 gba = "a-runner"
 nes = 4
@@ -879,6 +898,10 @@ layout = "stacked"
         assert_eq!(
             settings.engine_choices,
             HashMap::from([(SystemId::Gba, "a-runner".into())])
+        );
+        assert_eq!(
+            settings.model_marks,
+            BTreeMap::from([("2dc8:3106".into(), ButtonMarks::Nintendo)])
         );
         let custom = toml::from_str("a = \"l1\"\nb = \"east\"")?;
         assert_eq!(

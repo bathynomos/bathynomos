@@ -22,7 +22,7 @@ use bathynomos_components::Component;
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{self, Charset, Kind, Limit, Phase, Request};
 use bathynomos_design::themes::THEMES;
-use bathynomos_games::{Exit, GameId, Position, SaveError, Termination};
+use bathynomos_games::{ButtonMarks, Exit, GameId, Position, SaveError, Termination};
 use bathynomos_library::{
     Achievement, AchievementCount, AchievementProgress, AchievementState, Addition, Additions,
     Answer, Carrier, Catalogue, CatalogueAddress, DISC_READER, DriveContents, EngineFiles,
@@ -1543,6 +1543,37 @@ fn controllers(check: &mut Check, scale: UiScale) -> Result<()> {
         &mut console,
         "ControllerTestPage",
         "the test of a controller",
+    );
+
+    let mut console = Console::new(1, scale)?;
+    console.open_controllers();
+    console.press(Action::Accept);
+    console.press(Action::Down);
+    for (letters, marks) in [
+        ("Automatic", ButtonMarks::Unknown),
+        ("A at the bottom", ButtonMarks::Xbox),
+        ("A on the right", ButtonMarks::Nintendo),
+        ("Symbols", ButtonMarks::PlayStation),
+    ] {
+        console.input(Input::Controller(ControllerEvent::Marks { id: 1, marks }));
+        console.input(Input::Controller(ControllerEvent::Done));
+        check.home(
+            &mut console,
+            "ControllerPage",
+            &format!("the letters of a controller, {letters}"),
+        );
+        console.press(Action::Right);
+    }
+
+    let mut console = Console::new(1, scale)?;
+    console.open_controllers();
+    // Past the two controllers and Confirm button.
+    console.presses(&[Action::Down; 3]);
+    console.press(Action::Right);
+    check.home(
+        &mut console,
+        "SettingsView",
+        "settings, a controller whose letters are not known",
     );
 
     let mut console = Console::new(1, scale)?;
