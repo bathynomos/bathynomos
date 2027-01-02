@@ -799,10 +799,12 @@ ExecStart=/usr/bin/alsactl --no-ucm --no-init-fallback --file {TELEVISION_CONTRO
 
 /// Commands of a user unit that play a sound, wait for it to come out of the speakers, then
 /// follow it to a television that is plugged in, to headphones, which come first, back to the
-/// television and back to the speakers. The image has no grep.
+/// television and back to the speakers. Both cards have speakers, and the sound server finds them
+/// in any order, so those of either will do. The image has no grep.
 fn move_the_sound() -> String {
-    const SPEAKERS: &str = "0.analog-stereo";
-    const TELEVISION: &str = "1.hdmi-stereo";
+    const SPEAKERS: &str = ".analog-stereo";
+    const HEADPHONES: &str = "snd_aloop.0.analog-stereo";
+    const TELEVISION: &str = "snd_aloop.1.hdmi-stereo";
     let wait_for = |command: &str, text: &str| {
         format!(
             "ExecStart=/usr/bin/timeout 30 sh -c 'until case $$({command}) in *\"{text}\"*) ;; *) false ;; esac; do sleep 0.2; done'\n"
@@ -814,12 +816,7 @@ fn move_the_sound() -> String {
             &format!("analog-output-{route}"),
         )
     };
-    let heard_from = |sink: &str| {
-        wait_for(
-            "pw-link --links",
-            &format!("|-> alsa_output.platform-snd_aloop.{sink}:playback_FL"),
-        )
-    };
+    let heard_from = |sink: &str| wait_for("pw-link --links", &format!("{sink}:playback_FL"));
     let jack = |card: &str, jack: &str, plugged: &str| {
         format!(
             "ExecStart=/usr/bin/amixer --quiet --card {card} cset \"iface=CARD,name='{jack} Jack'\" {plugged}\n"
@@ -837,7 +834,7 @@ fn move_the_sound() -> String {
         heard_from(TELEVISION),
         headphones("on"),
         route("headphones"),
-        heard_from(SPEAKERS),
+        heard_from(HEADPHONES),
         headphones("off"),
         heard_from(TELEVISION),
         television("off"),
