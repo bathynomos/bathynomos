@@ -905,7 +905,7 @@ Type=oneshot
 ExecStart=/usr/bin/test -O {FIRST_BOOT_RECORD}
 ExecStart={language_chosen}
 ExecStart={in_french}
-ExecStart=/usr/bin/test -e /sys/block/dm-0/slaves/vda{verity} -a -e /sys/block/dm-0/slaves/vda{system}
+ExecStart=/usr/bin/test -e /sys/block/dm-0/slaves/nvme0n1p{verity} -a -e /sys/block/dm-0/slaves/nvme0n1p{system}
 "
     )
 }
@@ -1756,6 +1756,13 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
             );
         }
         Scenario::Rescue => cmdline.push_str(" systemd.unit=rescue.target"),
+        // Linux ignores the identifiers of QEMU's NVMe disks, which older versions got wrong.
+        Scenario::Install => {
+            let _ = write!(
+                cmdline,
+                " systemd.wants={GAMEPAD_UNIT} nvme.quirks=1b36:0010:^bogus_nid"
+            );
+        }
         Scenario::Games => {
             let _ = write!(
                 cmdline,
@@ -1767,7 +1774,6 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
         }
         Scenario::Controller
         | Scenario::ProblemReport
-        | Scenario::Install
         | Scenario::TwoDiscs
         | Scenario::SeveralConsoles
         | Scenario::MachineFit
