@@ -55,7 +55,7 @@ jobs:
       - id: built
         uses: ./.github/actions/changes
         with:
-          related: |
+          related: |-
             ^(cores|libraries)/[^/]+/(patches/|recipe\.toml$)
             ^rust-toolchain\.toml$
             ^xtask/src/(cores|licenses)/
