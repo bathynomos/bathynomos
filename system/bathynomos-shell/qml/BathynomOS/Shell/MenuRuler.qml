@@ -9,7 +9,7 @@ MenuRow {
     required property int count
     // What goes under a label: whether anything does, and what takes several lines.
     readonly property var under: {
-        const wrapped = new Set();
+        const wrapped = new Map();
         let any = false;
         for (let i = 0; i < count; ++i) {
             const row = root.entry(i);
@@ -17,15 +17,19 @@ MenuRow {
                 continue;
             any = true;
             if (advance(row.value) > room)
-                wrapped.add(row.value);
+                wrapped.set(row.value, row.valueLines ?? valueLines);
         }
         return {
             any: any,
-            wrapped: [...wrapped]
+            wrapped: Array.from(wrapped, ([value, lines]) => ({
+                        value: value,
+                        lines: lines
+                    }))
         };
     }
 
-    // The `{ text, value }` of the row at an index: each list gives its own.
+    // The `{ text, value, valueLines }` of the row at an index, the last one where it is
+    // not that of the others: each list gives its own.
     function entry(index: int): var {
         return {
             text: "",
@@ -46,14 +50,14 @@ MenuRow {
             model: root.under.wrapped
 
             delegate: UiText {
-                required property string modelData
+                required property var modelData
 
                 width: root.room
                 metrics: root.metrics
                 wrapMode: Text.Wrap
-                maximumLineCount: root.valueLines
+                maximumLineCount: modelData.lines
                 elide: Text.ElideRight
-                text: modelData
+                text: modelData.value
             }
         }
     }

@@ -53,30 +53,39 @@ Item {
                 value: scan > 0 ? standing(program) : ""
             };
         }
-        return {
-            text: scan > 0 ? shell.foundTitle(index) : "",
-            value: scan > 0 ? findStanding(index) : ""
-        };
+        return Object.assign({
+            text: scan > 0 ? shell.foundTitle(index) : ""
+        }, scan > 0 ? findStanding(index) : {
+            value: ""
+        });
     }
 
-    function findStanding(index: int): string {
+    // The value of the row of a game: only one that holds the title of another is cut.
+    function findStanding(index: int): var {
+        const own = value => ({
+                    value: value
+                });
+        const titled = value => ({
+                    value: value,
+                    valueLines: 2
+                });
         if (shell.foundOnConsole(index))
-            return qsTr("Already on the console");
+            return own(qsTr("Already on the console"));
         const into = shell.importGoesInto[index] ?? -1;
         const beside = shell.foundWith(index);
         const game = into >= 0 ? shell.titleName(into) : beside >= 0 ? shell.foundTitle(beside) : "";
         switch (shell.foundKind(index)) {
         case Shell.UpdateTitle:
             //: Of an update on a USB drive: %1 is the title of its game.
-            return game !== "" ? qsTr("Update for %1").arg(game) : Strings.gameMissing;
+            return game !== "" ? titled(qsTr("Update for %1").arg(game)) : own(Strings.gameMissing);
         case Shell.AddOnTitle:
             //: Of an add-on on a USB drive: %1 is the title of its game.
-            return game !== "" ? qsTr("Add-on for %1").arg(game) : Strings.gameMissing;
+            return game !== "" ? titled(qsTr("Add-on for %1").arg(game)) : own(Strings.gameMissing);
         }
         if (into >= 0)
             //: Of an update or an add-on on a USB drive: %1 is the title of the game that it goes into.
-            return qsTr("For %1").arg(game);
-        return shell.foundRuns(index) ? Strings.size(shell.foundBytes(index)) : qsTr("Can't run on this console");
+            return titled(qsTr("For %1").arg(game));
+        return own(shell.foundRuns(index) ? Strings.size(shell.foundBytes(index)) : qsTr("Can't run on this console"));
     }
 
     function standing(program: int): string {
@@ -104,7 +113,6 @@ Item {
         leadingWidth: root.metrics.rowArt
         toggles: root.games > 0
         opensPage: root.games === 0
-        valueLines: 2
         count: root.count
 
         // Read again when another scan replaces this one.
@@ -290,7 +298,7 @@ Item {
                     icon: isCatalogue ? "books" : ""
                     text: entry.text
                     value: entry.value
-                    valueLines: 2
+                    valueLines: entry.valueLines ?? ruler.valueLines
                     toggles: program < 0
                     on: root.shell.importIncluded[place] ?? false
                     opensPage: program >= 0

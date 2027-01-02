@@ -980,7 +980,7 @@ Heading: "Engines". The row in Settings says "Add, remove and choose the engines
 | Row | Shown | Value | Action |
 |---|---|---|---|
 | Add an engine `caret-right` | Always | — | Opens [Add an engine](#add-an-engine) |
-| One row per engine, by name `caret-right` | With any engine | Its systems by name, or "Can't be used" | Opens the [engine page](#engine-page) |
+| One row per engine, by name `caret-right` | With any engine | Its systems by name, on two lines at most, or "Can't be used" | Opens the [engine page](#engine-page) |
 | *Which engine runs* (section) | One row per system that BathynomOS's engine and one of the player's both run, or two of the player's | The name of the engine in use, "BathynomOS" for its own | A choice in place, as any [value](experience.md#settings). Its explanation is "It runs the next game that you start. Each engine keeps its own saves.": an open game keeps its engine, with its buttons, and [ADR 0073](../adr/0073-what-a-player-engine-may-declare.md) has the saves. The choice of an engine that goes stands if it comes back |
 
 ### Add an engine
