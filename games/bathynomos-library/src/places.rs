@@ -24,7 +24,9 @@ use rusqlite::{OptionalExtension, params};
 use tracing::{info, warn};
 
 use crate::import::STORAGE_RESERVE;
-use crate::library::{Library, Result, decoded, delete_entry, lock, remove_tree, sql_size, sync_dir};
+use crate::library::{
+    Library, Result, decoded, delete_entry, lock, remove_tree, sql_size, sync_dir,
+};
 
 /// The UUID of the file system of a drive for games: its name in whatever port it is.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
