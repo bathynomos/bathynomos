@@ -30,11 +30,11 @@ pub struct Settings {
 
 #[derive(Default)]
 struct State {
-    /// Its processes do not run: what is asked of it waits.
+    /// Its processes do not run: what it is told to do waits.
     frozen: bool,
     paused: bool,
     save_error: String,
-    /// What it will find the next time that it writes the save.
+    /// A change of `save_error`, told once it is not frozen.
     untold_save_error: Option<String>,
     settings: Settings,
 }

@@ -101,8 +101,7 @@ impl FakeSystemd {
     }
 
     /// The engine cannot write the save from now on, for the reason `error` of its `SaveError`
-    /// property; empty when it can. One
-    /// that is frozen finds out as it goes on.
+    /// property; empty when it can. One that is frozen tells it once it goes on.
     pub fn fail_saves(&self, error: &str) -> zbus::Result<()> {
         self.with_unit(async |unit| unit.engine().fail_saves(error).await)
     }
