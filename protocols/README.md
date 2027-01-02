@@ -22,7 +22,7 @@ Standard interfaces used instead of private ones:
 
 - `xdg_toplevel` for every window, shell and game; `bathynomos_shell_v1.set_role`
   only labels the shell's toplevels. With Qt Quick, the shell
-  (`crates/bathynomos-shell/cpp/shell_host.cpp`) sends it for the window's first
+  (`system/bathynomos-shell/cpp/shell_host.cpp`) sends it for the window's first
   surface right after `QWindow::create()`, since Qt creates that surface in
   the platform window's constructor and emits `wlSurfaceCreated` before any
   handler can be connected, then from a direct-connected handler of

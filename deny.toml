@@ -5,6 +5,8 @@ targets = [
     # The home service.
     "x86_64-unknown-linux-musl",
     "aarch64-unknown-linux-musl",
+    # Novels on BathynomOS Paper.
+    "armv7-unknown-linux-musleabihf",
     # The preparation tool.
     "x86_64-pc-windows-msvc",
 ]
@@ -22,8 +24,12 @@ allow = [
     "Apache-2.0 WITH LLVM-exception",
     "BSD-2-Clause",
     "BSD-3-Clause",
+    "CDLA-Permissive-2.0",
+    "IJG",
     "ISC",
+    "LGPL-2.1",
     "Unicode-3.0",
+    "WTFPL",
     "Zlib",
 ]
 confidence-threshold = 0.9

@@ -54,7 +54,7 @@ The licences of what BathynomOS contains ask for its sources to be public ([sour
 
 ## Once: freeze the saves
 
-Before the first version that anyone installs, an alpha included, once no change to an engine or a core is left to merge, write the [kept saves](../crates/bathynomos-test-save/saves/README.md) again, merge them, and release from there. No later version writes them again.
+Before the beta, once no change to an engine or a core is left to merge, write the [kept saves](../tests/bathynomos-test-save/saves/README.md) again, merge them, and release from there. No later version writes them again.
 
 ## Once: register the address of catalogues
 
@@ -75,7 +75,7 @@ If another name is asked for, change it before the release.
 3. **Approve, twice.** The job "Sign the boot files" then waits, and GitHub notifies the project owner: "Review deployments", tick `release`, "Approve and deploy". A few minutes later, "Sign the list" waits in the same way: from this approval on, every console accepts the files. Approve only a run that you started yourself, and reject any other: it gets the keys. Before the first approval, have somebody read what changed in these jobs since the last release:
 
    ```sh
-   git log --patch v1.1.0..main -- .github/workflows/release.yml .github/actions crates/bathynomos-release Cargo.lock
+   git log --patch v1.1.0..main -- .github/workflows/release.yml .github/actions system/bathynomos-release Cargo.lock
    ```
 
    The signed files are then in a draft release. A run left waiting holds back the next ones, and fails after 30 days.
@@ -89,7 +89,7 @@ A version to try on a few machines before the first release, numbered below it, 
 
 Consoles look for updates in the latest release, which a pre-release never is ([ADR 0049](adr/0049-updates-over-the-network.md)). So no console is told of an alpha, and one that has it finds the first release as an ordinary update. The files of an alpha are on its own page among the [releases](https://github.com/bathynomos/bathynomos/releases), not on that of the latest version, where the [player's guide](guide.md) leads. The next alpha, if there is one, comes by USB drive.
 
-What a player does on an alpha counts: its saves and its library stay readable by every later version.
+An alpha settles no format: a later version may not read its saves nor its library, and is then installed anew. The notes of that version say so.
 
 ## Repairing a mistake
 

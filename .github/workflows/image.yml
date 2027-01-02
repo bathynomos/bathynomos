@@ -81,8 +81,9 @@ jobs:
       - id: shell
         uses: ./.github/actions/changes
         with:
-          unrelated: ^(docs|tools|LICENSES)/|\.md$|^(REUSE|sources)\.toml$|^\.github/workflows/(arm|arm64-packages|ci|endurance|image-arm64|keep|release|sources|tests)\.yml$|^image/(arm64|mkosi\.conf\.d/arm64)/
-      # The displays of a real machine are only driven in a VM.
+          unrelated: ^(app|docs|media|tools|LICENSES)/|\.md$|^(REUSE|sources)\.toml$|^\.github/workflows/(arm|arm64-packages|ci|endurance|image-arm64|keep|release|sources|tests)\.yml$|^image/(arm64|mkosi\.conf\.d/arm64)/
+      # The displays of a real machine are only driven in a VM. Of the crates in tests/, all named
+      # bathynomos-test-*, only the games are played there.
       - id: image
         uses: ./.github/actions/changes
         with:
@@ -91,14 +92,14 @@ jobs:
             ^\.github/workflows/image\.yml$
             ^Cargo\.toml$
             ^cores/
-            ^crates/bathynomos-compositor/src/backend/drm/
-            ^crates/bathynomos-games/tests/systemd/
-            ^crates/bathynomos-shell/src/(drives|installation|updates|state/(installer|settings|update))\.rs$
-            ^crates/bathynomos-(components|machine|recovery|release|report|self-test|shell-client|system)/(cpp|src)/
-            ^crates/bathynomos-test-(dreamcast|gamecube-wii|ps1|psp|sega-8-bit)/
+            ^system/bathynomos-compositor/src/backend/drm/
+            ^games/bathynomos-games/tests/systemd/
+            ^system/bathynomos-shell/src/(drives|installation|updates|state/(installer|settings|update))\.rs$
+            ^[a-z]+/bathynomos-(components|machine|recovery|release|report|self-test|shell-client|system)/(cpp|src)/
+            ^tests/bathynomos-test-(dreamcast|gamecube-wii|ps1|psp|sega-8-bit)/
             ^image/
             ^rust-toolchain\.toml$
-            ^tests/
+            ^tests/[a-z0-9]+(-[a-z0-9]+)?/
             ^xtask/src/(cores|licenses|vm)/
             ^xtask/src/[^/]+\.rs$
           unrelated: \.md$|^image/(arm64|mkosi\.conf\.d/arm64)/
@@ -306,7 +307,7 @@ jobs:
           path: &third-party |
             out/mkosi/build/cores/built
             out/mkosi/build/inputplumber
-          key: image-third-party-${{ env.snapshot }}-${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/**', 'image/third-party.sh', 'image/inputplumber/**', 'rust-toolchain.toml', 'cores/*/recipe.toml', 'cores/*/patches/*', 'xtask/src/cores/*.rs', 'xtask/src/licenses/*.rs', 'crates/bathynomos-components/**') }}
+          key: image-third-party-${{ env.snapshot }}-${{ hashFiles('image/mkosi.conf', 'image/mkosi.conf.d/x86-64/**', 'image/third-party.sh', 'image/inputplumber/**', 'rust-toolchain.toml', 'cores/*/recipe.toml', 'cores/*/patches/*', 'xtask/src/cores/*.rs', 'xtask/src/licenses/*.rs', 'system/bathynomos-components/**') }}
           restore-keys: image-third-party-${{ env.snapshot }}-
 
       - name: Restore the built Qt Qml
@@ -620,7 +621,7 @@ jobs:
     if: ${{ !cancelled() && needs.build.outputs.vm-inputs }}
     needs: build
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 50
     container: *arch
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -641,8 +642,13 @@ jobs:
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario player-engine --label player-engine --payload out/payload --timeout 600
 
       - name: Three consoles on one network, silent until then, are added to one home with a gamepad each, get the game of the first, and play it on from one to the next
+        id: my-devices
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin steam-deck-lcd --scenario my-devices --label my-devices --payload out/payload --timeout 900
+
+      - name: The same consoles, not always connected, pass on a save through another one, ask which of two to continue, bring back a game of one that was away, and refuse one that was removed
+        if: ${{ !cancelled() && steps.my-devices.outcome == 'success' }}
+        run: target/debug/xtask vm --twin steam-deck-lcd --scenario devices-apart --after out/vm/my-devices --label devices-apart --payload out/payload --timeout 900
 
       - name: Two consoles join the home of the service, then the player goes on from the save of the first on the second, never on together
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}

@@ -40,6 +40,7 @@ jobs:
     outputs:
       code: ${{ steps.changes.outputs.related }}
       computer: ${{ steps.computer.outputs.related }}
+      media: ${{ steps.media.outputs.related }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The shell's tests read the navigation graph, docs/design/navigation.toml.
@@ -52,8 +53,21 @@ jobs:
         uses: ./.github/actions/changes
         with:
           related: |
-            ^crates/bathynomos-(id|toml|confined|game-files|prepare|test-n3ds)/
-            ^crates/bathynomos-library/tests/(image|program)/
+            ^[a-z]+/bathynomos-(id|toml|confined|game-files|prepare|test-n3ds)/
+            ^games/bathynomos-library/tests/(image|program)/
+            ^media/bathynomos-kit/
+            ^interface/bathynomos-(controller|design)/
+            ^Cargo\.(toml|lock)$
+            ^rust-toolchain\.toml$
+            ^\.github/workflows/ci\.yml$
+            ^\.github/actions/(toolchain|rust-cache)/
+      # What reads from the media servers of others.
+      - id: media
+        uses: ./.github/actions/changes
+        with:
+          related: |
+            ^media/
+            ^interface/bathynomos-(controller|design)/
             ^Cargo\.(toml|lock)$
             ^rust-toolchain\.toml$
             ^\.github/workflows/ci\.yml$
@@ -87,6 +101,16 @@ jobs:
             found=1
           fi
           exit "$found"
+      - name: The issue that the pull request moves forward
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.type != 'Bot'
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          pattern='^(No issue|(Closes|Part of) ([[:alnum:]_.-]+/[[:alnum:]_.-]+)?#[0-9]+)'
+          if ! printf '%s\n' "$BODY" | grep --quiet --extended-regexp "$pattern"; then
+            echo 'The text of the pull request names no issue. Begin a line of it with "Closes #N" when nothing is left of the issue, "Part of #N" otherwise, or "No issue" (AGENTS.md). For an issue of another repository, write owner/repository#N. Once corrected, it is read at the next push.'
+            exit 1
+          fi
       - uses: fsfe/reuse-action@676e2d560c9a403aa252096d99fcab3e1132b0f5 # v6.0.0
 
   navigation:
@@ -102,7 +126,7 @@ jobs:
           python3 -B tools/navigation/gen.py "$RUNNER_TEMP/navigation.toml"
           diff -u docs/design/navigation.toml "$RUNNER_TEMP/navigation.toml"
       - name: Check that QML names its colours, sizes and durations
-        run: python3 -B tools/design/check.py crates/*/qml crates/bathynomos-shell/examples
+        run: python3 -B tools/design/check.py */bathynomos-*/qml system/bathynomos-shell/examples
 
   lint:
     name: Format and lint
@@ -128,6 +152,10 @@ jobs:
       - run: cargo clippy --package bathynomos-decoder --package bathynomos-gamestream --package bathynomos-remote --test sound --test sunshine --locked -- -D warnings
       # For the applications without Qt or controllers.
       - run: cargo clippy --package bathynomos-design --package bathynomos-controller --no-default-features --all-targets --locked -- -D warnings
+      # For BathynomOS Paper, which lays novels out on an e-reader.
+      - run: |
+          rustup target add armv7-unknown-linux-musleabihf
+          cargo check --package bathynomos-novel --lib --locked --target armv7-unknown-linux-musleabihf
       - run: cargo xtask cores check
       - run: cargo xtask libraries check
       - run: cargo xtask parts check
@@ -137,14 +165,14 @@ jobs:
         uses: ./.github/actions/changes
         with:
           related: |-
-            ^crates/bathynomos-(game-files|games|id|library|recipe|recipe-tool|toml)/
+            ^[a-z]+/bathynomos-(game-files|games|id|library|recipe|recipe-tool|toml)/
             ^Cargo\.lock$
             ^\.github/workflows/ci\.yml$
       - if: ${{ steps.recipes.outputs.related == 'true' }}
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: bathynomos/bathynomos-recipes
-          ref: 1073dae2a31c59785686fefd6612cd302fb68c13
+          ref: 252c6bc17ee67d55736341b7b24404eec4c9e8cd
           path: target/bathynomos-recipes
           persist-credentials: false
       - if: ${{ steps.recipes.outputs.related == 'true' }}
@@ -185,6 +213,7 @@ jobs:
       PACKAGES: >-
         --package bathynomos-id --package bathynomos-toml --package bathynomos-confined
         --package bathynomos-game-files --package bathynomos-prepare
+        --package bathynomos-kit
     defaults:
       run:
         shell: bash
@@ -199,6 +228,27 @@ jobs:
           save: true
       - run: cargo clippy $PACKAGES --all-targets --locked -- -D warnings
       - run: cargo test $PACKAGES --locked
+
+  media-servers:
+    name: Books from a Komga, a Kavita and a Jellyfin
+    needs: scope
+    if: ${{ needs.scope.outputs.media == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/toolchain
+      - uses: ./.github/actions/rust-cache
+        with:
+          name: media-servers
+          save: true
+      - run: media/bathynomos-reader-core/tests/servers/start.py "$RUNNER_TEMP/books"
+      - env:
+          BATHYNOMOS_READER_SERVERS: localhost:25600 localhost:5000 localhost:8096
+          BATHYNOMOS_READER_CATALOGUES: localhost:25600/opds/v1.2/catalog
+        run: >-
+          cargo test --package bathynomos-reader-core --locked --test servers --
+          --ignored --test-threads=1
 
   games-systemd:
     name: User units under a systemd user manager
@@ -295,7 +345,7 @@ jobs:
     name: Checks
     # A cancelled run fails the check too, without waiting for a runner to say so.
     if: ${{ !cancelled() }}
-    needs: [scope, reuse, navigation, lint, tests, home-service, computer, games-systemd, dependencies]
+    needs: [scope, reuse, navigation, lint, tests, home-service, computer, media-servers, games-systemd, dependencies]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -310,6 +360,6 @@ jobs:
             | all(
                 .value.result == "success"
                 or (.value.result == "skipped" and
-                  (if .key == "computer" then $changes.computer else $changes.code end) == "false")
+                  ({"computer": $changes.computer, "media-servers": $changes.media}[.key] // $changes.code) == "false")
               )
           ' <<< "$NEEDS"

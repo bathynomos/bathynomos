@@ -1,12 +1,13 @@
 //! Drives the console with the gamepad alone, as a player would, waiting
 //! for what the shell and the game host log before each next press.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 use std::{fs, io, mem, thread};
 
 use anyhow::{Context, Result, bail, ensure};
+use bathynomos_test_save::RomCounts;
 
 use crate::Machine;
 use crate::controller::{Controller, Press};
@@ -78,6 +79,9 @@ const PLAYERS_LEARNT: Event = Event {
     ..shell("learnt from the home")
 };
 const SAVE_ARRIVED: Event = shell("a save arrived");
+const SAVE_ASKED_ABOUT: Event = shell("a game waits for the player to choose its save");
+const SAVE_CHOSEN: Event = shell("the player chose a save");
+const DEVICE_AWAY: Event = shell("a device of the home no longer answers");
 const GAME_TAKEN: Event = shell("another console takes a game");
 const GAME_PROPOSED: Event = shell("a console sends a game");
 const GAME_ARRIVED: Event = shell("a game that was asked for is here");
@@ -352,6 +356,9 @@ const SAVES: &str = "/var/lib/bathynomos/saves";
 /// Where the library keeps what a transfer downloads.
 const TRANSFERS: &str = "/var/lib/bathynomos/library/transfers";
 
+/// The network cards, among them those of a cable.
+const NETWORK_CARDS: &str = "/sys/class/net";
+
 /// Waits from power on.
 const BOOT_TIMEOUT: Duration = Duration::from_secs(180);
 /// Waits for a step the shell or the game host takes on a press.
@@ -410,6 +417,12 @@ const D: Key = (2, 2);
 /// The account of `tests/online/achievements.py`.
 const ACCOUNT_NAME: [Key; 3] = [A, D, A];
 const ACCOUNT_PASSWORD: [Key; 3] = [A, D, D];
+
+/// What the player calls the third of three consoles, and the keys that type it. It comes before
+/// the name that the others keep, on the page that lists them by name.
+pub const THIRD_CONSOLE: (&str, [Key; 3]) = ("ada", [A, D, A]);
+/// More than the letters of the name that a console has at first.
+const CONSOLE_NAME_LENGTH: usize = 12;
 
 /// The places of the themes that the players choose, on the list that Settings opens on the first.
 pub const CANYON: usize = 3;
@@ -631,7 +644,7 @@ impl Driver {
     /// From the first tile of home, once a game has been closed, goes to that `tiles` to the right.
     pub fn focus_after(&mut self, tiles: usize) -> Result<()> {
         // The shell stores the time played, by which home orders the games.
-        thread::sleep(REST_TIME);
+        self.rest();
         for _ in 0..tiles {
             self.controller.press(Press::Right)?;
         }
@@ -959,7 +972,7 @@ impl Driver {
         self.controller.press(Press::Menu)?;
         self.wait(&[CATALOGUE_OFFERED])?;
         // The shell leaves A alone for a moment once a dialog changes by itself.
-        thread::sleep(REST_TIME);
+        self.rest();
         self.press_all(&[Press::B, Press::Up, Press::A])?;
         self.wait(&[CATALOGUE_OFFERED])?;
         self.capture("add-catalogue")?;
@@ -1013,7 +1026,7 @@ impl Driver {
         let deadline = Instant::now() + self.machine.wait_time(STEP_TIMEOUT);
         let mut held = 0;
         loop {
-            thread::sleep(REST_TIME);
+            self.rest();
             let now = downloaded()?;
             if now > bytes && now == held {
                 println!("{now} bytes are downloaded");
@@ -1060,10 +1073,10 @@ impl Driver {
         // Add is under the recent row, where the drive has the focus. The recipe is under the
         // games.
         self.press_all(&[Press::Down, Press::A, Press::A])?;
-        thread::sleep(REST_TIME);
+        self.rest();
         self.press_all(&[Press::Down; LIST_END])?;
         self.controller.press(Press::A)?;
-        thread::sleep(REST_TIME);
+        self.rest();
         self.install_recipe(confirm, 2)?;
         // The app came first, and the focus stayed on the tile where it was.
         self.press_all(&[Press::Left; LIST_END])
@@ -1100,9 +1113,9 @@ impl Driver {
     /// As `sleep_during_play`, from home and back to it.
     pub fn sleep_on_home(&mut self) -> Result<()> {
         self.controller.hold(Press::Home)?;
-        thread::sleep(REST_TIME);
+        self.rest();
         self.choose_sleep()?;
-        thread::sleep(REST_TIME);
+        self.rest();
         Ok(())
     }
 
@@ -1125,7 +1138,7 @@ impl Driver {
         check_screens(false)?;
         // The console swallows the press that lights its screens.
         self.controller.press(Press::B)?;
-        thread::sleep(REST_TIME);
+        self.rest();
         check_screens(true)
     }
 
@@ -1207,7 +1220,7 @@ impl Driver {
 
     /// Checks that the console leaves the processor and the memory to the game in front.
     pub fn check_rest(&self) -> Result<()> {
-        thread::sleep(REST_TIME);
+        self.rest();
         rest::check(&[
             Service {
                 name: SHELL,
@@ -1386,7 +1399,7 @@ impl Driver {
             thread::sleep(POLL_INTERVAL);
         }
         // What it did there shows on its screen, and here.
-        thread::sleep(REST_TIME);
+        self.rest();
         Ok(())
     }
 
@@ -1415,7 +1428,7 @@ impl Driver {
     /// Chooses the one console found.
     pub fn meet_the_device_found(&mut self) -> Result<()> {
         self.wait(&[DEVICE_FOUND])?;
-        thread::sleep(REST_TIME);
+        self.rest();
         self.controller.press(Press::A)
     }
 
@@ -1425,12 +1438,12 @@ impl Driver {
         self.wait(&[DIGITS_TO_COMPARE])?;
         match picture {
             Some(picture) => self.capture(picture)?,
-            None => thread::sleep(REST_TIME),
+            None => self.rest(),
         }
         // The focus is on the answer that they differ.
         self.press_all(&[Press::Up, Press::A])?;
         self.wait_for(OTHER_CONSOLE_TIMEOUT, DIGITS_ARE_THE_SAME)?;
-        thread::sleep(REST_TIME);
+        self.rest();
         self.controller.press(Press::A)?;
         self.wait(&[DEVICE_ADDED])?;
         println!("device added");
@@ -1481,6 +1494,102 @@ impl Driver {
         self.wait_for(OTHER_CONSOLE_TIMEOUT, GAME_ARRIVED)?;
         println!("game received");
         self.capture("game-received")
+    }
+
+    /// From the page of the devices, whose last rows are its name, whether it shows its games and
+    /// the one that leaves the home, gives this console another name.
+    pub fn name_this_console(&mut self, keys: &[Key]) -> Result<()> {
+        self.press_all(&[Press::Down; LIST_END])?;
+        self.press_all(&[Press::Up, Press::Up, Press::A])?;
+        self.press_all(&[Press::X; CONSOLE_NAME_LENGTH])?;
+        self.type_keys(keys)?;
+        self.controller.press(Press::Menu)
+    }
+
+    /// From the page of the devices, takes the first one out of the home.
+    pub fn remove_the_first_device(&mut self) -> Result<()> {
+        self.press_all(&[Press::Up; LIST_END])?;
+        // Under its name. The dialog has the focus on Cancel.
+        self.press_all(&[Press::A, Press::Down, Press::A])?;
+        self.capture("console-to-remove")?;
+        self.press_all(&[Press::Right, Press::A])
+    }
+
+    /// Has the harness unplug the cable of the network, or plug it in, and waits until the kernel
+    /// has seen it.
+    pub fn plug_network(&mut self, is_plugged: bool) -> Result<()> {
+        println!(
+            "{}",
+            if is_plugged {
+                "plug the network cable in"
+            } else {
+                "unplug the network cable"
+            }
+        );
+        self.wait_at_home_until("the cable is as asked", || Ok(has_a_cable()? == is_plugged))
+    }
+
+    /// Waits until no other device of the home answers, of the `count` that did.
+    pub fn wait_until_alone(&mut self, count: usize) -> Result<()> {
+        for _ in 0..count {
+            self.wait(&[DEVICE_AWAY])?;
+        }
+        Ok(())
+    }
+
+    /// Waits on home until the game goes on here from a save that tells of `starts` of it.
+    pub fn wait_for_save_of(&mut self, starts: u32) -> Result<()> {
+        self.wait_at_home_until(&format!("the save tells of {starts} starts"), || {
+            Ok(starts_saved()? == Some(starts))
+        })
+    }
+
+    /// From home, starts the first game, which asks which of two saves to continue, and goes on
+    /// from that of the other console.
+    pub fn launch_with_the_save_of_another(&mut self) -> Result<()> {
+        self.controller.press(Press::A)?;
+        self.wait(&[SAVE_ASKED_ABOUT])?;
+        self.capture("two-saves")?;
+        // The focus is on the save of this console.
+        self.press_all(&[Press::Down, Press::A])?;
+        self.wait(&[SAVE_CHOSEN, GAME_LAUNCHED, INPUT_TO_GAME])
+    }
+
+    /// From home, takes a picture of the earlier saves of the first game.
+    pub fn look_at_the_earlier_saves(&mut self) -> Result<()> {
+        self.controller.press(Press::Menu)?;
+        // Before Send and Remove, the last actions of the game's page.
+        self.press_all(&[Press::Right; LIST_END])?;
+        self.press_all(&[Press::Left, Press::Left, Press::A])?;
+        self.capture("earlier-saves")?;
+        self.press_all(&[Press::B, Press::B])
+    }
+
+    /// From home, removes the first game.
+    pub fn remove_first_game(&mut self) -> Result<()> {
+        self.ask_to_remove()?;
+        self.controller.press(Press::A)?;
+        self.wait(&[GAME_REMOVED])
+    }
+
+    /// From home, asks for the first of the games of the other consoles, which are away.
+    pub fn ask_for_a_game_elsewhere(&mut self) -> Result<()> {
+        // Add is the first button under the recent row, and All my games the third row of its page.
+        self.controller.press(Press::Down)?;
+        self.press_all(&[Press::Left; LIST_END])?;
+        self.controller.press(Press::A)?;
+        self.press_all(&[Press::Up; LIST_END])?;
+        self.press_all(&[Press::Down, Press::Down, Press::A])?;
+        self.capture("game-elsewhere")?;
+        self.controller.press(Press::A)?;
+        self.capture("game-asked-for")?;
+        self.controller.press(Press::Home)
+    }
+
+    /// Waits until the game that was asked for is here.
+    pub fn wait_for_the_game_asked_for(&mut self) -> Result<()> {
+        self.wait_for(OTHER_CONSOLE_TIMEOUT, GAME_ARRIVED)?;
+        self.capture("game-arrived")
     }
 
     fn wait_for(&mut self, time: Duration, event: Event) -> Result<()> {
@@ -1544,7 +1653,7 @@ impl Driver {
     /// Holds a first button in the game that has just been launched, which unlocks an achievement.
     pub fn unlock_an_achievement(&mut self) -> Result<()> {
         // An achievement whose condition holds from the start of a game is not unlocked.
-        thread::sleep(REST_TIME);
+        self.rest();
         self.controller.set(Press::A, true)?;
         self.wait(&[ACHIEVEMENT_TOLD])?;
         self.capture("unlocked")?;
@@ -1576,6 +1685,8 @@ impl Driver {
         self.controller.press(Press::A)?;
         // To the system row, then to the recent row.
         self.press_all(&[Press::B, Press::B])?;
+        // The picture of a theme loads behind home, which shows without it meanwhile.
+        self.rest();
         self.capture(name)
     }
 
@@ -1584,7 +1695,7 @@ impl Driver {
     pub fn choose_player(&mut self, side: Press) -> Result<()> {
         self.press_all(&[Press::Up, Press::A, side, Press::A])?;
         // The shell stores the choice, and home shows.
-        thread::sleep(REST_TIME);
+        self.rest();
         Ok(())
     }
 
@@ -1604,7 +1715,7 @@ impl Driver {
         self.press_all(&[Press::Up, Press::A, side, Press::A, Press::Right, Press::A])?;
         self.wait(&[GAME_ENDED])?;
         // The shell then stores the time played and the profile, and home shows.
-        thread::sleep(REST_TIME);
+        self.rest();
         Ok(())
     }
 
@@ -1743,7 +1854,7 @@ impl Driver {
         if pictured {
             self.capture("update-ready")?;
         } else {
-            thread::sleep(REST_TIME);
+            self.rest();
         }
         self.controller.press(Press::A)
     }
@@ -1791,9 +1902,15 @@ impl Driver {
             .try_for_each(|&press| self.controller.press(press))
     }
 
+    /// Leaves the console alone until its screen is at rest, which takes an emulated processor many
+    /// times longer: it draws the screen too.
+    fn rest(&self) {
+        thread::sleep(self.machine.wait_time(REST_TIME));
+    }
+
     /// Has the harness take a picture of the screen, once at rest, under `name`.
     pub fn capture(&mut self, name: &str) -> Result<()> {
-        thread::sleep(REST_TIME);
+        self.rest();
         self.ask(&format!("capture {name}"), &format!("captured-{name}"))
     }
 
@@ -1969,4 +2086,39 @@ pub fn systemctl(manager: &[&str], command: &[&str]) -> Result<()> {
         bail!("systemctl {} failed with {status}", command.join(" "));
     }
     Ok(())
+}
+
+/// How many times the save of the test ROM on this console says that it was started. None
+/// without such a save, or while the library puts another one in its place.
+fn starts_saved() -> Result<Option<u32>> {
+    let mut starts = None;
+    for player in directories(Path::new(SAVES))? {
+        for game in directories(&player)? {
+            starts = starts.max(RomCounts::read(&game).map(|counts| counts.boots));
+        }
+    }
+    Ok(starts)
+}
+
+fn directories(of: &Path) -> Result<Vec<PathBuf>> {
+    let entries = match fs::read_dir(of) {
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        entries => entries.with_context(|| format!("listing {}", of.display()))?,
+    };
+    let paths = entries.map(|entry| Ok(entry?.path()));
+    let paths: Vec<_> = paths.collect::<io::Result<_>>()?;
+    Ok(paths.into_iter().filter(|path| path.is_dir()).collect())
+}
+
+/// Whether the cable of a network card is plugged in.
+fn has_a_cable() -> Result<bool> {
+    for card in directories(Path::new(NETWORK_CARDS))? {
+        if card.join("device").exists() {
+            let carrier = card.join("carrier");
+            let carrier = fs::read_to_string(&carrier)
+                .with_context(|| format!("reading {}", carrier.display()))?;
+            return Ok(carrier.trim() == "1");
+        }
+    }
+    bail!("the machine has no network card")
 }

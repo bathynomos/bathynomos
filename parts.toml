@@ -98,8 +98,8 @@ test = "The scenarios `controller` and `input-plumber-killed`"
 [[part]]
 name = "rcheevos"
 source = "https://github.com/RetroAchievements/rcheevos"
-version = { files = ["crates/bathynomos-rcheevos/README.md"], text = "is release {}, commit" }
-commit = { files = ["crates/bathynomos-rcheevos/README.md"], text = "commit `{}`" }
+version = { files = ["games/bathynomos-rcheevos/README.md"], text = "is release {}, commit" }
+commit = { files = ["games/bathynomos-rcheevos/README.md"], text = "commit `{}`" }
 images = ["x86-64", "arm64"]
 follow = { releases = "v{}" }
 test = "The tests of `bathynomos-rcheevos`, and those of the cores that read their memory"
@@ -403,7 +403,7 @@ test = "The fast checks"
 [[part]]
 name = "List of controllers of SDL"
 source = "https://github.com/libsdl-org/SDL"
-version = { files = ["crates/bathynomos-controller/build.rs"], text = "knows, as of /// {}, by" }
+version = { files = ["interface/bathynomos-controller/build.rs"], text = "knows, as of /// {}, by" }
 follow = { releases = "release-{}" }
 test = "The tests of `bathynomos-controller`"
 

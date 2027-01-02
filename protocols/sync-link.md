@@ -34,7 +34,7 @@ A stream of frames each way:
 | … | The JSON, then the bytes |
 
 Numbers are big-endian. The JSON is written as that of the devices, with names
-in kebab-case (`crates/bathynomos-sync/src/message.rs`).
+in kebab-case (`home/bathynomos-sync/src/message.rs`).
 
 | Kind | From | Content | JSON at most |
 |---|---|---|---|
@@ -97,6 +97,6 @@ wants. The end of the shell enforces the following.
 `bathynomos-sync.service` sees `/usr/lib`, its own file, its sockets, and nothing
 else: no home, no `/var/lib/bathynomos`, no `/run`, no `/dev`, no `/proc`. It makes
 sockets of IPv4, IPv6 and netlink only, so it can reach neither the bus nor any
-other local socket. `crates/bathynomos-sync/tests/systemd.rs` checks this under a
+other local socket. `home/bathynomos-sync/tests/systemd.rs` checks this under a
 real service manager. A user manager cannot filter addresses or ports: the
 program itself refuses those outside the home.

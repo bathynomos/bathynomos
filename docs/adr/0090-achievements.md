@@ -81,7 +81,7 @@ Games have no network on BathynomOS ([0020](0020-offline-first-and-player-engine
 
 ## Consequences
 - **The conditions are kept on the console for offline play**, which the help for players of the service does not foresee, though its server takes what results from it. They are kept for the account that asked for them and never leave the console. The project owner asks for the service's agreement when registering the client, before the first release that offers achievements.
-- `rcheevos` is in the repository, unchanged, in `crates/bathynomos-rcheevos/rcheevos/`, at a release. Only what BathynomOS uses is there. It is C that reads files from outside, so finding a digest is apart from everything else. The engine only gives it conditions.
+- `rcheevos` is in the repository, unchanged, in `games/bathynomos-rcheevos/rcheevos/`, at a release. Only what BathynomOS uses is there. It is C that reads files from outside, so finding a digest is apart from everything else. The engine only gives it conditions.
 - The tests use lists written for them, never those of the service, and a server of their own that checks requests as the real one does. No test talks to the service. In the scenario `achievements`, a player signs in to such a server with a gamepad, unlocks an achievement in a game, and finds it on the console once the server has it.
 - Rewinding, save states or cheats, if they ever come, are allowed in casual mode.
 

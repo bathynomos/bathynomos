@@ -696,7 +696,8 @@ The shell drives game units through the `bathynomos-games` library.
    - `Environment`: `WAYLAND_DISPLAY=<absolute path of the security context
      socket>`, `BATHYNOMOS_GAME=<game id>`, `BATHYNOMOS_PROFILE=<profile id>`,
      `BATHYNOMOS_ENGINE=<engine id>`, and `BATHYNOMOS_ACHIEVEMENTS`, for an engine
-     that watches some, which says [whose they are](achievements.md);
+     that watches some, which says [whose they are](achievements.md), and
+     `BATHYNOMOS_HISTORY=off`, for an app of a player who keeps no history;
    - `LogExtraFields=BATHYNOMOS_ENGINE=<engine id>`, for its journal entries;
    - the sandbox below.
 3. The engine listens on `$RUNTIME_DIRECTORY/game.sock`, then sends `READY=1`

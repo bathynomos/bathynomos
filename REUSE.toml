@@ -9,14 +9,14 @@ SPDX-FileCopyrightText = "2026 The BathynomOS Authors"
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
-path = "crates/bathynomos-design/assets/phosphor/**"
+path = "interface/bathynomos-design/assets/phosphor/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2023 Phosphor Icons"
 SPDX-License-Identifier = "MIT"
 
 # The letters are outlines of Manrope.
 [[annotations]]
-path = "crates/bathynomos-design/assets/logo/*.svg"
+path = "interface/bathynomos-design/assets/logo/*.svg"
 precedence = "override"
 SPDX-FileCopyrightText = ["2026 The BathynomOS Authors", "2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)"]
 SPDX-License-Identifier = "GPL-3.0-or-later AND OFL-1.1"
@@ -24,31 +24,31 @@ SPDX-License-Identifier = "GPL-3.0-or-later AND OFL-1.1"
 # The pictures of the player profiles, whose changes take the licence of the
 # original.
 [[annotations]]
-path = ["crates/bathynomos-design/assets/avatars/cubes/**", "crates/bathynomos-design/assets/avatars/round-animals/**"]
+path = ["interface/bathynomos-design/assets/avatars/cubes/**", "interface/bathynomos-design/assets/avatars/round-animals/**"]
 precedence = "override"
 SPDX-FileCopyrightText = ["Kenney (https://kenney.nl)", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "CC0-1.0"
 
 [[annotations]]
-path = ["crates/bathynomos-design/assets/avatars/people/**", "crates/bathynomos-design/assets/avatars/cuddly/**"]
+path = ["interface/bathynomos-design/assets/avatars/people/**", "interface/bathynomos-design/assets/avatars/cuddly/**"]
 precedence = "override"
 SPDX-FileCopyrightText = ["DiceBear (https://www.dicebear.com)", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "CC0-1.0"
 
 [[annotations]]
-path = "crates/bathynomos-design/assets/avatars/birds-and-cats/**"
+path = "interface/bathynomos-design/assets/avatars/birds-and-cats/**"
 precedence = "override"
 SPDX-FileCopyrightText = ["David Revoy (https://www.davidrevoy.com)", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "CC-BY-4.0"
 
 [[annotations]]
-path = "crates/bathynomos-design/assets/avatars/emoji/**"
+path = "interface/bathynomos-design/assets/avatars/emoji/**"
 precedence = "override"
 SPDX-FileCopyrightText = ["Microsoft Corporation", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "crates/bathynomos-design/assets/avatars/prints/*.jpg"
+path = "interface/bathynomos-design/assets/avatars/prints/*.jpg"
 precedence = "override"
 SPDX-FileCopyrightText = "Ohara Koson (1877-1945)"
 SPDX-License-Identifier = "CC-PDM-1.0"
@@ -56,79 +56,79 @@ SPDX-License-Identifier = "CC-PDM-1.0"
 # The pictures of the themes.
 [[annotations]]
 path = [
-    "crates/bathynomos-design/assets/themes/ribbons.jpg",
-    "crates/bathynomos-design/assets/themes/canyon.jpg",
-    "crates/bathynomos-design/assets/themes/coast.jpg",
-    "crates/bathynomos-design/assets/themes/forest.jpg",
-    "crates/bathynomos-design/assets/themes/meteors.jpg",
+    "interface/bathynomos-design/assets/themes/ribbons.jpg",
+    "interface/bathynomos-design/assets/themes/canyon.jpg",
+    "interface/bathynomos-design/assets/themes/coast.jpg",
+    "interface/bathynomos-design/assets/themes/forest.jpg",
+    "interface/bathynomos-design/assets/themes/meteors.jpg",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = ["Krystian Zajdel", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
-path = "crates/bathynomos-design/assets/themes/stardust.jpg"
+path = "interface/bathynomos-design/assets/themes/stardust.jpg"
 precedence = "override"
 SPDX-FileCopyrightText = ["ruvkr", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
-path = "crates/bathynomos-design/assets/themes/river.jpg"
+path = "interface/bathynomos-design/assets/themes/river.jpg"
 precedence = "override"
 SPDX-FileCopyrightText = ["Sandra Smukaste", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
-path = "crates/bathynomos-design/assets/themes/honeycomb.jpg"
+path = "interface/bathynomos-design/assets/themes/honeycomb.jpg"
 precedence = "override"
 SPDX-FileCopyrightText = ["Ken Vermette", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
-path = "crates/bathynomos-design/assets/themes/mountain.jpg"
+path = "interface/bathynomos-design/assets/themes/mountain.jpg"
 precedence = "override"
 SPDX-FileCopyrightText = ["Andy Betts", "2026 The BathynomOS Authors"]
 SPDX-License-Identifier = "CC-BY-SA-4.0"
 
 [[annotations]]
-path = "crates/bathynomos-design/assets/themes/nebula.jpg"
+path = "interface/bathynomos-design/assets/themes/nebula.jpg"
 precedence = "override"
 SPDX-FileCopyrightText = "NASA, ESA, CSA, and STScI"
 SPDX-License-Identifier = "CC-PDM-1.0"
 
 [[annotations]]
-path = "crates/bathynomos-design/assets/themes/city-lights.jpg"
+path = "interface/bathynomos-design/assets/themes/city-lights.jpg"
 precedence = "override"
 SPDX-FileCopyrightText = "NASA"
 SPDX-License-Identifier = "CC-PDM-1.0"
 
 [[annotations]]
-path = "crates/bathynomos-design/assets/themes/great-wave.jpg"
+path = "interface/bathynomos-design/assets/themes/great-wave.jpg"
 precedence = "override"
 SPDX-FileCopyrightText = "The Metropolitan Museum of Art"
 SPDX-License-Identifier = "CC0-1.0"
 
 [[annotations]]
-path = "crates/bathynomos-design/assets/kenney-input-prompts/**"
+path = "interface/bathynomos-design/assets/kenney-input-prompts/**"
 precedence = "override"
 SPDX-FileCopyrightText = "Kenney (https://kenney.nl)"
 SPDX-License-Identifier = "CC0-1.0"
 
 # The licence of the C library in the static builds of the home service.
 [[annotations]]
-path = "crates/bathynomos-home/dist/licenses/musl.txt"
+path = "home/bathynomos-home/dist/licenses/musl.txt"
 precedence = "override"
 SPDX-FileCopyrightText = "2005-2020 Rich Felker, et al."
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "crates/bathynomos-shell/protocols/ext-idle-notify-v1.xml"
+path = "system/bathynomos-shell/protocols/ext-idle-notify-v1.xml"
 precedence = "override"
 SPDX-FileCopyrightText = ["2015 Martin Gräßlin", "2022 Simon Ser"]
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "crates/bathynomos-shell/protocols/input-method-unstable-v2.xml"
+path = "system/bathynomos-shell/protocols/input-method-unstable-v2.xml"
 precedence = "override"
 SPDX-FileCopyrightText = [
     "2008-2011 Kristian Høgsberg",
@@ -142,7 +142,7 @@ SPDX-FileCopyrightText = [
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "crates/bathynomos-shell/protocols/virtual-keyboard-unstable-v1.xml"
+path = "system/bathynomos-shell/protocols/virtual-keyboard-unstable-v1.xml"
 precedence = "override"
 SPDX-FileCopyrightText = [
     "2008-2011 Kristian Høgsberg",
@@ -153,19 +153,19 @@ SPDX-FileCopyrightText = [
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "crates/bathynomos-shell/assets/vector-gamepads/**"
+path = "system/bathynomos-shell/assets/vector-gamepads/**"
 precedence = "override"
 SPDX-FileCopyrightText = "TheHoodieGuy02 (https://opengameart.org/users/thehoodieguy02)"
 SPDX-License-Identifier = "CC0-1.0"
 
 [[annotations]]
-path = "crates/bathynomos-design/assets/click-and-chime/**"
+path = "interface/bathynomos-design/assets/click-and-chime/**"
 precedence = "override"
 SPDX-FileCopyrightText = "Angelo Jabonite (https://github.com/DAJabonite/click-and-chime-free)"
 SPDX-License-Identifier = "CC0-1.0"
 
 [[annotations]]
-path = "crates/bathynomos-design/assets/material-sounds/**"
+path = "interface/bathynomos-design/assets/material-sounds/**"
 precedence = "override"
 SPDX-FileCopyrightText = "Google LLC (https://m2.material.io/design/sound/sound-resources.html)"
 SPDX-License-Identifier = "CC-BY-4.0"
@@ -535,25 +535,51 @@ SPDX-FileCopyrightText = ["Citra Emulator Project / Azahar Emulator Project", "2
 SPDX-License-Identifier = "GPL-3.0-or-later"
 
 [[annotations]]
-path = "crates/bathynomos-controller/assets/sdl/**"
+path = "interface/bathynomos-controller/assets/sdl/**"
 precedence = "override"
 SPDX-FileCopyrightText = "Valve Corporation"
 SPDX-License-Identifier = "Zlib"
 
 [[annotations]]
-path = "crates/bathynomos-rcheevos/rcheevos/**"
+path = "games/bathynomos-rcheevos/rcheevos/**"
 precedence = "override"
 SPDX-FileCopyrightText = "RetroAchievements.org"
 SPDX-License-Identifier = "MIT"
 
 [[annotations]]
-path = "crates/bathynomos-rcheevos/rcheevos/src/rhash/md5.*"
+path = "games/bathynomos-rcheevos/rcheevos/src/rhash/md5.*"
 precedence = "override"
 SPDX-FileCopyrightText = "1999, 2000, 2002 Aladdin Enterprises"
 SPDX-License-Identifier = "Zlib"
 
 [[annotations]]
-path = "crates/bathynomos-rcheevos/rcheevos/include/libretro.h"
+path = "games/bathynomos-rcheevos/rcheevos/include/libretro.h"
 precedence = "override"
 SPDX-FileCopyrightText = "The RetroArch team"
 SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = "media/bathynomos-reader-core/assets/literata/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2017 The Literata Project Authors (https://github.com/googlefonts/literata)"
+SPDX-License-Identifier = "OFL-1.1"
+
+# The names of the languages, from https://github.com/unicode-org/cldr-json.
+[[annotations]]
+path = "interface/bathynomos-media-pages/cldr/**"
+precedence = "override"
+SPDX-FileCopyrightText = "1991-2026 Unicode, Inc."
+SPDX-License-Identifier = "Unicode-3.0"
+
+# From the tests of libarchive.
+[[annotations]]
+path = "media/bathynomos-reader-core/tests/rar/*.rar"
+precedence = "override"
+SPDX-FileCopyrightText = "The libarchive contributors (https://www.libarchive.org)"
+SPDX-License-Identifier = "BSD-2-Clause"
+
+[[annotations]]
+path = "app/bathynomos-app/assets/manrope/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2018 The Manrope Project Authors (https://github.com/googlefonts/manrope)"
+SPDX-License-Identifier = "OFL-1.1"

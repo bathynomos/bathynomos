@@ -1,0 +1,30 @@
+# Phosphor
+
+`airplane-fill.svg`, `arrow-clockwise-bold.svg`, `arrow-counter-clockwise-bold.svg`,
+`arrow-fat-line-up-fill.svg`, `arrow-fat-up-bold.svg`, `arrow-fat-up-fill.svg`,
+`arrow-left-bold.svg`, `arrow-right-bold.svg`, `arrows-down-up-bold.svg`,
+`arrows-out-line-horizontal-bold.svg`, `backspace-fill.svg`,
+`battery-charging-fill.svg`, `battery-full-fill.svg`, `battery-low-fill.svg`,
+`book-open-fill.svg`, `books-fill.svg`, `cards-three-bold.svg`, `caret-left-bold.svg`, `caret-left-fill.svg`,
+`caret-right-bold.svg`, `caret-right-fill.svg`, `check-bold.svg`,
+`circle-notch-bold.svg`, `clock-counter-clockwise-bold.svg`, `columns-bold.svg`,
+`device-tablet-fill.svg`, `devices-fill.svg`, `disc-fill.svg`, `dots-three-bold.svg`,
+`download-simple-bold.svg`, `eye-fill.svg`, `eye-slash-fill.svg`, `file-fill.svg`,
+`film-strip-fill.svg`, `folder-simple-fill.svg`, `game-controller-fill.svg`,
+`gauge-bold.svg`, `gear-six-fill.svg`, `globe-bold.svg`, `hard-drive-fill.svg`,
+`headphones-fill.svg`, `house-fill.svg`, `keyboard-fill.svg`, `lightning-fill.svg`,
+`list-bullets-bold.svg`, `lock-simple-fill.svg`, `microphone-fill.svg`,
+`microphone-stage-bold.svg`, `monitor-fill.svg`, `monitor-play-fill.svg`,
+`moon-fill.svg`, `music-notes-fill.svg`, `network-fill.svg`, `pause-fill.svg`,
+`pencil-simple-fill.svg`, `play-fill.svg`, `plus-bold.svg`, `power-bold.svg`,
+`queue-bold.svg`, `repeat-bold.svg`, `repeat-once-bold.svg`, `scroll-bold.svg`,
+`shuffle-bold.svg`, `skip-back-fill.svg`, `skip-forward-fill.svg`,
+`speaker-high-fill.svg`, `speaker-x-fill.svg`, `squares-four-fill.svg`, `star-fill.svg`, `subtitles-fill.svg`,
+`sun-fill.svg`, `swap-fill.svg`, `text-aa-bold.svg`, `trash-fill.svg`,
+`trophy-fill.svg`, `usb-fill.svg`, `user-fill.svg`, `warning-circle-fill.svg`,
+`warning-fill.svg`, `waveform-bold.svg`, `wifi-high-bold.svg`, `wifi-low-bold.svg`, `wifi-medium-bold.svg`,
+`wifi-none-bold.svg`, `x-bold.svg`: Phosphor, fill style, and bold for the
+glyphs that are only lines, for the outline of `arrow-fat-up` and for `columns`,
+which reads as a pause when filled, from the npm package
+`@phosphor-icons/core` 2.1.1 (<https://github.com/phosphor-icons/core>),
+unmodified. MIT: `LICENSE` is the package's own, which the image installs.

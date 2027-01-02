@@ -6,6 +6,7 @@ network = true
 licence = "GPL-3.0-or-later"
 sources = "https://github.com/bathynomos/bathynomos"
 build = "official"
+processors = ["x86_64", "aarch64"]
 
 exec = ["{program}/bathynomos-test-program", "play"]
 

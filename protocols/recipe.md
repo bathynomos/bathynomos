@@ -31,6 +31,7 @@ version = "1.4.0"
 licence = "GPL-2.0-only"
 sources = "https://example.org/quest"
 build = "official"
+processors = ["x86_64"]
 
 exec = ["{program}/bin/quest", "--data", "{file:original}", "--language={language}"]
 
@@ -83,12 +84,19 @@ A key that is not below is an error, so a key added later raises `format`.
 | `keyboard` | Optional, for apps. `on-request`: the program enables `text-input-v3` only for a field the player chose, and the on-screen keyboard then opens by itself. |
 | `licence`, `sources` | The licence of the program, and the address of the sources of this build. |
 | `build` | `official`, or `rebuilt` or `modified` with `builder`, the name of who built it. |
+| `processors` | The processors its programs are for, at least one: `x86_64`, `aarch64` (64-bit ARM). Each has one or more [downloads](#downloads). |
 | `exec` | The command line. The first element is `{program}/` and a path. |
 | `environment` | Optional table of variables, for the program only. |
 
 BathynomOS sets, and a recipe cannot: `HOME`, `LANG`, `WAYLAND_DISPLAY`, those that
 start with `XDG_` or `BATHYNOMOS_`, `SDL_JOYSTICK_DISABLE_UDEV`, `APPDIR` when a
-download is an AppImage, and the variables of systemd.
+download is an AppImage, and the variables of systemd. It also sets
+`GILRS_DISABLE_UDEV`, for programs that read controllers with gilrs. BathynomOS 0.2.0
+does not, so a recipe for it may set `GILRS_DISABLE_UDEV = "1"` itself.
+
+An app of a player who turned their history off finds `BATHYNOMOS_HISTORY=off`, and then keeps
+none. When the player erases it, BathynomOS removes the files that the applications of its own
+keep in `{home}/.local/state/bathynomos-*/activity/`, but for `off`.
 
 The program starts in `{program}`. What it writes there and in `{home}` is
 kept for each player apart, over files that never change; what it writes in
@@ -99,8 +107,9 @@ SIGKILL after 3 seconds.
 
 ## What a program finds
 
-Its processor is x86-64: the image for 64-bit ARM has no engine for recipes
-([ADR 0050](../docs/adr/0050-an-image-for-64-bit-arm.md)).
+Its processor is one of its `processors`: on another console, a catalogue leaves the
+recipe out, and that of a drive is refused
+([ADR 0110](../docs/adr/0110-recipes-on-64-bit-arm.md)).
 
 The image offers a program the files that
 [recipe-offers.txt](recipe-offers.txt) names, and no other that it can count on:
@@ -120,8 +129,8 @@ that knows them only through udev sees none, and needs another build.
 
 ## Downloads
 
-One to 32 `[[download]]`. They are put together in the directory of the
-program, and may share directories, but no other path: a file is never where
+One to 32 `[[download]]` for each processor. Those for the processor of the console are
+put together in the directory of the program, and may share directories, but no other path: a file is never where
 another has a directory. The files of the recipe
 then replace what they bring.
 
@@ -138,6 +147,7 @@ only starts it, and never leads above that directory.
 | `root` | Optional, archives. The directory whose content is taken; that of the AppImage when there is an `inner`. |
 | `name`, `executable` | `file`. Its name, and optionally whether it can be executed. |
 | `into` | Optional. The directory of the program it goes in. |
+| `processor` | Optional, when the recipe has several `processors`. The one it is for; without it, it is for all of them. |
 | `from`, `licence`, `sources` | All or none. Who publishes a part that the project of the program does not, its licence, and the address of its sources, or its page. |
 
 ## The player's files
@@ -202,6 +212,7 @@ version = "2.0"
 licence = "GPL-3.0-or-later"
 sources = "https://example.org/runner"
 build = "official"
+processors = ["x86_64", "aarch64"]
 
 [[download]]
 url = "https://example.org/runner/2.0/runner-2.0.tar.xz"
@@ -210,13 +221,23 @@ sha256 = "<64 hexadecimal digits>"
 kind = "tar"
 unpacked = 90000000
 root = "runner-2.0"
+processor = "x86_64"
+
+[[download]]
+url = "https://example.org/runner/2.0/runner-2.0-arm64.tar.xz"
+size = 28000000
+sha256 = "<64 hexadecimal digits>"
+kind = "tar"
+unpacked = 85000000
+root = "runner-2.0"
+processor = "aarch64"
 ```
 
 - `recipe.toml` has the keys above, with `builder` when the build is not
   official, and no other.
 - `id` is the one in `engine.toml`, so at most 32 characters, and `title` its
   `name`, in one language.
-- The [downloads](#downloads), then the files under `program/`, make
+- The [downloads](#downloads) for the processor of the console, then the files under `program/`, make
   `{engine_dir}`. `engine.toml` is put there last, in place of one that a
   download brings; the recipe has none under `program/`, and nothing under
   `home/`.

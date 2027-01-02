@@ -1,0 +1,163 @@
+//! What is remembered of each item, by its name, from one run to the next.
+
+use std::collections::BTreeMap;
+use std::io;
+use std::path::PathBuf;
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+
+use crate::files::{self, aside, remove};
+
+/// One note for each of them, in a file.
+#[derive(Debug, Clone)]
+pub struct Notes<T> {
+    file: PathBuf,
+    notes: BTreeMap<String, T>,
+    /// The file holds all of them.
+    is_written: bool,
+}
+
+impl<T: Clone + PartialEq + Serialize + DeserializeOwned> Notes<T> {
+    /// The notes kept in `file`, which is written with the first one. A damaged
+    /// file is set aside, and leaves none.
+    pub fn open(file: PathBuf) -> io::Result<Self> {
+        let notes = files::read_undamaged(&file)?.unwrap_or_default();
+        Ok(Self {
+            file,
+            notes,
+            is_written: true,
+        })
+    }
+
+    pub fn of(&self, name: &str) -> Option<T> {
+        self.notes.get(name).cloned()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &T)> {
+        self.notes.iter().map(|(name, note)| (name.as_str(), note))
+    }
+
+    pub fn values(&self) -> impl Iterator<Item = &T> {
+        self.notes.values()
+    }
+
+    pub fn all(&self) -> BTreeMap<String, T> {
+        self.notes.clone()
+    }
+
+    pub fn keep(&mut self, name: &str, note: T) -> io::Result<()> {
+        if self.is_written && self.notes.get(name) == Some(&note) {
+            return Ok(());
+        }
+        self.notes.insert(name.to_owned(), note);
+        self.write()
+    }
+
+    /// Keeps these in place of all those that there are, which are written once.
+    pub fn keep_all(&mut self, notes: BTreeMap<String, T>) -> io::Result<()> {
+        if self.is_written && self.notes == notes {
+            return Ok(());
+        }
+        self.notes = notes;
+        self.write()
+    }
+
+    pub fn forget(&mut self, name: &str) -> io::Result<()> {
+        self.notes.remove(name);
+        self.write()
+    }
+
+    /// Forgets all those whose names start like this. What was set aside may
+    /// hold some too.
+    pub fn forget_all(&mut self, start: &str) -> io::Result<()> {
+        self.forget_where(|name, _| name.starts_with(start))
+    }
+
+    /// Forgets the notes for which this is true.
+    pub fn forget_where(&mut self, is_over: impl Fn(&str, &T) -> bool) -> io::Result<()> {
+        self.notes.retain(|name, note| !is_over(name, note));
+        self.write().and(remove(&aside(&self.file)))
+    }
+
+    /// Changes a note without writing it: that is left to who has a
+    /// [`Self::copy`].
+    pub fn put(&mut self, name: &str, note: Option<T>) {
+        match note {
+            Some(note) => self.notes.insert(name.to_owned(), note),
+            None => self.notes.remove(name),
+        };
+    }
+
+    /// The file, and what it has to hold.
+    pub fn copy(&self) -> (PathBuf, BTreeMap<String, T>) {
+        (self.file.clone(), self.notes.clone())
+    }
+
+    fn write(&mut self) -> io::Result<()> {
+        self.is_written = false;
+        files::keep(&self.file, &self.notes)?;
+        self.is_written = true;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    #[test]
+    fn a_note_is_found_again_until_it_is_forgotten() -> TestResult {
+        let directory = tempfile::tempdir()?;
+        let file = directory.path().join("state/places.json");
+
+        let mut places = Notes::open(file.clone())?;
+        assert_eq!(places.of("one"), None);
+        places.keep("one", 100.0)?;
+        places.keep("one", 252.3)?;
+        places.keep("other", 10.0)?;
+
+        let mut places = Notes::open(file.clone())?;
+        assert_eq!(places.of("one"), Some(252.3));
+        places.forget("one")?;
+        let places = Notes::open(file)?;
+        assert_eq!(places.of("one"), None);
+        assert_eq!(places.of("other"), Some(10.0));
+        Ok(())
+    }
+
+    #[test]
+    fn a_note_that_was_not_written_is_written_the_next_time() -> TestResult {
+        let directory = tempfile::tempdir()?;
+        let state = directory.path().join("state");
+        fs::write(&state, "in the way")?;
+        let mut places = Notes {
+            file: state.join("places.json"),
+            notes: BTreeMap::new(),
+            is_written: true,
+        };
+        assert!(places.keep("one", 100.0).is_err());
+        fs::remove_file(&state)?;
+        places.keep("one", 100.0)?;
+        assert_eq!(Notes::open(places.file)?.of("one"), Some(100.0));
+        Ok(())
+    }
+
+    #[test]
+    fn a_damaged_file_does_not_last() -> TestResult {
+        let directory = tempfile::tempdir()?;
+        for damaged in ["{\"one", "[]"] {
+            let file = directory.path().join("places.json");
+            fs::write(&file, damaged)?;
+            Notes::open(file.clone())?.keep("one", 100.0)?;
+            assert_eq!(Notes::open(file)?.of("one"), Some(100.0));
+            let aside = directory.path().join("places.damaged");
+            assert_eq!(fs::read_to_string(aside)?, damaged);
+        }
+        Ok(())
+    }
+}

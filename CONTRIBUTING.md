@@ -6,12 +6,17 @@ BathynomOS is young and changes quickly. Before you start on anything larger tha
 
 | Directory | Content |
 |---|---|
-| `crates/` | The compositor, the shell, the game host and the game library, in Rust, with the interface in QML |
+| `system/` | The compositor, the shell and what starts, updates, repairs and tests the machine, in Rust, with the interface in QML |
+| `games/` | The library of games, their engines, saves and recipes, the games of a computer, and the preparation tool |
+| `media/` | What films, books and music need without an interface: their files, notes, drives and media servers, and the layout of novels |
+| `interface/` | What every program that draws the interface shares: components, sounds, controllers, translations |
+| `app/` | The application of multimedia, in a window or on a phone |
+| `home/` | The exchanges between the devices of a home, and its service |
 | `cores/` | The libretro cores: where each comes from, how it is built and how BathynomOS runs it |
 | `libraries/` | The libraries that BathynomOS builds itself, from recipes like those of the cores |
 | `protocols/` | The interfaces between the components |
 | `image/` | The definition of the system image |
-| `tests/` | Hardware twins, virtual controllers and a test game for the virtual machines |
+| `tests/` | The stand-ins and the games that the tests use, with the hardware twins and the virtual controllers of the virtual machines |
 | `xtask/` | The development commands, run as `cargo xtask` |
 | `tools/` | The generator and the checker of the navigation graph |
 | `docs/` | Design documents and decision records |
@@ -54,7 +59,7 @@ The first command compiles a whole kernel, and does it again only when the recip
 
 ## Propose a change
 
-1. Make one change per pull request, on a branch of its own.
+1. Make one change per pull request, on a branch of its own. Name its issue on a line of its text: `Closes #N`, `Part of #N`, or `No issue`.
 2. Follow the [working rules](AGENTS.md). They are short, and hold for people and coding agents alike.
 3. Run the [checks](AGENTS.md#verification) that your change touches.
 4. For a change to a screen, go through the [design review checklist](docs/design/review-checklist.md).

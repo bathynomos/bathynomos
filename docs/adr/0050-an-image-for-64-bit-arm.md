@@ -1,6 +1,6 @@
 # 0050: One image for 64-bit ARM, built like the other
 
-Status: accepted (2026-12-24). Amended by [0069](0069-a-family-with-a-kernel-of-its-own.md) (a family whose kernel must differ has an image of its own). Amends [0001](0001-mkosi-on-pinned-arch.md) (where the packages come from), [0005](0005-four-level-cloud-validation.md) (level 3 on ARM) and [0045](0045-one-kernel-with-a-tracked-series.md) (the kernel, until its series exists)
+Status: accepted (2026-12-24). Amended by [0069](0069-a-family-with-a-kernel-of-its-own.md) (a family whose kernel must differ has an image of its own) and [0110](0110-recipes-on-64-bit-arm.md) (the programs of recipes). Amends [0001](0001-mkosi-on-pinned-arch.md) (where the packages come from), [0005](0005-four-level-cloud-validation.md) (level 3 on ARM) and [0045](0045-one-kernel-with-a-tracked-series.md) (the kernel, until its series exists)
 
 ## Context
 BathynomOS's code, its shell and its cores are compiled and tested on ARM, but there was no image to start. Three things were open: Arch has no official ARM port, most small ARM machines have no UEFI, and nobody had shown that the return to the previous version works without one.
@@ -27,8 +27,6 @@ BathynomOS's code, its shell and its cores are compiled and tested on ARM, but t
 - What each machine plays is read in the documentation of Mesa and in [0040](0040-cores-that-draw-with-the-gpu.md), not tried.
 
 **Windows games are left out.** Proton for ARM, with the translation of x86 programs, is a test version of Valve's. The image has no engine for them, so none is offered in the library.
-
-**Nor are the programs of recipes there** ([0041](0041-recipes.md)): a recipe says nothing of the processor, and its programs are built for x86-64.
 
 ## What was tried
 By hand, before the image was in the repository, in a VM of QEMU without KVM, with a Cortex-A53 or A72, U-Boot 2025.10 and systemd-boot 262:
