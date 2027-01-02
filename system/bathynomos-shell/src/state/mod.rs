@@ -49,6 +49,7 @@ mod import;
 pub mod installer;
 mod jump;
 mod levels;
+mod logs;
 mod lost_controllers;
 mod my_devices;
 mod network;
@@ -102,6 +103,7 @@ use crate::importer::{Report, VersionCommand};
 use crate::installation::{self, Disk};
 use crate::language::Language;
 use crate::library::{Library, Systems};
+use crate::logs::OfferId;
 use crate::moves::NotMoved;
 use crate::player_engines::{ListingId, Report as EngineReport};
 use crate::profiles::{Report as ProfileReport, Request as ProfileRequest};
@@ -130,6 +132,7 @@ use idle::{Delays, Idle};
 use import::ImportAccept;
 use installer::Installer;
 use levels::Indicator;
+use logs::Logs;
 use lost_controllers::LostControllers;
 use my_devices::MyDevices;
 use network::{Connections, Networks};
@@ -167,6 +170,7 @@ pub use home::{Home, HomeView, LibraryTab, ROW_SLOTS, RecentRow, Slot, SystemBut
 pub use idle::{DIM_LEAD_MS, Light, LightChange};
 pub use import::{Copying, Import, ImportStep, Outcome, ScanId};
 pub use levels::{INDICATOR_MS, Level, LevelKey, Volume};
+pub use logs::LogsStep;
 pub use my_devices::{
     AddingChoice, AddingStep, DeviceRow, DevicesPlace, DevicesRow, RemovalRow,
     Standing as DeviceStanding,
@@ -622,6 +626,8 @@ pub enum Input {
     AdditionLines(usize),
     /// What an update of the system comes to.
     Update(updates::Report),
+    /// What becomes of the offer of the logs.
+    Logs(crate::logs::Report),
 }
 
 impl Input {
@@ -869,6 +875,10 @@ pub enum Effect {
     /// answers.
     LookForUpdateOnline,
     ApplyUpdate(Update),
+    /// Offers the logs to a phone on the network; `Input::Logs` answers.
+    OfferLogs(OfferId),
+    /// Ends the offer under way.
+    WithdrawLogs,
     Bluetooth(bluetooth::Command),
     Network(wireless::Command),
     /// Maps the no-controller layer, an `overlay` toplevel over quick
@@ -1730,6 +1740,8 @@ enum Accepts {
     Licence(usize),
     Reset(ResetButton),
     Update(UpdateStep, UpdateButton),
+    /// Asks for a new code.
+    Logs,
     Entry(MenuEntry),
     /// The disc at this place of the list.
     Disc(usize),
@@ -1867,6 +1879,7 @@ pub struct Shell {
     elsewhere: Elsewhere,
     app_updates: AppUpdates,
     my_devices: MyDevices,
+    logs: Logs,
     engine_work: EngineWork,
     file_browser: Option<FileBrowser>,
     last_listing: ListingId,
@@ -2035,6 +2048,7 @@ impl Shell {
             elsewhere: Elsewhere::default(),
             app_updates: AppUpdates::default(),
             my_devices: MyDevices::default(),
+            logs: Logs::default(),
             engine_work: EngineWork::default(),
             file_browser: None,
             last_listing: ListingId::default(),
@@ -3296,6 +3310,7 @@ impl Shell {
                 .filter(|_| self.sleep != Sleep::Asleep),
             self.save_deadline_ms(),
             self.update_deadline_ms(),
+            self.logs_deadline_ms(),
             self.late_download_ms(),
             self.app_updates_deadline_ms(),
             self.pairing_deadline_ms(),
@@ -3355,6 +3370,7 @@ impl Shell {
                     | Input::WifiLacksFiles(_)
                     | Input::NetworkTime(_)
                     | Input::Update(_)
+                    | Input::Logs(_)
                     | Input::Disks(_)
                     | Input::Installation(_)
             ))
@@ -3444,6 +3460,7 @@ impl Shell {
         effects.extend(self.follow_test());
         effects.extend(self.follow_devices());
         effects.extend(self.follow_my_devices());
+        effects.extend(self.follow_logs());
         effects.extend(self.follow_player_order());
         effects.extend(self.follow_radios());
         effects.extend(self.follow_work());
@@ -4263,6 +4280,10 @@ impl Shell {
             Input::Recipe(report) => self.recipe_reported(report),
             Input::Catalogue(report) => self.catalogue_reported(report),
             Input::HomeDevices(report) => self.devices_reported(report),
+            Input::Logs(report) => {
+                self.logs_reported(report);
+                Vec::new()
+            }
             Input::Achievements(report) => {
                 self.achievements_reported(report);
                 Vec::new()
@@ -4952,6 +4973,8 @@ impl Shell {
                 Place::ControllerTest | Place::PlayerOrder => Accepts::Nothing,
                 Place::Pairing => Accepts::PairDevice,
                 Place::MyDevices(place) => self.my_devices_accepts(place),
+                Place::Logs if self.logs_step().is_some_and(LogsStep::has_button) => Accepts::Logs,
+                Place::Logs => Accepts::Nothing,
                 Place::FactoryReset(button) => Accepts::Reset(button),
             },
             Screen::Add { dialog: None } => self.add_accepts(),
@@ -6588,6 +6611,7 @@ impl Shell {
                 Vec::new()
             }
             (Place::MyDevices(place), _) => self.act_my_devices(place, action, repeat),
+            (Place::Logs, _) => self.act_logs(action, repeat),
             (Place::PlayerOrder, Act::Accept) => self.assign_player(),
             (Place::Pairing, Act::Accept) => self.pair_focused(),
             (Place::Pairing, Act::Move(direction)) => {
@@ -6899,6 +6923,7 @@ impl Shell {
                 | Place::LegalNotices
                 | Place::Licences(_)
                 | Place::LicenceText(_)
+                | Place::Logs
                 | Place::FactoryReset(_)
                 | Place::UpdateStage { .. } => None,
             };
