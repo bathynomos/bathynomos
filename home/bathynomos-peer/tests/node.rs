@@ -1097,6 +1097,37 @@ async fn what_the_players_share_reaches_every_console() -> TestResult {
 }
 
 #[tokio::test]
+async fn a_request_that_replaces_another_as_it_is_read_is_forgotten_with_it() -> TestResult {
+    let (mut one, mut other) = (
+        Member::console("One").await?,
+        Member::console("Other").await?,
+    );
+    introduce(&one, &other)?;
+    let [first, second, third] = ["A", "B", "C"].map(|name| GameKey {
+        game: game(name),
+        version: Digest::of(name.as_bytes()),
+    });
+    let by = one.id();
+    let asks_for = |game: &GameKey| {
+        let games = vec![game.clone()];
+        move |store: &MemoryStore| store.wanted_by(&by) == games
+    };
+    one.store.set_wanted([first.clone()]);
+    connect(&mut one, &mut other).await?;
+    other.wait_until("a request", asks_for(&first)).await?;
+
+    one.store.set_wanted_next([third.clone()]);
+    one.store.set_wanted([second.clone()]);
+    one.node()?.changed();
+    other
+        .wait_until("the one that replaced it", asks_for(&third))
+        .await?;
+    one.store.set_wanted([second.clone()]);
+    one.node()?.changed();
+    other.wait_until("the one before", asks_for(&second)).await
+}
+
+#[tokio::test]
 async fn a_game_removed_from_the_home_service_leaves_its_list() -> TestResult {
     let mut one = Member::console("One").await?;
     let mut service = Member::new("Service", DeviceKind::HomeService).await?;
