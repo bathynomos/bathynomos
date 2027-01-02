@@ -440,8 +440,7 @@ fn run(cli: &Cli) -> Result<Exit, Failure> {
         Host::new(screens, audio, gamepads, touch_screen),
         saves,
         wayland,
-        handle.clone(),
-        event_loop.get_signal(),
+        &event_loop,
         adjustment,
         publisher,
     );

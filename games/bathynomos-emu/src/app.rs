@@ -13,7 +13,7 @@ use bathynomos_engine_io::audio::Audio;
 use bathynomos_engine_io::input::{Gamepads, Motor};
 use bathynomos_engine_io::wayland::{Client, Event, Touch, Wayland};
 use calloop::generic::Generic;
-use calloop::{Interest, LoopHandle, LoopSignal, Mode, PostAction, RegistrationToken};
+use calloop::{EventLoop, Interest, LoopHandle, LoopSignal, Mode, PostAction, RegistrationToken};
 
 use crate::achievements::Achievements;
 use crate::discs::{self, Changer};
@@ -452,8 +452,7 @@ impl App {
         host: Host,
         saves: Saves,
         wayland: Wayland<App>,
-        handle: LoopHandle<'static, App>,
-        loop_signal: LoopSignal,
+        event_loop: &EventLoop<'static, App>,
         adjustment: Adjustment,
         publisher: Publisher,
     ) -> App {
@@ -463,8 +462,8 @@ impl App {
             host,
             saves,
             wayland,
-            handle,
-            loop_signal,
+            handle: event_loop.handle(),
+            loop_signal: event_loop.get_signal(),
             link_source: None,
             pacing: Pacing::new(timing.fps),
             adjustment,
