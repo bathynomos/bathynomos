@@ -1,6 +1,7 @@
 //! The engine's main thread: the programs of a game, from the preparation of
 //! their environment to their end, and its control.
 
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ExitStatus};
 use std::time::{Duration, Instant};
@@ -78,6 +79,8 @@ struct App {
     /// The process that this stage ends with, if it is one of Proton's.
     child: Option<Child>,
     companion: Option<Companion>,
+    /// The companion has not written all it keeps.
+    is_save_cut_short: bool,
     /// How the engine ends, once it does.
     exit: Option<Result<Exit, Failure>>,
     session: Session,
@@ -126,6 +129,7 @@ pub fn run(run: &Run) -> Result<Exit, Failure> {
         stage: Stage::Emptying,
         child: None,
         companion: None,
+        is_save_cut_short: false,
         exit: None,
         session: Session::new(
             requests,
@@ -488,7 +492,7 @@ impl App {
                     Timer::from_duration(Companion::STOP_TIMEOUT),
                     |_, (), app| {
                         tracing::warn!("the companion did not end in time");
-                        app.save_failed();
+                        app.is_save_cut_short = true;
                         app.is_over = true;
                         TimeoutAction::Drop
                     },
@@ -506,11 +510,7 @@ impl App {
     fn companion_ended(&mut self, status: ExitStatus) {
         match self.stage {
             Stage::Leaving => {
-                // A program without a word to say about its end dies of the signal.
-                if status.code().is_some_and(|code| code != 0) {
-                    tracing::warn!(%status, "the companion failed as it ended");
-                    self.save_failed();
-                }
+                self.companion_kept(status);
                 self.is_over = true;
             }
             Stage::Accompanying => self.end(
@@ -520,14 +520,16 @@ impl App {
                 tracing::error!(%status, "the companion ended before the game");
                 self.stop(Exit::Crashed);
             }
-            _ => {}
+            _ => self.companion_kept(status),
         }
     }
 
-    /// The companion has not written all it keeps.
-    fn save_failed(&mut self) {
-        if let Some(Ok(exit)) = &mut self.exit {
-            *exit = Exit::SaveFailed;
+    /// Looks at the end of a companion that was to write what it keeps.
+    fn companion_kept(&mut self, status: ExitStatus) {
+        // One with nothing to write dies of the signal that ends it.
+        if !status.success() && status.signal() != Some(rustix::process::Signal::TERM.as_raw()) {
+            tracing::warn!(%status, "the companion failed as it ended");
+            self.is_save_cut_short = true;
         }
     }
 
@@ -617,7 +619,10 @@ impl App {
         {
             display.end();
         }
-        let exit = self.exit.unwrap_or(Ok(Exit::Ended))?;
+        let exit = match self.exit.unwrap_or(Ok(Exit::Ended))? {
+            _ if self.is_save_cut_short => Exit::SaveFailed,
+            exit => exit,
+        };
         Ok(self.session.end(exit))
     }
 }
