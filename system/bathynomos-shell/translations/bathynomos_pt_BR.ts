@@ -1671,7 +1671,7 @@
     </message>
     <message>
         <source>Needs the system software of its console</source>
-        <translation>Precisa do software do sistema do seu console</translation>
+        <translation>Falta o software do sistema</translation>
     </message>
     <message>
         <source>Version %1</source>

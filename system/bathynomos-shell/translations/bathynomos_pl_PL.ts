@@ -5485,7 +5485,7 @@ Why the open game can&apos;t be removed, or its drive ejected: %1 is its title.<
     <message>
         <source>System software</source>
         <extracomment>What a game console itself runs, which some of its games need: the player copies it from their own console.</extracomment>
-        <translation>Oprogramowanie systemowe</translation>
+        <translation>Oprogramowanie</translation>
     </message>
     <message>
         <source>Import system software</source>
