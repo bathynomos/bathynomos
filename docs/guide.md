@@ -96,6 +96,7 @@ BathynomOS never writes to that drive.
 | NES | `.nes` |
 | Super NES | `.sfc`, `.smc` |
 | Game Boy, Game Boy Color, Game Boy Advance | `.gb`, `.gbc`, `.gba` |
+| Nintendo 64 | `.z64`, `.n64`, `.v64` |
 | Mega Drive | `.md`, `.gen` |
 | Master System, Game Gear | `.sms`, `.gg` |
 | PlayStation | `.chd`, or `.cue` with all its `.bin` files |

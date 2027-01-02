@@ -1,0 +1,15 @@
+[package]
+name = "bathynomos-test-n64"
+description = "Test support: a Nintendo 64 game written for the tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+anyhow.workspace = true
+bathynomos-test-mips = { path = "../bathynomos-test-mips" }
+
+[lints]
+workspace = true

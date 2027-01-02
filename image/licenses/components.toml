@@ -50,6 +50,10 @@ name = "mGBA"
 directory = "mgba"
 
 [[component]]
+name = "Mupen64Plus-Next"
+directory = "mupen64plus-next"
+
+[[component]]
 name = "PPSSPP"
 directory = "ppsspp"
 

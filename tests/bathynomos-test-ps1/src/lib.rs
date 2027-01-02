@@ -3,5 +3,6 @@
 
 pub mod disc;
 pub mod game;
-pub mod mips;
 pub mod two_discs;
+
+pub use bathynomos_test_mips as mips;

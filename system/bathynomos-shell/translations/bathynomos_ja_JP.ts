@@ -4520,6 +4520,10 @@ The questions that a game asks before it installs wait behind home.</extracommen
         <translation>ドリームキャスト</translation>
     </message>
     <message>
+        <source>Nintendo 64</source>
+        <translation>ニンテンドー64</translation>
+    </message>
+    <message>
         <source>PC</source>
         <translation>PC</translation>
     </message>

@@ -4547,6 +4547,10 @@ The questions that a game asks before it installs wait behind home.</extracommen
         <translation>Dreamcast</translation>
     </message>
     <message>
+        <source>Nintendo 64</source>
+        <translation>Nintendo 64</translation>
+    </message>
+    <message>
         <source>PC</source>
         <translation>PC</translation>
     </message>

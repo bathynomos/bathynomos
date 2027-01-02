@@ -1,10 +1,10 @@
-//! Whether a driver offers the Vulkan with which Proton draws Direct3D.
+//! Whether a driver offers the Vulkan with which Proton draws Direct3D, and some cores their games.
 #![allow(unsafe_code)]
 
 use anyhow::Context as _;
 use ash::{Entry, vk};
 
-/// What dxvk-sarek asks for, the build of DXVK that Proton takes for older GPUs.
+/// What those cores ask for, and dxvk-sarek, the build of DXVK that Proton takes for older GPUs.
 const NEEDED: u32 = vk::API_VERSION_1_1;
 
 /// Whether a GPU of the machine has it.

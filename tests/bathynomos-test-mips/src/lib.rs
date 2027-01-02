@@ -1,7 +1,7 @@
-//! An assembler for the few MIPS I instructions the PlayStation test game
-//! uses. The game never needs speed, so a load, a branch and a jump are each
-//! followed by a `nop`: neither the load delay nor the branch delay slot of
-//! the R3000A is ever visible to the code that calls these methods.
+//! Test support: an assembler for the few MIPS I instructions that the test games of the
+//! PlayStation and the Nintendo 64 use. The games never need speed, so a load, a branch and a
+//! jump are each followed by a `nop`: neither the load delay nor the branch delay slot is ever
+//! visible to the code that calls these methods.
 
 use anyhow::Context as _;
 
@@ -18,12 +18,14 @@ pub const A3: Reg = Reg(7);
 pub const T0: Reg = Reg(8);
 pub const T1: Reg = Reg(9);
 pub const T2: Reg = Reg(10);
+pub const T3: Reg = Reg(11);
 pub const S0: Reg = Reg(16);
 pub const S1: Reg = Reg(17);
 pub const S2: Reg = Reg(18);
 pub const S3: Reg = Reg(19);
 pub const S4: Reg = Reg(20);
 pub const S5: Reg = Reg(21);
+pub const S6: Reg = Reg(22);
 const RA: Reg = Reg(31);
 
 /// A place in the program that a branch, a jump or an address refers to,
@@ -42,7 +44,15 @@ enum Reference {
     Address,
 }
 
+/// The order of the bytes of a word in the console's memory.
+#[derive(Clone, Copy)]
+pub enum Endian {
+    Little,
+    Big,
+}
+
 pub struct Assembler {
+    endian: Endian,
     /// Address the program is loaded at.
     base: u32,
     words: Vec<u32>,
@@ -52,8 +62,9 @@ pub struct Assembler {
 }
 
 impl Assembler {
-    pub fn new(base: u32) -> Assembler {
+    pub fn new(endian: Endian, base: u32) -> Assembler {
         Assembler {
+            endian,
             base,
             words: Vec::new(),
             labels: Vec::new(),
@@ -78,13 +89,21 @@ impl Assembler {
         label
     }
 
+    /// An instruction that has no method here.
+    pub fn word(&mut self, word: u32) {
+        self.words.push(word);
+    }
+
     /// The bytes of `data`, padded to a whole number of words.
     pub fn data(&mut self, data: &[u8]) -> Label {
         let label = self.here();
         for chunk in data.chunks(4) {
             let mut word = [0; 4];
             word[..chunk.len()].copy_from_slice(chunk);
-            self.words.push(u32::from_le_bytes(word));
+            self.words.push(match self.endian {
+                Endian::Little => u32::from_le_bytes(word),
+                Endian::Big => u32::from_be_bytes(word),
+            });
         }
         label
     }
@@ -107,7 +126,11 @@ impl Assembler {
                 }
             }
         }
-        Ok(self.words.iter().flat_map(|w| w.to_le_bytes()).collect())
+        let bytes = match self.endian {
+            Endian::Little => u32::to_le_bytes,
+            Endian::Big => u32::to_be_bytes,
+        };
+        Ok(self.words.into_iter().flat_map(bytes).collect())
     }
 
     fn immediate(&mut self, opcode: u32, rs: Reg, rt: Reg, value: u16) {
@@ -186,6 +209,14 @@ impl Assembler {
         self.addu(rd, rs, ZERO);
     }
 
+    pub fn or(&mut self, rd: Reg, rs: Reg, rt: Reg) {
+        self.register(0x25, rs, rt, rd, 0);
+    }
+
+    pub fn sll(&mut self, rd: Reg, rt: Reg, shift: u32) {
+        self.register(0x00, ZERO, rt, rd, shift);
+    }
+
     pub fn srl(&mut self, rd: Reg, rt: Reg, shift: u32) {
         self.register(0x02, ZERO, rt, rd, shift);
     }
@@ -226,18 +257,20 @@ impl Assembler {
         self.jump(0x03, target);
     }
 
-    /// Returns from a routine.
-    pub fn ret(&mut self) {
-        self.register(0x08, RA, ZERO, ZERO, 0);
+    /// Jumps to the address in `rs`.
+    pub fn jr(&mut self, rs: Reg) {
+        self.register(0x08, rs, ZERO, ZERO, 0);
         self.nop();
     }
 
-    /// Calls function `function` of the BIOS table at `table` (0xA0 or
-    /// 0xB0), arguments in `A0` to `A3` and result in `V0`.
-    pub fn bios(&mut self, table: u32, function: u32) {
-        self.li(T2, table);
-        self.li(T1, function);
-        self.register(0x09, T2, ZERO, RA, 0);
+    /// Returns from a routine.
+    pub fn ret(&mut self) {
+        self.jr(RA);
+    }
+
+    /// Calls the routine whose address is in `rs`.
+    pub fn jalr(&mut self, rs: Reg) {
+        self.register(0x09, rs, ZERO, RA, 0);
         self.nop();
     }
 }

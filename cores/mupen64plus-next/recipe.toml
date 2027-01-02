@@ -1,0 +1,50 @@
+systems = ["n64"]
+source = "https://github.com/libretro/mupen64plus-libretro-nx"
+commit = "8623e490a8773fcb6c10f424cebbdb0ac44e88ea"
+submodules = false
+# Mupen64Plus is GPL-2.0-or-later, with one header of its libretro port under
+# GPL-3.0-or-later. The build includes ParaLLEl-RDP with Granite, volk and
+# libretro-common (MIT), the headers of Vulkan (Apache-2.0), and ParaLLEl-RSP
+# (MIT), which takes code from CEN64 (BSD-3-Clause), from ares (ISC) and from
+# CXD4's plugin (CC0-1.0), and compiles with GNU lightning (LGPL-3.0-or-later;
+# the rule takes its other form, the GPL). It also includes minizip, zlib and
+# md5 (Zlib), xxHash and the answers of a lock-out chip (BSD-2-Clause), and
+# libco (public domain).
+#
+# HAVE_GLIDEN64 is an option of the first patch: the notices of GLideN64 name
+# version 2 of the GPL without "or later". Angrylion, whose licence is
+# non-commercial, and the RSP that hands the lists of games to GLideN64 are left
+# out too. ParaLLEl-RSP is the one that is left, and compiles the programs of
+# games on both architectures.
+#
+# The first command takes the cheat codes out of the database of games, which
+# the core applied by itself. GNU Make has to be told the goal, since the
+# dependency files, which the notices need, come before it in the Makefile.
+# NASM 2.16 takes the argument after `-MD` for the name of a file unless it is
+# an option; it assembles one file, on x86-64 alone.
+license = "GPL-2.0-or-later AND GPL-3.0-or-later AND (LGPL-3.0-or-later OR GPL-3.0-or-later) AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND Apache-2.0 AND CC0-1.0 AND LicenseRef-public-domain"
+build = [
+    ["sed", "-i", "/Cheat0=/d", "custom/mupen64plus-core/main/mupen64plus.ini.h"],
+    [
+        "make", "-j{jobs}", "all",
+        "HAVE_GLIDEN64=0", "HAVE_PARALLEL_RDP=1", "HAVE_PARALLEL_RSP=1",
+        "PLATCFLAGS=-MMD", "ASFLAGS=-f elf64 -d ELF_TYPE -MD -Ox",
+    ],
+    ["strip", "--strip-unneeded", "mupen64plus_next_libretro.so"],
+]
+output = "mupen64plus_next_libretro.so"
+license_files = [
+    "LICENSE",
+    "mupen64plus-core/LICENSES",
+    "mupen64plus-rsp-cxd4/COPYING",
+    "mupen64plus-rsp-paraLLEl/LICENSE.MIT",
+    "mupen64plus-rsp-paraLLEl/lightning/COPYING",
+    "mupen64plus-rsp-paraLLEl/lightning/COPYING.LESSER",
+    "mupen64plus-video-paraLLEl/parallel-rdp/LICENSE",
+]
+# Headers of the interface between emulators and their plugins, without notices.
+unverified = [
+    "mupen64plus-rsp-paraLLEl/rsp_1.1.h",
+    "mupen64plus-video-paraLLEl/Gfx #1.3.h",
+    "mupen64plus-video-paraLLEl/z64.h",
+]

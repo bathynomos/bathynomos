@@ -1751,7 +1751,7 @@ fn rows_written_by_a_newer_version_survive_a_rollback() -> TestResult {
         )?;
         db.execute(
             "INSERT INTO games (id, system, title, extension, size, added, is_setup, installed)
-             VALUES (?1, 'n64', 'Future', 'z64', 1, 0, 0, 1)",
+             VALUES (?1, 'future', 'Future', 'rom', 1, 0, 0, 1)",
             [future.to_string()],
         )?;
         Ok(())

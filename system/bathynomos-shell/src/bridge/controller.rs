@@ -679,6 +679,7 @@ pub mod ffi {
         GameCube,
         Wii,
         Dreamcast,
+        Nintendo64,
         Pc,
         Native,
         /// One that BathynomOS does not know: an engine of the player's runs it.

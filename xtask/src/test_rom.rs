@@ -52,6 +52,7 @@ pub fn run() -> Result<()> {
     write_gamecube_and_wii_games(&build_dir)?;
     write_games_for_a_machine(&build_dir)?;
     write_dreamcast_game(&build_dir)?;
+    write_nintendo_64_game(&build_dir)?;
     let cover = build_dir.join("bathynomos-test.png");
     cover::write(&cover)?;
     println!("test cover: {}", cover.display());
@@ -152,6 +153,18 @@ fn write_dreamcast_game(build_dir: &Path) -> Result<()> {
     fs::write(&path, bathynomos_test_dreamcast::Game::new().disc())
         .with_context(|| format!("failed to write {}", path.display()))?;
     println!("test disc: {}", path.display());
+    Ok(())
+}
+
+fn write_nintendo_64_game(build_dir: &Path) -> Result<()> {
+    let path = build_dir.join("nintendo-64.z64");
+    let game = bathynomos_test_n64::Game {
+        television: bathynomos_test_n64::Television::Ntsc,
+        save: bathynomos_test_n64::Save::Sram,
+        interlaced: false,
+    };
+    fs::write(&path, game.rom()?).with_context(|| format!("failed to write {}", path.display()))?;
+    println!("test ROM: {}", path.display());
     Ok(())
 }
 

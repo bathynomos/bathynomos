@@ -553,6 +553,7 @@ dependencies = [
  "bathynomos-test-engine",
  "bathynomos-test-gamecube-wii",
  "bathynomos-test-n3ds",
+ "bathynomos-test-n64",
  "bathynomos-test-pipewire",
  "bathynomos-test-ps1",
  "bathynomos-test-psp",
@@ -1533,8 +1534,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-test-mips"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+]
+
+[[package]]
 name = "bathynomos-test-n3ds"
 version = "0.0.0"
+
+[[package]]
+name = "bathynomos-test-n64"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-test-mips",
+]
 
 [[package]]
 name = "bathynomos-test-networkmanager"
@@ -1575,6 +1591,7 @@ name = "bathynomos-test-ps1"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "bathynomos-test-mips",
 ]
 
 [[package]]
@@ -6957,6 +6974,7 @@ dependencies = [
  "bathynomos-test-gamecube-wii",
  "bathynomos-test-inputplumber",
  "bathynomos-test-localed",
+ "bathynomos-test-n64",
  "bathynomos-test-networkmanager",
  "bathynomos-test-ps1",
  "bathynomos-test-psp",
