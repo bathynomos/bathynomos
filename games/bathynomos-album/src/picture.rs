@@ -33,13 +33,6 @@ impl Picture {
     }
 
     pub(crate) fn write_png(&self, file: impl Write, title: Option<&str>) -> io::Result<()> {
-        let rgb: Vec<u8> = self
-            .rgba
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .flat_map(|&[red, green, blue, _]| [red, green, blue])
-            .collect();
         let mut file = BufWriter::new(file);
         let mut encoder = Encoder::new(&mut file, self.width, self.height);
         encoder.set_color(ColorType::Rgb);
@@ -51,7 +44,16 @@ impl Picture {
                 .map_err(encoding)?;
         }
         let mut writer = encoder.write_header().map_err(encoding)?;
-        writer.write_image_data(&rgb).map_err(encoding)?;
+        let mut pixels = writer.stream_writer().map_err(encoding)?;
+        let mut line = Vec::with_capacity(self.width as usize * 3);
+        for row in self.rgba.chunks_exact(self.width as usize * 4) {
+            line.clear();
+            for &[red, green, blue, _] in row.as_chunks::<4>().0 {
+                line.extend([red, green, blue]);
+            }
+            pixels.write_all(&line)?;
+        }
+        pixels.finish().map_err(encoding)?;
         writer.finish().map_err(encoding)?;
         file.flush()
     }

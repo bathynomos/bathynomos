@@ -4,7 +4,7 @@ use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use wayland_client::backend::WaylandError;
 use wayland_client::globals::{GlobalListContents, registry_queue_init};
@@ -24,7 +24,7 @@ use wayland_protocols::wp::linux_dmabuf::zv1::client::{
 use super::gpu::{Dmabuf, Gpu};
 use super::memory::SharedMemory;
 use super::protocols::bathynomos_capture_v1::BathynomosCaptureV1;
-use super::{Content, Error, Memory, Result, Size};
+use super::{Content, Error, Memory, Result, Size, wait_readable};
 
 const BYTES_PER_PIXEL: u32 = 4;
 
@@ -104,8 +104,14 @@ struct Constraints {
 }
 
 impl Session {
-    /// Opens the session for the open game and learns what buffers it takes.
-    pub fn open(stream: UnixStream, size: Option<Size>, memory: Memory) -> Result<Session> {
+    /// Opens the session for the open game and learns what buffers it takes, by `deadline` if
+    /// there is one.
+    pub fn open(
+        stream: UnixStream,
+        size: Option<Size>,
+        memory: Memory,
+        deadline: Option<Instant>,
+    ) -> Result<Session> {
         let connection = Connection::from_socket(stream)?;
         let (globals, queue) = registry_queue_init::<Events>(&connection)?;
         let handle = queue.handle();
@@ -137,7 +143,13 @@ impl Session {
             if this.events.stopped {
                 return Err(Error::GameGone);
             }
-            this.queue.blocking_dispatch(&mut this.events)?;
+            this.read()?;
+            if !this.events.constrained
+                && !this.events.stopped
+                && !wait_readable(this.as_fd(), deadline)?
+            {
+                return Err(Error::TimedOut);
+            }
         }
         if this.dmabuf.is_some() {
             this.gpu = this

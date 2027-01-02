@@ -19,6 +19,8 @@ use crate::album_copy::{self, Failure, Finished};
 
 /// The capture button held this long asks for something else than a picture.
 pub const CAPTURE_HOLD_MS: u64 = 500;
+/// The most pictures that are taken at once. Each is whole in memory until it is saved.
+const MAX_TAKING: usize = 2;
 /// The page shows a spinner once its files have been read for this long.
 const READING_SPINNER_MS: u64 = 500;
 /// How long the player shows the name of a picture and its hints.
@@ -87,10 +89,12 @@ struct Player {
 pub struct Album {
     /// When the capture button was pressed over a game, until its release.
     pub(super) capture_pressed_ms: Option<u64>,
+    /// How many pictures are being taken.
+    taking: usize,
     page: Option<Page>,
     copy: Option<AlbumCopy>,
     /// The pictures whose files are being deleted.
-    deleting: Vec<Entry>,
+    deleting: HashSet<Entry>,
     /// The grid, as the view lays it out.
     columns: usize,
     rows: usize,
@@ -199,6 +203,7 @@ impl Page {
         let next = after.iter().find_map(place);
         let focus = next.or_else(|| before.iter().rev().find_map(place));
         if let Some(picked) = &mut self.picked {
+            let left: HashSet<_> = left.iter().collect();
             picked.retain(|entry| left.contains(entry));
         }
         self.focus = focus.unwrap_or(0);
@@ -271,6 +276,10 @@ impl Album {
     /// The copy under way.
     pub(super) fn copying(&self) -> Option<&AlbumCopy> {
         self.copy.as_ref().filter(|copy| copy.end.is_none())
+    }
+
+    pub(super) fn copies_to(&self, drive: DriveId) -> bool {
+        self.copying().is_some_and(|copy| copy.drive == drive)
     }
 
     pub(super) fn next_deadline_ms(&self) -> Option<u64> {
@@ -372,15 +381,20 @@ impl Shell {
         self.game_to_capture().is_some()
     }
 
-    /// Asks for a picture of the game in front, if there is one.
-    pub(super) fn take_picture(&self) -> Vec<Effect> {
+    /// Asks for a picture of the game in front, if there is one and the storage keeps up.
+    pub(super) fn take_picture(&mut self) -> Vec<Effect> {
+        if self.album.taking == MAX_TAKING {
+            return Vec::new();
+        }
         let Some(game) = self.game_to_capture() else {
             return Vec::new();
         };
-        vec![Effect::TakePicture(Shot {
+        let shot = Shot {
             game: game.id,
             title: game.title.clone(),
-        })]
+        };
+        self.album.taking += 1;
+        vec![Effect::TakePicture(shot)]
     }
 
     /// The capture button takes a picture when it is released, since only then is it not held.
@@ -414,6 +428,7 @@ impl Shell {
     pub(super) fn album_reported(&mut self, report: Report) -> Vec<Effect> {
         match report {
             Report::Taken(result) => {
+                self.album.taking = self.album.taking.saturating_sub(1);
                 let kind = match result {
                     Ok(()) => NoticeKind::PictureSaved,
                     Err(TakeError::NoRoom) => NoticeKind::PictureNotSavedStorageFull,
@@ -442,7 +457,9 @@ impl Shell {
                 self.dismiss_empty_question();
             }
             Report::Deleted { entries, whole } => {
-                self.album.deleting.retain(|entry| !entries.contains(entry));
+                for entry in &entries {
+                    self.album.deleting.remove(entry);
+                }
                 if !whole {
                     self.notify(NoticeKind::PicturesNotDeleted, Subject::Album);
                 }
@@ -487,6 +504,10 @@ impl Shell {
                 let shown = self
                     .album_dialog_mut()
                     .is_some_and(|dialog| dialog.is_some());
+                if let (Some(copy), Ok(copied)) = (&mut self.album.copy, finished.result) {
+                    // Without those deleted meanwhile.
+                    copy.pictures = copied.written + copied.already_there;
+                }
                 match &mut self.album.copy {
                     Some(copy) if shown => copy.end = Some(finished),
                     _ => {
@@ -885,9 +906,10 @@ impl Shell {
         if let Some(page) = &mut self.album.page
             && let AlbumFiles::Read(contents) = &page.files
         {
+            let deleted: HashSet<_> = gone.iter().collect();
             let entries = contents.entries.iter().copied();
             let contents = Contents {
-                entries: entries.filter(|entry| !gone.contains(entry)).collect(),
+                entries: entries.filter(|entry| !deleted.contains(entry)).collect(),
                 ..Contents::clone(contents)
             };
             page.show(contents);

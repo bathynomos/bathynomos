@@ -1,7 +1,7 @@
 //! Pictures of the open game for other programs (`bathynomos-capture-v1`), taken
 //! with their client library and, for what it does not do, by hand.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail, ensure};
 use bathynomos_capture::picture::{Content, Error, Memory, Picture, Pictures, Size, still};
@@ -61,12 +61,14 @@ fn start_game(outputs: &[&str]) -> anyhow::Result<(Compositor, Client, Game, Win
 fn open(compositor: &Compositor, size: Option<(u32, u32)>) -> Result<Pictures, Error> {
     let socket = compositor.runtime_dir().join(CAPTURE_SOCKET_NAME);
     let size = size.map(|(width, height)| Size { width, height });
-    Pictures::open(&socket, size, Memory::Gpu)
+    Pictures::open(&socket, size, Memory::Gpu, None)
 }
 
 /// The next picture, and what it shows.
 fn next(pictures: &mut Pictures) -> anyhow::Result<(Picture, Frame)> {
-    let picture = pictures.wait(Some(TIMEOUT))?.context("no picture came")?;
+    let picture = pictures
+        .wait(Some(Instant::now() + TIMEOUT))?
+        .context("no picture came")?;
     let Content::Memory { bytes, stride } = picture.content() else {
         bail!("the headless compositor has no GPU");
     };
@@ -92,7 +94,7 @@ fn ensure_next_is(pictures: &mut Pictures, rgb: [u8; 3]) -> anyhow::Result<()> {
 
 /// Checks that a picture asked for does not come.
 fn ensure_silent(pictures: &mut Pictures) -> anyhow::Result<()> {
-    let picture = pictures.wait(Some(SILENCE))?;
+    let picture = pictures.wait(Some(Instant::now() + SILENCE))?;
     ensure!(picture.is_none(), "a picture came that shows nothing new");
     Ok(())
 }
@@ -355,11 +357,17 @@ fn a_closed_game_ends_its_session_and_the_next_one_needs_another() -> anyhow::Re
     pictures.ask()?;
     let mut idle = open(&compositor, None)?;
     drop(game);
-    ensure!(matches!(pictures.wait(Some(TIMEOUT)), Err(Error::GameGone)));
+    ensure!(matches!(
+        pictures.wait(Some(Instant::now() + TIMEOUT)),
+        Err(Error::GameGone)
+    ));
 
     let mut game = connect_game(&mut shell, "next")?;
     game.client.show(WindowSpec::opaque(GAME_B))?;
-    ensure!(matches!(idle.wait(Some(TIMEOUT)), Err(Error::GameGone)));
+    ensure!(matches!(
+        idle.wait(Some(Instant::now() + TIMEOUT)),
+        Err(Error::GameGone)
+    ));
     ensure_next_is(&mut open(&compositor, None)?, GAME_B)
 }
 

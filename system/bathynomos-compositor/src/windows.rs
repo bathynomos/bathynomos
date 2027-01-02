@@ -1177,12 +1177,12 @@ impl Bathynomos {
     /// before it. Action presses reach it only while it has focus, except
     /// Guide, Quick and Capture, which always do, and those made while it
     /// holds Guide pressed, which InputPlumber keeps from the game; a release
-    /// reaches it only after its press did. Controllers holding the same action count as one: the shell
-    /// sees the first press and the last release. `source` is the controller
-    /// the input comes from, when it comes from one: before an input that
-    /// reaches it, the shell is told of what that controller looks like, of the
-    /// button that confirms on it, and of the controller itself, each if it is
-    /// not the one before.
+    /// reaches it only after its press did. Controllers holding the same action
+    /// count as one: the shell sees the first press and the last release.
+    /// `source` is the controller the input comes from, when it comes from one:
+    /// before an input that reaches it, the shell is told of what that
+    /// controller looks like, of the button that confirms on it, and of the
+    /// controller itself, each if it is not the one before.
     pub fn shell_input(&mut self, input: ShellInput, source: Option<InputSource>) {
         if !self.shell_bound() {
             return;

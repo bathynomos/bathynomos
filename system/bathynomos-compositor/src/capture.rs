@@ -391,6 +391,7 @@ impl State {
 
     /// Finishes `underway` once `fence` is signalled, without waiting for it.
     fn finish_after(&mut self, fence: &SyncPoint, underway: Underway) {
+        let (session, frame) = (underway.session.clone(), underway.frame.clone());
         let mut underway = Some(underway);
         let mut finish = move |state: &mut State| {
             if let Some(underway) = underway.take() {
@@ -420,6 +421,7 @@ impl State {
         };
         if let Err(error) = inserted {
             tracing::error!(%error, "cannot follow the fence of a capture");
+            self.fail(&session, &frame);
         }
     }
 
@@ -433,13 +435,18 @@ impl State {
             && let Err(error) = self.backend.read_back(&readback, &underway.buffer)
         {
             tracing::error!("cannot read a capture back: {error:#}");
-            if let Some(session) = self.captures.session_mut(&underway.session) {
-                session.restart();
-            }
-            capture_protocol::fail(&underway.frame, FailureReason::Unknown);
+            self.fail(&underway.session, &underway.frame);
             return;
         }
         capture_protocol::send_ready(&underway.frame, &underway.damage, underway.time);
+    }
+
+    /// Gives up `frame`. The next one of its session is drawn whole.
+    fn fail(&mut self, session: &ExtImageCopyCaptureSessionV1, frame: &ExtImageCopyCaptureFrameV1) {
+        if let Some(session) = self.captures.session_mut(session) {
+            session.restart();
+        }
+        capture_protocol::fail(frame, FailureReason::Unknown);
     }
 }
 

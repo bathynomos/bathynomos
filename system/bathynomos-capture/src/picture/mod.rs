@@ -60,6 +60,8 @@ pub enum Error {
     Failed,
     #[error("the compositor refuses the buffers it asked for")]
     Refused,
+    #[error("the compositor does not say in time what buffers it takes")]
+    TimedOut,
     #[error("XDG_RUNTIME_DIR is not set")]
     NoRuntimeDirectory,
     #[error("cannot reach the compositor: {0}")]
@@ -136,14 +138,20 @@ pub struct Pictures {
 
 impl Pictures {
     /// Opens the pictures of the game that is open, of a `size` or, without one, of that at
-    /// which it is shown, which can change.
-    pub fn open(socket: &Path, size: Option<Size>, memory: Memory) -> Result<Pictures> {
+    /// which it is shown, which can change. That size is known once there is a display: it is
+    /// waited for until `deadline`, if there is one.
+    pub fn open(
+        socket: &Path,
+        size: Option<Size>,
+        memory: Memory,
+        deadline: Option<Instant>,
+    ) -> Result<Pictures> {
         let sides = 1..=MAX_SIDE;
         if size.is_some_and(|size| !sides.contains(&size.width) || !sides.contains(&size.height)) {
             return Err(Error::Size);
         }
         Ok(Pictures {
-            session: Session::open(UnixStream::connect(socket)?, size, memory)?,
+            session: Session::open(UnixStream::connect(socket)?, size, memory, deadline)?,
             buffers: Vec::new(),
             asked: None,
         })
@@ -200,10 +208,9 @@ impl Pictures {
         }
     }
 
-    /// Asks for the next picture and waits for it, for `timeout` at most if there is one.
-    /// None is the end of that time; the picture then stays asked for.
-    pub fn wait(&mut self, timeout: Option<Duration>) -> Result<Option<Picture>> {
-        let deadline = timeout.map(|timeout| Instant::now() + timeout);
+    /// Asks for the next picture and waits for it, until `deadline` if there is one. None is
+    /// the end of that time; the picture then stays asked for.
+    pub fn wait(&mut self, deadline: Option<Instant>) -> Result<Option<Picture>> {
         self.ask()?;
         loop {
             if let Some(picture) = self.receive()? {
@@ -303,8 +310,9 @@ pub struct Still {
 /// The last picture that the open game drew, also if it is hidden or stands still; none when
 /// the game has drawn none by the end of `timeout`.
 pub fn still(socket: &Path, size: Option<Size>, timeout: Duration) -> Result<Option<Still>> {
-    let mut pictures = Pictures::open(socket, size, Memory::Shared)?;
-    let picture = pictures.wait(Some(timeout))?;
+    let deadline = Some(Instant::now() + timeout);
+    let mut pictures = Pictures::open(socket, size, Memory::Shared, deadline)?;
+    let picture = pictures.wait(deadline)?;
     Ok(picture.and_then(|picture| match picture.content() {
         Content::Memory { bytes, .. } => Some(Still {
             size: picture.size(),

@@ -256,6 +256,7 @@ Item {
                 case Shell.ConnectUsbDrive:
                 case Shell.PicturesCopied:
                 case Shell.PicturesCopiedDriveInUse:
+                case Shell.PicturesNotCopied:
                 case Shell.PicturesNotCopiedDriveInUse:
                 case Shell.NoRoomToCopy:
                 case Shell.DriveReadOnly:

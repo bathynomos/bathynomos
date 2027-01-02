@@ -1257,7 +1257,8 @@ async fn watch(
         ),
     );
     // Nobody gives back what was lent on a connection that ended.
-    for path in std::mem::take(&mut devices.lent).into_keys() {
+    for (path, lent) in std::mem::take(&mut devices.lent) {
+        lent.interrupt.drive_removed();
         devices.mounts.remove(&path);
     }
     list(&manager, devices).await?;

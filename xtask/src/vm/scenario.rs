@@ -197,10 +197,11 @@ const GAMES_DRIVE_PICTURES: [&str; 4] = [
     HOME_IMPORTED_PICTURE,
     "game-to-move",
 ];
+/// A picture of the album alone, which is that of the game.
+pub const PICTURE_ALONE_PICTURE: &str = "picture-alone";
 /// The pictures it asks for in the album scenario that show each another screen: quick access over
 /// the game, the album, a picture of it alone, those selected, copied, about to be deleted, and
 /// the album without them.
-pub const PICTURE_ALONE_PICTURE: &str = "picture-alone";
 const ALBUM_PICTURES: [&str; 8] = [
     "import",
     "picture-to-take",
@@ -525,7 +526,7 @@ pub enum Scenario {
     GamesDrive,
     /// As `import`, and the player takes a picture of the game with two buttons and another from
     /// quick access, while it goes on. After the restart, both are in the album: one is looked
-    /// at, they are copied to the drive, which is read-only before and after, and deleted.
+    /// at, they are copied to the drive, which is read-only again after it, and deleted.
     Album,
     /// As `import`, but the drive holds the installer of a Windows game of several files, which
     /// draws with Direct3D: it is installed, and left for home and played on before it is

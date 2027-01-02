@@ -41,7 +41,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
-use bathynomos_album::{Copied, Entry as Picture, Kind as Capture};
+use bathynomos_album::{Copied, Entry as Picture};
 use bathynomos_design::avatars::COLLECTIONS;
 use bathynomos_design::text_entry::{Key, Placed};
 use bathynomos_design::themes::THEMES;
@@ -10176,7 +10176,6 @@ fn charge_limit(is_on: bool) -> ChargeLimit {
 
 fn picture(seconds: u64) -> Picture {
     Picture {
-        kind: Capture::Picture,
         game: GameId::from_digest([0; 32]),
         taken_at: SystemTime::UNIX_EPOCH + Duration::from_secs(seconds),
         ordinal: 0,

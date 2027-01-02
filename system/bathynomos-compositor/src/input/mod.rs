@@ -185,10 +185,10 @@ pub enum ShellInput {
 
 /// The controller action a keyboard key stands for, which the compositor sends
 /// to the shell whatever has focus: Guide for Super, quick access for the
-/// overview key, as on a Chromebook, and Capture for Print. `syms` are the key's keysyms at the first
-/// level of the active layout: the key is recognised from the keymap before the
-/// keyboard state takes it, so that the modifier of Super never reaches a
-/// client.
+/// overview key, as on a Chromebook, and Capture for Print. `syms` are the
+/// key's keysyms at the first level of the active layout: the key is recognised
+/// from the keymap before the keyboard state takes it, so that the modifier of
+/// Super never reaches a client.
 pub fn console_action(syms: &[Keysym]) -> Option<UiAction> {
     syms.iter().find_map(|&sym| match sym {
         Keysym::Super_L | Keysym::Super_R => Some(UiAction::Guide),

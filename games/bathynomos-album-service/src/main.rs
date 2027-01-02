@@ -46,15 +46,16 @@ fn main() -> ExitCode {
 fn run(cli: &Cli) -> anyhow::Result<()> {
     let album = Album::open(&cli.album)
         .with_context(|| format!("cannot open the album in {}", cli.album.display()))?;
-    if let Err(error) = album.clear_leftovers() {
-        tracing::error!(%error, "cannot delete what a crash left in the album");
-    }
     async_io::block_on(async {
         let bus = Connection::session()
             .await
             .context("cannot reach the session bus")?;
-        service::serve(&bus, album, Arc::new(Compositor), LINGER)
+        service::serve(&bus, album.clone(), Arc::new(Compositor), LINGER)
             .await
             .context("cannot serve the album")
-    })
+    })?;
+    // Last, so that the first picture does not wait for it.
+    album
+        .clear_leftovers()
+        .context("cannot delete what a crash left in the album")
 }

@@ -38,33 +38,31 @@ DialogTemplate {
         }
     }
     readonly property string body: {
-        if (running)
-            return qsTr("Keep the drive connected.");
-        const parts = [];
         switch (progress) {
+        case Shell.CopyRunning:
+        case Shell.CopyStopping:
+            return qsTr("Keep the drive connected.");
         case Shell.CopyDone:
-            break;
-        case Shell.CopyDriveBusy:
-            parts.push(qsTr("Wait a moment, then try again."));
-            break;
-        case Shell.CopyDriveReadOnly:
-            parts.push(qsTr("It may be locked, or of a kind that the console can't write to."));
-            break;
-        case Shell.CopyDriveRemoved:
-            parts.push(qsTr("The pictures are still in the album. Connect the drive again to copy the rest."));
-            break;
         case Shell.CopyDriveFull:
+            return "";
+        case Shell.CopyDriveBusy:
+            return qsTr("Wait a moment, then try again.");
+        case Shell.CopyDriveReadOnly:
+            return qsTr("It may be locked, or of a kind that the console can't write to.");
+        case Shell.CopyDriveRemoved:
+            return qsTr("The pictures are still in the album. Connect the drive again to copy the rest.");
         case Shell.CopyStopped:
-            parts.push(qsTr("The pictures already copied are on the drive."));
-            break;
+            return qsTr("The pictures already copied are on the drive.");
         default:
-            parts.push(qsTr("They are still in the album."));
+            return qsTr("They are still in the album.");
         }
+    }
+    readonly property string removal: {
+        if (running)
+            return "";
         if (shell.albumDriveInUse)
-            parts.push(qsTr("The drive is still in use: turn the console off before you remove it."));
-        else if (progress !== Shell.CopyDriveRemoved)
-            parts.push(qsTr("You can remove the drive."));
-        return parts.join(" ");
+            return qsTr("The drive is still in use: turn the console off before you remove it.");
+        return progress === Shell.CopyDriveRemoved ? "" : qsTr("You can remove the drive.");
     }
 
     shown: shell.homeDialog === Shell.CopyPicturesDialog
@@ -94,12 +92,18 @@ DialogTemplate {
             text: root.title
         }
 
-        UiText {
-            width: parent.width
-            metrics: root.metrics
-            color: Tokens.textSecondary
-            wrapMode: Text.Wrap
-            text: root.body
+        Repeater {
+            model: [root.body, root.removal].filter(text => text !== "")
+
+            UiText {
+                required property string modelData
+
+                width: parent.width
+                metrics: root.metrics
+                color: Tokens.textSecondary
+                wrapMode: Text.Wrap
+                text: modelData
+            }
         }
     }
 

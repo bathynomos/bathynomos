@@ -10,7 +10,6 @@ Rectangle {
     required property Metrics metrics
     // Empty for one whose small picture is lost.
     property url picture
-    property bool moving: false
     // Whether tiles are being picked, and this one is.
     property bool picking: false
     property bool picked: false
@@ -45,24 +44,6 @@ Rectangle {
                 height: root.height
                 radius: root.radius
             }
-        }
-    }
-
-    Rectangle {
-        anchors.left: parent.left
-        anchors.bottom: parent.bottom
-        anchors.margins: root.metrics.space3
-        visible: root.moving
-        width: root.metrics.playerDot
-        height: width
-        radius: root.metrics.radiusSmall
-        color: Tokens.bgElevated
-
-        Icon {
-            anchors.centerIn: parent
-            size: root.metrics.chevronSize
-            name: "play"
-            color: Tokens.textPrimary
         }
     }
 

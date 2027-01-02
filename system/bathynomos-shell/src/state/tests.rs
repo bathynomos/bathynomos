@@ -23296,7 +23296,6 @@ const TAKEN: usize = 12;
 /// The pictures of the album, the newest first.
 fn taken(count: usize) -> Vec<Entry> {
     let picture = |second: usize| Entry {
-        kind: bathynomos_album::Kind::Picture,
         game: bathynomos_games::GameId::from_digest([0; 32]),
         taken_at: SystemTime::UNIX_EPOCH + Duration::from_secs(second as u64),
         ordinal: 1,
@@ -23306,7 +23305,10 @@ fn taken(count: usize) -> Vec<Entry> {
 
 fn copied(can_be_removed: bool) -> album_copy::Finished {
     album_copy::Finished {
-        result: Ok(bathynomos_album::Copied::default()),
+        result: Ok(bathynomos_album::Copied {
+            written: 1,
+            already_there: 0,
+        }),
         can_be_removed,
     }
 }
@@ -23387,6 +23389,8 @@ fn the_capture_button_takes_a_picture_of_the_game_unless_it_is_held() -> TestRes
 
     console.press(Action::Quick);
     assert_eq!(console.press(Action::Capture), slice::from_ref(&shot));
+    assert_eq!(console.press(Action::Capture), [], "two are being saved");
+    console.input(Input::Album(AlbumReport::Taken(Ok(()))));
     assert_eq!(console.choose(MenuEntry::TakePicture), [shot]);
     assert_eq!(*console.screen(), Screen::MENU_OVER_GAME);
     Ok(())

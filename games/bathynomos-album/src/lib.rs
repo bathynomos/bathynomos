@@ -157,7 +157,7 @@ impl Album {
     }
 
     /// Deletes what a crash left: unfinished files, and small pictures without their file.
-    /// Only for the program that adds files, before it adds any.
+    /// Only for the program that adds files, while it adds none.
     pub fn clear_leftovers(&self) -> io::Result<()> {
         let thumbnails = self.dir.join(THUMBNAILS);
         for dir in [&self.dir, &thumbnails] {

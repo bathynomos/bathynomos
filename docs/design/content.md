@@ -261,7 +261,7 @@ With several drives, a T6 Dialog "Choose a drive" lists them by name and size. T
 | Stopped | "Copy stopped" | "The pictures already copied are on the drive." |
 | Busy | "The drive is in use" | "Wait a moment, then try again." |
 | Not writable | "The drive can't be written to" | "It may be locked, or of a kind that the console can't write to." |
-| No room | "Not enough space on the drive" | "The pictures already copied are on the drive." |
+| No room | "Not enough space on the drive" | |
 | Pulled out | "The drive was removed" | "The pictures are still in the album. Connect the drive again to copy the rest." |
 | Any other | "The pictures couldn't be copied" | "They are still in the album." |
 

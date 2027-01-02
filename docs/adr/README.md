@@ -80,6 +80,7 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0082](0082-how-a-chromebook-starts.md) | A Chromebook with a Snapdragon 7c starts through U-Boot | accepted, completed by 0097, not tried on a machine |
 | [0083](0083-the-network-of-a-program.md) | The network of a program is its own, joined to the console's by pasta | accepted, amended |
 | [0085](0085-the-home-service.md) | The home service: one static program that keeps saves and games as files | accepted, amended by 0106 |
+| [0086](0086-pictures-and-clips-of-games.md) | Pictures of a game, clips of its last 30 seconds, and the album that keeps them | accepted, in progress |
 | [0087](0087-a-theme-for-each-profile.md) | A theme for each profile: light, or a picture behind Home | accepted |
 | [0090](0090-achievements.md) | Achievements: a record of BathynomOS's own, filled by RetroAchievements in its casual mode | accepted |
 | [0091](0091-the-preparation-tool.md) | The preparation tool: packages made on a computer, with the console's own readers | accepted, amended by 0106; sending waits for 0070 |
@@ -98,4 +99,3 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0109](0109-each-session-of-a-profile.md) | The console keeps each session of each profile | accepted, built in part |
 | [0110](0110-recipes-on-64-bit-arm.md) | Recipes on 64-bit ARM | accepted |
 | [0111](0111-what-plays-films-and-music.md) | What plays films and music is a program apart from the pages | accepted, built for an application |
-| [0086](0086-pictures-and-clips-of-games.md) | Pictures of a game, clips of its last 30 seconds, and the album that keeps them | accepted, in progress |

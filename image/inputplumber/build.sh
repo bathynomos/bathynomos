@@ -3,8 +3,8 @@
 # BathynomOS's patches applied, and installs it into the image. Called by
 # third-party.sh.
 #
-# Patches. 0006, 0008 and 0014 are BathynomOS's own, and 0009 says when it goes; the
-# others are dropped once an upstream release includes them:
+# Patches. 0006, 0008, 0014 and 0022 are BathynomOS's own, and 0009 says when it
+# goes; the others are dropped once an upstream release includes them:
 # - 0001: a target device stopped over D-Bus stays in its composite device, so
 #   the next suspend or GamepadOrder write leaves the device without a virtual
 #   gamepad.

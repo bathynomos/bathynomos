@@ -9,6 +9,7 @@ pub(crate) const PNG_KEYWORD: &str = "Title";
 
 /// Most memory that reading what precedes the pixels of a picture may take, in bytes.
 const PNG_LIMIT: usize = 1 << 20;
+
 /// The title in the `iTXt` chunk before the pixels.
 pub(crate) fn of_png(file: impl Read + Seek) -> io::Result<Option<String>> {
     let decoder = Decoder::new_with_limits(BufReader::new(file), Limits { bytes: PNG_LIMIT });

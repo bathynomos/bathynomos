@@ -1372,7 +1372,6 @@ dependencies = [
  "libc",
  "pipewire",
  "pkg-config",
- "rtrb",
  "rustix 1.1.6",
  "serde",
  "serde_json",
