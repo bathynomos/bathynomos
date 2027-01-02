@@ -11,7 +11,7 @@
 use smithay::output::Output;
 
 use crate::shell_protocol;
-use crate::state::{Bathynomos, State};
+use crate::state::{Bathynomos, OutputOwner, State};
 
 /// Identifies a connected display: never 0, never used again.
 pub type DisplayId = u32;
@@ -358,7 +358,7 @@ impl Bathynomos {
             .collect();
         for (id, output) in lit {
             if target.enabled.contains(&id) {
-                self.add_output(id, output, dark);
+                self.add_output(OutputOwner::Display(id), output, dark);
             } else {
                 driver.disable(&output);
             }

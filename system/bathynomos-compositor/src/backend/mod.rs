@@ -19,6 +19,7 @@ use smithay::utils::{Logical, Point};
 
 use crate::displays::{Description, DisplayDriver};
 use crate::layout::Layer;
+use crate::remote::RemoteDisplay;
 use crate::retained::ToplevelId;
 use crate::state::{Bathynomos, FrameId, State};
 
@@ -73,6 +74,24 @@ impl Backend {
         match self {
             Backend::Drm(drm) => drm.render(bathynomos, output, frame, layers, now),
             Backend::Headless(headless) => headless.render(bathynomos, output, frame, layers, now),
+        }
+    }
+
+    /// Renders the remote display, which takes no connector: see
+    /// `RemoteDisplay::render`.
+    pub fn render_remote(
+        &mut self,
+        remote: &mut RemoteDisplay,
+        bathynomos: &Bathynomos,
+        frame: FrameId,
+        layers: &[Layer],
+        now: Instant,
+    ) -> anyhow::Result<RenderOutcome> {
+        match self {
+            Backend::Drm(drm) => drm.render_remote(remote, bathynomos, frame, layers, now),
+            Backend::Headless(headless) => {
+                headless.render_remote(remote, bathynomos, frame, layers, now)
+            }
         }
     }
 

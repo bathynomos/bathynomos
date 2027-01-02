@@ -38,7 +38,7 @@ use smithay::backend::renderer::element::utils::select_dmabuf_feedback;
 use smithay::backend::renderer::element::{
     RenderElementStates, default_primary_scanout_output_compare,
 };
-use smithay::backend::renderer::gles::GlesRenderer;
+use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture};
 use smithay::backend::renderer::{Color32F, ImportDma};
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SessionEvent, Session};
@@ -66,6 +66,7 @@ use crate::displays::{Description, DisplayDriver};
 use crate::input::keyboards::key_device_facts;
 use crate::layout::Layer;
 use crate::orientation::PanelOrientation;
+use crate::remote::RemoteDisplay;
 use crate::retained::{Snapshots, ToplevelId};
 use crate::scene::{self, BG_BASE, OutputRenderElements};
 use crate::state::{Bathynomos, FrameId, State};
@@ -244,6 +245,7 @@ impl Drm {
                 let State {
                     bathynomos,
                     backend,
+                    ..
                 } = state;
                 if let Backend::Drm(drm) = backend {
                     drm.udev_event(bathynomos, event);
@@ -258,6 +260,7 @@ impl Drm {
                 let State {
                     bathynomos,
                     backend,
+                    ..
                 } = state;
                 if let Backend::Drm(drm) = backend {
                     drm.session_event(bathynomos, event);
@@ -329,6 +332,30 @@ impl Drm {
             .queue_frame(frame)
             .context("cannot queue a frame")?;
         Ok(RenderOutcome::Submitted)
+    }
+
+    pub fn render_remote(
+        &mut self,
+        remote: &mut RemoteDisplay,
+        bathynomos: &Bathynomos,
+        frame: FrameId,
+        layers: &[Layer],
+        now: Instant,
+    ) -> anyhow::Result<RenderOutcome> {
+        if !self.is_active() {
+            return Ok(RenderOutcome::Inactive);
+        }
+        let Some(gpu) = &mut self.gpu else {
+            return Ok(RenderOutcome::NoDamage);
+        };
+        remote.render::<_, GlesTexture>(
+            &mut gpu.renderer,
+            bathynomos,
+            frame,
+            layers,
+            &gpu.snapshots,
+            now,
+        )
     }
 
     pub fn snapshot(&mut self, id: ToplevelId, root: &WlSurface, origin: Point<i32, Logical>) {
@@ -502,6 +529,7 @@ impl Drm {
                 let State {
                     bathynomos,
                     backend,
+                    ..
                 } = state;
                 let Backend::Drm(drm) = backend else {
                     return;

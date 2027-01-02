@@ -53,9 +53,9 @@ pub struct CompositorImage {
 }
 
 impl CompositorImage {
-    pub fn new(size: Size<i32, Logical>) -> CompositorImage {
+    pub fn new(size: Size<i32, Logical>, background: Color32F) -> CompositorImage {
         CompositorImage {
-            fill: SolidColorBuffer::new(size, BG_BASE),
+            fill: SolidColorBuffer::new(size, background),
             dim: SolidColorBuffer::new(size, DIM),
             level: SolidColorBuffer::new(size, DIM),
         }

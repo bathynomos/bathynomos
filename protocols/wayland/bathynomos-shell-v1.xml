@@ -32,7 +32,9 @@
     dimmed. A toplevel without a role is not shown.
 
     A display is a connector with something plugged into it; it has a
-    wl_output only while it is enabled. The compositor reports every display
+    wl_output only while it is enabled (the one named Remote-1 is the display
+    of another device, which the shell does not control: a home or a level
+    asked for it is ignored). The compositor reports every display
     as a bathynomos_display_v1 object. The shell chooses which are enabled and
     which one is the primary output (ADR 0026).
 

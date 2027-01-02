@@ -225,7 +225,10 @@ impl Dispatch<BathynomosShellV1, ()> for State {
                 level,
                 duration,
             } => {
-                if let Some(output) = Output::from_resource(&output) {
+                let remote = state.bathynomos.remote_output();
+                if let Some(output) =
+                    Output::from_resource(&output).filter(|output| Some(output) != remote)
+                {
                     tracing::info!(
                         output = output.name(),
                         level,

@@ -20,6 +20,7 @@ mod primary;
 mod program_keyboard;
 mod protocol_errors;
 mod protocols;
+mod remote_display;
 mod retained_frames;
 mod roles;
 mod scenario;

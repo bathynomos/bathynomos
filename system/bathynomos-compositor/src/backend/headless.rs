@@ -14,7 +14,7 @@ use std::fs::File;
 use std::io::BufWriter;
 use std::path::Path;
 use std::str::FromStr;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use anyhow::Context;
 use smithay::backend::allocator::Fourcc;
@@ -31,12 +31,11 @@ use crate::backend::RenderOutcome;
 use crate::displays::{Description, DisplayDriver, Identity, is_panel_connector};
 use crate::layout::Layer;
 use crate::orientation::PanelOrientation;
+use crate::refresh::{REFRESH_MHZ, next_refresh};
+use crate::remote::RemoteDisplay;
 use crate::retained::{Snapshots, ToplevelId};
 use crate::scene::{self, BG_BASE};
 use crate::state::{Bathynomos, FrameId};
-
-/// Refresh rate of virtual outputs, in mHz.
-const REFRESH_MHZ: i32 = 60_000;
 
 /// A virtual connector: `NAME:WIDTHxHEIGHT[@WIDTHxHEIGHT][:PANEL-ORIENTATION]`,
 /// where the sizes are the panel's native mode and its real size in
@@ -127,14 +126,6 @@ struct VirtualOutput {
     /// When it was made: its refreshes are counted from there, as those of a display do
     /// not wait for a frame.
     since: Instant,
-}
-
-/// The first refresh after `now` of a display that began to refresh at `since`.
-fn next_refresh(since: Instant, now: Instant) -> Instant {
-    let rate = u128::from(REFRESH_MHZ.unsigned_abs());
-    let refresh = now.duration_since(since).as_micros() * rate / 1_000_000_000 + 1;
-    let after = (refresh * 1_000_000_000).div_ceil(rate);
-    since + Duration::from_micros(u64::try_from(after).unwrap_or(u64::MAX))
 }
 
 impl Headless {
@@ -322,6 +313,24 @@ impl Headless {
         Ok(RenderOutcome::Submitted)
     }
 
+    pub fn render_remote(
+        &mut self,
+        remote: &mut RemoteDisplay,
+        bathynomos: &Bathynomos,
+        frame: FrameId,
+        layers: &[Layer],
+        now: Instant,
+    ) -> anyhow::Result<RenderOutcome> {
+        remote.render::<_, Image<'static, 'static>>(
+            &mut self.renderer,
+            bathynomos,
+            frame,
+            layers,
+            &self.snapshots,
+            now,
+        )
+    }
+
     pub fn snapshot(&mut self, id: ToplevelId, root: &WlSurface, origin: Point<i32, Logical>) {
         self.snapshots.take(&mut self.renderer, id, root, origin);
     }
@@ -453,21 +462,6 @@ mod tests {
         assert_eq!((spec.millimetres.w, spec.millimetres.h), (44, 58));
         assert_eq!(spec.orientation, PanelOrientation::LeftSideUp);
         Ok(())
-    }
-
-    #[test]
-    fn a_display_refreshes_at_its_rate_whenever_a_frame_comes() {
-        let since = Instant::now();
-        let at = |micros| next_refresh(since, since + Duration::from_micros(micros)) - since;
-        assert_eq!(at(0), Duration::from_micros(16_667));
-        assert_eq!(at(16_666), Duration::from_micros(16_667));
-        assert_eq!(at(16_667), Duration::from_micros(33_334));
-        // An hour of frames, each asked for as the last is shown.
-        let mut now = since;
-        for _ in 0..60 * 3600 {
-            now = next_refresh(since, now);
-        }
-        assert_eq!(now - since, Duration::from_secs(3600));
     }
 
     #[test]

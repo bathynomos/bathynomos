@@ -10,6 +10,7 @@ tests on both sides keep provider and consumers in agreement.
 |---|---|---|---|---|
 | [`wayland/bathynomos-shell-v1.xml`](wayland/bathynomos-shell-v1.xml) | `bathynomos-compositor` | `bathynomos-shell` | Wayland, clients outside any security context | One game |
 | [`wayland/bathynomos-game-v1.xml`](wayland/bathynomos-game-v1.xml) | `bathynomos-compositor` | engines | Wayland, security-context clients only | Breadth and dual screen |
+| [`wayland/bathynomos-remote-display-v1.xml`](wayland/bathynomos-remote-display-v1.xml) | `bathynomos-compositor` | the program that sends a screen to a phone, to come ([ADR 0047](../docs/adr/0047-a-phone-as-second-screen.md)) | Wayland, on a socket of its own | Companion screen |
 | [`dbus/org.bathynomos.Game1.xml`](dbus/org.bathynomos.Game1.xml) | engine (`bathynomos-emu`) | `bathynomos-shell` | peer-to-peer D-Bus on a per-unit socket | One game |
 | [`engine-manifest.md`](engine-manifest.md) | image (`/usr/share/bathynomos/engines/`) | `bathynomos-shell` | files, systemd units | One game |
 | [`recipe.md`](recipe.md) | authors of recipes | `bathynomos-library` | `.bathynomos-recipe` files | Developer mode and polish |
