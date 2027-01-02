@@ -515,6 +515,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "bathynomos-cover-source"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "bathynomos-decoder"
 version = "0.0.0"
 dependencies = [
@@ -1365,6 +1373,19 @@ dependencies = [
  "rtrb",
  "tempfile",
  "tracing",
+]
+
+[[package]]
+name = "bathynomos-steamgriddb"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "bathynomos-cover-source",
+ "log",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ureq",
 ]
 
 [[package]]

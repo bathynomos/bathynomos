@@ -14,6 +14,7 @@ tests on both sides keep provider and consumers in agreement.
 | [`engine-manifest.md`](engine-manifest.md) | image (`/usr/share/bathynomos/engines/`) | `bathynomos-shell` | files, systemd units | One game |
 | [`recipe.md`](recipe.md) | authors of recipes | `bathynomos-library` | `.bathynomos-recipe` files | Developer mode and polish |
 | [`recipe-index.md`](recipe-index.md) | publishers of recipes | `bathynomos-recipe` | `index.toml` files | Developer mode and polish |
+| [`cover-source.md`](cover-source.md) | programs brought by recipes | `bathynomos-library` | standard input and output | Developer mode and polish |
 | [`controller-sheet.md`](controller-sheet.md) | image (`/usr/share/bathynomos/controllers/`) | `bathynomos-shell` | files | Library and import |
 | [`engine-input.md`](engine-input.md) | InputPlumber, configured by the image; `bathynomos-compositor` for touch | engines | evdev, Wayland (`wl_touch`) | One game |
 | [`sync-link.md`](sync-link.md) | `bathynomos-shell` | `bathynomos-sync` | private Unix socket, descriptors | Local sync |

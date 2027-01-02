@@ -1,6 +1,6 @@
 # 0091: The preparation tool: packages made on a computer, with the console's own readers
 
-Status: accepted (2026-12-25), its window amended by [0106](0106-the-app-of-the-home-service-and-its-books.md); what is not built yet is at the [end](#order). Completes format 1 of the packages of [0018](0018-game-library.md) with the key `folder`, and gives [0070](0070-one-home-of-paired-devices.md) the member that a computer is.
+Status: accepted (2026-12-25), its window amended by [0106](0106-the-app-of-the-home-service-and-its-books.md), its covers by [0101](0101-the-cover-a-player-chooses.md); what is not built yet is at the [end](#order). Completes format 1 of the packages of [0018](0018-game-library.md) with the key `folder`, and gives [0070](0070-one-home-of-paired-devices.md) the member that a computer is.
 
 ## Context
 Games reach the console from a USB drive as they are: files, archives, folders of Windows games ([0018](0018-game-library.md), [0031](0031-games-of-several-files.md), [0037](0037-the-engine-for-windows-games.md)). A `.bathynomos` package adds a title, a cover and a check of integrity, but it is written by hand today, with a ZIP program and a text editor. Some things are easier with a keyboard and the player's files at hand: naming games, giving them covers, gathering the discs of a set, applying a translation that players made ([#272](https://github.com/bathynomos/bathynomos/issues/272)).
@@ -64,7 +64,7 @@ A folder that the player points at may be the game itself, unlike the root of a 
 ### Titles and covers
 - **Title**: the player's, then the package's when a package is prepared again, then that of the catalog, then the file's name, as on the console. The lists of the catalog are beside the program; without them, only the names of files remain.
 - **Cover**: the player's image, or the one found with the game. One that the console accepts goes in as it is. Another (WebP, GIF, BMP, too large) is made again, whole, as a PNG, or as a JPEG when it would be too heavy. Nothing is cropped or drawn over.
-- **None is fetched**: no source of box art lets BathynomOS redistribute it ([0018](0018-game-library.md)), and the player's own images need no service.
+- **None is fetched by itself.** No source of box art lets BathynomOS redistribute it ([0018](0018-game-library.md)). A player who has a key for SteamGridDB can look there for the cover of one game at a time ([0101](0101-the-cover-a-player-chooses.md)).
 
 ### Patches
 The tool applies a patch that players made to the player's own game: IPS, UPS, BPS, VCDIFF (xdelta3) and PPF, on a cartridge, on an uncompressed disc in one file (`.iso`, `.gcm`), or on the first track of a `.cue`. A patch counts the bytes of the disc, so a compressed one (`.chd`, `.cso`, `.rvz` and the like) is refused, with what to turn it into. So is a `.cia`, whose bytes are not those of the game in it.
@@ -115,4 +115,4 @@ The milestone ends when:
 - every scenario of the console passes without the tool.
 
 ## What would change it
-A source of covers whose licence allows them to be fetched; a game of more files than a package holds, common enough that copying its folder annoys players.
+A game of more files than a package holds, common enough that copying its folder annoys players.

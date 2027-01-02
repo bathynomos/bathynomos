@@ -106,6 +106,8 @@ The `bathynomos-library` crate keeps the games on the console under `/var/lib/ba
 
 Native games and apps come as [recipes](protocols/recipe.md) (Developer mode and polish; [0041](docs/adr/0041-recipes.md)), which say where a program is published, how to start it and what the player supplies. The `bathynomos-recipe` crate reads the format and that of the [indexes](protocols/recipe-index.md) that list them, `bathynomos-library` the file that holds one and the signed list of BathynomOS's own apps, and `bathynomos-recipe-tool` is the command with which authors check, pack and list them, outside the image.
 
+A recipe can also bring a source of covers ([0101](docs/adr/0101-the-cover-a-player-chooses.md)), a program that answers the [requests](protocols/cover-source.md) of the crate `bathynomos-cover-source`. `bathynomos-steamgriddb`, outside the image, is the client of one site for the preparation tool, and a program that answers them.
+
 ## Privileges and IPC
 
 BathynomOS ships no code that runs as root ([0008](docs/adr/0008-no-in-house-privileged-code.md)). udisks2 mounts USB drives read-only (Library and import); logind powers off and reboots; systemd-sysupdate applies updates; a template system unit runs systemd-repart to install to disk ([0028](docs/adr/0028-updates-and-installation-by-systemd.md)); another exports logs (Developer mode and polish); polkit authorizes. BlueZ and NetworkManager run the radios (Network and wireless; [0036](docs/adr/0036-networkmanager-for-an-optional-network.md)).
