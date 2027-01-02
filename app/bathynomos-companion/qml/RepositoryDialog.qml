@@ -28,6 +28,7 @@ Dialog {
 
     anchors.centerIn: Overlay.overlay
     modal: true
+    onClosed: Repositories.startOver()
     title: known ? Words.changeKey : Words.addRepository
     width: Math.min(Tokens.column, Overlay.overlay?.width ?? 0)
 
@@ -35,7 +36,7 @@ Dialog {
         target: Repositories
 
         function onAdded(): void {
-            root.close();
+            root.accept();
         }
         function onFailureChanged(): void {
             if (Repositories.failure === Repositories.Closed && Repositories.keyPage(address.text)) {
@@ -97,6 +98,7 @@ Dialog {
                 echoMode: TextInput.Password
                 inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
                 Accessible.name: Words.repositoryKey
+                onTextEdited: Repositories.startOver()
                 onAccepted: root.add()
             }
             ActionButton {
@@ -114,8 +116,8 @@ Dialog {
         }
         RowLayout {
             Layout.topMargin: Tokens.space2
-            // The first time, the question of the key says it.
-            visible: failure.text && !(Repositories.failure === Repositories.Closed && root.keyNeeded)
+            // Without a key, the question of the key says it.
+            visible: failure.text && !(Repositories.failure === Repositories.Closed && root.keyNeeded && !key.text)
             spacing: Tokens.space3
 
             Glyph {

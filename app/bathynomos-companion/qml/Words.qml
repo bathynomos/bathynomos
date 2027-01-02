@@ -74,7 +74,7 @@ QtObject {
     readonly property string addRepository: qsTr("Add a repository")
     readonly property string addRepositoryText: qsTr("Its extensions are installed and updated from here. Add only those whose author you know.")
     readonly property string repositoryAddress: qsTr("Address of the repository")
-    readonly property string privateRepository: qsTr("If this repository is private, create a key that can only read it, then paste it here.")
+    readonly property string privateRepository: qsTr("If this repository is private, create a key that can only read it, then paste it here. On the page that opens, choose “Only select repositories”, then this one.")
     readonly property string isPrivate: qsTr("Private repository")
     readonly property string repositoryKey: qsTr("Access key")
     readonly property string repositoryKeyText: qsTr("It is kept with the passwords of this computer.")
@@ -140,6 +140,7 @@ QtObject {
         case Repositories.AlreadyThere:
             return qsTr("This repository is already there");
         case Repositories.Closed:
+            return qsTr("This repository can't be found. If it is private, check that the key gives access to it.");
         case Repositories.Empty:
             return qsTr("No extensions were found at this address");
         case Repositories.Key:

@@ -122,6 +122,10 @@
         <translation>Připravit další hry</translation>
     </message>
     <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here. On the page that opens, choose “Only select repositories”, then this one.</source>
+        <translation>Pokud je tento repozitář soukromý, vytvořte klíč, který ho umí jen číst, a vložte ho sem. Na stránce, která se otevře, vyberte „Only select repositories“ a pak tento repozitář.</translation>
+    </message>
+    <message>
         <source>No game was prepared</source>
         <translation>Žádná hra nebyla připravena</translation>
     </message>
@@ -267,10 +271,6 @@
         <translation>Adresa repozitáře</translation>
     </message>
     <message>
-        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
-        <translation>Pokud je tento repozitář soukromý, vytvořte klíč, který ho umí jen číst, a vložte ho sem.</translation>
-    </message>
-    <message>
         <source>Private repository</source>
         <translation>Soukromý repozitář</translation>
     </message>
@@ -404,6 +404,10 @@
     <message>
         <source>This repository is already there</source>
         <translation>Tento repozitář už tu je</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be found. If it is private, check that the key gives access to it.</source>
+        <translation>Tento repozitář nebyl nalezen. Pokud je soukromý, zkontrolujte, zda k němu klíč dává přístup.</translation>
     </message>
     <message>
         <source>No extensions were found at this address</source>

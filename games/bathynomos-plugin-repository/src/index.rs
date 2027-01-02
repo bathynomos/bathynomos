@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::env::consts;
 use std::num::NonZeroU64;
 
+use bathynomos_id::is_bidi_format;
 use bathynomos_toml::read_toml;
 use serde::Deserialize;
 
@@ -17,6 +18,9 @@ const FORMAT: i64 = 1;
 
 /// Most characters of a text that the player reads.
 const TEXT_LIMIT: usize = 60;
+
+/// Largest archive, in bytes: what a plugin takes at most once unpacked.
+const SIZE_LIMIT: u64 = 4 << 30;
 
 const EXTENSION: &str = ".bathynomos-plugin";
 
@@ -98,6 +102,10 @@ impl Index {
                 is_file(&plugin.file),
                 "a `file` is not the name of an archive",
             )?;
+            require(
+                plugin.size.get() <= SIZE_LIMIT,
+                "the `size` of a plugin is too large",
+            )?;
             let digest = plugin.sha256.to_ascii_lowercase();
             require(
                 digest.len() == 64 && digest.bytes().all(|it| it.is_ascii_hexdigit()),
@@ -127,7 +135,7 @@ fn require(holds: bool, wrong: &'static str) -> Result<(), IndexError> {
 fn is_text(text: &str) -> bool {
     !text.trim().is_empty()
         && text.chars().count() <= TEXT_LIMIT
-        && !text.chars().any(char::is_control)
+        && !text.contains(|c: char| c.is_control() || is_bidi_format(c))
 }
 
 /// Whether `name` is that of an archive, and can be a part of an address as it is.
@@ -170,12 +178,14 @@ mod tests {
         for change in [
             ("format = 1", "format = 0"),
             ("name = \"Mine\"", "name = \"\""),
+            ("name = \"Mine\"", "name = \"\\u202Eeni\""),
             ("name = \"Mine\"", "name = \"Mine\"\nsigned = true"),
             ("\"other\"", "\"zip\""),
             ("zip.bathynomos-plugin", "../zip.bathynomos-plugin"),
             ("zip.bathynomos-plugin", ".bathynomos-plugin"),
             ("zip.bathynomos-plugin", "zip.exe"),
             ("size = 9", "size = 0"),
+            ("size = 9", "size = 4294967297"),
             ("ABAB", "AB"),
         ] {
             assert!(Index::read(&list(change)).is_err(), "{change:?}");

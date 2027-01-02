@@ -63,6 +63,16 @@ impl Address {
         is_address.then_some(Self::Web(address)).ok_or(WrongAddress)
     }
 
+    /// Whether both are the same repository. GitHub ignores the case of names.
+    pub fn is_same(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::GitHub(..), Self::GitHub(..)) => {
+                self.to_string().eq_ignore_ascii_case(&other.to_string())
+            }
+            _ => self == other,
+        }
+    }
+
     /// The page where the player makes a key that only reads, if this repository can be private.
     pub fn key_page(&self) -> Option<String> {
         match self {
@@ -135,6 +145,27 @@ mod tests {
         ] {
             assert_eq!(Address::parse(text), Err(WrongAddress), "{text}");
         }
+    }
+
+    #[test]
+    fn only_github_ignores_the_case_of_names() -> Result<(), WrongAddress> {
+        for (one, other, is_same) in [
+            (
+                "github.com/Someone/Plugins",
+                "github.com/someone/plugins",
+                true,
+            ),
+            (
+                "github.com/someone/plugins",
+                "github.com/someone/other",
+                false,
+            ),
+            ("example.org/A", "example.org/a", false),
+        ] {
+            let (one, other) = (Address::parse(one)?, Address::parse(other)?);
+            assert_eq!(one.is_same(&other), is_same, "{one} {other}");
+        }
+        Ok(())
     }
 
     #[test]

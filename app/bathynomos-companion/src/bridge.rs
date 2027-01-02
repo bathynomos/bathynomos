@@ -386,7 +386,7 @@ pub mod ffi {
         None,
         WrongAddress,
         AlreadyThere,
-        /// There is none there, or it asks for a key.
+        /// There is none there, or it is private and the key does not open it.
         Closed,
         /// It does not accept the key.
         Key,
@@ -421,7 +421,7 @@ pub mod ffi {
         /// Reads the repository at an address, and adds it. One that is there gets the key.
         #[qinvokable]
         fn add(self: Pin<&mut Repositories>, address: &QString, key: &QString);
-        /// Forgets why the last one was not added.
+        /// Gives up an addition, and forgets why the last one failed.
         #[qinvokable]
         fn start_over(self: Pin<&mut Repositories>);
         #[qsignal]
@@ -435,7 +435,7 @@ pub mod ffi {
         #[qinvokable]
         fn update_by_itself(self: Pin<&mut Repositories>, address: &QString, automatic: bool);
 
-        /// Updates the plugins of the repositories that do it by themselves.
+        /// Checks every repository.
         #[qinvokable]
         fn update_all(self: Pin<&mut Repositories>);
         /// Reads the list of a repository again, and updates its plugins if it does it by itself.

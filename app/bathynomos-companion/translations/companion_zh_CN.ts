@@ -122,6 +122,10 @@
         <translation>准备其他游戏</translation>
     </message>
     <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here. On the page that opens, choose “Only select repositories”, then this one.</source>
+        <translation>如果此仓库是私有的，请创建一个只读密钥，然后粘贴到这里。在打开的页面上选择“Only select repositories”，然后选择此仓库。</translation>
+    </message>
+    <message>
         <source>No game was prepared</source>
         <translation>没有准备好任何游戏</translation>
     </message>
@@ -265,10 +269,6 @@
         <translation>仓库地址</translation>
     </message>
     <message>
-        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
-        <translation>如果此仓库是私有的，请创建一个只读密钥，然后粘贴到这里。</translation>
-    </message>
-    <message>
         <source>Private repository</source>
         <translation>私有仓库</translation>
     </message>
@@ -398,6 +398,10 @@
     <message>
         <source>This repository is already there</source>
         <translation>此仓库已经添加</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be found. If it is private, check that the key gives access to it.</source>
+        <translation>找不到此仓库。如果它是私有的，请检查密钥是否有权访问它。</translation>
     </message>
     <message>
         <source>No extensions were found at this address</source>

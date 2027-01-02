@@ -14,7 +14,7 @@ use bathynomos_prepare::{
 };
 use tracing::warn;
 
-use crate::home::{Home, home};
+use crate::home::home;
 use crate::language;
 
 /// What the work uses beside the files of the player.
@@ -457,11 +457,12 @@ pub fn prepare(
     thread::Builder::new()
         .name("prepare".into())
         .spawn(move || {
-            let _held = home().map(Home::hold_plugins);
-            // An update may just have replaced one.
-            if let Some(home) = home() {
+            let _held = home().and_then(|home| {
+                let held = home.hold_plugins(&interrupt)?;
+                // An update may just have replaced one.
                 tools.plugins = home.used_plugins();
-            }
+                Some(held)
+            });
             let sources: Vec<_> = games
                 .iter()
                 .filter_map(|game| match &game.source {

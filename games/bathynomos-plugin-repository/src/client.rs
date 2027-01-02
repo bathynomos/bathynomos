@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use ureq::config::RedirectAuthHeaders;
 use ureq::http::{Response, StatusCode};
 use ureq::{Agent, Body};
 
@@ -24,6 +25,7 @@ const BLOCK: usize = 64 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// The repository is private and the key, if any, does not open it, or there is none.
     #[error("there is no such repository, or it is private")]
     Closed,
     #[error("the repository does not accept this key")]
@@ -165,7 +167,7 @@ impl Client {
         let release = self.ask(
             &format!("{releases}/tags/{RELEASE}"),
             Some((key, "application/vnd.github+json")),
-            Error::Missing,
+            Error::Closed,
         )?;
         let release: Release = serde_json::from_slice(&read(release, RELEASE_LIMIT)?)
             .map_err(|error| Error::Unreachable(ureq::Error::Json(error)))?;
@@ -178,8 +180,8 @@ impl Client {
         )
     }
 
-    /// `absent` is what it means when nothing is there. The key does not follow to the other
-    /// site that GitHub sends to for a file.
+    /// `absent` is what it means when nothing is there. The key follows to the new name of a
+    /// repository, and not to the other site that GitHub sends to for a file.
     fn ask(
         &self,
         address: &str,
@@ -197,6 +199,7 @@ impl Client {
             .config()
             .https_only(self.sites.scheme == "https")
             .http_status_as_error(false)
+            .redirect_auth_headers(RedirectAuthHeaders::SameHost)
             .timeout_global(None)
             .timeout_connect(Some(SILENCE))
             .timeout_recv_response(Some(SILENCE))
@@ -206,6 +209,7 @@ impl Client {
         match answer.status() {
             StatusCode::OK => Ok(answer),
             StatusCode::NOT_FOUND | StatusCode::GONE => Err(absent),
+            StatusCode::UNAUTHORIZED if key_and_type.is_none() => Err(absent),
             StatusCode::UNAUTHORIZED => Err(Error::Key),
             StatusCode::FORBIDDEN if key_and_type.is_some() && !is_limit(&answer) => {
                 Err(Error::Key)
@@ -315,6 +319,7 @@ mod tests {
             (200, "", b"abd"),
             (200, "", b"abcd"),
             (404, "", b""),
+            (401, "", b""),
         ])?;
         let client = client(&host, Address::Web(format!("{host}/a")), None)?;
         assert_eq!(client.index()?.name, "Mine");
@@ -325,7 +330,9 @@ mod tests {
             let other = client.fetch(&zip(), &mut Vec::new());
             assert!(matches!(other, Err(Error::Damaged)));
         }
-        assert!(matches!(client.index(), Err(Error::Missing)));
+        for _ in 0..2 {
+            assert!(matches!(client.index(), Err(Error::Missing)));
+        }
         assert!(requests.recv()?.starts_with("get /a/plugins.toml "));
         assert!(
             requests
@@ -347,20 +354,28 @@ mod tests {
     }
 
     #[test]
-    fn a_private_file_comes_with_the_key_which_goes_no_further() -> TestResult {
+    fn a_private_file_comes_with_the_key_which_goes_to_no_other_site() -> TestResult {
         let release = br#"{"assets":[{"id":4,"name":"other"},{"id":7,"name":"plugins.toml"}]}"#;
+        let (storage, stored) = site(vec![(200, "", LIST)])?;
+        // By a name that is not the one of the first site.
+        let storage = storage.replace("127.0.0.1", "localhost");
+        let stored_there = format!("Location: http://{storage}/stored\r\n");
         let (host, requests) = site(vec![
+            (301, "Location: http://{host}/renamed\r\n", b""),
             (200, "", release),
-            (302, "Location: http://{host}/stored\r\n", b""),
-            (200, "", LIST),
+            (302, &stored_there, b""),
         ])?;
         let client = client(&host, github(), Some(" Secret\n"))?;
         assert_eq!(client.index()?.name, "Mine");
-        let (release, asset, stored) = (requests.recv()?, requests.recv()?, requests.recv()?);
+        let (release, renamed, asset) = (requests.recv()?, requests.recv()?, requests.recv()?);
         assert!(release.starts_with("get /api/repos/someone/mine/releases/tags/plugins "));
+        assert!(renamed.starts_with("get /renamed "));
         assert!(asset.starts_with("get /api/repos/someone/mine/releases/assets/7 "));
         assert!(asset.contains("accept: application/octet-stream"));
-        assert!(asset.contains("authorization: bearer secret"));
+        for request in [release, renamed, asset] {
+            assert!(request.contains("authorization: bearer secret"));
+        }
+        let stored = stored.recv()?;
         assert!(stored.starts_with("get /stored "));
         assert!(!stored.contains("secret"));
         Ok(())
@@ -379,7 +394,7 @@ mod tests {
         assert!(matches!(client.index(), Err(Error::Key)));
         assert!(matches!(client.index(), Err(Error::Key)));
         assert!(matches!(client.index(), Err(Error::Busy)));
-        assert!(matches!(client.index(), Err(Error::Missing)));
+        assert!(matches!(client.index(), Err(Error::Closed)));
         assert!(matches!(client.index(), Err(Error::Busy)));
         Ok(())
     }

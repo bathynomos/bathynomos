@@ -3,18 +3,22 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
 use std::ffi::OsString;
-use std::fs::{self, File, TryLockError};
+use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError, RwLock, RwLockReadGuard};
+use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError, RwLock, RwLockReadGuard, TryLockError};
+use std::time::Duration;
 
 use bathynomos_prepare::Interrupt;
 use bathynomos_prepare::plugin::{Plugin, Plugins, StoreError};
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
-use tracing::warn;
+use tracing::{error, warn};
 
 const SETTINGS: &str = "settings.json";
+
+/// How often plugins that are being replaced are looked at.
+const PAUSE: Duration = Duration::from_millis(50);
 
 static HOME: OnceLock<Result<Home, Closed>> = OnceLock::new();
 
@@ -53,6 +57,14 @@ pub struct Origin {
     pub repository: String,
     /// That of the archive.
     pub sha256: String,
+}
+
+/// A plugin that a repository publishes.
+pub struct Published<'a> {
+    pub id: &'a str,
+    pub origin: Origin,
+    /// For an update, what it is made to replace, and nothing else.
+    pub replaces: Option<Origin>,
 }
 
 /// The folder of the app.
@@ -124,8 +136,8 @@ impl Home {
         let lock = File::create(folder.join("lock"))?;
         match lock.try_lock() {
             Ok(()) => {}
-            Err(TryLockError::WouldBlock) => return Ok(None),
-            Err(TryLockError::Error(error)) => return Err(error),
+            Err(fs::TryLockError::WouldBlock) => return Ok(None),
+            Err(fs::TryLockError::Error(error)) => return Err(error),
         }
         let home = Self {
             settings: Mutex::new(read(&folder.join(SETTINGS))),
@@ -154,31 +166,49 @@ impl Home {
         &self.plugins
     }
 
-    /// Keeps the plugins as they are until what it returns is dropped.
-    pub fn hold_plugins(&self) -> RwLockReadGuard<'_, ()> {
-        let held = self.plugins_at_work.read();
-        held.unwrap_or_else(PoisonError::into_inner)
+    /// Keeps the plugins as they are until what it returns is dropped. Waits while one is being
+    /// replaced, unless the player stops.
+    pub fn hold_plugins(&self, interrupt: &Interrupt) -> Option<RwLockReadGuard<'_, ()>> {
+        loop {
+            match self.plugins_at_work.try_read() {
+                Ok(held) => return Some(held),
+                Err(TryLockError::Poisoned(held)) => return Some(held.into_inner()),
+                Err(TryLockError::WouldBlock) => {
+                    if interrupt.wait(PAUSE).is_some() {
+                        return None;
+                    }
+                }
+            }
+        }
     }
 
-    /// Adds the plugin in `archive`, once no plugin works. One that comes from a repository is
-    /// known by its id.
+    /// Adds the plugin in `archive`, once no plugin works. An update whose plugin the player
+    /// removed or replaced meanwhile has nothing to do.
     pub fn add_plugin(
         &self,
         archive: &Path,
-        origin: Option<(&str, Origin)>,
+        published: Option<Published<'_>>,
         interrupt: &Interrupt,
     ) -> Result<(), StoreError> {
-        let id = origin.as_ref().map(|(id, _)| *id);
         let changing = self.plugins_at_work.write();
         let _changing = changing.unwrap_or_else(PoisonError::into_inner);
-        let plugin = self.plugins.add(archive, id, interrupt)?;
-        self.change(|settings| {
-            let id = plugin.manifest.id;
-            match origin {
-                Some((_, origin)) => settings.origins.insert(id, origin),
+        let id = published.as_ref().map(|published| published.id);
+        if let Some(published) = &published
+            && published.replaces.is_some()
+            && published.replaces.as_ref() != self.held().origins.get(published.id)
+        {
+            return Ok(());
+        }
+        let id = self.plugins.add(archive, id, interrupt)?.manifest.id;
+        let kept = self.change(|settings| {
+            match published {
+                Some(published) => settings.origins.insert(id, published.origin),
                 None => settings.origins.remove(&id),
             };
-        })?;
+        });
+        if let Err(error) = kept {
+            error!(%error, "where a plugin comes from is not kept");
+        }
         Ok(())
     }
 
@@ -251,6 +281,56 @@ mod tests {
         let home = Home::open(folder.path())?.ok_or("held")?;
         assert!(home.settings().developer);
         assert_eq!(fs::read_dir(home.work())?.count(), 0);
+        Ok(())
+    }
+
+    /// The archive of a plugin of the id `quests`.
+    fn archive(folder: &Path) -> Result<PathBuf, Box<dyn Error>> {
+        let path = folder.join("quests.bathynomos-plugin");
+        let mut archive = zip::ZipWriter::new(File::create(&path)?);
+        archive.start_file(
+            "plugin.toml",
+            zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored),
+        )?;
+        archive.write_all(
+            b"format = 1\nid = \"quests\"\nname = \"Quests\"\nversion = \"1\"\ngives = \"game\"\n\
+              [takes]\nfiles = [\"quest\"]\n\
+              [exec]\nlinux-x86_64 = [\"{plugin_dir}/plugin.toml\"]\n",
+        )?;
+        archive.finish()?;
+        Ok(path)
+    }
+
+    #[test]
+    fn an_update_replaces_only_the_plugin_that_it_is_for() -> Result<(), Box<dyn Error>> {
+        let folder = tempfile::tempdir()?;
+        let archive = archive(folder.path())?;
+        let home = Home::open(&folder.path().join("home"))?.ok_or("held")?;
+        let origin = |sha256: &str| Origin {
+            repository: "example.org".into(),
+            sha256: sha256.into(),
+        };
+        let add = |new: &str, replaces: Option<&str>| {
+            let published = Published {
+                id: "quests",
+                origin: origin(new),
+                replaces: replaces.map(origin),
+            };
+            home.add_plugin(&archive, Some(published), &Interrupt::new())?;
+            Ok::<_, StoreError>(home.settings().origins.remove("quests"))
+        };
+        // The player has it no more.
+        assert_eq!(add("2", Some("1"))?, None);
+        assert!(home.plugins().list()?.is_empty());
+
+        assert_eq!(add("1", None)?, Some(origin("1")));
+        assert_eq!(add("2", Some("1"))?, Some(origin("2")));
+        assert_eq!(add("3", Some("1"))?, Some(origin("2")));
+
+        // The player put their own in its place.
+        home.add_plugin(&archive, None, &Interrupt::new())?;
+        assert_eq!(add("3", Some("2"))?, None);
         Ok(())
     }
 

@@ -122,6 +122,10 @@
         <translation>다른 게임 준비</translation>
     </message>
     <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here. On the page that opens, choose “Only select repositories”, then this one.</source>
+        <translation>비공개 저장소라면 읽기만 할 수 있는 키를 만들어 여기에 붙여 넣으세요. 열리는 페이지에서 ‘Only select repositories’를 선택한 다음 이 저장소를 선택하세요.</translation>
+    </message>
+    <message>
         <source>No game was prepared</source>
         <translation>준비된 게임이 없습니다</translation>
     </message>
@@ -265,10 +269,6 @@
         <translation>저장소 주소</translation>
     </message>
     <message>
-        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
-        <translation>비공개 저장소라면 읽기만 할 수 있는 키를 만들어 여기에 붙여 넣으세요.</translation>
-    </message>
-    <message>
         <source>Private repository</source>
         <translation>비공개 저장소</translation>
     </message>
@@ -398,6 +398,10 @@
     <message>
         <source>This repository is already there</source>
         <translation>이미 추가된 저장소입니다</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be found. If it is private, check that the key gives access to it.</source>
+        <translation>이 저장소를 찾을 수 없습니다. 비공개 저장소라면 키로 접근할 수 있는지 확인하세요.</translation>
     </message>
     <message>
         <source>No extensions were found at this address</source>

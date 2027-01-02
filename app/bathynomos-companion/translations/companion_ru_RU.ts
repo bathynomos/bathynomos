@@ -122,6 +122,10 @@
         <translation>Подготовить другие игры</translation>
     </message>
     <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here. On the page that opens, choose “Only select repositories”, then this one.</source>
+        <translation>Если этот репозиторий закрытый, создайте ключ только для чтения и вставьте его сюда. На открывшейся странице выберите «Only select repositories», затем этот репозиторий.</translation>
+    </message>
+    <message>
         <source>No game was prepared</source>
         <translation>Ни одна игра не подготовлена</translation>
     </message>
@@ -267,10 +271,6 @@
         <translation>Адрес репозитория</translation>
     </message>
     <message>
-        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
-        <translation>Если этот репозиторий закрытый, создайте ключ только для чтения и вставьте его сюда.</translation>
-    </message>
-    <message>
         <source>Private repository</source>
         <translation>Закрытый репозиторий</translation>
     </message>
@@ -404,6 +404,10 @@
     <message>
         <source>This repository is already there</source>
         <translation>Этот репозиторий уже добавлен</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be found. If it is private, check that the key gives access to it.</source>
+        <translation>Этот репозиторий не найден. Если он закрытый, проверьте, даёт ли ключ доступ к нему.</translation>
     </message>
     <message>
         <source>No extensions were found at this address</source>

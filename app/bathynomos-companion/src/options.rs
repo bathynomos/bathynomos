@@ -317,7 +317,13 @@ pub fn keep(change: impl FnOnce(&mut Settings)) {
 }
 
 fn added(home: &Home) -> Vec<Added> {
-    let Settings { off, origins, .. } = home.settings();
+    let Settings {
+        off,
+        origins,
+        repositories,
+        ..
+    } = home.settings();
+    let is_there = |address: &str| repositories.iter().any(|it| it.address == address);
     let plugins = home.plugins().list().unwrap_or_else(|error| {
         error!(%error, "the plugins cannot be read");
         Vec::new()
@@ -326,7 +332,8 @@ fn added(home: &Home) -> Vec<Added> {
         used: !off.contains(&plugin.manifest.id),
         repository: origins
             .get(&plugin.manifest.id)
-            .map(|origin| origin.repository.clone()),
+            .map(|origin| origin.repository.clone())
+            .filter(|address| is_there(address)),
         plugin,
     });
     added.collect()

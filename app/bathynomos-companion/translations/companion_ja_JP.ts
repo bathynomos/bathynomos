@@ -122,6 +122,10 @@
         <translation>ほかのゲームを準備</translation>
     </message>
     <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here. On the page that opens, choose “Only select repositories”, then this one.</source>
+        <translation>非公開のリポジトリの場合は、読み取り専用のキーを作成して、ここに貼り付けてください。開いたページで「Only select repositories」を選び、このリポジトリを選択してください。</translation>
+    </message>
+    <message>
         <source>No game was prepared</source>
         <translation>準備できたゲームはありません</translation>
     </message>
@@ -265,10 +269,6 @@
         <translation>リポジトリのアドレス</translation>
     </message>
     <message>
-        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
-        <translation>非公開のリポジトリの場合は、読み取り専用のキーを作成して、ここに貼り付けてください。</translation>
-    </message>
-    <message>
         <source>Private repository</source>
         <translation>非公開のリポジトリ</translation>
     </message>
@@ -398,6 +398,10 @@
     <message>
         <source>This repository is already there</source>
         <translation>このリポジトリはすでにあります</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be found. If it is private, check that the key gives access to it.</source>
+        <translation>このリポジトリが見つかりません。非公開の場合は、キーでアクセスできるか確認してください。</translation>
     </message>
     <message>
         <source>No extensions were found at this address</source>

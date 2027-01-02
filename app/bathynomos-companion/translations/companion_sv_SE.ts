@@ -122,6 +122,10 @@
         <translation>Förbered andra spel</translation>
     </message>
     <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here. On the page that opens, choose “Only select repositories”, then this one.</source>
+        <translation>Om arkivet är privat skapar du en nyckel som bara kan läsa det och klistrar in den här. På sidan som öppnas väljer du ”Only select repositories” och sedan det här arkivet.</translation>
+    </message>
+    <message>
         <source>No game was prepared</source>
         <translation>Inget spel förbereddes</translation>
     </message>
@@ -266,10 +270,6 @@
         <translation>Arkivets adress</translation>
     </message>
     <message>
-        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
-        <translation>Om arkivet är privat skapar du en nyckel som bara kan läsa det och klistrar in den här.</translation>
-    </message>
-    <message>
         <source>Private repository</source>
         <translation>Privat arkiv</translation>
     </message>
@@ -401,6 +401,10 @@
     <message>
         <source>This repository is already there</source>
         <translation>Arkivet finns redan</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be found. If it is private, check that the key gives access to it.</source>
+        <translation>Arkivet hittades inte. Om det är privat kontrollerar du att nyckeln ger åtkomst till det.</translation>
     </message>
     <message>
         <source>No extensions were found at this address</source>

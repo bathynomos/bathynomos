@@ -122,6 +122,10 @@
         <translation>Başka oyunlar hazırla</translation>
     </message>
     <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here. On the page that opens, choose “Only select repositories”, then this one.</source>
+        <translation>Bu depo özelse yalnızca okuyabilen bir anahtar oluşturun ve buraya yapıştırın. Açılan sayfada “Only select repositories” seçeneğini, ardından bu depoyu seçin.</translation>
+    </message>
+    <message>
         <source>No game was prepared</source>
         <translation>Hiçbir oyun hazırlanmadı</translation>
     </message>
@@ -265,10 +269,6 @@
         <translation>Deponun adresi</translation>
     </message>
     <message>
-        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
-        <translation>Bu depo özelse yalnızca okuyabilen bir anahtar oluşturun ve buraya yapıştırın.</translation>
-    </message>
-    <message>
         <source>Private repository</source>
         <translation>Özel depo</translation>
     </message>
@@ -398,6 +398,10 @@
     <message>
         <source>This repository is already there</source>
         <translation>Bu depo zaten var</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be found. If it is private, check that the key gives access to it.</source>
+        <translation>Bu depo bulunamadı. Özelse anahtarın ona erişim verdiğini denetleyin.</translation>
     </message>
     <message>
         <source>No extensions were found at this address</source>

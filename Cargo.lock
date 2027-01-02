@@ -529,6 +529,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "winresource",
+ "zip",
 ]
 
 [[package]]
@@ -1163,6 +1164,7 @@ dependencies = [
 name = "bathynomos-plugin-repository"
 version = "0.0.0"
 dependencies = [
+ "bathynomos-id",
  "bathynomos-toml",
  "log",
  "serde",

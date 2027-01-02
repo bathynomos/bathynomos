@@ -122,6 +122,10 @@
         <translation>Andere games voorbereiden</translation>
     </message>
     <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here. On the page that opens, choose “Only select repositories”, then this one.</source>
+        <translation>Als deze repository privé is, maak dan een sleutel die alleen mag lezen en plak die hier. Kies op de pagina die opent ‘Only select repositories’ en daarna deze.</translation>
+    </message>
+    <message>
         <source>No game was prepared</source>
         <translation>Er is geen game voorbereid</translation>
     </message>
@@ -266,10 +270,6 @@
         <translation>Adres van de repository</translation>
     </message>
     <message>
-        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
-        <translation>Als deze repository privé is, maak dan een sleutel die alleen mag lezen en plak die hier.</translation>
-    </message>
-    <message>
         <source>Private repository</source>
         <translation>Privérepository</translation>
     </message>
@@ -401,6 +401,10 @@
     <message>
         <source>This repository is already there</source>
         <translation>Deze repository is er al</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be found. If it is private, check that the key gives access to it.</source>
+        <translation>Deze repository is niet gevonden. Als die privé is, controleer dan of de sleutel er toegang toe geeft.</translation>
     </message>
     <message>
         <source>No extensions were found at this address</source>

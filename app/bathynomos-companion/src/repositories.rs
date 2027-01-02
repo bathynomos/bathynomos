@@ -2,6 +2,8 @@
 
 use std::io::{self, Seek as _};
 use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 
 use bathynomos_plugin_repository::{Address, Client, Error, Index, IndexError, Listed};
@@ -15,7 +17,7 @@ use tracing::{error, warn};
 
 use crate::bridge::ffi::{Failure, Repositories};
 use crate::covers::{DEADLINE, USER_AGENT};
-use crate::home::{Home, Origin, Repository, home};
+use crate::home::{Home, Origin, Published, Repository, home};
 use crate::options::keep;
 use crate::passwords;
 use crate::preparation::{list, map, text};
@@ -26,6 +28,8 @@ pub struct RepositoriesRust {
     pub(crate) adding: bool,
     pub(crate) failure: Failure,
     rows: Vec<Row>,
+    /// The number of the last addition: the player gave up those before it.
+    additions: Arc<AtomicU64>,
 }
 
 /// A repository, and what is known of it since the app opened.
@@ -49,6 +53,17 @@ impl Row {
             failure: Failure::None,
         }
     }
+
+    fn is_at(&self, address: &Address) -> bool {
+        Address::parse(&self.repository.address).is_ok_and(|it| it.is_same(address))
+    }
+
+    /// Takes the list that was just read.
+    fn show(&mut self, index: Index) {
+        self.repository.name.clone_from(&index.name);
+        self.index = Some(index);
+        self.checked = Some(QTime::current_time());
+    }
 }
 
 impl Default for RepositoriesRust {
@@ -61,6 +76,7 @@ impl Default for RepositoriesRust {
             adding: false,
             failure: Failure::None,
             rows,
+            additions: Arc::default(),
         }
     }
 }
@@ -106,6 +122,15 @@ struct Done {
     trouble: Option<Trouble>,
 }
 
+impl From<Trouble> for Done {
+    fn from(trouble: Trouble) -> Self {
+        Self {
+            trouble: Some(trouble),
+            ..Self::default()
+        }
+    }
+}
+
 told_to_window! { Repositories:
     set_adding(adding: bool), adding_changed;
     set_failure(failure: Failure), failure_changed;
@@ -113,54 +138,105 @@ told_to_window! { Repositories:
 
 impl Repositories {
     pub fn add(mut self: Pin<&mut Self>, address: &QString, key: &QString) {
-        let Some(home) = home().filter(|_| !self.adding) else {
+        if self.adding {
             return;
-        };
+        }
         let Ok(address) = Address::parse(&address.to_string()) else {
             return self.set_failure(Failure::WrongAddress);
         };
-        let key = Some(key.to_string()).filter(|key| !key.trim().is_empty());
-        let there = self.row(&address.to_string());
-        let there = there.map(|place| self.rows[place].repository.clone());
-        if key.is_none() && there.is_some() {
+        let key = Some(key.to_string().trim().to_owned()).filter(|key| !key.is_empty());
+        let place = self.rows.iter().position(|row| row.is_at(&address));
+        if let Some(place) = place
+            && (key.is_none() || self.rows[place].busy)
+        {
             return self.set_failure(Failure::AlreadyThere);
         }
+        // One that is there keeps its address as it was written, by which its key is known.
+        let shown = match place {
+            Some(place) => self.rows[place].repository.address.clone(),
+            None => address.to_string(),
+        };
+        let number = self.additions.fetch_add(1, Ordering::Relaxed) + 1;
+        let last = Arc::clone(&self.additions);
+        let known = shown.clone();
         let asked = self.as_mut().ask(move |window| {
-            let added = read_new(home, address, key.as_deref(), there);
+            let is_late = || last.load(Ordering::Relaxed) != number;
+            let read = read_new(&known, address, key.as_deref(), is_late);
+            let is_private = key.is_some();
             // The window may be gone.
-            let _ = window.queue(move |repositories| repositories.hear_of_new(added));
+            let _ = window.queue(move |repositories| {
+                repositories.hear_of_new(number, known, is_private, read);
+            });
         });
         if asked {
             self.as_mut().set_failure(Failure::None);
-            self.set_adding(true);
+            self.as_mut().set_adding(true);
+            self.set_busy(&shown, true);
         }
     }
 
-    fn hear_of_new(mut self: Pin<&mut Self>, added: Result<(Repository, Index), Trouble>) {
-        self.as_mut().set_adding(false);
-        let (repository, index) = match added {
-            Ok(added) => added,
+    fn hear_of_new(
+        mut self: Pin<&mut Self>,
+        number: u64,
+        address: String,
+        private: bool,
+        read: Result<Option<Index>, Trouble>,
+    ) {
+        self.as_mut().set_busy(&address, false);
+        let is_last = self.additions.load(Ordering::Relaxed) == number;
+        if is_last {
+            self.as_mut().set_adding(false);
+        }
+        let index = match read {
+            Ok(Some(index)) => index,
+            Ok(None) => return,
             Err(trouble) => {
-                warn!(%trouble, "a repository is not added");
-                return self.set_failure(trouble.failure());
+                warn!(address, %trouble, "a repository is not added");
+                if is_last {
+                    self.set_failure(trouble.failure());
+                }
+                return;
             }
         };
-        let place = self.row(&repository.address);
-        let row = Row {
-            index: Some(index),
-            checked: Some(QTime::current_time()),
-            ..Row::new(repository)
+        let place = match self.row(&address) {
+            Some(place) => place,
+            None => {
+                let row = Row::new(Repository {
+                    address,
+                    name: String::new(),
+                    private,
+                    automatic: true,
+                });
+                self.as_mut().rust_mut().rows.push(row);
+                self.rows.len() - 1
+            }
         };
-        let mut rust = self.as_mut().rust_mut();
-        match place {
-            Some(place) => rust.rows[place] = row,
-            None => rust.rows.push(row),
-        }
+        let row = &mut self.as_mut().rust_mut().rows[place];
+        row.repository.private = private;
+        row.failure = Failure::None;
+        row.show(index);
+        self.as_mut().keep_row(place);
         self.as_mut().refresh();
-        self.added();
+        if is_last {
+            self.added();
+        }
     }
 
-    pub fn start_over(self: Pin<&mut Self>) {
+    /// Keeps a repository among the settings as it is now.
+    fn keep_row(self: Pin<&mut Self>, place: usize) {
+        let repository = self.rows[place].repository.clone();
+        keep(|settings| {
+            let mut there = settings.repositories.iter_mut();
+            match there.find(|it| it.address == repository.address) {
+                Some(there) => *there = repository,
+                None => settings.repositories.push(repository),
+            }
+        });
+    }
+
+    pub fn start_over(mut self: Pin<&mut Self>) {
+        self.additions.fetch_add(1, Ordering::Relaxed);
+        self.as_mut().set_adding(false);
         self.set_failure(Failure::None);
     }
 
@@ -179,34 +255,40 @@ impl Repositories {
         if self.rows[place].busy {
             return;
         }
+        if !self.rows[place].repository.private {
+            return self.take_out(&address);
+        }
+        let known = address.clone();
+        let asked = self.as_mut().ask(move |window| {
+            if let Err(error) = passwords::forget(&known) {
+                warn!(%error, "the system still has the key of a repository");
+            }
+            let _ = window.queue(move |repositories| repositories.take_out(&known));
+        });
+        if asked {
+            self.set_busy(&address, true);
+        }
+    }
+
+    fn take_out(mut self: Pin<&mut Self>, address: &str) {
+        self.as_mut()
+            .rust_mut()
+            .rows
+            .retain(|row| row.repository.address != address);
         keep(|settings| {
             settings.repositories.retain(|it| it.address != address);
             settings.origins.retain(|_, it| it.repository != address);
         });
-        let row = self.as_mut().rust_mut().rows.remove(place);
-        if row.repository.private {
-            self.as_mut().ask(move |_| {
-                if let Err(error) = passwords::forget(&address) {
-                    warn!(%error, "the system still has the key of a repository");
-                }
-            });
-        }
         self.as_mut().refresh();
         self.plugins_changed();
     }
 
     pub fn update_by_itself(mut self: Pin<&mut Self>, address: &QString, automatic: bool) {
-        let address = address.to_string();
-        let Some(place) = self.row(&address) else {
+        let Some(place) = self.row(&address.to_string()) else {
             return;
         };
         self.as_mut().rust_mut().rows[place].repository.automatic = automatic;
-        keep(|settings| {
-            let mut repositories = settings.repositories.iter_mut();
-            if let Some(repository) = repositories.find(|it| it.address == address) {
-                repository.automatic = automatic;
-            }
-        });
+        self.as_mut().keep_row(place);
         self.refresh();
     }
 
@@ -215,9 +297,7 @@ impl Repositories {
             return;
         }
         for place in 0..self.rows.len() {
-            if self.rows[place].repository.automatic {
-                self.as_mut().work(place, update);
-            }
+            self.as_mut().work(place, update);
         }
     }
 
@@ -232,19 +312,8 @@ impl Repositories {
         let Some(place) = self.row(&address.to_string()) else {
             return;
         };
-        let index = self.rows[place].index.as_ref();
-        let listed = index.and_then(|index| index.plugins.iter().find(|it| it.id == id));
-        let Some(listed) = listed.cloned() else {
-            return;
-        };
         self.work(place, move |home, repository| {
-            let installed = open(repository)
-                .and_then(|client| install(home, &client, &repository.address, &listed));
-            Done {
-                index: None,
-                installed: installed.is_ok(),
-                trouble: installed.err(),
-            }
+            install_one(home, repository, &id)
         });
     }
 
@@ -266,7 +335,14 @@ impl Repositories {
             });
         });
         if asked {
-            self.as_mut().rust_mut().rows[place].busy = true;
+            let address = self.rows[place].repository.address.clone();
+            self.set_busy(&address, true);
+        }
+    }
+
+    fn set_busy(mut self: Pin<&mut Self>, address: &str, busy: bool) {
+        if let Some(place) = self.row(address) {
+            self.as_mut().rust_mut().rows[place].busy = busy;
             self.refresh();
         }
     }
@@ -275,7 +351,6 @@ impl Repositories {
         if done.installed {
             self.as_mut().plugins_changed();
         }
-        // The repositories may be others by now.
         let Some(place) = self.row(address) else {
             return;
         };
@@ -290,9 +365,11 @@ impl Repositories {
             None => Failure::None,
         };
         if let Some(index) = done.index {
-            row.repository.name.clone_from(&index.name);
-            row.index = Some(index);
-            row.checked = Some(QTime::current_time());
+            let is_renamed = row.repository.name != index.name;
+            row.show(index);
+            if is_renamed {
+                self.as_mut().keep_row(place);
+            }
         }
         self.refresh();
     }
@@ -311,7 +388,7 @@ impl Repositories {
     }
 
     fn row(&self, address: &str) -> Option<usize> {
-        let is_it = |row: &Row| row.repository.address.eq_ignore_ascii_case(address);
+        let is_it = |row: &Row| row.repository.address == address;
         self.rows.iter().position(is_it)
     }
 
@@ -322,39 +399,22 @@ impl Repositories {
     }
 }
 
-/// Reads a repository for the first time, then keeps it and its key. One that is `there`
-/// already stays as it is, with this key.
+/// Reads a repository for the first time, and keeps its key under `shown`. Gives nothing once
+/// the player gave up.
 fn read_new(
-    home: &Home,
+    shown: &str,
     address: Address,
     key: Option<&str>,
-    there: Option<Repository>,
-) -> Result<(Repository, Index), Trouble> {
-    let mut repository = there.unwrap_or_else(|| Repository {
-        address: address.to_string(),
-        name: String::new(),
-        private: false,
-        automatic: true,
-    });
-    let key = key.map(str::trim);
+    is_late: impl Fn() -> bool,
+) -> Result<Option<Index>, Trouble> {
     let index = Client::new(agent(USER_AGENT, DEADLINE), address, key)?.index()?;
-    if let Some(key) = key {
-        passwords::keep(&repository.address, key)?;
+    if is_late() {
+        return Ok(None);
     }
-    repository.name.clone_from(&index.name);
-    repository.private = key.is_some();
-    let kept = repository.clone();
-    home.change(|settings| {
-        let repositories = &mut settings.repositories;
-        match repositories
-            .iter_mut()
-            .find(|it| it.address == kept.address)
-        {
-            Some(there) => *there = kept,
-            None => repositories.push(kept),
-        }
-    })?;
-    Ok((repository, index))
+    if let Some(key) = key {
+        passwords::keep(shown, key)?;
+    }
+    Ok(Some(index))
 }
 
 fn open(repository: &Repository) -> Result<Client, Trouble> {
@@ -367,20 +427,17 @@ fn open(repository: &Repository) -> Result<Client, Trouble> {
     Ok(Client::new(agent, address, key.as_deref())?)
 }
 
+fn read(repository: &Repository) -> Result<(Client, Index), Trouble> {
+    let client = open(repository)?;
+    let index = client.index()?;
+    Ok((client, index))
+}
+
 /// Reads the list of a repository, and installs what changed in it if it updates by itself.
 fn update(home: &Home, repository: &Repository) -> Done {
-    let read = open(repository).and_then(|client| {
-        let index = client.index()?;
-        Ok((client, index))
-    });
-    let (client, index) = match read {
+    let (client, index) = match read(repository) {
         Ok(read) => read,
-        Err(trouble) => {
-            return Done {
-                trouble: Some(trouble),
-                ..Done::default()
-            };
-        }
+        Err(trouble) => return trouble.into(),
     };
     let mut done = Done::default();
     if repository.automatic {
@@ -389,7 +446,7 @@ fn update(home: &Home, repository: &Repository) -> Done {
             if !is_update(listed, &repository.address, origin.as_ref()) {
                 continue;
             }
-            match install(home, &client, &repository.address, listed) {
+            match install(home, &client, &repository.address, listed, origin) {
                 Ok(()) => done.installed = true,
                 Err(trouble) => done.trouble = Some(trouble),
             }
@@ -399,13 +456,37 @@ fn update(home: &Home, repository: &Repository) -> Done {
     done
 }
 
+/// Installs a plugin that the player chose, as the repository has it now.
+fn install_one(home: &Home, repository: &Repository, id: &str) -> Done {
+    let (client, index) = match read(repository) {
+        Ok(read) => read,
+        Err(trouble) => return trouble.into(),
+    };
+    let listed = index.plugins.iter().find(|it| it.id == id);
+    let installed = listed
+        .ok_or(Trouble::Repository(Error::Missing))
+        .and_then(|listed| install(home, &client, &repository.address, listed, None));
+    Done {
+        installed: installed.is_ok(),
+        trouble: installed.err(),
+        index: Some(index),
+    }
+}
+
 /// Whether the plugin that comes from `origin` is not the one that the repository there has now.
 fn is_update(listed: &Listed, address: &str, origin: Option<&Origin>) -> bool {
     let is_other = |origin: &Origin| origin.repository == address && origin.sha256 != listed.sha256;
     listed.runs && origin.is_some_and(is_other)
 }
 
-fn install(home: &Home, client: &Client, address: &str, listed: &Listed) -> Result<(), Trouble> {
+/// An update `replaces` the plugin of this origin.
+fn install(
+    home: &Home,
+    client: &Client,
+    address: &str,
+    listed: &Listed,
+    replaces: Option<Origin>,
+) -> Result<(), Trouble> {
     let mut archive = NamedTempFile::new_in(home.work())?;
     client.fetch(listed, &mut archive)?;
     archive.rewind()?;
@@ -413,8 +494,12 @@ fn install(home: &Home, client: &Client, address: &str, listed: &Listed) -> Resu
         repository: address.to_owned(),
         sha256: listed.sha256.clone(),
     };
-    let origin = Some((listed.id.as_str(), origin));
-    Ok(home.add_plugin(archive.path(), origin, &Interrupt::new())?)
+    let published = Published {
+        id: &listed.id,
+        origin,
+        replaces,
+    };
+    Ok(home.add_plugin(archive.path(), Some(published), &Interrupt::new())?)
 }
 
 /// The repositories as the window shows them.
@@ -445,6 +530,13 @@ fn shown(rows: &[Row]) -> QList<QVariant> {
             ("name", text(&repository.name)),
             ("private", QVariant::from(&repository.private)),
             ("automatic", QVariant::from(&repository.automatic)),
+            (
+                "asksForKey",
+                QVariant::from(&matches!(
+                    row.failure,
+                    Failure::Key | Failure::Closed | Failure::NoPasswords
+                )),
+            ),
             ("busy", QVariant::from(&row.busy)),
             ("failure", QVariant::from(&row.failure.repr)),
             ("checked", checked.unwrap_or_default()),

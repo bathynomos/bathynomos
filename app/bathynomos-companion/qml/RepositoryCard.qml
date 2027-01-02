@@ -36,7 +36,8 @@ Card {
             text: [root.repository.address, root.repository.private ? Words.isPrivate : "", root.told].filter(part => part).join(" · ")
 
             ActionButton {
-                visible: root.repository.failure === Repositories.Key || root.repository.failure === Repositories.NoPasswords
+                visible: root.repository.asksForKey
+                enabled: !root.repository.busy
                 text: Words.changeKey
                 glyph: "key"
                 onClicked: root.keyAsked()
@@ -73,6 +74,8 @@ Card {
             delegate: PluginRows {
                 Layout.fillWidth: true
                 visible: plugin.repository === root.repository.address
+                // It may be being replaced.
+                enabled: !root.repository.busy
             }
         }
         Repeater {

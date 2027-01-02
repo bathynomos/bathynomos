@@ -122,6 +122,10 @@
         <translation>準備其他遊戲</translation>
     </message>
     <message>
+        <source>If this repository is private, create a key that can only read it, then paste it here. On the page that opens, choose “Only select repositories”, then this one.</source>
+        <translation>如果此儲存庫是私人的，請建立唯讀金鑰，然後貼到這裡。在開啟的頁面上選擇「Only select repositories」，然後選擇此儲存庫。</translation>
+    </message>
+    <message>
         <source>No game was prepared</source>
         <translation>沒有準備好任何遊戲</translation>
     </message>
@@ -265,10 +269,6 @@
         <translation>儲存庫位址</translation>
     </message>
     <message>
-        <source>If this repository is private, create a key that can only read it, then paste it here.</source>
-        <translation>如果此儲存庫是私人的，請建立唯讀金鑰，然後貼到這裡。</translation>
-    </message>
-    <message>
         <source>Private repository</source>
         <translation>私人儲存庫</translation>
     </message>
@@ -398,6 +398,10 @@
     <message>
         <source>This repository is already there</source>
         <translation>此儲存庫已經加入</translation>
+    </message>
+    <message>
+        <source>This repository can&apos;t be found. If it is private, check that the key gives access to it.</source>
+        <translation>找不到此儲存庫。如果它是私人的，請檢查金鑰是否有權存取它。</translation>
     </message>
     <message>
         <source>No extensions were found at this address</source>
