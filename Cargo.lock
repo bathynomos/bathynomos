@@ -444,6 +444,7 @@ dependencies = [
  "bathynomos-language",
  "bathynomos-prepare",
  "bathynomos-qt-build",
+ "bathynomos-steamgriddb",
  "cxx",
  "cxx-qt",
  "cxx-qt-build",

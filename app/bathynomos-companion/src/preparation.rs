@@ -21,6 +21,7 @@ use crate::bridge::ffi::{Preparation, Problem, Stage, Step};
 use crate::drives::{self, Drive};
 use crate::home::{self, Home};
 use crate::language;
+use crate::told::told_to_window;
 use crate::work::{self, Candidate, Game, Missing, Refusal, Source, Told, Tools, Trouble};
 
 /// The roles of the model, `Qt::UserRole` and after.
@@ -201,25 +202,11 @@ pub fn path_of(url: &QUrl) -> Option<PathBuf> {
     (!path.is_empty()).then(|| PathBuf::from(path.to_string()))
 }
 
-fn url_of(path: &std::path::Path) -> QUrl {
+pub fn url_of(path: &std::path::Path) -> QUrl {
     QUrl::from_local_file(&QString::from(&*path.to_string_lossy()))
 }
 
-/// Setters that tell the window of a change; the window itself only reads these properties.
-macro_rules! told_to_window {
-    ($($set:ident($field:ident: $kind:ty), $changed:ident;)+) => {
-        impl Preparation {
-            $(fn $set(mut self: Pin<&mut Self>, $field: $kind) {
-                if self.$field != $field {
-                    self.as_mut().rust_mut().$field = $field;
-                    self.$changed();
-                }
-            })+
-        }
-    };
-}
-
-told_to_window! {
+told_to_window! { Preparation:
     set_stage(stage: Stage), stage_changed;
     set_looking(looking: bool), looking_changed;
     set_problems(problems: QList<QVariant>), problems_changed;

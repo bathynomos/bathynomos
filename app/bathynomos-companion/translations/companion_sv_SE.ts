@@ -182,6 +182,57 @@
         <translation>Fortsätt</translation>
     </message>
     <message>
+        <source>Back</source>
+        <translation>Tillbaka</translation>
+    </message>
+    <message>
+        <source>Use a picture of mine</source>
+        <translation>Använd en egen bild</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <extracomment>The title of a game, to search for.</extracomment>
+        <translation>Titel</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Sök</translation>
+    </message>
+    <message>
+        <source>Game</source>
+        <translation>Spel</translation>
+    </message>
+    <message>
+        <source>Use this cover</source>
+        <translation>Använd det här omslaget</translation>
+    </message>
+    <message>
+        <source>Covers</source>
+        <translation>Omslag</translation>
+    </message>
+    <message>
+        <source>SteamGridDB</source>
+        <extracomment>The name of a site where players share covers.</extracomment>
+        <translation>SteamGridDB</translation>
+    </message>
+    <message>
+        <source>Offers covers, one game at a time</source>
+        <translation>Erbjuder omslag, för ett spel i taget</translation>
+    </message>
+    <message>
+        <source>Your key</source>
+        <extracomment>The key that SteamGridDB gives to each player.</extracomment>
+        <translation>Din nyckel</translation>
+    </message>
+    <message>
+        <source>Free, to create on the site of SteamGridDB</source>
+        <translation>Gratis, skapas på SteamGridDB:s webbplats</translation>
+    </message>
+    <message>
+        <source>Get a key</source>
+        <translation>Skaffa en nyckel</translation>
+    </message>
+    <message>
         <source>Developer</source>
         <translation>Utvecklare</translation>
     </message>
@@ -236,6 +287,38 @@
     <message>
         <source>The app is already open in another window. Change the settings there.</source>
         <translation>Appen är redan öppen i ett annat fönster. Ändra inställningarna där.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln pictures on SteamGridDB</source>
+        <translation>
+            <numerusform>%Ln bild på SteamGridDB</numerusform>
+            <numerusform>%Ln bilder på SteamGridDB</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <extracomment>%1 is the name of whoever made a cover.</extracomment>
+        <translation>av %1</translation>
+    </message>
+    <message>
+        <source>SteamGridDB doesn&apos;t accept your key. Check it in the settings.</source>
+        <translation>SteamGridDB godtar inte din nyckel. Kontrollera den i inställningarna.</translation>
+    </message>
+    <message>
+        <source>SteamGridDB is busy. Try again in a moment.</source>
+        <translation>SteamGridDB är upptaget. Försök igen om en stund.</translation>
+    </message>
+    <message>
+        <source>SteamGridDB can&apos;t be reached. Check your connection.</source>
+        <translation>SteamGridDB kan inte nås. Kontrollera din anslutning.</translation>
+    </message>
+    <message>
+        <source>No game has this title. Try another one.</source>
+        <translation>Inget spel har den här titeln. Prova en annan.</translation>
+    </message>
+    <message>
+        <source>This game has no cover yet</source>
+        <translation>Det här spelet har inget omslag än</translation>
     </message>
     <message numerus="yes">
         <source>%1 needs it for %Ln games</source>

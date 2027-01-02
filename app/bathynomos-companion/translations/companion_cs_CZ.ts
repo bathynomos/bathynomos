@@ -183,6 +183,57 @@
         <translation>Pokračovat</translation>
     </message>
     <message>
+        <source>Back</source>
+        <translation>Zpět</translation>
+    </message>
+    <message>
+        <source>Use a picture of mine</source>
+        <translation>Použít vlastní obrázek</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <extracomment>The title of a game, to search for.</extracomment>
+        <translation>Název</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Hledat</translation>
+    </message>
+    <message>
+        <source>Game</source>
+        <translation>Hra</translation>
+    </message>
+    <message>
+        <source>Use this cover</source>
+        <translation>Použít tento obal</translation>
+    </message>
+    <message>
+        <source>Covers</source>
+        <translation>Obaly</translation>
+    </message>
+    <message>
+        <source>SteamGridDB</source>
+        <extracomment>The name of a site where players share covers.</extracomment>
+        <translation>SteamGridDB</translation>
+    </message>
+    <message>
+        <source>Offers covers, one game at a time</source>
+        <translation>Nabízí obaly, vždy pro jednu hru</translation>
+    </message>
+    <message>
+        <source>Your key</source>
+        <extracomment>The key that SteamGridDB gives to each player.</extracomment>
+        <translation>Váš klíč</translation>
+    </message>
+    <message>
+        <source>Free, to create on the site of SteamGridDB</source>
+        <translation>Zdarma, vytvoříte ho na webu SteamGridDB</translation>
+    </message>
+    <message>
+        <source>Get a key</source>
+        <translation>Získat klíč</translation>
+    </message>
+    <message>
         <source>Developer</source>
         <translation>Vývojář</translation>
     </message>
@@ -237,6 +288,39 @@
     <message>
         <source>The app is already open in another window. Change the settings there.</source>
         <translation>Aplikace je už otevřená v jiném okně. Změňte nastavení tam.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln pictures on SteamGridDB</source>
+        <translation>
+            <numerusform>%Ln obrázek na SteamGridDB</numerusform>
+            <numerusform>%Ln obrázky na SteamGridDB</numerusform>
+            <numerusform>%Ln obrázků na SteamGridDB</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <extracomment>%1 is the name of whoever made a cover.</extracomment>
+        <translation>autor: %1</translation>
+    </message>
+    <message>
+        <source>SteamGridDB doesn&apos;t accept your key. Check it in the settings.</source>
+        <translation>SteamGridDB váš klíč nepřijímá. Zkontrolujte ho v nastavení.</translation>
+    </message>
+    <message>
+        <source>SteamGridDB is busy. Try again in a moment.</source>
+        <translation>SteamGridDB je zaneprázdněný. Zkuste to za chvíli znovu.</translation>
+    </message>
+    <message>
+        <source>SteamGridDB can&apos;t be reached. Check your connection.</source>
+        <translation>SteamGridDB není dostupný. Zkontrolujte připojení.</translation>
+    </message>
+    <message>
+        <source>No game has this title. Try another one.</source>
+        <translation>Žádná hra nemá tento název. Zkuste jiný.</translation>
+    </message>
+    <message>
+        <source>This game has no cover yet</source>
+        <translation>Tato hra zatím nemá obal</translation>
     </message>
     <message numerus="yes">
         <source>%1 needs it for %Ln games</source>

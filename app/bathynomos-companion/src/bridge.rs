@@ -1,8 +1,9 @@
-//! The QObjects `Preparation` and `Options`, implemented in `crate::preparation` and
-//! `crate::options`: their declarations to C++ are unsafe code.
+//! The QObjects `Preparation`, `Options` and `Covers`, implemented in `crate::preparation`,
+//! `crate::options` and `crate::covers`: their declarations to C++ are unsafe code.
 
 #![allow(unsafe_code)]
 
+use crate::covers::CoversRust;
 use crate::options::OptionsRust;
 use crate::preparation::PreparationRust;
 
@@ -28,6 +29,8 @@ pub mod ffi {
         type QModelIndex = cxx_qt_lib::QModelIndex;
         include!("cxx-qt-lib/qstring.h");
         type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qstringlist.h");
+        type QStringList = cxx_qt_lib::QStringList;
         include!("cxx-qt-lib/qurl.h");
         type QUrl = cxx_qt_lib::QUrl;
         include!("cxx-qt-lib/qvariant.h");
@@ -236,12 +239,17 @@ pub mod ffi {
         #[base = QAbstractListModel]
         #[qproperty(Access, access, READ, CONSTANT)]
         #[qproperty(bool, developer, READ, WRITE = choose_developer, NOTIFY)]
+        #[qproperty(bool, covers, READ, WRITE = choose_covers, NOTIFY)]
+        #[qproperty(QString, cover_key, READ, WRITE = choose_cover_key, NOTIFY)]
+        #[qproperty(QString, key_page, READ, CONSTANT)]
         #[qproperty(bool, adding, READ, NOTIFY)]
         #[qproperty(Refusal, refusal, READ, NOTIFY)]
         #[qproperty(QString, detail, READ, NOTIFY)]
         type Options = super::OptionsRust;
 
         fn choose_developer(self: Pin<&mut Options>, developer: bool);
+        fn choose_covers(self: Pin<&mut Options>, covers: bool);
+        fn choose_cover_key(self: Pin<&mut Options>, key: QString);
         #[qinvokable]
         fn add_plugin(self: Pin<&mut Options>, archive: &QUrl);
         #[qinvokable]
@@ -291,4 +299,80 @@ pub mod ffi {
     }
 
     impl cxx_qt::Threading for Options {}
+
+    /// Why there is no cover.
+    #[qenum(Covers)]
+    enum Obstacle {
+        None,
+        /// The site does not accept the key.
+        Key,
+        Busy,
+        Unreachable,
+        /// No game has this name.
+        NoGame,
+        /// The game has no cover.
+        NoCover,
+        /// The one chosen cannot be used.
+        NoPicture,
+    }
+
+    // SAFETY: the declarations below are generated into C++ by cxx-qt and implemented in Rust
+    // in `crate::covers`.
+    #[auto_cxx_name]
+    unsafe extern "RustQt" {
+        /// The covers that SteamGridDB has of one game, as a model.
+        #[qobject]
+        #[qml_element]
+        #[base = QAbstractListModel]
+        #[qproperty(QStringList, games, READ, NOTIFY)]
+        #[qproperty(i32, game, READ, NOTIFY)]
+        #[qproperty(bool, looking, READ, NOTIFY)]
+        #[qproperty(bool, taking, READ, NOTIFY)]
+        #[qproperty(Obstacle, obstacle, READ, NOTIFY)]
+        #[qproperty(i32, count, READ = count, NOTIFY)]
+        type Covers = super::CoversRust;
+
+        fn count(self: &Covers) -> i32;
+
+        /// The cover that was asked for is there.
+        #[qsignal]
+        fn taken(self: Pin<&mut Covers>, picture: &QUrl);
+
+        /// Looks for the games of this title, and for the covers of the likeliest.
+        #[qinvokable]
+        fn look_for(self: Pin<&mut Covers>, title: &QString);
+        /// Shows the covers of another one of the games found.
+        #[qinvokable]
+        fn choose_game(self: Pin<&mut Covers>, place: i32);
+        /// Fetches the whole picture of a cover.
+        #[qinvokable]
+        fn take(self: Pin<&mut Covers>, row: i32);
+        /// Forgets what was found.
+        #[qinvokable]
+        fn forget(self: Pin<&mut Covers>);
+
+        #[cxx_override]
+        fn row_count(self: &Covers, parent: &QModelIndex) -> i32;
+        #[cxx_override]
+        fn data(self: &Covers, index: &QModelIndex, role: i32) -> QVariant;
+        #[cxx_override]
+        fn role_names(self: &Covers) -> QHash_i32_QByteArray;
+
+        #[inherit]
+        fn begin_reset_model(self: Pin<&mut Covers>);
+        #[inherit]
+        fn end_reset_model(self: Pin<&mut Covers>);
+        #[inherit]
+        fn index(self: &Covers, row: i32, column: i32, parent: &QModelIndex) -> QModelIndex;
+        #[inherit]
+        #[qsignal]
+        fn data_changed(
+            self: Pin<&mut Covers>,
+            top_left: &QModelIndex,
+            bottom_right: &QModelIndex,
+            roles: &QList_i32,
+        );
+    }
+
+    impl cxx_qt::Threading for Covers {}
 }

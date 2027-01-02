@@ -181,6 +181,57 @@
         <translation>繼續</translation>
     </message>
     <message>
+        <source>Back</source>
+        <translation>返回</translation>
+    </message>
+    <message>
+        <source>Use a picture of mine</source>
+        <translation>使用我的圖片</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <extracomment>The title of a game, to search for.</extracomment>
+        <translation>標題</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>搜尋</translation>
+    </message>
+    <message>
+        <source>Game</source>
+        <translation>遊戲</translation>
+    </message>
+    <message>
+        <source>Use this cover</source>
+        <translation>使用此封面</translation>
+    </message>
+    <message>
+        <source>Covers</source>
+        <translation>封面</translation>
+    </message>
+    <message>
+        <source>SteamGridDB</source>
+        <extracomment>The name of a site where players share covers.</extracomment>
+        <translation>SteamGridDB</translation>
+    </message>
+    <message>
+        <source>Offers covers, one game at a time</source>
+        <translation>提供封面，每次一款遊戲</translation>
+    </message>
+    <message>
+        <source>Your key</source>
+        <extracomment>The key that SteamGridDB gives to each player.</extracomment>
+        <translation>您的金鑰</translation>
+    </message>
+    <message>
+        <source>Free, to create on the site of SteamGridDB</source>
+        <translation>免費，可在 SteamGridDB 網站上建立</translation>
+    </message>
+    <message>
+        <source>Get a key</source>
+        <translation>取得金鑰</translation>
+    </message>
+    <message>
         <source>Developer</source>
         <translation>開發者</translation>
     </message>
@@ -235,6 +286,37 @@
     <message>
         <source>The app is already open in another window. Change the settings there.</source>
         <translation>應用程式已在另一個視窗中開啟。請在那裡變更設定。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln pictures on SteamGridDB</source>
+        <translation>
+            <numerusform>SteamGridDB 上有 %Ln 張圖片</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <extracomment>%1 is the name of whoever made a cover.</extracomment>
+        <translation>作者：%1</translation>
+    </message>
+    <message>
+        <source>SteamGridDB doesn&apos;t accept your key. Check it in the settings.</source>
+        <translation>SteamGridDB 不接受您的金鑰。請在設定中檢查。</translation>
+    </message>
+    <message>
+        <source>SteamGridDB is busy. Try again in a moment.</source>
+        <translation>SteamGridDB 忙碌中。請稍後再試。</translation>
+    </message>
+    <message>
+        <source>SteamGridDB can&apos;t be reached. Check your connection.</source>
+        <translation>無法連線到 SteamGridDB。請檢查網路連線。</translation>
+    </message>
+    <message>
+        <source>No game has this title. Try another one.</source>
+        <translation>沒有遊戲使用此標題。請嘗試其他標題。</translation>
+    </message>
+    <message>
+        <source>This game has no cover yet</source>
+        <translation>此遊戲還沒有封面</translation>
     </message>
     <message numerus="yes">
         <source>%1 needs it for %Ln games</source>

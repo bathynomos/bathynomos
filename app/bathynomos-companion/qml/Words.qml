@@ -26,7 +26,7 @@ QtObject {
     //: Above the names of the extensions that turn files into a game.
     readonly property string madeWith: qsTr("Made with")
     //: The kind of files to choose from.
-    readonly property string pictures: qsTr("Pictures")
+    readonly property string pictureFiles: qsTr("Pictures")
     //: The kind of files to choose from.
     readonly property string patches: qsTr("Translations")
     //: Before the name of a USB drive, a memory card or a folder.
@@ -50,6 +50,21 @@ QtObject {
     readonly property string prepareWithoutThem: qsTr("Prepare the others")
     readonly property string continues: qsTr("Continue")
 
+    readonly property string back: qsTr("Back")
+    readonly property string ownPicture: qsTr("Use a picture of mine")
+    //: The title of a game, to search for.
+    readonly property string title: qsTr("Title")
+    readonly property string search: qsTr("Search")
+    readonly property string game: qsTr("Game")
+    readonly property string useCover: qsTr("Use this cover")
+    readonly property string covers: qsTr("Covers")
+    //: The name of a site where players share covers.
+    readonly property string coverSite: qsTr("SteamGridDB")
+    readonly property string coverSiteText: qsTr("Offers covers, one game at a time")
+    //: The key that SteamGridDB gives to each player.
+    readonly property string coverKey: qsTr("Your key")
+    readonly property string coverKeyText: qsTr("Free, to create on the site of SteamGridDB")
+    readonly property string getKey: qsTr("Get a key")
     readonly property string developer: qsTr("Developer")
     readonly property string developerMode: qsTr("Developer mode")
     readonly property string developerText: qsTr("Lets you add extensions, which turn other files into games")
@@ -64,6 +79,35 @@ QtObject {
     readonly property string useExtension: qsTr("Use this extension")
     readonly property string notOpened: qsTr("The app can't open its folder on this computer. Your settings aren't kept.")
     readonly property string otherWindow: qsTr("The app is already open in another window. Change the settings there.")
+
+    function pictures(count: int): string {
+        return qsTr("%Ln pictures on SteamGridDB", "", count);
+    }
+
+    function by(author: string): string {
+        //: %1 is the name of whoever made a cover.
+        return qsTr("by %1").arg(author);
+    }
+
+    // Why there is no cover.
+    function obstacle(obstacle: int): string {
+        switch (obstacle) {
+        case Covers.Key:
+            return qsTr("SteamGridDB doesn't accept your key. Check it in the settings.");
+        case Covers.Busy:
+            return qsTr("SteamGridDB is busy. Try again in a moment.");
+        case Covers.Unreachable:
+            return qsTr("SteamGridDB can't be reached. Check your connection.");
+        case Covers.NoGame:
+            return qsTr("No game has this title. Try another one.");
+        case Covers.NoCover:
+            return qsTr("This game has no cover yet");
+        case Covers.NoPicture:
+            return qsTr("This picture can't be used as a cover");
+        default:
+            return "";
+        }
+    }
 
     function neededBy(extension: string, games: int): string {
         //: %1 is the name of an extension.

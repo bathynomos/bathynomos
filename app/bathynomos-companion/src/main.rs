@@ -11,11 +11,13 @@ use tracing::error;
 use tracing_subscriber::EnvFilter;
 
 mod bridge;
+mod covers;
 mod drives;
 mod home;
 mod language;
 mod options;
 mod preparation;
+mod told;
 mod window;
 mod work;
 

@@ -54,11 +54,24 @@ Item {
         onFilesAsked: files.open()
     }
     GamesView {
+        id: list
+
         anchors.fill: parent
-        visible: games.stage === Preparation.Listed
+        visible: games.stage === Preparation.Listed && !coverPage.visible
         preparation: games
         onFolderAsked: folder.open()
         onFilesAsked: files.open()
+        onCoversAsked: (row, title) => coverPage.show(row, title)
+    }
+    CoverPage {
+        id: coverPage
+
+        anchors.fill: parent
+        onChosen: (row, picture) => games.cover(row, picture)
+        onPictureAsked: {
+            close();
+            list.chooseCover(row);
+        }
     }
     WorkView {
         anchors.fill: parent

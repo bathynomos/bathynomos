@@ -182,6 +182,57 @@
         <translation>Continuar</translation>
     </message>
     <message>
+        <source>Back</source>
+        <translation>Voltar</translation>
+    </message>
+    <message>
+        <source>Use a picture of mine</source>
+        <translation>Usar uma imagem minha</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <extracomment>The title of a game, to search for.</extracomment>
+        <translation>Título</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Buscar</translation>
+    </message>
+    <message>
+        <source>Game</source>
+        <translation>Jogo</translation>
+    </message>
+    <message>
+        <source>Use this cover</source>
+        <translation>Usar esta capa</translation>
+    </message>
+    <message>
+        <source>Covers</source>
+        <translation>Capas</translation>
+    </message>
+    <message>
+        <source>SteamGridDB</source>
+        <extracomment>The name of a site where players share covers.</extracomment>
+        <translation>SteamGridDB</translation>
+    </message>
+    <message>
+        <source>Offers covers, one game at a time</source>
+        <translation>Oferece capas, um jogo de cada vez</translation>
+    </message>
+    <message>
+        <source>Your key</source>
+        <extracomment>The key that SteamGridDB gives to each player.</extracomment>
+        <translation>Sua chave</translation>
+    </message>
+    <message>
+        <source>Free, to create on the site of SteamGridDB</source>
+        <translation>Gratuita, criada no site do SteamGridDB</translation>
+    </message>
+    <message>
+        <source>Get a key</source>
+        <translation>Obter uma chave</translation>
+    </message>
+    <message>
         <source>Developer</source>
         <translation>Desenvolvedor</translation>
     </message>
@@ -236,6 +287,38 @@
     <message>
         <source>The app is already open in another window. Change the settings there.</source>
         <translation>O aplicativo já está aberto em outra janela. Mude as configurações lá.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln pictures on SteamGridDB</source>
+        <translation>
+            <numerusform>%Ln imagem no SteamGridDB</numerusform>
+            <numerusform>%Ln imagens no SteamGridDB</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <extracomment>%1 is the name of whoever made a cover.</extracomment>
+        <translation>por %1</translation>
+    </message>
+    <message>
+        <source>SteamGridDB doesn&apos;t accept your key. Check it in the settings.</source>
+        <translation>O SteamGridDB não aceita sua chave. Verifique-a nas configurações.</translation>
+    </message>
+    <message>
+        <source>SteamGridDB is busy. Try again in a moment.</source>
+        <translation>O SteamGridDB está ocupado. Tente de novo daqui a pouco.</translation>
+    </message>
+    <message>
+        <source>SteamGridDB can&apos;t be reached. Check your connection.</source>
+        <translation>Não é possível acessar o SteamGridDB. Verifique sua conexão.</translation>
+    </message>
+    <message>
+        <source>No game has this title. Try another one.</source>
+        <translation>Nenhum jogo tem este título. Tente outro.</translation>
+    </message>
+    <message>
+        <source>This game has no cover yet</source>
+        <translation>Este jogo ainda não tem capa</translation>
     </message>
     <message numerus="yes">
         <source>%1 needs it for %Ln games</source>

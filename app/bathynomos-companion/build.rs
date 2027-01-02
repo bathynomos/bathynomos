@@ -33,6 +33,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/GameRow.qml")
         .qml_file("qml/GamePane.qml")
         .qml_file("qml/CoverPicture.qml")
+        .qml_file("qml/CoverPage.qml")
         .qml_file("qml/WorkView.qml")
         .qml_file("qml/EndView.qml")
         .qml_file("qml/ProblemList.qml")

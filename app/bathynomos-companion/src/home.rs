@@ -25,6 +25,9 @@ pub struct Settings {
     pub developer: bool,
     /// The ids of the plugins that are turned off.
     pub off: BTreeSet<String>,
+    /// Whether covers can come from SteamGridDB, with the player's own key.
+    pub covers: bool,
+    pub cover_key: String,
 }
 
 /// The folder of the app.

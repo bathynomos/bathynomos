@@ -181,6 +181,57 @@
         <translation>続ける</translation>
     </message>
     <message>
+        <source>Back</source>
+        <translation>戻る</translation>
+    </message>
+    <message>
+        <source>Use a picture of mine</source>
+        <translation>自分の画像を使う</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <extracomment>The title of a game, to search for.</extracomment>
+        <translation>タイトル</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>検索</translation>
+    </message>
+    <message>
+        <source>Game</source>
+        <translation>ゲーム</translation>
+    </message>
+    <message>
+        <source>Use this cover</source>
+        <translation>このカバーを使う</translation>
+    </message>
+    <message>
+        <source>Covers</source>
+        <translation>カバー</translation>
+    </message>
+    <message>
+        <source>SteamGridDB</source>
+        <extracomment>The name of a site where players share covers.</extracomment>
+        <translation>SteamGridDB</translation>
+    </message>
+    <message>
+        <source>Offers covers, one game at a time</source>
+        <translation>ゲームごとにカバーを提案します</translation>
+    </message>
+    <message>
+        <source>Your key</source>
+        <extracomment>The key that SteamGridDB gives to each player.</extracomment>
+        <translation>あなたのキー</translation>
+    </message>
+    <message>
+        <source>Free, to create on the site of SteamGridDB</source>
+        <translation>無料。SteamGridDBのサイトで作成できます</translation>
+    </message>
+    <message>
+        <source>Get a key</source>
+        <translation>キーを取得</translation>
+    </message>
+    <message>
         <source>Developer</source>
         <translation>開発者</translation>
     </message>
@@ -235,6 +286,37 @@
     <message>
         <source>The app is already open in another window. Change the settings there.</source>
         <translation>アプリは別のウィンドウですでに開いています。設定はそちらで変更してください。</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln pictures on SteamGridDB</source>
+        <translation>
+            <numerusform>SteamGridDBの画像%Ln枚</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <extracomment>%1 is the name of whoever made a cover.</extracomment>
+        <translation>作者：%1</translation>
+    </message>
+    <message>
+        <source>SteamGridDB doesn&apos;t accept your key. Check it in the settings.</source>
+        <translation>SteamGridDBがキーを受け付けません。設定で確認してください。</translation>
+    </message>
+    <message>
+        <source>SteamGridDB is busy. Try again in a moment.</source>
+        <translation>SteamGridDBが混み合っています。しばらくしてからもう一度お試しください。</translation>
+    </message>
+    <message>
+        <source>SteamGridDB can&apos;t be reached. Check your connection.</source>
+        <translation>SteamGridDBに接続できません。接続を確認してください。</translation>
+    </message>
+    <message>
+        <source>No game has this title. Try another one.</source>
+        <translation>このタイトルのゲームはありません。別のタイトルをお試しください。</translation>
+    </message>
+    <message>
+        <source>This game has no cover yet</source>
+        <translation>このゲームのカバーはまだありません</translation>
     </message>
     <message numerus="yes">
         <source>%1 needs it for %Ln games</source>

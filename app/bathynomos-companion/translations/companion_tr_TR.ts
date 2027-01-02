@@ -181,6 +181,57 @@
         <translation>Devam et</translation>
     </message>
     <message>
+        <source>Back</source>
+        <translation>Geri</translation>
+    </message>
+    <message>
+        <source>Use a picture of mine</source>
+        <translation>Kendi resmimi kullan</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <extracomment>The title of a game, to search for.</extracomment>
+        <translation>Başlık</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Ara</translation>
+    </message>
+    <message>
+        <source>Game</source>
+        <translation>Oyun</translation>
+    </message>
+    <message>
+        <source>Use this cover</source>
+        <translation>Bu kapağı kullan</translation>
+    </message>
+    <message>
+        <source>Covers</source>
+        <translation>Kapaklar</translation>
+    </message>
+    <message>
+        <source>SteamGridDB</source>
+        <extracomment>The name of a site where players share covers.</extracomment>
+        <translation>SteamGridDB</translation>
+    </message>
+    <message>
+        <source>Offers covers, one game at a time</source>
+        <translation>Her seferinde bir oyun için kapak önerir</translation>
+    </message>
+    <message>
+        <source>Your key</source>
+        <extracomment>The key that SteamGridDB gives to each player.</extracomment>
+        <translation>Anahtarın</translation>
+    </message>
+    <message>
+        <source>Free, to create on the site of SteamGridDB</source>
+        <translation>Ücretsiz, SteamGridDB sitesinde oluşturulur</translation>
+    </message>
+    <message>
+        <source>Get a key</source>
+        <translation>Anahtar al</translation>
+    </message>
+    <message>
         <source>Developer</source>
         <translation>Geliştirici</translation>
     </message>
@@ -235,6 +286,37 @@
     <message>
         <source>The app is already open in another window. Change the settings there.</source>
         <translation>Uygulama zaten başka bir pencerede açık. Ayarları orada değiştirin.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln pictures on SteamGridDB</source>
+        <translation>
+            <numerusform>SteamGridDB’de %Ln resim</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <extracomment>%1 is the name of whoever made a cover.</extracomment>
+        <translation>yapan: %1</translation>
+    </message>
+    <message>
+        <source>SteamGridDB doesn&apos;t accept your key. Check it in the settings.</source>
+        <translation>SteamGridDB anahtarını kabul etmiyor. Ayarlardan kontrol et.</translation>
+    </message>
+    <message>
+        <source>SteamGridDB is busy. Try again in a moment.</source>
+        <translation>SteamGridDB meşgul. Birazdan yeniden dene.</translation>
+    </message>
+    <message>
+        <source>SteamGridDB can&apos;t be reached. Check your connection.</source>
+        <translation>SteamGridDB’ye ulaşılamıyor. Bağlantını kontrol et.</translation>
+    </message>
+    <message>
+        <source>No game has this title. Try another one.</source>
+        <translation>Bu başlıkta bir oyun yok. Başka birini dene.</translation>
+    </message>
+    <message>
+        <source>This game has no cover yet</source>
+        <translation>Bu oyunun henüz kapağı yok</translation>
     </message>
     <message numerus="yes">
         <source>%1 needs it for %Ln games</source>

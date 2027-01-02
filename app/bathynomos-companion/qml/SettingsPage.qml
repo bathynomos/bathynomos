@@ -42,6 +42,56 @@ ScrollView {
             wrapMode: Text.Wrap
         }
         Heading {
+            text: Words.covers
+        }
+        Card {
+            Layout.fillWidth: true
+            Layout.leftMargin: Tokens.space5
+            Layout.rightMargin: Tokens.space5
+            implicitHeight: coverRows.implicitHeight
+            enabled: root.open
+
+            ColumnLayout {
+                id: coverRows
+
+                width: parent.width
+                spacing: 0
+
+                SettingRow {
+                    Layout.fillWidth: true
+                    glyph: "picture"
+                    title: Words.coverSite
+                    text: Words.coverSiteText
+
+                    Switch {
+                        checked: Options.covers
+                        Accessible.name: Words.coverSite
+                        onToggled: Options.covers = checked
+                    }
+                }
+                SettingRow {
+                    Layout.fillWidth: true
+                    visible: Options.covers
+                    glyph: "key"
+                    title: Words.coverKey
+                    text: Words.coverKeyText
+
+                    TextField {
+                        text: Options.coverKey
+                        echoMode: TextInput.Password
+                        inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                        Accessible.name: Words.coverKey
+                        onEditingFinished: Options.coverKey = text
+                    }
+                    ActionButton {
+                        text: Words.getKey
+                        glyph: "site"
+                        onClicked: Qt.openUrlExternally(Options.keyPage)
+                    }
+                }
+            }
+        }
+        Heading {
             text: Words.developer
         }
         Card {

@@ -183,6 +183,57 @@
         <translation>Продовжити</translation>
     </message>
     <message>
+        <source>Back</source>
+        <translation>Назад</translation>
+    </message>
+    <message>
+        <source>Use a picture of mine</source>
+        <translation>Використати своє зображення</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <extracomment>The title of a game, to search for.</extracomment>
+        <translation>Назва</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Знайти</translation>
+    </message>
+    <message>
+        <source>Game</source>
+        <translation>Гра</translation>
+    </message>
+    <message>
+        <source>Use this cover</source>
+        <translation>Використати цю обкладинку</translation>
+    </message>
+    <message>
+        <source>Covers</source>
+        <translation>Обкладинки</translation>
+    </message>
+    <message>
+        <source>SteamGridDB</source>
+        <extracomment>The name of a site where players share covers.</extracomment>
+        <translation>SteamGridDB</translation>
+    </message>
+    <message>
+        <source>Offers covers, one game at a time</source>
+        <translation>Пропонує обкладинки, для однієї гри за раз</translation>
+    </message>
+    <message>
+        <source>Your key</source>
+        <extracomment>The key that SteamGridDB gives to each player.</extracomment>
+        <translation>Ваш ключ</translation>
+    </message>
+    <message>
+        <source>Free, to create on the site of SteamGridDB</source>
+        <translation>Безкоштовний, створюється на сайті SteamGridDB</translation>
+    </message>
+    <message>
+        <source>Get a key</source>
+        <translation>Отримати ключ</translation>
+    </message>
+    <message>
         <source>Developer</source>
         <translation>Розробник</translation>
     </message>
@@ -237,6 +288,39 @@
     <message>
         <source>The app is already open in another window. Change the settings there.</source>
         <translation>Застосунок уже відкрито в іншому вікні. Змініть налаштування там.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln pictures on SteamGridDB</source>
+        <translation>
+            <numerusform>%Ln зображення на SteamGridDB</numerusform>
+            <numerusform>%Ln зображення на SteamGridDB</numerusform>
+            <numerusform>%Ln зображень на SteamGridDB</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <extracomment>%1 is the name of whoever made a cover.</extracomment>
+        <translation>автор: %1</translation>
+    </message>
+    <message>
+        <source>SteamGridDB doesn&apos;t accept your key. Check it in the settings.</source>
+        <translation>SteamGridDB не приймає ваш ключ. Перевірте його в налаштуваннях.</translation>
+    </message>
+    <message>
+        <source>SteamGridDB is busy. Try again in a moment.</source>
+        <translation>SteamGridDB перевантажений. Спробуйте ще раз за мить.</translation>
+    </message>
+    <message>
+        <source>SteamGridDB can&apos;t be reached. Check your connection.</source>
+        <translation>Не вдається зв’язатися із SteamGridDB. Перевірте з’єднання.</translation>
+    </message>
+    <message>
+        <source>No game has this title. Try another one.</source>
+        <translation>Немає гри з такою назвою. Спробуйте іншу.</translation>
+    </message>
+    <message>
+        <source>This game has no cover yet</source>
+        <translation>Ця гра ще не має обкладинки</translation>
     </message>
     <message numerus="yes">
         <source>%1 needs it for %Ln games</source>

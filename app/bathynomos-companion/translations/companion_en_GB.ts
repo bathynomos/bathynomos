@@ -4,6 +4,13 @@
 <context>
     <name>Words</name>
     <message numerus="yes">
+        <source>%Ln pictures on SteamGridDB</source>
+        <translation>
+            <numerusform>%Ln picture on SteamGridDB</numerusform>
+            <numerusform>%Ln pictures on SteamGridDB</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%1 needs it for %Ln games</source>
         <extracomment>%1 is the name of an extension.</extracomment>
         <translation>

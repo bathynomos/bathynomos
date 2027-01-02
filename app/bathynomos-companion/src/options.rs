@@ -14,7 +14,7 @@ use cxx_qt_lib::{
 use tracing::{error, warn};
 
 use crate::bridge::ffi::{Access, Options, Refusal};
-use crate::home::{Closed, Home, closed, home};
+use crate::home::{Closed, Home, Settings, closed, home};
 use crate::language;
 use crate::preparation::{map, path_of};
 
@@ -27,6 +27,11 @@ const LONGEST_DETAIL: usize = 300;
 pub struct OptionsRust {
     pub(crate) access: Access,
     pub(crate) developer: bool,
+    /// Whether covers can come from SteamGridDB, with this key.
+    pub(crate) covers: bool,
+    pub(crate) cover_key: QString,
+    /// Where a player finds theirs.
+    pub(crate) key_page: QString,
     pub(crate) adding: bool,
     /// Why the last plugin was not added.
     pub(crate) refusal: Refusal,
@@ -45,13 +50,17 @@ struct Added {
 
 impl Default for OptionsRust {
     fn default() -> Self {
+        let settings = home().map(Home::settings).unwrap_or_default();
         Self {
             access: match closed() {
                 None => Access::Open,
                 Some(Closed::Elsewhere) => Access::Elsewhere,
                 Some(Closed::Failed) => Access::Failed,
             },
-            developer: home().is_some_and(|home| home.settings().developer),
+            developer: settings.developer,
+            covers: settings.covers,
+            cover_key: QString::from(&settings.cover_key),
+            key_page: QString::from(bathynomos_steamgriddb::KEY_PAGE),
             adding: false,
             refusal: Refusal::None,
             detail: QString::default(),
@@ -74,14 +83,29 @@ impl Drop for OptionsRust {
 
 impl Options {
     pub fn choose_developer(mut self: Pin<&mut Self>, developer: bool) {
-        let Some(home) = home().filter(|_| self.developer != developer) else {
-            return;
-        };
-        if let Err(error) = home.change(|settings| settings.developer = developer) {
-            error!(%error, "the settings are not kept");
+        if self.developer != developer {
+            keep(|settings| settings.developer = developer);
+            self.as_mut().rust_mut().developer = developer;
+            self.developer_changed();
         }
-        self.as_mut().rust_mut().developer = developer;
-        self.developer_changed();
+    }
+
+    pub fn choose_covers(mut self: Pin<&mut Self>, covers: bool) {
+        if self.covers != covers {
+            keep(|settings| settings.covers = covers);
+            self.as_mut().rust_mut().covers = covers;
+            self.covers_changed();
+        }
+    }
+
+    pub fn choose_cover_key(mut self: Pin<&mut Self>, key: QString) {
+        let key = key.to_string().trim().to_owned();
+        let shown = QString::from(&key);
+        if self.cover_key != shown {
+            keep(|settings| settings.cover_key = key);
+            self.as_mut().rust_mut().cover_key = shown;
+            self.cover_key_changed();
+        }
     }
 
     pub fn add_plugin(mut self: Pin<&mut Self>, archive: &QUrl) {
@@ -141,20 +165,14 @@ impl Options {
     }
 
     pub fn use_plugin(mut self: Pin<&mut Self>, plugin: &QString, used: bool) {
-        let Some(home) = home() else {
-            return;
-        };
         let id = plugin.to_string();
-        let kept = home.change(|settings| {
+        keep(|settings| {
             if used {
                 settings.off.remove(&id);
             } else {
                 settings.off.insert(id);
             }
         });
-        if let Err(error) = kept {
-            error!(%error, "the settings are not kept");
-        }
         self.as_mut().refresh_plugins();
     }
 
@@ -283,6 +301,13 @@ impl Options {
         self.as_mut().rust_mut().detail = QString::from(detail);
         self.as_mut().refusal_changed();
         self.detail_changed();
+    }
+}
+
+/// Changes the settings. The app goes on with the change when it cannot be kept.
+fn keep(change: impl FnOnce(&mut Settings)) {
+    if let Some(Err(error)) = home().map(|home| home.change(change)) {
+        error!(%error, "the settings are not kept");
     }
 }
 

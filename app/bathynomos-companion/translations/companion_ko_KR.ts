@@ -181,6 +181,57 @@
         <translation>계속</translation>
     </message>
     <message>
+        <source>Back</source>
+        <translation>뒤로</translation>
+    </message>
+    <message>
+        <source>Use a picture of mine</source>
+        <translation>내 이미지 사용</translation>
+    </message>
+    <message>
+        <source>Title</source>
+        <extracomment>The title of a game, to search for.</extracomment>
+        <translation>제목</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>검색</translation>
+    </message>
+    <message>
+        <source>Game</source>
+        <translation>게임</translation>
+    </message>
+    <message>
+        <source>Use this cover</source>
+        <translation>이 커버 사용</translation>
+    </message>
+    <message>
+        <source>Covers</source>
+        <translation>커버</translation>
+    </message>
+    <message>
+        <source>SteamGridDB</source>
+        <extracomment>The name of a site where players share covers.</extracomment>
+        <translation>SteamGridDB</translation>
+    </message>
+    <message>
+        <source>Offers covers, one game at a time</source>
+        <translation>한 번에 게임 하나의 커버를 제안합니다</translation>
+    </message>
+    <message>
+        <source>Your key</source>
+        <extracomment>The key that SteamGridDB gives to each player.</extracomment>
+        <translation>내 키</translation>
+    </message>
+    <message>
+        <source>Free, to create on the site of SteamGridDB</source>
+        <translation>무료이며 SteamGridDB 사이트에서 만들 수 있습니다</translation>
+    </message>
+    <message>
+        <source>Get a key</source>
+        <translation>키 받기</translation>
+    </message>
+    <message>
         <source>Developer</source>
         <translation>개발자</translation>
     </message>
@@ -235,6 +286,37 @@
     <message>
         <source>The app is already open in another window. Change the settings there.</source>
         <translation>앱이 이미 다른 창에서 열려 있습니다. 설정은 그 창에서 변경하세요.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%Ln pictures on SteamGridDB</source>
+        <translation>
+            <numerusform>SteamGridDB의 이미지 %Ln개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <extracomment>%1 is the name of whoever made a cover.</extracomment>
+        <translation>제작: %1</translation>
+    </message>
+    <message>
+        <source>SteamGridDB doesn&apos;t accept your key. Check it in the settings.</source>
+        <translation>SteamGridDB에서 키를 받아들이지 않습니다. 설정에서 확인하세요.</translation>
+    </message>
+    <message>
+        <source>SteamGridDB is busy. Try again in a moment.</source>
+        <translation>SteamGridDB가 바쁩니다. 잠시 후 다시 시도하세요.</translation>
+    </message>
+    <message>
+        <source>SteamGridDB can&apos;t be reached. Check your connection.</source>
+        <translation>SteamGridDB에 연결할 수 없습니다. 연결을 확인하세요.</translation>
+    </message>
+    <message>
+        <source>No game has this title. Try another one.</source>
+        <translation>이 제목의 게임이 없습니다. 다른 제목을 시도하세요.</translation>
+    </message>
+    <message>
+        <source>This game has no cover yet</source>
+        <translation>이 게임에는 아직 커버가 없습니다</translation>
     </message>
     <message numerus="yes">
         <source>%1 needs it for %Ln games</source>

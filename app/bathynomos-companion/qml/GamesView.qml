@@ -17,6 +17,14 @@ ColumnLayout {
 
     signal folderAsked
     signal filesAsked
+    // SteamGridDB may have covers of this game.
+    signal coversAsked(row: int, title: string)
+
+    // Takes the cover from a file.
+    function chooseCover(row: int): void {
+        coverDialog.row = row;
+        coverDialog.open();
+    }
 
     spacing: 0
 
@@ -166,7 +174,12 @@ ColumnLayout {
             visible: list.currentItem !== null
             game: list.currentItem
             onTitleAsked: titleDialog.show(game.title)
-            onCoverAsked: coverDialog.open()
+            onCoverAsked: {
+                if (Options.covers && Options.coverKey)
+                    root.coversAsked(list.currentIndex, game.title);
+                else
+                    root.chooseCover(list.currentIndex);
+            }
             onPatchAsked: patchDialog.open()
             onPatchRemoved: root.preparation.patch(list.currentIndex, "")
             onFilesAsked: filesDialog.open()
@@ -239,9 +252,11 @@ ColumnLayout {
     FileDialog {
         id: coverDialog
 
+        property int row
+
         title: Words.chooseCover
-        nameFilters: [Words.pictures + " (*.png *.jpg *.jpeg)"]
-        onAccepted: root.preparation.cover(list.currentIndex, selectedFile)
+        nameFilters: [Words.pictureFiles + " (*.png *.jpg *.jpeg)"]
+        onAccepted: root.preparation.cover(row, selectedFile)
     }
     FileDialog {
         id: patchDialog
