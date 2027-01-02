@@ -1477,7 +1477,8 @@ fn boot_and_unit(
 ///   does. Both fail if the update cannot be applied or on any other sequence of versions.
 /// - Power cuts passes once the installed version booted any number of times and the new
 ///   version once, ended its trial and passes as Boot does, with the player's data intact
-///   in every boot after the first. It fails as Update does.
+///   in every boot after the first. The game and its save are checked once it is over. It fails
+///   as Update does.
 /// - Install passes once the medium installed the system in the first boot, after it refused
 ///   to install it on itself, and the second passes as Boot does, in the language chosen in
 ///   the first, with the state that the first gave the installer. It fails on a third boot,

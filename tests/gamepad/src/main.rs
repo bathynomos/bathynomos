@@ -150,6 +150,9 @@ enum Mode {
         #[arg(long)]
         pictured: bool,
     },
+    /// As `update`, from the USB drive, on a console that has a game: a new one plays and closes it
+    /// before.
+    UpdateWithSave { recording: PathBuf },
     /// Installs the system from the installation medium, then restarts the console.
     Install,
     /// Goes through the first boot, has the console erase everything from Settings while it
@@ -474,6 +477,17 @@ fn drive(machine: Machine, mode: Mode) -> Result<Controller> {
                 driver
             };
             driver.restart_updated(pictured)?;
+            driver
+        }
+        Mode::UpdateWithSave { recording } => {
+            let recording = read(&recording)?;
+            let is_new = !Driver::is_set_up();
+            let mut driver = Driver::start_with_update(machine)?;
+            if is_new {
+                play_once(&mut driver, &recording)?;
+            }
+            driver.apply_update()?;
+            driver.restart_updated(false)?;
             driver
         }
         Mode::Profiles { recording } => {

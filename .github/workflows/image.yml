@@ -27,6 +27,10 @@ on:
         description: Build the kernel here, rather than take the one that another run built
         type: boolean
         required: true
+      cuts:
+        description: As for a run by hand
+        type: number
+        required: true
   # Only the runs of main save the caches that the others use.
   schedule:
     - cron: "17 3,15 * * *"
@@ -777,7 +781,7 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: target/debug/xtask vm --twin tv-1080p --scenario rollback --label rollback --update out/update --payload out/payload --timeout 600
 
-      - name: Power cuts during an update
+      - name: Power cuts during an update, on a console with a game that was played
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         env:
           CUTS: ${{ inputs.cuts || 10 }}

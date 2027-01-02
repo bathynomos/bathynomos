@@ -1128,6 +1128,16 @@ fn run_once(
                     .map(|err| format!("{err:#}"))
             })
             .or_else(|| {
+                let payload = payload.as_deref()?;
+                (args.scenario == Scenario::PowerCuts)
+                    .then(|| {
+                        let rom = payload.join(guest::TEST_ROM);
+                        save::check_kept(args.scenario, &results.guest(), &rom).err()
+                    })
+                    .flatten()
+                    .map(|err| format!("{err:#}"))
+            })
+            .or_else(|| {
                 let endurance = endurance.as_ref()?;
                 match endurance {
                     Ok(endurance) => endurance.check().err().map(|err| format!("{err:#}")),

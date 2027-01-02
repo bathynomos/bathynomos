@@ -267,7 +267,6 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         Scenario::Update
         | Scenario::OnlineUpdate
         | Scenario::Rollback
-        | Scenario::PowerCuts
         | Scenario::Install
         | Scenario::FactoryReset
         | Scenario::ResetPowerCut
@@ -291,6 +290,7 @@ pub fn payload_files(scenario: Scenario) -> &'static [&'static str] {
         | Scenario::Profiles
         | Scenario::Achievements
         | Scenario::MyDevices
+        | Scenario::PowerCuts
         | Scenario::InputPlumberKilled
         | Scenario::EmptyBattery => &[GAMEPAD_BINARY, PLAY_RECORDING, LIBRARY_BINARY, TEST_ROM],
         Scenario::DevicesApart => &[GAMEPAD_BINARY, PLAY_RECORDING],
@@ -622,7 +622,7 @@ fn gamepad_unit(scenario: Scenario, machine: Machine<'_>) -> String {
         Scenario::Update | Scenario::Rollback => "update --pictured".to_owned(),
         Scenario::OnlineUpdate => "update --online --pictured".to_owned(),
         // A picture would need the connection to QEMU that an armed cut holds.
-        Scenario::PowerCuts => "update".to_owned(),
+        Scenario::PowerCuts => format!("update-with-save /run/payload/{PLAY_RECORDING}"),
         Scenario::Install => "install".to_owned(),
         Scenario::FactoryReset => "factory-reset".to_owned(),
         Scenario::ResetPowerCut => "reset-again".to_owned(),
@@ -1391,18 +1391,32 @@ pub fn credentials(scenario: Scenario, machine: Machine<'_>, journal_port: u32) 
             ),
             Credential::new(format!("systemd.extra-unit.{VERSION_UNIT}"), version_unit()),
         ]),
-        Scenario::PowerCuts | Scenario::ResetPowerCut => credentials.extend([
-            Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
-            Credential::new(
-                format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
-                gamepad_unit(scenario, machine),
-            ),
-            Credential::new(format!("systemd.extra-unit.{VERSION_UNIT}"), version_unit()),
-            Credential::new(
-                "tmpfiles.extra",
-                session_unit_tmpfiles(DATA_UNIT, &data_unit()),
-            ),
-        ]),
+        Scenario::PowerCuts | Scenario::ResetPowerCut => {
+            credentials.extend([
+                Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
+                Credential::new(
+                    format!("systemd.extra-unit.{GAMEPAD_UNIT}"),
+                    gamepad_unit(scenario, machine),
+                ),
+                Credential::new(format!("systemd.extra-unit.{VERSION_UNIT}"), version_unit()),
+                Credential::new(
+                    "tmpfiles.extra",
+                    session_unit_tmpfiles(DATA_UNIT, &data_unit()),
+                ),
+            ]);
+            if scenario == Scenario::PowerCuts {
+                credentials.extend([
+                    Credential::new(
+                        format!("systemd.extra-unit.{LIBRARY_SERVICE}"),
+                        library_unit(scenario),
+                    ),
+                    Credential::new(
+                        format!("systemd.extra-unit.{SAVES_SERVICE}"),
+                        SAVES_SERVICE_UNIT,
+                    ),
+                ]);
+            }
+        }
         Scenario::FactoryReset => credentials.extend([
             Credential::new("systemd.extra-unit.run-payload.mount", PAYLOAD_MOUNT_UNIT),
             Credential::new(
@@ -1744,6 +1758,12 @@ pub fn kernel_cmdline(serial_port: &str, scenario: Scenario, machine: Machine<'_
                 cmdline,
                 " systemd.wants={VERSION_UNIT} systemd.wants={GAMEPAD_UNIT}"
             );
+            if scenario == Scenario::PowerCuts {
+                let _ = write!(
+                    cmdline,
+                    " systemd.wants={LIBRARY_SERVICE} systemd.wants={SAVES_SERVICE}"
+                );
+            }
         }
         Scenario::Rollback | Scenario::Recovery => {
             let _ = write!(

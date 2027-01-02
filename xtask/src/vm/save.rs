@@ -7,8 +7,9 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use bathynomos_games::{GameId, ProfileId};
+use bathynomos_library::{DISC_READER, Library};
 use bathynomos_test_save::RomCounts;
 
 use super::guest::PLAY_SECONDS;
@@ -206,6 +207,27 @@ pub fn check(scenario: Scenario, saves: &Path) -> Result<u32> {
     save.check(starts, played(scenario))?;
     // The save tells of the play on the others too.
     Ok(save.seconds / turns(scenario))
+}
+
+/// Checks that `data`, a copy of the player's data, still holds the game `rom` and the save of the
+/// one time it was played.
+pub fn check_kept(scenario: Scenario, data: &Path, rom: &Path) -> Result<()> {
+    check(scenario, &data.join("saves"))?;
+    // The catalog only names games on their way in.
+    let library = Library::open(data, &data.join("catalog"), Path::new(DISC_READER))
+        .context("failed to open the exported library")?;
+    let games = library.games()?;
+    let [game] = games.as_slice() else {
+        bail!("the library has {} games, expected one", games.len());
+    };
+    let files = game.files.as_ref().context("the game has no files")?;
+    let read =
+        |path: &Path| fs::read(path).with_context(|| format!("failed to read {}", path.display()));
+    ensure!(
+        read(&files.content)? == read(rom)?,
+        "the game is not what was imported"
+    );
+    Ok(())
 }
 
 #[cfg(test)]
