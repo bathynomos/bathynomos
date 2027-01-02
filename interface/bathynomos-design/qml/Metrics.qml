@@ -261,7 +261,7 @@ QtObject {
     }
 
     function libraryColumns(width: real): int {
-        return narrow ? Math.max(1, Math.ceil((width - 2 * marginX + libraryGap) / (libraryTile + libraryGap))) : gridColumns(width, libraryTile, libraryGap);
+        return narrow && libraryTile > 0 ? Math.max(1, Math.ceil((width - 2 * marginX + libraryGap) / (libraryTile + libraryGap))) : gridColumns(width, libraryTile, libraryGap);
     }
 
     function libraryTileWidth(width: real): real {
