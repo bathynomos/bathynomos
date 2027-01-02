@@ -13,7 +13,7 @@ The journal is not made to be given. It holds hardware addresses, the addresses 
 ### What listens, and when
 - **Nothing listens but while the stage shows a code.** Leaving it, the sleep of the console, another network or ten minutes end it. The player may take the file as many times as they like until then.
 - **A program of its own faces the network**, `bathynomos-logs`. The shell connects to its socket, which starts it, and the program ends with that connection; the shell then stops the unit too. The shell never opens a network socket, as in [0047](0047-a-phone-as-second-screen.md) and [0070](0070-one-home-of-paired-devices.md).
-- **Its unit is one of the system**, with a user made for each run and the group that reads the journal, which the player's account is not in. It sees the journal, what the kernel says of the machine and its own files: no game, no save, no setting, no bus and no device. It has no privilege, and [0008](0008-no-in-house-privileged-code.md) stands.
+- **Its unit is one of the system**, with an account of its own that owns nothing, and the group that reads the journal, which the player's account is not in. It sees the journal, what the kernel says of the machine and its own files: no game, no save, no setting, no bus and no device. Not an account made for each run, `DynamicUser=`: systemd then shows the program the whole console, read only, and drops the empty root of the unit without a word. It has no privilege, and [0008](0008-no-in-house-privileged-code.md) stands.
 - **The address filter of the unit** leaves the private IPv4 addresses only.
 
 ### Who is answered

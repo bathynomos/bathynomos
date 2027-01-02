@@ -8,7 +8,9 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=exec
-DynamicUser=yes
+# Not DynamicUser=, which takes the place of the empty root below and shows the whole console.
+User=bathynomos-logs
+RemoveIPC=yes
 SupplementaryGroups=systemd-journal
 ExecStart=/usr/bin/bathynomos-logs
 StandardInput=socket
