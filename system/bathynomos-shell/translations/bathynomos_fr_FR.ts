@@ -3667,7 +3667,7 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Les couleurs de l’interface et ce qui se trouve derrière l’accueil. Chaque profil a le sien.</translation>
     </message>
     <message>
-        <source>The console doesn&apos;t know the letters of a connected controller. Choose Button letters on its page.</source>
+        <source>The console doesn&apos;t know the letters of a connected controller. Choose “Button letters” on its page.</source>
         <extracomment>&quot;Button letters&quot; is the name of a setting, on the page of a controller.</extracomment>
         <translation>La console ne connaît pas les lettres d’une manette connectée. Choisissez «&#xa0;Lettres des boutons&#xa0;» sur sa page.</translation>
     </message>

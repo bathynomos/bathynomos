@@ -3731,9 +3731,9 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Nintendo kumandası sağdaki A ile onaylar. “Alt düğme” her kumandada aynı yerden onaylar.</translation>
     </message>
     <message>
-        <source>The console doesn&apos;t know the letters of a connected controller. Choose Button letters on its page.</source>
+        <source>The console doesn&apos;t know the letters of a connected controller. Choose “Button letters” on its page.</source>
         <extracomment>&quot;Button letters&quot; is the name of a setting, on the page of a controller.</extracomment>
-        <translation>Konsol, bağlı bir kumandanın harflerini bilmiyor. Kumandanın sayfasında “Düğme işaretleri” ayarını seçin.</translation>
+        <translation>Konsol, bağlı bir kumandanın düğme işaretlerini bilmiyor. Kumandanın sayfasında “Düğme işaretleri” ayarını seçin.</translation>
     </message>
     <message>
         <source>Original layout keeps each button where the game&apos;s own controller had it. Matching labels puts A on the button marked A, when your controller has one.</source>

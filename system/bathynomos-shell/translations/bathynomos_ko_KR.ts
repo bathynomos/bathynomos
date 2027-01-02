@@ -3731,7 +3731,7 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Nintendo 컨트롤러는 오른쪽의 A로 확인해요. “아래쪽 버튼”은 모든 컨트롤러에서 같은 위치로 확인해요.</translation>
     </message>
     <message>
-        <source>The console doesn&apos;t know the letters of a connected controller. Choose Button letters on its page.</source>
+        <source>The console doesn&apos;t know the letters of a connected controller. Choose “Button letters” on its page.</source>
         <extracomment>&quot;Button letters&quot; is the name of a setting, on the page of a controller.</extracomment>
         <translation>연결된 컨트롤러의 글자를 알 수 없어요. 컨트롤러 페이지에서 “버튼 글자”를 선택하세요.</translation>
     </message>

@@ -3749,7 +3749,7 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Um controle Nintendo confirma com A, à direita. “Botão de baixo” confirma no mesmo lugar em todos os controles.</translation>
     </message>
     <message>
-        <source>The console doesn&apos;t know the letters of a connected controller. Choose Button letters on its page.</source>
+        <source>The console doesn&apos;t know the letters of a connected controller. Choose “Button letters” on its page.</source>
         <extracomment>&quot;Button letters&quot; is the name of a setting, on the page of a controller.</extracomment>
         <translation>O console não conhece as letras de um controle conectado. Escolha “Letras dos botões” na página dele.</translation>
     </message>

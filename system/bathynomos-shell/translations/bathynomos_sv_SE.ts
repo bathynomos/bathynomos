@@ -3749,9 +3749,9 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>En Nintendo-handkontroll bekräftar med A, till höger. Nedre knappen bekräftar på samma ställe på alla handkontroller.</translation>
     </message>
     <message>
-        <source>The console doesn&apos;t know the letters of a connected controller. Choose Button letters on its page.</source>
+        <source>The console doesn&apos;t know the letters of a connected controller. Choose “Button letters” on its page.</source>
         <extracomment>&quot;Button letters&quot; is the name of a setting, on the page of a controller.</extracomment>
-        <translation>Konsolen känner inte till bokstäverna på en ansluten handkontroll. Välj Knapparnas bokstäver på dess sida.</translation>
+        <translation>Konsolen känner inte till bokstäverna på en ansluten handkontroll. Välj ”Knapparnas bokstäver” på dess sida.</translation>
     </message>
     <message>
         <source>Original layout keeps each button where the game&apos;s own controller had it. Matching labels puts A on the button marked A, when your controller has one.</source>

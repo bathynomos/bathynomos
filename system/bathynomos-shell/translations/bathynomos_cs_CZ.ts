@@ -3767,7 +3767,7 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Ovladač Nintendo potvrzuje tlačítkem A vpravo. „Spodní tlačítko“ potvrzuje na stejném místě u všech ovladačů.</translation>
     </message>
     <message>
-        <source>The console doesn&apos;t know the letters of a connected controller. Choose Button letters on its page.</source>
+        <source>The console doesn&apos;t know the letters of a connected controller. Choose “Button letters” on its page.</source>
         <extracomment>&quot;Button letters&quot; is the name of a setting, on the page of a controller.</extracomment>
         <translation>Konzole nezná písmena připojeného ovladače. Vyberte „Písmena tlačítek“ na jeho stránce.</translation>
     </message>

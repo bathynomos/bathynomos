@@ -3767,7 +3767,7 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Контролер Nintendo підтверджує кнопкою A праворуч. «Нижня кнопка» — підтвердження в тому самому місці на всіх контролерах.</translation>
     </message>
     <message>
-        <source>The console doesn&apos;t know the letters of a connected controller. Choose Button letters on its page.</source>
+        <source>The console doesn&apos;t know the letters of a connected controller. Choose “Button letters” on its page.</source>
         <extracomment>&quot;Button letters&quot; is the name of a setting, on the page of a controller.</extracomment>
         <translation>Консоль не знає літер на під’єднаному контролері. Виберіть «Літери на кнопках» на його сторінці.</translation>
     </message>

@@ -3731,7 +3731,7 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>任天堂手柄用右侧的A键确认。“下方按键”让所有手柄在同一位置确认。</translation>
     </message>
     <message>
-        <source>The console doesn&apos;t know the letters of a connected controller. Choose Button letters on its page.</source>
+        <source>The console doesn&apos;t know the letters of a connected controller. Choose “Button letters” on its page.</source>
         <extracomment>&quot;Button letters&quot; is the name of a setting, on the page of a controller.</extracomment>
         <translation>主机不知道某个已连接手柄的字母。请在该手柄的页面上选择“按键字母”。</translation>
     </message>

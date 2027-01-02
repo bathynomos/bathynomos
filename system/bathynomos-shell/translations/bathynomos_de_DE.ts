@@ -3749,7 +3749,7 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Ein Nintendo-Controller bestätigt mit A, rechts. „Untere Taste“ bestätigt auf jedem Controller an derselben Stelle.</translation>
     </message>
     <message>
-        <source>The console doesn&apos;t know the letters of a connected controller. Choose Button letters on its page.</source>
+        <source>The console doesn&apos;t know the letters of a connected controller. Choose “Button letters” on its page.</source>
         <extracomment>&quot;Button letters&quot; is the name of a setting, on the page of a controller.</extracomment>
         <translation>Die Konsole kennt die Beschriftung eines verbundenen Controllers nicht. Wählen Sie „Tastenbeschriftung“ auf seiner Seite.</translation>
     </message>

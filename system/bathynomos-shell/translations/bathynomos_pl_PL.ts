@@ -3767,7 +3767,7 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Kontroler Nintendo zatwierdza przyciskiem A, po prawej. „Dolny przycisk” zatwierdza w tym samym miejscu na każdym kontrolerze.</translation>
     </message>
     <message>
-        <source>The console doesn&apos;t know the letters of a connected controller. Choose Button letters on its page.</source>
+        <source>The console doesn&apos;t know the letters of a connected controller. Choose “Button letters” on its page.</source>
         <extracomment>&quot;Button letters&quot; is the name of a setting, on the page of a controller.</extracomment>
         <translation>Konsola nie zna liter podłączonego kontrolera. Wybierz „Litery przycisków” na jego stronie.</translation>
     </message>

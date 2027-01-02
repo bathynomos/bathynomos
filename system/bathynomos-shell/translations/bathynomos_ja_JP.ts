@@ -3731,7 +3731,7 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Nintendoのコントローラーは右のAで決定します。「下のボタン」は、どのコントローラーでも同じ位置で決定します。</translation>
     </message>
     <message>
-        <source>The console doesn&apos;t know the letters of a connected controller. Choose Button letters on its page.</source>
+        <source>The console doesn&apos;t know the letters of a connected controller. Choose “Button letters” on its page.</source>
         <extracomment>&quot;Button letters&quot; is the name of a setting, on the page of a controller.</extracomment>
         <translation>接続中のコントローラーの文字がわかりません。コントローラーのページで「ボタンの文字」を選んでください。</translation>
     </message>

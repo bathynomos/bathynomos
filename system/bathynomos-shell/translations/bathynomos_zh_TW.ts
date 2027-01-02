@@ -3731,7 +3731,7 @@ Leaves out a file that a program can do without.</extracomment>
         <translation>Nintendo 控制器以右側的 A 確定。「下方按鈕」讓所有控制器都以相同位置確定。</translation>
     </message>
     <message>
-        <source>The console doesn&apos;t know the letters of a connected controller. Choose Button letters on its page.</source>
+        <source>The console doesn&apos;t know the letters of a connected controller. Choose “Button letters” on its page.</source>
         <extracomment>&quot;Button letters&quot; is the name of a setting, on the page of a controller.</extracomment>
         <translation>主機不知道某個已連接控制器的字母。請在該控制器的頁面上選擇「按鈕字母」。</translation>
     </message>
