@@ -1,17 +1,17 @@
-name: Keep what an entry of the queue built
+name: Keep what was built
 description: >-
-  Hands the files of a cache to the workflow Keep, which saves them once the entry is on main:
-  a cache that a run of the queue saves is only found on the branch of that run.
+  Leaves files for the later runs, which take them with the action kept. To be called in the
+  runs of main and of the merge queue only.
 
 inputs:
   name:
-    description: Name of the cache, as in the workflow Keep
+    description: Name of the files, as in the action kept
     required: true
   key:
-    description: Key to save it under
+    description: What they are made from, as in the action kept
     required: true
   path:
-    description: Paths to save, one per line, relative to the workspace
+    description: Paths to keep, one per line, relative to the workspace
     required: true
 
 runs:
@@ -26,7 +26,7 @@ runs:
         KEPT: target/kept/${{ inputs.name }}
       run: |
         mkdir -p "$KEPT"
-        printf 'key=%s\n' "$KEY" > "$KEPT/key"
+        printf '%s\n' "$KEY" > "$KEPT/key"
         mapfile -t paths <<< "${PATHS%$'\n'}"
         tar --create --zstd --file="$KEPT/files.tar.zst" -- "${paths[@]}"
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -34,4 +34,8 @@ runs:
         name: kept-${{ inputs.name }}
         path: target/kept/${{ inputs.name }}
         compression-level: 0
-        retention-days: 1
+        retention-days: 90
+    - shell: bash
+      env:
+        KEPT: target/kept/${{ inputs.name }}
+      run: rm -r "$KEPT"
