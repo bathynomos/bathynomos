@@ -47,9 +47,9 @@ use bathynomos_games::{Engine, Exit, Position};
 use bathynomos_library::{
     Addition, Additions, Answer, Candidate, Carrier, Catalogue, CatalogueAddress, DriveContents,
     DriveEntry, DriveFolder, EngineFiles, FoundEngine, FoundRecipe, GameFiles, GamesDrive,
-    GamesDriveId, Hold, ImportEnd, ImportReport, Interruption, KnownProgram, MAX_PROFILES, Need,
-    Place as GamesPlace, PreviousVersion, Prospect, RecipeOrigin, STORAGE_RESERVE, Save, Transfer,
-    TransferFailure, TransferProgress, Usage,
+    GamesDriveId, Hold, ImportEnd, ImportReport, InstalledSoftware, Interruption, KnownProgram,
+    MAX_PROFILES, Need, Place as GamesPlace, PreviousVersion, Prospect, RecipeOrigin,
+    STORAGE_RESERVE, Save, SystemSoftware, Transfer, TransferFailure, TransferProgress, Usage,
 };
 use bathynomos_wireless::bluetooth::{Adapter, DeviceId, Kind};
 use bathynomos_wireless::network::{
@@ -68,13 +68,13 @@ use crate::catalogues::{self, NoCatalogue, NoRecipe};
 use crate::clock::{City, Region, time_zones};
 use crate::drives::{Drive, DriveId, GamesDrives, GamesPartition};
 use crate::engine_downloads;
-use crate::importer::tests::{Finding, found, found_folders};
+use crate::importer::tests::{Finding, found, found_folders, found_software};
 use crate::importer::{self, Found, Report, VersionCommand};
 use crate::installers;
 use crate::library::InstalledEngine;
 use crate::library::tests::{
-    game, library, library_for_windows, library_of_apps, library_of_two_platforms,
-    library_with_buttons,
+    game, library, library_for_windows, library_needing_software, library_of_apps,
+    library_of_two_platforms, library_with_buttons,
 };
 use crate::logs::{self, News, OfferId};
 use crate::moves::NotMoved;
@@ -93,7 +93,7 @@ const GRAPH: &str = include_str!("../../../../docs/design/navigation.toml");
 const MAX_STATES: usize = 600_000;
 const COLUMNS: usize = 6;
 /// The nodes the walks reach.
-const IMPLEMENTED: [&str; 128] = [
+const IMPLEMENTED: [&str; 129] = [
     DEVELOPER_MODE,
     ENGINES,
     ADD_ENGINES,
@@ -207,6 +207,7 @@ const IMPLEMENTED: [&str; 128] = [
     STORAGE_GAMES,
     STORAGE_SAVES,
     DELETE_SAVE,
+    REMOVE_SYSTEM_SOFTWARE,
     GAMES_DRIVE,
     FORGET_DRIVE,
     ERASE_DRIVE,
@@ -307,6 +308,9 @@ struct Plan {
     two_screens: bool,
     /// Whether the console lacks what its games need.
     beyond: bool,
+    /// Whether the console has at first the system software that the games need, which the USB
+    /// drives hold; none for games that need none.
+    software: Option<bool>,
     /// Whether there are saves: of the first game, and of one that is not on
     /// the console.
     saves: bool,
@@ -362,6 +366,7 @@ const INSTALLER: Plan = Plan {
     discs: false,
     two_screens: false,
     beyond: false,
+    software: None,
     saves: false,
     games_drive: false,
     programs: false,
@@ -381,7 +386,7 @@ const INSTALLER: Plan = Plan {
 
 /// 2 games leave empty slots; one more than the slots brings the Library
 /// tile, and with it a library to launch, resume and switch games from.
-const PLANS: [Plan; 61] = [
+const PLANS: [Plan; 63] = [
     // Over the engine of a catalogue.
     Plan {
         games: 1,
@@ -447,6 +452,7 @@ const PLANS: [Plan; 61] = [
         two_screens: false,
         saves: false,
         beyond: false,
+        software: None,
         downloads: false,
         recipes: false,
         engines: true,
@@ -669,6 +675,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -723,6 +730,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -767,6 +775,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -812,6 +821,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -857,6 +867,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -905,6 +916,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -946,6 +958,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -996,6 +1009,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1044,6 +1058,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1089,6 +1104,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1152,6 +1168,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1206,6 +1223,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1263,6 +1281,7 @@ const PLANS: [Plan; 61] = [
         catalogues: false,
         engines: false,
         installers: false,
+        software: None,
         additions: false,
         programs: false,
         sorting: false,
@@ -1310,6 +1329,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1373,6 +1393,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1411,6 +1432,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1448,6 +1470,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1486,6 +1509,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1534,6 +1558,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1575,6 +1600,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1617,6 +1643,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1659,6 +1686,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1698,6 +1726,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1735,6 +1764,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1781,6 +1811,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1825,6 +1856,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1866,6 +1898,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1907,6 +1940,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1948,6 +1982,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -1986,6 +2021,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -2034,6 +2070,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -2077,6 +2114,7 @@ const PLANS: [Plan; 61] = [
         discs: true,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         downloads: false,
         recipes: false,
@@ -2119,6 +2157,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: true,
         beyond: false,
+        software: None,
         saves: false,
         downloads: false,
         recipes: false,
@@ -2170,6 +2209,7 @@ const PLANS: [Plan; 61] = [
         network_time: false,
         saves: false,
         beyond: false,
+        software: None,
         games_drive: false,
     },
     // Over the library, whose games are marked, sorted and filtered.
@@ -2209,6 +2249,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         network_time: false,
         downloads: false,
         recipes: false,
@@ -2253,6 +2294,89 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: true,
+        software: None,
+        network_time: false,
+        saves: false,
+        games_drive: false,
+        downloads: false,
+        recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
+        programs: false,
+        sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
+    },
+    // With games that need system software, which a drive brings.
+    Plan {
+        games: 1,
+        first_boot: None,
+        installer: None,
+        starts: &[AT_HOME],
+        depth: 8,
+        displays: false,
+        can_sleep: true,
+        power_key_held: false,
+        system_row: false,
+        drives: true,
+        profiles: 1,
+        profile_button: false,
+        options: true,
+        battery: false,
+        updates: false,
+        timers: ATTENDED,
+        controllers: false,
+        players: false,
+        networks: false,
+        bluetooth: false,
+        discs: false,
+        two_screens: false,
+        beyond: false,
+        software: Some(false),
+        network_time: false,
+        saves: false,
+        games_drive: false,
+        downloads: false,
+        recipes: false,
+        engines: false,
+        installers: false,
+        additions: false,
+        programs: false,
+        sorting: false,
+        bathynomos_apps: false,
+        catalogues: false,
+    },
+    // On the system software in Settings.
+    Plan {
+        games: 1,
+        first_boot: None,
+        installer: None,
+        starts: &[Start {
+            path: &SETTINGS_STORAGE,
+            node: SETTINGS,
+            game_open: false,
+        }],
+        depth: 3,
+        displays: false,
+        can_sleep: true,
+        power_key_held: false,
+        system_row: true,
+        drives: false,
+        profiles: 1,
+        profile_button: false,
+        options: true,
+        battery: false,
+        updates: false,
+        timers: ATTENDED,
+        controllers: false,
+        players: false,
+        networks: false,
+        bluetooth: false,
+        discs: false,
+        two_screens: false,
+        beyond: false,
+        software: Some(true),
         network_time: false,
         saves: false,
         games_drive: false,
@@ -2296,6 +2420,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -2346,6 +2471,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -2395,6 +2521,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -2439,6 +2566,7 @@ const PLANS: [Plan; 61] = [
         two_screens: false,
         games_drive: false,
         beyond: false,
+        software: None,
         saves: false,
         downloads: false,
         recipes: false,
@@ -2481,6 +2609,7 @@ const PLANS: [Plan; 61] = [
         two_screens: false,
         games_drive: false,
         beyond: false,
+        software: None,
         saves: false,
         downloads: false,
         recipes: false,
@@ -2522,6 +2651,7 @@ const PLANS: [Plan; 61] = [
         two_screens: false,
         games_drive: false,
         beyond: false,
+        software: None,
         saves: false,
         downloads: false,
         recipes: false,
@@ -2563,6 +2693,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -2613,6 +2744,7 @@ const PLANS: [Plan; 61] = [
         two_screens: false,
         saves: true,
         beyond: false,
+        software: None,
         games_drive: false,
         downloads: false,
         recipes: false,
@@ -2659,6 +2791,7 @@ const PLANS: [Plan; 61] = [
         networks: false,
         network_time: false,
         beyond: false,
+        software: None,
         bluetooth: false,
         discs: false,
         two_screens: false,
@@ -2703,6 +2836,7 @@ const PLANS: [Plan; 61] = [
         networks: false,
         network_time: false,
         beyond: false,
+        software: None,
         bluetooth: false,
         discs: false,
         two_screens: false,
@@ -2762,6 +2896,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: false,
@@ -2811,6 +2946,7 @@ const PLANS: [Plan; 61] = [
         discs: false,
         two_screens: false,
         beyond: false,
+        software: None,
         saves: false,
         games_drive: false,
         downloads: true,
@@ -3342,6 +3478,7 @@ const REMOVE_GAME: &str = "Remove game";
 const STORAGE_GAMES: &str = "Storage games";
 const STORAGE_SAVES: &str = "Storage saves";
 const DELETE_SAVE: &str = "Delete save";
+const REMOVE_SYSTEM_SOFTWARE: &str = "Remove system software";
 const EARLIER_SAVES: &str = "Earlier saves";
 const RETURN_TO_SAVE: &str = "Return to a save";
 const ACHIEVEMENTS: &str = "Achievements";
@@ -3929,6 +4066,7 @@ impl Element {
                 | RowKind::MyDevices
                 | RowKind::StorageGames
                 | RowKind::KeptSaves
+                | RowKind::SystemSoftware
                 | RowKind::GamesDrive
                 | RowKind::Disk
                 | RowKind::Engines
@@ -3967,6 +4105,7 @@ impl Element {
                     SettingsRow::GamesOnConsole => "Games on the console",
                     SettingsRow::Saves => "Saves",
                     SettingsRow::KeptSaves => "Saves without a game",
+                    SettingsRow::SystemSoftware => "System software",
                     SettingsRow::CarriedSaves => "Saves from your other devices",
                     SettingsRow::SystemData => "System and other data",
                     SettingsRow::FreeSpace => "Free space",
@@ -4038,6 +4177,7 @@ fn view(shell: &Shell) -> View {
             Confirm::Close => (CONFIRM_CLOSE, "Close game"),
             Confirm::RemoveGame { .. } => (REMOVE_GAME, "Remove"),
             Confirm::DeleteSave { .. } => (DELETE_SAVE, "Delete"),
+            Confirm::RemoveSystemSoftware => (REMOVE_SYSTEM_SOFTWARE, "Remove"),
             Confirm::ReturnToSave => (RETURN_TO_SAVE, "Use this save"),
             Confirm::GoBack { .. } => (GO_BACK, "Go back"),
             Confirm::DeletePrevious { .. } => (DELETE_PREVIOUS, "Delete"),
@@ -4364,6 +4504,7 @@ fn options_view(shell: &Shell, options: &Options) -> View {
                 return Element::named("button", "Resume");
             }
             GameOption::Play => return Element::named("button", "Play"),
+            GameOption::ImportSystemSoftware => return Element::named("button", "Import"),
             GameOption::Favourite => {
                 return Element {
                     class: Some("toggle"),
@@ -5175,7 +5316,9 @@ fn import_view(shell: &Shell) -> View {
             )
         }
         Some(ImportStep::Choose) => {
-            let games = import.found().map_or(0, |found| found.contents.games.len());
+            let games = import.found().map_or(0, |found| {
+                found.contents.system_software.len() + found.contents.games.len()
+            });
             let rows = (0..)
                 .take(games)
                 .map(|game| Element::listed("toggle", game, false));
@@ -5228,15 +5371,22 @@ fn import_view(shell: &Shell) -> View {
     } else if import.step() == Some(ImportStep::StorageFull) {
         elements.len().checked_sub(1)
     } else {
-        let (games, recipes) = import.found().map_or((0, 0), |found| {
-            (found.contents.games.len(), found.contents.recipes.len())
+        let (software, games, recipes) = import.found().map_or((0, 0, 0), |found| {
+            let contents = &found.contents;
+            let software = contents.system_software.len();
+            (
+                software,
+                software + contents.games.len(),
+                contents.recipes.len(),
+            )
         });
         let before = usize::from(games > 0) + usize::from(manages);
         let recipe = import.focused_recipe().map(|recipe| games + recipe);
         let source = import
             .focused_source()
             .map(|source| games + recipes + source);
-        let listed = import.focused_game().or(recipe).or(source);
+        let game = import.focused_game().map(|game| software + game);
+        let listed = import.focused_software().or(game).or(recipe).or(source);
         import.focused_drive().or(listed.map(|row| before + row))
     }
     .unwrap_or(0);
@@ -5459,6 +5609,9 @@ struct Expect<'a> {
     /// Whether the buttons of `game` can be moved.
     buttons_placed: bool,
     runs: bool,
+    lacks_software: bool,
+    /// Whether the console has system software.
+    software_kept: bool,
     /// Whether `game` has a layout of the buttons of its own.
     values_changed: bool,
     tab_sorted: bool,
@@ -5858,7 +6011,9 @@ impl Expect<'_> {
             "previous-version" => self.can_go_back,
             "destinations-offered" => self.may_go_into_a_game,
             "buttons-placed" => self.buttons_placed,
-            "game-runs" => self.runs,
+            "game-runs" => self.runs && !self.lacks_software,
+            "game-lacks-software" => self.lacks_software,
+            "software-kept" => self.software_kept,
             "values-changed" => self.values_changed,
             "more-than-row" => self.games > ROW_SLOTS,
             "tab-sorted" => self.tab_sorted,
@@ -6633,6 +6788,8 @@ struct World {
     /// What BlueZ tells, on a console with an adapter for it.
     bluetooth: Option<Radio>,
     saves: Vec<(ProfileId, GameId)>,
+    /// Whether the console has system software.
+    software: bool,
     /// The recipe whose page waits for what the console has of it.
     looking: Option<Look>,
     /// The recipe whose program was asked for, until its transfer is added.
@@ -7376,6 +7533,7 @@ impl State {
             drives: _,
             // The world tells what becomes of them.
             systems_due: _,
+            system_software: _,
             engine_work: _,
             // Its hash is below.
             file_browser: _,
@@ -7676,6 +7834,8 @@ impl State {
                 unit.closing() && game.is_none_or(|game| Program::Game(game) == unit.program)
             }),
             runs: game.is_none_or(|game| self.shell.runs(game)),
+            lacks_software: game.is_some_and(|game| self.shell.lacks_system_software(game)),
+            software_kept: !self.shell.system_software().is_empty(),
             buttons_placed: game.is_some_and(|game| self.shell.library.buttons(game).is_some()),
             values_changed: if self.shell.sorting().is_some() {
                 self.shell.sorting_rows().contains(&SortingRow::Reset)
@@ -7745,7 +7905,10 @@ impl State {
                 self.shell.system_update().progress(),
                 Progress::Stopped { .. }
             ),
-            selection: (import.selection().0, self.shell.selection_fits()),
+            selection: (
+                import.selection().0 + import.selected_software().len(),
+                self.shell.selection_fits(),
+            ),
             profiles: self.shell.profiles().listed().count(),
             player_known: !self.on_stack(WHO_PLAYS),
             asks_at_start: self.shell.profiles().listed().count() > 1
@@ -7875,7 +8038,9 @@ impl State {
         let looked = page.is_some() && self.world.looking.is_none();
         let found = import.found();
         RecipeConditions {
-            games_found: found.is_some_and(|found| !found.contents.games.is_empty()),
+            games_found: found.is_some_and(|found| {
+                !found.contents.games.is_empty() || !found.contents.system_software.is_empty()
+            }),
             recipes_found: found.is_some_and(|found| !found.contents.recipes.is_empty())
                 || self
                     .shell
@@ -8660,6 +8825,10 @@ impl State {
         if let StorageCommand::DeleteSave { profile, game } = &command {
             self.world.saves.retain(|save| *save != (*profile, *game));
         }
+        if let StorageCommand::ReadSystemSoftware | StorageCommand::RemoveSystemSoftware = command {
+            self.world.software &= command == StorageCommand::ReadSystemSoftware;
+            return self.report_software();
+        }
         let Some(places) = &mut self.world.places else {
             return self.report_usage();
         };
@@ -8670,7 +8839,10 @@ impl State {
             }
         };
         let report = match command {
-            StorageCommand::Measure | StorageCommand::DeleteSave { .. } => {
+            StorageCommand::Measure
+            | StorageCommand::DeleteSave { .. }
+            | StorageCommand::ReadSystemSoftware
+            | StorageCommand::RemoveSystemSoftware => {
                 return self.report_usage();
             }
             StorageCommand::Prepare(Disk { name, .. }) => {
@@ -8725,6 +8897,17 @@ impl State {
         if let Some(report) = report {
             self.handle(Input::Storage(StorageReport::Drive(report)));
         }
+    }
+
+    /// The library tells which system software the console has.
+    fn report_software(&mut self) {
+        let installed = InstalledSoftware {
+            system: SystemId::Gba,
+            size: 0,
+        };
+        let installed = self.world.software.then_some(installed);
+        let report = StorageReport::SystemSoftware(installed.into_iter().collect());
+        self.handle(Input::Storage(report));
     }
 
     fn report_usage(&mut self) {
@@ -8844,12 +9027,22 @@ impl State {
     /// The copy ends as `end`.
     fn copy_ends(&mut self, end: ImportEnd) {
         self.world.copying = None;
+        let copying = self.shell.import().copying();
+        let software = copying.map_or(0, |copying| copying.all_software().len());
+        let system_software = if end == ImportEnd::Completed {
+            software
+        } else {
+            0
+        };
+        self.world.software |= system_software > 0;
         self.handle(Input::Import(Report::Finished(ImportReport {
             end,
             imported: Vec::new(),
             updated: Vec::new(),
             already_on_console: 0,
             not_imported: Vec::new(),
+            system_software,
+            system_software_there: 0,
         })));
     }
 
@@ -10290,6 +10483,8 @@ fn walk(
     ) = plan.timers;
     let mut library = if plan.additions {
         library_for_windows(plan.games).map_err(|error| error.to_string())?
+    } else if plan.software.is_some() {
+        library_needing_software(plan.games).map_err(|error| error.to_string())?
     } else if plan.options {
         library_with_buttons(plan.games).map_err(|error| error.to_string())?
     } else if plan.sorting || plan.two_screens {
@@ -10350,14 +10545,17 @@ fn walk(
         shell.handle(0, Input::Display(DisplayEvent::Connected(PANEL.display())));
         shell.handle(0, Input::Display(PANEL.enabled_alone()));
     }
-    // All the new games of the drive do not fit, one less do.
+    // All the new games of the drive do not fit, one less do. Its system software does.
     let games = found.contents.games.iter();
     let new_games = games.filter(|game| !game.already_on_console());
     let needed: u64 = new_games.map(Candidate::size).sum();
-    let free = Report::FreeSpace(vec![(
-        GamesPlace::Console,
-        (STORAGE_RESERVE + needed - 1).cast_signed(),
-    )]);
+    let free = if plan.software.is_some() {
+        let software = found.contents.system_software.iter();
+        STORAGE_RESERVE + software.map(SystemSoftware::size).sum::<u64>()
+    } else {
+        STORAGE_RESERVE + needed - 1
+    };
+    let free = Report::FreeSpace(vec![(GamesPlace::Console, free.cast_signed())]);
     shell.handle(0, Input::Import(free));
     if plan.bathynomos_apps {
         shell.handle(
@@ -10524,6 +10722,7 @@ fn walk(
                 pairing: None,
             }),
             saves,
+            software: plan.software == Some(true),
             places,
             engines: plan.engines.then(Engines::default),
             ..World::default()
@@ -10544,6 +10743,9 @@ fn walk(
             .collect(),
         profile_change: None,
     };
+    if plan.software.is_some() {
+        origin.report_software();
+    }
     if plan.games_drive {
         origin.report_known();
         origin.report_places();
@@ -11170,6 +11372,7 @@ fn the_shell_follows_the_navigation_graph() -> Result<(), Error> {
     let engines = with_engine(&found)?;
     let listed_engine = with_engine_recipe(ScanId(0), true)?;
     let folders = found_folders(&[("New", None), ("Update", Some(game(1)?.id))])?;
+    let software = found_software()?;
     let mut reached = BTreeSet::new();
     let mut failures = Vec::new();
     for (node, on) in GAPS {
@@ -11223,6 +11426,8 @@ fn the_shell_follows_the_navigation_graph() -> Result<(), Error> {
                                 &engines
                             } else if plan.additions {
                                 &folders
+                            } else if plan.software.is_some() {
+                                &software
                             } else {
                                 &found
                             };
