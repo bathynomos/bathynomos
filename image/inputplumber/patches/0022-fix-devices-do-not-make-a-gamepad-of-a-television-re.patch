@@ -1,6 +1,6 @@
 fix(devices): do not make a gamepad of a television's remote
 
-The kernel creates an input device for the HDMI-CEC channel of each connector,
+The kernel creates an input device for each HDMI-CEC channel it finds,
 whether or not a remote ever speaks on it. This definition made it a gamepad,
 which took a player number from a controller that somebody holds. Upstream leaves
 it off by default; `ManageAllDevices` turns on every definition.
