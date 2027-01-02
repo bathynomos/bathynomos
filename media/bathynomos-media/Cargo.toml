@@ -1,0 +1,27 @@
+[package]
+name = "bathynomos-media"
+description = "Everything that a player reads, hears and watches, as one collection"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bathynomos-audio-core = { path = "../bathynomos-audio-core" }
+bathynomos-controller = { path = "../../interface/bathynomos-controller", default-features = false }
+bathynomos-film-core = { path = "../bathynomos-film-core" }
+bathynomos-film-reader = { path = "../bathynomos-film-reader" }
+bathynomos-kit = { path = "../bathynomos-kit" }
+bathynomos-player = { path = "../bathynomos-player" }
+bathynomos-reader-core = { path = "../bathynomos-reader-core" }
+jiff = { version = "0.2", default-features = false, features = ["std"] }
+tracing.workspace = true
+uuid = { version = "1", default-features = false }
+
+[dev-dependencies]
+tempfile.workspace = true
+zip = { version = "9", default-features = false }
+
+[lints]
+workspace = true

@@ -36,6 +36,8 @@ These are dark whatever the theme: the boot scene and the sleep eye, which belon
 | `scrimLight` | `#000000` at 30 % | the same | The lighter dim the compositor draws over every output under quick access, so that the game under it, which goes on, stays readable; also over the blurred ground of a [cover](#components) |
 | `stroke`, `strokeStrong` | white at 8 %, 16 % | black at 8 %, 20 % | Outlines, the T3 divider, slider tracks; `stroke` also fills a button at rest, the tile of a game without art, but on Home (`bgTile`), and the disc of an avatar whose picture is not read or missing, on any surface |
 | `bgTile` | `stroke` over `bgBase`, opaque | the same | The tile of a game without art on Home, over which the picture of a theme does not show |
+| `paperDark`, `paperSepia`, `paperLight` | `bgBase` of the dark palette, `#f1e7d0`, `#faf8f3` | the same | The paper of a novel, which the reader chooses whatever the theme |
+| `inkDark`, `inkSepia`, `inkLight` | `textSecondary` of the dark palette, `#3b3022`, `#1c1b19` | the same | What is printed on each of them |
 | `codeDark`, `codeLight` | `#000000`, `#ffffff` | the same | The squares of a [QrCode](#components) and its ground |
 | `textOverScrim` | `textPrimary` | the dark one | Text, icons and hints on a scrim |
 | `textPrimary` | `#f2f3f5` | `#17181b` | Text |
@@ -143,6 +145,9 @@ Every size in `Metrics`, in units of the 1080-line design space. Type sizes and 
 | `homeRowGap`, `systemRowBottom` | 74, 146 | Home vertical rhythm, from the bottom: the recent row ends `homeRowGap` above the top of the system buttons, whose bottom is `systemRowBottom` from the bottom of the screen |
 | `libraryTile`, `libraryGap` | 228, 32 | Library grid, left-aligned at `marginX`; `libraryTile` is the minimum tile width: with n = floor((W − 2 × `marginX` + `libraryGap`) / (`libraryTile` + `libraryGap`)) columns, the tile is (W − 2 × `marginX` − (n − 1) × `libraryGap`) / n wide (`Metrics.libraryColumns(width)`, `Metrics.libraryTileWidth(width)`); the gap is the same between rows and between columns |
 | `uprightTile`, `uprightCover` | 200, 300 | Width of the cover of a film or a book, in a row and on its own page; its height follows its shape |
+| `mediaTile`, `mediaTileMiddle`, `mediaTileLarge` | 170, 240, 340 | Height of the covers in the rows of multimedia, which keep their shape: on a home that lies, on an upright one and on other pages, and in the first row of an upright home |
+| `mediumTile`, `mediumTileWidth` | 140, 400 | Height of the way to the page of a medium, and its greatest width; on an upright screen, `mediaTile` high and two by two |
+| `playerStrip`, `playerStripFocus` | 180, 232 | Height of the pictures of other places over the bar of a player, and of the one that has the focus |
 | `systemButton`, `systemButtonGap`, `systemButtonIcon` | 96, 40, 52 | System row; the icon in a button |
 | `profileButton` | 52 | Disc of Home's profile button, as high as the status bar (`statusBarHeight`): 38.5 px on a 1280x800 panel, 34.7 px at 1280x720, 52 px at 1080p |
 | `profileTile`, `profileTileGap` | 192, 16 | [ProfileTile](#components): widest column of a profile; gap between two columns |
@@ -175,6 +180,7 @@ Every size in `Metrics`, in units of the 1080-line design space. Type sizes and 
 | `toggleWidth`, `toggleHeight` | 64, 36 | Toggle |
 | `sliderTrack`, `sliderKnob`, `sliderValueWidth` | 8, 28, 112 | Slider and level indicator track; width of the right-aligned value of a level row or a controller test row |
 | `controlTrack` | 240 | Fixed width of the bar of a controller test row |
+| `stepTrack` | 160 | Bar of a setting that goes by steps, beside its label: the size of a text |
 | `meterHeight` | 12 | ProgressBar |
 | `speedGraph` | 140 | SpeedGraph, high |
 | `qrCode` | 640 | QrCode, the most that it fills |
@@ -242,6 +248,10 @@ Sizes are `Metrics` names; colours are `Tokens` names.
 | Component | Specification |
 |---|---|
 | **GameTile** | Square; radius `radiusLarge`. The art is shown whole, centred, on a ground made of its own middle square, blurred, under `scrimLight`; art that shows at least `coverFillShare` of itself when it fills the tile is cropped to fill it instead, so that a nearly square cover has no thin bands. Focused, it grows in its slot ([Motion](#motion)) and nothing around it moves. Home: 12 slots in the recent row, games first, then empty slots, and past 12 games the Library tile ([Home](experience.md#home)); `homeTile`, `homeTileGap` apart, bottom-aligned `homeRowGap` above the system row. Library: at least `libraryTile` wide ([Sizes](#sizes)), `libraryGap` apart, the grid left-aligned at `marginX`; the title of the focused one is on the line of the hints ([Library](experience.md#library)). Badge ("Paused") top left: `accent` rectangle with `textOnAccent` text, radius `radiusSmall`, caption type. The Library tile is `bgRaised`, with the `squares-four` icon at its top left and the count of games and apps in heading type at its bottom left, on two lines at most. A game without art gets a plain tile, in `stroke`, with its title at the centre, in title type on Home and in heading type in the library, whose tiles are smaller, `space4` from its edges, on three lines at most; on a very small screen it is in label type, `space2` from the edges; the first smaller style that holds the title and its longest word is taken, down to caption type, which breaks words and ends with an ellipsis. Under "Paused", the title keeps clear of the badge. Nothing else is drawn. |
+| **MediaTile** | The cover of what is watched, heard or read, in its own shape and `mediaTile` high; radius `radiusMedium`. Without a cover, its name in caption type on `bgTile`. Under way, a bar `sliderTrack` high, `space3` from its edges, tells how much is done, over a fade to `scrim`. Focused, it grows as a GameTile does. The words over and under it are `wordsRoom` away: neither the tile once larger nor its frame ever covers them. |
+| **MediumTile** | The way to the page of a medium: up to three covers of what the player has of it, side by side across the tile, and its icon and name at the bottom left in label type, `textOverScrim`, over a fade to black. Radius and focus of a MediaTile. |
+| **EntryRow** | An episode, a song or a chapter in a list of multimedia: a Row with its cover first when it has one of its own, its name in body type, what is under it in caption type, `textSecondary`, and how long it is at the right. |
+| **SectionList** | What a page of multimedia holds, one section under the other, each with its heading in label type: tiles on one line, EntryRows, or tiles on as many lines as it takes. Only what is near the screen is made. The line with the focus shows whole, its heading with the first one, and the list moves no more than that asks; a finger moves it freely until the focus changes. |
 | **TileMark** | What is told about a tile, one mark at most in a corner so that they never collide: at the top left, its state ("Paused", on this device); at the top right, the rest (seen, how many are left to read, its device is off). `space3` from the edges, `playerDot` high, radius `radiusSmall`, `bgElevated`, with an icon at `chevronSize` or caption text in `textPrimary`; "Paused" alone is in `accent`. What is under way (a download, a film, a book) has a ProgressBar `sliderTrack` high at the bottom, `space3` from the edges. |
 | **EmptySlot** | A slot of the home recent row with no game: `homeTile` square, radius `radiusLarge`, flat `bgRaised`, nothing drawn in it. Focusable, with the [FocusRing](#components) of a tile; nothing acts on it ([Home](experience.md#home)). |
 | **FocusRing** | Around tiles, empty slots, system buttons and avatars: `focusGap` in the colour of the surface (`bgBase`; `bgElevated` in a dialog), then `focusRingWidth` in `focusRing`. It grows with what it surrounds. No glow and no breathing: once settled, focus is a still ring. |
@@ -291,7 +301,7 @@ The default name fits on one line in the narrowest of them: "Profile 8" is 117 w
 
 ## Icons
 
-Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colour of the text beside them. The glyphs that are only lines have no useful fill and use the bold style: `arrow-clockwise`, `bluetooth`, `caret-left`, `caret-right`, `check`, `circle-notch`, `dots-three`, `download-simple`, `globe`, `plus`, `power`, `wifi-high`, `wifi-low`, `wifi-medium`, `wifi-none` and `x`. So does `columns`, which reads as a pause when filled. Three are used in both: `arrow-fat-up-bold` names the outline of `arrow-fat-up`, and `caret-left-fill` and `caret-right-fill` the solid carets, which the keyboard has because its symbols include < and >. Icons mark navigation entries (leading icon of a [Row](#components) at `iconRow`), device rows, network rows, the system row, Home's bottom left (controllers and display mode), the quick access bottom row (display mode), the status bar, status in notices and the subject of an empty or failed screen. [Art and icons, or text alone](#art-and-icons-or-text-alone) says when a new element takes one. The shell refers to an icon by its Phosphor name:
+Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colour of the text beside them. The glyphs that are only lines have no useful fill and use the bold style: `arrow-clockwise`, `arrow-counter-clockwise`, `arrow-left`, `arrow-right`, `arrows-out-line-horizontal`, `bluetooth`, `cards-three`, `caret-left`, `caret-right`, `check`, `circle-notch`, `dots-three`, `download-simple`, `gauge`, `globe`, `list-bullets`, `microphone-stage`, `plus`, `power`, `queue`, `repeat`, `repeat-once`, `scroll`, `shuffle`, `text-aa`, `waveform`, `wifi-high`, `wifi-low`, `wifi-medium`, `wifi-none` and `x`. So does `columns`, which reads as a pause when filled. Three are used in both: `arrow-fat-up-bold` names the outline of `arrow-fat-up`, and `caret-left-fill` and `caret-right-fill` the solid carets, which the keyboard has because its symbols include < and >. Icons mark navigation entries (leading icon of a [Row](#components) at `iconRow`), device rows, network rows, the system row, Home's bottom left (controllers and display mode), the quick access bottom row (display mode), the status bar, status in notices and the subject of an empty or failed screen. [Art and icons, or text alone](#art-and-icons-or-text-alone) says when a new element takes one. The shell refers to an icon by its Phosphor name:
 
 | Use | Name |
 |---|---|
@@ -302,6 +312,15 @@ Phosphor, in its fill style, at `iconSize` (`iconRow` in a Row) and in the colou
 | Controllers (status bar on T4, Home's bottom left, Settings section, pairing row) | `game-controller` |
 | Keyboard, in the row of a device | `keyboard` |
 | Wi-Fi connected (status area) | `wifi-high` |
+| The media: films, series, music, podcasts, books and comics | `film-strip`, `monitor-play`, `music-notes`, `microphone`, `book-open` |
+| The player: the book before, the one after, back to where a jump left | `skip-back`, `skip-forward`, `arrow-counter-clockwise` |
+| The pages of a book: two, one, as wide as the screen, one under the other | `book-open`, `file`, `arrows-out-line-horizontal`, `scroll` |
+| The way a book is read, from the right or from the left; its pages paired otherwise | `arrow-left`, `arrow-right`; `swap` |
+| The chapters of a novel; how its text looks | `list-bullets`, `text-aa` |
+| The chapters of a book that is heard; how fast it goes; when it stops by itself | `list-bullets`, `gauge`, `moon` |
+| Music: mixed, again, the same song again, its words, what comes next | `shuffle`, `repeat`, `repeat-once`, `microphone-stage`, `queue` |
+| Films: the episodes, the subtitles, the voices | `cards-three`, `subtitles`, `waveform` |
+| A button that is on | The same icon, over a dot |
 | Airplane mode (status area, quick access) | `airplane` |
 | Settings > Network | `network` |
 | Signal of a network, from none to strong | `wifi-none`, `wifi-low`, `wifi-medium`, `wifi-high` |
@@ -457,6 +476,9 @@ Other values in `Tokens`:
 | Token | Dark | Light | Use |
 |---|---|---|---|
 | `idleDimLevel` | 0.3 | Picture level while idle-dimmed ([lifecycle.md](lifecycle.md#idle)) |
+| `pieceHeight` | 2048 | Most rows of a strip of pages in one texture, in pixels of the screen: no graphics card holds a whole one |
+| `waitingDelay` | 1000 ms | Before a spinner over what may come at once: a page of a book, a title that opens |
+| `retryDelay`, `retryDelayMost` | 2000, 60000 ms | Before a picture that could not be read is read again, twice as long each time, and at most |
 | `spinnerPeriod` | 1000 ms | Spinner turn |
 | `blinkInterval` | 4000 ms | Between two blinks of the logo while the console starts |
 

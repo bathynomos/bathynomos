@@ -968,7 +968,7 @@ Back: from a text page to its row; from the list to the About row; from About to
 
 ## Problem report
 
-Settings > System > Problem report. T4 Stage, icon only where the table says. Milestone: Network and wireless. It hands the logs of the console to a phone, without a computer, an account or a server ([ADR 0111](../adr/0111-the-logs-by-a-phone.md)). The console sends nothing by itself.
+Settings > System > Problem report. T4 Stage, icon only where the table says. Milestone: Network and wireless. It hands the logs of the console to a phone, without a computer, an account or a server ([ADR 0112](../adr/0112-the-logs-by-a-phone.md)). The console sends nothing by itself.
 
 | State | Left | Right |
 |---|---|---|

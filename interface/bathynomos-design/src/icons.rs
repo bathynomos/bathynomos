@@ -9,7 +9,7 @@ use crate::svg::attribute;
 /// Phosphor names and their files, in the style that
 /// `docs/design/design-system.md` gives each: fill, or bold for a glyph that
 /// is only lines. An icon in both styles names its other one.
-const ICONS: [(&str, &str); 63] = [
+const ICONS: [(&str, &str); 86] = [
     (
         "airplane",
         include_str!("../assets/phosphor/airplane-fill.svg"),
@@ -17,6 +17,10 @@ const ICONS: [(&str, &str); 63] = [
     (
         "arrow-clockwise",
         include_str!("../assets/phosphor/arrow-clockwise-bold.svg"),
+    ),
+    (
+        "arrow-counter-clockwise",
+        include_str!("../assets/phosphor/arrow-counter-clockwise-bold.svg"),
     ),
     (
         "arrow-fat-line-up",
@@ -31,8 +35,20 @@ const ICONS: [(&str, &str); 63] = [
         include_str!("../assets/phosphor/arrow-fat-up-bold.svg"),
     ),
     (
+        "arrow-left",
+        include_str!("../assets/phosphor/arrow-left-bold.svg"),
+    ),
+    (
+        "arrow-right",
+        include_str!("../assets/phosphor/arrow-right-bold.svg"),
+    ),
+    (
         "arrows-down-up",
         include_str!("../assets/phosphor/arrows-down-up-bold.svg"),
+    ),
+    (
+        "arrows-out-line-horizontal",
+        include_str!("../assets/phosphor/arrows-out-line-horizontal-bold.svg"),
     ),
     (
         "backspace",
@@ -50,7 +66,15 @@ const ICONS: [(&str, &str); 63] = [
         "battery-low",
         include_str!("../assets/phosphor/battery-low-fill.svg"),
     ),
+    (
+        "book-open",
+        include_str!("../assets/phosphor/book-open-fill.svg"),
+    ),
     ("books", include_str!("../assets/phosphor/books-fill.svg")),
+    (
+        "cards-three",
+        include_str!("../assets/phosphor/cards-three-bold.svg"),
+    ),
     (
         "caret-left",
         include_str!("../assets/phosphor/caret-left-bold.svg"),
@@ -63,11 +87,11 @@ const ICONS: [(&str, &str); 63] = [
         "caret-right",
         include_str!("../assets/phosphor/caret-right-bold.svg"),
     ),
-    ("check", include_str!("../assets/phosphor/check-bold.svg")),
     (
         "caret-right-fill",
         include_str!("../assets/phosphor/caret-right-fill.svg"),
     ),
+    ("check", include_str!("../assets/phosphor/check-bold.svg")),
     (
         "circle-notch",
         include_str!("../assets/phosphor/circle-notch-bold.svg"),
@@ -104,6 +128,10 @@ const ICONS: [(&str, &str); 63] = [
     ),
     ("file", include_str!("../assets/phosphor/file-fill.svg")),
     (
+        "film-strip",
+        include_str!("../assets/phosphor/film-strip-fill.svg"),
+    ),
+    (
         "folder",
         include_str!("../assets/phosphor/folder-simple-fill.svg"),
     ),
@@ -111,6 +139,7 @@ const ICONS: [(&str, &str); 63] = [
         "game-controller",
         include_str!("../assets/phosphor/game-controller-fill.svg"),
     ),
+    ("gauge", include_str!("../assets/phosphor/gauge-bold.svg")),
     (
         "gear-six",
         include_str!("../assets/phosphor/gear-six-fill.svg"),
@@ -134,14 +163,34 @@ const ICONS: [(&str, &str); 63] = [
         include_str!("../assets/phosphor/lightning-fill.svg"),
     ),
     (
+        "list-bullets",
+        include_str!("../assets/phosphor/list-bullets-bold.svg"),
+    ),
+    (
         "lock-simple",
         include_str!("../assets/phosphor/lock-simple-fill.svg"),
+    ),
+    (
+        "microphone",
+        include_str!("../assets/phosphor/microphone-fill.svg"),
+    ),
+    (
+        "microphone-stage",
+        include_str!("../assets/phosphor/microphone-stage-bold.svg"),
     ),
     (
         "monitor",
         include_str!("../assets/phosphor/monitor-fill.svg"),
     ),
+    (
+        "monitor-play",
+        include_str!("../assets/phosphor/monitor-play-fill.svg"),
+    ),
     ("moon", include_str!("../assets/phosphor/moon-fill.svg")),
+    (
+        "music-notes",
+        include_str!("../assets/phosphor/music-notes-fill.svg"),
+    ),
     (
         "network",
         include_str!("../assets/phosphor/network-fill.svg"),
@@ -151,13 +200,32 @@ const ICONS: [(&str, &str); 63] = [
         include_str!("../assets/phosphor/paper-plane-tilt-fill.svg"),
     ),
     ("pause", include_str!("../assets/phosphor/pause-fill.svg")),
-    ("play", include_str!("../assets/phosphor/play-fill.svg")),
     (
         "pencil-simple",
         include_str!("../assets/phosphor/pencil-simple-fill.svg"),
     ),
+    ("play", include_str!("../assets/phosphor/play-fill.svg")),
     ("plus", include_str!("../assets/phosphor/plus-bold.svg")),
     ("power", include_str!("../assets/phosphor/power-bold.svg")),
+    ("queue", include_str!("../assets/phosphor/queue-bold.svg")),
+    ("repeat", include_str!("../assets/phosphor/repeat-bold.svg")),
+    (
+        "repeat-once",
+        include_str!("../assets/phosphor/repeat-once-bold.svg"),
+    ),
+    ("scroll", include_str!("../assets/phosphor/scroll-bold.svg")),
+    (
+        "shuffle",
+        include_str!("../assets/phosphor/shuffle-bold.svg"),
+    ),
+    (
+        "skip-back",
+        include_str!("../assets/phosphor/skip-back-fill.svg"),
+    ),
+    (
+        "skip-forward",
+        include_str!("../assets/phosphor/skip-forward-fill.svg"),
+    ),
     (
         "speaker-high",
         include_str!("../assets/phosphor/speaker-high-fill.svg"),
@@ -171,8 +239,16 @@ const ICONS: [(&str, &str); 63] = [
         include_str!("../assets/phosphor/squares-four-fill.svg"),
     ),
     ("star", include_str!("../assets/phosphor/star-fill.svg")),
+    (
+        "subtitles",
+        include_str!("../assets/phosphor/subtitles-fill.svg"),
+    ),
     ("sun", include_str!("../assets/phosphor/sun-fill.svg")),
     ("swap", include_str!("../assets/phosphor/swap-fill.svg")),
+    (
+        "text-aa",
+        include_str!("../assets/phosphor/text-aa-bold.svg"),
+    ),
     ("trash", include_str!("../assets/phosphor/trash-fill.svg")),
     ("trophy", include_str!("../assets/phosphor/trophy-fill.svg")),
     ("usb", include_str!("../assets/phosphor/usb-fill.svg")),
@@ -184,6 +260,10 @@ const ICONS: [(&str, &str); 63] = [
     (
         "warning-circle",
         include_str!("../assets/phosphor/warning-circle-fill.svg"),
+    ),
+    (
+        "waveform",
+        include_str!("../assets/phosphor/waveform-bold.svg"),
     ),
     (
         "wifi-high",

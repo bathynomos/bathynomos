@@ -81,6 +81,8 @@ QtObject {
     // screen, where whole rows make a page.
     readonly property real libraryTile: (narrow ? 182 : 228) * unit
     readonly property real libraryGap: (narrow ? 20 : 32) * unit
+    // The least width of the cover of a film or of a book in a grid
+    readonly property real uprightTile: 200 * unit
     // The line of the focused title, over the hints.
     readonly property real libraryNameTop: viewHeight - 126 * unit
     readonly property real systemButton: (narrow ? 72 : 96) * unit
@@ -176,6 +178,7 @@ QtObject {
     readonly property real sliderKnob: 28 * unit
     readonly property real sliderValueWidth: 112 * unit
     readonly property real controlTrack: 240 * unit
+    readonly property real stepTrack: 160 * unit
     readonly property real meterHeight: 12 * unit
     readonly property real hintGlyphGap: 12 * unit
     // The most that the words of a hint take, for the names in them.
@@ -191,6 +194,17 @@ QtObject {
     readonly property real scrollIndicatorGap: narrow ? space1 : space4
     readonly property real playerDot: 40 * unit
     readonly property real readingWidth: 1040 * unit
+    // The height of the covers of a row of multimedia: on a home that
+    // lies, on an upright one and on other pages, and in the first row of an upright home
+    readonly property real mediaTile: 170 * unit
+    readonly property real mediaTileMiddle: 240 * unit
+    readonly property real mediaTileLarge: 340 * unit
+    // The ways to the pages of the media
+    readonly property real mediumTile: 140 * unit
+    readonly property real mediumTileWidth: 400 * unit
+    // The pictures of other places, over the bar of a player, and the one that has the focus
+    readonly property real playerStrip: 180 * unit
+    readonly property real playerStripFocus: 232 * unit
     readonly property real bootMessageWidth: 960 * unit
     readonly property real dialogPadding: (narrow ? 24 : 48) * unit
     readonly property real dialogArt: (narrow ? 96 : 120) * unit
@@ -229,6 +243,17 @@ QtObject {
     // widened to fill the row. Tiles have no size until the window has one.
     function gridColumns(width: real, tile: real, gap: real): int {
         return tile > 0 ? Math.max(1, Math.floor((width - 2 * marginX + gap) / (tile + gap))) : 1;
+    }
+
+    // How far the frame of a tile goes beyond a side, once the focus has made the tile
+    // larger; `length` is that of the sides beside it.
+    function ringRoom(length: real): real {
+        return (focusGap + focusRingWidth) * Tokens.tileFocusScale + length * (Tokens.tileFocusScale - 1) / 2;
+    }
+
+    // Between a tile and the words over or under it, which its frame never covers.
+    function wordsRoom(length: real): real {
+        return ringRoom(length) + space1;
     }
 
     function gridTileWidth(width: real, tile: real, gap: real): real {

@@ -1,5 +1,5 @@
 //! bathynomos-logs: hands the logs of the console to a phone on the same network
-//! ([ADR 0111](../../../docs/adr/0111-the-logs-by-a-phone.md)), and what the shell and the
+//! ([ADR 0112](../../../docs/adr/0112-the-logs-by-a-phone.md)), and what the shell and the
 //! program say to each other.
 //!
 //! The shell connects to [`SOCKET`] and writes one [`Request`]. The program answers with one

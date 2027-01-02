@@ -1,5 +1,5 @@
 //! Has the program that faces the phone offer the logs, for as long as the stage
-//! "Problem report" shows ([ADR 0111](../../../docs/adr/0111-the-logs-by-a-phone.md)). The
+//! "Problem report" shows ([ADR 0112](../../../docs/adr/0112-the-logs-by-a-phone.md)). The
 //! shell itself opens nothing on the network.
 
 use std::io;

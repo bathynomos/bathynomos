@@ -1,5 +1,5 @@
 //! Tells the journal how fast the machine runs and how hot it is while a game does, so that
-//! the logs of a player ([ADR 0111](../../../docs/adr/0111-the-logs-by-a-phone.md)) explain a
+//! the logs of a player ([ADR 0112](../../../docs/adr/0112-the-logs-by-a-phone.md)) explain a
 //! game that runs badly.
 //!
 //! All of it comes from the files that the kernel has for every machine, under names that the

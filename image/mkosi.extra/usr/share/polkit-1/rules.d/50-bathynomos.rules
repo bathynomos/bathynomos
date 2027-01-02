@@ -42,7 +42,7 @@ polkit.addRule(function (action, subject) {
 });
 
 // The logs are offered to a phone while the shell shows the code: it stops the program
-// that faces the network once it no longer does (ADR 0111).
+// that faces the network once it no longer does (ADR 0112).
 polkit.addRule(function (action, subject) {
     if (action.id === "org.freedesktop.systemd1.manage-units" &&
         action.lookup("unit") === "bathynomos-logs.service" &&

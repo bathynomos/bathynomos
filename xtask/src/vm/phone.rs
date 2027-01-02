@@ -1,5 +1,5 @@
 //! A phone in the home network of the guest, which takes the logs as the page "Problem report"
-//! offers them (docs/adr/0111-the-logs-by-a-phone.md).
+//! offers them (docs/adr/0112-the-logs-by-a-phone.md).
 
 use std::fs::{self, File};
 use std::io::{Read as _, Write as _};

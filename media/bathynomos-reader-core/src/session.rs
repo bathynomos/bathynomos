@@ -251,7 +251,7 @@ impl Drop for Session {
 
 /// What the activity knows a book by. `owner` is that of its server, if it is of
 /// one.
-fn item(book: &Book, owner: Option<String>, about: ItemDetails) -> Item {
+pub(crate) fn item(book: &Book, owner: Option<String>, about: ItemDetails) -> Item {
     let title = match book.name.title.as_str() {
         "" => format!("{} {}", book.series_title, book.name.number),
         title => title.to_owned(),

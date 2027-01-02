@@ -45,6 +45,9 @@ fn build_module() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/Spinner.qml")
         .qml_file("qml/RowFrame.qml")
         .qml_file("qml/PillButton.qml")
+        .qml_file("qml/SystemButton.qml")
+        .qml_file("qml/NamedButton.qml")
+        .qml_file("qml/ActionRow.qml")
         .qml_file("qml/DialogCard.qml")
         .qml_file("qml/DialogButtons.qml")
         .qml_file("qml/DialogLayer.qml")
@@ -54,6 +57,7 @@ fn build_module() -> Result<(), Box<dyn Error>> {
         .qml_file("qml/KeyboardKey.qml")
         .qml_file("qml/KeyGlyph.qml")
         .qml_file("qml/EntryField.qml")
+        .qml_file("qml/Tabs.qml")
         .qml_file("qml/Toggle.qml");
     CxxQtBuilder::new_qml_module(module)
         // Only the directory of the headers: cxx-qt-build watches it for changes, and

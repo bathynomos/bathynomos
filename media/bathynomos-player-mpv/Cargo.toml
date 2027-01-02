@@ -1,0 +1,32 @@
+[package]
+name = "bathynomos-player-mpv"
+description = "Plays what an application of BathynomOS gives it, apart from it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+bathynomos-confined = { path = "../../system/bathynomos-confined" }
+bathynomos-player = { path = "../bathynomos-player" }
+gbm = { version = "0.18", default-features = false }
+glow = "0.18"
+khronos-egl = { version = "6", features = ["static"] }
+libmpv2 = { version = "7", default-features = false }
+libmpv2-sys = "4"
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[build-dependencies]
+pkg-config = "0.3"
+
+[dev-dependencies]
+rustix = { version = "1", features = ["mm"] }
+tempfile.workspace = true
+
+[lints]
+workspace = true

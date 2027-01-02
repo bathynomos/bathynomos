@@ -72,7 +72,7 @@ Item {
         y: root.metrics.tabBarTop
         width: parent.width - 2 * x
         visible: root.tabs.length > 0
-        shell: root.shell
+        buttonLabels: root.shell.buttonLabels
         metrics: root.metrics
         labels: root.tabs
         current: root.tab

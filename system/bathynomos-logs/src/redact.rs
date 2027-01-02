@@ -1,5 +1,5 @@
 //! Takes what tells of a person or of one console out of the logs
-//! ([ADR 0111](../../../docs/adr/0111-the-logs-by-a-phone.md)).
+//! ([ADR 0112](../../../docs/adr/0112-the-logs-by-a-phone.md)).
 //!
 //! What is taken out leaves a placeholder, the same one everywhere, so that a reader can
 //! follow one network or one file without knowing it. In doubt, a text is taken out: a name

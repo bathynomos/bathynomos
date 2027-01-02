@@ -1,7 +1,7 @@
 [Unit]
 Description=Offer the logs of the console to a phone
 # The shell connects only while its stage "Problem report" shows a code or prepares one
-# (ADR 0111), and the program ends with its connection. The shell also stops this unit
+# (ADR 0112), and the program ends with its connection. The shell also stops this unit
 # after each connection.
 # The player asks for each start: a limit here would only close the socket for good.
 StartLimitIntervalSec=0
