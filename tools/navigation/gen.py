@@ -754,7 +754,7 @@ SETTINGS = [
                     accept("row:Physical keyboard", "Choose", "Physical keyboard page", when="keyboard-listed"),
                     *(accept("row:System update", "Choose", f"Update ({state})", when=when)
                       for state, when in UPDATE_STEPS.items()),
-                    *(accept("row:Prepare another console", "Choose", f"Another console ({state})", when=when)
+                    *(accept("row:Prepare a console", "Choose", f"Another console ({state})", when=when)
                       for state, when in OTHER_CONSOLE_STEPS.items()),
                     accept("row:Problem report", "Choose", "Problem report (preparing)", when="connected"),
                     accept("row:Problem report", "Choose", "Problem report (no network)",
