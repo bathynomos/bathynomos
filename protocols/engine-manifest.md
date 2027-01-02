@@ -56,7 +56,7 @@ tables in one another; the shell refuses any other.
 | `{installed}` | `true` when an installer wrote that directory, `false` when it holds the files the player brought. |
 | `{system}` | System id, from the table below. |
 | `{save_dir}` | Absolute directory for the playing profile's saves of the game, created by the library; its content belongs to the engine. |
-| `{system_software}` | Absolute path of the [system software](../docs/adr/0084-the-system-software-of-the-players-console.md) of the console that the player brought. A system whose command line has it cannot start a game without it. |
+| `{system_software}` | Absolute path of the [system software](../docs/adr/0084-the-system-software-of-the-players-console.md) of the console that the player brought. A system whose command line has it cannot start a game without it. Only an engine of BathynomOS can have it. |
 | `{picture}` | The shell's setting "Picture": `sharp`, `soft` or `original`. |
 | `{surround}` | The shell's setting "Around the picture": `black` or `blurred`. |
 | `{fill_screen}` | The shell's setting "Fill the screen": `true` or `false`. |

@@ -712,7 +712,7 @@ hint = "Play"
 [[node.action]]
 button = "A"
 on = "game"
-when = "not game-suspended, game-lacks-software"
+when = "not game-suspended, not game-runs, game-lacks-software"
 target = "Game page"
 hint = "Play"
 [[node.action]]
@@ -827,7 +827,7 @@ hint = "Play"
 [[node.action]]
 button = "A"
 on = "game"
-when = "not game-suspended, game-lacks-software"
+when = "not game-suspended, not game-runs, game-lacks-software"
 target = "Game page"
 hint = "Play"
 [[node.action]]
@@ -5039,7 +5039,7 @@ hint = "Play"
 [[node.action]]
 button = "A"
 on = "game"
-when = "not game-suspended, game-lacks-software"
+when = "not game-suspended, not game-runs, game-lacks-software"
 effect = "notice This game needs the system software of its console"
 hint = "Play"
 [[node.action]]

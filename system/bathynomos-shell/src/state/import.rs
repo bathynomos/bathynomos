@@ -800,8 +800,8 @@ impl Import {
         self.copying.is_none() && self.drives.iter().any(Source::has_new_software)
     }
 
-    /// How many games not yet on the console they hold, once no drive is being read; none when no drive could be read,
-    /// nor while an import takes some of them.
+    /// How many games not yet on the console they hold, once no drive is being read; none
+    /// when no drive could be read, nor while an import takes some of them.
     pub fn counted_new_games(&self) -> Option<usize> {
         let scans = || self.drives.iter().map(|source| &source.scan);
         let known = scans().any(|scan| matches!(scan, Scan::Ended(_)))

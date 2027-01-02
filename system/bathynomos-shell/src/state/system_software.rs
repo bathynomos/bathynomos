@@ -42,11 +42,23 @@ impl Shell {
         self.read_additions(game)
     }
 
-    pub(super) fn system_software_read(&mut self, installed: Vec<InstalledSoftware>) {
+    pub(super) fn system_software_read(
+        &mut self,
+        installed: Vec<InstalledSoftware>,
+    ) -> Vec<Effect> {
         if installed.is_empty() && self.settings_dialog() == Some(Confirm::RemoveSystemSoftware) {
             self.show_settings_dialog(None);
         }
+        let is_there =
+            |gone: &InstalledSoftware| installed.iter().any(|now| now.system == gone.system);
+        let has_lost = !self.system_software().iter().all(is_there);
         self.system_software = Some(installed);
+        // What the drives hold is not on the console any more.
+        if has_lost {
+            self.scan_drives_unless_copying()
+        } else {
+            Vec::new()
+        }
     }
 
     /// The player confirmed that it leaves the console.
@@ -55,8 +67,6 @@ impl Shell {
         self.transfers.storage_freed();
         let mut effects = vec![Effect::Storage(Command::RemoveSystemSoftware)];
         effects.extend(self.measure_storage());
-        // What they hold is not on the console any more.
-        effects.extend(self.scan_drives_unless_copying());
         effects
     }
 }

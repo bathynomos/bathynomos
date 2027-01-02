@@ -128,15 +128,16 @@ impl Library {
             Err(interruption) => return ImportReport::of(ImportEnd::Interrupted(interruption)),
         };
         let mut report = ImportReport::of(ImportEnd::Completed);
-        if software.already_on_console() {
+        // The console may have changed since the scan.
+        let missing: Vec<_> = (software.copies.iter())
+            .filter(|copy| !self.has_software(&copy.file))
+            .collect();
+        if missing.is_empty() {
             report.system_software_there = 1;
             return report;
         }
         let mut copied = 0;
-        for copy in &software.copies {
-            if copy.already_on_console {
-                continue;
-            }
+        for copy in missing {
             let failure = match self.import_copy(&copy.file, interrupt, &mut |bytes| {
                 progress(copied + bytes);
             }) {

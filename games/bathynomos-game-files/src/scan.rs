@@ -245,6 +245,8 @@ pub struct Search<'a> {
     pub types: &'a GameTypes,
     /// Whether the installers of Windows games count as games.
     pub installers: bool,
+    /// Whether the system software that these games may need is looked for too.
+    pub system_software: bool,
     /// Extensions whose files are listed too, for the caller to read.
     pub listed: &'a [&'a str],
     /// The program that runs [`read_disc`](crate::read_disc).
@@ -284,7 +286,7 @@ impl Search<'_> {
         let mut programs = Vec::new();
         let mut listed = Vec::new();
         let mut software = Vec::new();
-        let needs_software = system_software::is_looked_for(types);
+        let needs_software = self.system_software && system_software::is_looked_for(types);
         let installs = self.installers && types.include(SystemId::Pc);
         let mut files = 0;
         let mut pending: Vec<_> = mounts

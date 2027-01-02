@@ -223,6 +223,18 @@ fn a_drive_brings_the_newest_of_each_region() -> TestResult {
     console.library.remove_system_software(SystemId::Ps2)?;
     assert_eq!(console.library.system_software()?, []);
     assert!(!console.found()?.already_on_console());
+
+    // What a scan said before the removal does not keep it from coming back.
+    console.import(&found);
+    let found = console.found()?;
+    assert!(found.already_on_console());
+    console.library.remove_system_software(SystemId::Ps2)?;
+    let report = console.import(&found);
+    assert_eq!(
+        (report.system_software, report.system_software_there),
+        (1, 0)
+    );
+    assert!(fs::read(console.kept("A"))? == old);
     Ok(())
 }
 

@@ -1394,7 +1394,7 @@ gba = ["--option", "b=2"]
     fn command_substitutes_every_placeholder() -> TestResult {
         let engine = Engine::parse(
             "e",
-            "systems = [\"nds\"]\nexec = [\"/bin/e\", \"{system}\", \"{save_dir}\", \"{content_dir}\", \"{content}\"]\n",
+            "systems = [\"nds\"]\nexec = [\"/bin/e\", \"{system}\", \"{save_dir}\", \"{content_dir}\", \"{system_software}\", \"{content}\"]\n",
         )?;
         let command = engine.command(&Placeholders {
             system: SystemId::Nds,
@@ -1402,7 +1402,7 @@ gba = ["--option", "b=2"]
             files: "/games/a",
             installed: false,
             save_dir: "/saves/x",
-            system_software: None,
+            system_software: Some("/software/nds/europe"),
             picture: PictureSettings::default(),
             vibration: true,
             gpu: None,
@@ -1413,8 +1413,16 @@ gba = ["--option", "b=2"]
         });
         assert_eq!(
             command,
-            ["/bin/e", "nds", "/saves/x", "/games/a", "/games/a/b c.nds"]
+            [
+                "/bin/e",
+                "nds",
+                "/saves/x",
+                "/games/a",
+                "/software/nds/europe",
+                "/games/a/b c.nds"
+            ]
         );
+        assert!(engine.needs_system_software(SystemId::Nds));
         Ok(())
     }
 

@@ -379,6 +379,35 @@ fn lrps2_runs_a_game_and_finds_its_save_again() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The card takes what it missed once it can be written, at the latest when the game ends.
+#[test]
+fn a_playstation_2_save_that_could_not_be_written_is_written_later() -> anyhow::Result<()> {
+    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+    let session = Session::start()?;
+    let rect = picture();
+    let cache = tempfile::tempdir()?;
+    // A directory where the core writes the new card before it takes its name.
+    let obstacle = session.save_dir()?.join("core").join(format!("{CARD}.tmp"));
+    fs::create_dir_all(&obstacle)?;
+    let mut game = host(&session, Game::new(), GPU_POWER, cache.path())?;
+    game.connect()?;
+    wait_until(
+        || game.log().contains("Could not write a memory card"),
+        "the failure",
+    )
+    .with_context(|| format!("log:\n{}", game.log()))?;
+    ensure!(!is_saved(&session));
+    fs::remove_dir(&obstacle)?;
+    game.signal(Signal::TERM)?;
+    ensure!(game.exit_code()? == 0, "log:\n{}", game.log());
+    ensure!(is_saved(&session), "log:\n{}", game.log());
+
+    let again = host(&session, Game::new(), GPU_POWER, cache.path())?;
+    again.connect()?;
+    session.capture_until(|frame| Screen::shown(frame, rect).top == AGAIN)?;
+    Ok(())
+}
+
 #[test]
 fn a_kept_playstation_2_save_is_read() -> anyhow::Result<()> {
     let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());

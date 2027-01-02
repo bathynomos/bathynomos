@@ -259,6 +259,7 @@ impl Library {
             may_be_games: false,
             types,
             installers: self.installers.is_some(),
+            system_software: true,
             listed,
             disc_reader: &self.disc_reader,
         };

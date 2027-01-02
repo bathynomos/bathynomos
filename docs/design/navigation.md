@@ -461,7 +461,7 @@ Conditions, the values of `when`: one condition or several joined by ", " (all h
 | `folder-read` | What that folder holds is known, and it holds something |
 | `files-chosen` | The player included a file of the folder shown |
 | `engine-free` | Nothing keeps the engine of the focused row, or of the page, from being added, supplied or removed: BathynomOS can run it, no other engine takes the same games, no write is in progress and no game that it may run is open |
-| `game-runs` | The console has what the engine of the game needs, or does not know that it lacks it ([Games beyond the console](content.md#games-beyond-the-console)) |
+| `game-runs` | The console has what the engine of the game needs, or does not know that it lacks it ([Games beyond the console](content.md#games-beyond-the-console)), and the [system software](content.md#games-that-need-system-software) that the game needs |
 | `game-lacks-software` | The machine runs the game, and the console lacks the system software that it needs ([Games that need system software](content.md#games-that-need-system-software)) |
 | `own-storage-empty` | No game is on the console's own storage, whatever its [drives for games](content.md#games-drives) hold |
 | `games-drive-known` | The console prepared a drive for games ([Games drives](content.md#games-drives)) |

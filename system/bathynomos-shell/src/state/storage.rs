@@ -248,10 +248,7 @@ impl Shell {
                 self.notify(NoticeKind::SaveNotDeleted, Subject::Console);
                 Vec::new()
             }
-            Report::SystemSoftware(installed) => {
-                self.system_software_read(installed);
-                Vec::new()
-            }
+            Report::SystemSoftware(installed) => self.system_software_read(installed),
             Report::SystemSoftwareNotRemoved => {
                 self.notify(NoticeKind::SystemSoftwareNotRemoved, Subject::Console);
                 Vec::new()
