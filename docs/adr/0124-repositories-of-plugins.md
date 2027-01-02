@@ -1,4 +1,4 @@
-# 0121: Plugins also come from repositories that the player adds
+# 0124: Plugins also come from repositories that the player adds
 
 Status: accepted (2027-01-02), built. Completes [0117](0117-plugins-of-the-preparation-tool.md).
 

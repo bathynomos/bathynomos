@@ -1,4 +1,4 @@
-# 0122: The app tells a game by what is in its file, and keeps its updates with it
+# 0125: The app tells a game by what is in its file, and keeps its updates with it
 
 Status: accepted, built. Completes [0091](0091-the-preparation-tool.md) and [0117](0117-plugins-of-the-preparation-tool.md), with the numbers of [0055](0055-updates-and-add-ons-of-imported-games.md).
 

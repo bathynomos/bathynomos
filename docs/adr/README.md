@@ -103,5 +103,5 @@ Each record is short: context, decision, alternatives rejected, consequences, wh
 | [0117](0117-plugins-of-the-preparation-tool.md) | Plugins of the preparation tool | accepted |
 | [0119](0119-the-window-of-the-app.md) | The window of the app is Qt Quick Controls, with the style of each system | accepted, built for preparing games |
 | [0120](0120-the-app-as-it-is-downloaded.md) | The app for a computer is one file for each system, which needs nothing else installed | accepted, built for Windows, Linux and macOS |
-| [0121](0121-repositories-of-plugins.md) | Plugins also come from repositories that the player adds | accepted, built |
-| [0122](0122-what-a-file-is-and-its-title.md) | The app tells a game by what is in its file, and keeps its updates with it | accepted, built |
+| [0124](0124-repositories-of-plugins.md) | Plugins also come from repositories that the player adds | accepted, built |
+| [0125](0125-what-a-file-is-and-its-title.md) | The app tells a game by what is in its file, and keeps its updates with it | accepted, built |

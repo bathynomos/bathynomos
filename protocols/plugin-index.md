@@ -3,7 +3,7 @@
 A `plugins.toml` lists the [plugins](../docs/adr/0117-plugins-of-the-preparation-tool.md)
 of the preparation tool that one place publishes, beside their archives.
 `bathynomos-plugin-repository` reads it for the app, in developer mode.
-[ADR 0121](../docs/adr/0121-repositories-of-plugins.md) says why it is so.
+[ADR 0124](../docs/adr/0124-repositories-of-plugins.md) says why it is so.
 
 ```toml
 format = 1
