@@ -114,6 +114,19 @@ fn a_player_finds_their_files_again_and_not_those_of_another() -> TestResult {
 }
 
 #[test]
+fn a_game_finds_its_shaders_again_and_those_of_no_other_player() -> TestResult {
+    let mut console = Console::new()?;
+    let script =
+        r#"ls "$MESA_SHADER_CACHE_DIR" > found; echo compiled > "$MESA_SHADER_CACHE_DIR/shader""#;
+    for (player, found) in [("ann", ""), ("ann", "shader\n"), ("bob", "")] {
+        console.play(player, script)?.wait()?;
+        let seen = console.path(format!("saves/{player}/game/bin/found"));
+        assert_eq!(fs::read_to_string(seen)?, found);
+    }
+    Ok(())
+}
+
+#[test]
 fn the_layers_and_the_engine_s_files_are_out_of_the_game_s_reach() -> TestResult {
     let mut console = Console::new()?;
     let (saves, cache) = (console.path("saves/ann"), console.path("cache"));
